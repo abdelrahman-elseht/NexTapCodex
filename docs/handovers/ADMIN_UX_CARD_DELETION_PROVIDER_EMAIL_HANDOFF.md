@@ -380,7 +380,7 @@ Existing review/environment gates may need an operator's final approval. Prepare
 ## References and evidence boundary
 
 - [Architecture](../ARCHITECTURE.md), [product](../product/PRODUCT.md), [stories](../specs/USER_ADMIN_STORIES.md), [business-editor reliability](BUSINESS_EDITOR_RELIABILITY_HANDOFF.md).
-- [Environment separation and CI/CD](ENVIRONMENT_SEPARATION_AND_CICD_HANDOFF.md) and [current release handoff](../../HOSTED_STAGING_VALIDATION_HANDOFF.md); reconcile dated observations with live state before acting.
+- [Environment separation and CI/CD](ENVIRONMENT_SEPARATION_AND_CICD_HANDOFF.md) and [current release handoff](HOSTED_STAGING_VALIDATION_HANDOFF.md); reconcile dated observations with live state before acting.
 - [Mobile email primary-source research](../research/MOBILE_EMAIL_LINK_BEHAVIOR.md), including RFC 6068, Apple default apps, Android common intents, Chrome protocol handlers, WHATWG navigation and the Clipboard API.
 - [Next.js `useRouter` documentation](https://nextjs.org/docs/app/api-reference/functions/use-router): `router.refresh()` merges an RSC payload and preserves unaffected client/browser state; it is not inherently a document reload. Actual draft/state preservation still needs application tests.
 - [Supabase database functions](https://supabase.com/docs/guides/database/functions) and [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security), consulted through Supabase MCP on 2026-10-14.

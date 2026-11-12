@@ -1,3 +1,11 @@
+---
+Status: historical
+Owner: NexTap engineering
+Supersedes: none
+Path globs: ["src/app/admin/businesses/**", "src/lib/business/**", "tests/e2e/contacts*.e2e.ts"]
+Topic tags: contacts, providers, admin, historical
+---
+
 # NexTap — Contacts Implementation + Independent Provider Values
 
 
@@ -38,4 +46,4 @@ Use real **local Supabase Postgres/Auth/Storage/PostgREST** with synthetic fixtu
 
 Use the installed E2E skill and browser tools where useful, not repetitively. Follow the scoped spec's verification matrix, including real-local-database tests and unavailable-native-device reporting. Preserve existing appearance, publishing, card redirects, and access controls. Never expose credentials.
 
-Return `CONTACTS_LOCAL_HANDOFF.md` with separate Contacts and Provider Fix results: root cause, changed files/migrations, actual commands/results, evidence, unresolved blockers, and approved-next-step requirements for Staging. Do not mark local success as hosted or native-device verification. Execute, test, and stop at the local handoff.
+Return `docs/handovers/CONTACTS_LOCAL_HANDOFF.md` with separate Contacts and Provider Fix results: root cause, changed files/migrations, actual commands/results, evidence, unresolved blockers, and approved-next-step requirements for Staging. Do not mark local success as hosted or native-device verification. Execute, test, and stop at the local handoff.

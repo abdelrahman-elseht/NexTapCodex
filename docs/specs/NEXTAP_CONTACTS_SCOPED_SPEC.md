@@ -1,3 +1,11 @@
+---
+Status: historical
+Owner: NexTap engineering
+Supersedes: none
+Path globs: ["src/app/admin/businesses/**", "src/lib/business/**", "tests/e2e/contacts*.e2e.ts"]
+Topic tags: contacts, vcard, admin, historical
+---
+
 # NexTap — Add to Contacts: Scoped Implementation Spec
 
 ## Goal and authority
@@ -85,7 +93,7 @@ Run one focused E2E suite on a **local production build**: configure → preview
 On available real iPhone Safari and Android Chrome/Contacts, manually verify import, Arabic/core fields, photo/notes, cancel, and repeat import using synthetic contacts. Record versions and actual behavior. Browser emulation/download success is not native import proof. Unavailable devices remain **unverified**: do not block unrelated local work or claim device compatibility/production readiness.
 
 ## Handoff and stop
-Create `CONTACTS_LOCAL_HANDOFF.md`: base/final commit, reused versus changed implementation, migrations/local target, C1–C8 results with evidence paths, remaining blockers, native test status, and exact Staging prerequisites. Re-run affected failures, not endless whole-app optimization. No automatic merge, hosted migration, or deployment.
+Create `docs/handovers/CONTACTS_LOCAL_HANDOFF.md`: base/final commit, reused versus changed implementation, migrations/local target, C1–C8 results with evidence paths, remaining blockers, native test status, and exact Staging prerequisites. Re-run affected failures, not endless whole-app optimization. No automatic merge, hosted migration, or deployment.
 
 ## Primary implementation references
 - Scope and acceptance criteria: https://docs.github.com/en/copilot/tutorials/cloud-agent/get-the-best-results

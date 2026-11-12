@@ -4,7 +4,9 @@ NexTap is an Arabic-first owner dashboard for Egyptian businesses using permanen
 
 ## Repository navigation
 
-Start with the [architecture map](docs/ARCHITECTURE.md) for source ownership and placement rules, and the [documentation index](docs/README.md) for product specifications and implementation handovers. Application code lives in `src/`, automated checks in `tests/` and `supabase/tests/`, operational tools in `scripts/`, and source artwork in `assets/`.
+Start with the [codebook](CODEBOOK.md) for shared product terms, the [architecture map](docs/ARCHITECTURE.md) for source ownership and placement rules, and the [documentation index](docs/README.md) for product specifications and implementation handovers. Application code lives in `src/`, automated checks in `tests/` and `supabase/tests/`, operational tools in `scripts/`, and source artwork in `assets/`.
+
+The [landing delivery PRD](docs/specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) describes the planned Cloudflare migration. The repository remains on its current Next.js/Supabase runtime until those phase gates pass.
 
 ## Local setup
 

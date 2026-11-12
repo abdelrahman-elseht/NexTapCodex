@@ -31,9 +31,9 @@ Image tests apply crops in all five locations, inspect real uploaded WebP dimens
 
 | State | Mobile | Desktop |
 | --- | --- | --- |
-| Logo editor | [Mobile](artifacts/image-crop/390-logo-editor.png) | [Desktop](artifacts/image-crop/1440-logo-editor.png) |
-| Find us editor | [Mobile](artifacts/image-crop/390-find-us-editor.png) | [Desktop](artifacts/image-crop/1440-find-us-editor.png) |
-| Published page | [Mobile](artifacts/image-crop/390-published.png) | [Desktop](artifacts/image-crop/1440-published.png) |
+| Logo editor | [Mobile](../../artifacts/image-crop/390-logo-editor.png) | [Desktop](../../artifacts/image-crop/1440-logo-editor.png) |
+| Find us editor | [Mobile](../../artifacts/image-crop/390-find-us-editor.png) | [Desktop](../../artifacts/image-crop/1440-find-us-editor.png) |
+| Published page | [Mobile](../../artifacts/image-crop/390-published.png) | [Desktop](../../artifacts/image-crop/1440-published.png) |
 
 ## Files
 

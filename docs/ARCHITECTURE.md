@@ -1,6 +1,16 @@
+---
+Status: current
+Owner: NexTap engineering
+Supersedes: none
+Path globs: ["src/**", "tests/**", "scripts/**", "workers/**", "infra/**"]
+Topic tags: architecture, structure, runtime, imports
+---
+
 # Repository architecture
 
 NexTap is a Next.js App Router modular monolith. The source tree is organized by runtime role first, then by domain.
+
+This map describes the code that exists today. The Cloudflare migration is planned, not implemented; its acceptance gates are in the [landing delivery PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md). Keep the current routes and domain modules in place until the routing proof and migration phases establish their replacements.
 
 ## Where code belongs
 
@@ -18,6 +28,7 @@ NexTap is a Next.js App Router modular monolith. The source tree is organized by
 | `src/lib/supabase/` | Supabase adapters for server, public and middleware clients. |
 | `src/lib/observability/` | Sentry sanitization and operation telemetry. |
 | `src/lib/config/` | Environment and startup configuration guards, including Staging/Production project mapping. |
+| `infra/cloudflare/` | Cloudflare preparation notes and configuration boundaries; no deployed resource IDs or secrets. |
 | `supabase/migrations/` | Ordered database migrations. |
 | `supabase/tests/` | SQL contract and security tests. |
 | `tests/unit/` | Vitest tests for library modules and route handlers. |
@@ -28,6 +39,18 @@ NexTap is a Next.js App Router modular monolith. The source tree is organized by
 | `docs/` | Product specs, handovers, implementation notes and research. |
 | `assets/` | Source artwork and design references; runtime-served files belong in `public/`. |
 | `artifacts/` | Generated screenshots and QA evidence. |
+
+## Migration-Ready Structure
+
+The current `src/lib/<domain>/` layout already separates profile, card, media, auth, and configuration responsibilities. Do not split it into speculative packages before a second runtime needs a shared contract.
+
+- Keep the existing Next.js application at the repository root while it is the live Core implementation.
+- Keep Cloudflare preparation and, later, non-secret deployment configuration under `infra/cloudflare/`. Resource IDs and secrets are environment-specific and do not belong in checked-in `.env` files.
+- Create `workers/<runtime>/` only after Phase 0 proves what code must execute at the edge. A warm `/b/{slug}` hit is required to bypass Worker execution, so the folder must not imply that every profile request enters a Worker.
+- Create `packages/<contract>/` only when separate runtimes need the same validated contract; keep business rules in application services and database constraints for integrity.
+- Keep Menu in its separate repository. Core profile rendering consumes the published `has_menu` value and URL contract only.
+
+These rules make the repository ready for extraction without moving working routes or committing empty package scaffolds before the serving model is proven.
 
 ## Import and placement rules
 

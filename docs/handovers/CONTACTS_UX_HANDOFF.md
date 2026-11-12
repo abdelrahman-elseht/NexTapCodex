@@ -53,9 +53,9 @@ Only synthetic business information appears in the six committed screenshots.
 
 | State | Mobile | Desktop |
 | --- | --- | --- |
-| Circular crop editor | [390 crop](artifacts/contacts-ux/390-crop-editor.png) | [1440 crop](artifacts/contacts-ux/1440-crop-editor.png) |
-| Secondary link hidden | [390 hidden](artifacts/contacts-ux/390-published-hidden.png) | [1440 hidden](artifacts/contacts-ux/1440-published-hidden.png) |
-| Secondary link visible | [390 visible](artifacts/contacts-ux/390-published-visible.png) | [1440 visible](artifacts/contacts-ux/1440-published-visible.png) |
+| Circular crop editor | [390 crop](../../artifacts/contacts-ux/390-crop-editor.png) | [1440 crop](../../artifacts/contacts-ux/1440-crop-editor.png) |
+| Secondary link hidden | [390 hidden](../../artifacts/contacts-ux/390-published-hidden.png) | [1440 hidden](../../artifacts/contacts-ux/1440-published-hidden.png) |
+| Secondary link visible | [390 visible](../../artifacts/contacts-ux/390-published-visible.png) | [1440 visible](../../artifacts/contacts-ux/1440-published-visible.png) |
 
 ## Files modified
 

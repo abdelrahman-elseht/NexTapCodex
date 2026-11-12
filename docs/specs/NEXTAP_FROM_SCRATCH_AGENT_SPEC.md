@@ -1,3 +1,11 @@
+---
+Status: historical
+Owner: NexTap engineering
+Supersedes: none
+Path globs: ["src/**", "supabase/**", "tests/**"]
+Topic tags: product, architecture, historical
+---
+
 # NexTap — Build-from-Scratch Agent Specification
 
 **Mission:** Build and test the smallest secure, working NexTap MVP **from an empty repository**. This document is the sole product brief: **there is no starter ZIP, existing code, prior schema, or brand asset attached**. Implement the app; do not stop at a plan or mockup.

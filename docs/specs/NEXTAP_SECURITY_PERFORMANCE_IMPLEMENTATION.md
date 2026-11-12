@@ -1,3 +1,11 @@
+---
+Status: historical
+Owner: NexTap engineering
+Supersedes: none
+Path globs: ["src/app/api/**", "src/lib/security/**", "src/lib/business/**", "tests/**", ".github/workflows/**"]
+Topic tags: security, performance, implementation, historical
+---
+
 # Security and Performance Implementation Record
 
 This record covers the staging-tree implementation of `NEXTAP_SECURITY_PERFORMANCE_IMPROVEMENTS_SPEC.md`. It is source and local-fixture evidence; hosted provider behavior remains deployment evidence.
