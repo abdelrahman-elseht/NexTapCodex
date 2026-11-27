@@ -6,9 +6,13 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const CONFIG = resolve(ROOT, "infra/cloudflare/phase4-5-owner-acceptance.wrangler.toml");
-const DATABASE_ID = "25ce0b82-84e4-49de-8b43-104e0d41d285";
-const DATABASE_NAME = "nextap-phase45-acceptance-20261120-1552-bc4f-db";
 const ACCOUNT_ID = "a401ce0eabf88b4042e48ba94180234b";
+const TARGETS = [
+  { databaseId: "25ce0b82-84e4-49de-8b43-104e0d41d285", databaseName: "nextap-phase45-acceptance-20261120-1552-bc4f-db", accountId: ACCOUNT_ID,
+    config: CONFIG, configPath: "infra/cloudflare/phase4-5-owner-acceptance.wrangler.toml" },
+  { databaseId: "a1af1415-3373-4d1f-827f-df4844cb2f76", databaseName: "nextap-phase45-clean-20261127-db", accountId: ACCOUNT_ID,
+    config: resolve(ROOT, "infra/cloudflare/phase4-5-owner-clean-20261127.wrangler.toml"), configPath: "infra/cloudflare/phase4-5-owner-clean-20261127.wrangler.toml" },
+];
 const OWNER_EMAIL = "elsehtabdelrahman@gmail.com";
 const OPERATOR_SUBJECT = "phase45-acceptance-bootstrap-operator";
 const BUSINESS_ID = "b4500000-0000-4000-8000-000000000001";
@@ -37,18 +41,24 @@ const REISSUE_ALLOWED_TABLES = new Set([
 const fail = (message) => { throw new Error(message); };
 
 export function validateTarget({ databaseId, databaseName, accountId, configText }) {
-  if (databaseId !== DATABASE_ID || databaseName !== DATABASE_NAME || accountId !== ACCOUNT_ID) {
-    fail("Phase 4.5 bootstrap target identity is not the pinned isolated acceptance database.");
-  }
   const bindings = [...configText.matchAll(/^\[\[d1_databases\]\]([\s\S]*?)(?=^\[|(?![\s\S]))/gm)];
   if (bindings.length !== 1) fail("Phase 4.5 bootstrap config must contain exactly one D1 binding.");
   const bindingName = bindings[0][1].match(/^database_name\s*=\s*"([^"]+)"\s*$/m)?.[1];
   const bindingId = bindings[0][1].match(/^database_id\s*=\s*"([^"]+)"\s*$/m)?.[1];
   const bindingAccount = configText.match(/^account_id\s*=\s*"([^"]+)"\s*$/m)?.[1];
-  if (bindingName !== DATABASE_NAME || bindingId !== DATABASE_ID || bindingAccount !== ACCOUNT_ID) {
-    fail("Phase 4.5 bootstrap config does not match the pinned isolated acceptance target.");
+  const expected = TARGETS.find((target) => target.databaseId === bindingId && target.databaseName === bindingName && target.accountId === bindingAccount);
+  if (!expected) fail("Phase 4.5 bootstrap config does not match the pinned isolated acceptance target.");
+  if (databaseId !== expected.databaseId || databaseName !== expected.databaseName || accountId !== expected.accountId) {
+    fail("Phase 4.5 bootstrap target identity is not the pinned isolated acceptance database.");
   }
-  return { databaseId: DATABASE_ID, databaseName: DATABASE_NAME, accountId: ACCOUNT_ID };
+  return { databaseId: expected.databaseId, databaseName: expected.databaseName, accountId: expected.accountId };
+}
+
+function isPinnedTarget(target) {
+  const pinned = TARGETS.some((expected) => expected.databaseId === target.databaseId
+    && expected.databaseName === target.databaseName && expected.accountId === target.accountId);
+  if (!pinned) fail("Phase 4.5 bootstrap target identity is not the pinned isolated acceptance database.");
+  return true;
 }
 
 function query(sql, params = []) {
@@ -189,9 +199,7 @@ async function assertEmptyTarget(executeBatch, tables) {
 }
 
 export async function issueBootstrapInvitation({ target, token, now, executeBatch }) {
-  if (target.databaseId !== DATABASE_ID || target.databaseName !== DATABASE_NAME || target.accountId !== ACCOUNT_ID) {
-    fail("Phase 4.5 bootstrap target identity is not the pinned isolated acceptance database.");
-  }
+  if (!isPinnedTarget(target)) fail("Phase 4.5 bootstrap target identity is not a pinned isolated database.");
   const record = createBootstrapRecord(token, now);
   const tables = await readApplicationTables(executeBatch);
   await assertEmptyTarget(executeBatch, tables);
@@ -358,9 +366,7 @@ function hasExpectedReissueHistory(invites, auditEvents, receipts) {
 }
 
 export async function reissueBootstrapInvitation({ target, token, now, invitationId, operationId, executeBatch }) {
-  if (target.databaseId !== DATABASE_ID || target.databaseName !== DATABASE_NAME || target.accountId !== ACCOUNT_ID) {
-    fail("Phase 4.5 bootstrap target identity is not the pinned isolated acceptance database.");
-  }
+  if (!isPinnedTarget(target)) fail("Phase 4.5 bootstrap target identity is not a pinned isolated database.");
   const record = createBootstrapRecord(token, now);
   if (![invitationId, operationId].every((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) {
     fail("Reissue requires fresh random UUID identities.");
@@ -428,35 +434,42 @@ export async function reissueBootstrapInvitation({ target, token, now, invitatio
 }
 
 export async function verifyBootstrapReadiness({ target, executeBatch }) {
-  if (target.databaseId !== DATABASE_ID || target.databaseName !== DATABASE_NAME || target.accountId !== ACCOUNT_ID) {
-    fail("Phase 4.5 bootstrap target identity is not the pinned isolated acceptance database.");
-  }
+  if (!isPinnedTarget(target)) fail("Phase 4.5 bootstrap target identity is not a pinned isolated database.");
   const tables = await readApplicationTables(executeBatch);
   await assertEmptyTarget(executeBatch, tables);
-  return { databaseId: DATABASE_ID, databaseName: DATABASE_NAME, migrations: migrationNames().length, ready: true };
+  return { databaseId: target.databaseId, databaseName: target.databaseName, migrations: migrationNames().length, ready: true };
 }
 
 function printUsage() {
-  process.stderr.write("Usage: node scripts/cloudflare/phase45-owner-bootstrap.mjs --preflight | --issue | --reissue\n");
+  process.stderr.write("Usage: node scripts/cloudflare/phase45-owner-bootstrap.mjs [--config <pinned-config>] --preflight | --issue | --reissue\n");
 }
 
 async function main(args) {
-  if (args.length !== 1 || !["--preflight", "--issue", "--reissue"].includes(args[0])) {
+  let configPath = TARGETS[0].configPath;
+  let action;
+  if (args[0] === "--config" && args.length === 3) {
+    configPath = args[1];
+    action = args[2];
+  } else if (args.length === 1) {
+    action = args[0];
+  }
+  const selected = TARGETS.find((target) => target.configPath === configPath);
+  if (!selected || !["--preflight", "--issue", "--reissue"].includes(action)) {
     printUsage();
     process.exitCode = 2;
     return;
   }
-  const configText = readFileSync(CONFIG, "utf8");
-  const target = validateTarget({ databaseId: DATABASE_ID, databaseName: DATABASE_NAME, accountId: ACCOUNT_ID, configText });
+  const configText = readFileSync(selected.config, "utf8");
+  const target = validateTarget({ databaseId: selected.databaseId, databaseName: selected.databaseName, accountId: ACCOUNT_ID, configText });
   const token = process.env.PHASE45_ACCEPTANCE_D1_TOKEN;
   if (!token) fail("PHASE45_ACCEPTANCE_D1_TOKEN is required.");
   const runner = (batch) => requestD1(target, token, batch);
-  if (args[0] === "--preflight") {
+  if (action === "--preflight") {
     const readiness = await verifyBootstrapReadiness({ target, executeBatch: runner });
     process.stdout.write(`Phase 4.5 acceptance D1 ready: ${readiness.databaseName} (${readiness.databaseId}), ${readiness.migrations} migrations, empty except migration-seeded idle lease.\n`);
     return;
   }
-  if (args[0] === "--reissue") {
+  if (action === "--reissue") {
     const randomToken = randomBytes(32).toString("base64url");
     const invitationId = randomUUID();
     const operationId = randomUUID();

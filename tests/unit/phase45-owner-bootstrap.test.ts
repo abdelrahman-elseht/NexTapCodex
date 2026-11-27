@@ -9,6 +9,9 @@ const databaseId = "25ce0b82-84e4-49de-8b43-104e0d41d285";
 const databaseName = "nextap-phase45-acceptance-20261120-1552-bc4f-db";
 const accountId = "a401ce0eabf88b4042e48ba94180234b";
 const configText = readFileSync(resolve("infra/cloudflare/phase4-5-owner-acceptance.wrangler.toml"), "utf8");
+const cleanDatabaseId = "a1af1415-3373-4d1f-827f-df4844cb2f76";
+const cleanDatabaseName = "nextap-phase45-clean-20261127-db";
+const cleanConfigText = readFileSync(resolve("infra/cloudflare/phase4-5-owner-clean-20261127.wrangler.toml"), "utf8");
 const token = Buffer.alloc(32, 7).toString("base64url");
 type SqlParam = string | number | bigint | null | Uint8Array;
 const migrations = readdirSync(resolve("infra/cloudflare/d1/migrations"))
@@ -122,6 +125,13 @@ describe("Phase 4.5 isolated owner bootstrap", () => {
       databaseId, databaseName, accountId,
       configText: configText.replace(databaseId, "00000000-0000-0000-0000-000000000001"),
     })).toThrow(/does not match the pinned/);
+  });
+
+  it("selects the clean-stack config only when its exact D1 identity matches", () => {
+    expect(validateTarget({ databaseId: cleanDatabaseId, databaseName: cleanDatabaseName, accountId, configText: cleanConfigText }))
+      .toEqual({ databaseId: cleanDatabaseId, databaseName: cleanDatabaseName, accountId });
+    expect(() => validateTarget({ databaseId: databaseId, databaseName: cleanDatabaseName, accountId, configText: cleanConfigText }))
+      .toThrow(/target identity is not the pinned/);
   });
 
   it("commits all bootstrap rows in one batch and returns token material only afterward", async () => {
