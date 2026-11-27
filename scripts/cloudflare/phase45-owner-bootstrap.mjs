@@ -21,6 +21,7 @@ const INVITATION_ID = "b4500000-0000-4000-8000-000000000003";
 const OPERATION_ID = "b4500000-0000-4000-8000-000000000004";
 const SLUG = "phase45-acceptance-synthetic-owner";
 const REISSUE_OPERATION = "owner.bootstrap_invitation_reissue";
+const D1_REQUEST_ERROR_CATEGORIES = new Set(["request_failed", "response_invalid"]);
 const APPLICATION_TABLES = [
   "audit_events", "backup_media_prune_outbox", "business_pages", "businesses", "card_assignment_history",
   "card_batches", "cards", "catalog_categories", "catalog_product_categories", "catalog_products",
@@ -39,6 +40,16 @@ const REISSUE_ALLOWED_TABLES = new Set([
   "owner_service_settings", "pages_target_lease", "slug_registry",
 ]);
 const fail = (message) => { throw new Error(message); };
+
+function reissueError(category) {
+  return new Error(`Reissue status unconfirmed (${category}). Run --preflight before any retry.`);
+}
+
+function d1RequestError(category) {
+  const error = new Error("Phase 4.5 D1 request failed. No invitation material was returned.");
+  error.category = category;
+  return error;
+}
 
 export function validateTarget({ databaseId, databaseName, accountId, configText }) {
   const bindings = [...configText.matchAll(/^\[\[d1_databases\]\]([\s\S]*?)(?=^\[|(?![\s\S]))/gm)];
@@ -66,15 +77,19 @@ function query(sql, params = []) {
 }
 
 async function requestD1(target, token, batch) {
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${target.accountId}/d1/database/${target.databaseId}/query`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ batch }),
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || payload?.success !== true || !Array.isArray(payload.result)) {
-    fail("Phase 4.5 D1 request failed. No invitation material was returned.");
+  let response;
+  try {
+    response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${target.accountId}/d1/database/${target.databaseId}/query`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ batch }),
+    });
+  } catch {
+    throw d1RequestError("request_failed");
   }
+  if (!response.ok) throw d1RequestError("request_failed");
+  const payload = await response.json().catch(() => null);
+  if (payload?.success !== true || !Array.isArray(payload.result)) throw d1RequestError("response_invalid");
   return payload.result;
 }
 
@@ -365,6 +380,60 @@ function hasExpectedReissueHistory(invites, auditEvents, receipts) {
     && receipts.every((receipt) => receipt.operation === "owner.bootstrap_invitation" || receipt.operation === REISSUE_OPERATION);
 }
 
+function reissueResultCategory(writes, batchLength) {
+  if (!Array.isArray(writes) || writes.length !== batchLength) return "response_invalid";
+  if (writes.some((statement) => !statement?.success)) return "statement_failed";
+  if (Number(writes[0].meta?.changes) !== 0) return "guard_mismatch";
+  if (writes.slice(1).some((statement) => Number(statement.meta?.changes) !== 1)) return "write_count_mismatch";
+  return null;
+}
+
+function hasReissuedInvitations(rows, { record, now, invitationId, oldInvitationId }) {
+  const previous = rows.find((row) => row.id === oldInvitationId);
+  const replacement = rows.find((row) => row.id === invitationId);
+  return rows.length === 2 && previous?.revoked_at === now
+    && replacement?.business_id === BUSINESS_ID && replacement.email === OWNER_EMAIL
+    && replacement.email_key === OWNER_EMAIL && replacement.role === "owner"
+    && replacement.token_sha256 === record.tokenDigest && replacement.invited_by_subject === OPERATOR_SUBJECT
+    && replacement.expires_at === record.expiresAt && replacement.created_at === now && replacement.revoked_at === null;
+}
+
+function isReissueReceipt(receipt, { operationId, invitationId, fingerprint, now }) {
+  return receipt?.actor_subject === OPERATOR_SUBJECT && receipt.operation === REISSUE_OPERATION
+    && receipt.idempotency_key === operationId && receipt.request_fingerprint === fingerprint
+    && receipt.operation_id === operationId && receipt.entity_id === invitationId
+    && JSON.stringify(parseJsonObject(receipt.result_json)) === JSON.stringify({
+      ok: true, invitationId, businessId: BUSINESS_ID, grantRevision: 0,
+    }) && receipt.created_at === now
+}
+
+function isReissueAuditEvent(event, { operationId, invitationId, oldInvitationId, now }) {
+  return event?.id === operationId && event.actor_subject === OPERATOR_SUBJECT
+    && event.action === "owner.bootstrap_invitation_reissued" && event.entity_type === "invitation"
+    && event.entity_id === invitationId
+    && JSON.stringify(parseJsonObject(event.details_json)) === JSON.stringify({
+      businessId: BUSINESS_ID, revokedInvitationId: oldInvitationId, grantRevision: 0,
+    }) && event.created_at === now;
+}
+
+async function reissuePostcondition({ executeBatch, record, now, invitationId, operationId, oldInvitationId, fingerprint }) {
+  const results = await executeBatch([
+    query(`SELECT id,business_id,email,email_key,role,token_sha256,invited_by_subject,expires_at,created_at,revoked_at
+      FROM owner_invitations WHERE id IN (?,?) ORDER BY id`, [oldInvitationId, invitationId]),
+    query(`SELECT actor_subject,operation,idempotency_key,request_fingerprint,operation_id,entity_id,result_json,created_at
+      FROM owner_operation_receipts WHERE operation_id=?`, [operationId]),
+    query(`SELECT id,actor_subject,action,entity_type,entity_id,details_json,created_at
+      FROM audit_events WHERE id=?`, [operationId]),
+  ]);
+  const invitations = resultRows(results, 0);
+  const receipts = resultRows(results, 1);
+  const events = resultRows(results, 2);
+  const identifiers = { operationId, invitationId, oldInvitationId, fingerprint, now };
+  return receipts.length === 1 && events.length === 1
+    && hasReissuedInvitations(invitations, { record, ...identifiers })
+    && isReissueReceipt(receipts[0], identifiers) && isReissueAuditEvent(events[0], identifiers);
+}
+
 export async function reissueBootstrapInvitation({ target, token, now, invitationId, operationId, executeBatch }) {
   if (!isPinnedTarget(target)) fail("Phase 4.5 bootstrap target identity is not a pinned isolated database.");
   const record = createBootstrapRecord(token, now);
@@ -421,16 +490,20 @@ export async function reissueBootstrapInvitation({ target, token, now, invitatio
       VALUES (?,?,'owner.bootstrap_invitation_reissued','invitation',?,?,?)`, [operationId, OPERATOR_SUBJECT, invitationId,
       JSON.stringify({ businessId: BUSINESS_ID, revokedInvitationId: oldInvite.id, grantRevision: 0 }), now]),
   ];
+  let category;
   try {
     const writes = await executeBatch(batch);
-    if (writes.length !== batch.length || writes.some((statement, index) => !statement?.success
-      || Number(statement.meta?.changes) !== (index === 0 ? 0 : 1))) {
-      fail("Reissue status unconfirmed. Run --preflight before any retry.");
-    }
+    category = reissueResultCategory(writes, batch.length);
   } catch (error) {
-    fail(`Reissue status unconfirmed. Run --preflight before any retry. ${error instanceof Error ? error.message : ""}`);
+    category = D1_REQUEST_ERROR_CATEGORIES.has(error?.category) ? error.category : "request_failed";
   }
-  return `0.${token}`;
+  try {
+    if (await reissuePostcondition({ executeBatch, record, now, invitationId, operationId,
+      oldInvitationId: oldInvite.id, fingerprint })) return `0.${token}`;
+  } catch {
+    // A failed verification cannot establish that the one-time code is safe to return.
+  }
+  throw reissueError(category ?? "postcondition_mismatch");
 }
 
 export async function verifyBootstrapReadiness({ target, executeBatch }) {

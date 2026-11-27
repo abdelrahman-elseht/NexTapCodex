@@ -230,14 +230,16 @@ describe("Phase 4.5 isolated owner bootstrap", () => {
 
   it("reissues only the synthetic pending invite, invalidating its old digest atomically", async () => {
     const database = createMigratedDatabase();
-    const executeBatch = createD1Batch(database);
+    const executeBatch = vi.fn(createD1Batch(database));
     const replacementToken = Buffer.alloc(32, 9).toString("base64url");
     try {
       await issueBootstrapInvitation({ target: validTarget(), token, now: "2026-11-20T16:00:00.000Z", executeBatch });
+      executeBatch.mockClear();
       const result = await reissueBootstrapInvitation({ target: validTarget(), token: replacementToken,
         now: "2026-11-20T16:01:00.000Z", invitationId: "e4500000-0000-4000-8000-000000000001",
         operationId: "e4500000-0000-4000-8000-000000000002", executeBatch });
       expect(result).toBe(`0.${replacementToken}`);
+      expect(executeBatch).toHaveBeenCalledTimes(4);
       const invitations = database.prepare("SELECT id,token_sha256,revoked_at FROM owner_invitations ORDER BY created_at").all();
       expect(invitations).toHaveLength(2);
       expect(invitations[0].token_sha256).toBe(createHash("sha256").update(token).digest("hex"));
@@ -246,6 +248,62 @@ describe("Phase 4.5 isolated owner bootstrap", () => {
         token_sha256: createHash("sha256").update(replacementToken).digest("hex"), revoked_at: null });
       expect(database.prepare("SELECT grant_revision FROM owner_service_settings").get()).toEqual({ grant_revision: 0 });
       expect(database.prepare("SELECT COUNT(*) AS count FROM owner_operation_receipts WHERE operation=?").get("owner.bootstrap_invitation_reissue")).toEqual({ count: 1 });
+    } finally {
+      database.close();
+    }
+  });
+
+  it("withholds the replacement code when nominal success has a mismatched audit readback", async () => {
+    const database = createMigratedDatabase();
+    const executeBatch = createD1Batch(database);
+    const replacementToken = Buffer.alloc(32, 11).toString("base64url");
+    const ids = { invitationId: "e4500000-0000-4000-8000-000000000001", operationId: "e4500000-0000-4000-8000-000000000002" };
+    let calls = 0;
+    const mismatchedReadback = async (batch: Array<{ sql: string; params: SqlParam[] }>) => {
+      calls += 1;
+      const results = await executeBatch(batch);
+      if (calls === 3) {
+        database.prepare("UPDATE audit_events SET details_json='{}' WHERE id=?").run(ids.operationId);
+      }
+      return results;
+    };
+    try {
+      await issueBootstrapInvitation({ target: validTarget(), token, now: "2026-11-20T16:00:00.000Z", executeBatch });
+      await expect(reissueBootstrapInvitation({ target: validTarget(), token: replacementToken,
+        now: "2026-11-20T16:01:00.000Z", ...ids, executeBatch: mismatchedReadback }))
+        .rejects.toThrow("Reissue status unconfirmed (postcondition_mismatch). Run --preflight before any retry.");
+      expect(calls).toBe(4);
+      expect(database.prepare("SELECT COUNT(*) AS count FROM owner_invitations").get()).toEqual({ count: 2 });
+    } finally {
+      database.close();
+    }
+  });
+
+  it("falls back to a fixed request category when the batch error category is untrusted", async () => {
+    const database = createMigratedDatabase();
+    const executeBatch = createD1Batch(database);
+    const maliciousCategory = "request_failed sentinel-token-like-secret";
+    let calls = 0;
+    const maliciousBatch = async (batch: Array<{ sql: string; params: SqlParam[] }>) => {
+      calls += 1;
+      if (calls === 3) {
+        const error = new Error("untrusted provider detail");
+        Object.assign(error, { category: maliciousCategory });
+        throw error;
+      }
+      return executeBatch(batch);
+    };
+    try {
+      await issueBootstrapInvitation({ target: validTarget(), token, now: "2026-11-20T16:00:00.000Z", executeBatch });
+      const reissueToken = Buffer.alloc(32, 10).toString("base64url");
+      const error = await reissueBootstrapInvitation({ target: validTarget(), token: reissueToken,
+        now: "2026-11-20T16:01:00.000Z", invitationId: "e4500000-0000-4000-8000-000000000001",
+        operationId: "e4500000-0000-4000-8000-000000000002", executeBatch: maliciousBatch })
+        .then(() => null, (caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toBe("Reissue status unconfirmed (request_failed). Run --preflight before any retry.");
+      expect((error as Error).message).not.toContain(maliciousCategory);
+      expect((error as Error).message).not.toContain(reissueToken);
     } finally {
       database.close();
     }
@@ -417,7 +475,7 @@ describe("Phase 4.5 isolated owner bootstrap", () => {
     }
   });
 
-  it("reports uncertain status after a committed response loss and then preflights before retry", async () => {
+  it("confirms a committed response loss from the exact persisted reissue records", async () => {
     const database = createMigratedDatabase();
     const executeBatch = createD1Batch(database);
     const ids = { invitationId: "e4500000-0000-4000-8000-000000000001", operationId: "e4500000-0000-4000-8000-000000000002" };
@@ -432,11 +490,68 @@ describe("Phase 4.5 isolated owner bootstrap", () => {
         return result;
       };
       await expect(reissueBootstrapInvitation({ target: validTarget(), token: replacementToken, now: "2026-11-20T16:01:00.000Z", ...ids,
-        executeBatch: losesResponse })).rejects.toThrow(/status unconfirmed.*--preflight/);
+        executeBatch: losesResponse })).resolves.toBe(`0.${replacementToken}`);
+      expect(calls).toBe(4);
       expect(database.prepare("SELECT COUNT(*) AS count FROM owner_invitations").get()).toEqual({ count: 2 });
-      await expect(reissueBootstrapInvitation({ target: validTarget(), token: Buffer.alloc(32, 11).toString("base64url"), now: "2026-11-20T16:02:00.000Z",
-        invitationId: "e4500000-0000-4000-8000-000000000003", operationId: "e4500000-0000-4000-8000-000000000004",
-        executeBatch })).resolves.toBe(`0.${Buffer.alloc(32, 11).toString("base64url")}`);
+    } finally {
+      database.close();
+    }
+  });
+
+  it.each([
+    ["guard metadata", (results: Array<Record<string, unknown>>) => { results[0].meta = { changes: 1 }; }],
+    ["write metadata", (results: Array<Record<string, unknown>>) => { results[1].meta = { changes: 0 }; }],
+    ["result count", (results: Array<Record<string, unknown>>) => { results.pop(); }],
+    ["statement status", (results: Array<Record<string, unknown>>) => { results[4].success = false; }],
+  ])("confirms a complete reissue after altered %s only when persisted operation records prove it", async (_case, alter) => {
+    const database = createMigratedDatabase();
+    const executeBatch = createD1Batch(database);
+    const replacementToken = Buffer.alloc(32, 13).toString("base64url");
+    const ids = { invitationId: "e4500000-0000-4000-8000-000000000001", operationId: "e4500000-0000-4000-8000-000000000002" };
+    let calls = 0;
+    const alteredResponse = async (batch: Array<{ sql: string; params: SqlParam[] }>) => {
+      calls += 1;
+      const results = await executeBatch(batch);
+      if (calls === 3) alter(results as Array<Record<string, unknown>>);
+      return results;
+    };
+    try {
+      await issueBootstrapInvitation({ target: validTarget(), token, now: "2026-11-20T16:00:00.000Z", executeBatch });
+      await expect(reissueBootstrapInvitation({ target: validTarget(), token: replacementToken,
+        now: "2026-11-20T16:01:00.000Z", ...ids, executeBatch: alteredResponse })).resolves.toBe(`0.${replacementToken}`);
+      expect(database.prepare("SELECT COUNT(*) AS count FROM owner_invitations").get()).toEqual({ count: 2 });
+      expect(database.prepare("SELECT COUNT(*) AS count FROM owner_operation_receipts WHERE operation=?").get("owner.bootstrap_invitation_reissue"))
+        .toEqual({ count: 1 });
+      expect(database.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='owner.bootstrap_invitation_reissued'").get())
+        .toEqual({ count: 1 });
+    } finally {
+      database.close();
+    }
+  });
+
+  it.each([
+    ["guard_mismatch", (results: Array<Record<string, unknown>>) => { results[0].meta = { changes: 1 }; }],
+    ["write_count_mismatch", (results: Array<Record<string, unknown>>) => { results[1].meta = { changes: 0 }; }],
+    ["response_invalid", (results: Array<Record<string, unknown>>) => { results.pop(); }],
+    ["statement_failed", (results: Array<Record<string, unknown>>) => { results[4].success = false; }],
+  ])("withholds invitation material after %s when postcondition records do not prove commit", async (category, alter) => {
+    const database = createMigratedDatabase();
+    const executeBatch = createD1Batch(database);
+    const ids = { invitationId: "e4500000-0000-4000-8000-000000000001", operationId: "e4500000-0000-4000-8000-000000000002" };
+    let calls = 0;
+    const uncommittedAlteredResponse = async (batch: Array<{ sql: string; params: SqlParam[] }>) => {
+      calls += 1;
+      if (calls !== 3) return executeBatch(batch);
+      const results = batch.map((_statement, index) => ({ success: true, results: [], meta: { changes: index === 0 ? 0 : 1 } }));
+      alter(results);
+      return results;
+    };
+    try {
+      await issueBootstrapInvitation({ target: validTarget(), token, now: "2026-11-20T16:00:00.000Z", executeBatch });
+      await expect(reissueBootstrapInvitation({ target: validTarget(), token: Buffer.alloc(32, 14).toString("base64url"),
+        now: "2026-11-20T16:01:00.000Z", ...ids, executeBatch: uncommittedAlteredResponse }))
+        .rejects.toThrow(new RegExp(`status unconfirmed \\(${category}\\)`));
+      expect(database.prepare("SELECT COUNT(*) AS count FROM owner_invitations").get()).toEqual({ count: 1 });
     } finally {
       database.close();
     }
