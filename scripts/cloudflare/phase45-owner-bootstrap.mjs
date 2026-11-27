@@ -63,6 +63,17 @@ function safeHttpStatus(status) {
   return Number.isInteger(status) && status >= 100 && status <= 599 ? `http_non_ok_${status}` : "http_non_ok";
 }
 
+async function safeHttpErrorCategory(response) {
+  const statusCategory = safeHttpStatus(response.status);
+  if (statusCategory === "http_non_ok") return statusCategory;
+  const payload = await response.json().catch(() => null);
+  const codes = Array.isArray(payload?.errors) ? payload.errors.map((error) => error?.code) : [];
+  const code = codes.find((candidate) => (typeof candidate === "number" && Number.isSafeInteger(candidate)
+      ? /^\d{1,10}$/.test(String(candidate))
+      : typeof candidate === "string" && /^\d{1,10}$/.test(candidate)));
+  return code === undefined ? statusCategory : `${statusCategory}_cf_${code}`;
+}
+
 export function validateTarget({ databaseId, databaseName, accountId, configText }) {
   const bindings = [...configText.matchAll(/^\[\[d1_databases\]\]([\s\S]*?)(?=^\[|(?![\s\S]))/gm)];
   if (bindings.length !== 1) fail("Phase 4.5 bootstrap config must contain exactly one D1 binding.");
@@ -99,7 +110,7 @@ export async function requestD1(target, token, batch) {
   } catch {
     throw d1RequestError("fetch_failed");
   }
-  if (!response.ok) throw d1RequestError(safeHttpStatus(response.status));
+  if (!response.ok) throw d1RequestError(await safeHttpErrorCategory(response));
   const payload = await response.json().catch(() => null);
   if (payload?.success !== true || !Array.isArray(payload.result)) throw d1RequestError("response_invalid");
   return payload.result;
@@ -508,7 +519,7 @@ export async function reissueBootstrapInvitation({ target, token, now, invitatio
     category = reissueResultCategory(writes, batch.length);
   } catch (error) {
     if (D1_REQUEST_ERROR_CATEGORIES.has(error?.category)) category = error.category;
-    else if (typeof error?.category === "string" && /^http_non_ok(?:_[1-5]\d\d)?$/.test(error.category)) category = error.category;
+    else if (typeof error?.category === "string" && /^http_non_ok(?:_[1-5]\d\d(?:_cf_\d{1,10})?)?$/.test(error.category)) category = error.category;
     else category = "batch_failed";
   }
   try {

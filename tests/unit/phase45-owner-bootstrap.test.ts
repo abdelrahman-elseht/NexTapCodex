@@ -95,6 +95,42 @@ describe("Phase 4.5 isolated owner bootstrap", () => {
     }
   });
 
+  it("includes only a bounded numeric Cloudflare error code from a non-OK JSON body", async () => {
+    const sentinel = "hostile-provider-message-token-sentinel";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      errors: [{ code: 7500, message: sentinel }],
+    }), { status: 400 }));
+    try {
+      let caught: unknown;
+      try {
+        await requestD1(validTarget(), "token", []);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toMatchObject({
+        category: "http_non_ok_400_cf_7500",
+        message: "Phase 4.5 D1 request failed. No invitation material was returned.",
+      });
+      expect(JSON.stringify(caught)).not.toContain(sentinel);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("retains the fixed HTTP category when a non-OK response body has no bounded numeric code", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      errors: [{ code: "75000000000", message: "hostile provider detail" }],
+    }), { status: 400 }));
+    try {
+      await expect(requestD1(validTarget(), "token", [])).rejects.toMatchObject({
+        category: "http_non_ok_400",
+        message: "Phase 4.5 D1 request failed. No invitation material was returned.",
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("reports unknown write-batch failures as batch_failed without exposing thrown values", async () => {
     const database = createMigratedDatabase();
     const executeBatch = createD1Batch(database);
