@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#f5f1e9">
+    <title>Owner editor | NexTap</title>
+    <link rel="stylesheet" href="/owner/styles.css">
+    <script defer src="/owner/app.js"></script>
+    <script defer src="/owner/catalog.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/owner/" aria-label="NexTap owner editor">
+        <img id="brand-image" src="/nextap_logo_vector.svg" alt="NexTap">
+        <span hidden>NexTap</span>
+      </a>
+      <div class="topbar-right">
+        <span id="session-indicator" class="session-indicator"><span class="status-dot"></span>Owner workspace</span>
+        <button id="retry-load" class="button button-light button-small" type="button" aria-label="Reload workspace" title="Reload workspace">Reload</button>
+      </div>
+    </header>
+
+    <main id="app" class="app-shell" aria-busy="true">
+      <section id="loading-state" class="state-screen" aria-live="polite">
+        <span class="loading-mark" aria-hidden="true"></span>
+        <p>Loading your workspace</p>
+      </section>
+
+      <section id="blocked-state" class="state-screen" hidden>
+        <div class="state-symbol" aria-hidden="true">!</div>
+        <h1 id="blocked-title">Workspace unavailable</h1>
+        <p id="blocked-message">We could not load your pages.</p>
+        <button id="blocked-retry" class="button button-dark" type="button">Try again</button>
+      </section>
+
+      <div id="workspace" hidden>
+        <div class="workspace-heading">
+          <div>
+            <p class="eyebrow">NexTap owner workspace</p>
+            <h1>Page editor</h1>
+          </div>
+          <div class="heading-actions">
+            <button id="preview-button" class="button button-light" type="button" disabled>Private preview</button>
+            <button id="save-button" class="button button-dark" type="button" disabled>Save draft</button>
+            <button id="publish-button" class="button button-accent" type="button" disabled>Save &amp; Publish</button>
+          </div>
+        </div>
+
+        <div id="global-feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+        <div id="global-error" class="feedback feedback-error" role="alert" hidden></div>
+
+        <section class="selection-row" aria-label="Page selection">
+          <label class="select-field">
+            <span>Business</span>
+            <select id="business-select" aria-label="Business"></select>
+          </label>
+          <label class="select-field">
+            <span>Page</span>
+            <select id="page-select" aria-label="Page"></select>
+          </label>
+          <div id="publication-status" class="publication-status"></div>
+          <span id="dirty-indicator" class="dirty-indicator" hidden>Unsaved changes</span>
+        </section>
+
+        <nav id="workspace-views" class="workspace-views" aria-label="Editor views" hidden>
+          <button id="profile-view-button" class="view-tab is-current" type="button" aria-pressed="true">Profile</button>
+          <button id="catalog-view-button" class="view-tab" type="button" aria-pressed="false" hidden>Catalog</button>
+          <button id="schedule-view-button" class="view-tab" type="button" aria-pressed="false">Schedule</button>
+        </nav>
+
+        <div id="no-pages" class="empty-state" hidden>
+          <h2>No pages available</h2>
+          <p>Your account does not have an editable page yet.</p>
+        </div>
+
+        <details id="redeem-invitation-panel">
+          <summary>Accept an invitation</summary>
+          <form id="redeem-invitation-form" method="post" action="/owner/invitations/redeem" class="schedule-form">
+            <label class="field">
+              <span>Invitation code</span>
+              <input id="redeem-invitation-code" type="password" autocomplete="off" spellcheck="false" maxlength="60" required>
+            </label>
+            <button id="redeem-invitation-submit" class="button button-dark" type="submit">Accept invitation</button>
+            <div id="redeem-invitation-error" class="feedback feedback-error" role="alert" hidden></div>
+          </form>
+        </details>
+
+        <div id="editor-layout" class="editor-layout" hidden>
+          <aside class="section-rail" aria-labelledby="sections-heading">
+            <div class="rail-heading">
+              <h2 id="sections-heading">Sections</h2>
+              <span id="section-count"></span>
+            </div>
+            <ol id="section-list" class="section-list"></ol>
+            <div id="section-empty" class="rail-empty" hidden>No sections are assigned to this page.</div>
+          </aside>
+
+          <section class="edit-pane" aria-labelledby="editor-title">
+            <div id="permission-empty" class="empty-state" hidden>
+              <h2>No editing permission</h2>
+              <p>You can view this page, but no section is assigned to your account for editing.</p>
+            </div>
+            <div id="section-editor" hidden>
+              <div class="pane-heading">
+                <div>
+                  <p id="section-kind" class="eyebrow"></p>
+                  <h2 id="editor-title">Section</h2>
+                </div>
+                <div id="reorder-controls" class="reorder-controls" hidden>
+                  <button id="move-up" class="button button-small button-light" type="button" aria-label="Move section up">Move up</button>
+                  <button id="move-down" class="button button-small button-light" type="button" aria-label="Move section down">Move down</button>
+                </div>
+              </div>
+              <div id="section-fields" class="section-fields"></div>
+              <div id="media-controls" class="media-controls" hidden>
+                <label class="file-field">
+                  <span>Upload image</span>
+                  <input id="media-input" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
+                </label>
+                <div id="upload-status" class="upload-status" role="status" aria-live="polite"></div>
+                <div id="media-attach-actions" class="media-attach-actions" hidden></div>
+              </div>
+            </div>
+            <div id="section-readonly" class="empty-state" hidden>
+              <h2>View only</h2>
+              <p>You do not have editing permission for this section.</p>
+            </div>
+          </section>
+        </div>
+
+        <section id="schedule-view" class="schedule-view" hidden aria-labelledby="schedule-title">
+          <div class="schedule-heading">
+            <div>
+              <h2 id="schedule-title">Schedule</h2>
+              <p id="schedule-timezone" class="schedule-timezone">Loading page timezone</p>
+            </div>
+            <button id="schedule-reload" class="button button-light button-small" type="button">Reload schedules</button>
+          </div>
+          <span id="schedule-dirty" class="dirty-indicator" hidden>Unsaved schedule changes</span>
+          <div id="schedule-feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+          <div id="schedule-error" class="feedback feedback-error" role="alert" hidden></div>
+          <div id="schedule-list" class="schedule-list" aria-live="polite"></div>
+          <form id="schedule-form" class="schedule-form" novalidate>
+            <div class="schedule-form-heading">
+              <div>
+                <h3>Add schedule</h3>
+                <p>Changes stay private until you publish them.</p>
+              </div>
+            </div>
+            <label class="field">
+              <span>Schedule type</span>
+              <select id="schedule-type" required>
+                <option value="weekly_hours">Weekly hours</option>
+                <option value="availability_override">Open or closed override</option>
+                <option value="announcement">Announcement</option>
+                <option value="offer">Offer window</option>
+              </select>
+            </label>
+            <div id="schedule-fields" class="schedule-fields"></div>
+            <div id="schedule-validation" class="schedule-validation" role="alert" hidden></div>
+            <button id="schedule-save" class="button button-dark" type="submit" disabled>Save schedule draft</button>
+          </form>
+        </section>
+
+        <section id="catalog-view" class="catalog-view" hidden aria-labelledby="catalog-title">
+          <div id="catalog-editor-root"></div>
+        </section>
+
+        <section id="staff-panel" class="staff-panel" hidden aria-labelledby="staff-title">
+          <div class="staff-heading">
+            <div>
+              <p class="eyebrow">Business access</p>
+              <h2 id="staff-title">Staff permissions</h2>
+            </div>
+            <button id="staff-toggle" class="button button-light button-small" type="button" aria-expanded="false">Manage staff</button>
+          </div>
+          <div id="staff-content" hidden>
+            <form id="invite-form" class="invite-form" novalidate>
+              <label class="field">
+                <span>Staff email</span>
+                <input id="invite-email" type="email" autocomplete="email" inputmode="email" maxlength="254" required>
+              </label>
+              <fieldset class="grant-fieldset">
+                <legend>Pages and permissions</legend>
+                <div id="grant-pages" class="grant-pages"></div>
+                <div id="capability-checklist" class="capability-checklist"></div>
+              </fieldset>
+              <button class="button button-dark" type="submit">Invite staff</button>
+            </form>
+            <div id="staff-feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+            <div id="staff-error" class="feedback feedback-error" role="alert" hidden></div>
+            <ul id="staff-list" class="staff-list"></ul>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
+      <div class="preview-dialog-header">
+        <div>
+          <p class="eyebrow">Private view</p>
+          <h2 id="preview-title">Page preview</h2>
+        </div>
+        <button id="close-preview" class="button button-light button-small" type="button">Close</button>
+      </div>
+      <iframe id="preview-frame" title="Private page preview" sandbox="allow-same-origin"></iframe>
+    </dialog>
+    <dialog id="leave-dialog" class="leave-dialog" aria-labelledby="leave-title" aria-describedby="leave-description">
+      <div class="leave-dialog-content">
+        <h2 id="leave-title">Unsaved changes</h2>
+        <p id="leave-description">Your changes have not been saved.</p>
+        <div class="dialog-actions">
+          <button id="stay-button" class="button button-light" type="button">Keep editing</button>
+          <button id="discard-button" class="button button-danger" type="button">Discard changes</button>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>
