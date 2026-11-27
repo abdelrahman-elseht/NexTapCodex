@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
-import { issueBootstrapInvitation, reissueBootstrapInvitation, validateTarget, verifyBootstrapReadiness } from "../../scripts/cloudflare/phase45-owner-bootstrap.mjs";
+import { issueBootstrapInvitation, reissueBootstrapInvitation, requestD1, validateTarget, verifyBootstrapReadiness } from "../../scripts/cloudflare/phase45-owner-bootstrap.mjs";
 
 const databaseId = "25ce0b82-84e4-49de-8b43-104e0d41d285";
 const databaseName = "nextap-phase45-acceptance-20261120-1552-bc4f-db";
@@ -71,6 +71,50 @@ function insertUnexpectedApplicationRow(database: DatabaseSync, table: string) {
 }
 
 describe("Phase 4.5 isolated owner bootstrap", () => {
+  it("classifies a rejected D1 fetch without exposing provider details", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("hostile provider secret"));
+    try {
+      await expect(requestD1(validTarget(), "token", [])).rejects.toMatchObject({
+        category: "fetch_failed",
+        message: "Phase 4.5 D1 request failed. No invitation material was returned.",
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("classifies a non-OK D1 response by numeric status and ignores its body", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("hostile provider secret", { status: 403 }));
+    try {
+      await expect(requestD1(validTarget(), "token", [])).rejects.toMatchObject({
+        category: "http_non_ok_403",
+        message: "Phase 4.5 D1 request failed. No invitation material was returned.",
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("reports unknown write-batch failures as batch_failed without exposing thrown values", async () => {
+    const database = createMigratedDatabase();
+    const executeBatch = createD1Batch(database);
+    let calls = 0;
+    const failingBatch = async (batch: Array<{ sql: string; params: SqlParam[] }>) => {
+      calls += 1;
+      if (calls === 3) throw { message: "provider credential" };
+      return executeBatch(batch);
+    };
+    try {
+      await issueBootstrapInvitation({ target: validTarget(), token, now: "2026-11-20T16:00:00.000Z", executeBatch });
+      await expect(reissueBootstrapInvitation({ target: validTarget(), token: Buffer.alloc(32, 10).toString("base64url"),
+        now: "2026-11-20T16:01:00.000Z", invitationId: "e4500000-0000-4000-8000-000000000001",
+        operationId: "e4500000-0000-4000-8000-000000000002", executeBatch: failingBatch }))
+        .rejects.toThrow("Reissue status unconfirmed (batch_failed). Run --preflight before any retry.");
+    } finally {
+      database.close();
+    }
+  });
+
   it("preflights the isolated database with read-only queries", async () => {
     const database = createMigratedDatabase();
     const executeBatch = vi.fn(createD1Batch(database));
@@ -279,7 +323,7 @@ describe("Phase 4.5 isolated owner bootstrap", () => {
     }
   });
 
-  it("falls back to a fixed request category when the batch error category is untrusted", async () => {
+  it("falls back to a fixed batch category when the batch error category is untrusted", async () => {
     const database = createMigratedDatabase();
     const executeBatch = createD1Batch(database);
     const maliciousCategory = "request_failed sentinel-token-like-secret";
@@ -301,7 +345,7 @@ describe("Phase 4.5 isolated owner bootstrap", () => {
         operationId: "e4500000-0000-4000-8000-000000000002", executeBatch: maliciousBatch })
         .then(() => null, (caught: unknown) => caught);
       expect(error).toBeInstanceOf(Error);
-      expect((error as Error).message).toBe("Reissue status unconfirmed (request_failed). Run --preflight before any retry.");
+      expect((error as Error).message).toBe("Reissue status unconfirmed (batch_failed). Run --preflight before any retry.");
       expect((error as Error).message).not.toContain(maliciousCategory);
       expect((error as Error).message).not.toContain(reissueToken);
     } finally {

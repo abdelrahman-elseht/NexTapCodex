@@ -21,7 +21,8 @@ const INVITATION_ID = "b4500000-0000-4000-8000-000000000003";
 const OPERATION_ID = "b4500000-0000-4000-8000-000000000004";
 const SLUG = "phase45-acceptance-synthetic-owner";
 const REISSUE_OPERATION = "owner.bootstrap_invitation_reissue";
-const D1_REQUEST_ERROR_CATEGORIES = new Set(["request_failed", "response_invalid"]);
+const SAFE_BOOTSTRAP_ERRORS = new WeakSet();
+const D1_REQUEST_ERROR_CATEGORIES = new Set(["fetch_failed", "response_invalid"]);
 const APPLICATION_TABLES = [
   "audit_events", "backup_media_prune_outbox", "business_pages", "businesses", "card_assignment_history",
   "card_batches", "cards", "catalog_categories", "catalog_product_categories", "catalog_products",
@@ -39,16 +40,27 @@ const REISSUE_ALLOWED_TABLES = new Set([
   "audit_events", "business_pages", "businesses", "owner_invitations", "owner_operation_receipts",
   "owner_service_settings", "pages_target_lease", "slug_registry",
 ]);
-const fail = (message) => { throw new Error(message); };
+const fail = (message) => {
+  const error = new Error(message);
+  SAFE_BOOTSTRAP_ERRORS.add(error);
+  throw error;
+};
 
 function reissueError(category) {
-  return new Error(`Reissue status unconfirmed (${category}). Run --preflight before any retry.`);
+  const error = new Error(`Reissue status unconfirmed (${category}). Run --preflight before any retry.`);
+  SAFE_BOOTSTRAP_ERRORS.add(error);
+  return error;
 }
 
 function d1RequestError(category) {
   const error = new Error("Phase 4.5 D1 request failed. No invitation material was returned.");
   error.category = category;
+  SAFE_BOOTSTRAP_ERRORS.add(error);
   return error;
+}
+
+function safeHttpStatus(status) {
+  return Number.isInteger(status) && status >= 100 && status <= 599 ? `http_non_ok_${status}` : "http_non_ok";
 }
 
 export function validateTarget({ databaseId, databaseName, accountId, configText }) {
@@ -76,7 +88,7 @@ function query(sql, params = []) {
   return { sql, params };
 }
 
-async function requestD1(target, token, batch) {
+export async function requestD1(target, token, batch) {
   let response;
   try {
     response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${target.accountId}/d1/database/${target.databaseId}/query`, {
@@ -85,9 +97,9 @@ async function requestD1(target, token, batch) {
       body: JSON.stringify({ batch }),
     });
   } catch {
-    throw d1RequestError("request_failed");
+    throw d1RequestError("fetch_failed");
   }
-  if (!response.ok) throw d1RequestError("request_failed");
+  if (!response.ok) throw d1RequestError(safeHttpStatus(response.status));
   const payload = await response.json().catch(() => null);
   if (payload?.success !== true || !Array.isArray(payload.result)) throw d1RequestError("response_invalid");
   return payload.result;
@@ -495,7 +507,9 @@ export async function reissueBootstrapInvitation({ target, token, now, invitatio
     const writes = await executeBatch(batch);
     category = reissueResultCategory(writes, batch.length);
   } catch (error) {
-    category = D1_REQUEST_ERROR_CATEGORIES.has(error?.category) ? error.category : "request_failed";
+    if (D1_REQUEST_ERROR_CATEGORIES.has(error?.category)) category = error.category;
+    else if (typeof error?.category === "string" && /^http_non_ok(?:_[1-5]\d\d)?$/.test(error.category)) category = error.category;
+    else category = "batch_failed";
   }
   try {
     if (await reissuePostcondition({ executeBatch, record, now, invitationId, operationId,
@@ -549,7 +563,9 @@ async function main(args) {
     try {
       process.stdout.write(`${await reissueBootstrapInvitation({ target, token: randomToken, now: new Date().toISOString(), invitationId, operationId, executeBatch: runner })}\n`);
     } catch (error) {
-      process.stderr.write(`${error instanceof Error ? error.message : "Reissue status unconfirmed. Run --preflight before any retry."}\n`);
+      process.stderr.write(`${error instanceof Error && SAFE_BOOTSTRAP_ERRORS.has(error)
+        ? error.message
+        : "Reissue status unconfirmed (batch_failed). Run --preflight before any retry."}\n`);
       process.exitCode = 1;
     }
     return;
