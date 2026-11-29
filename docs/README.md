@@ -1,47 +1,59 @@
-# Documentation index
+# Migration documentation index
 
-- [Architecture and repository map](ARCHITECTURE.md): where to locate code and place new modules.
-- [Current technology stack](TECH_STACK.md): verified runtime, framework, package, deployment, and test tooling with migration target clearly separated.
-- [Cloudflare preparation](../infra/cloudflare/README.md): configuration boundaries and the gated future runtime layout.
-- [Migration credential readiness](handovers/MIGRATION_CREDENTIALS.md): required provider access, least-privilege scopes, and local secret handling.
-- [NexTap codebook](../CODEBOOK.md): shared domain vocabulary used by product and implementation docs.
-- [Testing guide](TESTING.md): current test commands, risk-based routing, story selectors, and migration-aware validation.
-- [Shared components and services](COMPONENTS.md): curated catalog of stable shared UI/domain contracts.
-- [Data model](DATA_MODEL.md): current Supabase model references and proposed D1 logical target.
-- [Known issues and regression guards](KNOWN_ISSUES.md): recurring failure modes and the checks that prevent them returning.
-- [Product contract](product/PRODUCT.md): product behavior and constraints.
-- [User and admin stories](specs/USER_ADMIN_STORIES.md): acceptance criteria and corresponding browser journeys.
-- [Contacts scoped specification](specs/NEXTAP_CONTACTS_SCOPED_SPEC.md): historical bounded VCF feature scope and implementation checks.
-- [Contacts implementation prompt](specs/NEXTAP_CONTACTS_AND_PROVIDER_AGENT_PROMPT.md): historical agent task instructions; current code and stories take precedence.
-- [Security and performance implementation record](specs/NEXTAP_SECURITY_PERFORMANCE_IMPLEMENTATION.md): dated source and local-fixture evidence; hosted provider behavior must be reverified.
-- [Landing delivery and Supabase exit PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md): phased product scope, owner decisions, success gates, and migration requirements.
-- [Shared internal administration ADR](adr/0001-shared-internal-administration.md): accepted staff capability and cross-business authorization boundary.
-- [Engineering foundation PRD](specs/NEXTAP_ENGINEERING_FOUNDATION_PRD.md): approved foundation scope for adaptive docs, story-based E2E, dependency checks, architecture rules, and inactive Codex hooks.
-- [Original agent specification](specs/NEXTAP_FROM_SCRATCH_AGENT_SPEC.md): historical implementation requirements.
-- [Integration handover](handovers/INTEGRATION_HANDOFF.md): environment and preproduction integration evidence.
-- [Observability handover](handovers/OBSERVABILITY_HANDOFF.md): telemetry and performance evidence.
-- [Architecture and capacity handoff](handovers/ARCHITECTURE_CAPACITY_HANDOFF.md): read-only schema, request-path, cache, quota, and analytics audit.
-- [Launch architecture handoff](handovers/LAUNCH_ARCHITECTURE_HANDOFF.md): security, cache parity, analytics, and operational launch gates.
-- [Staging schema reconciliation handoff](handovers/STAGING_SCHEMA_RECONCILIATION_HANDOFF.md): Staging migration history, rollout evidence, and hosted validation gates.
-- [Staging validation and production release handoff](handovers/STAGING_VALIDATION_AND_PRODUCTION_RELEASE_HANDOFF.md): current DNS/TLS and Preview state, remaining Auth and hosted tests, first release, rollback, and ongoing staging workflow.
-- [Environment separation and CI/CD handoff](handovers/ENVIRONMENT_SEPARATION_AND_CICD_HANDOFF.md): branch, code, data, Auth, Storage, migration, CI/CD, release, and rollback guardrails for isolated Staging and Production.
-- [Self-review and release gates](handovers/SELF_REVIEW_RELEASE_GATES.md): automated author-owned diff/risk/evidence checks, bootstrap order, and one-owner `staging` → `main` releases.
-- [GitHub PR and release workflow](handovers/GITHUB_PR_AND_RELEASE_WORKFLOW.md): single-owner PR #6 merge path, branch protection choices, Staging acceptance, and future `staging` → `main` releases.
-- [Hosted Staging validation progress](handovers/HOSTED_STAGING_VALIDATION_PROGRESS.md): protected hosted workflow, deployment identity evidence, credential confinement and remaining acceptance gates.
-- [Hosted Staging validation handoff](handovers/HOSTED_STAGING_VALIDATION_HANDOFF.md): current accepted run, provider access matrix, release gates and copy/paste continuation prompt.
-- [Staging admin business creation incident](handovers/STAGING_ADMIN_BUSINESS_CREATION_INCIDENT.md): missing-RPC diagnosis, migration resolution, verification, and prevention guard.
-- [Optimization handover](handovers/optimization-experience-handoff.md): optimization phases and follow-up verification.
-- [Business Editor reliability handover](handovers/BUSINESS_EDITOR_RELIABILITY_HANDOFF.md): phases 1–3, payment-link limitations, regression results, and browser evidence.
-- [Admin UX, card deletion, provider links and mobile email handoff](handovers/ADMIN_UX_CARD_DELETION_PROVIDER_EMAIL_HANDOFF.md): feature scope, acceptance criteria, database/browser guardrails, and promotion sequence.
-- [Implementation reports](implementation/): detailed reports for completed changes.
-- [Research](research/): provider documentation and technical findings.
+This tree keeps the current Cloudflare target, migration acceptance requirements, resource/runbook guidance, and the latest owner decisions and evidence. Archived implementation tasks, legacy architecture maps, old handovers, application source, and package/config files are intentionally absent.
 
-`handovers/` preserves dated reports and task instructions. Use current source, configuration, and test results to establish present behavior; historical reports retain their original dates and verification scope. Add new handovers here and link them from this index when they supersede existing operational guidance.
+## Target and product contracts
 
-- [Contacts local handoff](handovers/CONTACTS_LOCAL_HANDOFF.md): implementation, local verification, blocked Supabase/native gates and Staging prerequisites.
-- [Business loading fix handoff](handovers/BUSINESSES_LOADING_FIX_HANDOFF.md): diagnosis and verification of admin business-list loading.
-- [Business creation photo fix handoff](handovers/BUSINESS_CREATION_PHOTO_FIX_HANDOFF.md): business creation image workflow evidence.
-- [Image cropping handoff](handovers/IMAGE_CROPPING_HANDOFF.md): image crop behavior and browser evidence.
-- [Wallet payment Staging handoff](handovers/WALLET_PAYMENT_STAGING_HANDOFF.md): wallet action integration and Staging validation.
-- [Contacts UX handoff](handovers/CONTACTS_UX_HANDOFF.md): contact-photo and secondary-link UX evidence.
-- [Preproduction quality handoff](handovers/PREPROD_QUALITY_HANDOFF.md): preproduction validation and unresolved gates.
+- [Product contract](product/PRODUCT.md) captures the audience, workflows, brand, and target-runtime invariants without carrying forward the old implementation.
+- [Target architecture](ARCHITECTURE.md) defines Cloudflare runtime boundaries and local/staging/production parity.
+- [Testing and acceptance guide](TESTING.md) defines target test layers and evidence requirements.
+- [Landing delivery and Supabase exit PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) is authoritative for target architecture, URLs, migration scope, security, performance, operations, and exit criteria.
+- [AI implementation handoff](AI_HANDOFF_PROMPT.md) is the copy-ready brief.
+- [Rebuild execution plan](REBUILD_EXECUTION_PLAN.md) records the current owner direction to execute one complete replacement workstream and the profile stack recommendation.
+- [User and admin stories](specs/USER_ADMIN_STORIES.md) records customer, staff, owner, card, and manufacturing outcomes to preserve.
+- [Data model](DATA_MODEL.md) and [CODEBOOK](../CODEBOOK.md) provide current/target entity relationships and stable domain terms.
+
+## Detailed acceptance specifications
+
+The execution specifications below remain domain contracts and test inventories. Their historical phase sequencing is not the implementation sequence for this clean rebuild.
+
+- [Phase 0 routing plan](specs/NEXTAP_PHASE_0_EXECUTION_PLAN.md)
+- [Phase 1 environments and controls](specs/NEXTAP_PHASE_1_EXECUTION_SPEC.md)
+- [Phase 2 administration and data](specs/NEXTAP_PHASE_2_EXECUTION_SPEC.md)
+- [Phase 3 static publication and media](specs/NEXTAP_PHASE_3_EXECUTION_SPEC.md)
+- [Phase 4 cards and manufacturing](specs/NEXTAP_PHASE_4_EXECUTION_SPEC.md)
+- [Phase 4.5 owner service and catalog](specs/NEXTAP_PHASE_4_5_OWNER_SERVICE_EXECUTION_SPEC.md)
+- [Staging scenario checklist](PHASE_4_5_STAGING_E2E_CHECKLIST.md)
+- [Owner-service recovery runbook](runbooks/PHASE_4_5_OWNER_SERVICE_RECOVERY.md)
+- [Known target issues index](KNOWN_ISSUES.md)
+- [Owner-service known issues](known-issues/owner-service.md)
+
+## Cloudflare operations
+
+- [Cloudflare resource and environment inventory](../infra/cloudflare/README.md)
+- [Authenticated Cloudflare resource snapshot (2026-11-30)](../infra/cloudflare/RESOURCE_SNAPSHOT_20261130.md)
+- [Phase 1 environments](../infra/cloudflare/PHASE_1_ENVIRONMENTS.md)
+- [Access and authorization controls](../infra/cloudflare/PHASE_1_CONTROLS.md)
+- [Operations](../infra/cloudflare/PHASE_1_OPERATIONS.md)
+- [Recovery](../infra/cloudflare/PHASE_1_RECOVERY.md)
+- [D1 schema decisions](../infra/cloudflare/d1/SCHEMA_DECISIONS.md)
+- [D1 schema review](../infra/cloudflare/d1/PHASE_1_SCHEMA_REVIEW.md)
+- [Recurring Cloudflare setup issue](known-issues/cloudflare-setup.md)
+
+## Current decisions and evidence
+
+- [Profile delivery baseline and migration audit](research/LANDING_PAGE_CLOUDFLARE_MIGRATION_AUDIT.md)
+- [Profile feature, cost, and performance analysis](research/CLOUDFLARE_PROFILE_FEATURES_COST_AND_PERFORMANCE_20261114.md)
+- [Phase 0 owner decision](research/PHASE_0_P0_4_DECISION_REVIEW.md)
+- [Phase 1 closeout status](research/PHASE_1_CLOSEOUT_STATUS_20261114.md)
+- [Phase 1 owner decision packet](research/PHASE_1_OWNER_DECISION_PACKET_20261114.md)
+- [Static JavaScript artifact delivery decisions](research/PHASE_1_PHASE_3_JS_DELIVERY_HANDOFF.md) records cache and rollback requirements for scripts.
+- [Phase 2 recovery rehearsal](research/PHASE_2_D1_RECOVERY_REHEARSAL_20261115.md)
+- [Phase 2 staging parity evidence](research/PHASE_2_STAGING_ADMIN_CARD_VERIFICATION_20261115.md)
+- [Phase 3/4 owner-directed closeout and remaining recheck](research/PHASE_3_4_OWNER_DIRECTED_CLOSEOUT_20261122.md)
+- [Phase 4.5 integration acceptance evidence](research/PHASE_4_5_INTEGRATION_ACCEPTANCE_20261120.md)
+- [Phase 4.5 performance and cost evidence](research/PHASE_4_5_CATALOG_PERFORMANCE_COST_20261122.md)
+- [Phase 4.5 media authorization evidence](research/PHASE_4_5_MEDIA_AUTHORIZATION_EVIDENCE_20261122.md)
+- [Phase 4.5 scheduler/recovery evidence](research/PHASE_4_5_SCHEDULER_RECOVERY_ALERT_EVIDENCE_20261122.md)
+
+Read the dated evidence as facts about the named environment and date. The rebuild plan distinguishes accepted decisions from unverified deployment and production gates.

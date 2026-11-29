@@ -32,7 +32,7 @@ The 100–10,000 business range is modest in record count. The hard work is repl
 | --- | --- | --- |
 | The app is Next.js 15.5.28 / React 19.1.1 with `@supabase/ssr` and `@supabase/supabase-js`. | `package.json` | Verified in checkout |
 | Public `/b/[slug]` is dynamic and resolves a publication through Supabase RPCs. | `src/app/b/[slug]/page.tsx`; `src/lib/business/public-publication.ts` | Verified in checkout |
-| Local publication caches are process/Next caches, not a globally shared CDN artifact. | `src/lib/business/public-publication.ts`; `docs/handovers/ARCHITECTURE_CAPACITY_HANDOFF.md` | Verified in checkout; active production cache headers need live testing |
+| Local publication caches are process/Next caches, not a globally shared CDN artifact. | `src/lib/business/public-publication.ts`; `docs/finished/handovers/ARCHITECTURE_CAPACITY_HANDOFF.md` | Verified in checkout; active production cache headers need live testing |
 | Valid `/c/{token}` performs `resolve_card`; VCF routes are dynamic; managed media is routed through Next and Supabase Storage. | `src/app/c/[token]/route.ts`; `src/app/b/[slug]/contact.vcf/route.ts`; `src/app/api/media/[...path]/route.ts` | Verified in checkout |
 | AVIF is accepted by upload validation but publication media path extraction excludes `.avif`. | `supabase/migrations/20261028070727_allow_avif_business_media.sql`; `supabase/migrations/20261024021635_publication_media_privacy.sql` | Verified; production impact depends on deployed migration/RLS path |
 | Menu is an editor URL today, not a structured publication contract. | `src/app/admin/businesses/_components/business-editor.tsx`; `src/components/business/public-snapshot.tsx` | Verified in checkout |
@@ -40,7 +40,7 @@ The 100–10,000 business range is modest in record count. The hard work is repl
 | Production deployment is currently Vercel and request observation showed no Cloudflare cache headers. | Recorded read-only deployment/request checks in `egm-working-hypothesis.md` | Verified for that deployment/request only; not proof DNS cannot be proxied |
 | 16-second 3G failure is caused only by Supabase. | User report plus one synthetic Chrome run below | Not established; the run identifies both slow first response and a slow hero image |
 
-The older capacity handoff at `docs/handovers/ARCHITECTURE_CAPACITY_HANDOFF.md` reports a much smaller preproduction dataset (241 businesses/pages, 206 publications, 497 cards, 104 media objects) and identifies the dynamic routes. Those counts are historical and must be re-read from the authoritative production export before sizing the migration.
+The older capacity handoff at `docs/finished/handovers/ARCHITECTURE_CAPACITY_HANDOFF.md` reports a much smaller preproduction dataset (241 businesses/pages, 206 publications, 497 cards, 104 media objects) and identifies the dynamic routes. Those counts are historical and must be re-read from the authoritative production export before sizing the migration.
 
 ## Current Architecture Map
 
@@ -161,7 +161,7 @@ Cold request inventory: 11 JavaScript resources (~157 KB transferred), 3 fonts (
 
 Warm reload cached/revalidated 13 of 31 subresources and reduced FCP to 2.27 s, but the document still had a 2.16 s response start and a 6.11 s load event. The HTML response remains `no-store`, so the browser continues to make a fresh page request. DevTools console showed no JavaScript exception; its CSP `eval` issue was generated while the inspection tool evaluated page timing, and a deprecated-entry warning came from the measurement probe.
 
-Evidence artifacts: [cold mobile screenshot](../../.lavish/abdelrahman-cold-trace.png), [warm-run screenshot](../../.lavish/abdelrahman-slow3g-cpu4.png), and [warm-run Chrome performance trace](../../.lavish/abdelrahman-slow3g-cpu4.json.gz). The trace and screenshots contain public profile content and should be treated as production-derived artifacts.
+Evidence artifacts: cold mobile screenshot (`.lavish/abdelrahman-cold-trace.png`), warm-run screenshot (`.lavish/abdelrahman-slow3g-cpu4.png`), and warm-run Chrome performance trace (`.lavish/abdelrahman-slow3g-cpu4.json.gz`). The trace and screenshots contain public profile content and should be treated as production-derived artifacts.
 
 ### Next Work, Ranked by Measured Delay
 

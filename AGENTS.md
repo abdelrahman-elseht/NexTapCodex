@@ -1,27 +1,11 @@
-# Repository Guidelines
+# NexTap Cloudflare rebuild
 
-## Navigation
+Start with [the handoff prompt](docs/AI_HANDOFF_PROMPT.md), [the rebuild plan](docs/REBUILD_EXECUTION_PLAN.md), and [the migration document index](docs/README.md). This worktree starts with documentation. Build the complete replacement in Cloudflare from those contracts.
 
-* For architecture, database, or cross-module changes, consult `docs/ARCHITECTURE.md` and only read the related file in it before implementation.
-* For NexTap domain terms such as page, publication, slug alias, and card token, consult `CODEBOOK.md`.
-* For landing migration work, use `docs/specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md` as the target contract; distinguish its planned architecture from the current source described in `docs/ARCHITECTURE.md`.
-* For foundation changes, follow `docs/specs/NEXTAP_ENGINEERING_FOUNDATION_PRD.md`; use `docs/TESTING.md`, `docs/COMPONENTS.md`, `docs/DATA_MODEL.md`, and `docs/specs/USER_ADMIN_STORIES.md` only for their registered scopes. Run `npm run check:docs` after authoritative documentation changes and `npm run check:stories` after story/E2E coverage changes.
-* When package manifests or lockfiles change, use `npm run check:dependencies` and `docs/TESTING.md`; never auto-install packages from a hook and treat failed/offline audits as unverified.
-* When you resolve a new reusable error or blocker, add its symptom, verified cause, solution, and a regression guard to `docs/KNOWN_ISSUES.md`. If the cause or fix is still uncertain, record it as an open issue and label the uncertainty instead of guessing.
-* Use `docs/README.md` to locate relevant specifications and handoffs only when needed.
-* Inspect existing patterns before introducing new modules.
-
-## Structure
-
-* `@/*` maps to `src/*`.
-* Keep route-specific UI in route `_components/`.
-* Keep shared logic in the documented domain folders.
-* Place Next.js middleware and instrumentation directly under `src/`.
-
-## Changes & Verification
-
-* Preserve existing functionality and avoid unrelated refactoring.
-* For file moves, update imports, aliases, tests, CI paths, and documentation references.
-* Run relevant tests based on the changes. For structural or configuration changes, run typecheck, lint, unit tests, and a fresh production build.
-* Run browser/E2E tests when modifying user-facing workflows or routes.
-* Use UTF-8-safe operations and literal paths for Next.js directories such as `[id]` and `[slug]`.
+- The handoff and rebuild plan govern current scope, stack, and sequencing. The migration PRD and detailed specifications supply product, security, and acceptance requirements. Dated evidence applies to the recorded deployments.
+- Preserve documented product behavior, public URL and card contracts, authorization boundaries, and target data invariants. Use [CODEBOOK.md](CODEBOOK.md) for domain terms.
+- Use the same application and Worker entry points with Wrangler locally and on Cloudflare. Deploy and accept staging, then provision isolated production resources and deploy the same accepted release there with synthetic data. Keep application code and build identical. Production gets environment-specific bindings, resource identifiers, credentials, and Access configuration. Do not attach the production public hostname or move customer traffic. Supabase access and customer-data migration are deferred.
+- Follow the supplied Figma file exactly. Its business screens are demos. The staff dashboard is the factory that generates matching profiles using each business's saved data.
+- Serve published profiles and catalog assets through the static Cloudflare delivery path. Choose JavaScript and frontend tooling to support the design and interactions within the measured mobile performance budgets.
+- Use the authenticated Cloudflare MCP and Wrangler. Keep API credentials in the runtime secret store. Verify resource ownership and isolation before reuse.
+- Close the current work with staged browser workflows, performance and operational evidence, and a verified production configuration and deployment procedure. Record blockers against the specific missing capability.

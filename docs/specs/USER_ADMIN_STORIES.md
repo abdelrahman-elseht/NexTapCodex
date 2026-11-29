@@ -6,17 +6,17 @@ Path globs: ["src/app/**", "src/components/**", "src/lib/**", "tests/e2e/**", "s
 Topic tags: stories, e2e, public, admin, cards, migration, security
 ---
 
-# NexTap user and admin stories
+# NexTap Core Migration Stories
 
-This catalog is the behavioral contract for NexTap and the source of truth for end-to-end coverage. Each story describes a user outcome, observable acceptance criteria, lifecycle stage, risk, environment/fixture prerequisites, and tagged test evidence. Tests should use the public UI and real backing routes wherever the environment is available. A mapped test is not passing coverage until it has passed in the named environment; skipped tests with unmet prerequisites remain blocked.
+This catalog preserves existing NexTap Core user outcomes while directing new implementation and validation toward the Cloudflare migration contract in `NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md`. Stories tagged `current` describe the legacy Next.js/Supabase/Vercel baseline; they are retained for parity and compatibility checks, not as the target design. Stories tagged `migration-active` or `planned` define Cloudflare target behavior. A mapped test is not passing evidence until it has passed in its named environment; skipped tests with unmet prerequisites remain blocked.
 
 ## Coverage status and lifecycle
 
-`Stage` describes product rollout: `current` is implemented on the live architecture; `migration-active` is being replaced or validated in the Cloudflare exit; `planned` has no implementation yet; `retired` is no longer supported. `Coverage` describes evidence: `covered` means the mapped test has passed in the required environment; `partial` means only part of acceptance is tested or recent passing evidence is absent; `blocked` means implementation/evidence depends on a missing fixture, credential, runtime, or environment; `not-covered` means no mapped test exists. Do not convert `blocked` or `planned` into passing coverage because the runner reports a skipped test.
+`Stage` describes product rollout: `current` is implemented only on the legacy baseline; `migration-active` is being replaced or validated in the Cloudflare cutover; `planned` defines target behavior not implemented yet; `retired` is no longer supported. `Coverage` describes evidence: `covered` means the mapped test has passed in the required environment; `partial` means only part of acceptance is tested or current parity evidence is absent; `blocked` means evidence depends on a missing fixture, credential, runtime, or environment; `not-covered` means no mapped test exists. Do not convert `blocked` or `planned` into passing coverage because the runner reports a skipped test.
 
-Every E2E test declares tags in its runner test options: `story:<ID>`, `domain:<name>`, `risk:<critical|high|normal>`, one or more `env:<local|staging>` values, and `mutation:<read|write>`. Risk is about consequence if the behavior regresses, not test complexity. Mutation tags help selection but are not a safety control: mutation tests must retain runtime isolation checks and may never target Production. Keep the stable story ID when implementation moves from Supabase to D1/Workers; update its evidence and stage rather than creating a duplicate story.
+Every E2E test declares tags in its runner options: `story:<ID>`, `domain:<name>`, `risk:<critical|high|normal>`, one or more `env:<local|staging>` values, and `mutation:<read|write>`. Risk is consequence, not complexity. Mutation tags are selection metadata, not a safety control. Preserve stable user-outcome IDs during implementation changes; add a `MIG-*` story when acceptance depends on a Cloudflare-only contract such as static CDN delivery, R2, KV fallback, D1 publication, or route coexistence.
 
-Use `npx e2e list --tag story:PUB-02 --target mobile` to inspect selection and `npx e2e run --tag story:PUB-02 --target mobile` to run it. Use `--tag-mode all` for intersections, such as `--tag domain:cards --tag risk:critical --tag-mode all`; use `--last-failed` for the prior run's failures. A change selects directly affected story tags first, then connected high-risk stories. Run the full active catalog only for phase/release gates, explicit full regression, or broad uncertain changes. Unknown path-to-story mappings must be resolved explicitly; selectors must not silently select all tests.
+Use `npm run select:stories -- --paths <changed-paths...> --track cloudflare-target` for migration implementation. Legacy route changes use `--track legacy-baseline` only when maintaining compatibility or gathering parity evidence. `npx e2e list --tag story:MIG-01 --target mobile` inspects a target story directly; run it only after its route/runtime fixture exists. Use `--tag-mode all` for tag intersections and `--last-failed` for a prior run's failures. The full active catalog is reserved for phase/release gates. Unknown paths or target stories without tests must be reported explicitly, never replaced with a full-suite run.
 
 ## Test actors and environments
 
@@ -24,19 +24,19 @@ Use `npx e2e list --tag story:PUB-02 --target mobile` to inspect selection and `
 | --- | --- | --- |
 | Visitor | Understand NexTap and open a business page from a card or QR code. | Anonymous browser session |
 | Business customer | Read a business microsite and use contact, directions, reviews, social, hours, services, and payment details. | Anonymous mobile browser |
-| NexTap owner/admin | Manage businesses, pages, sections, cards, batches, assignments, publishing, and exports. | Supabase Auth user linked in `public.owner_users` |
-| Manufacturing operator | Download a batch package and use its QR/NFC manifest. | Owner/admin access and an isolated test database |
+| NexTap internal admin | Manage businesses, pages, sections, cards, batches, assignments, publishing, and exports. | Current baseline uses Supabase Auth; target identity and authorization are defined by the migration PRD |
+| Manufacturing operator | Download a batch package and use its QR/NFC manifest. | Authorized internal access and an isolated target fixture |
 
 ### Credential handling
 
-The owner test account is configured in the ignored local `.env.local` file with:
+Legacy baseline E2E may use an owner account in ignored local `.env.local`:
 
 ```text
 E2E_USER_OWNER_USERNAME=<local secret>
 E2E_USER_OWNER_PASSWORD=<local secret>
 ```
 
-The values must never be copied into this catalog, an E2E test file, a screenshot, a PR description, or Git history. Use a dedicated Supabase project or branch for mutation tests. The current `e2e.config.ts` loads these variables automatically.
+The values must never be copied into this catalog, tests, screenshots, PR descriptions, or Git history. Legacy mutation tests require a dedicated disposable Supabase project. This credential pattern is not the Cloudflare target admin identity contract. Target tests must use an isolated Cloudflare environment and its approved identity path.
 
 ## Public marketing stories
 
@@ -166,7 +166,7 @@ The values must never be copied into this catalog, an E2E test file, a screensho
 
 ### AUTH-02 — Invalid sign-in is safe
 
-**Stage / coverage / risk / environment / fixture:** current / not-covered / critical / local and staging / invalid password that cannot mutate account state.
+**Stage / coverage / risk / environment / fixture:** current / partial / critical / local and staging / invalid password that cannot mutate account state; isolated local mobile run passed, Staging remains unverified.
 
 **As a visitor,** I want a failed sign-in to explain the problem without exposing whether an account exists.
 
@@ -258,7 +258,7 @@ The values must never be copied into this catalog, an E2E test file, a screensho
 
 ### ADM-BIZ-06 — Owner adds, removes, enables, and disables sections
 
-**Stage / coverage / risk / environment / fixture:** current / blocked / high / local and staging / isolated mutation fixture with confirmation and restore path.
+**Stage / coverage / risk / environment / fixture:** current / blocked / high / local and staging / isolated mutation fixture with confirmation and restore path; mapped E2E is `business-editor-actions.e2e.ts` and remains gated by `E2E_ALLOW_MUTATIONS`.
 
 **As an owner,** I want to control which sections appear on the public page.
 
@@ -424,21 +424,111 @@ The values must never be copied into this catalog, an E2E test file, a screensho
 
 **Stage / coverage / risk / environment / fixture:** current / partial / high / local and staging / public and admin keyboard flows, Arabic and English.
 
+**As a keyboard, Arabic, or English user,** I want focus order, labels, direction, and visible focus states to remain correct.
+
+**Acceptance:** Primary actions receive focus, form labels are associated, Arabic pages use RTL, English pages use LTR, and external links are safely marked.
+
+**E2E:** Public focus/RTL tests plus login/admin keyboard tests. Preserve these user outcomes in the Cloudflare renderer and target admin when those surfaces are implemented.
+
 ### MIG-01 — Cloudflare publication preserves existing public contracts
 
-**As the migration operator,** I want existing public URLs, data, and visitor behavior to remain correct when delivery moves from Supabase/Vercel to Cloudflare.
+**As the migration operator,** I want existing public URLs, data, and visitor behavior to remain correct through the cutover to Cloudflare.
 
-**Acceptance:** Stable `/b/{slug}`, retained aliases, direct-profile QR URLs, `/c/{token}` QR/NFC links, VCF downloads, public media, and the `has_menu` link continue to work; warm HTML is CDN-served without Worker/database execution; a failed publish can roll back; `/menu/*` remains owned by the Menu application.
+**Acceptance:** Stable `/b/{slug}`, retained aliases, direct-profile QR URLs, `/c/{token}` QR/NFC links, VCF downloads, public media, and the `has_menu` link continue to work through cutover; warm HTML is CDN-served without Worker execution or database access; a failed publish can roll back; `/menu/*` remains owned by the Menu application.
 
 **Stage / coverage / risk / environment / fixture:** migration-active / not-covered / critical / staging / paired legacy/Cloudflare fixtures, route/CDN header inspection, old-url registry, publish rollback fixture, and separate Menu route. Not countable until relevant migration routes exist.
 
 **E2E:** planned migration-acceptance suite; retain existing PUB/AUTH/ADM story IDs and add this story only for cross-cutover behavior.
 
-**As a keyboard, Arabic, or English user,** I want focus order, labels, direction, and visible focus states to remain correct.
+### MIG-02 — Published profile is a static CDN response
 
-**Acceptance:** Primary actions receive focus, form labels are associated, Arabic pages use RTL, English pages use LTR, and external links are safely marked.
+**As a visitor,** I want a warm business-profile URL to return the published artifact directly from the CDN.
 
-**E2E:** Public focus/RTL tests plus login/admin keyboard tests.
+**Acceptance:** A warm `/b/{slug}` response is a CDN hit with immutable/versioned artifact semantics and correct public cache headers. It causes no Worker invocation, D1/KV query, Supabase request, or Vercel origin request. A cold/unresolved slug follows only the explicitly approved fallback path and does not change the warm-hit contract.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / critical / Cloudflare staging / synthetic publication artifact, edge headers/cache trace, and Worker invocation counter.
+
+**E2E:** planned Cloudflare route test; assert response body, cache status, and invocation counters independently.
+
+### MIG-03 — R2 media is immutable and device-appropriate
+
+**As a visitor,** I want profile images served from the public media domain in a format and size supported by my device.
+
+**Acceptance:** Published media uses content-hashed immutable URLs on `media.nextap.services`; mobile derivatives meet the migration PRD transfer/dimension budgets; AVIF publication works when supported and a compatible WebP/JPEG fallback is available; public responses have long-lived cache headers; unpublished originals and private media are not public.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / Cloudflare staging / synthetic R2 objects in AVIF/WebP/JPEG, size variants, and a private sentinel.
+
+**E2E:** planned R2 delivery test; verify bytes, content type, cache headers, fallback, and private-object denial.
+
+### MIG-04 — Slug changes preserve printed and shared routes
+
+**As a business customer,** I want old QR/NFC destinations and shared profile links to keep reaching the intended business after a slug change.
+
+**Acceptance:** Current and retained slug aliases resolve to the same publication; reserved direct `/b/{slug}` QR URLs remain valid; `/c/{token}` continues to resolve the active assigned page; reassignment changes only the card destination; alias expiry follows the owner-approved retention rule.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / critical / Cloudflare staging / old/new slug fixtures, direct-link QR inventory, and assigned/unassigned card tokens.
+
+**E2E:** planned route compatibility test; verify old and new URLs and card redirects after a slug update/reassignment.
+
+### MIG-05 — Publication changes invalidate cache and support rollback
+
+**As an operator,** I want publication, unpublication, and rollback to become visible without serving a partially updated profile.
+
+**Acceptance:** New immutable R2 artifacts are complete before the active publication pointer changes; slug resolution and edge cache reflect the new version within the agreed freshness bound; unpublish removes public access; failed publish leaves the previous version active; rollback restores a prior complete version without database work on a warm static hit.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / critical / Cloudflare staging / two publication versions, injected artifact/pointer failures, purge observations, and unpublish marker.
+
+**E2E:** planned publication contract test; inject each failure boundary and assert the active pointer and public response remain complete.
+
+### MIG-06 — Internal admin publishes through the target control plane
+
+**As an authorized NexTap admin,** I want to edit canonical records and publish a complete public profile without making visitors depend on admin services.
+
+**Acceptance:** Internal admin authentication/authorization is enforced at the admin boundary; D1 stores canonical mutable business/page/card state and integrity constraints; application code owns domain rules; publish validates input, writes optimized R2 media and immutable artifacts, then atomically switches publication metadata; no public page request reads D1 or calls the admin Worker.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / critical / isolated Cloudflare staging / synthetic admin, page draft, media, publication versions, and audit record.
+
+**E2E:** planned admin publishing workflow; assert authorization, publication order, failure recovery, and public warm-hit independence separately.
+
+### MIG-07 — Menu remains a separate application
+
+**As a visitor,** I want an enabled menu banner to open the separate Menu & Ordering application.
+
+**Acceptance:** Landing publication data contains only the menu availability flag and stable public menu URL/identifier needed for the link; the landing Worker does not query the Menu database or invoke the Menu Worker; `/menu/*` routing remains owned by the separate application and unaffected by profile routing/cache rules.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / Cloudflare staging / menu-enabled and menu-disabled publications plus independent Menu route probe.
+
+**E2E:** planned route coexistence test; verify the banner flag behavior and that `/menu/*` reaches the Menu application independently.
+
+### MIG-08 — Owner edits and previews pages through the Cloudflare workspace
+
+**As an authorized owner,** I want to select a main or branch page, edit supported content, save a private draft, preview it, validate an image upload, and choose page-scoped staff permissions.
+
+**Acceptance:** The workspace uses only pages and section capabilities returned by the owner service; draft saves use expected revisions and preserve private state; preview is read-only and private; media upload sends all expected revisions and reports a validated private asset reference; invitation checklists expose only delegable capabilities on selected pages. Explicit publication uses an idempotent operation and expected revisions; the prior public version remains active until verified delivery and activation complete, while stale revisions preserve the saved draft and permit a safe retry. Real Access identity, authorization, D1/R2 effects, invitation delivery, Pages delivery/freshness, and cross-business denial remain independently verified.
+
+**Stage / coverage / risk / environment / fixture:** migration-active / partial / high / local UI-only mock API and isolated Cloudflare staging / synthetic main and branch pages, supported section content, private media response, staff permission checklist, and mocked publication-operation lifecycle. Browser fixtures do not exercise Access, Worker authorization, D1, R2, email delivery, or real Pages delivery/freshness; those remain separate route and hosted acceptance gates.
+
+**E2E:** `tests/e2e/phase4-owner.e2e.ts` checks the real Worker UI assets against an isolated mock API fixture at desktop and mobile viewports, including stale-revision recovery, operation polling, and main/branch public-fixture isolation. It is UI evidence only and does not satisfy the target route or hosted Pages freshness gates.
+
+### MIG-09 — Owners schedule page availability and announcements
+
+**As an authorized owner,** I want to set recurring and temporary availability and schedule announcements so that public page changes take effect only after explicit publication.
+
+**Acceptance:** Weekly intervals support overnight hours anchored to their start weekday, explicit all-day state, and adjacent intervals; overlapping intervals are rejected. Dated changes reject nonexistent local times and require a chosen UTC offset for repeated daylight-saving times. Open/Closed overrides have an expiry and can be cancelled. Announcements show their current state and next transition. Saving a schedule draft leaves public content unchanged; publication is revision- and generation-fenced, idempotent, and changes only the intended page after delivery verification. Real Cron timing, Worker authorization, D1 atomicity, and Pages freshness remain separate runtime and hosted gates.
+
+**Stage / coverage / risk / environment / fixture:** migration-active / partial / high / local UI-only mock API and isolated Cloudflare staging / synthetic owner, main and branch pages, schedule revisions/generations, daylight-saving boundaries, operation polling, and page-scoped public fixtures. Local UI mocks do not prove Cron latency, D1 commit behavior, Access authorization, or Pages delivery.
+
+**E2E:** `tests/e2e/phase4-owner.e2e.ts` checks weekly overnight/all-day serialization, overlap and daylight-saving errors, override expiry/cancellation, announcement state/transition, revision/idempotency payloads, stale-generation draft preservation, and delayed public fixture update on the selected page only.
+
+### MIG-10 — Visitors browse a published catalog and prepare a WhatsApp message
+
+**As a customer,** I want to browse products and prepare a cart message in the same business page session so I can ask the business about selected items.
+
+**Acceptance:** The catalog and cart are separate in-page views under the canonical business URL. Catalog bytes load only on first entry and are reused during later view changes. Hidden products and hidden prices are not exposed. Cart lines preserve selected options, quantities, and only permitted display-price snapshots in same-device storage scoped by business; storage expires seven days after the last change. On cart entry, unavailable products or changed options/prices are marked or removed for correction before a WhatsApp link can be prepared. The preview states that the business confirms final price and availability. The flow does not create an order, payment, reservation, inventory hold, or completed-order state, and emits no new catalog analytics events.
+
+**Stage / coverage / risk / environment / fixture:** migration-active / partial / high / local browser with mocked owner/public APIs and catalog payload plus isolated Cloudflare staging pending / synthetic 100-product maximum catalog, hidden-price product, stale product/option/price variants, controlled cart clock, and a disposable owner fixture. Local mocks do not prove D1 authorization, R2/CDN freshness, static warm delivery, cache behavior, Android performance, or hosted acceptance.
+
+**E2E:** `tests/e2e/phase45-catalog.e2e.ts` currently checks owner catalog edits and the visitor's lazy-load/reuse against a 100-product fixture, hidden product/price omission, in-page navigation, and no-JavaScript profile visibility at mobile and desktop viewport targets. Cart-line persistence, seven-day expiry, catalog reconciliation, and WhatsApp message preparation remain integration coverage to add. Captured payload bytes are local fixture measurements only; approved ten-run Slow 3G/4x CPU and low-end Android budgets remain staging acceptance work.
 
 ### OPS-01 — Diagnostics remain controlled
 
@@ -452,13 +542,13 @@ The values must never be copied into this catalog, an E2E test file, a screensho
 
 ## E2E execution plan
 
-### Known unmapped stories
+### Evidence and migration target status
 
-These are explicit coverage gaps, not stories silently omitted from selection: `AUTH-02` (generic failed-login behavior), `ADM-BIZ-06` (section add/remove/enable lifecycle), `STATE-01` (controlled loading state), and `MIG-01` (Cloudflare route/CDN/rollback/Menu coexistence, planned until migration routes exist). `MKT-03` is only partially covered because the existing landing journey proves the no-contact fallback, not the configured WhatsApp case. Keep this list synchronized with test tags and update status only after required-environment evidence passes.
+The Cloudflare target stories `MIG-01` through `MIG-07` are intentionally planned/not-covered until target routes and isolated fixtures exist. `MIG-08` and `MIG-09` have partial UI-only mock API evidence; they do not prove the Cloudflare auth, data, scheduler, or delivery boundaries. These stories are the default selection for migration implementation; legacy stories remain for customer-outcome parity and old-URL compatibility. `STATE-01` is unmapped. `AUTH-02` has passing isolated-local mobile evidence; Staging remains unverified, so coverage is partial. `ADM-BIZ-06` is mutation-gated and requires a disposable database. `MKT-03` remains partial until the configured WhatsApp case is run. A story with no target test is a visible target gap; do not substitute a legacy test as proof of Cloudflare behavior.
 
 ### Selection and evidence policy
 
-The current runner supports file, test-tag, title-regex, target, agent, and last-failed selection. Keep selections reviewable with `e2e list` before execution when the selection is generated from a diff. Use one worker for shared test databases, `--retries 0` for mutation journeys unless the operation is explicitly idempotent, and mutation runtime guards regardless of tags. A test that skips for a missing credential/fixture is `blocked`, not evidence of a pass. Full regression is a release/phase gate, not the default response to every source edit.
+The runner supports file, test-tag, title-regex, target, agent, and last-failed selection. The path selector also supports `--track cloudflare-target` and `--track legacy-baseline`. Review each selected test with `e2e list` before execution. Use one worker for shared databases, `--retries 0` for mutation journeys unless the operation is idempotent, and retain runtime isolation guards regardless of tags. A skipped test is blocked, not evidence. Full target regression is a migration phase/release gate, not the default for every source edit.
 
 Tag examples:
 
@@ -468,23 +558,25 @@ test("anonymous visitors see a branded unknown-slug state", {
 }, async ({ app, screen }) => { /* ... */ });
 ```
 
-Use `test.skip` prerequisites as before and add a clear reason. Do not infer that `mutation:write` alone prevents production writes; configs and fixture setup must reject production explicitly. Before moving from Supabase tests to Cloudflare tests, keep both sets during parity validation; only retire old-environment coverage after its migration exit gate passes.
+Use `test.skip` prerequisites and provide the concrete blocker. A tag is not authorization. Target write tests must verify the isolated Cloudflare environment and synthetic fixture before changing state. Run legacy and Cloudflare checks together only for parity/cutover gates; a legacy pass cannot stand in for a target pass.
 
 ### Safe anonymous suite
+
+This is a legacy-baseline smoke suite; it does not validate Cloudflare delivery.
 
 ```powershell
 npx.cmd e2e run --config e2e.config.ts --target mobile tests/e2e/public-journey.e2e.ts tests/e2e/public-security.e2e.ts --workers 1 --retries 0
 ```
 
-This suite is safe against a shared project because it does not mutate owner data.
+This suite is read-only against the app's configured backend because it does not mutate owner data. Its purpose is to preserve current behavior during migration, not to certify the target architecture.
 
-### Owner read-only suite
+### Legacy owner read-only suite
 
-Run the owner login smoke and inventory/filter tests with the local owner variables. Do not enable mutation tests against a shared or production database.
+Run only when legacy auth/admin compatibility is in scope. Do not use this suite as target admin evidence. Do not enable mutation tests against a shared or production database.
 
-### Isolated mutation suite
+### Legacy isolated mutation suite
 
-Set `E2E_ALLOW_MUTATIONS=true` only when the configured Supabase project is disposable or an isolated branch with the required migrations. Then run:
+Set `E2E_ALLOW_MUTATIONS=true` only when the legacy Supabase project is explicitly disposable and isolated, with required migrations. These tests maintain baseline/parity evidence only; they do not verify the target D1/admin publishing contract. Then run:
 
 ```powershell
 npx.cmd e2e run --config e2e.config.ts --target desktop tests/e2e/admin-reordering.e2e.ts tests/e2e/owner-card-journey.e2e.ts tests/e2e/card-manufacturing.e2e.ts --workers 1 --retries 0
@@ -492,4 +584,4 @@ npx.cmd e2e run --config e2e.config.ts --target desktop tests/e2e/admin-reorderi
 
 ### Definition of done
 
-Every non-retired story has a lifecycle stage, coverage state, risk, environment and fixture prerequisites, and one or more current mapped tests or an explicit not-covered/blocked reason. E2E tests carry valid stable story/domain/risk/environment/mutation tags. No source test stores credentials. Coverage reports separate pass, fail, skip/block, and planned. Public and owner critical paths pass at mobile and desktop widths at the gate relevant to the change. Mutation tests pass only against an isolated disposable local/Staging project; Production is rejected before mutation. Cloudflare migration stories gain evidence alongside their Supabase predecessors until route/data parity and rollback gates pass.
+Every non-retired story has a stage, coverage state, risk, environment and fixture prerequisites, and mapped tests or an explicit blocker. New migration implementation changes select target-track contracts. Legacy stories remain active only for outcome parity and URL/card compatibility until the matching migration exit gate passes. Cloudflare stories gain passing evidence only from Cloudflare-compatible local/staging environments; Supabase/Vercel tests cannot prove CDN, R2, D1, KV, or Worker behavior. Mutation runs require an isolated disposable target and runtime guard; Production is rejected before mutation.

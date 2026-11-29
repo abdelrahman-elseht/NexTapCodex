@@ -1,73 +1,56 @@
 ---
-Status: current
-Owner: NexTap engineering
+Status: current target architecture
+Owner: NexTap Core engineering
 Supersedes: none
-Path globs: ["src/**", "tests/**", "scripts/**", "workers/**", "infra/**"]
-Topic tags: architecture, structure, runtime, imports
+Path globs: workers/**, infra/cloudflare/**, docs/ARCHITECTURE.md
+Topic tags: cloudflare, architecture, publication, security
 ---
 
-# Repository architecture
+# Cloudflare target architecture
 
-NexTap is a Next.js App Router modular monolith. The source tree is organized by runtime role first, then by domain.
+Status: active rebuild target
 
-This map describes the code that exists today. The Cloudflare migration is planned, not implemented; its acceptance gates are in the [landing delivery PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md). Keep the current routes and domain modules in place until the routing proof and migration phases establish their replacements.
+The detailed product contract and release acceptance remain in the [migration PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md). This page defines runtime ownership for the clean implementation. It contains no legacy source map.
 
-## Where code belongs
+## Runtime boundaries
 
-| Path | Responsibility |
-| --- | --- |
-| `src/app/` | URL routes, layouts, route handlers, loading and error states. Keep UI used by one route in a nearby `_components/` folder. |
-| `src/components/ui/` | Small reusable interface primitives such as branding, submit controls and confirmation controls. |
-| `src/components/admin/` | Reusable owner dashboard controls and inventory UI. |
-| `src/components/business/` | Public business-page rendering and payment/social/media presentation. |
-| `src/lib/business/` | Business content, provider rules, draft/editor helpers and public publication reads. |
-| `src/lib/cards/` | Permanent card URLs, QR codes and manufacturing exports. |
-| `src/lib/admin/` | Helpers shared by owner business and card administration, including pagination. |
-| `src/lib/auth/` | Owner authorization and identity checks. |
-| `src/lib/media/` | Image inspection, preparation, optimization and storage. |
-| `src/lib/supabase/` | Supabase adapters for server, public and middleware clients. |
-| `src/lib/observability/` | Sentry sanitization and operation telemetry. |
-| `src/lib/config/` | Environment and startup configuration guards, including Staging/Production project mapping. |
-| `infra/cloudflare/` | Cloudflare preparation notes and configuration boundaries; no deployed resource IDs or secrets. |
-| `supabase/migrations/` | Ordered database migrations. |
-| `supabase/tests/` | SQL contract and security tests. |
-| `tests/unit/` | Vitest tests for library modules and route handlers. |
-| `tests/e2e/` | Browser journeys run by the e2e runner. |
-| `scripts/database/` | Seed and database verification scripts. |
-| `scripts/media/` | Media maintenance scripts. |
-| `scripts/observability/` | Performance and observability lab scripts. |
-| `docs/` | Product specs, handovers, implementation notes and research. |
-| `assets/` | Source artwork and design references; runtime-served files belong in `public/`. |
-| `artifacts/` | Generated screenshots and QA evidence. |
+### Public profiles and catalogs
 
-## Migration-Ready Structure
+- A publication service validates a page snapshot, resolves its registered design, verifies prepared media, generates canonical HTML/CSS and any required feature-scoped JavaScript, builds immutable media derivatives, and records a manifest with integrity hashes.
+- Profile HTML and public media are uploaded as static objects and served through Cloudflare Pages/CDN and the approved R2 public-media path.
+- Warm `/b/{slug}` reads resolve to static content without Worker, D1, KV, Supabase, or application-origin execution. KV is limited to an explicitly allowed fallback route and can never authorize visibility, slug ownership, or card state.
+- Public pages are complete when delivered. Core profile content and primary actions work with JavaScript disabled. Catalog filtering/cart features may use small local JavaScript because their accepted flows require interaction.
+- Public caching, invalidation, historical-slug output, deactivation, rollback, and takedown follow the PRD freshness bounds. Publication activates only after every artifact and reference is verified.
 
-The current `src/lib/<domain>/` layout already separates profile, card, media, auth, and configuration responsibilities. Do not split it into speculative packages before a second runtime needs a shared contract.
+### Staff administration
 
-- Keep the existing Next.js application at the repository root while it is the live Core implementation.
-- Keep Cloudflare preparation and, later, non-secret deployment configuration under `infra/cloudflare/`. Resource IDs and secrets are environment-specific and do not belong in checked-in `.env` files.
-- Create `workers/<runtime>/` only after Phase 0 proves what code must execute at the edge. A warm `/b/{slug}` hit is required to bypass Worker execution, so the folder must not imply that every profile request enters a Worker.
-- Create `packages/<contract>/` only when separate runtimes need the same validated contract; keep business rules in application services and database constraints for integrity.
-- Keep Menu in its separate repository. Core profile rendering consumes the published `has_menu` value and URL contract only.
+- Staff UI assets are compiled to static files and served by a dedicated Cloudflare Worker with only staff bindings and configuration.
+- Cloudflare Access restricts admission to the staff host. The Worker verifies the Access identity and enforces the current D1 staff identity, active status, and capability on every operation.
+- The dashboard is the business-profile factory. Staff create business and branch records, set up profile templates/modules, edit drafts, assign cards, inspect preview, publish, operate schedules, manage owner-service grants, and run manufacturing workflows.
+- The dashboard's preview and publication use the same profile factory/template implementation. Demo Figma data illustrates a template and never becomes the default business record.
 
-These rules make the repository ready for extraction without moving working routes or committing empty package scaffolds before the serving model is proven.
+### Owner service
 
-## Import and placement rules
+- Owner UI assets and API run on a separate host and Worker, with isolated bindings, secrets, Access audience, and deployment lifecycle.
+- Access verifies the invited identity. Application authorization independently verifies issuer/subject mapping, active membership, page grants, capabilities, service enablement, revisions, and module assignment.
+- Owner drafts remain private until publication activation. Audit and idempotency records commit atomically with D1-owned mutations. Media stays private until publication verifies the public derivative.
+- Catalog/cart prepares a message for business confirmation. It is not Core order state, payment processing, or an inventory reservation.
 
-- Use the `@/*` alias for imports from `src/`; it resolves to `src/*`.
-- Keep route-specific modules in the route segment. Prefix non-route folders with `_` so Next.js does not treat them as route segments.
-- Put reusable behavior behind a small domain interface in `src/lib/<domain>/` instead of duplicating it in route files.
-- Keep browser-only modules in `src/components/` or a route `_components/` folder and keep server actions/route handlers in `src/app/`.
-- Add new unit tests under `tests/unit/` and browser tests under `tests/e2e/`; do not mix generated evidence with source tests.
-- Keep root-level files for repository configuration and discovery (`next.config.ts`, Sentry configs, test/build configs, `README.md`, `AGENTS.md`, and environment examples). Next.js middleware and instrumentation live directly in `src/` beside `src/app/`.
+### Data and object storage
 
-## Common change paths
+- D1 stores canonical mutable businesses, pages, drafts, aliases, identities/grants, cards, schedules, audit, and publication pointers/manifests as required by the [data model](DATA_MODEL.md).
+- R2 private buckets store incoming originals and unpublished source media. R2 public storage contains verified immutable derivatives and publication artifacts.
+- KV may accelerate bounded lookup fallback only. It is never authoritative and never changes the public static hot path.
+- External object operations do not share a D1 transaction. Use stable operation IDs, integrity manifests, staged uploads, conditional D1 activation, cleanup, and reconciliation for partial failures.
+- Menu & Ordering remains a separate system. Core stores the approved link switch and renders `/b/{slug}/menu` without a synchronous Menu API dependency.
 
-- Public business rendering: `src/app/b/[slug]/` → `src/lib/business/public-publication.ts` → `src/components/business/public-snapshot.tsx`.
-- Owner business editing: `src/app/admin/businesses/` and its `_components/` folder → `src/lib/business/`.
-- Card inventory/manufacturing: `src/app/admin/cards/` → `src/lib/cards/`.
-- Managed images: `src/app/api/admin/media/` → `src/lib/media/`.
-- Auth/session: `src/app/auth/`, `src/lib/auth/`, `src/lib/supabase/`, and `src/middleware.ts`.
+## Local, staging, and production parity
 
-- Owner editor transport: `src/app/api/admin/businesses/draft/route.ts` receives the editor's same-origin JSON save/publish requests; `src/app/admin/businesses/draft-actions.ts` validates and persists them.
-- Capability mapping: `src/lib/auth/owner.ts` enforces the internal admin role, while `src/lib/config/environment.mjs` owns the Staging/Production project mapping.
+- Wrangler is the target local runtime. Local requests use the same Worker entry points and asset bindings as staging, with local D1/R2/KV data and synthetic fixtures.
+- Development, staging, and production use one codebase and build artifact. Environment-specific Worker bindings, resource IDs, hostnames, Access applications, and secret values are supplied by configuration.
+- Resource inventories must be verified through the authenticated Cloudflare account before reuse. Existing scratch and acceptance resources are not assumed to be clean or production-safe.
+- After staging acceptance, provision isolated production resources and deploy the same application release with synthetic test data using environment-specific bindings and credentials. Do not route public DNS or customer traffic. Customer-data import and traffic cutover are follow-up work.
+
+## Source of truth
+
+Use the [migration PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) for required behavior, the [data model](DATA_MODEL.md) for entities/invariants, the [CODEBOOK](../CODEBOOK.md) for domain terms, the [stories](specs/USER_ADMIN_STORIES.md) for customer/admin outcomes, and the [testing guide](TESTING.md) for evidence. Record material implementation choices in the relevant module and a concise decision entry only when the choice changes a target contract.

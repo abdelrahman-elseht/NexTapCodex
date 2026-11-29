@@ -1,6 +1,4 @@
-# Product
-
-<!-- impeccable:product-schema 1 -->
+# NexTap product contract
 
 ## Platform
 
@@ -8,45 +6,35 @@ web
 
 ## Users
 
-NexTap serves two audiences: an internal owner team that creates businesses and manages cards, and customers of those businesses who open a mobile business page from an NFC tap or QR scan. The owner team creates and updates profiles, manages pages and branches, publishes changes, and assigns cards. Business customers want to contact a business, find its location and hours, review it, and browse its services with minimal effort.
+- NexTap staff create businesses and pages, manage cards and manufacturing, review changes, and retain recovery control.
+- Invited business owners and staff update only the businesses/pages and capabilities granted to them.
+- Business customers open a profile from an NFC tap or QR scan on a mobile device. They need contact, location, hours, services, reviews, payment instructions, and optional catalog/cart flows with minimal delay.
 
-## Product Purpose
+## Product purpose
 
-NexTap provides Egyptian businesses with NFC and QR cards that open a mobile business microsite. A visitor can find the business's contact channels, services, address, hours, social presence, external payment details, and review link in one place.
+NexTap gives a business one persistent profile destination reached by its QR and NFC cards. Authorized staff and owners can update and publish profile information without replacing a printed card.
 
-## Positioning
+## Product behavior
 
-One persistent card destination serves both NFC taps and QR scans. Owners update the published business page and card assignment in the internal admin without replacing the physical card.
+- Businesses own stable identities. They can have a main page and branch pages. Pages have stable IDs, drafts, public slugs, and immutable publications.
+- Old direct-profile slugs remain reserved and keep resolving to the same page. Card tokens remain stable while their active assignment can change.
+- Public profiles expose the business's configured contact, hours, location, social links, payment details, services/products, reviews, FAQs, gallery, and branch data. Menu & Ordering remains a separate product. The Core profile may link to `/b/{slug}/menu` without calling Menu at runtime.
+- Catalog/cart is a customer-side request-preparation experience, not payment processing or a Core order. The business confirms final pricing and availability.
+- Arabic RTL and English LTR are supported.
+- Access is separate for staff and invited owners. Application authorization, active grants, revisions, and audit behavior remain required even when Cloudflare Access authenticates a user.
 
-## Operating Context
+## Brand and design reference
 
-The internal owner team uses a protected admin application for business and page creation, editing, section ordering, preview and publishing, branches, card assignment and reassignment, activation, batch manufacturing exports, and CSV exports. Visitors open a public page from a phone; primary actions should include WhatsApp, telephone, maps, opening hours, and reviews when those details exist.
+Use the supplied NexTap Figma file as the exact visual source. The provided business screens are demos. The staff admin dashboard is the factory for creating dynamic business profiles that follow those designs using each business's saved content. Do not make demo sample data the default for real profiles.
 
-## Capabilities and Constraints
+## Technical constraints
 
-- Next.js web application with Supabase-backed data, owner authentication, authorization, and row-level security.
-- Public pages and admin tooling support Arabic RTL and English LTR; Arabic is the current default.
-- Business pages are assembled from editable ordered sections and can represent contact, hours, social links, external payment information, links, services, galleries, reviews, and branches.
-- Cards support QR/NFC resolution, activation, deactivation, assignment and reassignment; batches support manufacturing asset and CSV exports.
-- Payments are business-provided external/contact details, including Egyptian options such as InstaPay, Vodafone Cash, Etisalat Cash (e& money), Orange Cash (Mobinil), and bank transfer. NexTap does not process payments.
-- Card resolution must preserve stable card destinations while observing current activation, assignment, and published-page state.
-- Preserve existing Supabase integrations and security boundaries. Do not add backend complexity or expose owner credentials.
-- Current support for card batch manufacturing is under development; do not remove its changes or depend on unapplied migrations without evidence from the local project.
+- Cloudflare is the target platform. Workers own request-time APIs and business rules. D1 is the mutable Core store. R2 owns media and immutable publication objects. Pages/CDN serves the verified published profile HTML and media.
+- A warm public profile read must bypass Worker, D1, KV, Supabase, and application-origin execution.
+- Published profile HTML is generated from a publication snapshot at publish time. Core content and primary contact actions work without JavaScript. Optional interactions may use small deferred scripts.
+- Public profile output must remain within the approved PRD performance budgets on Slow 3G, 4× CPU, and low-end mobile devices.
+- Local development runs the target Worker and assets with Wrangler against local D1/R2/KV bindings. Staging and production use the same Worker entry points and build, with environment-specific bindings, resource IDs, and credentials.
 
-## Brand Commitments
+## Evidence and constraints
 
-The product name is NexTap and the supplied NexTap SVG logo is the brand asset. The visual direction uses light/off-white grounds, dark typography, and restrained gold accents from the logo. The supplied Synais screenshots are quality and composition inspiration only, not an identity or layout to duplicate.
-
-## Evidence on Hand
-
-- Brand mark: `public/nextap_logo_vector.svg`.
-- Supplied card artwork: `assets/brand/card_design.pdf`.
-- Routes, templates, workflows, tests, and database migrations in the repository document existing product behavior. No customer testimonials, named customer roster, or verified aggregate usage figures were provided; do not invent them.
-
-## Product Principles
-
-- One published destination can be reached by either a tap or scan.
-- Put the business's most useful customer actions first on mobile.
-- Let the owner update a destination without replacing a printed card.
-- Make the card, business, and publish state operationally clear to the internal team.
-- Support Arabic-first use while preserving a complete English LTR experience.
+The migration PRD, user/admin stories, data model, Cloudflare runbooks, and dated staging records in this worktree are the requirements and evidence set. Legacy application source and historical handovers were intentionally removed from this worktree. Do not fabricate product data, customer testimonials, performance results, acceptance evidence, or resource state.

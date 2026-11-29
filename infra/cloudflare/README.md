@@ -1,18 +1,24 @@
-# Cloudflare Preparation
+# Cloudflare resource and environment reference
 
-This directory holds migration preparation notes. It contains no deployed configuration, resource IDs, or credentials. Production DNS, routes, and Cloudflare resources remain unchanged until the PRD phase gates authorize them.
+This directory preserves the current Cloudflare environment inventory and operating decisions. It contains no credentials. The rebuild agent must verify each resource in the authenticated account before reuse, creation, or modification.
 
-## Configuration Boundaries
+## Resource and operational records
 
-- Local Next.js values stay in `.env.local`, based on `.env.example`.
-- Cloudflare CLI credentials use process/CI variables documented in `.env.cloudflare.example`. The API token is a secret and must never enter application/browser variables.
-- Worker runtime bindings and environment-specific D1, KV, R2, and route identifiers belong in Wrangler configuration, not `.env` files. Create that configuration only after the Phase 0 routing proof establishes the serving model and resources exist.
-- Cloudflare Access team domain and application audience are identifiers for Access verification, not substitutes for application authorization.
-- The selected admin hostname is `admin.nextap.services`. Create its Access application in staging after the route exists, then store the generated audience as `CLOUDFLARE_ACCESS_AUD` in the local secret file or CI secret store.
-- Do not add a secret key to public profile delivery. A warm profile route must meet the PRD's static/CDN delivery gate.
+- [Phase 1 environments](PHASE_1_ENVIRONMENTS.md) records development/staging resource names and bindings.
+- [Access and authorization controls](PHASE_1_CONTROLS.md) records the Access/application authorization split and boundary conditions.
+- [Operations](PHASE_1_OPERATIONS.md) records monitoring and on-call expectations.
+- [Recovery](PHASE_1_RECOVERY.md) records backup/restore work and operational gaps.
+- [D1 schema decisions](d1/SCHEMA_DECISIONS.md) and [schema review](d1/PHASE_1_SCHEMA_REVIEW.md) record owner-approved target data decisions.
+- [Owner-service recovery](../../docs/runbooks/PHASE_4_5_OWNER_SERVICE_RECOVERY.md) is the operating runbook for owner identity, publication rollback, and recovery.
 
-## Planned Layout
+## Clean-rebuild direction
 
-Keep the existing Next.js application at the repository root while it remains the current admin and profile implementation. Add a dedicated runtime under `workers/` only after the route proof confirms its responsibility and deployment model. Add shared contracts under `packages/` only when more than one runtime consumes the same schema. This avoids moving working routes or creating unused workspace packages before the architecture gate is met.
+- Use Wrangler to run the target Worker code and local bindings. Build outputs should be served by the same Worker assets bindings locally and in staging.
+- Keep development, staging, and future production Workers, D1 databases, R2 buckets, KV namespaces, Access apps, and secrets isolated according to the PRD.
+- Check the authenticated account before creating a resource. Reuse a verified existing resource where it matches the intended environment. Do not assume that this document proves a resource is currently deployed or healthy.
+- Provision development and staging first. After acceptance, provision isolated production resources and deploy the exact same release with synthetic fixtures behind Access or unrouted preview endpoints. Do not attach the production public hostname or route customers. Supabase access and customer-data migration are follow-up work.
+- Store generated Cloudflare API tokens in protected runtime/CI secret stores. Do not place tokens in this directory or include them in logs or reports.
 
-The present source map and domain ownership rules are in `docs/ARCHITECTURE.md`.
+## Primary contract
+
+The [Landing Delivery and Supabase Exit PRD](../../docs/specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) owns Cloudflare routing, immutable publication, data, security, performance, backup, recovery, migration, and cutover requirements. The [rebuild plan](../../docs/REBUILD_EXECUTION_PLAN.md) and [AI handoff prompt](../../docs/AI_HANDOFF_PROMPT.md) describe the clean full implementation task, existing authenticated Cloudflare access, and explicit deferred data-migration boundary.
