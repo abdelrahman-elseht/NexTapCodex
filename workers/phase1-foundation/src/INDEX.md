@@ -1,0 +1,9 @@
+# Foundation worker source
+
+Purpose: Contains the worker entry point, environment typing, template registration, and cohesive runtime modules for the Phase 1 application.
+
+Boundary: Source modules own runtime behavior; SQL schema and test-only fixtures are maintained in `infra` and `tests`.
+
+Important child folders: [browser-media](browser-media/INDEX.md), [domain](domain/INDEX.md), [profile-ui](profile-ui/INDEX.md), [routes](routes/INDEX.md), and [security](security/INDEX.md). Entry points include `index.ts`, `env.ts`, and `profile-templates.ts`.
+
+Navigation: Parent [Phase 1 foundation index](../INDEX.md).

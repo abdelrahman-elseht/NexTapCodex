@@ -1,0 +1,48 @@
+{
+  "name": "nextap-cloudflare-rebuild",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "build": "tsc --noEmit && wrangler deploy --dry-run --outdir dist",
+    "check:types": "tsc --noEmit",
+    "check:lint": "eslint .",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:dependencies": "npm audit --omit=dev && npm ls --depth=0",
+    "check:docs": "node scripts/check-traceability.mjs",
+    "check:file-budget": "node scripts/check-file-budget.mjs",
+    "check:stories": "node scripts/check-stories.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration/phase1-card-d1.test.ts tests/integration/phase1-card-errors.test.ts tests/integration/phase1-entitlements.test.ts tests/integration/phase1-media-publication.test.ts tests/integration/phase1-preview-media.test.ts tests/integration/phase1-profile-actions.test.ts tests/integration/phase1-publication-races.test.ts tests/integration/phase1-scheduled-publication.test.ts tests/integration/phase1-security-routes.test.ts tests/integration/phase1-static-export.test.ts tests/integration/phase1-worker-runtime.test.ts",
+    "test:recovery": "vitest run --config vitest.recovery.config.ts",
+    "db:migrate": "wrangler d1 migrations apply nextap-local --local",
+    "db:seed": "wrangler d1 execute nextap-local --local --file=tests/fixtures/phase1-d1/seed.sql",
+    "db:reset": "node scripts/reset-local-state.mjs",
+    "db:backup": "node scripts/local-backup.mjs",
+    "db:restore": "node scripts/local-restore.mjs",
+    "build:browser-media": "node scripts/build-browser-media.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@eslint/js": "^9.39.1",
+    "@jsquash/avif": "2.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "^9.39.1",
+    "globals": "^17.14.0",
+    "miniflare": "5.20261127.1-beta",
+    "prettier": "^3.7.4",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.1",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.50.0"
+  },
+  "dependencies": {
+    "fflate": "0.8.3",
+    "hono": "^4.10.6",
+    "jose": "6.2.18",
+    "qrcode-generator": "2.0.4",
+    "zod": "^4.1.12"
+  }
+}

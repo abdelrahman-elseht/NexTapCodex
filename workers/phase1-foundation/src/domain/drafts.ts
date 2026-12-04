@@ -1,0 +1,130 @@
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import { DomainError } from "./errors";
+import { getEntitlements } from "./entitlements";
+
+export async function updateSection(
+  db: D1Database,
+  input: { pageId: string; businessId: string; sectionKind: string; content: unknown; expectedRevision: number; actorId: string },
+): Promise<number> {
+  const page = await db.prepare("SELECT draft_revision FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL")
+    .bind(input.pageId, input.businessId).first<{ draft_revision: number }>();
+  if (!page) throw new DomainError("page_not_found", 404);
+  if (page.draft_revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
+  const section = await db.prepare("SELECT content_json FROM page_sections WHERE page_id = ? AND section_kind = ?")
+    .bind(input.pageId, input.sectionKind).first<{ content_json: string }>();
+  if (!section) throw new DomainError("section_not_found", 404);
+
+  const now = new Date().toISOString();
+  const references = collectMediaReferences(input.content);
+  const referenceStatements = await sectionReferenceStatements(db, input, references, section.content_json);
+  const results = await db.batch([
+    db.prepare(`UPDATE business_pages SET draft_revision = draft_revision + 1, updated_at = ?
+      WHERE id = ? AND business_id = ? AND draft_revision = ? AND EXISTS (
+        SELECT 1 FROM page_sections WHERE page_id = ? AND section_kind = ?
+      )`).bind(now, input.pageId, input.businessId, input.expectedRevision, input.pageId, input.sectionKind),
+    ...referenceStatements,
+    db.prepare(`UPDATE page_sections SET content_json = ?, revision = revision + 1, updated_at = ?
+    WHERE page_id = ? AND section_kind = ? AND EXISTS (
+      SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ?
+    )`).bind(JSON.stringify(input.content), now, input.pageId, input.sectionKind, input.pageId, input.businessId, input.expectedRevision + 1),
+    db.prepare(`INSERT INTO audit_events (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
+      SELECT ?, ?, 'draft.section.update', ?, 'section', ?, 'succeeded', ?, ? WHERE EXISTS (
+        SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ?
+      )`)
+      .bind(crypto.randomUUID(), input.actorId, input.businessId, input.sectionKind, JSON.stringify({ revision: input.expectedRevision + 1 }), now,
+        input.pageId, input.businessId, input.expectedRevision + 1),
+  ]);
+  if (results.some((result) => !result.success) || results[0]?.meta.changes !== 1 ||
+    results.at(-2)?.meta.changes !== 1 || results.at(-1)?.meta.changes !== 1) {
+    throw new DomainError("section_not_found_or_conflict", 409);
+  }
+  return input.expectedRevision + 1;
+}
+
+export async function createSection(
+  db: D1Database,
+  input: { pageId: string; businessId: string; sectionKind: string; position: number; content: unknown; actorId: string; expectedRevision: number },
+): Promise<number> {
+  if (!input.sectionKind.trim() || input.sectionKind.length > 80 || !Number.isSafeInteger(input.position) || input.position < 0) {
+    throw new DomainError("invalid_section", 400);
+  }
+  const now = new Date().toISOString();
+  const references = collectMediaReferences(input.content);
+  const referenceStatements = await sectionReferenceStatements(db, input, references, undefined);
+  const result = await db.batch([
+    db.prepare(`UPDATE business_pages SET draft_revision = draft_revision + 1, updated_at = ? WHERE id = ? AND business_id = ?
+      AND draft_revision = ? AND NOT EXISTS (SELECT 1 FROM page_sections WHERE page_id = ? AND (section_kind = ? OR position = ?))`)
+      .bind(now, input.pageId, input.businessId, input.expectedRevision, input.pageId, input.sectionKind, input.position),
+    ...referenceStatements,
+    db.prepare(`INSERT INTO page_sections (id, page_id, section_kind, position, enabled, content_json, revision, updated_at)
+      SELECT ?, ?, ?, ?, 1, ?, 1, ? WHERE EXISTS (
+        SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ?
+      )`)
+      .bind(crypto.randomUUID(), input.pageId, input.sectionKind, input.position, JSON.stringify(input.content), now,
+        input.pageId, input.businessId, input.expectedRevision + 1),
+    db.prepare(`INSERT INTO audit_events (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
+      SELECT ?, ?, 'draft.section.create', ?, 'section', ?, 'succeeded', ?, ? WHERE EXISTS (
+        SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ?
+      )`)
+      .bind(crypto.randomUUID(), input.actorId, input.businessId, input.sectionKind, JSON.stringify({ revision: input.expectedRevision + 1 }), now,
+        input.pageId, input.businessId, input.expectedRevision + 1),
+  ]);
+  if (result.some((entry) => !entry.success) || result[0]?.meta.changes !== 1 ||
+    result.at(-2)?.meta.changes !== 1 || result.at(-1)?.meta.changes !== 1) {
+    throw new DomainError("section_create_conflict", 409);
+  }
+  return input.expectedRevision + 1;
+}
+
+async function sectionReferenceStatements(
+  db: D1Database,
+  input: { pageId: string; businessId: string; sectionKind: string; expectedRevision: number },
+  references: Array<{ id: string; key: string }>,
+  previousContent: string | undefined,
+): Promise<D1PreparedStatement[]> {
+  if (previousContent) JSON.parse(previousContent);
+  const tier = await db.prepare("SELECT plan_tier FROM businesses WHERE id = ? AND status = 'active'")
+    .bind(input.businessId).first<{ plan_tier: string | null }>();
+  const imageLimit = getEntitlements(tier?.plan_tier).maxPageImages;
+  const desiredIds = new Set(references.map((reference) => reference.id));
+  const nonSectionIds = await db.prepare(`SELECT DISTINCT media_asset_id FROM page_media_references
+    WHERE page_id = ? AND reference_key NOT LIKE ?`).bind(input.pageId, `section:${input.sectionKind}:%`).all<{ media_asset_id: string }>();
+  const uniqueAssets = new Set((nonSectionIds.results ?? []).map((row) => row.media_asset_id));
+  for (const id of desiredIds) uniqueAssets.add(id);
+  if (imageLimit !== null && uniqueAssets.size > imageLimit) {
+    throw new DomainError("image_count_limit_exceeded", 409);
+  }
+  for (const id of desiredIds) {
+    const media = await db.prepare(`SELECT id FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ?
+      AND privacy = 'private' AND deleted_at IS NULL`).bind(id, input.businessId, input.pageId).first<{ id: string }>();
+    if (!media) throw new DomainError("media_reference_invalid", 409);
+  }
+  const fence = (revision: number) => `EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ${revision})`;
+  const newRevision = input.expectedRevision + 1;
+  const statements = [db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE ? AND ${fence(newRevision)}`)
+    .bind(input.pageId, `section:${input.sectionKind}:%`, input.pageId, input.businessId)];
+  const now = new Date().toISOString();
+  for (const reference of references) {
+    if (imageLimit !== null) {
+      statements.push(db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
+        SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND ${fence(newRevision)}
+          AND NOT EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ?)
+          AND (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) >= ?`)
+        .bind(input.pageId, input.pageId, input.businessId, input.pageId, reference.id, input.pageId, imageLimit));
+    }
+    statements.push(db.prepare(`INSERT INTO page_media_references (page_id, media_asset_id, reference_key, created_at)
+      SELECT ?, ?, ?, ? WHERE ${fence(newRevision)} AND EXISTS (
+        SELECT 1 FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ? AND privacy = 'private' AND deleted_at IS NULL
+      )`).bind(input.pageId, reference.id, `section:${input.sectionKind}:${reference.key}`, now,
+      input.pageId, input.businessId, reference.id, input.businessId, input.pageId));
+  }
+  return statements;
+}
+
+function collectMediaReferences(value: unknown, path = "root"): Array<{ id: string; key: string }> {
+  if (Array.isArray(value)) return value.flatMap((entry, index) => collectMediaReferences(entry, `${path}.${index}`));
+  if (!value || typeof value !== "object") return [];
+  const record = value as Record<string, unknown>;
+  const refs = typeof record.mediaAssetId === "string" ? [{ id: record.mediaAssetId, key: path }] : [];
+  return [...refs, ...Object.entries(record).flatMap(([key, entry]) => collectMediaReferences(entry, `${path}.${key}`))];
+}

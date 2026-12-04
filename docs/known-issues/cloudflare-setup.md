@@ -1,5 +1,12 @@
 # Cloudflare Setup
 
+## Delayed catalog repair can replace a newer publication pointer
+
+- **Symptom:** A delayed reconciliation repair for an earlier catalog revision can overwrite the active `current.json` pointer created by a newer publication, leaving the public catalog on stale content.
+- **Verified cause:** `repairCatalogReference` wrote the R2 `current.json` object unconditionally. If repair for revision 5 resumed after revision 6 had updated the pointer, the older repair could replace revision 6.
+- **Solution:** Use ETag conditional writes when repairing the catalog reference so the delayed write cannot replace an object that changed after it was read.
+- **Regression guard:** `tests/integration/phase1-catalog-artifact-publication.test.ts` delays the revision 5 repair until revision 6 updates the pointer, then verifies revision 5 cannot overwrite it. The focused test and typecheck passed in an isolated snapshot; final-candidate verification remains pending.
+
 ## Pages deployment lookup omits pagination metadata
 
 - **Symptom:** Owner publication can report `pages_deployment_lookup_incomplete` while looking up a Pages deployment.

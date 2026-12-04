@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.local-backups/
+.dev.vars
+.env.cloudflare.local
+
+workers/phase1-foundation/public/browser-media/

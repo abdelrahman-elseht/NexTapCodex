@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from "vitest";
+import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import { deletePrivateMedia, uploadPrivateMedia } from "../../workers/phase1-foundation/src/domain/media";
+import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
+
+const validAvif = Uint8Array.from(atob(opaqueAvif), (character) => character.charCodeAt(0));
+
+function mediaEnv(pageExists = true) {
+  const stored = new Map<string, Uint8Array>();
+  const metadata = new Map<string, Record<string, unknown>>();
+  const first = vi.fn(async (query: string, values: unknown[]): Promise<Record<string, unknown> | null> => {
+    if (query.includes("FROM business_pages") && pageExists) return { id: "page-1" };
+    const media = [...metadata.values()].find((row) => row.object_key && values.includes(row.object_key));
+    return media ?? null;
+  });
+  const run = vi.fn(async (query: string, values: unknown[]) => {
+    if (query.includes("INSERT INTO media_assets")) {
+      const [id, business_id, page_id, object_key, content_type, byte_length, sha256, created_at, width, height] = values;
+      metadata.set(String(id), { id, business_id, page_id, privacy: "private", media_role: "original", object_key,
+        content_type, byte_length, sha256, created_at, width, height, deleted_at: null });
+    }
+    if (query.includes("UPDATE media_assets SET deleted_at")) {
+      const row = metadata.get(String(values[1]));
+      if (row) row.deleted_at = values[0];
+    }
+    return { success: true, meta: { changes: 1 } };
+  });
+  const db = {
+    prepare: vi.fn((query: string) => {
+      let values: unknown[] = [];
+      const statement = {
+        bind(...bound: unknown[]) { values = bound; return statement; },
+        first: () => first(query, values),
+        run: () => run(query, values),
+      };
+      return statement;
+    }),
+  } as unknown as D1Database;
+  const bucket = {
+    put: vi.fn(async (key: string, value: Uint8Array) => { stored.set(key, value); }),
+    get: vi.fn(async (key: string) => {
+      const value = stored.get(key);
+      return value ? { arrayBuffer: async () => value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) } : null;
+    }),
+    delete: vi.fn(async (key: string) => { stored.delete(key); }),
+  } as unknown as R2Bucket;
+  return { env: { DB: db, PRIVATE_MEDIA: bucket }, bucket, db, first, run, stored, metadata };
+}
+
+const scope = { actorId: "staff-1", businessId: "biz-1", pageId: "page-1" };
+const imageInput = { bytes: validAvif, contentType: "image/avif" };
+
+describe("private AVIF media service", () => {
+  it("rejects a page outside the requested business/page scope before writing", async () => {
+    const fixture = mediaEnv(false);
+    await expect(uploadPrivateMedia(fixture.env, scope, imageInput)).rejects.toMatchObject({ code: "page_scope_not_found" });
+    expect(fixture.bucket.put).not.toHaveBeenCalled();
+  });
+
+  it("validates AVIF bytes, verifies the private object and reuses an identical upload", async () => {
+    const fixture = mediaEnv();
+    const first = await uploadPrivateMedia(fixture.env, scope, imageInput);
+    const second = await uploadPrivateMedia(fixture.env, scope, imageInput);
+    expect(first).toMatchObject({ contentType: "image/avif", width: 3, height: 2 });
+    expect(first.objectKey).toMatch(/^private\/biz-1\/page-1\/[a-f0-9]{64}\.avif$/);
+    expect(second.objectKey).toBe(first.objectKey);
+    expect(fixture.bucket.put).toHaveBeenCalledTimes(1);
+    expect(fixture.bucket.get).toHaveBeenCalled();
+  });
+
+  it("rejects spoofed or structurally invalid image payloads", async () => {
+    const fixture = mediaEnv();
+    await expect(uploadPrivateMedia(fixture.env, scope, { bytes: validAvif, contentType: "image/png" }))
+      .rejects.toMatchObject({ code: "unsupported_or_mismatched_media_type" });
+    await expect(uploadPrivateMedia(fixture.env, scope, { bytes: new Uint8Array(0), contentType: "image/avif" }))
+      .rejects.toMatchObject({ code: "invalid_media_size" });
+    await expect(uploadPrivateMedia(fixture.env, scope, { bytes: new Uint8Array(64), contentType: "image/avif" }))
+      .rejects.toMatchObject({ code: "invalid_avif_image" });
+    expect(fixture.bucket.put).not.toHaveBeenCalled();
+  });
+
+  it("tombstones only private originals after their references have been removed", async () => {
+    const fixture = mediaEnv();
+    fixture.first.mockResolvedValueOnce({ id: "media-1", business_id: "biz-1", page_id: "page-1", privacy: "private",
+      media_role: "original", object_key: "private/biz-1/page-1/hash", deleted_at: null });
+    fixture.first.mockResolvedValueOnce(null);
+    await deletePrivateMedia(fixture.env, scope, "media-1");
+    expect(fixture.bucket.delete).toHaveBeenCalledWith("private/biz-1/page-1/hash");
+
+    fixture.first.mockResolvedValueOnce({ id: "media-2", business_id: "biz-1", page_id: "page-1", privacy: "public",
+      media_role: "derivative", object_key: "public/biz-1/page-1/hash", deleted_at: null });
+    await expect(deletePrivateMedia(fixture.env, scope, "media-2")).rejects.toMatchObject({ code: "media_scope_mismatch" });
+  });
+});

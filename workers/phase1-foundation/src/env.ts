@@ -1,0 +1,46 @@
+import type { D1Database, Fetcher, KVNamespace, R2Bucket } from "@cloudflare/workers-types";
+
+export type StaffRole = "administrator" | "publisher" | "editor" | "inventory" | "auditor";
+
+export interface Env {
+  APP_ENV: string;
+  LOCAL_TEST_AUTH: string;
+  SUPABASE_ENABLED: string;
+  DIAGNOSTICS_ENABLED: string;
+  CLOUDFLARE_ACCESS_ISSUER?: string;
+  CLOUDFLARE_ACCESS_AUD?: string;
+  OWNER_ACCESS_ISSUER?: string;
+  OWNER_ACCESS_AUD?: string;
+  DB: D1Database;
+  PUBLIC_OUTPUT: R2Bucket;
+  PRIVATE_MEDIA: R2Bucket;
+  LOOKUP_CACHE: KVNamespace;
+  ASSETS: Fetcher;
+  // Private service binding to the owner analytics adapter; GA4 credentials never enter this Worker.
+  GA4_REPORTS?: Fetcher;
+  RESEND_API_KEY?: string;
+  RESEND_FROM?: string;
+  INVITATION_TOKEN_ENCRYPTION_KEY?: string;
+  OWNER_INVITATION_URL_TEMPLATE?: string;
+}
+
+export interface StaffActor {
+  subject: string;
+  role: StaffRole;
+  capabilities: ReadonlySet<string>;
+}
+
+export interface OwnerActor {
+  issuer: string;
+  subject: string;
+  email: string;
+  identityId: string;
+}
+
+export interface AppVariables {
+  actor: StaffActor;
+  ownerActor?: OwnerActor;
+  requestId: string;
+  requestStartedAt: number;
+  requestFailed: boolean;
+}

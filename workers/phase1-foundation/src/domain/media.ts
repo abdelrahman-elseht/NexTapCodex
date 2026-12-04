@@ -1,0 +1,208 @@
+import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import { DomainError } from "./errors";
+import { getEntitlements } from "./entitlements";
+import { validateCompressedImage } from "./image-processing";
+import { verifyR2Object } from "./operations";
+
+export interface MediaScope {
+  actorId: string;
+  businessId: string;
+  pageId: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  businessId: string;
+  pageId: string;
+  objectKey: string;
+  contentType: "image/avif";
+  byteLength: number;
+  width: number;
+  height: number;
+  sha256: string;
+}
+
+interface MediaEnvironment {
+  DB: D1Database;
+  PRIVATE_MEDIA: R2Bucket;
+}
+
+interface MediaRow {
+  id: string;
+  business_id: string;
+  page_id: string;
+  privacy: string;
+  media_role: string;
+  object_key: string;
+  content_type: string;
+  byte_length: number;
+  sha256: string;
+  width: number | null;
+  height: number | null;
+  deleted_at: string | null;
+}
+
+export async function uploadPrivateMedia(
+  env: MediaEnvironment,
+  scope: MediaScope,
+  input: { bytes: Uint8Array; contentType: string },
+): Promise<MediaAsset> {
+  assertScope(scope);
+  const image = await validateCompressedImage({ bytes: input.bytes, declaredContentType: input.contentType });
+  const page = await env.DB.prepare(`SELECT id FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL`)
+    .bind(scope.pageId, scope.businessId).first<{ id: string }>();
+  if (!page) throw new DomainError("page_scope_not_found", 404);
+  const objectKey = `private/${scope.businessId}/${scope.pageId}/${image.sha256}.avif`;
+  const assetId = scopedMediaId("original", scope, image.sha256);
+  const existing = await env.DB.prepare(`SELECT id, business_id, page_id, privacy, media_role, object_key,
+    content_type, byte_length, sha256, width, height, deleted_at FROM media_assets
+    WHERE business_id = ? AND page_id = ? AND sha256 = ?`)
+    .bind(scope.businessId, scope.pageId, image.sha256).first<MediaRow>();
+
+  if (existing && existing.deleted_at === null) {
+    const checked = await verifyR2Object(env.PRIVATE_MEDIA, existing.object_key, {
+      sha256: existing.sha256, byteLength: existing.byte_length,
+    });
+    if (!checked.matches) throw new DomainError("media_object_integrity_failed", 502);
+    return toAsset(existing);
+  }
+
+  const priorObject = await env.PRIVATE_MEDIA.get(objectKey);
+  if (priorObject) {
+    const checked = await verifyR2Object(env.PRIVATE_MEDIA, objectKey, {
+      sha256: image.sha256, byteLength: image.byteLength,
+    });
+    if (!checked.matches) throw new DomainError("media_object_integrity_failed", 502);
+  } else {
+    await env.PRIVATE_MEDIA.put(objectKey, image.bytes, {
+      httpMetadata: { contentType: image.contentType, cacheControl: "private, no-store" },
+      customMetadata: { businessId: scope.businessId, pageId: scope.pageId, sha256: image.sha256 },
+    });
+    const checked = await verifyR2Object(env.PRIVATE_MEDIA, objectKey, {
+      sha256: image.sha256, byteLength: image.byteLength,
+    });
+    if (!checked.matches) throw new DomainError("media_object_integrity_failed", 502);
+  }
+
+  const now = new Date().toISOString();
+  const result = existing
+    ? await env.DB.prepare(`UPDATE media_assets SET deleted_at = NULL, content_type = ?, byte_length = ?,
+        width = ?, height = ?, created_at = ? WHERE id = ? AND deleted_at IS NOT NULL`)
+      .bind(image.contentType, image.byteLength, image.width, image.height, now, existing.id).run()
+    : await env.DB.prepare(`INSERT INTO media_assets
+        (id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256, created_at, width, height)
+        VALUES (?, ?, ?, 'private', 'original', ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(assetId, scope.businessId, scope.pageId, objectKey, image.contentType, image.byteLength, image.sha256, now, image.width, image.height).run();
+  if (!result.success || result.meta.changes !== 1) {
+    const concurrent = await env.DB.prepare(`SELECT id, business_id, page_id, privacy, media_role, object_key,
+      content_type, byte_length, sha256, width, height, deleted_at FROM media_assets
+      WHERE business_id = ? AND page_id = ? AND sha256 = ? AND deleted_at IS NULL`)
+      .bind(scope.businessId, scope.pageId, image.sha256).first<MediaRow>();
+    if (!concurrent) throw new DomainError("media_metadata_write_failed", 503);
+    const checked = await verifyR2Object(env.PRIVATE_MEDIA, concurrent.object_key, {
+      sha256: concurrent.sha256, byteLength: concurrent.byte_length,
+    });
+    if (!checked.matches) throw new DomainError("media_object_integrity_failed", 502);
+    return toAsset(concurrent);
+  }
+  return {
+    id: existing?.id ?? assetId, businessId: scope.businessId, pageId: scope.pageId, objectKey,
+    contentType: "image/avif", byteLength: image.byteLength, width: image.width,
+    height: image.height, sha256: image.sha256,
+  };
+}
+
+export async function addPageMediaReference(
+  env: MediaEnvironment,
+  scope: MediaScope,
+  assetId: string,
+  referenceKey: string,
+): Promise<{ distinctImageCount: number; imageLimit: number | null }> {
+  assertScope(scope);
+  if (!referenceKey.trim() || referenceKey.length > 200) throw new DomainError("invalid_media_reference", 400);
+  const business = await env.DB.prepare("SELECT plan_tier FROM businesses WHERE id = ? AND status = 'active'")
+    .bind(scope.businessId).first<{ plan_tier: string | null }>();
+  const imageLimit = getEntitlements(business?.plan_tier).maxPageImages;
+
+  const media = await env.DB.prepare(`SELECT id FROM media_assets WHERE id = ? AND page_id = ? AND business_id = ?
+    AND privacy = 'private' AND media_role IN ('original','draft') AND deleted_at IS NULL`)
+    .bind(assetId, scope.pageId, scope.businessId).first<{ id: string }>();
+  if (!media) throw new DomainError("media_not_found", 404);
+
+  const now = new Date().toISOString();
+  const write = await env.DB.prepare(`INSERT INTO page_media_references (page_id, media_asset_id, reference_key, created_at)
+    SELECT ?, ?, ?, ? WHERE EXISTS (
+      SELECT 1 FROM businesses b WHERE b.id = ? AND b.plan_tier = ?
+    ) AND (
+      EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ? AND reference_key = ?)
+      OR ? IS NULL OR (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) < ?
+    ) ON CONFLICT DO NOTHING`)
+    .bind(scope.pageId, assetId, referenceKey, now, scope.businessId, business?.plan_tier,
+      scope.pageId, assetId, referenceKey, imageLimit, scope.pageId, imageLimit).run();
+  if (!write.success) throw new DomainError("media_reference_write_failed", 503);
+  const reference = await env.DB.prepare("SELECT 1 AS found FROM page_media_references WHERE page_id = ? AND media_asset_id = ? AND reference_key = ?")
+    .bind(scope.pageId, assetId, referenceKey).first<{ found: number }>();
+  if (!reference) throw new DomainError("image_count_limit_exceeded", 409);
+  const count = await countDistinctPageImages(env.DB, scope.pageId);
+  return { distinctImageCount: count, imageLimit };
+}
+
+export async function removePageMediaReference(
+  db: D1Database,
+  scope: MediaScope,
+  assetId: string,
+  referenceKey: string,
+): Promise<void> {
+  assertScope(scope);
+  await db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND media_asset_id = ? AND reference_key = ?
+    AND EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ?)`)
+    .bind(scope.pageId, assetId, referenceKey, scope.pageId, scope.businessId).run();
+}
+
+export async function countDistinctPageImages(db: D1Database, pageId: string): Promise<number> {
+  const result = await db.prepare("SELECT COUNT(DISTINCT media_asset_id) AS count FROM page_media_references WHERE page_id = ?")
+    .bind(pageId).first<{ count: number }>();
+  return result?.count ?? 0;
+}
+
+export async function deletePrivateMedia(
+  env: MediaEnvironment,
+  scope: MediaScope,
+  assetId: string,
+): Promise<void> {
+  assertScope(scope);
+  const row = await env.DB.prepare(`SELECT id, business_id, page_id, privacy, media_role, object_key, deleted_at
+    FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ?`)
+    .bind(assetId, scope.businessId, scope.pageId).first<Pick<MediaRow, "id" | "business_id" | "page_id" | "privacy" | "media_role" | "object_key" | "deleted_at">>();
+  if (!row) return;
+  if (row.privacy !== "private" || !["original", "draft"].includes(row.media_role) ||
+    !row.object_key.startsWith(`private/${scope.businessId}/${scope.pageId}/`)) {
+    throw new DomainError("media_scope_mismatch", 403);
+  }
+  const ref = await env.DB.prepare("SELECT 1 AS used FROM page_media_references WHERE page_id = ? AND media_asset_id = ? LIMIT 1")
+    .bind(scope.pageId, assetId).first<{ used: number }>();
+  if (ref) throw new DomainError("media_still_referenced", 409);
+  if (!row.deleted_at) {
+    await env.DB.prepare("UPDATE media_assets SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL")
+      .bind(new Date().toISOString(), assetId).run();
+  }
+  await env.PRIVATE_MEDIA.delete(row.object_key);
+}
+
+function assertScope(scope: MediaScope): void {
+  if (!scope.actorId || !scope.businessId || !scope.pageId) throw new DomainError("invalid_scope", 400);
+}
+
+function scopedMediaId(role: "original", scope: MediaScope, sha256: string): string {
+  return `${role}_${encodeURIComponent(scope.businessId)}_${encodeURIComponent(scope.pageId)}_${sha256}`;
+}
+
+function toAsset(row: MediaRow): MediaAsset {
+  if (row.content_type !== "image/avif" || row.width === null || row.height === null) {
+    throw new DomainError("media_metadata_invalid", 409);
+  }
+  return {
+    id: row.id, businessId: row.business_id, pageId: row.page_id, objectKey: row.object_key,
+    contentType: "image/avif", byteLength: row.byte_length, width: row.width, height: row.height, sha256: row.sha256,
+  };
+}

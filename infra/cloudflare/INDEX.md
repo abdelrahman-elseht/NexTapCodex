@@ -1,0 +1,9 @@
+# Cloudflare infrastructure
+
+Purpose: Documents Cloudflare environments, controls, operations, recovery, and resource snapshots for the worker.
+
+Boundary: This folder documents resources and procedures; application behavior belongs under `workers` and schema files under `d1`.
+
+Important files: `README.md`, `PHASE_1_ENVIRONMENTS.md`, `PHASE_1_CONTROLS.md`, `PHASE_1_OPERATIONS.md`, `PHASE_1_RECOVERY.md`, and `RESOURCE_SNAPSHOT_20261130.md`.
+
+Navigation: Parent [infra index](../INDEX.md); child [d1 index](d1/INDEX.md).

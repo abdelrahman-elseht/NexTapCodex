@@ -1,0 +1,488 @@
+import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import type { BusinessProfileViewModel } from "../profile-ui/profile-renderer";
+import { getProfileTemplate } from "../profile-templates";
+import { DomainError } from "./errors";
+import { readIdempotentResult, requestDigest, verifyR2Object } from "./operations";
+import { sha256Hex } from "./digests";
+import { getCatalogSnapshotByRevision } from "./catalog";
+import { applyScheduleEffectsToSnapshot, type ScheduleSnapshotEffect } from "./schedule-effects";
+import { getEntitlements } from "./entitlements";
+import { trackingSelectionForPublication } from "./owner-features";
+
+interface PublicationEnvironment {
+  DB: D1Database;
+  PUBLIC_OUTPUT: R2Bucket;
+  PRIVATE_MEDIA: R2Bucket;
+}
+
+export interface PublishPageInput {
+  actorId: string;
+  businessId: string;
+  pageId: string;
+  expectedDraftRevision: number;
+  operationId: string;
+  idempotencyKey: string;
+  scheduledTransition?: { workId: string; scheduleId: string; generation: number; transition: "start" | "end" };
+}
+
+export interface PublicationResult {
+  publicationId: string;
+  pageId: string;
+  version: number;
+  htmlKey: string;
+  sha256: string;
+  byteLength: number;
+  manifestKey: string;
+  manifestSha256: string;
+  manifestBytes: number;
+  replayed: boolean;
+}
+
+interface PageRow {
+  id: string;
+  business_id: string;
+  slug: string;
+  template_id: string;
+  plan_tier: string;
+  draft_revision: number;
+  publication_version: number;
+  published_publication_id: string | null;
+  has_menu: number;
+}
+
+interface PublicationRow {
+  id: string;
+  page_id: string;
+  business_id: string;
+  version: number;
+  html_key: string;
+  html_sha256: string;
+  html_bytes: number;
+  manifest_json: string;
+  manifest_key: string | null;
+  manifest_sha256: string | null;
+  manifest_bytes: number | null;
+}
+
+interface MediaRow {
+  id: string;
+  object_key: string;
+  byte_length: number;
+  sha256: string;
+  width: number | null;
+  height: number | null;
+  publicId: string;
+}
+
+export async function publishPage(env: PublicationEnvironment, input: PublishPageInput): Promise<PublicationResult> {
+  validateOperation(input);
+  const request = {
+    businessId: input.businessId,
+    pageId: input.pageId,
+    expectedDraftRevision: input.expectedDraftRevision,
+    ...(input.scheduledTransition ? { scheduledTransition: input.scheduledTransition } : {}),
+  };
+  const prior = await readIdempotentResult<Omit<PublicationResult, "replayed">>(
+    env.DB, input.actorId, input.operationId, input.idempotencyKey, request,
+  );
+  if (prior) return { ...prior, replayed: true };
+
+  const page = await loadPage(env.DB, input);
+  if (page.draft_revision !== input.expectedDraftRevision) throw new DomainError("revision_conflict", 409);
+  const template = getProfileTemplate(page.template_id);
+  if (!template) throw new DomainError("unknown_template", 422);
+  const media = await loadPageMedia(env.DB, page.id);
+  const mediaBySourceId = new Map(media.map((asset) => [asset.id, asset]));
+  const entitlement = getEntitlements(page.plan_tier);
+  const catalogRevisionRow = entitlement.catalog ? await env.DB.prepare("SELECT published_revision FROM page_catalogs WHERE page_id = ?")
+    .bind(page.id).first<{ published_revision: number }>() : null;
+  const catalogRevision = entitlement.catalog ? catalogRevisionRow?.published_revision ?? 0 : 0;
+  const catalog = catalogRevision > 0
+    ? await getCatalogSnapshotByRevision(env.DB, { businessId: page.business_id, pageId: page.id, revision: catalogRevision })
+    : null;
+  if (catalogRevision > 0 && !catalog) throw new DomainError("published_catalog_snapshot_missing", 409);
+  const transition = input.scheduledTransition;
+  const effectRows = await env.DB.prepare(`SELECT id, schedule_kind, generation, published_json, timezone FROM page_schedules
+    WHERE page_id = ? AND state = 'active' AND published_json IS NOT NULL AND (? IS NULL OR id != ?)
+    ORDER BY schedule_kind, id`)
+    .bind(page.id, transition?.transition === "end" ? transition.scheduleId : null,
+      transition?.transition === "end" ? transition.scheduleId : null)
+    .all<{ id: string; schedule_kind: ScheduleSnapshotEffect["kind"]; generation: number; published_json: string; timezone: string }>();
+  const effects: ScheduleSnapshotEffect[] = (effectRows.results ?? []).map((row) => ({
+    kind: row.schedule_kind, generation: row.generation, payload: JSON.parse(row.published_json), timezone: row.timezone,
+  }));
+  if (transition?.transition === "start") {
+    const pending = await env.DB.prepare(`SELECT schedule_kind, generation, published_json, timezone FROM page_schedules
+      WHERE id = ? AND page_id = ? AND generation = ? AND state = 'scheduled' AND published_json IS NOT NULL
+        AND EXISTS (SELECT 1 FROM page_schedule_work WHERE id = ? AND schedule_id = ? AND generation = ? AND transition = 'start' AND state = 'claimed')`)
+      .bind(transition.scheduleId, page.id, transition.generation, transition.workId, transition.scheduleId, transition.generation)
+      .first<{ schedule_kind: ScheduleSnapshotEffect["kind"]; generation: number; published_json: string; timezone: string }>();
+    if (!pending) throw new DomainError("stale_schedule_generation", 409);
+    effects.push({ kind: pending.schedule_kind, generation: pending.generation, payload: JSON.parse(pending.published_json), timezone: pending.timezone });
+  }
+  const profile = await loadProfile(env.DB, page.id, new Set(mediaBySourceId.keys()), "/media");
+  const effective = applyScheduleEffectsToSnapshot({
+    profile: transformProfileMedia(profile, mediaBySourceId),
+    catalog: catalog ? transformCatalogMedia(catalog, mediaBySourceId) : null,
+    effects,
+  });
+  effective.profile.catalogEnabled = entitlement.catalog;
+  const tracking = await trackingSelectionForPublication(env.DB, {
+    businessId: page.business_id, pageId: page.id, eligibleProductIds: [],
+  });
+  effective.profile.analyticsPageId = page.id;
+  effective.profile.analyticsActions = tracking.actions.filter((action): action is "phone" | "whatsapp" | "directions" =>
+    action === "phone" || action === "whatsapp" || action === "directions");
+  const snapshot = {
+    schemaVersion: 1,
+    businessId: page.business_id,
+    pageId: page.id,
+    slug: page.slug,
+    hasMenu: page.has_menu === 1,
+    draftRevision: page.draft_revision,
+    catalogRevision,
+    profile: effective.profile,
+    catalog: effective.catalog,
+  };
+  const html = template.renderProfile(effective.profile);
+  const bytes = new TextEncoder().encode(html);
+  const sha256 = await sha256Hex(bytes);
+  const version = page.publication_version + 1;
+  const manifestPrefix = `publications/${page.business_id}/${page.id}/v${version}`;
+  const publicationId = crypto.randomUUID();
+  const htmlKey = `${manifestPrefix}/${sha256}.html`;
+  const catalogValue = effective.catalog ? JSON.stringify(effective.catalog) : null;
+  const catalogBytes = catalogValue === null ? null : new TextEncoder().encode(catalogValue);
+  const catalogSha = catalogBytes === null ? null : await sha256Hex(catalogBytes);
+  const catalogKey = catalogBytes && catalogSha ? `${manifestPrefix}/catalog/${catalogSha}.json` : null;
+  const mediaEntries = media.map((asset) => ({
+    id: asset.publicId,
+    key: `media/${encodeURIComponent(page.business_id)}/${encodeURIComponent(page.id)}/${asset.sha256}.avif`,
+    publicKey: `${asset.publicId}.avif`,
+    contentType: "image/avif", byteLength: asset.byte_length, sha256: asset.sha256,
+  }));
+  const manifest = {
+    schemaVersion: 1,
+    publicationId,
+    businessId: page.business_id,
+    pageId: page.id,
+    version,
+    draftRevision: page.draft_revision,
+    artifacts: [{ key: htmlKey, contentType: "text/html; charset=utf-8", byteLength: bytes.byteLength, sha256 }],
+    catalog: catalog && catalogKey && catalogSha && catalogBytes
+      ? { revision: catalog.revision, key: catalogKey, contentType: "application/json", byteLength: catalogBytes.byteLength, sha256: catalogSha }
+      : null,
+    media: mediaEntries,
+  };
+  await writeAndVerify(env.PUBLIC_OUTPUT, htmlKey, bytes, sha256, "text/html; charset=utf-8");
+  if (catalogBytes && catalogKey && catalogSha) {
+    await writeAndVerify(env.PUBLIC_OUTPUT, catalogKey, catalogBytes, catalogSha, "application/json");
+  }
+  await Promise.all(media.map(async (asset) => {
+    const object = await env.PRIVATE_MEDIA.get(asset.object_key);
+    if (!object) throw new DomainError("publication_media_source_missing", 409);
+    const sourceBytes = new Uint8Array(await object.arrayBuffer());
+    const sourceHash = await sha256Hex(sourceBytes);
+    if (sourceHash !== asset.sha256 || sourceBytes.byteLength !== asset.byte_length) {
+      throw new DomainError("publication_media_source_invalid", 409);
+    }
+    await writeAndVerify(env.PUBLIC_OUTPUT,
+      `media/${encodeURIComponent(page.business_id)}/${encodeURIComponent(page.id)}/${asset.sha256}.avif`,
+      sourceBytes, asset.sha256, "image/avif");
+  }));
+  const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
+  const manifestSha = await sha256Hex(manifestBytes);
+  const manifestKey = `${manifestPrefix}/${manifestSha}.json`;
+  await writeAndVerify(env.PUBLIC_OUTPUT, manifestKey, manifestBytes, manifestSha, "application/json");
+  const storedAt = new Date().toISOString();
+  const response: Omit<PublicationResult, "replayed"> = {
+    publicationId, pageId: page.id, version, htmlKey, sha256, byteLength: bytes.byteLength,
+    manifestKey, manifestSha256: manifestSha, manifestBytes: manifestBytes.byteLength,
+  };
+  await activatePublication(env.DB, input, request, response, snapshot, manifest, storedAt, page, catalogRevision, media);
+  return { ...response, replayed: false };
+}
+
+export async function rollbackPublication(
+  env: PublicationEnvironment,
+  input: { actorId: string; businessId: string; pageId: string; publicationId: string; expectedVersion: number; operationId: string; idempotencyKey: string },
+): Promise<{ publicationId: string; version: number }> {
+  const request = { businessId: input.businessId, pageId: input.pageId, publicationId: input.publicationId, expectedVersion: input.expectedVersion };
+  const replay = await readIdempotentResult<{ publicationId: string; version: number }>(
+    env.DB, input.actorId, input.operationId, input.idempotencyKey, request,
+  );
+  if (replay) return replay;
+  const prior = await env.DB.prepare(`SELECT id, page_id, business_id, version, html_key, html_sha256, html_bytes, manifest_json,
+    manifest_key, manifest_sha256, manifest_bytes
+    FROM page_publications WHERE id = ? AND page_id = ? AND business_id = ?`)
+    .bind(input.publicationId, input.pageId, input.businessId).first<PublicationRow>();
+  if (!prior) throw new DomainError("publication_not_found", 404);
+  if (!prior.manifest_key || !prior.manifest_sha256 || prior.manifest_bytes === null) {
+    throw new DomainError("publication_manifest_unverifiable", 409);
+  }
+  const manifestIntegrity = await verifyR2Object(env.PUBLIC_OUTPUT, prior.manifest_key, {
+    sha256: prior.manifest_sha256, byteLength: prior.manifest_bytes,
+  });
+  if (!manifestIntegrity.matches) throw new DomainError("publication_manifest_integrity_failed", 502);
+  const manifest = JSON.parse(prior.manifest_json) as { artifacts?: Array<{ key: string; sha256: string; byteLength: number }> };
+  const artifact = manifest.artifacts?.find((entry) => entry.key === prior.html_key);
+  if (!artifact) throw new DomainError("publication_manifest_invalid", 409);
+  const integrity = await verifyR2Object(env.PUBLIC_OUTPUT, artifact.key, artifact);
+  if (!integrity.matches) throw new DomainError("publication_artifact_integrity_failed", 502);
+  const parsedManifest = manifest as {
+    media?: Array<{ key: string; sha256: string; byteLength: number }>;
+    catalog?: { key: string; sha256: string; byteLength: number } | null;
+  };
+  for (const asset of parsedManifest.media ?? []) {
+    const checked = await verifyR2Object(env.PUBLIC_OUTPUT, asset.key, asset);
+    if (!checked.matches) throw new DomainError("publication_media_integrity_failed", 502);
+  }
+  if (parsedManifest.catalog) {
+    const checked = await verifyR2Object(env.PUBLIC_OUTPUT, parsedManifest.catalog.key, parsedManifest.catalog);
+    if (!checked.matches) throw new DomainError("publication_catalog_integrity_failed", 502);
+  }
+  const current = await env.DB.prepare(`SELECT p.published_publication_id, a.version
+    FROM business_pages p JOIN page_publications a ON a.id = p.published_publication_id
+    WHERE p.id = ? AND p.business_id = ? AND p.availability_state != 'takedown'`)
+    .bind(input.pageId, input.businessId).first<{ published_publication_id: string; version: number }>();
+  if (!current || current.version !== input.expectedVersion) throw new DomainError("revision_conflict", 409);
+  if (current.published_publication_id === prior.id) return { publicationId: prior.id, version: prior.version };
+
+  const now = new Date().toISOString();
+  const manifestMedia = parsedManifest.media ?? [];
+  const results = await env.DB.batch([
+    env.DB.prepare(`UPDATE business_pages SET published_publication_id = ?, updated_at = ?
+      WHERE id = ? AND business_id = ? AND published_publication_id = ? AND availability_state != 'takedown' AND EXISTS
+        (SELECT 1 FROM page_publications WHERE id = ? AND page_id = ? AND verified_at IS NOT NULL)`)
+      .bind(prior.id, now, input.pageId, input.businessId, current.published_publication_id, prior.id, input.pageId),
+    ...manifestMedia.map((asset) => env.DB.prepare(`INSERT OR IGNORE INTO publication_media
+      (publication_id, media_asset_id, object_key, sha256, byte_length)
+      SELECT ?, m.id, ?, ?, ? FROM media_assets m WHERE m.page_id = ? AND m.object_key = ? AND m.deleted_at IS NULL`)
+      .bind(prior.id, asset.key, asset.sha256, asset.byteLength, input.pageId,
+        `private/${input.businessId}/${input.pageId}/${asset.sha256}.avif`)),
+    env.DB.prepare(`INSERT INTO audit_events
+      (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
+      SELECT ?, ?, 'publication.rollback', ?, 'publication', ?, 'succeeded', ?, ? WHERE EXISTS
+        (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND published_publication_id = ?)`)
+      .bind(crypto.randomUUID(), input.actorId, input.businessId, prior.id,
+        JSON.stringify({ pageId: input.pageId, version: prior.version }), now, input.pageId, input.businessId, prior.id),
+    env.DB.prepare(`INSERT INTO operation_receipts (actor_id, operation_id, idempotency_key, request_sha256, response_json, created_at)
+      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS
+        (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND published_publication_id = ?)`)
+      .bind(input.actorId, input.operationId, input.idempotencyKey, await requestDigest(request),
+        JSON.stringify({ publicationId: prior.id, version: prior.version }), now, input.pageId, input.businessId, prior.id),
+  ]);
+  if (results.some((result) => !result.success) || results[0]?.meta.changes !== 1 || results.at(-2)?.meta.changes !== 1 ||
+      results.at(-1)?.meta.changes !== 1) {
+    throw new DomainError("revision_conflict", 409);
+  }
+  return { publicationId: prior.id, version: prior.version };
+}
+
+async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRow> {
+  const page = await db.prepare(`SELECT p.id, p.business_id, p.slug, p.template_id, p.draft_revision, p.publication_version,
+    p.published_publication_id, p.has_menu, b.plan_tier
+    FROM business_pages p JOIN businesses b ON b.id = p.business_id
+    WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL AND p.availability_state != 'takedown' AND b.status = 'active'`)
+    .bind(input.pageId, input.businessId).first<PageRow>();
+  if (!page) throw new DomainError("page_not_found", 404);
+  return page;
+}
+
+async function loadProfile(db: D1Database, pageId: string, mediaIds: ReadonlySet<string>, mediaBasePath: string): Promise<BusinessProfileViewModel> {
+  const row = await db.prepare("SELECT content_json FROM page_sections WHERE page_id = ? AND section_kind = 'profile-view' AND enabled = 1")
+    .bind(pageId).first<{ content_json: string }>();
+  if (!row) throw new DomainError("profile_view_missing", 422);
+  try {
+    const profile = JSON.parse(row.content_json) as BusinessProfileViewModel;
+    if (!profile || typeof profile.businessName !== "string" || !Array.isArray(profile.services) || !profile.contact) {
+      throw new Error("invalid_profile");
+    }
+    if (collectMediaIds(profile).some((id) => !mediaIds.has(id))) throw new DomainError("publication_media_reference_missing", 409);
+    return { ...profile, mediaBasePath };
+  } catch {
+    throw new DomainError("profile_view_invalid", 422);
+  }
+}
+
+async function loadPageMedia(db: D1Database, pageId: string): Promise<MediaRow[]> {
+  const result = await db.prepare(`SELECT DISTINCT m.id, m.object_key, m.byte_length, m.sha256, m.width, m.height FROM page_media_references r
+    JOIN media_assets m ON m.id = r.media_asset_id AND m.page_id = r.page_id
+    WHERE r.page_id = ? AND m.privacy = 'private'
+      AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL ORDER BY m.id`)
+    .bind(pageId).all<MediaRow>();
+  return (result.results ?? []).map((asset) => ({
+    ...asset,
+    publicId: `media_${encodeURIComponent(asset.id)}_${asset.sha256}`,
+  }));
+}
+
+function transformProfileMedia(profile: BusinessProfileViewModel, assets: ReadonlyMap<string, MediaRow>): BusinessProfileViewModel {
+  function mapValue(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(mapValue);
+    if (!value || typeof value !== "object") return value;
+    const record = value as Record<string, unknown>;
+    if (typeof record.mediaAssetId === "string") {
+      const asset = assets.get(record.mediaAssetId);
+      if (!asset) throw new DomainError("publication_media_reference_missing", 409);
+      return { ...record, mediaAssetId: asset.publicId };
+    }
+    return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
+  }
+  return { ...(mapValue(profile) as BusinessProfileViewModel), mediaBasePath: "/media" };
+}
+
+function transformCatalogMedia(
+  catalog: NonNullable<Awaited<ReturnType<typeof getCatalogSnapshotByRevision>>>,
+  assets: ReadonlyMap<string, MediaRow>,
+): typeof catalog {
+  return {
+    ...catalog,
+    products: catalog.products.map((product) => {
+      if (!product.imageAssetId) return product;
+      const asset = assets.get(product.imageAssetId);
+      if (!asset) throw new DomainError("publication_catalog_media_missing", 409);
+      return { ...product, imageAssetId: asset.publicId };
+    }),
+  };
+}
+
+function collectMediaIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(collectMediaIds);
+  if (!value || typeof value !== "object") return [];
+  const record = value as Record<string, unknown>;
+  const found = typeof record.mediaAssetId === "string" ? [record.mediaAssetId] : [];
+  return [...found, ...Object.values(record).flatMap(collectMediaIds)];
+}
+
+async function writeAndVerify(
+  bucket: R2Bucket, key: string, bytes: Uint8Array<ArrayBuffer>, sha256: string, contentType: string,
+): Promise<void> {
+  await bucket.put(key, bytes, {
+    onlyIf: { etagDoesNotMatch: "*" },
+    httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" },
+    customMetadata: { sha256, byteLength: String(bytes.byteLength) },
+  });
+  const result = await verifyR2Object(bucket, key, { sha256, byteLength: bytes.byteLength });
+  if (!result.matches) throw new DomainError("publication_artifact_integrity_failed", 502);
+}
+
+async function activatePublication(
+  db: D1Database,
+  input: PublishPageInput,
+  request: unknown,
+  response: Omit<PublicationResult, "replayed">,
+  snapshot: unknown,
+  manifest: unknown,
+  createdAt: string,
+  page: PageRow,
+  catalogRevision: number,
+  media: MediaRow[],
+): Promise<void> {
+  const statements = [
+    db.prepare(`INSERT INTO page_publications
+      (id, page_id, business_id, version, snapshot_json, manifest_json, html_key, html_sha256, html_bytes,
+       manifest_key, manifest_sha256, manifest_bytes, catalog_revision, verified_at, created_at)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (
+        SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ? AND publication_version = ?
+          AND published_publication_id IS ? AND availability_state != 'takedown' AND deleted_at IS NULL
+      ) AND (? = 0 OR EXISTS (SELECT 1 FROM catalog_publications WHERE page_id = ? AND revision = ?))`)
+      .bind(response.publicationId, input.pageId, input.businessId, response.version, JSON.stringify(snapshot), JSON.stringify(manifest),
+        response.htmlKey, response.sha256, response.byteLength, response.manifestKey, response.manifestSha256,
+        response.manifestBytes, catalogRevision, createdAt, createdAt,
+        input.pageId, input.businessId, input.expectedDraftRevision, page.publication_version, page.published_publication_id,
+        catalogRevision, input.pageId, catalogRevision),
+    db.prepare(`UPDATE business_pages SET published_publication_id = ?, publication_version = ?, updated_at = ?
+      WHERE id = ? AND business_id = ? AND draft_revision = ? AND publication_version = ?
+        AND published_publication_id IS ?
+        AND EXISTS (SELECT 1 FROM page_publications WHERE id = ? AND page_id = ?)
+        AND (? IS NULL OR EXISTS (
+          SELECT 1 FROM page_schedule_work w JOIN page_schedules s
+            ON s.id = w.schedule_id AND s.page_id = w.page_id AND s.generation = w.generation
+          WHERE w.id = ? AND w.schedule_id = ? AND w.page_id = ? AND w.generation = ?
+            AND w.transition = ? AND w.state = 'claimed'
+            AND s.id = ? AND s.page_id = ? AND s.generation = ? AND s.state = ?
+        ))`)
+      .bind(response.publicationId, response.version, createdAt, input.pageId, input.businessId,
+        input.expectedDraftRevision, page.publication_version, page.published_publication_id, response.publicationId, input.pageId,
+        input.scheduledTransition?.workId ?? null, input.scheduledTransition?.workId ?? null,
+        input.scheduledTransition?.scheduleId ?? null, input.pageId, input.scheduledTransition?.generation ?? null,
+        input.scheduledTransition?.transition ?? null, input.scheduledTransition?.scheduleId ?? null, input.pageId,
+        input.scheduledTransition?.generation ?? null,
+        input.scheduledTransition?.transition === "start" ? "scheduled" : "active"),
+    // D1 continues after a conditional update affects zero rows, so force a constraint failure to roll back every write.
+    db.prepare(`INSERT INTO page_publications (page_id) SELECT NULL WHERE changes() = 0`),
+    db.prepare(`INSERT INTO operation_receipts (actor_id, operation_id, idempotency_key, request_sha256, response_json, created_at)
+      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (
+        SELECT 1 FROM business_pages WHERE id = ? AND published_publication_id = ?
+      )`)
+      .bind(input.actorId, input.operationId, input.idempotencyKey, await requestDigest(request), JSON.stringify(response), createdAt,
+        input.pageId, response.publicationId),
+    db.prepare(`INSERT INTO audit_events
+      (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
+      SELECT ?, ?, 'publication.activate', ?, 'publication', ?, 'succeeded', ?, ? WHERE EXISTS (
+        SELECT 1 FROM business_pages WHERE id = ? AND published_publication_id = ?
+      )`)
+      .bind(crypto.randomUUID(), input.actorId, input.businessId, response.publicationId,
+        JSON.stringify({ pageId: input.pageId, version: response.version }), createdAt, input.pageId, response.publicationId),
+    ...(input.scheduledTransition ? [
+      db.prepare(`UPDATE page_schedules SET state = ?, revision = revision + 1, updated_at = ?
+        WHERE id = ? AND page_id = ? AND generation = ? AND state = ? AND EXISTS
+          (SELECT 1 FROM page_schedule_work WHERE id = ? AND schedule_id = ? AND generation = ?
+            AND page_id = ? AND transition = ? AND state = 'claimed')
+          AND EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND published_publication_id = ?)`)
+        .bind(input.scheduledTransition.transition === "start" ? "active" : "completed", createdAt,
+          input.scheduledTransition.scheduleId, input.pageId, input.scheduledTransition.generation,
+          input.scheduledTransition.transition === "start" ? "scheduled" : "active",
+          input.scheduledTransition.workId, input.scheduledTransition.scheduleId,
+          input.scheduledTransition.generation, input.pageId, input.scheduledTransition.transition,
+          input.pageId, response.publicationId),
+      db.prepare(`UPDATE page_schedule_work SET state = 'completed', completed_at = ?, last_error_code = NULL
+        WHERE id = ? AND schedule_id = ? AND generation = ? AND transition = ? AND state = 'claimed'
+          AND EXISTS (SELECT 1 FROM page_schedules WHERE id = ? AND page_id = ? AND generation = ? AND state = ?)
+          AND EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND published_publication_id = ?)`)
+        .bind(createdAt, input.scheduledTransition.workId, input.scheduledTransition.scheduleId,
+          input.scheduledTransition.generation, input.scheduledTransition.transition,
+          input.scheduledTransition.scheduleId, input.pageId, input.scheduledTransition.generation,
+          input.scheduledTransition.transition === "start" ? "active" : "completed", input.pageId, response.publicationId),
+    ] : []),
+    ...media.map((asset) => db.prepare(`INSERT OR IGNORE INTO media_assets
+      (id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256, source_asset_id, created_at, width, height)
+      SELECT ?, ?, ?, 'public', 'derivative', ?, 'image/avif', ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
+        (SELECT 1 FROM media_assets WHERE id = ?)`)
+      .bind(asset.publicId, input.businessId, input.pageId,
+        `media/${encodeURIComponent(input.businessId)}/${encodeURIComponent(input.pageId)}/${asset.sha256}.avif`, asset.byte_length,
+        asset.sha256, asset.id, createdAt, asset.width, asset.height, asset.publicId)),
+    ...media.map((asset) => db.prepare(`INSERT OR IGNORE INTO publication_media
+      (publication_id, media_asset_id, object_key, sha256, byte_length)
+      SELECT ?, m.id, m.object_key, m.sha256, m.byte_length FROM media_assets m
+      WHERE m.id = ? AND m.page_id = ? AND m.deleted_at IS NULL AND m.privacy = 'public' AND m.media_role = 'derivative'
+        AND EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND published_publication_id = ?)`)
+      .bind(response.publicationId, asset.publicId, input.pageId, input.pageId, response.publicationId)),
+  ];
+  let results: D1Result[];
+  try {
+    results = await db.batch(statements);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("NOT NULL constraint failed: page_publications.page_id")) {
+      throw new DomainError("publication_activation_conflict", 409);
+    }
+    throw error;
+  }
+  const mediaStart = input.scheduledTransition ? 7 : 5;
+  const derivativeEnd = mediaStart + media.length;
+  if (results.some((result) => !result.success) || results[0]?.meta.changes !== 1 ||
+      results[1]?.meta.changes !== 1 || results[3]?.meta.changes !== 1 || results[4]?.meta.changes !== 1 ||
+      (input.scheduledTransition && (results[5]?.meta.changes !== 1 || results[6]?.meta.changes !== 1)) ||
+      results.slice(mediaStart, derivativeEnd).some((result) => result.meta.changes !== 0 && result.meta.changes !== 1) ||
+      results.slice(derivativeEnd).some((result) => result.meta.changes !== 1)) {
+    throw new DomainError("publication_activation_conflict", 409);
+  }
+}
+
+function validateOperation(input: PublishPageInput): void {
+  if (!input.actorId || !input.businessId || !input.pageId || !input.operationId || !input.idempotencyKey ||
+    !Number.isSafeInteger(input.expectedDraftRevision) || input.expectedDraftRevision < 1) {
+    throw new DomainError("invalid_publication_request", 400);
+  }
+}
