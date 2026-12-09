@@ -1,0 +1,25 @@
+/* Owner preview affordances; the public page layout is unchanged. Pills, chips and the toolbar are fixed overlays in body, so they never move the page.
+   Sit below the bottom navigation (z-index 4) so tabs stay clickable. Add cards are real page elements, so they keep the prototype's card sizes. */
+.nextap-editor-pill,.nextap-editor-example,.nextap-editor-toolbar{position:fixed;z-index:3;box-sizing:border-box}
+.nextap-editor-pill[hidden],.nextap-editor-example[hidden],.nextap-editor-toolbar[hidden]{display:none}
+.nextap-editor-hidden{margin-inline-start:3px;color:#64748b;font-weight:500}
+.nextap-editor-pill{display:flex;align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#1f2937;box-shadow:0 2px 8px #0f172a24;font:600 12px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.nextap-editor-pill.is-hidden{opacity:.45}
+.nextap-editor-example{height:22px;padding:4px 8px;border-radius:999px;background:#fff;color:#475569;box-shadow:0 1px 5px #0f172a24;font:600 11px/14px system-ui,sans-serif}
+.nextap-editor-toolbar{display:flex;gap:4px;padding:4px;border:1px solid #dbe3ee;border-radius:12px;background:#fff;color:#172033;box-shadow:0 2px 10px #0f172a24;font:600 13px/1 system-ui,sans-serif}
+.nextap-editor-toolbar-label{align-self:center;padding:0 8px;color:#475569;white-space:nowrap}
+.nextap-editor-toolbar button{display:grid;place-items:center;min-width:32px;min-height:30px;padding:0 7px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.nextap-editor-toolbar button:hover,.nextap-editor-toolbar button:focus-visible{background:#eff6ff;outline:2px solid #2563eb}
+[data-edit-hidden=true]{opacity:.45}
+
+/* "+ Add" cards: dashed outline in the card's own corner radius, sized by the list they sit in. */
+.nextap-editor-add-card{flex:0 0 132px;display:grid;place-items:center;box-sizing:border-box;min-height:100px;border:1.5px dashed currentColor;border-radius:12px;color:inherit;font:600 14px/1 system-ui,sans-serif;cursor:pointer}
+.nextap-editor-add-card span{opacity:.85}
+.faq > .nextap-editor-add-card{flex:none;width:auto;height:48px}
+.nextap-editor-add-card.is-flex-row{flex:1 1 0;min-width:60px;height:auto}
+.nextap-editor-add-product{flex:1 1 0;min-width:1px;height:220px;border-radius:14px;color:#fff}
+.section.is-expanded .nextap-editor-add-product{flex:0 0 175px}
+.section[data-edit-full=true]:not(.is-expanded) .nextap-editor-add-product{display:none}
+.offers .nextap-editor-add-offer{height:auto;align-self:stretch}
+.nextap-editor-add-chip{flex:0 0 auto;align-self:center;display:grid;place-items:center;height:44px;padding:0 14px;box-sizing:border-box;border:1.5px dashed currentColor;border-radius:999px;color:inherit;font:600 13px/1 system-ui,sans-serif;cursor:pointer}
+.nextap-editor-sample{pointer-events:none}

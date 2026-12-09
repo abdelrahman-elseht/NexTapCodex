@@ -8,8 +8,8 @@ import { saveTrackingSettings, trackingSelectionForPublication } from "../../wor
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const profile = { language: "en", direction: "ltr", brandName: "Owner Test", businessName: "Owner Test", logo: { src: "/logo.svg", alt: "Owner Test" },
-  cover: { src: "/cover.webp", alt: "Owner Test" }, location: "Toronto", openStatus: "Open", rating: "5", contact: { phone: "+14165550148" },
-  actions: { directions: "https://maps.example.test" }, services: [], topPicks: [], testimonials: [], about: { heading: "About", body: "Test" },
+  cover: { src: "/cover.webp", alt: "Owner Test" }, location: "Toronto", openStatus: "Open", rating: "5", contact: { phone: "+14165550148", whatsapp: "https://wa.me/14165550148" },
+  actions: { directions: "https://maps.example.test", reviews: "https://reviews.example.test" }, services: [], topPicks: [], testimonials: [], about: { heading: "About", body: "Test" },
   gallery: [], socialLinks: [], openingHours: [], branches: [], faqs: [], payments: [], footerLogo: { src: "/logo.svg", alt: "Owner Test" } };
 
 describe("owner-service Wi-Fi API safety", () => {
@@ -58,10 +58,9 @@ describe("owner-service Wi-Fi API safety", () => {
   }
 
   async function grantWifiLeadsEntitlement(businessId: string) {
-    const granted = await app.request(`/admin/businesses/${businessId}/wifi-leads-entitlement`, { method: "PUT", headers: admin,
-      body: JSON.stringify({ expectedRevision: 0, enabled: true }) }, env);
-    expect(granted.status).toBe(200);
-    expect(await granted.json()).toEqual({ revision: 1, enabled: true });
+    const status = await app.request(`/admin/businesses/${businessId}/wifi-leads-entitlement`, { headers: admin }, env);
+    expect(status.status).toBe(200);
+    expect(await status.json()).toEqual({ revision: 1, enabled: true });
   }
 
   it("validates field types and returns one receipt for concurrent retries", async () => {

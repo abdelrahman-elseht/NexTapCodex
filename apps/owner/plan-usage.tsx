@@ -1,0 +1,169 @@
+// Owns the owner plan and usage screen. Tier assignment remains a staff action.
+import { useEffect, useState } from "react";
+import { Alert } from "@/apps/shared/components/ui/alert";
+import { Badge } from "@/apps/shared/components/ui/badge";
+import { Button } from "@/apps/shared/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/apps/shared/components/ui/sheet";
+import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
+import type { ApiError } from "@/apps/shared";
+import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
+import { OwnerPlanPalette } from "@/apps/owner/plan-palette";
+
+export interface PlanUsage {
+  tier: number | null;
+  revision: number;
+  imageUsage: number;
+  imageLimit: number | null;
+  entitlements: { catalog: boolean; cart: boolean; canChoosePalette: boolean } | null;
+}
+
+const copy = {
+  en: {
+    title: "Plan & usage", description: "Your plan is managed by NexTap. Contact NexTap to change it.",
+    plan: "Current plan", tier: "Tier", images: "Images used", unlimited: "Unlimited",
+    features: "Included features", catalog: "Catalog", cart: "Inquiry cart", palette: "Choose a color palette",
+    included: "Included", notIncluded: "Not included", unset: "No plan assigned yet",
+    unsetDetail: "NexTap has not assigned a plan to this business. Contact NexTap support.",
+    nearLimit: "You have used most of your image limit.",
+    atLimit: "Image limit reached. New uploads are blocked.",
+    contact: "Contact NexTap to change your plan",
+    contactDetail: "Your plan is managed by NexTap. Send us a message and we will get back to you.",
+    email: "Email", whatsapp: "WhatsApp",
+    paletteLocked: "Color choice is available on Tier 3 and above.",
+  },
+  ar: {
+    title: "الخطة والاستخدام", description: "تدير NexTap خطتك. تواصل مع NexTap لتغييرها.",
+    plan: "الخطة الحالية", tier: "الفئة", images: "الصور المستخدمة", unlimited: "غير محدود",
+    features: "الميزات المتاحة", catalog: "الكتالوج", cart: "سلة الاستفسار", palette: "اختيار لوحة الألوان",
+    included: "متاح", notIncluded: "غير متاح", unset: "لم تُحدد خطة بعد",
+    unsetDetail: "لم تحدد NexTap خطة لهذا النشاط. تواصل مع دعم NexTap.",
+    nearLimit: "استخدمت معظم حد الصور.",
+    atLimit: "تم الوصول لحد الصور. رفع صور جديدة متوقف.",
+    contact: "تواصل مع NexTap لتغيير خطتك",
+    contactDetail: "تدير NexTap خطتك. أرسل لنا رسالة وسنعاود التواصل معك.",
+    email: "البريد الإلكتروني", whatsapp: "واتساب",
+    paletteLocked: "اختيار الألوان متاح من الفئة 3 فأعلى.",
+  },
+} as const;
+
+type PlanCopy = (typeof copy)["en" | "ar"];
+
+export function OwnerPlanUsage({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
+  const t = copy[locale];
+  const [state, setState] = useState<{ status: "loading" } | { status: "error"; error: ApiError } | { status: "ready"; plan: PlanUsage; businessId: string }>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setState({ status: "loading" });
+    ownerRequest<PlanUsage>(ownerBusinessPath(businessId, "/plan-usage"))
+      .then((plan) => { if (active) setState({ status: "ready", plan, businessId }); })
+      .catch((error: unknown) => { if (active) setState({ status: "error", error: { code: "plan_usage_unavailable", message: error instanceof Error ? error.message : "Plan details could not be loaded." } }); });
+    return () => { active = false; };
+  }, [businessId, attempt]);
+
+  return (
+    <div data-testid="owner-main" data-page="owner-usage">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-0.5">
+          <h1 className="text-xl font-semibold tracking-tight">{t.title}</h1>
+          <p className="text-sm text-muted-foreground">{t.description}</p>
+        </div>
+        <PlanContact businessId={businessId} t={t} locale={locale} />
+      </div>
+      {state.status === "loading" && <LoadingState />}
+      {state.status === "error" && <ErrorState error={state.error} onRetry={() => setAttempt((value) => value + 1)} />}
+      {state.status === "ready" && state.businessId === businessId && <PlanDetails plan={state.plan} businessId={businessId} locale={locale} />}
+    </div>
+  );
+}
+
+function PlanContact({ businessId, t, locale }: { businessId: string; t: PlanCopy; locale: "en" | "ar" }) {
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(`Plan change request for business ${businessId}`)}`;
+  return (
+    <Sheet>
+      <SheetTrigger render={<Button variant="outline" />}>{t.contact}</SheetTrigger>
+      <SheetContent side={locale === "ar" ? "left" : "right"}>
+        <SheetHeader className="pr-12">
+          <SheetTitle>{t.contact}</SheetTitle>
+          <SheetDescription>{t.contactDetail}</SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-wrap gap-2 px-4">
+          <Button variant="outline" nativeButton={false} render={<a href="mailto:support@nextap.com" />}>{t.email}</Button>
+          <Button variant="outline" nativeButton={false} render={<a href={whatsappUrl} />}>{t.whatsapp}</Button>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; businessId: string; locale: "en" | "ar" }) {
+  const t = copy[locale];
+  const { entitlements } = plan;
+  if (plan.tier === null || !entitlements) return <EmptyState title={t.unset} description={t.unsetDetail} />;
+
+  const features = [[t.catalog, entitlements.catalog], [t.cart, entitlements.cart], [t.palette, entitlements.canChoosePalette]] as const;
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Card>
+        <CardHeader><CardTitle>{t.plan}</CardTitle><CardDescription>{t.tier} {plan.tier}</CardDescription></CardHeader>
+        <CardContent className="grid gap-3">
+          {plan.imageLimit === null ? (
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="text-muted-foreground">{t.images}</span>
+              <span className="font-medium tabular-nums">{plan.imageUsage} / {t.unlimited}</span>
+            </div>
+          ) : (
+            <ImageUsageRing used={plan.imageUsage} limit={plan.imageLimit} t={t} />
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>{t.features}</CardTitle></CardHeader>
+        <CardContent>
+          <ul className="grid gap-2">
+            {features.map(([label, enabled]) => (
+              <li key={label} className="flex items-center justify-between gap-3 text-sm">
+                <span>{label}</span>
+                <Badge variant={enabled ? "default" : "outline"}>{enabled ? t.included : t.notIncluded}</Badge>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+      <div className="md:col-span-2">
+        {entitlements.canChoosePalette
+          ? <OwnerPlanPalette key={businessId} businessId={businessId} locale={locale} />
+          : <p className="text-sm text-muted-foreground">{t.paletteLocked}</p>}
+      </div>
+    </div>
+  );
+}
+
+function ImageUsageRing({ used, limit, t }: { used: number; limit: number; t: PlanCopy }) {
+  const atLimit = used >= limit;
+  const nearLimit = used >= limit * 0.8;
+  const color = atLimit ? "text-destructive" : nearLimit ? "text-amber-600" : "text-primary";
+  const usageLabel = `${used} / ${limit}`;
+  const progress = atLimit ? 100 : (used / limit) * 100;
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="text-muted-foreground">{t.images}</span>
+        <svg width="96" height="96" viewBox="0 0 96 96" role="meter" aria-label={t.images}
+          aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-valuetext={usageLabel}>
+          <circle cx="48" cy="48" r="44" fill="none" stroke="currentColor" strokeWidth="6" className="text-muted-foreground/20" />
+          <circle cx="48" cy="48" r="44" fill="none" stroke="currentColor" strokeWidth="6" className={color}
+            pathLength="100" strokeDasharray={`${progress} 100`} transform="rotate(-90 48 48)" />
+          <text x="48" y="48" textAnchor="middle" dominantBaseline="central" fill="currentColor"
+            className="font-medium tabular-nums" direction="ltr">{usageLabel}</text>
+        </svg>
+      </div>
+      {nearLimit && (
+        <Alert variant={atLimit ? "destructive" : "default"} className={atLimit ? "text-start" : "text-start text-amber-600"}>
+          {atLimit ? t.atLimit : t.nearLimit}
+        </Alert>
+      )}
+    </>
+  );
+}

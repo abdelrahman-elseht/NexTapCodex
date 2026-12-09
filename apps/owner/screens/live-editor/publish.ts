@@ -1,0 +1,95 @@
+// Owns the whole-page publish request and turning its failures into a plain sentence plus the sections to fix.
+// Excludes draft saving (use-profile-draft.ts). Publish is the only place a page is checked for completeness.
+import { ownerErrorMissingFields, ownerGet, ownerPost, OwnerAccessError } from "@/apps/owner/api";
+import { ApiRequestError } from "@/apps/shared/api-client";
+import { asError } from "@/apps/owner/ui";
+import { pick, type Locale } from "./copy";
+
+/** Profile fields the Worker can report as missing, mapped to the editor section that fills them. */
+const sectionByField: Record<string, string> = {
+  "profile-hero": "profile-hero", "contact-actions": "contact-actions", businessName: "profile-hero", logo: "profile-hero", cover: "profile-hero", location: "profile-hero", openStatus: "profile-hero", rating: "profile-hero",
+  contact: "add-contact", "contact.phone": "add-contact", actions: "contact-actions", "actions.directions": "contact-actions", "actions.reviews": "contact-actions",
+  services: "services", topPicks: "top-picks", testimonials: "reviews", about: "about", gallery: "gallery",
+  socialLinks: "social-links", openingHours: "opening-hours", branches: "branches", faqs: "faq",
+  payments: "payment-options", vodafoneCash: "payment-options",
+};
+
+export type PublishIssue = { message: string; missingSections: string[] };
+
+export function sectionForMissingField(field: string): string | null {
+  return sectionByField[field] ?? null;
+}
+
+export function publishDraft(businessId: string, pageId: string, expectedDraftRevision: number) {
+  return ownerPost(businessId, pageId, "/publish", {
+    expectedDraftRevision,
+    operationId: crypto.randomUUID(),
+    idempotencyKey: crypto.randomUUID(),
+  });
+}
+
+/** A publish that stopped at one step. The catalog publishes first because the page publication reads the published catalog. */
+export class PublishStepError extends Error {
+  constructor(readonly step: "catalog" | "page", readonly cause: unknown, readonly catalogPublished: boolean) {
+    super(asError(cause).message);
+  }
+}
+
+/** The catalog revision to publish, or null when the catalog is unchanged or the plan has no catalog. */
+async function catalogRevisionToPublish(businessId: string, pageId: string): Promise<number | null> {
+  let catalog: { revision: number; publishedRevision: number; products: unknown[] };
+  try {
+    catalog = await ownerGet<{ revision: number; publishedRevision: number; products: unknown[] }>(businessId, pageId, "/catalog");
+  } catch (error) {
+    // Plans without a catalog answer the catalog read with 403 or 404; there is nothing to publish then.
+    if ((error instanceof ApiRequestError && (error.status === 404 || error.code === "catalog_not_entitled")) || (error instanceof OwnerAccessError && error.code === "catalog_not_entitled")) return null;
+    throw error;
+  }
+  return catalog.products?.length && catalog.revision !== catalog.publishedRevision ? catalog.revision : null;
+}
+
+/** One user action: publishes the catalog when its draft changed, then the page. Stops at the first failing step. */
+export async function publishEverything(businessId: string, pageId: string, expectedDraftRevision: number): Promise<void> {
+  let catalogRevision: number | null;
+  try {
+    catalogRevision = await catalogRevisionToPublish(businessId, pageId);
+  } catch (error) {
+    throw new PublishStepError("catalog", error, false);
+  }
+  if (catalogRevision !== null) {
+    try {
+      await ownerPost(businessId, pageId, "/catalog/publish", { expectedRevision: catalogRevision });
+    } catch (error) {
+      throw new PublishStepError("catalog", error, false);
+    }
+  }
+  try {
+    await publishDraft(businessId, pageId, expectedDraftRevision);
+  } catch (error) {
+    throw new PublishStepError("page", error, catalogRevision !== null);
+  }
+}
+
+/** One plain sentence per failure; a profile that is not ready lists the sections to complete. */
+export function publishIssueFrom(error: unknown, locale: Locale): PublishIssue {
+  if (error instanceof PublishStepError) return publishStepIssue(error, locale);
+  const code = typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "";
+  if (code === "profile_view_invalid") {
+    const missingSections = [...new Set(ownerErrorMissingFields(error).map(sectionForMissingField).filter((id): id is string => Boolean(id)))];
+    return {
+      message: missingSections.length ? pick(locale, "Your page is not ready to publish yet. Complete the sections listed below, then publish again.", "صفحتك ليست جاهزة للنشر بعد. أكمل الأقسام المذكورة أدناه ثم انشر مرة أخرى.") : pick(locale, "Your page could not be published. Review your business details and try again.", "\u062a\u0639\u0630\u0631 \u0646\u0634\u0631 \u0635\u0641\u062d\u062a\u0643. \u0631\u0627\u062c\u0639 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0646\u0634\u0627\u0637 \u0648\u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649."),
+      missingSections,
+    };
+  }
+  return { message: asError(error).message, missingSections: [] };
+}
+
+function publishStepIssue(error: PublishStepError, locale: Locale): PublishIssue {
+  if (error.step === "catalog") {
+    return { message: pick(locale, "Nothing was published. The catalog could not be published. Check the products and try again.",
+      "لم يُنشر شيء. تعذر نشر الكتالوج. تحقق من المنتجات وحاول مرة أخرى."), missingSections: [] };
+  }
+  const page = publishIssueFrom(error.cause, locale);
+  if (!error.catalogPublished) return page;
+  return { ...page, message: `${pick(locale, "The catalog was published, but the page was not.", "نُشر الكتالوج، لكن الصفحة لم تُنشر.")} ${page.message}` };
+}

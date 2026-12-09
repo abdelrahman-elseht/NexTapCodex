@@ -1,0 +1,143 @@
+// Serializes the page data the prototype engine reads (catalog sections, products, offers, chips, cart settings) into the
+// <script type="application/json" id="nextap-site-data"> block that public/profile-assets/site/catalog-data.js maps.
+// Owns the input shape and the script-safe encoding. Excludes loading from D1/R2 (slice 3) and demo content (site-data-fixture.ts).
+import type { OrderCharges } from "../../domain/order-charges";
+import type { SitePageData } from "./site-page-data";
+import type { PublishedCatalog } from "../../domain/catalog";
+import type { LiveOffers } from "../profile-view-model";
+
+export type LocalizedText = Partial<Record<"en" | "ar", string>>;
+export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | null;
+
+export interface SiteOptionGroup {
+  id: string;
+  title: LocalizedText;
+  values: Array<string | LocalizedText>;
+  /** Presentation default for the item window; absent means the first value. Not in the published catalog yet. */
+  defaultValue?: string;
+}
+
+export interface SiteProductOffer {
+  title?: string;
+  description?: string;
+  priceMinorAfter?: number;
+  priceMinorBefore?: number;
+  discount: { type: "percent" | "fixed"; value: number };
+  badge: OfferBadge;
+  endsAtUtc: string;
+}
+
+export interface SiteBundleOffer {
+  productIds: string[];
+  title?: string;
+  description?: string;
+  priceMinor: number;
+  priceMinorBefore?: number;
+  badge: OfferBadge;
+  endsAtUtc: string;
+}
+
+export interface SiteCatalogProduct {
+  id: string;
+  productCode: string;
+  title: LocalizedText;
+  description?: LocalizedText;
+  /** Short line on the product card. Not in the published catalog yet; the card falls back to the description. */
+  summary?: string;
+  options: SiteOptionGroup[];
+  position: number;
+  imageAssetId: string | null;
+  categoryIds: string[];
+  priceMinor: number | null;
+  visible?: boolean;
+  priceVisible?: boolean;
+  offer?: SiteProductOffer;
+}
+
+/** The published catalog artifact shape (catalog-publication.ts), plus the optional presentation fields noted above. */
+export interface SiteCatalog {
+  pageId: string;
+  categories: Array<{ id: string; title: LocalizedText; position: number }>;
+  products: SiteCatalogProduct[];
+  offers?: SiteBundleOffer[];
+}
+
+export interface SiteData {
+  /** Page language: "ar" makes the scripts pick Arabic text and read the copy map below (default "en"). */
+  language?: "en" | "ar";
+  /** English prototype text to Arabic for the scripts' fixed copy (site-copy.ts); empty on English pages. */
+  copy?: Readonly<Record<string, string>>;
+  currency: string;
+  catalog: SiteCatalog;
+  /** Live schedule offers (the same shape the public page embeds as live-offers); null when none apply. */
+  liveOffers: { products: Record<string, SiteProductOffer>; offers: SiteBundleOffer[] } | null;
+  /** Asset id to photo URL for the demo. Real pages leave it empty and use the published /media/<id>.avif route. */
+  media: Record<string, string>;
+  presentation: {
+    /** Chip bar; absent means All plus one chip per category. */
+    chips?: Array<{ label: string; imageAssetId: string | null; category: string | null }>;
+  };
+  settings: SiteCartSettings;
+  /** Business values for the Book now links and the Vodafone and Wi-Fi windows (site-page-data.ts); absent in the demo fixture. */
+  page?: SitePageData;
+}
+
+/** Profile-view order type ids (dine_in is the on-site type; its charge key is onsite, see domain/order-charges.ts). */
+export type SiteOrderModeId = "dine_in" | "delivery" | "pickup";
+
+/** Cart and receipt settings (site-cart-settings.ts maps them from the view model). */
+export interface SiteCartSettings {
+  /** Enabled order types in cart order; labels are localized, icons are picked by id in cart-order.js. */
+  orderModes: Array<{ id: SiteOrderModeId; label: LocalizedText }>;
+  charges: OrderCharges | null;
+  /** WhatsApp destination for the order message (wa.me or api.whatsapp.com https URL); empty when the page has none. */
+  whatsapp: string;
+  /** Shop name and area printed on the receipt. */
+  business: { name: string; area: string };
+}
+
+export function renderSiteDataScript(data: SiteData): string {
+  return `<script type="application/json" id="nextap-site-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+}
+
+/** Maps the publication catalog and its live schedule effects to the prototype data contract. */
+export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation"> {
+  const source: PublishedCatalog = catalog ?? { pageId: "", revision: 0, categories: [], products: [] };
+  return {
+    catalog: {
+      pageId: source.pageId,
+      categories: source.categories,
+      products: source.products.map((product) => ({
+        id: product.id, productCode: product.productCode, title: product.title,
+        ...(product.description ? { description: product.description } : {}),
+        options: optionGroups(product.options), position: product.position, imageAssetId: product.imageAssetId,
+        categoryIds: product.categoryIds, priceMinor: product.priceMinor ?? null,
+        ...(product.visible !== undefined ? { visible: product.visible } : {}),
+        priceVisible: product.priceMinor !== undefined,
+        ...(product.offer ? { offer: product.offer } : {}),
+      })),
+      ...(source.offers ? { offers: source.offers } : {}),
+    },
+    liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers } : null,
+    media: {},
+    presentation: {},
+  };
+}
+
+function optionGroups(options: unknown): SiteOptionGroup[] {
+  if (!Array.isArray(options)) return [];
+  return options.flatMap((item, index) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const group = item as { id?: unknown; name?: unknown; title?: unknown; values?: unknown; options?: unknown; required?: unknown };
+    const values = Array.isArray(group.values) ? group.values : Array.isArray(group.options) ? group.options : [];
+    const normalized = values.flatMap((value) => {
+      if (typeof value === "string") return [value];
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const option = value as { value?: unknown; label?: unknown };
+        if (typeof option.value === "string") return [typeof option.label === "object" && option.label ? option.label as LocalizedText : option.value];
+      }
+      return [];
+    });
+    return normalized.length ? [{ id: String(group.id ?? index), title: typeof group.title === "object" && group.title ? group.title as LocalizedText : { en: String(group.name ?? "Options") }, values: normalized }] : [];
+  });
+}

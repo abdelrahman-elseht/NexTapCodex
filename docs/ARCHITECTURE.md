@@ -10,16 +10,18 @@ Topic tags: cloudflare, architecture, publication, security
 
 Status: active rebuild target
 
-The detailed product contract and release acceptance remain in the [migration PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md). This page defines runtime ownership for the clean implementation. It contains no legacy source map.
+The [migration PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) defines product contracts and the [rebuild plan](REBUILD_EXECUTION_PLAN.md) owns execution order. Phase 1 establishes local service boundaries and an early Figma-backed profile rendering. Phase 2 builds the complete dashboard, owner, and public interfaces over those contracts. Remote deployment waits for full local acceptance in Phase 3.
 
 ## Runtime boundaries
 
 ### Public profiles and catalogs
 
 - A publication service validates a page snapshot, resolves its registered design, verifies prepared media, generates canonical HTML/CSS and any required feature-scoped JavaScript, builds immutable media derivatives, and records a manifest with integrity hashes.
-- Profile HTML and public media are uploaded as static objects and served through Cloudflare Pages/CDN and the approved R2 public-media path.
+- Published profile HTML and media are served from R2 through a Cloudflare custom domain with Cache Everything and Smart Tiered Cache; publish purges changed URLs by URL. Never use `r2.dev`; do not deploy one Cloudflare Pages project per business.
 - Warm `/b/{slug}` reads resolve to static content without Worker, D1, KV, Supabase, or application-origin execution. KV is limited to an explicitly allowed fallback route and can never authorize visibility, slug ownership, or card state.
 - Public pages are complete when delivered. Core profile content and primary actions work with JavaScript disabled. Catalog filtering/cart features may use small local JavaScript because their accepted flows require interaction.
+- The pager hot path is one Worker request with no order persistence; see the [pager and Wi-Fi efficiency spec](specs/NEXTAP_PAGER_WIFI_EFFICIENCY_SPEC.md).
+- Accepted offline tradeoff: online visits always fetch fresh profile HTML and a network 404/410 purges its saved copy. Offline visitors may see a saved copy up to seven days old until they reconnect.
 - Public caching, invalidation, historical-slug output, deactivation, rollback, and takedown follow the PRD freshness bounds. Publication activates only after every artifact and reference is verified.
 
 ### Staff administration
@@ -27,7 +29,9 @@ The detailed product contract and release acceptance remain in the [migration PR
 - Staff UI assets are compiled to static files and served by a dedicated Cloudflare Worker with only staff bindings and configuration.
 - Cloudflare Access restricts admission to the staff host. The Worker verifies the Access identity and enforces the current D1 staff identity, active status, and capability on every operation.
 - The dashboard is the business-profile factory. Staff create business and branch records, set up profile templates/modules, edit drafts, assign cards, inspect preview, publish, operate schedules, manage owner-service grants, and run manufacturing workflows.
+- Keep business identity, page/template state, and business-wide brand settings as distinct concepts. Template choice is page-scoped; the canonical palette and shared assets are stored in the business-wide `business_brand_settings` record. A branch's default IANA timezone is stored on `business_pages.timezone` and defaults to `Africa/Cairo`. Schedules retain their own timezone snapshots and absolute UTC instants when the branch default changes.
 - The dashboard's preview and publication use the same profile factory/template implementation. Demo Figma data illustrates a template and never becomes the default business record.
+- Figma-backed profile rendering is the early local visual checkpoint. The full dashboard and owner workflows follow local service acceptance so their forms and actions map to stable domain/API contracts.
 
 ### Owner service
 
@@ -42,6 +46,7 @@ The detailed product contract and release acceptance remain in the [migration PR
 - R2 private buckets store incoming originals and unpublished source media. R2 public storage contains verified immutable derivatives and publication artifacts.
 - KV may accelerate bounded lookup fallback only. It is never authoritative and never changes the public static hot path.
 - External object operations do not share a D1 transaction. Use stable operation IDs, integrity manifests, staged uploads, conditional D1 activation, cleanup, and reconciliation for partial failures.
+- Keep persistence adapters focused on relational reads/writes and constraints; put authorization, validation, revision fencing, and workflow invariants in domain/application services. Route capabilities define admission, while sensitive domain mutations must still enforce their own capability so they remain safe when called through another route.
 - Menu & Ordering remains a separate system. Core stores the approved link switch and renders `/b/{slug}/menu` without a synchronous Menu API dependency.
 
 ## Local, staging, and production parity
@@ -54,3 +59,34 @@ The detailed product contract and release acceptance remain in the [migration PR
 ## Source of truth
 
 Use the [migration PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) for required behavior, the [data model](DATA_MODEL.md) for entities/invariants, the [CODEBOOK](../CODEBOOK.md) for domain terms, the [stories](specs/USER_ADMIN_STORIES.md) for customer/admin outcomes, and the [testing guide](TESTING.md) for evidence. Record material implementation choices in the relevant module and a concise decision entry only when the choice changes a target contract.
+
+## Change recipes
+
+### Public profile section
+- Add profile markup under `workers/phase1-foundation/src/profile-ui/site/` and its CSS/JS/images under `workers/phase1-foundation/public/profile-assets/site/`.
+- Keep prototype section structure and asset use in step with the owner editor in `apps/owner/screens/live-editor/editors/section-editor.tsx`.
+- Update bridge labels in `workers/phase1-foundation/public/profile-assets/editor/editor-bridge.js`; follow the owner's design prototype.
+- Follow the [site renderer](../workers/phase1-foundation/src/profile-ui/site/INDEX.md) and [site assets](../workers/phase1-foundation/public/profile-assets/site/INDEX.md) boundaries; add/update page and editor integration coverage, then run `npm test`.
+
+### Owner endpoint
+- Add the route in `workers/phase1-foundation/src/routes/owner*.ts`; validate request data at the boundary with Zod.
+- Reuse domain rules in `workers/phase1-foundation/src/domain/`; authorize with `authorizeOwnerPage` and preserve revision fences such as `x-owner-grant-revision`.
+- Add the client call in `apps/owner/api.ts`; keep route admission and domain mutation authorization aligned.
+- Follow the [route](../workers/phase1-foundation/src/routes/INDEX.md) and [domain](../workers/phase1-foundation/src/domain/INDEX.md) boundaries.
+- Add/run an integration case under `tests/integration/` for authorization, validation, and revision conflicts; run `npm test` (`test:integration` is a fixed subset and will not pick up new files).
+
+### D1 schema change
+- Add a new append-only migration under `infra/cloudflare/d1/migrations/` and update its [index](../infra/cloudflare/d1/migrations/INDEX.md); never edit an applied migration.
+- Update [`docs/DATA_MODEL.md`](DATA_MODEL.md) and [`infra/cloudflare/d1/SCHEMA_DECISIONS.md`](../infra/cloudflare/d1/SCHEMA_DECISIONS.md) for the resulting contract.
+- Update `tests/fixtures/phase1-d1/seed.sql` when the fixture needs the new schema/data; follow its [index](../tests/fixtures/phase1-d1/INDEX.md).
+- Add/run focused coverage under `tests/integration/` (see [integration index](../tests/integration/INDEX.md)); run `npm test` (`test:integration` is a fixed subset and will not pick up new files).
+
+### User-facing string
+- Public-page markup and prototype copy live in `workers/phase1-foundation/src/profile-ui/site/`; shared view-model types live in `profile-view-model.ts`.
+- Owner-app copy lives with its UI in `apps/owner/`; staff-app labels live in `apps/staff/features/staff-labels.ts`.
+- Keep English and Arabic copy together where the feature defines it; save Arabic as UTF-8.
+- Run `npm.cmd run check:encoding` after editing copy.
+
+### Before review
+- Run `npm run check:all` (types, lint, architecture, docs, file budget, encoding, stories, full Vitest suite); run `npm run test:e2e` too when a browser flow changed.
+- Record or consult known issues through [`docs/known-issues/INDEX.md`](known-issues/INDEX.md); open only the matching record.

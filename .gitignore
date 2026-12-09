@@ -6,3 +6,6 @@ dist/
 .env.cloudflare.local
 
 workers/phase1-foundation/public/browser-media/
+
+# Local verification logs and review screenshots
+.tmp-verify/

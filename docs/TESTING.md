@@ -8,42 +8,82 @@ Topic tags: testing, cloudflare, staging, performance
 
 # Cloudflare rebuild testing and acceptance
 
-The active migration PRD owns acceptance targets. The scenario sources are indexed in [docs/README.md](README.md), including the phase contracts, user/admin stories, and Phase 4.5 staging checklist. This guide defines how the clean implementation gathers evidence. It does not carry over old Next.js/Supabase commands or test-runner configuration.
+Follow the three-phase sequence in the [rebuild plan](REBUILD_EXECUTION_PLAN.md). The PRD owns target values; stories and phase specifications own behavior. Map automated and manual evidence in [traceability](implementation/TRACEABILITY.md). The commands below are implemented package scripts; later browser, accessibility, performance, and hosted checks remain acceptance work unless explicitly described as automated here.
 
-## Test layers
+## Toolchain and local commands
 
-### Domain and contract tests
+The project uses Node.js with npm, TypeScript, Vitest 5, Playwright, Wrangler 4, and Miniflare. Vitest's standard config uses the Node environment and includes unit tests, `tests/integration/phase1-*.test.ts`, the Phase 2 contracts, schema, and publication-brand integration tests, and `tests/ui/**/*.test.{ts,tsx}`; it excludes the dedicated recovery test. `npm test` runs this full configured Vitest suite. `test:integration` is a convenience subset with an explicit filename list, not the full integration run.
 
-- Test business rules, authorization, revisions, URL handling, publication serialization, media manifests, card transitions, catalog/cart reconciliation, schedules, idempotency, and export encoding deterministically.
-- Cover success and failure paths, especially revoked/stale identity, cross-business access, revision conflict, duplicate retries, stale aliases, partial R2/D1 failure, and cleanup/recovery.
-- Keep test fixtures synthetic and use stable known IDs.
+Playwright E2E tests live in `tests/e2e/` and use `tests/e2e/playwright.config.ts`. Run them with `npm run test:e2e`; the config starts the synthetic local Worker at `127.0.0.1:8787` and staff and owner Vite apps at `127.0.0.1:4193` and `127.0.0.1:4194`, using desktop and mobile Chromium projects. On Windows, if the temp directory is on a slow drive, set `TEMP` and `TMP` to a fast local disk before running Vitest or E2E tests.
 
-### Worker and binding tests
+`npm run check:all` is the canonical pre-review gate. It runs the local checks and full Vitest suite in sequence, stopping at the first failure.
 
-- Exercise Worker handlers with local D1/R2/KV bindings and real migration files. Verify schema initialization, transactions/batches, conditional activation, storage metadata, cache boundaries, and authorization denies.
-- Use the same Wrangler configuration and Worker entry points for local application runs and staging deployments. Never substitute a Next.js API route or a mock-only application runtime for the target boundary test.
-- Confirm Pages/Worker route precedence and static asset delivery with a positive control proving a Worker request is observable and a profile request proving zero Worker execution.
+Run from the repository root:
 
-### Browser acceptance
+```sh
+npm ci
+npm run check:all
+npm test
+npm run test:unit
+npm run test:integration
+npm run test:recovery
+npm run check:types
+npm run check:lint
+npm run check:architecture
+npm run check:dependencies
+npm run check:docs
+npm run check:stories
+npm run check:file-budget
+npm run check:bundle-budget
+npm run build
+```
 
-- Run browser journeys at mobile 390×844 and desktop widths for staff, owner, public profile, catalog/cart, media/upload, publication, scheduling, cards, and manufacturing flows.
-- Test Arabic RTL and English LTR, disabled JavaScript, keyboard and touch access, no-media and populated content, reduced motion, errors, and recovery states.
-- Compare the demo profile/catalog browser capture against the supplied Figma file. Test real database-backed preview data through the same factory used for publication. The demo content is illustrative.
-- Use Cloudflare-local resources for repeatable application behavior and isolated staging where Access, Pages routing/CDN, account-level bindings, or platform behavior is the acceptance subject.
+`npm test` runs the full configured Vitest suite. `test:integration` is a named convenience subset with an explicit filename list; it is not the full integration run. Recovery is separate: `npm run test:recovery` runs the dedicated `vitest.recovery.config.ts` against `phase1-local-backup-restore.test.ts`. `npm run test:unit` runs unit tests only. `npm run test:watch` starts Vitest interactively. `npm run build` typechecks and performs a Wrangler deploy dry run into `dist`; it does not deploy remotely.
 
-### Performance and static delivery
+Local data operations use Wrangler and the repository's synthetic fixture:
 
-Use the PRD budgets and run the 390×844 Slow 3G / 4× CPU profile, plus low-end Android validation. Record exact commit, route, viewport, device/network emulation, bytes, requests, LCP/TTFB, cache context, and test count. Run at least ten paired profile/catalog samples where required by the PRD/checklist.
+```sh
+npm run db:migrate
+npm run db:seed
+npm run db:reset
+npm run db:backup
+npm run db:restore
+```
 
-Verify compressed HTML, first viewport image/font/script bytes, request count through LCP, responsive derivative sizes, cache headers/purge behavior, and catalog first-use/re-entry. Prove that the stable warm profile response is static and does not execute a Worker or query data services. CDN cache indicators alone do not prove that contract.
+These commands operate on local state. Inspect the relevant script before running reset/restore; do not point them at hosted data. `npm run dev` starts the local Worker through Wrangler. For manual UI checks, start it in one terminal and use the URL Wrangler prints:
 
-## Staging and production readiness
+```sh
+npm run dev
+```
 
-- Staging acceptance uses isolated synthetic business, identity, card, and media fixtures. Include documented cleanup/recovery and retain evidence after cleanup.
-- Validate backup and restore, publication rollback, slug alias preservation, revocation, card deactivation, takedown, scheduled transitions, retries, and partial-failure reconciliation.
-- After staging acceptance, validate the production resource manifest and provision isolated Workers, D1, R2, KV, Pages, Access, and secrets. Deploy the same release and migrations with synthetic data behind Access or unrouted preview endpoints.
-- Prove that promotion changes environment bindings, resource IDs, hostnames, Access settings, and secret values through configuration without source or build changes. Do not attach production public DNS or route customer traffic. Source-data migration and cutover are follow-up work.
+For the staff and owner apps, run `npm run dev:staff` (Worker on 8789 and staff app on 5173) and `npm run dev:owner` (owner app on 5174). On Windows, if Vite fails with `EPERM ... node_modules/.vite`, set `NEXTAP_VITE_CACHE_DIR` to a folder outside the repo (for example `C:\nextap-tmp\vite`) before starting them.
 
-## Completion evidence
+There is no package script that runs the Phase 2 screenshot/viewport matrix, keyboard or accessibility audit, or performance budget measurements. Browser acceptance is a manual local or hosted exercise documented below and in the phase specifications/checklist. The current automated Chrome-backed tests cover focused public profile actions and public catalog UI behavior; they are not the full staff/owner/public browser journey suite.
 
-Record exact commands, exit status, tests passed/failed/skipped, deployment identifiers, resource IDs, browser screenshots, performance results, route/Worker invocation evidence, restore and rollback outcome, and unresolved gates. A skipped, unavailable, mocked, or simulated check is not a pass for an external platform gate.
+## Phase 1 local domain and runtime
+
+Run `npm run check:all`, then the separately configured `npm run test:recovery`. Tests use deterministic synthetic fixtures and actual migrations. Exercise domain behavior through Worker/API entry points with local D1/R2/KV bindings where applicable, including authorization, stale revisions, idempotency, publication, catalog constraints, schedules, media privacy, partial failure, cleanup, restore, and recovery. Unit tests support but do not replace binding-boundary tests.
+
+For local operations, verify the fresh migration/seed path and local backup retention and restore behavior. Verify profile rendering and primary content/actions with JavaScript disabled in a browser. Local measurements do not establish Cloudflare static routing or CDN performance. Show the supplied Figma profile rendering and screenshots to the owner and record frame references and evidence links in traceability; screenshot capture alone is not owner review.
+
+## Phase 2 local interface and browser acceptance
+
+Run the full local suite and checks again after integration changes. Use `npm run dev` for manual browser journeys against the local Worker and synthetic bindings. Check staff, owner, public profile, catalog/cart, media, publication, scheduling, cards, and manufacturing flows as their interfaces become available.
+
+Capture and inspect real browser screenshots against supplied Figma frames and at 390×844 and desktop widths. Check Arabic RTL and English LTR, JavaScript-disabled core profile reading, keyboard-only use and visible focus, touch interaction, accessible names/states and validation feedback, responsive behavior, empty/populated/loading/denied/error/stale/recovery states, and preview-to-publication parity. These checks have no complete automated package command today. Record each manual result and screenshot in traceability; do not imply that `npm test` covers them.
+
+## Phase 3 staging and isolated production gates
+
+Use the active [staging scenario checklist](PHASE_4_5_STAGING_E2E_CHECKLIST.md) for hosted browser and platform acceptance. On isolated staging with synthetic data, verify Access plus application authorization, Pages/CDN routing, private/public media, aliases, cards, schedules, analytics, manufacturing, rollback, backup/restore, and takedown. Prove the static-route condition with platform evidence and a positive control; cache headers or a warm browser cache alone do not prove Worker/data-service bypass.
+
+Performance is a separate manual/platform gate, not a current npm script. Follow the PRD and Phase 3 specification for cold/warm paired samples at 390×844 under Slow 3G and 4× CPU, plus low-end Android validation. Record commit/build, route, viewport, device/network settings, compressed bytes, requests, LCP/TTFB, cache context, and raw samples. Measure catalog first entry and cached re-entry. Local browser results are not Cloudflare edge evidence.
+
+After staging passes, verify isolated production resources and deploy the same accepted build/migrations only as authorized by the rebuild plan. Use synthetic smoke fixtures behind Access or unrouted previews; compare artifact checksums and configuration. Do not attach public DNS or route customer traffic. A skipped, mocked, unavailable, historical, or inconclusive result remains open.
+
+## Regression and completion evidence
+
+For each vertical capability, run focused tests and typecheck; after integration changes, run all callers and the complete `npm test` suite. Run recovery separately. Before Phase 1 or 2 exit, run the full local sequence above. For regressions, retain failing output and test IDs, fix the cause, and rerun the reproduction, affected callers, and full suite.
+
+Record exact commands, exit status, test totals and skipped tests, screenshots and manual outcomes, deployment/resource identifiers, route/Worker invocation evidence, performance samples, restore/rollback results, and unresolved gates in traceability or the staging checklist. A test suite passing does not close manual browser or platform acceptance.
+
+Production invitation delivery requires `OWNER_INVITATION_URL_TEMPLATE` (HTTPS with exactly one `{{token}}`), `INVITATION_TOKEN_ENCRYPTION_KEY`, `RESEND_API_KEY`, and `RESEND_FROM` in the deployment secret/configuration store. Local development uses dummy invitation preparation values; email delivery still requires a configured provider.

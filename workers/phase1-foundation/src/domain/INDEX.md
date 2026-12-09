@@ -4,6 +4,9 @@ Purpose: Contains the worker's business rules for catalogs, cards, publication, 
 
 Boundary: Domain rules remain independent of HTTP route wiring and security adapters; route composition is in `src/routes`.
 
-Important files: `catalog.ts`, `publication.ts`, `catalog-publication.ts`, `branch-catalogs.ts`, `media.ts`, `schedules.ts`, `analytics.ts`, `invitation-delivery.ts`, and `errors.ts`.
+Important files: `catalog.ts`, `catalog-validation.ts` (page-language-aware catalog input rules), `publication.ts`, `profile-validation.ts` (draft rating and publish completeness rules), `profile-presentation.ts`, `profile-quick-actions.ts` (shared page quick-action setting validation), `palettes.ts`, `catalog-publication.ts`, `branch-catalogs.ts`, `media.ts`, `entitlements.ts`, `schedules.ts`, `pager-subscriptions.ts`, `pager-crypto.ts` (RFC 8291/RFC 8292 WebCrypto), `pager-push.ts` (ephemeral payload and delivery), `schedule-offers.ts` (offer payload validation), `analytics.ts`, `staff-brand.ts`, `staff-lifecycle.ts` (business/page archive and card replacement), `owner-grants.ts`, `invitation-delivery.ts`, and `errors.ts`.
+
+`profile-vodafone-cash.ts` validates the optional Egyptian Vodafone Cash wallet stored in the `profile-view` draft section.
+`order-modes.ts` owns owner reads and writes of order types on the draft (pure preset rules live in `profile-presentation.ts`). `wifi-network.ts` owns the owner's Wi-Fi name, password, and QR asset reference on the draft. `localized-text.ts` gives the render-time fallback to the page's primary language for optional second-language text.
 
 Navigation: Parent [source index](../INDEX.md).

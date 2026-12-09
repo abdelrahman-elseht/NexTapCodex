@@ -188,8 +188,25 @@ describe("owner IAM against migration-backed D1", () => {
     expect(outcomes.filter((outcome) => outcome.redeemed)).toHaveLength(1);
     expect(outcomes.filter((outcome) => !outcome.redeemed)).toHaveLength(1);
     const winner = outcomes.find((outcome) => outcome.redeemed);
+    expect(winner).toMatchObject({ businessId: "iam-business", membershipKind: "staff" });
+    expect(winner?.identityId).toBeTruthy();
+    expect(winner?.membershipId).toBeTruthy();
+    await expect(db.prepare("SELECT count(*) AS count FROM owner_identities WHERE issuer = ? AND subject = ?")
+      .bind(actor.issuer, concurrentClaims.subject).first()).resolves.toMatchObject({ count: 1 });
     await expect(db.prepare("SELECT count(*) AS count FROM owner_memberships WHERE identity_id = ?")
       .bind(winner?.identityId).first()).resolves.toMatchObject({ count: 1 });
+    await expect(db.prepare("SELECT grant_revision FROM owner_memberships WHERE id = 'owner-membership'").first())
+      .resolves.toMatchObject({ grant_revision: 5 });
+    await expect(db.prepare("SELECT revision FROM owner_business_grant_state WHERE business_id = 'iam-business'").first())
+      .resolves.toMatchObject({ revision: 3 });
+    const digest = await digestOwnerInvitationToken(invite.token);
+    await expect(db.prepare(`SELECT redeemed_at, redeemed_by_identity_id, redemption_id
+      FROM owner_invitations WHERE token_digest = ?`).bind(digest).first())
+      .resolves.toMatchObject({
+        redeemed_at: now.toISOString(), redeemed_by_identity_id: winner?.identityId,
+      });
+    await expect(db.prepare("SELECT count(*) AS count FROM owner_invitations WHERE token_digest = ? AND redeemed_at IS NOT NULL")
+      .bind(digest).first()).resolves.toMatchObject({ count: 1 });
   });
 
   it("replays a membership revoke before checking inactive membership and rejects a changed fingerprint", async () => {
@@ -197,7 +214,7 @@ describe("owner IAM against migration-backed D1", () => {
     await db.prepare(`INSERT INTO owner_business_grant_state (business_id, revision, updated_at)
       VALUES ('iam-business', 1, ?)`).bind(now.toISOString()).run();
     const input = {
-      actorId: actor.identityId, membershipId: "owner-membership", expectedGrantRevision: 1,
+      actorId: actor.identityId, membershipId: "owner-membership", expectedBusinessId: "iam-business", expectedGrantRevision: 1,
       operationId: "membership-revoke", idempotencyKey: "membership-revoke-key",
       requestFingerprint: "a".repeat(64), now,
     };

@@ -6,7 +6,8 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 async function main() {
   const request = JSON.parse(readFileSync(0, "utf8"));
   const configPath = resolve(request.configPath);
-  const config = JSON.parse(await readFile(configPath, "utf8"));
+  // wrangler.jsonc may carry JSONC trailing commas; strip them before strict JSON parsing.
+  const config = JSON.parse((await readFile(configPath, "utf8")).replace(/,\s*([}\]])/g, "$1"));
   const persistPath = resolve(request.state, "v3");
   const runtime = new Miniflare(
     convertV4MiniflareOptions({

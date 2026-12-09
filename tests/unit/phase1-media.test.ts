@@ -4,6 +4,7 @@ import { deletePrivateMedia, uploadPrivateMedia } from "../../workers/phase1-fou
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
 
 const validAvif = Uint8Array.from(atob(opaqueAvif), (character) => character.charCodeAt(0));
+const validWebp = Uint8Array.from([..."RIFF"].map((char) => char.charCodeAt(0)).concat([18,0,0,0,...[..."WEBP"].map((char)=>char.charCodeAt(0)),...[..."VP8L"].map((char)=>char.charCodeAt(0)),5,0,0,0,0x2f,2,0x40,0,0,0]));
 
 function mediaEnv(pageExists = true) {
   const stored = new Map<string, Uint8Array>();
@@ -51,6 +52,14 @@ const scope = { actorId: "staff-1", businessId: "biz-1", pageId: "page-1" };
 const imageInput = { bytes: validAvif, contentType: "image/avif" };
 
 describe("private AVIF media service", () => {
+  it("persists verified WebP bytes under a WebP key with WebP MIME metadata", async () => {
+    const fixture = mediaEnv();
+    const image = await uploadPrivateMedia(fixture.env, scope, { bytes: validWebp, contentType: "image/webp" });
+    expect(image).toMatchObject({ contentType: "image/webp", width: 3, height: 2 });
+    expect(image.objectKey).toMatch(/^private\/biz-1\/page-1\/[a-f0-9]{64}\.webp$/);
+    expect(fixture.metadata.get(image.id)).toMatchObject({ content_type: "image/webp" });
+    expect(fixture.bucket.put).toHaveBeenCalledWith(image.objectKey, validWebp, expect.objectContaining({ httpMetadata: expect.objectContaining({ contentType: "image/webp", cacheControl: "private, no-store" }) }));
+  });
   it("rejects a page outside the requested business/page scope before writing", async () => {
     const fixture = mediaEnv(false);
     await expect(uploadPrivateMedia(fixture.env, scope, imageInput)).rejects.toMatchObject({ code: "page_scope_not_found" });

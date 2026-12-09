@@ -4,6 +4,16 @@ import type { AppVariables, Env, OwnerActor, StaffRole } from "../env";
 import { roleCapabilities } from "./capabilities";
 
 const validRoles = new Set<StaffRole>(["administrator", "publisher", "editor", "inventory", "auditor"]);
+export const localOwnerDemo = {
+  databaseName: "nextap-owner-demo",
+  persistDirectory: ".wrangler/owner-demo",
+  issuer: "https://owner-demo.cloudflareaccess.com",
+  subject: "nextap-local-owner-demo",
+  email: "owner-demo@example.test",
+  identityId: "owner-demo-fixed-identity",
+  businessId: "owner-demo-business",
+  pageId: "owner-demo-page",
+} as const;
 
 export interface VerifiedOwnerClaims {
   issuer: string;
@@ -36,8 +46,9 @@ export async function verifyOwnerIdentityToken(
   if (!issuer || !input.audience) return null;
   try {
     const { payload } = await jwtVerify(assertion, input.keySet, {
-      algorithms: ["RS256"], issuer, audience: input.audience, requiredClaims: ["exp", "iat", "sub", "email"],
+      algorithms: ["RS256"], issuer, audience: input.audience, requiredClaims: ["exp", "iat", "sub", "email"], clockTolerance: 5,
     });
+    if (typeof payload.iat !== "number" || payload.iat > Math.floor(Date.now() / 1000) + 5) return null;
     const email = typeof payload.email === "string" ? payload.email : "";
     const emailKey = canonicalOwnerEmail(email);
     if (!payload.sub || !emailKey) return null;
@@ -49,8 +60,48 @@ export async function verifyOwnerIdentityToken(
 
 /** Owner Access authentication is independent from staff roles and grants. */
 export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: AppVariables }> = async (context, next) => {
+  const demoConfigPresent = context.env.LOCAL_OWNER_DEMO !== undefined ||
+    context.env.LOCAL_OWNER_DEMO_DATABASE_NAME !== undefined || context.env.LOCAL_OWNER_DEMO_PERSIST_DIRECTORY !== undefined;
+  if (context.env.APP_ENV !== "local" && demoConfigPresent) {
+    return context.json({ error: "local_owner_demo_unavailable" }, 503);
+  }
+  if (context.env.LOCAL_OWNER_DEMO !== undefined && context.env.LOCAL_OWNER_DEMO !== "1") {
+    return context.json({ error: "local_owner_demo_unavailable" }, 503);
+  }
+  if (demoConfigPresent && context.env.LOCAL_OWNER_DEMO !== "1") {
+    return context.json({ error: "local_owner_demo_unavailable" }, 503);
+  }
+  if (context.env.LOCAL_OWNER_DEMO === "1") {
+    if (context.env.APP_ENV !== "local" || context.env.LOCAL_OWNER_DEMO_DATABASE_NAME !== localOwnerDemo.databaseName ||
+      context.env.LOCAL_OWNER_DEMO_PERSIST_DIRECTORY !== localOwnerDemo.persistDirectory) {
+      return context.json({ error: "local_owner_demo_unavailable" }, 503);
+    }
+    const identity = await context.env.DB.prepare(`SELECT id,issuer,subject,verified_email,email_key
+      FROM owner_identities WHERE id=? AND issuer=? AND subject=? AND verified_email=? AND email_key=? AND active=1`)
+      .bind(localOwnerDemo.identityId, localOwnerDemo.issuer, localOwnerDemo.subject, localOwnerDemo.email, localOwnerDemo.email)
+      .first<{ id: string; issuer: string; subject: string; verified_email: string; email_key: string }>();
+    const membership = await context.env.DB.prepare(`SELECT m.business_id FROM owner_memberships m
+      JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
+      WHERE m.id='owner-demo-fixed-membership' AND m.identity_id=? AND m.business_id=?
+        AND m.membership_kind='owner' AND m.active=1`)
+      .bind(localOwnerDemo.identityId, localOwnerDemo.businessId).first<{ business_id: string }>();
+    const otherMembership = await context.env.DB.prepare(`SELECT 1 AS found FROM owner_memberships
+      WHERE identity_id=? AND active=1 AND (id!='owner-demo-fixed-membership' OR business_id!=?) LIMIT 1`)
+      .bind(localOwnerDemo.identityId, localOwnerDemo.businessId).first();
+    const page = await context.env.DB.prepare(`SELECT 1 AS found FROM business_pages
+      WHERE id=? AND business_id=? AND deleted_at IS NULL`)
+      .bind(localOwnerDemo.pageId, localOwnerDemo.businessId).first();
+    if (!identity || !membership || otherMembership || !page) return context.json({ error: "local_owner_demo_unavailable" }, 503);
+    context.set("ownerActor", { identityId: identity.id, issuer: identity.issuer, subject: identity.subject,
+      email: identity.verified_email, isLocalDemoOwner: true });
+    await next();
+    return;
+  }
   const claims = await resolveOwnerClaims(context);
   if (!claims) return context.json({ error: "unauthorized" }, 401);
+  if (claims.issuer === localOwnerDemo.issuer && claims.subject === localOwnerDemo.subject && claims.email === localOwnerDemo.email) {
+    return context.json({ error: "local_owner_demo_unavailable" }, 503);
+  }
   const identity = await context.env.DB.prepare(`SELECT id, issuer, subject, verified_email, email_key
     FROM owner_identities WHERE issuer = ? AND subject = ? AND active = 1`)
     .bind(claims.issuer, claims.subject)
@@ -67,7 +118,7 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
 };
 
 async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<VerifiedOwnerClaims | null> {
-  const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER, OWNER_ACCESS_AUD } = context.env;
+  const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER } = context.env;
   if (APP_ENV === "local" && LOCAL_TEST_AUTH === "true") {
     const issuer = trustedAccessIssuer(OWNER_ACCESS_ISSUER ?? "");
     const subject = context.req.header("x-local-test-owner")?.trim();
@@ -75,6 +126,12 @@ async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: A
     const emailKey = email ? canonicalOwnerEmail(email) : null;
     return issuer && subject && email && emailKey ? { issuer, subject, email, emailKey } : null;
   }
+  return resolveVerifiedOwnerClaims(context);
+}
+
+/** Verifies a real Access assertion without the local test-auth header shortcut. */
+export async function resolveVerifiedOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<VerifiedOwnerClaims | null> {
+  const { OWNER_ACCESS_ISSUER, OWNER_ACCESS_AUD } = context.env;
   const assertion = context.req.header("Cf-Access-Jwt-Assertion");
   if (!assertion || !OWNER_ACCESS_ISSUER || !OWNER_ACCESS_AUD) return null;
   const issuer = trustedAccessIssuer(OWNER_ACCESS_ISSUER);

@@ -4,11 +4,11 @@ import { redact, safeRequestPath } from "../../workers/phase1-foundation/src/sec
 
 describe("staff capability contract", () => {
   it("matches the approved global role matrix", () => {
-    expect(roleCapabilities.administrator).toEqual(["read", "edit", "media", "publish", "inventory", "export", "delete", "entitlement:manage"]);
+    expect(roleCapabilities.administrator).toEqual(["read", "edit", "media", "publish", "inventory", "export", "delete", "entitlement:manage", "leads:read", "leads:export"]);
     expect(roleCapabilities.publisher).toEqual(["read", "edit", "media", "publish"]);
     expect(roleCapabilities.editor).toEqual(["read", "edit", "media"]);
     expect(roleCapabilities.inventory).toEqual(["read", "inventory", "export"]);
-    expect(roleCapabilities.auditor).toEqual(["read"]);
+    expect(roleCapabilities.auditor).toEqual(["read", "leads:read"]);
   });
 
   it("does not grant unknown capabilities", () => {

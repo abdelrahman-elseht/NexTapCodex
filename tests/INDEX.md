@@ -4,6 +4,6 @@ Purpose: Groups deterministic unit tests, integration tests, and their checked-i
 
 Boundary: Tests verify current contracts and runtime behavior; generated reports and external service data are excluded.
 
-Important child folders: [fixtures](fixtures/INDEX.md), [integration](integration/INDEX.md), and [unit](unit/INDEX.md).
+Important child folders: [fixtures](fixtures/INDEX.md), [E2E](e2e/INDEX.md), [integration](integration/INDEX.md), and [unit](unit/INDEX.md).
 
 Navigation: Parent [repository folder map](../FOLDERS_INDEX.md).

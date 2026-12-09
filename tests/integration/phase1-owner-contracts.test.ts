@@ -7,8 +7,8 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const profile = { language: "en", direction: "ltr", brandName: "Owner Test", businessName: "Owner Test", logo: { src: "/logo.svg", alt: "Owner Test" },
-  cover: { src: "/cover.webp", alt: "Owner Test" }, location: "Toronto", openStatus: "Open", rating: "5", contact: { phone: "+14165550148" },
-  actions: { directions: "https://maps.example.test" }, services: [], topPicks: [], testimonials: [], about: { heading: "About", body: "Test" },
+  cover: { src: "/cover.webp", alt: "Owner Test" }, location: "Toronto", openStatus: "Open", rating: "5", contact: { phone: "+14165550148", whatsapp: "https://wa.me/14165550148" },
+  actions: { directions: "https://maps.example.test", reviews: "https://reviews.example.test" }, services: [], topPicks: [], testimonials: [], about: { heading: "About", body: "Test" },
   gallery: [], socialLinks: [], openingHours: [], branches: [], faqs: [], payments: [], footerLogo: { src: "/logo.svg", alt: "Owner Test" } };
 
 describe("Phase 1 owner service contracts", () => {
@@ -37,7 +37,16 @@ describe("Phase 1 owner service contracts", () => {
 
   afterEach(async () => miniflare?.dispose());
 
-  async function createBusiness(businessId: string, pageId: string, slug: string, tier: "T1" | "T2" = "T2", parentPageId?: string) {
+  it("provisions owner access and the independent Wi-Fi entitlement for a new business", async () => {
+    const created = await app.request("/admin/businesses", { method: "POST", headers: admin,
+      body: JSON.stringify({ businessId: "new-owner-business", name: "New business", imagePlanTier: "T1" }) }, env);
+    expect(created.status).toBe(201);
+    expect(await env.DB.prepare("SELECT enabled FROM owner_service_settings WHERE business_id='new-owner-business'").first()).toMatchObject({ enabled: 1 });
+    expect(await env.DB.prepare("SELECT enabled,revision FROM business_feature_entitlements WHERE business_id='new-owner-business' AND feature_id='wifi_leads'").first())
+      .toMatchObject({ enabled: 1, revision: 1 });
+  });
+
+  async function createBusiness(businessId: string, pageId: string, slug: string, tier: "T1" | "T2" = "T2", parentPageId?: string, initialProfile: unknown = profile) {
     if (!parentPageId) {
       const response = await app.request("/admin/businesses", { method: "POST", headers: admin,
         body: JSON.stringify({ businessId, name: businessId, imagePlanTier: tier }) }, env);
@@ -45,7 +54,7 @@ describe("Phase 1 owner service contracts", () => {
     }
     const response = await app.request(`/admin/businesses/${businessId}/pages`, { method: "POST", headers: admin,
       body: JSON.stringify({ pageId, ...(parentPageId ? { parentPageId } : {}), title: pageId, slug, language: "en",
-        templateId: "profile-default", initialProfile: profile }) }, env);
+        templateId: "profile-default", initialProfile }) }, env);
     expect(response.status).toBe(201);
   }
 
@@ -86,11 +95,21 @@ describe("Phase 1 owner service contracts", () => {
     expect(over.status).toBe(400);
   });
 
+  it("rejects malformed Vodafone Cash wallet numbers at the section API boundary", async () => {
+    await createBusiness("vf-business", "vf-page", "vf-profile", "T2", undefined, { ...profile,
+      payments: [{ src: "/vodafone.svg", alt: "Vodafone Cash" }] });
+    const invalid = await app.request("/admin/businesses/vf-business/pages/vf-page/vodafone-cash", { method: "PUT", headers: admin,
+      body: JSON.stringify({ expectedRevision: 1, number: "01999999999" }) }, env);
+    expect(invalid.status).toBe(400);
+    const valid = await app.request("/admin/businesses/vf-business/pages/vf-page/vodafone-cash", { method: "PUT", headers: admin,
+      body: JSON.stringify({ expectedRevision: 1, number: "01004060919" }) }, env);
+    expect(valid.status).toBe(200);
+  });
+
   it("keeps Wi-Fi submission idempotent, shortens retention, and audits without submitted values", async () => {
     await createBusiness("wifi-business", "wifi-page", "wifi-profile");
-    const entitlement = await app.request("/admin/businesses/wifi-business/wifi-leads-entitlement", { method: "PUT", headers: admin,
-      body: JSON.stringify({ expectedRevision: 0, enabled: true }) }, env);
-    expect(entitlement.status).toBe(200);
+    const entitlement = await app.request("/admin/businesses/wifi-business/wifi-leads-entitlement", { headers: admin }, env);
+    expect(await entitlement.json()).toEqual({ revision: 1, enabled: true });
     const configured = await app.request("/admin/businesses/wifi-business/pages/wifi-page/wifi-form", { method: "PUT", headers: admin,
       body: JSON.stringify({ expectedRevision: 0, assigned: true, enabled: true, retentionDays: 7,
         fields: [{ name: "email", type: "email", required: true, label: "Email" }] }) }, env);
@@ -160,5 +179,22 @@ describe("Phase 1 owner service contracts", () => {
     expect(approved.status).toBe(200);
     expect(await env.DB.prepare("SELECT slug,kind FROM slug_registry WHERE page_id='slug-page' ORDER BY kind")
       .all()).toMatchObject({ results: [{ slug: "old-profile", kind: "alias" }, { slug: "new-profile", kind: "canonical" }] });
+  });
+
+  it("grants the seeded local test administrator slug review", async () => {
+    const seed = (await readFile(resolve("tests/fixtures/phase1-d1/seed.sql"), "utf8")).replace(/^\s*--.*$/gm, "");
+    for (const statement of seed.split(";").map((part) => part.trim()).filter(Boolean)) await env.DB.prepare(statement).run();
+
+    const request = await app.request("/admin/businesses/biz-test-001/pages/page-test-001/slug-change-requests", {
+      method: "POST", headers: admin, body: JSON.stringify({ proposedSlug: "reviewed-profile", reason: "Local fixture workflow" }),
+    }, env);
+    expect(request.status).toBe(201);
+    const requestBody = await request.json() as { id: string };
+    const approved = await app.request(`/admin/businesses/biz-test-001/slug-change-requests/${requestBody.id}/decision`, {
+      method: "POST", headers: admin, body: JSON.stringify({ decision: "approved", reason: "Local fixture approval", expectedRevision: 1 }),
+    }, env);
+    expect(approved.status).toBe(200);
+    expect(await env.DB.prepare("SELECT slug FROM business_pages WHERE id='page-test-001'").first<{ slug: string }>())
+      .toEqual({ slug: "reviewed-profile" });
   });
 });

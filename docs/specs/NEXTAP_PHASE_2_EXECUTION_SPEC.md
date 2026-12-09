@@ -1,193 +1,104 @@
 ---
-Status: proposed; draft execution specification subordinate to the active migration PRD
-Owner: abdelrahman-elseht
-Supersedes: none
-Path globs: ["workers/**", "infra/cloudflare/**", "docs/specs/**"]
-Topic tags: migration, cloudflare, d1, admin, data-contract
+Status: execution-ready; subordinate to the current rebuild plan and approved product contracts
+Owner: NexTap rebuild
+Supersedes: Historical migration-phase sequencing in this file; no product contract
+Path globs: ["apps/**", "workers/**", "docs/**"]
+Topic tags: rebuild, phase-2, staff-ui, owner-ui, profile-factory
 ---
 
 # NexTap Phase 2 Execution Specification
 
-> The [rebuild plan](../REBUILD_EXECUTION_PLAN.md) governs the current work. Use this specification for target behavior and acceptance. Earlier phase sequencing, repository paths, and dated evidence describe the prior implementation.
+> **Phase authority:** The current rebuild has exactly three execution phases, as defined by the [rebuild plan](../REBUILD_EXECUTION_PLAN.md): Phase 1 local domain/API/runtime and the early Figma-backed profile; Phase 2 complete local interfaces and end-to-end acceptance; Phase 3 hosted staging acceptance and deployment to isolated production resources with synthetic data. Historical migration specifications numbered work differently. Their “Phase 2”, “Phase 3”, “Phase 4.5”, “Phase 4”, and “Phase 5” labels are historical references, not current rebuild sequencing. This specification describes current rebuild Phase 2.
+>
+> Phase 1 backend contracts are inputs to this phase. The PRD owns product behavior; stories define user outcomes; the owner/staff screen contract defines accepted screen behavior. This document makes the Phase 2 execution scope and local exit evidence actionable. It does not authorize customer-data migration, customer traffic, production DNS changes, or remote deployment before local exit.
 
-**Author:** abdelrahman-elseht
-**Status:** Draft
-**Date:** 2026-11-14
+## Purpose and user problem
 
-## Overview
+Business owners need a mobile-friendly way to maintain assigned pages and see the customer-facing result while they work. NexTap staff need a broader business/profile factory for creating and operating business pages. Customers need the profile, catalog, and cart to behave as one coherent public session. Phase 2 turns the verified Phase 1 services into complete, accessible local journeys; it does not re-open Phase 1 domain design unless a concrete contract defect blocks a journey.
 
-This specification defines the bounded execution plan for Phase 2, D1 Migration and Internal Admin Replacement. It remains subordinate to the active migration PRD and describes how the internal NexTap team can operate Core data without Supabase through D1-backed state, application-owned validation and authorization, and verified migration workflows.
+## Phase 2 session kickoff
 
-Phase 2 owns D1/admin profile data, validation, authorization, drafts, and immutable publication snapshots stored in D1. An authorized `Prepare publication` operation records a private candidate bound to the current business/page revisions; it does not create a verified publication or activate a public page. Phase 3 consumes the candidate, generates the canonical public HTML artifact and media, records their byte lengths and SHA-256 hashes in the manifest, and activates only after verification. JSON in R2 is not a placeholder public artifact. The exact object-key/routing mechanism remains open for Phase 3 and is separate from the artifact-type decision. Phase 4 owns card operations and manufacturing; Phase 5 owns canary and cutover.
+A new Phase 2 session should start with this sequence:
 
-## The Problem
+1. Read the current [rebuild plan](../REBUILD_EXECUTION_PLAN.md), the [PRD](NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md), [user/admin stories](USER_ADMIN_STORIES.md), [data model](../DATA_MODEL.md), [CODEBOOK](../../CODEBOOK.md), [owner/staff screen contract](../business-owner-staff-screens-design.md), and [TRACEABILITY.md](../implementation/TRACEABILITY.md). Read [Phase 4.5 owner-service spec](NEXTAP_PHASE_4_5_OWNER_SERVICE_EXECUTION_SPEC.md) only as a historical-numbered behavioral source; do not inherit its sequencing.
+2. Inspect Git status and current implementation before editing. Read `known-issues/INDEX.md` if present. Confirm Phase 1 local checks and binding/API workflows from traceability; use their contracts rather than redoing Figma discovery or rebuilding backend capabilities already present.
+3. Inventory each Phase 2 story and required screen below against existing UI, routes, and tests. Update traceability with screen, story, API/domain operation, test, and evidence status as work proceeds.
+4. Build and run the app locally using the project’s documented commands and synthetic fixtures. Show the integrated staff, owner, and public journeys with screenshots; incorporate owner feedback while continuing independent work.
+5. Meet every local exit gate in this spec. Treat hosted/provider/platform evidence listed under Phase 3 as explicitly unverified until that phase.
 
-The current Supabase-backed Core combines mutable business and page data, editing and publication workflows, authorization, media metadata, and card history. Replacing that system requires preserving its supported business outcomes and access boundaries while migrating authoritative data to D1. A mechanically copied schema or policy set would carry implementation details forward without establishing that records, authorization, and workflows remain correct. Profile features and reporting also need clear phase ownership so admin data contracts can be prepared without pulling public delivery or manufacturing work into Phase 2.
+## Scope map
 
-## Goals
-
-- Define an evidence-based inventory and migration contract for the Core records and behavior needed by internal operations, preserving stable business, page, slug, and card identity where required.
-- Specify internal administration backed by D1, with application-level validation and authorization, and explicit business scope for business-scoped operations.
-- Define Phase 2 data and editing contracts for optional FAQ, service/featured-item, gallery, and manually authored testimonial content, including validation, drafts, and immutable publication snapshots.
-- Specify safe media replacement cleanup: an old image may be deleted only after its replacement is verified active, and cleanup must not remove an image still referenced by the active publication.
-- Carry forward the owner's request for monthly per-day reports for business owners, with total visits and repeated action counts; leave collection and delivery to Phase 3.
-- Establish observable migration, integrity, authorization, recovery, and staging acceptance gates before Phase 2 can be considered complete.
-
-## Non-Goals
-
-- Implementing Phase 2, running migrations or imports, deploying Workers, configuring Access, or changing Cloudflare, Hostinger, DNS, production routes, or production data as part of this specification task.
-- Building Phase 3 public profile rendering, media delivery, CDN behavior, performance work, analytics collection, or monthly report delivery.
-- Building Phase 4 manufacturing workflows or the separate Menu product.
-- Choosing analytics collection/storage mechanics or introducing unique-person tracking in this opening.
-
-## Technical Plan
-
-Phase 2 treats D1 as the canonical mutable Core source. Cloudflare Access admits internal staff to the admin surface; each operation also checks the caller's application capability and explicit business scope. Application services validate requests and own state changes. The phases remain gated in order:
-
-```mermaid
-flowchart LR
-  P1[Phase 1 prerequisites and exit gates] --> P2[Phase 2 D1, internal admin, profile data migration]
-  P2 --> P3[Phase 3 static rendering, media delivery, aggregate collection and report delivery]
-  P3 --> P4[Phase 4 broader card manufacturing]
-  P4 --> P5[Phase 5 canary and cutover]
-```
-
-Imports preserve stable identities and URL/card mappings, and move only approved records in deterministic order. A versioned manifest makes counts, hashes, and references reconcilable; retries are idempotent, while mismatches are quarantined for explicit resolution rather than silently skipped or overwritten.
-
-For interim staging migration, eligible business/page draft data may be imported inactive with no publication pointer. Defer legacy publication rows and media-reference rows until Phase 3 has produced and verified actual HTML/media artifacts. A source publication row or placeholder JSON object does not prove that a public artifact exists; never synthesize `verified_at` or claim artifact/media integrity before verification.
-
-```mermaid
-flowchart TD
-  A[Approved record allowlist] --> B[Versioned migration manifest]
-  B --> C[Deterministic import preserving stable IDs and URL/card identities]
-  C --> D[Compare counts, hashes, and references]
-  D -->|Match| E[Mark import reconciled]
-  D -->|Mismatch or conflict| F[Quarantine and reconcile]
-  F --> G[Corrected, idempotent retry]
-  G --> D
-```
-
-Admin workflows cover business, page, and branch edits; draft revisions and publication snapshots; permanent slug aliases; and migration/reconciliation of card identity, token, serial, current assignment/status, and history. Phase 2 proves that these card records and their old URL destinations reconcile; Phase 4 implements assignment, reassignment, activation/deactivation, inventory filters, batches, and exports. The target Hero contract accepts legacy `coverUrl`/`logoUrl` and adds optional `coverMediaId`/`logoMediaId`; each media ID must belong to the same business. Other target shapes include FAQ records `{id, question, answer}`, testimonials `{id, quote, authorName, context?}` with no rating or verification claim, and service cards `{id, title, description?, imageMediaId?, cta?}`. A CTA is `{label, href}` and permits safe HTTPS, `tel:`, `mailto:`, or same-site paths. Existing service links and gallery items retain their current compatible shape and order. The target publisher validates feature data and copies it unchanged into immutable snapshots. There are no product-defined item-count or text-length caps; the D1 section payload limit (64 KiB) and request-level safety checks still apply. Phase 2 owns these data contracts; Phase 3 owns public rendering and media delivery.
-
-The D1 publication snapshot is immutable source data, not the public delivery artifact. Phase 3 generates canonical HTML and media from it and verifies the objects and manifest before activation. Phase 2 staging imports may omit legacy publication and media-reference rows under the interim migration rule above; they must not represent those deferred rows as verified active artifacts. For publication lifecycle behavior after artifacts exist, a failed validation, write, or verification leaves the prior active version in place. Only after replacement activation, cleanup idempotently deletes the replaced object, its derivatives, and obsolete metadata when no active publication references them, then verifies the objects are gone. Cleanup also removes copies of those image bytes from retained backup generations; publication history may retain metadata and references, but not the replaced bytes. Replaced media is not retained for backup or rollback. A rollback to a historical snapshot whose image was deleted preserves the page content and actions, omits the unavailable image, and prompts the admin to request a replacement.
-
-```mermaid
-flowchart TD
-  A[Edit draft] --> J{Draft valid?}
-  J -->|No| X[Keep prior version active; reconcile failure]
-  J -->|Yes| B[Persist immutable JSON snapshot in D1: Phase 2]
-  B --> C[Phase 3 renders HTML and manifest; generates media artifacts in R2]
-  C --> D{HTML, manifest, and media verified?}
-  D -->|No| X
-  D -->|Yes| E[Activate new publication]
-  E --> F{Old media referenced by active publication?}
-  F -->|Yes| G[Keep referenced media]
-  F -->|No| H[Delete replaced image and derivatives]
-  E -. rollback to older snapshot .-> I[Deleted image may require business re-upload]
-```
-
-The owner-requested reporting audience is business owners, not self-service profile administration. Reports cover daily total visits and WhatsApp, phone, and directions action breakdowns, count repeats, and compare months; no unique-person identifiers or metrics are collected. Collection and monthly delivery belong to Phase 3; see its open design decision below.
-
-```mermaid
-flowchart LR
-  A[Profile visits: count all] --> C[Per-business daily aggregate]
-  B[WhatsApp, phone, directions clicks: count repeats] --> C
-  C --> D[Monthly per-business report]
-  E[Collection and storage design: Phase 3] -. determines implementation .-> C
-  F[No unique-person tracking] -. constraint .-> C
-```
-
-Validate in stages with synthetic/dev imports, isolated staging workflows, reconciliation evidence, authorization-denial tests, object-integrity checks, and a successful restore against approved recovery targets. Phase 1 exit remains a prerequisite for dependent Phase 2 implementation. This plan authorizes no production execution.
-
-## Alternatives Considered
-
-| Decision | Alternative and consequence | Direction and authority |
+| Journey | Phase 2 user-visible scope | Existing Phase 1 contract to consume |
 | --- | --- | --- |
-| Data and workflow migration | Mechanically clone legacy schema, RPCs, and RLS; this preserves implementation shape without proving domain parity. | Follow domain outcomes in D1 and application services. This matches the PRD, which treats legacy behavior as evidence rather than a schema to copy. |
-| Admin authorization | Use Access admission alone; this would not enforce operation capability or business scope. | Combine Access with server-side capability and explicit business-scope checks, as required by the PRD. |
-| Reporting | Track unique visitors, or count total visits and actions including repeats. | Owner chose total views and repeated action counts without visitor identifiers. The PRD records this contract; Phase 3 still selects and verifies the collection and report-delivery design. |
-| Replaced media | Retain old images to support rollback, or delete after the replacement publication is verified active. | Owner chose deletion after verified activation when no active publication references the image. The PRD and recovery contract record that policy; rollback omits the deleted image and prompts the admin to request a replacement. |
+| Staff dashboard and profile factory | Business/branch/page discovery; create and configure business pages; staff-assigned plan tier; brand controls with curated palettes and business-type presets (one design with palette tokens, no template library; decided 2026-12-06); profile modules/content; grants; media; preview, publish, schedules; cards/manufacturing; audit and support/recovery surfaces supported by stories. | Staff identity/capabilities, businesses/pages/branches, revisions, media, publication, schedules, cards, audit, recovery APIs. |
+| Owner access and workspace | Invitation redemption and login state; role-aware Pages, Quick Actions, Analytics, Management; collaborators where granted; branch/page context; private autosave, conflict handling, preview, whole-page publish. | Exact verified-email invitation, OTP identity mapping, membership, page/capability grants, revision fencing, service entitlement and publication authorization. |
+| Owner page and catalog editor | Edit supported content in assigned existing pages/sections; visibility/reorder; catalog categories/products/options/custom fields, copy blank items, link/unlink branch catalogs, price visibility, validation, draft state and publish status. | Page/module assignment, catalog schema, custom-field/options validation, selective catalog publisher and immutable catalog snapshots. |
+| Public profile/catalog/cart | One loaded page session for profile, catalog and cart; accessible product/service interactions; reuse catalog payload in-session; reconcile before preparing WhatsApp message. | Registered template, publication snapshots, content-addressed catalog, cart/session and branch contracts. |
+| Restaurant pager and efficiency | Guest enters a dine-in table number and submits a request; owner/manager connects a device and sends a test ring; optimize Wi-Fi lookup/batch path and change cron cadence. See the [pager and Wi-Fi efficiency spec](NEXTAP_PAGER_WIFI_EFFICIENCY_SPEC.md). | Pager subscription, Web Push, Wi-Fi lead, and scheduled-work contracts in the pager spec. |
+| Wi-Fi and Leads | Owner configures an entitled form; customer can submit or explicitly skip; owner/staff see branch-scoped Leads with authorized search, delete, and CSV export. | Independent Wi-Fi entitlement, form and idempotent lead submit, skip semantics, branch-scoped authorization, audit, expiry/retention. |
+| Analytics | Branch/page tracking selection, tier limits, report settings, clear unavailable/loading/empty states, export where authorized. | Cloudflare Web Analytics profile views; branch/page GA4 selection and session summary; role-scoped GA4 reporting boundary. |
+| URL management | Owner requests a URL change and sees request status; staff review queue can approve/reject and perform authorized canonical rename. | Owner request workflow and staff-only canonical rename with permanent alias preserving existing path identity. |
 
-## Phase 2 Execution and Verification
+## Behavioral contracts and invariants
 
-### Gate Order
+### Identity, scope, and authority
 
-The owner has confirmed Phase 1 is closed. Phase 2 proceeds against isolated development/staging resources. On 2026-11-17, the owner directed starting Phase 3 Step 2; this changes Phase 2 entry criteria by waiving every remaining Phase 2 gate that lacks full evidence, for Phase 3 entry only. These are criteria waivers, not tests passed or evidence that the waived behavior works. The dated [staging evidence](../research/PHASE_2_STAGING_ADMIN_CARD_VERIFICATION_20261115.md) remains unchanged and records its exact evidence limits. Phase 0 is closed; Android and dedicated synthetic-card evidence were waived, remain unrun/unverified rather than passed, and do not block Phase 2 or reopen Phase 1.
+Owner and NexTap staff identities, login audiences, and workspaces remain separate. Owner admission requires an exact invited email identity verified by the identity provider; invitations expire after seven days and redeem atomically once. Canonical email matching lowercases only the domain and does not rewrite provider aliases. Each owner operation checks the verified issuer/subject mapping, active membership, current D1 grants, page/module assignment, business service flag, and expected revisions as applicable; publication rechecks authority immediately before activation. Delegated grants cannot exceed the granting owner’s authority. Staff operations use the staff identity and server-side capability checks; UI visibility is never authorization.
 
-The following scoped evidence is passed: Phase 2 R2 privacy/metadata integrity; synthetic import and card parity for the documented fixtures; and D1 restore for the pinned recovery point. For Phase 3 entry, the owner waives the remaining broader import parity, full authorization/audit/capability/cross-tenant/stale-revision/idempotency matrix, representative restore coverage beyond the pinned fixture, broad card parity beyond the synthetic fixture, public URL boundary where not fully evidenced, the isolated staging-admin journey, and measured RTO 4h/RPO 24h attainment. None of these waivers establishes a pass. This criteria change closes Phase 2 for Phase 3 entry only; it does not claim the gaps were tested or passed, and it does not waive Phase 3 staging acceptance requirements.
+Owners edit supported fields in existing assigned pages and NexTap-created sections. They cannot create/delete pages or sections, change schemas, change canonical slugs, or enable unassigned modules. A URL change is a request for staff review. Only the explicit staff capability can rename a canonical slug; rename reserves the new canonical URL and preserves the former URL as a permanent alias. Failed saves or publication leave the prior saved/active state intact and present an actionable conflict or recovery state.
 
-### Work Sequence
+### Wi-Fi and Leads
 
-1. Inventory legacy business outcomes and authorization behavior; use the [legacy parity inventory](../research/PHASE_1_LEGACY_PARITY_INVENTORY.md) and current behavior as evidence rather than copying every schema object or policy.
-2. Approve an allowlisted, versioned source-to-target mapping and manifest, including stable IDs, URL/slug/QR identities, aliases, card identities, dependency order, and expected record/object counts and hashes.
-3. Inventory existing R2 objects and verify hashes where they are eligible for import. Import approved D1 records in dependency order; for interim staging, eligible business/page drafts may remain inactive without a publication pointer, and legacy publication/media-reference rows are deferred until Phase 3 produces and verifies real artifacts. Reconcile SHA-256 checksums, counts, and references for imported records and objects; retries are idempotent. Divergent IDs or payloads are quarantined for explicit reconciliation; never silently skip or overwrite them or fabricate `verified_at`.
-4. Migrate admin and application-service workflows in isolated staging, then rerun reconciliation and a representative restore before declaring the Phase 2 exit evidence complete.
+The Wi-Fi capture entitlement is independent of business plan, page assignment, and analytics entitlement. New businesses start with owner service and Wi-Fi capture enabled; staff may revoke the independent business entitlement. The Phase 2 UI includes owner setup, visitor form, explicit skip, submit confirmation/error, and permission-scoped Leads. Skip stores no lead and makes no Worker request. Viewing a profile, displaying/copying Wi-Fi details, and displaying/copying a QR make no Worker request. A real submission makes exactly one authorized, idempotent submission request; retry behavior must not create duplicate leads. Keep leads branch/page/form scoped and separate from Analytics. Default and maximum retention is seven days; shorter owner-selected retention is allowed. Search, inspect, delete, and CSV export are permission checked and audited; expired leads are neither shown nor exportable. Never log form values, passwords, or raw submissions.
 
-### Admin and Data Contracts
+### Analytics
 
-Cloudflare Access controls admission and every server operation additionally checks capability and, for business-scoped work, an explicit business ID. The compact global staff capability mapping is:
+Tracking choices belong to each branch/page and share a combined cap across supported profile actions and catalog products: T1=3, T2=10, T3=25, T4=80. Stable action IDs are `phone`, `whatsapp`, `vcard`, `directions`, `branch:<index-or-id>`, `social:<platform>`, `pay:<method>`, `reviews`, `catalog`, and `wifi`; available IDs are derived from the current draft page content and visible catalog products. Profile views remain sourced from Cloudflare Web Analytics. Until staging proves usable daily host/path reporting for the account, show views as unavailable; do not invent values. During an active profile session, accumulate selected actions/items locally and send at most one best-effort `profile_session_summary` directly to GA4. Clicks must not call the NexTap Worker or synchronously write D1. Do not send unselected actions/items, visitor identifiers, contact data, raw URLs, or referrers. GA4 account mapping, metric/item schema, quota/cardinality, report delay, consent/privacy, cost, and delivery are Phase 3 staging gates, not claims that delivery is configured.
 
-| Capability | Allowed operations |
-| --- | --- |
-| Admin | read, edit, media, publish, inventory, export, delete |
-| Publisher | read, edit, media, publish |
-| Editor | read, edit, media |
-| Inventory | read, inventory, export |
-| Auditor | read |
+### Publication, catalog, observability
 
-Unknown or ungranted capabilities are denied; an entity outside the explicitly supplied business scope is denied as a mismatch. Business/page/branch edits validate before commit. Draft updates require the expected revision. Preview validates a private draft without writes. `Prepare publication` requires `publish`, a valid draft, and matching expected business/page revisions; it writes an immutable private candidate snapshot, an idempotency receipt, and an audit event. Candidate status is `pending_artifacts`. It never inserts `page_publications` or `publication_media`, writes R2, changes `is_active`, changes `published_publication_id`, or records artifact verification. A stale candidate remains historical after later draft edits. Phase 3 owns artifact/media generation, verification, actual publication creation, and activation; failures there preserve the previous active publication. A slug rename reserves the new canonical slug and permanently aliases the old one. Phase 2 imports and reconciles card identity, token, serial, current assignment/status, and history; Phase 4 implements assignment/reassignment, activation/deactivation, inventory filters, batches, and exports.
+Dashboard preview and publication use the same registered template and renderer. Saved business content, not demo fixtures, determines the profile. Profile drafts remain partial; publishing requires a business name and a phone or WhatsApp method, and invalid responses identify missing profile sections. Catalog product titles, category names, and descriptions require only the page's primary language; missing translations fall back to that value at render time. Catalog edits use the Phase 1 selective publisher: update only the scoped catalog artifact and required activation reference; preserve hashes for unchanged profile HTML, media, shared assets, and unrelated pages. Owner page publication remains whole-page; catalog-specific changes follow their documented confirmation boundary.
 
-Phase 2 defines validation, authorization, ordering, draft, and snapshot data contracts for optional FAQ, service cards, galleries, and manually authored testimonials. The owner chose no product-defined item-count or content-length caps; required platform, security, and schema payload validation still applies. Public rendering remains Phase 3. Uploads remain private until validated and associated with a draft; after replacement activation, cleanup idempotently deletes the old object, derivatives, and obsolete metadata, verifies object removal, and preserves active references. Replaced media is not retained for backup/rollback. If rollback selects a snapshot referencing deleted media, profile content and actions remain usable, the unavailable image is omitted, and the admin is prompted to request a replacement from the business if needed.
+Local failures expose stable request IDs and recoverable states for validation, denied access, stale revisions, upload, save, publish, scheduling, and partial artifact operations. Structured logs and diagnostics are bounded and redacted: no secrets, personal data, visitor identifiers, draft/cart content, Wi-Fi values, passwords, or raw submissions. Mutation audit writes are atomic and retained for 90 days; diagnostic logs are retained no more than seven days. Exercise local health/diagnostic and request-ID behavior. Hosted Sentry setup, alert delivery, and operational dashboards are Phase 3 evidence; they are not configured by this spec.
 
-For Phase 2 pending uploads, use a dedicated private R2 bucket bound to the admin Worker as `NEXTAP_PRIVATE_MEDIA`; leave `NEXTAP_PUBLIC_MEDIA` unchanged and do not enable an `r2.dev` URL or custom domain. The upload endpoint is admin-only and separate from public profile delivery, so it adds no profile request, tracking script, analytics call, or per-view Worker work. The Worker owns upload authorization, validation, and rate-limit behavior. D1 stores media metadata and audit records only, never image bytes, business logic, or rate-limit state. This does not change `slug_registry`, the public route, or permanent legacy direct-URL aliases.
+## Work sequence
 
-The staging configuration declares `NEXTAP_UPLOAD_LIMITER` for a candidate limit of three uploads per 60 seconds per environment, verified staff subject, and business. Cloudflare's Workers RateLimit binding is approximate per location; this is a staging validation candidate, not a globally exact counter or an approved production quota, and it does not cap the total number of images a business may store. The separate 20-per-hour value in the Phase 1 operations note remains an unimplemented candidate. If a D1 metadata write fails after an R2 write, the Worker retries object deletion once; if cleanup still fails it returns an error and logs the random asset ID for reconciliation. The Phase 2 media gate remains open until a staging upload/privacy check and metadata reconciliation are recorded. Phase 3 remains responsible for full image decoding and public media generation.
+1. **Map contracts to UI.** Confirm the Phase 1 API/binding surface and traceability rows. Identify missing screen journeys and any genuine blocking contract gaps; do not silently rewrite established domain behavior for convenience.
+2. **Complete staff factory.** Implement the role/capability-gated dashboard and staff flows in the scope map, including business/page/branch context, profile content, grants, preview/publication status, and support states.
+3. **Complete owner workspace.** Implement verified-invitation access state, role-aware navigation, page editing with private autosave, branch context, revision conflict handling, analytics, Wi-Fi/Leads, catalog, and URL request journeys.
+4. **Complete public interactions.** Keep profile/catalog/cart in one loaded page session, use the shared renderer, and implement customer actions and reconciliation without introducing a click Worker call.
+5. **Integrate and review.** Present working local dashboard, owner, and public journeys with screenshots. Apply feedback; review changed files for scope, duplication, errors, type safety, security, and import boundaries.
+6. **Run complete local acceptance.** Fix failures and rerun affected checks plus the full project checks and production build. Do not advance to remote deployment with an open local gate.
 
-Phase 2 records the reporting goal only. Phase 3 owns collection and report delivery; no provider or storage mechanism is selected here.
+## Local Phase 2 evidence and exit gates
 
-### Phase 3 Analytics Architecture Evaluation
+Record evidence in TRACEABILITY.md. Each story must link to its actual screen, API/domain operation, deterministic test or named manual check, and result.
 
-The research note proposes a staging candidate, not a selected design: use Cloudflare GraphQL request aggregates for profile views, a click-only non-blocking Worker endpoint to write coarse action points to Workers Analytics Engine (AE), and a scheduled Worker to idempotently roll up daily business/action totals into D1 for monthly business-owner reports. Compare this with the alternatives below; provider and collection choices remain open.
+- **Journeys:** staff can create/configure, preview, and publish a business profile; owner invitation/login, assigned-page editing, autosave/conflict, publish, catalog, analytics, Wi-Fi setup/visitor skip/submit/Leads, and URL request are exercised end to end with synthetic data. Public profile/catalog/cart works in one page session.
+- **Viewport and input:** browser evidence at 390×844 and desktop; Arabic RTL and English LTR; keyboard-only primary flows, touch interaction, visible focus, accessible names/states, validation announcements, and screen-reader-relevant semantics. Verify core profile content and primary actions with JavaScript disabled where applicable.
+- **Visual evidence:** compare the supplied Figma profile frames and 390×844 output; inspect actual rendered screenshots, responsive behavior, typography/assets/content, and empty, populated, loading, unavailable, denied, error, stale-revision, and recovery states. Keep current screenshots linked in traceability. This is local evidence; it does not claim owner review until shown.
+- **Contract boundaries:** deterministic Worker/API tests through local bindings cover authorized and denied roles, cross-business/page scope, invitation exact-email/expiry/single-redemption, grants/revocation, stale revisions, URL alias preservation, Wi-Fi skip=zero calls and submit=one idempotent operation, lead separation/expiry/export bounds, analytics caps and no click Worker request, and catalog-only artifact/hash preservation.
+- **Quality:** local full tests, typecheck, lint, architecture/import checks, dependency checks, documentation/story checks, browser/E2E and accessibility checks in project scope, performance/build-budget checks, and fresh production build pass. No unresolved local regression or unexplained skipped check remains. Review all source files above 300 lines; decompose files above 500 lines unless generated/atomic and documented.
+- **Operational behavior:** bounded error responses, stable request IDs, redacted logs, atomic audit behavior, 90-day audit and maximum seven-day diagnostics retention, retries/idempotency, and local restore/recovery paths are exercised where applicable.
+- **Owner feedback:** show the integrated local dashboard/owner/profile journey and screenshots to the owner. Apply feedback received during the work; record any exact remaining decision and affected screen rather than claiming feedback acceptance without evidence.
 
-This candidate preserves static warm `/b/{slug}` delivery with no Worker, tracking script, or analytics request on profile view. A click beacon is best effort and must never block rendering or navigation; actual browser delivery requires staging tests. It must count repeats, use no visitor identifiers, avoid a synchronous D1 write per view, and support action breakdowns and month-to-month comparisons. For view aggregates, filter exact profile host/path/status and request source or bot class, then map canonical and alias slugs through the business/slug mapping. Whether GraphQL exposes the needed dimension, retention, sampling, and bot/request-source filter combination on NexTap's account is unverified.
+Phase 2 exits when all local gates pass. A later hosted-only check must be named as Phase 3; it is not a reason to claim a local failure or to imply the provider is already configured.
 
-| Approach | Trade-off |
-| --- | --- |
-| GraphQL aggregates + click-only AE + scheduled D1 totals (research candidate) | Fits static views and avoids per-view application work; GraphQL dimensions/retention and bot-filter combination, AE account entitlement/cost, and click-beacon delivery need staging verification. Cloudflare currently says AE is not billed; published rates are estimates for future billing. |
-| Logpush HTTP requests | Provides more request detail for path/status/source filtering, but adds a raw log pipeline and processing. 25 GB/month of log payload is included, then $0.03/GB; destination and processing costs are extra. Batches are delayed, Logpush cannot backfill gaps, and it does not itself store/search logs. |
+## Phase 3-only acceptance (not Phase 2 exit evidence)
 
-See [Cloudflare profile analytics options](../research/CLOUDFLARE_PROFILE_ANALYTICS_OPTIONS_20261114.md) for assumptions and source links. No account entitlement, price, GraphQL dimension, retention window, filter combination, or browser delivery rate is treated as verified here.
+The following require hosted environments or account-specific proof and remain Phase 3 gates: Cloudflare resource ownership/isolation and staging/production deployment; R2 custom domain, cache, and purge setup; VAPID secrets; rate-limit binding billing check; pager CPU measurement and real iOS/Android push tests; real protected Resend secret and message delivery; GA4 account/property/event schema, Data API mapping, quotas/cardinality, privacy/consent, delivery, and cost; Cloudflare Web Analytics host/path daily metric proof; hosted Sentry configuration, alerts, and dashboards; CDN freshness within five minutes; target-device and repeated mobile-network performance; and hosted backup/restore/recovery rehearsal. No customer traffic, production DNS change, customer-data migration, or Supabase reconciliation is part of the current three-phase rebuild.
 
-### Acceptance Evidence
+## Historical material
 
-| Area | Observable pass condition | Evidence |
-| --- | --- | --- |
-| Import parity | **Pass, scoped:** corrected synthetic staging package reconciles for the documented fixture. **Waived for Phase 3 entry:** broader migration dataset parity. | The [dated staging evidence](../research/PHASE_2_STAGING_ADMIN_CARD_VERIFICATION_20261115.md) documents fixture scope; no broader parity is claimed. |
-| Admin journeys | **Passed for the documented synthetic journey only.** After the earlier Phase 3-entry waiver, the owner explicitly authorized the isolated staging-admin journey on 2026-11-19. Access admission, synthetic business/page read, read-only draft preview, private candidate preparation, and candidate persistence after reload passed. The journey ended at `pending_artifacts`; it did not activate a page or claim verified output. | The dated [staging verification](../research/PHASE_2_STAGING_ADMIN_CARD_VERIFICATION_20261115.md#2026-11-19-authorized-synthetic-admin-journey) records the candidate and fixture. This does not pass the full staging authorization matrix, stale-revision conflict, idempotent replay/receipt stability, or slug-rename behavior. |
-| Authorization and audit | **Waived for Phase 3 entry:** full authorization, audit, capability, cross-tenant, stale-revision, and idempotency matrix beyond documented evidence. This is not a pass. | Dated staging evidence describes partial coverage and unverified cases; Phase 3 staging must verify the contracts it depends on. |
-| Phase 2 R2 privacy and metadata integrity | **Pass.** Pending uploads remain inaccessible through public media delivery; the application-schema allowlist, private upload metadata, D1 references, and failed-write cleanup are evidenced within the documented scope. This does not cover Phase 3 public artifact/media lifecycle. | [Dated staging evidence](../research/PHASE_2_STAGING_ADMIN_CARD_VERIFICATION_20261115.md#remaining-gates) |
-| Card migration parity | **Pass, scoped:** identities, tokens, serials, assignment/status, and history reconcile for the documented synthetic fixture. **Waived for Phase 3 entry:** broader card parity. Assignment lifecycle tests belong to Phase 4. | Dated import/reconciliation evidence; no broader parity is claimed. |
-| Phase 2 D1 recovery | **Pass, scoped:** restore succeeded for the pinned recovery point. **Waived for Phase 3 entry:** representative restore coverage beyond that fixture and measured RTO 4h/RPO 24h attainment. Neither waiver is evidence of coverage or target attainment. | Pinned restore artifact and [dated staging evidence](../research/PHASE_2_STAGING_ADMIN_CARD_VERIFICATION_20261115.md#remaining-gates) |
-| Public URL boundary | **Waived for Phase 3 entry where not fully evidenced.** Partial edge observations do not prove existing profile URLs remain reserved or exclude all public dynamic-delivery dependencies. | Dated staging evidence records the partial observations; this is not a pass. |
-| Phase 3 artifact and media integrity | Generated HTML and media are hash-verified before activation; cleanup removes replaced image bytes from source and retained backup generations only after activation and when no active publication references them; failed verification preserves the prior active version; rollback handles approved missing historical media by omitting the unavailable image while preserving content and actions. | Phase 3 object-integrity/privacy tests, activation and cleanup evidence, media-aware rollback artifact |
-| Phase 3 recovery | Recovery verifies active artifact/media hashes and handles approved missing historical media after replacement-media deletion. | Phase 3 restore artifact with media-deletion fixture and recovered artifact/media checks |
-| Phase 3 static delivery and performance | Static/CDN hot-path behavior and performance meet the Phase 3 gate. | Phase 3 CDN/Worker performance report |
-| Phase 3 analytics and reporting | Analytics collection and monthly report delivery meet the Phase 3 gate. | Phase 3 analytics and report-delivery evidence |
+The earlier migration-era version of this file covered D1 migration inventories, interim inactive imports, card reconciliation, private media migration, immutable publication candidates, and candidate analytics architectures. Those details may help interpret dated migration evidence only. Their old phase numbers, sequencing, “provider not selected” language, click-beacon/Worker collector proposals, and migration exit waivers are superseded for current execution. Current analytics and migration boundaries are stated by the PRD and three-phase rebuild plan above; do not treat historical candidate text as an open product choice or a Phase 2 gate.
 
-Phase 2 exit does not require active publications or public artifacts. The owner-directed waivers close Phase 2 only for entry to Phase 3 Step 2 and do not convert missing evidence into passes. Phase 3 staging must independently verify the Phase 3 contracts, including artifact/media integrity, recovery, static delivery/performance, and analytics/reporting. These remain Phase 3 gates, not Phase 2 exit requirements.
+## References
 
-### Phase Dependencies
-
-| Phase | Boundary and gate |
-| --- | --- |
-| Phase 1 | Prerequisites above must close before dependent implementation. See [Phase 1 execution spec](NEXTAP_PHASE_1_EXECUTION_SPEC.md). |
-| Phase 2 | D1 migration, internal admin authorization and workflows, profile feature data contracts, snapshots, reconciliation, and restore evidence. |
-| Phase 3 | Static rendering, public media delivery and performance, aggregate event collection, and monthly report delivery. See the [migration PRD](NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md). |
-| Phase 4 | Broader card manufacturing, batches, and exports. |
-| Phase 5 | Canary, cutover, and rollback execution. |
-
-The active PRD now records aggregate-only reporting and the approved replaced-media deletion/rollback behavior. This spec authorizes no production data, configuration, DNS, routing, or cutover changes.
-
-## Open Decisions Before Implementation
-
-- **Phase 3 analytics staging verification:** Test GraphQL dimensions, retention, filters, and view accuracy; AE account entitlement and cost; click-beacon delivery and repeated-event behavior; and daily idempotent rollups against the static/no-Worker, non-blocking, and no-synchronous-D1-per-view constraints. Keep the provider and collection candidate unselected until this evidence exists.
+- [Three-phase rebuild plan](../REBUILD_EXECUTION_PLAN.md)
+- [Migration PRD and approved product contracts](NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md)
+- [User and admin stories](USER_ADMIN_STORIES.md)
+- [Data model](../DATA_MODEL.md)
+- [Codebook](../../CODEBOOK.md)
+- [Owner/staff screen contract](../business-owner-staff-screens-design.md)
+- [Implementation traceability](../implementation/TRACEABILITY.md)
+- [Historical-numbered owner-service contract](NEXTAP_PHASE_4_5_OWNER_SERVICE_EXECUTION_SPEC.md)

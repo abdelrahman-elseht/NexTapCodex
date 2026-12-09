@@ -31,3 +31,93 @@
 - **Verified cause:** The earlier publication references catalog revision 9 while D1 has revision 10. Its recovery path originally rejected the candidate as `catalog_revision_stale` before checking whether the candidate already activated. After correcting that order, recovery verifies Pages but D1 cleanup fails because `owner_catalog_publications.publication_id` references retained page publications with `ON DELETE RESTRICT`. Retention attempts to delete versions older than the five-version window without first deleting their dependent catalog-reference rows. D1 retains the failure as `failureStore=d1`, `failureOperation=activation_cleanup`.
 - **Solution:** Check whether the candidate already has a publication and is the active pointer before rejecting a stale catalog revision. During five-version retention, delete inactive `publication_media` and `owner_catalog_publications` rows before deleting inactive publication rows in one D1 batch. These fixes are implemented locally and deployed only to isolated staging for verification.
 - **Regression guard:** `tests/unit/phase4-5-owner-publication.test.ts` advances the catalog revision after publication activation, exercises owner operation-status recovery with seven retained versions, verifies the active publication completes, and checks that only five publication and catalog-reference rows remain. Focused tests pass locally. Staging recovery and a subsequent owner-UI Save & Publish are still pending.
+
+## Owners of a newly created business get "outside your current grant" on every page
+
+- **Status:** Fixed locally (2026-12-08); not yet covered by a dedicated regression test.
+- **Symptom:** After staff create a business and page and invite its owner, the owner app shows "Access changed or this action is outside your current grant" on Pages, Catalog, and Schedules, and the preview button stays unavailable. The Worker returns `403 forbidden` for owner page routes.
+- **Verified cause:** Owner authorization joins `owner_page_assignment_state` and `owner_page_module_assignments` for the page. Only the test fixtures inserted those rows; `createPage` in `workers/phase1-foundation/src/domain/pages.ts` never did, so no product path could make a new page editable by its owner.
+- **Solution:** `createPage` inserts the assignment state and assigns every owner module (`profile`, `catalog`, `analytics`, `wifi_leads`, `schedule`, derived from `ownerDelegableCapabilities`) at revision 1 in the same batch. Tier entitlements still gate features such as the catalog. Existing local pages were backfilled with a one-off `INSERT OR IGNORE` against the local D1 only; staging/production pages migrated from the legacy system need an equivalent reviewed backfill before owners use them.
+- **Regression guard:** Pending: add a test that creates a business and page through the staff route and reads the owner draft with the owner identity.
+
+## New business owners cannot open Wi-Fi setup
+
+- **Status:** Fixed locally (2026-12-08).
+- **Symptom:** An invited owner opening Wi-Fi setup receives 403 and the app describes the denial as being outside the current grant.
+- **Verified cause:** The owner route correctly checked the assigned `wifi_leads` module, but Wi-Fi form setup also requires an enabled business-level `wifi_leads` entitlement. New businesses had no `business_feature_entitlements` row, so the domain authorization denied the setup request.
+- **Solution:** Business creation now initializes the independent Wi-Fi entitlement as enabled at revision 1. It remains separate from plan tier and page-module assignment; staff may revoke it through `/admin/businesses/:businessId/wifi-leads-entitlement`.
+- **Regression guard:** `tests/integration/phase1-owner-contracts.test.ts` verifies new-business provisioning and `tests/integration/phase1-owner-feature-routes.test.ts` verifies an owner can read setup when its module and business entitlement are available. `tests/integration/phase1-wifi-entitlement.test.ts` verifies revocation still blocks configuration.
+- **Staff grant surface:** The staff "Owner grants" panel is invitation-only and its UI does not include a capability-grant flow. Owner collaborator grant routes exist under `/owner/businesses/:businessId/collaborators/:membershipId/grants`; there is no staff-facing capability administration endpoint wired to that panel.
+
+## Invited owners stay 403 on every fenced request until a response refreshes their revisions
+
+- **Status:** Fixed locally (2026-12-09).
+- **Symptom:** An owner with multiple businesses receives 403 on every fenced request for a business whose grant revision is above 1.
+- **Verified cause:** Revision headers are business-specific, but the owner app's initial fence defaults to revision 1. A shared discovery header only works for a single business, and a rejected request cannot teach the client the correct values.
+- **Solution:** Discovery returns each listed business's grant and service revisions in its body; the owner app stores them per business. A specifically identified stale-revision denial triggers one discovery refresh and one retry. A current denial still fails closed, so revoked access is not restored.
+- **Regression guard:** `tests/integration/phase1-owner-access-bootstrap.test.ts` covers one owner with two businesses at different grant revisions and verifies both fenced requests succeed with their respective revisions.
+
+## New business invitation fails with revision_conflict
+
+- **Status:** Fixed locally (2026-12-08).
+- **Symptom:** Staff create a business and main page, then the owner invitation shows "could not be completed"; the retry also fails.
+- **Verified cause:** `owner_business_grant_state` is created only by the legacy invitation path. The operation path that staff use checks that row, found none, and returned 409 `revision_conflict`.
+- **Solution:** `createBusiness` seeds the row at revision 1 in the same batch, and the invitation operation creates it idempotently for businesses created before this change.
+- **Regression guard:** `tests/integration/phase1-owner-access-bootstrap.test.ts`.
+
+## Catalog products with options cannot be saved
+
+- **Symptom:** saving a product with one option failed with `invalid_catalog_options`; with several options the editor showed another raw code. Products without options saved normally. Server errors also appeared as raw codes in the editor.
+- **Verified cause:** the owner editor sent each option as a plain string (`["Milk"]`), while the server validator requires `{ id, title, values }` objects. Blank second-language labels were also sent as empty strings, which the validator rejects. Loaded options rendered as `[object Object]`. The live editor had no description field, and an unmapped zod error (`invalid_request`) came from a `z.record` with an enum key, which zod v4 requires to be exhaustive, so a description in only the page language was rejected.
+- **Solution:** the editor edits option groups (name and choices in the page language) and writes `{ id, title, values }`; `toCatalogPayload` drops blank second-language text, and the public page reads `option.title` with a fallback to the older `name`. The route accepts a description with either language optional. `catalog-api.ts` maps server codes to EN/AR messages. The editor also accepts an optional description (2000 characters).
+- **Regression guard:** `tests/unit/phase1-catalog.test.ts` (validator accepts page-language options and rejects incomplete ones; the owner payload round-trips through the validator).
+
+## Published catalog product photos returned 404, and Publish left the catalog unpublished
+
+- **Symptom:** a product photo showed in the owner preview but not on the public catalog card or item window (`/media/<id>.avif` returned 404). Pressing Publish in the live editor published the page but not catalog edits, so the public catalog kept the old products.
+- **Verified cause:** catalog publication wrote the draft snapshot unchanged, so the public artifact referenced the private original asset id. `/media/:file` serves only `privacy = 'public'` rows, and catalog-only publication created no public derivative. The live editor's Publish called only page publication, which reads the published catalog and never publishes a changed catalog draft.
+- **Solution:** catalog publication copies product photos into public derivatives through `publication-media/derivatives.ts`, the helper page publication also uses, and writes the artifact with public ids. The stored snapshot keeps private ids, so page publication transforms it as before. The live editor's Publish publishes the catalog first when its draft revision differs from the published one (`GET /catalog` now returns `publishedRevision`), then the page. A failure names the step in EN/AR and nothing is reported as published when a step failed.
+- **Regression guard:** `tests/integration/phase1-catalog-artifact-publication.test.ts` ("publishes product photos as public derivatives and never references a private asset") checks that the published catalog JSON references only public ids and that the referenced public object exists in `PUBLIC_OUTPUT`.
+
+## Offers could not be created, and saved offers never activated
+
+- **Symptom:** the editor's offers band was missing when no offer existed, so no offer could be added. An offer saved from the offers editor never reached the public page, and the editor preview ignored saved offers.
+- **Verified cause:** `transitionTimes` in `schedules.ts` skipped the start transition when the start was not after publication, so an offer that starts at once stayed `scheduled` and never ran. The owner preview did not apply live offer schedules. The live page reads the catalog artifact, which is built without schedules. The offer validator also rejected `badge: null`, which the form sends for an offer without a badge.
+- **Solution:** the start transition is always queued, and the scheduler activates it. The owner preview applies live offers (`loadLiveOfferEffects`, `applyOfferEffectsToCatalog`). Page publication embeds the live offers in the page (`live-offers` JSON), and the public runtime merges them into its catalog. A fixed new price can cover several products (`price` discount) with an optional title and description. The offer band always renders in the editor, with example cards and an "+ Add offer" card.
+- **Regression guard:** `tests/unit/schedule-offer-bundles.test.ts` (bundle pricing, per-product copy, null badge via the form helper) and `tests/ui/owner/live-editor-contract.test.ts` (offer form conversion).
+
+## New pages had no business type, and on-site was never offered
+
+- **Symptom:** the order types editor offered only Pickup and Delivery, so On-site could not be enabled. The staff New business form had no business type field.
+- **Verified cause:** `business_pages.business_type_preset_id` is `NOT NULL DEFAULT 'general'`, and the `general` preset offers only pickup and delivery. Page creation never set the type.
+- **Solution:** the staff form asks for a business type (required) and sends it to `createPage`; an unset type keeps the default. A missing type (null or undefined) is treated as all three order types. The order types editor says which types the business type does not offer.
+- **Regression guard:** `tests/integration/phase1-owner-feature-routes.test.ts` and `tests/unit/phase1-schedules.test.ts` cover the existing preset and order mode rules; the form itself was checked in the browser.
+
+## Charges looked unapplied, and SEE MORE in the editor did nothing
+
+- **Symptom:** tax and service saved under On-site did not appear for Delivery or Pickup. In the owner preview, products past the first two in a section could not be revealed, so they looked like empty boxes.
+- **Verified cause:** charges are stored per order type by design, but the editor did not show which types a charge applied to. The editor bridge captured clicks inside editable sections, which swallowed the SEE MORE button.
+- **Solution:** the charges editor has "Tax applies to" chips over the enabled order types (default all of them), and the bridge lets SEE MORE clicks through.
+
+## Local owner invitation delivery configuration
+
+Symptom: creating a local owner invitation returned `invitation_failed` (500). Cause: the local Worker omitted the invitation URL template and encryption key, and configuration errors were collapsed at the route. Fix: supply local-only preparation values and return/log `invitation_delivery_unavailable` (503) for invalid delivery configuration.
+
+## Fresh profile publish guidance
+
+Symptom: publishing a fresh profile showed an empty list of sections to complete. Cause: the domain returned editor section IDs while the owner UI only mapped field names. Fix: map the returned IDs to their editors and provide a fallback message when no section is known.
+
+## New products refused with invalid_catalog_category
+
+- **Status:** Fixed locally (2026-12-09).
+- **Symptom:** In the live editor, saving a new product added from "+ Add" in an empty menu fails with "Check the categories. A category may have been removed." (PUT /catalog 400 `invalid_catalog_category`).
+- **Cause:** An empty menu shows example sections; their "+ Add" passes the sample category id (for example `coffee`) as the starting category, which the catalog does not have.
+- **Fix:** `blankProduct` in `apps/owner/screens/live-editor/editors/catalog-products-editor.tsx` keeps the starting category only when it exists in the loaded catalog.
+- **Regression guard:** `tests/ui/owner/catalog-new-product.test.ts`.
+
+## Products without categories were hidden from the live editor
+
+- **Symptom:** products with no category had no editor card, and saving a product was allowed with no category selected.
+- **Cause:** the preview catalog adapter emitted products only inside category sections, while the product editor did not require a category.
+- **Fix:** the editor preview adds an Uncategorised section, and the product window requires at least one selected category and offers Delete for existing products.
+- **Regression guard:** `tests/unit/site-editor-markup.test.ts` and `tests/ui/owner/live-editor-contract.test.ts`.

@@ -1,0 +1,63 @@
+// Owns authorized owner routes for branch pager subscriptions; excludes push sending and UI workflows.
+import { Hono } from "hono";
+import type { Context } from "hono";
+import { z } from "zod";
+import type { AppVariables, Env } from "../env";
+import { deletePagerSubscription, listPagerSubscriptions, upsertPagerSubscription } from "../domain/pager-subscriptions";
+import { authorizeOwnerRoute, input } from "./owner-route-helpers";
+import { pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
+
+type App = { Bindings: Env; Variables: AppVariables };
+const owner = "/owner/businesses/:businessId/pages/:pageId";
+const router = new Hono<App>();
+const subscriptionInput = z.object({
+  endpoint: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "https_required"),
+  keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]+$/).max(128), auth: z.string().regex(/^[A-Za-z0-9_-]+$/).max(64) }).strict(),
+}).strict();
+
+async function authorizeBranch(context: Context<App>): Promise<Response | null> {
+  const denied = await authorizeOwnerRoute(context, "page:edit");
+  if (denied) return denied;
+  const page = await context.env.DB.prepare(`SELECT 1 AS found FROM business_pages
+    WHERE id=? AND business_id=? AND page_kind='branch' AND deleted_at IS NULL AND archived_at IS NULL`)
+    .bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "").first();
+  return page ? null : context.notFound();
+}
+
+router.get(owner + "/pager/subscriptions", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  return context.json({ subscriptions: await listPagerSubscriptions(context.env.DB, context.req.param("pageId") ?? ""), vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });
+});
+
+router.post(owner + "/pager/test-ring", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  await input(context, z.object({}).strict());
+  if (!context.env.VAPID_PUBLIC_KEY || !context.env.VAPID_PRIVATE_KEY || !context.env.VAPID_SUBJECT) {
+    console.error("pager_not_configured"); return context.json({ error: "staff_unavailable" }, 503);
+  }
+  const result = await sendPager(context.env.DB, context.req.param("pageId") ?? "", { kind: "test" },
+    { publicKey: context.env.VAPID_PUBLIC_KEY, privateKey: context.env.VAPID_PRIVATE_KEY, subject: context.env.VAPID_SUBJECT });
+  return context.json(result.delivered ? { accepted: true } : { error: "staff_unavailable" }, result.delivered ? 202 : 503);
+});
+
+router.post(owner + "/pager/subscriptions", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const body = await input(context, subscriptionInput);
+  const result = await upsertPagerSubscription(context.env.DB, { pageId: context.req.param("pageId") ?? "",
+    endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, now: new Date().toISOString() });
+  pagerPublicKeyCacheBust(context.req.param("pageId") ?? "");
+  return context.json({ id: result.id }, result.created ? 201 : 200);
+});
+
+router.delete(owner + "/pager/subscriptions/:subscriptionId", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  await deletePagerSubscription(context.env.DB, context.req.param("pageId") ?? "", context.req.param("subscriptionId") ?? "");
+  pagerPublicKeyCacheBust(context.req.param("pageId") ?? "");
+  return context.body(null, 204);
+});
+
+export default router;

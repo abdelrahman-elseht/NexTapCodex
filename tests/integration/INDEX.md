@@ -4,6 +4,6 @@ Purpose: Verifies cross-module worker flows, D1 persistence, publication, media,
 
 Boundary: These tests exercise integrated local contracts; isolated domain assertions belong in `tests/unit`.
 
-Important files: `phase1-worker-runtime.test.ts`, `phase1-owner-feature-routes.test.ts`, `phase1-publication-races.test.ts`, and the other `phase1-*.test.ts` suites.
+Important files: `phase1-owner-access-bootstrap.test.ts` (new-business invitation and owner discovery fences), `phase1-owner-profile-settings.test.ts` (Wi-Fi network, order types, sparse-draft publish), `phase1-worker-runtime.test.ts`, `phase1-owner-feature-routes.test.ts`, `phase1-pager-subscriptions.test.ts``, `phase1-publication-races.test.ts`, `phase2-schema/business-brand-and-timezone.test.ts`, and the other `phase1-*.test.ts` suites.
 
 Navigation: Parent [tests index](../INDEX.md).

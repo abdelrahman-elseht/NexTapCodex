@@ -39,6 +39,7 @@ export interface InvitationDeliveryStatusRecord {
 export async function prepareInvitationDelivery(env: Pick<Env, "INVITATION_TOKEN_ENCRYPTION_KEY" | "OWNER_INVITATION_URL_TEMPLATE">, db: D1Database, input: InvitationDeliveryInput): Promise<PreparedInvitationDelivery> {
   const now = (input.now ?? new Date()).toISOString();
   const url = renderInvitationUrl(env.OWNER_INVITATION_URL_TEMPLATE, input.token);
+  requireSecret(env.INVITATION_TOKEN_ENCRYPTION_KEY, "INVITATION_TOKEN_ENCRYPTION_KEY");
   const eventId = crypto.randomUUID();
   const idempotencyKey = `invitation-${input.invitationId}-${eventId}`.slice(0, 256);
   const envelope = await encryptEnvelope(env.INVITATION_TOKEN_ENCRYPTION_KEY, {

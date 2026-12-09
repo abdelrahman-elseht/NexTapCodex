@@ -1,0 +1,107 @@
+// Owns one expandable catalog product editor and emits immutable draft updates.
+import { useState } from "react";
+import { Badge } from "@/apps/shared/components/ui/badge";
+import { Button } from "@/apps/shared/components/ui/button";
+import { Checkbox } from "@/apps/shared/components/ui/checkbox";
+import { Input } from "@/apps/shared/components/ui/input";
+import { Textarea } from "@/apps/shared/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
+import { parseCatalogPriceMinor, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
+
+type Props = {
+  product: CatalogProduct; index: number; count: number; categories: CatalogCategory[];
+  fields: CustomField[]; optionGroups: OptionGroup[]; locale: Locale;
+  errors: Record<string, string>; saving: boolean;
+  onChange: (product: CatalogProduct) => void; onSave: () => void;
+  onDuplicate: () => void; onDelete: () => void; onMove: (offset: -1 | 1) => void;
+};
+const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
+
+export function ProductCard({ product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove }: Props) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [price, setPriceInput] = useState(product.priceMinor == null ? "" : (product.priceMinor / 100).toFixed(2));
+  const [priceError, setPriceError] = useState("");
+  const title = product.title[locale] || product.title.en || product.productCode;
+  const availability = product.statusLabels?.en === "Unavailable" ? "unavailable" : product.statusLabels?.en === "Out of stock" ? "out_of_stock" : "available";
+  const titleError = errors[`${product.id}:title.en`] || errors[`${product.id}:title.ar`];
+  const set = (patch: Partial<CatalogProduct>) => onChange({ ...product, ...patch });
+  function setPrice(input: string) {
+    setPriceInput(input);
+    if (!input.trim()) { setPriceError(""); set({ priceMinor: null, priceVisible: false }); return; }
+    const minor = parseCatalogPriceMinor(input);
+    if (minor === undefined) { setPriceError(text(locale, "Price must be at least 0, with up to two decimal places.", "يجب ألا يقل السعر عن 0 وألا يتجاوز منزلتين عشريتين.")); return; }
+    setPriceError("");
+    set({ priceMinor: minor, priceVisible: true });
+  }
+  function updateCustom(field: CustomField, value: unknown) {
+    const values = { ...(product.customFields ?? {}) };
+    if (value == null || value === "") delete values[field.fieldKey];
+    else values[field.fieldKey] = value;
+    set({ customFields: values });
+  }
+  return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`}>
+    <summary className="flex cursor-pointer flex-wrap items-center gap-2 p-3">
+      <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+      <span className="text-xs text-muted-foreground">{product.productCode}</span>
+      <Badge variant="secondary">{product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}</Badge>
+      <Badge variant={product.visible ? "outline" : "secondary"}>{product.visible ? text(locale, "Available", "متاح") : text(locale, "Hidden", "مخفي")}</Badge>
+    </summary>
+    <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
+      <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}
+        <Input value={product.title.en} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.en`])} aria-describedby={errors[`${product.id}:title.en`] ? `${product.id}-title-en-error` : undefined} onChange={(event) => set({ title: { ...product.title, en: event.target.value } })} />
+        {errors[`${product.id}:title.en`] && <span id={`${product.id}-title-en-error`} className="text-destructive">{errors[`${product.id}:title.en`]}</span>}
+      </label>
+      <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}
+        <Input dir="rtl" value={product.title.ar} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.ar`])} aria-describedby={errors[`${product.id}:title.ar`] ? `${product.id}-title-ar-error` : undefined} onChange={(event) => set({ title: { ...product.title, ar: event.target.value } })} />
+        {errors[`${product.id}:title.ar`] && <span id={`${product.id}-title-ar-error`} className="text-destructive">{errors[`${product.id}:title.ar`]}</span>}
+      </label>
+      <label className="grid gap-1 text-sm">{text(locale, "English description", "الوصف بالإنجليزية")}
+        <Textarea value={product.description?.en ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, en: event.target.value } })} />
+      </label>
+      <label className="grid gap-1 text-sm">{text(locale, "Arabic description", "الوصف بالعربية")}
+        <Textarea dir="rtl" value={product.description?.ar ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, ar: event.target.value } })} />
+      </label>
+      <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}
+        <Input type="number" min="0" step="0.01" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(event.target.value)} />
+        {(priceError || errors[`${product.id}:priceMinor`]) && <span id={`${product.id}-price-error`} className="text-destructive">{priceError || errors[`${product.id}:priceMinor`]}</span>}
+      </label>
+      <label className="grid gap-1 text-sm">{text(locale, "Category", "الفئة")}
+        <Select items={{ none: text(locale, "No category", "بلا فئة"), ...Object.fromEntries(categories.map((category) => [category.id, category.title[locale] || category.title.en || category.id])) }} value={product.categoryIds?.[0] ?? "none"} onValueChange={(value) => set({ categoryIds: value && value !== "none" ? [value] : [] })}>
+          <SelectTrigger aria-label={text(locale, "Category", "الفئة")} className="w-full"><SelectValue placeholder={text(locale, "No category", "بلا فئة")} /></SelectTrigger>
+          <SelectContent><SelectItem value="none">{text(locale, "No category", "بلا فئة")}</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.title[locale] || category.title.en || category.id}</SelectItem>)}</SelectContent>
+        </Select>
+      </label>
+      <label className="flex items-center gap-2 text-sm"><Checkbox checked={!product.visible} onCheckedChange={(checked) => set({ visible: !checked })} />{text(locale, "Hidden from customers", "مخفي عن العملاء")}</label>
+      <label className="grid gap-1 text-sm">{text(locale, "Availability", "التوفر")}
+        <Select items={{ available: text(locale, "Available", "متاح"), unavailable: text(locale, "Unavailable", "غير متاح"), out_of_stock: text(locale, "Out of stock", "نفد المخزون") }} value={availability} onValueChange={(value) => { set({ statusLabels: value === "unavailable" ? { en: "Unavailable", ar: "غير متاح" } : value === "out_of_stock" ? { en: "Out of stock", ar: "نفد المخزون" } : { en: "Available", ar: "متاح" } }); }}>
+          <SelectTrigger aria-label={text(locale, "Availability", "التوفر")} className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="available">{text(locale, "Available", "متاح")}</SelectItem><SelectItem value="unavailable">{text(locale, "Unavailable", "غير متاح")}</SelectItem><SelectItem value="out_of_stock">{text(locale, "Out of stock", "نفد المخزون")}</SelectItem></SelectContent>
+        </Select>
+      </label>
+      {fields.map((field) => {
+        const value = product.customFields?.[field.fieldKey];
+        const label = field.label[locale] || field.fieldKey;
+        const options = optionGroups.find((group) => group.id === field.optionGroupId)?.options ?? [];
+        return <label key={field.fieldKey} className="grid gap-1 text-sm">{label}{field.required ? " *" : ""}
+          {field.valueType === "boolean" ? <span className="flex items-center gap-2"><Checkbox checked={value === true} onCheckedChange={(checked) => updateCustom(field, checked)} />{label}</span>
+            : field.valueType === "select" ? <Select items={{ none: text(locale, "Choose…", "اختر…"), ...Object.fromEntries(options.map((option) => [option.value, option.label[locale] || option.value])) }} value={typeof value === "string" ? value : "none"} onValueChange={(nextValue) => updateCustom(field, nextValue === "none" ? null : nextValue)}><SelectTrigger aria-label={label} className="w-full"><SelectValue placeholder={text(locale, "Choose…", "اختر…")} /></SelectTrigger><SelectContent><SelectItem value="none">{text(locale, "Choose…", "اختر…")}</SelectItem>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label[locale] || option.value}</SelectItem>)}</SelectContent></Select>
+              : field.valueType === "multi_select" ? <select required={field.required} className="min-h-9 rounded-md border bg-background px-3 text-sm" multiple value={Array.isArray(value) ? value as string[] : []} onChange={(event) => updateCustom(field, Array.from(event.target.selectedOptions, (option) => option.value))}>{options.map((option) => <option key={option.value} value={option.value}>{option.label[locale] || option.value}</option>)}</select>
+              : <Input required={field.required} type={field.valueType === "number" ? "number" : "text"} value={value == null ? "" : String(value)} onChange={(event) => updateCustom(field, field.valueType === "number" ? event.target.value === "" ? null : Number(event.target.value) : event.target.value)} />}
+        </label>;
+      })}
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <Button type="button" disabled={saving || Boolean(titleError || priceError)} onClick={onSave}>{text(locale, "Save changes", "حفظ التغييرات")}</Button>
+        <Button type="button" variant="outline" disabled={saving} onClick={onDuplicate}>{text(locale, "Duplicate", "تكرار")}</Button>
+        <Button type="button" variant="destructive" aria-haspopup="dialog" disabled={saving} onClick={() => setConfirmDelete(true)}>{text(locale, "Delete", "حذف")}</Button>
+        <Button type="button" variant="outline" aria-label="Move up" disabled={index === 0 || saving} onClick={() => onMove(-1)}>{text(locale, "Up", "لأعلى")}</Button>
+        <Button type="button" variant="outline" aria-label="Move down" disabled={index === count - 1 || saving} onClick={() => onMove(1)}>{text(locale, "Down", "لأسفل")}</Button>
+      </div>
+    </div>
+    <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text(locale, "Delete product?", "حذف المنتج؟")}</AlertDialogTitle><AlertDialogDescription>{text(locale, `Delete ${product.productCode} from this catalog?`, `حذف ${product.productCode} من هذا الكتالوج؟`)}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction onClick={onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </details>;
+}

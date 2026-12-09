@@ -1,0 +1,128 @@
+// Verifies owner API revision fences update from authorized Worker response headers.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ownerGet, ownerPut, ownerRequest } from "../../../apps/owner/api";
+import type { OwnerAccessError } from "../../../apps/owner/api";
+
+describe("owner API revision fences", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses current authorization revisions and updates them from the response", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ draftRevision: 4 }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "x-owner-grant-revision": "7",
+            "x-owner-service-revision": "2",
+            "x-owner-assignment-revision": "3",
+            "x-owner-module-revision": "5",
+            "x-owner-page-grant-revision": "0",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ revision: 5 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+
+    await ownerGet("business one", "page/one", "/draft");
+    await ownerPut("business one", "page/one", "/sections/profile", {
+      expectedRevision: 4,
+      content: {},
+    });
+
+    const first = fetcher.mock.calls[0]?.[1] as RequestInit;
+    const second = fetcher.mock.calls[1]?.[1] as RequestInit;
+    expect(first.headers).toMatchObject({});
+    expect(new Headers(first.headers).get("x-owner-grant-revision")).toBe("1");
+    expect(new Headers(second.headers).get("x-owner-grant-revision")).toBe("7");
+    expect(new Headers(second.headers).get("x-owner-service-revision")).toBe(
+      "2",
+    );
+    expect(String(fetcher.mock.calls[1]?.[0])).toContain(
+      "/owner/businesses/business%20one/pages/page%2Fone/sections/profile",
+    );
+  });
+
+  it("sends scoped module fences and learns them from the response", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ revision: 2 }), {
+      status: 200,
+      headers: { "content-type": "application/json", "x-owner-page-publish-module-revision": "9" },
+    }));
+    vi.stubGlobal("fetch", fetcher);
+
+    await ownerRequest("/owner/businesses/b/pages/p/catalog/publish", { method: "POST", body: "{}" });
+    await ownerRequest("/owner/businesses/b/pages/p/catalog/publish", { method: "POST", body: "{}" });
+
+    const first = new Headers((fetcher.mock.calls[0]?.[1] as RequestInit).headers);
+    const second = new Headers((fetcher.mock.calls[1]?.[1] as RequestInit).headers);
+    expect(first.get("x-owner-page-publish-module-revision")).toBe("1");
+    expect(first.get("x-owner-wifi-form-module-revision")).toBe("1");
+    expect(second.get("x-owner-page-publish-module-revision")).toBe("9");
+  });
+
+  it("keeps authorization revisions separate for each owner module", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 200, headers: { "content-type": "application/json", "x-owner-module-revision": "5" } }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200, headers: { "content-type": "application/json", "x-owner-module-revision": "8" } }))
+      .mockResolvedValue(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetcher);
+
+    await ownerGet("b", "p", "/draft");
+    await ownerGet("b", "p", "/tracking/report");
+    await ownerPut("b", "p", "/sections/profile", {});
+    await ownerGet("b", "p", "/tracking/report");
+
+    const headersAt = (index: number) => new Headers((fetcher.mock.calls[index]?.[1] as RequestInit).headers);
+    expect(headersAt(2).get("x-owner-module-revision")).toBe("5");
+    expect(headersAt(3).get("x-owner-module-revision")).toBe("8");
+  });
+
+  it.each([401, 403] as const)(
+    "preserves HTTP %s so the access screen can show the right recovery step",
+    async (status) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ error: "access_denied" }), {
+            status,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      );
+
+      await expect(ownerRequest("/owner/discovery")).rejects.toMatchObject({
+        name: "OwnerAccessError",
+        status,
+      } satisfies Partial<OwnerAccessError>);
+    },
+  );
+
+  it("uses the server demo marker without sending caller identity", async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ businesses: [], isLocalDemoOwner: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    const response = await ownerRequest<{
+      businesses: unknown[];
+      isLocalDemoOwner: boolean;
+    }>("/owner/discovery");
+    const requestHeaders = new Headers(
+      (fetcher.mock.calls[0]?.[1] as RequestInit).headers,
+    );
+
+    expect(response.isLocalDemoOwner).toBe(true);
+    expect(requestHeaders.has("x-local-test-owner")).toBe(false);
+    expect(requestHeaders.has("x-local-test-owner-email")).toBe(false);
+    expect(requestHeaders.has("x-owner-email")).toBe(false);
+  });
+});

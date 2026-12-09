@@ -1,0 +1,73 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { renderSitePage } from "../../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
+import { northsideDemoProfile } from "../../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+import { siteDataFixture } from "../../../workers/phase1-foundation/src/profile-ui/site/site-data-fixture";
+
+describe("prototype public order journey", () => {
+  let server: ReturnType<typeof createServer>;
+  let browser: Browser;
+  let page: Page;
+  let origin: string;
+  let whatsappUrl = "";
+
+  beforeAll(async () => {
+    const html = renderSitePage(northsideDemoProfile, { siteData: siteDataFixture });
+    server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
+      const path = new URL(request.url || "/", "http://localhost").pathname;
+      if (path.startsWith("/profile-assets/")) {
+        try {
+          const file = await readFile(join("workers/phase1-foundation/public", path.slice(1)));
+          const type = path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "text/javascript" : "application/octet-stream";
+          return void response.writeHead(200, { "content-type": type }).end(file);
+        } catch { return void response.writeHead(404).end(); }
+      }
+      response.writeHead(200, { "content-type": "text/html" }).end(html);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Public journey fixture server failed to bind");
+    origin = `http://127.0.0.1:${address.port}`;
+    browser = await chromium.launch({ headless: true });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.context().route("https://**/*", async (route) => {
+      const url = route.request().url();
+      if (new URL(url).hostname === "api.whatsapp.com" || new URL(url).hostname === "wa.me") {
+        whatsappUrl = url;
+        await route.abort();
+      } else await route.continue();
+    });
+  }, 30_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("adds an item, changes order type, and intercepts WhatsApp handoff", async () => {
+    await page.goto(origin);
+    await page.getByRole("button", { name: "Catalog" }).click();
+    const product = page.locator('.product[aria-label^="House cappuccino"]');
+    await product.waitFor({ state: "visible" });
+    await product.click();
+    await page.locator("#item-sheet").waitFor({ state: "visible" });
+    await page.locator("#add-cart").click();
+    await expect.poll(() => page.locator("#cart-badge flow-number").getAttribute("value")).toBe("1");
+    await page.locator("#sheet-close").click();
+    await page.getByRole("button", { name: "Cart", exact: true }).click();
+    await expect.poll(() => page.locator("#cart-items").innerText()).toContain("House cappuccino");
+    await page.locator("#cart-receive [data-mode='1']").click();
+    await expect.poll(() => page.locator("#cart-details").innerText()).toContain("Delivery address");
+    await page.locator("#cart-address").fill("12 Main Street");
+    await page.locator("#cart-summary .cart-confirm").click();
+    const receipt = page.locator(".cf-done");
+    await page.locator("[data-cf-hint]").waitFor({ state: "visible" });
+    const href = await receipt.getAttribute("href");
+    expect(href).toMatch(/^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//);
+    await receipt.click();
+    await expect.poll(() => whatsappUrl).toMatch(/^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//);
+  });
+});

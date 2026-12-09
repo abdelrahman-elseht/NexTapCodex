@@ -1,25 +1,17 @@
-import {
-  renderCartPage,
-  renderCatalogPage,
-  renderProfilePage,
-  type BusinessProfileViewModel,
-  type CatalogViewModel,
-  type CartViewModel,
-} from "./profile-ui/profile-renderer";
+// Owns profile template selection and renderer dispatch; excludes page model construction and persistence.
+import type { BusinessProfileViewModel } from "./profile-ui/profile-view-model";
+import { renderSitePage } from "./profile-ui/site/render-site-page";
+import type { PublishedCatalog } from "./domain/catalog";
 
 export interface ProfileTemplate {
   id: string;
-  renderProfile(model: BusinessProfileViewModel): string;
-  renderCatalog(model: CatalogViewModel): string;
-  renderCart(model: CartViewModel): string;
+  renderProfile(model: BusinessProfileViewModel, options?: { editor?: boolean; catalog?: PublishedCatalog | null }): string;
 }
 
 const templates: Readonly<Record<string, ProfileTemplate>> = {
   "profile-default": {
     id: "profile-default",
-    renderProfile: renderProfilePage,
-    renderCatalog: renderCatalogPage,
-    renderCart: renderCartPage,
+    renderProfile: (model, options) => renderSitePage(model, options),
   },
 };
 

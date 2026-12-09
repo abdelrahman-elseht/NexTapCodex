@@ -1,11 +1,27 @@
+// Owns draft section persistence and media-reference updates; excludes route authorization and profile-view field semantics.
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getEntitlements } from "./entitlements";
+import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-quick-actions";
+import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
+import { validateOrderCharges } from "./order-charges";
+import { validateProfileSectionLists } from "../profile-ui/profile-sections";
+import { validateProfileContentFields, validateProfileRatings, validateProfileSocialHandles } from "./profile-validation";
 
 export async function updateSection(
   db: D1Database,
   input: { pageId: string; businessId: string; sectionKind: string; content: unknown; expectedRevision: number; actorId: string },
 ): Promise<number> {
+  if (input.sectionKind === "profile-view") {
+    if (!input.content || typeof input.content !== "object" || Array.isArray(input.content)) throw new DomainError("invalid_profile_view", 422);
+    validateProfileSectionLists(input.content as { sectionOrder?: unknown; hiddenSections?: unknown });
+    validateProfileQuickActions(input.content);
+    validateProfileRatings(input.content);
+    validateProfileSocialHandles(input.content);
+    validateProfileContentFields(input.content);
+    validateVodafoneCashNumber(input.content);
+    if (input.content && typeof input.content === "object") validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
+  }
   const page = await db.prepare("SELECT draft_revision FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL")
     .bind(input.pageId, input.businessId).first<{ draft_revision: number }>();
   if (!page) throw new DomainError("page_not_found", 404);
@@ -41,12 +57,43 @@ export async function updateSection(
   return input.expectedRevision + 1;
 }
 
+
+export async function setQuickActionsPerRow(db: D1Database, input: {
+  businessId: string; pageId: string; expectedRevision: number; quickActionsPerRow: QuickActionsPerRow; actorId: string;
+}): Promise<number> {
+  const now = new Date().toISOString();
+  const writes = await db.batch([
+    db.prepare(`UPDATE business_pages SET draft_revision=draft_revision+1,updated_at=?
+      WHERE id=? AND business_id=? AND deleted_at IS NULL AND draft_revision=? AND EXISTS (
+        SELECT 1 FROM page_sections WHERE page_id=? AND section_kind='profile-view' AND json_type(content_json)='object'
+      )`).bind(now, input.pageId, input.businessId, input.expectedRevision, input.pageId),
+    db.prepare(`UPDATE page_sections SET content_json=json_set(content_json,'$.quickActionsPerRow',?),
+      revision=revision+1,updated_at=? WHERE page_id=? AND section_kind='profile-view' AND changes()=1`)
+      .bind(input.quickActionsPerRow, now, input.pageId),
+    db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
+      SELECT ?,?,'draft.quick_actions.update',?,'page',?,'succeeded',?,? WHERE changes()=1`)
+      .bind(crypto.randomUUID(), input.actorId, input.businessId, input.pageId,
+        JSON.stringify({ quickActionsPerRow: input.quickActionsPerRow, revision: input.expectedRevision + 1 }), now),
+  ]);
+  if (writes.some((write) => !write.success || write.meta.changes !== 1)) throw new DomainError("revision_conflict", 409);
+  return input.expectedRevision + 1;
+}
+
 export async function createSection(
   db: D1Database,
   input: { pageId: string; businessId: string; sectionKind: string; position: number; content: unknown; actorId: string; expectedRevision: number },
 ): Promise<number> {
   if (!input.sectionKind.trim() || input.sectionKind.length > 80 || !Number.isSafeInteger(input.position) || input.position < 0) {
     throw new DomainError("invalid_section", 400);
+  }
+  if (input.sectionKind === "profile-view") {
+    if (!input.content || typeof input.content !== "object" || Array.isArray(input.content)) throw new DomainError("invalid_profile_view", 422);
+    validateProfileSectionLists(input.content as { sectionOrder?: unknown; hiddenSections?: unknown });
+    validateProfileQuickActions(input.content);
+    validateProfileRatings(input.content);
+    validateProfileSocialHandles(input.content);
+    validateProfileContentFields(input.content);
+    if (input.content && typeof input.content === "object") validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
   }
   const now = new Date().toISOString();
   const references = collectMediaReferences(input.content);

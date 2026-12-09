@@ -1,0 +1,79 @@
+// Demo site data equal to the prototype's catalog.js and cart.js constants (same products, prices, photos, sections, offers, chips).
+// Used by the local preview (/local/preview/site) so the page diffs to ~0 against the prototype. Excludes real catalogs (slice 3).
+import type { SiteData, SiteOptionGroup } from "./site-data";
+
+const milk: SiteOptionGroup = { id: "milk", title: { en: "Milk" }, values: [{ en: "Oat milk" }, { en: "Dairy" }, { en: "Almond" }] };
+const temperature: SiteOptionGroup = { id: "temp", title: { en: "Temperature" }, values: ["Hot", "Iced"], defaultValue: "Iced" };
+// the prototype opens every item window with the same two groups
+const options = [milk, temperature];
+
+const product = (id: string, categoryId: string, position: number, name: string, priceMinor: number, summary: string, description: string, imageAssetId: string) => ({
+  id, productCode: id, title: { en: name }, description: { en: description }, summary, options, position,
+  imageAssetId, categoryIds: [categoryId], priceMinor,
+});
+
+export const siteDataFixture: SiteData = {
+  currency: "EGP",
+  catalog: {
+    pageId: "demo",
+    categories: [
+      { id: "coffee", title: { en: "Coffee" }, position: 0 },
+      { id: "cold", title: { en: "Cold drinks" }, position: 1 },
+      { id: "bakery", title: { en: "Bakery" }, position: 2 },
+      { id: "breakfast", title: { en: "Breakfast" }, position: 3 },
+      { id: "beans", title: { en: "Beans" }, position: 4 },
+    ],
+    products: [
+      product("cappuccino", "coffee", 0, "House cappuccino", 475, "Double espresso · silky milk", "Double espresso with silky steamed milk and a soft layer of foam.", "cat-coffee"),
+      product("honey-oat-latte", "coffee", 1, "Honey oat latte", 580, "Oat milk · wildflower honey", "Double espresso, oat milk, and wildflower honey. Smooth, softly sweet, and served hot or iced.", "cat-cold"),
+      product("flat-white", "coffee", 2, "Northside Flat White", 550, "Double espresso, silky oat milk", "Double espresso with silky oat milk.", "flat-white"),
+      product("pour-over", "coffee", 3, "Single-Origin Pour-over", 600, "Rotating beans, brewed to order", "Rotating single-origin beans, brewed to order.", "pour-over"),
+      product("iced-caramel-latte", "cold", 4, "Iced caramel latte", 540, "Espresso · milk · caramel", "Espresso over milk and caramel, poured over ice.", "offer-1"),
+      product("pistachio-cloud", "cold", 5, "Pistachio cloud", 590, "Pistachio · rose · cold milk", "Pistachio and rose over cold milk, finished with a light cloud of foam.", "cat-cold"),
+      // PLACEHOLDER items from the prototype, not in the Figma file yet
+      product("cold-brew", "cold", 6, "Cold brew", 450, "Placeholder item", "Placeholder description. Replace with the real item.", "cat-cold"),
+      product("iced-matcha", "cold", 7, "Iced matcha", 520, "Placeholder item", "Placeholder description. Replace with the real item.", "offer-1"),
+      product("butter-croissant", "bakery", 8, "Butter croissant", 360, "Baked in small batches", "Laminated in-house and baked in small batches every morning.", "offer-2"),
+      product("market-focaccia", "bakery", 9, "Market focaccia", 850, "Vegetables · mozzarella", "Warm focaccia with seasonal vegetables and fresh mozzarella.", "cat-breakfast"),
+      product("cardamom-bun", "bakery", 10, "Cardamom Morning Bun", 425, "Laminated in-house, every morning", "Laminated in-house, every morning.", "cover"),
+    ],
+  },
+  liveOffers: {
+    products: {},
+    offers: [
+      // the first product's photo is the offer image (offer-1, offer-2)
+      { productIds: ["iced-caramel-latte", "butter-croissant"], title: "A little extra", description: "Add a pastry to any latte, save 2.00 EGP", priceMinor: 2000, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["butter-croissant", "cappuccino"], title: "A better morning", description: "Coffe and pastry", priceMinor: 800, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
+    ],
+  },
+  media: {
+    "cat-coffee": "/profile-assets/site/assets/cat-coffee.png",
+    "cat-cold": "/profile-assets/site/assets/cat-cold.png",
+    "cat-breakfast": "/profile-assets/site/assets/cat-breakfast.png",
+    "flat-white": "/profile-assets/site/assets/flat-white.png",
+    "pour-over": "/profile-assets/site/assets/pour-over.png",
+    "offer-1": "/profile-assets/site/assets/offer-1.png",
+    "offer-2": "/profile-assets/site/assets/offer-2.png",
+    cover: "/profile-assets/site/assets/cover.png",
+  },
+  presentation: {
+    chips: [
+      { label: "All", imageAssetId: "cat-coffee", category: null },
+      { label: "Cold drinks", imageAssetId: "cat-cold", category: "cold" },
+      { label: "Pastries", imageAssetId: "offer-2", category: "bakery" },
+      { label: "Breakfast", imageAssetId: "cat-breakfast", category: "breakfast" },
+      { label: "Beans", imageAssetId: "offer-1", category: "beans" },
+    ],
+  },
+  settings: {
+    orderModes: [
+      { id: "dine_in", label: { en: "On-site", ar: "داخل المكان" } },
+      { id: "delivery", label: { en: "Delivery", ar: "توصيل" } },
+      { id: "pickup", label: { en: "Pickup", ar: "استلام" } },
+    ],
+    // the prototype's flat TAX and FEE (1.14 each) become percent and fee charges; the delivery fee matches the prototype's FEE
+    charges: { onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, pickup: { taxPercent: 14 } },
+    whatsapp: "https://wa.me/201004060919",
+    business: { name: "Northside Coffee", area: "Queen Street West, Cairo" },
+  },
+};

@@ -1,0 +1,35 @@
+// Validates scheduled offer payloads (products, discount, badge, optional title and description) for schedules.ts; offer display math lives in schedule-effects.ts.
+import type { D1Database } from "@cloudflare/workers-types";
+import { DomainError } from "./errors";
+
+export async function validateOfferProducts(db: D1Database, pageId: string, draft: unknown): Promise<void> {
+  const productIds = offerProductIds(draft);
+  const placeholders = productIds.map(() => "?").join(", ");
+  const products = await db.prepare(`SELECT id FROM catalog_products WHERE page_id = ? AND id IN (${placeholders})`)
+    .bind(pageId, ...productIds).all<{ id: string }>();
+  if ((products.results ?? []).length !== productIds.length) throw new DomainError("invalid_offer_products", 400);
+}
+
+export function offerProductIds(draft: unknown): string[] {
+  if (!draft || typeof draft !== "object" || Array.isArray(draft)) throw new DomainError("invalid_offer", 400);
+  const offer = draft as Record<string, unknown>;
+  const productIds = offer.productIds;
+  const discount = offer.discount;
+  const badge = offer.badge;
+  if (!discount || typeof discount !== "object" || Array.isArray(discount)) throw new DomainError("invalid_offer", 400);
+  const discountRecord = discount as Record<string, unknown>;
+  const value = discountRecord.value;
+  const validValue = discountRecord.type === "percent" ? Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 90
+    : discountRecord.type === "fixed" ? Number.isInteger(value) && Number(value) > 0
+      : discountRecord.type === "price" ? Number.isInteger(value) && Number(value) > 0 && Number(value) <= 100_000_000 : false;
+  if (!validValue) throw new DomainError("invalid_offer", 400);
+  if (badge !== undefined && badge !== null && !["hot", "new", "limited", "bestseller"].includes(String(badge))) throw new DomainError("invalid_offer", 400);
+  if (offer.title !== undefined && (typeof offer.title !== "string" || !offer.title.trim() || offer.title.trim().length > 80)) throw new DomainError("invalid_offer", 400);
+  if (offer.description !== undefined && (typeof offer.description !== "string" || offer.description.trim().length > 160)) throw new DomainError("invalid_offer", 400);
+  // A price offer is one fixed price over one or more products; percent and amount-off offers apply to each product.
+  if (!Array.isArray(productIds) || productIds.length === 0 || productIds.length > 50 ||
+      productIds.some((id) => typeof id !== "string" || !id.trim()) || new Set(productIds).size !== productIds.length) {
+    throw new DomainError("invalid_offer_products", 400);
+  }
+  return productIds as string[];
+}

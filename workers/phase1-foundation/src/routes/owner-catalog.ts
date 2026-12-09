@@ -1,0 +1,196 @@
+// Owns owner catalog editing/publication and URL-change request routes; excludes staff and public routes.
+import { Hono } from "hono";
+import { z } from "zod";
+import type { AppVariables, Env } from "../env";
+import { configureBranchCatalog } from "../domain/branch-catalogs";
+import { mediaContentTypes } from "../domain/publication-media";
+import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
+import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup } from "../domain/catalog";
+import { getBusinessEntitlements } from "../domain/entitlements";
+import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/schedule-effects";
+import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
+import { DomainError } from "../domain/errors";
+import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, revision, type OwnerContext } from "./owner-route-helpers";
+
+type App = { Bindings: Env; Variables: AppVariables };
+const owner = "/owner/businesses/:businessId/pages/:pageId";
+const router = new Hono<App>();
+
+/** Each product carries the stored type of its photo; the editor needs it to show the photo before the photo library list loads. */
+async function withImageContentTypes<T extends { imageAssetId: string | null }>(db: Env["DB"], businessId: string, products: T[]) {
+  const ids = [...new Set(products.map((product) => product.imageAssetId).filter((id): id is string => Boolean(id)))];
+  const types = await mediaContentTypes(db, businessId, ids);
+  return products.map((product) => (product.imageAssetId && types.has(product.imageAssetId)
+    ? { ...product, imageContentType: types.get(product.imageAssetId) } : product));
+}
+
+async function requireCatalogEntitlement(context: OwnerContext): Promise<void> {
+  const entitlements = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
+  if (!entitlements.catalog) throw new DomainError("catalog_not_entitled", 403);
+}
+
+router.post(owner + "/slug-change-requests", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:edit");
+  if (denied) return denied;
+  const body = await input(context, z.object({ proposedSlug: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict());
+  const proposedSlug = normalizeSlug(body.proposedSlug);
+  await assertSlugRequestable(context.env.DB, proposedSlug);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const pageId = context.req.param("pageId") ?? "";
+  const businessId = context.req.param("businessId") ?? "";
+  const actorId = context.get("ownerActor")!.identityId;
+  const writes = await context.env.DB.batch([
+    context.env.DB.prepare(`INSERT INTO slug_change_requests (id,page_id,business_id,requester_id,proposed_slug,reason,created_at)
+      SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL)`)
+      .bind(id, pageId, businessId, actorId, proposedSlug, body.reason, now, pageId, businessId),
+    context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
+      SELECT ?,?,'page.slug.request',?,'page',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`)
+      .bind(crypto.randomUUID(), actorId, businessId, pageId, JSON.stringify({ requestId: id }), now, pageId, businessId),
+  ]);
+  if (writes.some((write) => !write.success) || writes.some((write) => write.meta.changes !== 1)) throw new DomainError("slug_request_failed", 409);
+  return context.json({ id, status: "pending" }, 201);
+});
+
+router.get(owner + "/slug-change-requests", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:read");
+  if (denied) return denied;
+  const rows = await context.env.DB.prepare(`SELECT id,page_id AS pageId,requester_id AS requesterId,proposed_slug AS proposedSlug,
+    reason,status,decision_reason AS decisionReason,created_at AS createdAt,decided_at AS decidedAt
+    FROM slug_change_requests WHERE business_id=? AND page_id=? ORDER BY created_at DESC`)
+    .bind(context.req.param("businessId"), context.req.param("pageId")).all();
+  return context.json({ requests: rows.results ?? [] });
+});
+
+router.put(owner + "/catalog/option-groups/:optionGroupId", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:taxonomy_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const body = await input(context, z.object({ name: z.string().trim().min(1).max(100),
+    options: z.array(z.object({ value: identifier, label: z.object({ en: z.string().max(200), ar: z.string().max(200) }).strict() })).min(1).max(100),
+  }).strict());
+  await saveCatalogOptionGroup(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    id: context.req.param("optionGroupId") ?? "", ...body });
+  return context.body(null, 204);
+});
+
+router.put(owner + "/catalog/custom-fields/:fieldId", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:taxonomy_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const body = await input(context, z.object({ fieldKey: z.string(), label: z.object({ en: z.string().max(100), ar: z.string().max(100) }).strict(),
+    valueType: z.enum(["text", "number", "boolean", "select", "multi_select"]), optionGroupId: identifier.optional(), required: z.boolean(),
+  }).strict());
+  await saveCatalogCustomField(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    id: context.req.param("fieldId") ?? "", fieldKey: body.fieldKey, label: body.label, valueType: body.valueType,
+    ...(body.optionGroupId ? { optionGroupId: body.optionGroupId } : {}), required: body.required });
+  return context.body(null, 204);
+});
+
+router.get(owner + "/catalog/definitions", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:taxonomy_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const businessId = context.req.param("businessId") ?? "";
+  const [groups, fields] = await Promise.all([
+    context.env.DB.prepare(`SELECT id,name,options_json AS options FROM catalog_option_groups WHERE business_id=? ORDER BY name,id`)
+      .bind(businessId).all<{ id: string; name: string; options: string }>(),
+    context.env.DB.prepare(`SELECT id,field_key AS fieldKey,label_json AS label,value_type AS valueType,
+      option_group_id AS optionGroupId,required FROM catalog_custom_fields WHERE business_id=? ORDER BY field_key,id`)
+      .bind(businessId).all<{ id: string; fieldKey: string; label: string; valueType: string; optionGroupId: string | null; required: number }>(),
+  ]);
+  return context.json({ optionGroups: (groups.results ?? []).map((row) => ({ id: row.id, name: row.name, options: JSON.parse(row.options) })),
+    customFields: (fields.results ?? []).map((row) => ({ ...row, label: JSON.parse(row.label), required: row.required === 1 })) });
+});
+
+router.get(owner + "/catalog", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const catalog = await getCatalog(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" });
+  if (!catalog) return context.notFound();
+  return context.json({ ...catalog, products: await withImageContentTypes(context.env.DB, context.req.param("businessId") ?? "", catalog.products) });
+});
+
+/** Draft catalog for the owner page editor's catalog panel; same JSON shape as the published artifact, read-only. */
+router.get(owner + "/preview/catalog.json", async (context) => {
+  const denied = await authorizeOwnerPreview(context);
+  if (denied) return denied;
+  const businessId = context.req.param("businessId") ?? "";
+  const pageId = context.req.param("pageId") ?? "";
+  const draft = await getDraftCatalogPreview(context.env.DB, { businessId, pageId });
+  if (!draft) return context.json({ error: "not_found" }, 404);
+  // Live offers show here as they do on the public page; the draft itself has no offers.
+  const preview = applyOfferEffectsToCatalog(draft, await loadLiveOfferEffects(context.env.DB, pageId));
+  // The editor loads draft photos from /preview/media/<id>.<ext>, so each product carries the stored type that sets the extension.
+  const products = await withImageContentTypes(context.env.DB, businessId, preview.products);
+  return context.json({ ...preview, products }, 200, { "cache-control": "private, no-store" });
+});
+
+router.put(owner + "/catalog", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const body = await input(context, z.object({ expectedRevision: revision,
+    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)) })).max(100).optional(),
+    products: z.array(z.object({ id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
+      // Either language may be absent: the page language is filled, the other is optional.
+      description: z.partialRecord(z.enum(["en", "ar"]), z.string().max(2000)).optional(),
+      options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(), visible: z.boolean(), priceVisible: z.boolean(),
+      statusLabels: z.record(z.string(), z.string().max(100)).optional(), imageAssetId: identifier.nullable().optional(),
+      categoryIds: z.array(identifier).max(100).optional(), customFields: z.record(z.string(), z.unknown()).optional(),
+    })).max(100),
+  }).strict());
+  const result = await saveCatalog(context.env.DB, { expectedRevision: body.expectedRevision,
+    ...(body.categories === undefined ? {} : { categories: body.categories }),
+    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, description, ...product }) => ({ ...product,
+      ...(description ? { description } : {}),
+      ...(statusLabels ? { statusLabels } : {}), ...(imageAssetId !== undefined ? { imageAssetId } : {}),
+      ...(categoryIds ? { categoryIds } : {}), ...(customFields ? { customFields } : {}),
+    })), businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", updatedAt: new Date().toISOString() });
+  return context.json(result);
+});
+
+router.put(owner + "/catalog/branch-mode", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const body = await input(context, z.object({ expectedRevision: revision, mode: z.enum(["blank", "copy", "link", "unlink"]),
+    sourcePageId: identifier.optional() }).strict());
+  if (body.sourcePageId) {
+    const sourceDenied = await authorizeOwnerRoute(context, "catalog:products_edit", "source", body.sourcePageId);
+    if (sourceDenied) return sourceDenied;
+  }
+  return context.json(await configureBranchCatalog(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
+    expectedRevision: body.expectedRevision, mode: body.mode, ...(body.sourcePageId ? { sourcePageId: body.sourcePageId } : {}),
+    updatedAt: new Date().toISOString() }));
+});
+
+router.post(owner + "/catalog/publish", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
+  if (pagePublishDenied) return pagePublishDenied;
+  const body = await input(context, z.object({ expectedRevision: revision }).strict());
+  const result = await publishCatalogArtifact(context.env, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", ...body, actorId: context.get("ownerActor")!.identityId,
+    publishedAt: new Date().toISOString() });
+  return context.json(result, result.referenceStatus === "pending" ? 202 : 200);
+});
+
+router.post(owner + "/catalog/rollback", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
+  if (pagePublishDenied) return pagePublishDenied;
+  const body = await input(context, z.object({ expectedPublishedRevision: revision, targetRevision: revision }).strict());
+  const result = await rollbackCatalogArtifact(context.env, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", ...body, actorId: context.get("ownerActor")!.identityId,
+    rolledBackAt: new Date().toISOString() });
+  return context.json(result, result.referenceStatus === "pending" ? 202 : 200);
+});
+
+export default router;

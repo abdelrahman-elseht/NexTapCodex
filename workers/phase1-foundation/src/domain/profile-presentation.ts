@@ -1,0 +1,129 @@
+// Owns the code-defined business-type registry and resolves page labels plus business palette colors.
+import type { D1Database } from "@cloudflare/workers-types";
+import { DomainError } from "./errors";
+import { resolvePaletteColors } from "./palettes";
+
+export type BusinessTypePresetId = "general" | "restaurant" | "clothing" | "pharmacy" | "salon";
+export interface SuggestedCatalogField {
+  fieldKey: string; label: { en: string; ar: string }; valueType: "text" | "number" | "boolean"; optionGroupId: null; required: boolean;
+}
+export interface BusinessTypePreset {
+  id: BusinessTypePresetId;
+  version: 1;
+  vocabulary: { catalog: { en: string; ar: string }; item: { en: string; ar: string }; cart: { en: string; ar: string } };
+  sections: { profile: true; catalog: boolean; cart: boolean };
+  components?: Partial<Record<"profile" | "catalog" | "cart", string[]>>;
+  fulfilmentModes: Array<"dine_in" | "pickup" | "delivery">;
+  fieldSuggestions: SuggestedCatalogField[];
+}
+
+const presetRegistry: Readonly<Record<BusinessTypePresetId, BusinessTypePreset>> = {
+  general: { id: "general", version: 1, vocabulary: { catalog: { en: "Catalog", ar: "الكتالوج" }, item: { en: "Item", ar: "عنصر" }, cart: { en: "Cart", ar: "السلة" } },
+    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: ["pickup", "delivery"], fieldSuggestions: [] },
+  restaurant: { id: "restaurant", version: 1, vocabulary: { catalog: { en: "Menu", ar: "القائمة" }, item: { en: "Dish", ar: "طبق" }, cart: { en: "Order", ar: "الطلب" } },
+    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: ["dine_in", "pickup", "delivery"], fieldSuggestions: [] },
+  clothing: { id: "clothing", version: 1, vocabulary: { catalog: { en: "Products", ar: "المنتجات" }, item: { en: "Product", ar: "منتج" }, cart: { en: "Cart", ar: "السلة" } },
+    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: ["pickup", "delivery"], fieldSuggestions: [
+      { fieldKey: "size", label: { en: "Size", ar: "المقاس" }, valueType: "text", optionGroupId: null, required: false },
+      { fieldKey: "color", label: { en: "Color", ar: "اللون" }, valueType: "text", optionGroupId: null, required: false },
+    ] },
+  pharmacy: { id: "pharmacy", version: 1, vocabulary: { catalog: { en: "Products", ar: "المنتجات" }, item: { en: "Product", ar: "منتج" }, cart: { en: "Cart", ar: "السلة" } },
+    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: ["pickup", "delivery"], fieldSuggestions: [
+      { fieldKey: "dosage", label: { en: "Dosage", ar: "الجرعة" }, valueType: "text", optionGroupId: null, required: false },
+      { fieldKey: "prescription_required", label: { en: "Prescription required", ar: "يتطلب وصفة طبية" }, valueType: "boolean", optionGroupId: null, required: false },
+    ] },
+  salon: { id: "salon", version: 1, vocabulary: { catalog: { en: "Services", ar: "الخدمات" }, item: { en: "Service", ar: "خدمة" }, cart: { en: "Booking inquiry", ar: "طلب حجز" } },
+    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: [], fieldSuggestions: [
+      { fieldKey: "duration", label: { en: "Duration (minutes)", ar: "المدة (دقيقة)" }, valueType: "number", optionGroupId: null, required: false },
+    ] },
+};
+
+export function listBusinessTypePresets(): BusinessTypePreset[] {
+  return Object.values(presetRegistry).map((preset) => structuredClone(preset));
+}
+
+/** A page with no business type (created before the type existed, or without one) offers every order type. */
+export function getBusinessTypePreset(id: string | null | undefined): BusinessTypePreset {
+  if (id === null || id === undefined) return { ...structuredClone(presetRegistry.general), fulfilmentModes: ["dine_in", "pickup", "delivery"] };
+  return structuredClone(presetRegistry[isPresetId(id) ? id : "general"]);
+}
+
+/** Validates a business type chosen at page creation; null or undefined stays unset (all order types). */
+export function parseBusinessTypePresetId(value: unknown): BusinessTypePresetId | null {
+  if (value === undefined || value === null) return null;
+  if (!isPresetId(value)) throw new DomainError("invalid_business_type_preset", 400);
+  return value;
+}
+
+export async function resolveProfilePresentation(db: D1Database, page: { businessTypePresetId?: string | null; orderModes?: unknown }, brand: { paletteId?: string | null }) {
+  const palette = await resolvePaletteColors(db, brand.paletteId);
+  const preset = getBusinessTypePreset(page.businessTypePresetId);
+  const offered = effectiveOrderModes(preset, page.orderModes);
+  return { preset: { ...preset, fulfilmentModes: preset.fulfilmentModes.filter((mode) => offered.includes(orderModeByFulfilment[mode])) },
+    palette: { primary: palette.primary, secondary: palette.secondary } };
+}
+
+export async function assignPageBusinessTypePreset(db: D1Database, input: {
+  businessId: string; pageId: string; presetId: string; expectedRevision: number; actorId: string;
+}): Promise<{ pageId: string; businessId: string; businessTypePresetId: BusinessTypePresetId; draftRevision: number }> {
+  if (!isPresetId(input.presetId)) throw new DomainError("invalid_business_type_preset", 400);
+  if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 1) throw new DomainError("invalid_revision", 400);
+  const nextRevision = input.expectedRevision + 1;
+  const now = new Date().toISOString();
+  const writes = await db.batch([
+    db.prepare(`UPDATE business_pages SET business_type_preset_id=?,draft_revision=draft_revision+1,updated_at=?
+      WHERE id=? AND business_id=? AND draft_revision=? AND deleted_at IS NULL`)
+      .bind(input.presetId, now, input.pageId, input.businessId, input.expectedRevision),
+    db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
+      SELECT ?,?,'staff.page_preset.assign',?,'business_page',?,'succeeded',?,? WHERE changes()=1`)
+      .bind(crypto.randomUUID(), input.actorId, input.businessId, input.pageId,
+        JSON.stringify({ presetId: input.presetId, draftRevision: nextRevision }), now),
+  ]);
+  if (writes.some((write) => !write.success)) throw new DomainError("page_preset_assignment_failed", 503);
+  if (writes[0]?.meta.changes !== 1) {
+    const page = await db.prepare("SELECT draft_revision FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
+      .bind(input.pageId, input.businessId).first<{ draft_revision: number }>();
+    if (!page) throw new DomainError("page_not_found", 404);
+    throw new DomainError("revision_conflict", 409);
+  }
+  if (writes[1]?.meta.changes !== 1) throw new DomainError("page_preset_audit_failed", 503);
+  return { pageId: input.pageId, businessId: input.businessId, businessTypePresetId: input.presetId as BusinessTypePresetId,
+    draftRevision: nextRevision };
+}
+
+function isPresetId(value: unknown): value is BusinessTypePresetId {
+  return typeof value === "string" && Object.hasOwn(presetRegistry, value);
+}
+
+// Owner-selected order types (on-site, pickup, delivery) stored as `orderModes` on the profile-view draft.
+export const orderModeIds = ["onsite", "pickup", "delivery"] as const;
+export type OrderModeId = (typeof orderModeIds)[number];
+
+// Preset fulfilment names differ from the order-charge keys the owner UI uses; onsite is the preset dine_in.
+const orderModeByFulfilment: Readonly<Record<BusinessTypePreset["fulfilmentModes"][number], OrderModeId>> = {
+  dine_in: "onsite", pickup: "pickup", delivery: "delivery",
+};
+
+export function presetOrderModes(preset: Pick<BusinessTypePreset, "fulfilmentModes">): OrderModeId[] {
+  return preset.fulfilmentModes.map((mode) => orderModeByFulfilment[mode]);
+}
+
+/** Validates an owner selection: a non-empty, duplicate-free subset of the preset. Returns it in preset order. */
+export function validateOrderModes(value: unknown, preset: Pick<BusinessTypePreset, "fulfilmentModes">): OrderModeId[] {
+  const allowed = presetOrderModes(preset);
+  if (allowed.length === 0) throw new DomainError("order_modes_unavailable", 422);
+  if (!Array.isArray(value) || value.length < 1) throw new DomainError("invalid_order_modes", 422);
+  const selected = new Set(value);
+  if (selected.size !== value.length || value.some((mode) => !allowed.includes(mode as OrderModeId))) {
+    throw new DomainError("invalid_order_modes", 422);
+  }
+  return allowed.filter((mode) => selected.has(mode));
+}
+
+/** Order modes a page offers: the stored selection intersected with the preset, or the full preset when none is stored. */
+export function effectiveOrderModes(preset: Pick<BusinessTypePreset, "fulfilmentModes">, stored: unknown): OrderModeId[] {
+  const allowed = presetOrderModes(preset);
+  if (!Array.isArray(stored)) return allowed;
+  return allowed.filter((mode) => stored.includes(mode));
+}
+

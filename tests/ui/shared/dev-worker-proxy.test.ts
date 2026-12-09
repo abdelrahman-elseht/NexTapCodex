@@ -1,0 +1,142 @@
+/** Exercises Vite's actual proxy middleware against a local Worker-shaped HTTP server. */
+
+import { createServer as createHttpServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { createServer as createViteServer, type ViteDevServer } from "vite";
+import {
+  createLocalWorkerProxy,
+  resolveLocalWorkerOrigin,
+} from "@/apps/shared/dev-worker-proxy";
+
+const viteServers: ViteDevServer[] = [];
+const upstreamServers: ReturnType<typeof createHttpServer>[] = [];
+
+afterEach(async () => {
+  await Promise.all(viteServers.splice(0).map((server) => server.close()));
+  await Promise.all(
+    upstreamServers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolveClose, reject) => {
+          server.close((error) => (error ? reject(error) : resolveClose()));
+        }),
+    ),
+  );
+});
+
+describe("local Vite Worker proxy", () => {
+  it("keeps demo authentication markers out of the static Wrangler config", () => {
+    const config = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), "wrangler.owner-demo.jsonc"),
+        "utf8",
+      ).replace(/,\s*([}\]])/g, "$1"),
+    );
+
+    expect(config.d1_databases).toHaveLength(1);
+    expect(config.d1_databases[0]).toMatchObject({
+      binding: "DB",
+      database_name: "nextap-owner-demo",
+      database_id: "local-owner-demo-only",
+    });
+    expect(config.vars.APP_ENV).toBe("local");
+    expect(config.vars.LOCAL_TEST_AUTH).toBe("false");
+    expect(config.vars.LOCAL_OWNER_DEMO).toBeUndefined();
+    expect(config.vars.LOCAL_OWNER_DEMO_DATABASE_NAME).toBeUndefined();
+    expect(config.vars.LOCAL_OWNER_DEMO_PERSIST_DIRECTORY).toBeUndefined();
+  });
+
+  it("forwards Worker routes and preserves JSON authorization responses", async () => {
+    const forwarded: string[] = [];
+    const upstream = createHttpServer((request, response) => {
+      forwarded.push(request.url ?? "");
+      response.writeHead(401, {
+        "content-type": "application/json; charset=utf-8",
+      });
+      response.end(JSON.stringify({ error: "unauthorized" }));
+    });
+    upstreamServers.push(upstream);
+    await new Promise<void>((resolveListen) =>
+      upstream.listen(0, "127.0.0.1", resolveListen),
+    );
+    const address = upstream.address();
+    if (!address || typeof address === "string")
+      throw new Error("Expected an ephemeral Worker test port.");
+    const origin = `http://127.0.0.1:${address.port}`;
+
+    const server = await createViteServer({
+      configFile: false,
+      root: resolve(process.cwd(), "apps/staff"),
+      appType: "spa",
+      server: {
+        host: "127.0.0.1",
+        port: 0,
+        proxy: createLocalWorkerProxy(origin),
+      },
+      optimizeDeps: { noDiscovery: true, include: [] },
+    });
+    viteServers.push(server);
+    await server.listen();
+    const viteAddress = server.httpServer?.address();
+    if (!viteAddress || typeof viteAddress === "string")
+      throw new Error("Expected an ephemeral Vite port.");
+
+    for (const path of [
+      "/admin/businesses?limit=1",
+      "/owner/discovery",
+      "/api/status",
+      "/local/preview/demo",
+    ]) {
+      const response = await fetch(
+        `http://127.0.0.1:${viteAddress.port}${path}`,
+        path === "/owner/discovery"
+          ? { headers: { accept: "application/json" } }
+          : undefined,
+      );
+      expect(response.status).toBe(401);
+      expect(response.headers.get("content-type")).toContain(
+        "application/json",
+      );
+      expect(await response.json()).toEqual({ error: "unauthorized" });
+    }
+
+    const ownerNavigation = await fetch(
+      `http://127.0.0.1:${viteAddress.port}/owner/businesses/demo/pages/page/overview`,
+      { headers: { accept: "text/html" } },
+    );
+    expect(ownerNavigation.status).toBe(200);
+    expect(ownerNavigation.headers.get("content-type")).toContain("text/html");
+
+    const viteModule = await fetch(
+      `http://127.0.0.1:${viteAddress.port}/api.ts`,
+      { headers: { accept: "text/javascript" } },
+    );
+    expect(viteModule.status).toBe(404);
+
+    expect(forwarded).toEqual([
+      "/admin/businesses?limit=1",
+      "/owner/discovery",
+      "/api/status",
+      "/local/preview/demo",
+    ]);
+  });
+
+  it("accepts only an explicit loopback HTTP worker origin", () => {
+    expect(resolveLocalWorkerOrigin(undefined)).toBe("http://127.0.0.1:8787");
+    expect(resolveLocalWorkerOrigin("http://localhost:8788")).toBe(
+      "http://localhost:8788",
+    );
+    expect(() =>
+      resolveLocalWorkerOrigin("https://worker.example.test"),
+    ).toThrow(/localhost/);
+    expect(() =>
+      resolveLocalWorkerOrigin("http://localhost:8787/prefix"),
+    ).toThrow(/localhost/);
+    expect(resolveLocalWorkerOrigin("http://127.0.0.1:8789")).toBe(
+      "http://127.0.0.1:8789",
+    );
+    expect(Object.values(createLocalWorkerProxy("http://127.0.0.1:8789"))
+      .every((proxy) => proxy.target === "http://127.0.0.1:8789")).toBe(true);
+  });
+});

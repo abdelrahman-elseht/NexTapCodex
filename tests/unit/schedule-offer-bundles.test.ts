@@ -1,0 +1,40 @@
+// Covers how live offers become product and catalog offers: per-product discounts keep their copy, and a price offer over several products becomes one catalog offer with its old total.
+// Excludes schedule storage and activation (phase1-schedules.test.ts) and the public rendering (browser tests).
+import { describe, expect, it } from "vitest";
+import { applyOfferEffectsToCatalog, liveOffersOf, type ScheduleSnapshotEffect } from "@/workers/phase1-foundation/src/domain/schedule-effects";
+import type { PublishedCatalog } from "@/workers/phase1-foundation/src/domain/catalog";
+
+const catalog = {
+  pageId: "page", revision: 1, categories: [],
+  products: [
+    { id: "latte", productCode: "l", title: { en: "Latte" }, description: {}, options: [], position: 1, statusLabels: [], imageAssetId: null, categoryIds: [], priceMinor: 540 },
+    { id: "croissant", productCode: "c", title: { en: "Croissant" }, description: {}, options: [], position: 2, statusLabels: [], imageAssetId: null, categoryIds: [], priceMinor: 360 },
+  ],
+} as unknown as PublishedCatalog;
+
+const effect = (payload: unknown): ScheduleSnapshotEffect => ({ kind: "offer", generation: 1, payload, timezone: "UTC", endsAtUtc: "2099-01-01T00:00:00.000Z" });
+
+describe("schedule offer bundles", () => {
+  it("turns a fixed price over several products into one catalog offer with the old total", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: "limited", title: "A little extra", description: "Save 1.00 EGP" })]);
+    expect(result.offers).toEqual([{ productIds: ["latte", "croissant"], title: "A little extra", description: "Save 1.00 EGP", priceMinor: 800, priceMinorBefore: 900, badge: "limited", endsAtUtc: "2099-01-01T00:00:00.000Z" }]);
+    expect(result.products.every((product) => product.offer === undefined)).toBe(true);
+  });
+
+  it("keeps per-product discounts on each product, with title and description when given", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte"], discount: { type: "percent", value: 10 }, badge: null, title: "Latte week" })]);
+    expect(result.products[0]?.offer).toEqual({ discount: { type: "percent", value: 10 }, badge: null, endsAtUtc: "2099-01-01T00:00:00.000Z", title: "Latte week", priceMinorBefore: 540, priceMinorAfter: 486 });
+    expect(result.offers).toBeUndefined();
+  });
+
+  it("drops a bundle whose product is no longer in the catalog", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "missing"], discount: { type: "price", value: 800 }, badge: null })]);
+    expect(result.offers).toEqual([]);
+  });
+
+  it("embeds the live offers the public page merges into its catalog", () => {
+    const applied = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: null })]);
+    expect(liveOffersOf(applied).offers).toHaveLength(1);
+    expect(liveOffersOf(applied).products).toEqual({});
+  });
+});

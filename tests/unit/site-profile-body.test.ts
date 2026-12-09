@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { renderSiteProfileBody } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-profile";
+import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
+import { validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
+
+const sparse: BusinessProfileViewModel = {
+  language: "en",
+  direction: "ltr",
+  brandName: "Kiosk",
+  businessName: "Kiosk",
+  logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Kiosk logo" },
+  cover: { src: "/profile-assets/site/assets/cover.png", alt: "" },
+  location: "",
+  openStatus: "",
+  rating: "",
+  contact: { phone: "+14165550148" },
+  actions: { directions: "https://maps.google.com/?q=Kiosk" },
+  services: [],
+  topPicks: [],
+  testimonials: [],
+  about: { body: "" },
+  gallery: [],
+  socialLinks: [],
+  openingHours: [],
+  branches: [],
+  faqs: [],
+  payments: [],
+  footerLogo: { src: "", alt: "" },
+};
+
+const sectionHeadings = ["Services", "Top picks", "Reviews", "Gallery", "Social links", "Opening hours", "Locations", "FAQs", "Payment options"];
+
+describe("bound site profile body", () => {
+  it("renders the prototype profile sections from the northside fixture", () => {
+    const html = renderSiteProfileBody(northsideDemoProfile);
+    expect(html).toContain('<p class="abs os-sb body-lg site-brand-name" style="left:20px; top:20.5px; width:350px; color:var(--white); text-align:left;">Northside Coffee</p>');
+    for (const heading of [...sectionHeadings, "About Northside"]) expect(html).toContain(`>${heading}</h2>`);
+    expect(html.match(/class="flip"/g)).toHaveLength(3);
+    expect(html.match(/class="photo-card"/g)).toHaveLength(3 + 3);
+    expect(html.match(/class="review"/g)).toHaveLength(3);
+    expect(html).toContain('data-book="Thoughtful brews, from 60.00 EGP"');
+    expect(html).toContain('href="tel:+14165550148"');
+    expect(html).toContain('href="https://wa.me/14165550148"');
+  });
+
+  it("omits every section whose data is empty and keeps the hidden FAQ and payment bands for faq.js", () => {
+    const html = renderSiteProfileBody(sparse);
+    for (const heading of [...sectionHeadings, "About Kiosk"]) expect(html).not.toContain(heading);
+    expect(html).toContain('<section class="band" id="faq-band" hidden></section>');
+    expect(html).toContain('<section class="band" id="payment-band" hidden></section>');
+    expect(html).toContain('id="footer-host"');
+    expect(html).not.toContain('id="wifi-qa"');
+    expect(html).not.toContain("hero-meta");
+  });
+
+  it("escapes every text value and keeps unsafe links out of href", () => {
+    const html = renderSiteProfileBody({
+      ...northsideDemoProfile,
+      businessName: "<script>alert(1)</script>",
+      brandName: "<b>Brand</b>",
+      testimonials: [{ quote: "<img src=x onerror=alert(1)>", author: "<i>A</i>", rating: "5.0", note: "<em>note</em>" }],
+      faqs: [{ question: "<q>?</q>", answer: "<a>x</a>" }],
+      socialLinks: [{ label: "Site", href: "javascript:alert(1)", icon: "icon-tiktok.svg", handle: "<u>h</u>" }],
+    });
+    expect(html).not.toContain("<script>alert(1)</script>");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(html).toContain("&lt;em&gt;note&lt;/em&gt;");
+    expect(html).toContain("&lt;q&gt;?&lt;/q&gt;");
+    expect(html).toContain("&lt;b&gt;Brand&lt;/b&gt;");
+    expect(html).not.toContain("javascript:alert");
+  });
+
+  it("shows the review note as the second line under the author, and omits it when empty", () => {
+    const html = renderSiteProfileBody(northsideDemoProfile);
+    expect(html).toMatch(/MAYA R\.<\/p>\s*<p class="os-rg caption">Regular since 2022<\/p>/);
+    const noNote = renderSiteProfileBody({ ...northsideDemoProfile, testimonials: [{ quote: "Plain", author: "ANA", rating: "4.0" }] });
+    expect(noNote).toContain("ANA");
+    expect(noNote).not.toContain('<p class="os-rg caption"></p>');
+  });
+
+  it("uses the custom About heading when set, otherwise About <business name>", () => {
+    expect(renderSiteProfileBody({ ...northsideDemoProfile, about: { heading: "", body: "Hello" } })).toContain(">About Northside Coffee</h2>");
+    expect(renderSiteProfileBody({ ...northsideDemoProfile, about: { body: "Hello" } })).toContain(">About Northside Coffee</h2>");
+    expect(renderSiteProfileBody(northsideDemoProfile)).toContain(">About Northside</h2>");
+  });
+
+  it("renders one optional line break in a top pick name as a second line, and no raw newline", () => {
+    const html = renderSiteProfileBody(northsideDemoProfile);
+    expect(html).toContain('<span class="os-sb body-lg text-1">Northside</span>');
+    expect(html).toContain('<p class="os-sb body-lg text-1">Flat White</p>');
+    expect(html).not.toContain("Northside\nFlat White");
+    const plain = renderSiteProfileBody({ ...northsideDemoProfile, topPicks: [{ id: "x", name: "Filter", description: "d", price: "3.00 EGP", image: { src: "/a.png", alt: "" } }] });
+    expect(plain).toContain('<p class="os-sb body-lg text-1">Filter</p>');
+  });
+
+  it("adds the Wi-Fi tile only when Wi-Fi is published", () => {
+    expect(renderSiteProfileBody(northsideDemoProfile)).toContain('id="wifi-qa"');
+    const withoutWifi: BusinessProfileViewModel = { ...northsideDemoProfile };
+    delete withoutWifi.wifi;
+    expect(renderSiteProfileBody(withoutWifi)).not.toContain('id="wifi-qa"');
+  });
+});
+
+describe("profile content validation", () => {
+  it("keeps drafts without the new fields valid", () => {
+    expect(() => validateProfileContentFields({ testimonials: [{ quote: "q", author: "a" }], topPicks: [{ name: "Plain" }], about: { body: "x" } })).not.toThrow();
+  });
+
+  it("rejects a review note over 60 characters and a top pick name with two line breaks", () => {
+    expect(() => validateProfileContentFields({ testimonials: [{ quote: "q", author: "a", note: "x".repeat(61) }] })).toThrow();
+    expect(() => validateProfileContentFields({ topPicks: [{ name: "a\nb\nc" }] })).toThrow();
+    expect(() => validateProfileContentFields({ topPicks: [{ name: "a\nb" }], testimonials: [{ quote: "q", author: "a", note: "x".repeat(60) }] })).not.toThrow();
+  });
+});

@@ -1,10 +1,10 @@
 # Cloudflare resource and environment reference
 
-This directory preserves the current Cloudflare environment inventory and operating decisions. It contains no credentials. The rebuild agent must verify each resource in the authenticated account before reuse, creation, or modification.
+This directory preserves Cloudflare environment decisions and operating records. It contains no credentials. The repository currently has one local Wrangler Worker configuration at the root `wrangler.jsonc`, named `nextap-phase1-foundation-local`, with D1 (`DB`), R2 (`PUBLIC_OUTPUT`, `PRIVATE_MEDIA`), KV (`LOOKUP_CACHE`), and static assets (`ASSETS`) bindings for local use. These bindings and local-only identifiers describe configuration, not deployed Cloudflare resources or live account state.
 
 ## Resource and operational records
 
-- [Phase 1 environments](PHASE_1_ENVIRONMENTS.md) records development/staging resource names and bindings.
+- [Phase 1 environments](PHASE_1_ENVIRONMENTS.md) records the intended development/staging resource names and bindings; it is not evidence that they are provisioned.
 - [Access and authorization controls](PHASE_1_CONTROLS.md) records the Access/application authorization split and boundary conditions.
 - [Operations](PHASE_1_OPERATIONS.md) records monitoring and on-call expectations.
 - [Recovery](PHASE_1_RECOVERY.md) records backup/restore work and operational gaps.
@@ -13,12 +13,20 @@ This directory preserves the current Cloudflare environment inventory and operat
 
 ## Clean-rebuild direction
 
-- Use Wrangler to run the target Worker code and local bindings. Build outputs should be served by the same Worker assets bindings locally and in staging.
+- Use Wrangler to run the target Worker code and the bindings in the root `wrangler.jsonc` locally. Staging/production Worker configurations and their bindings require separate future provisioning and verification; this local configuration does not establish those environments.
 - Keep development, staging, and future production Workers, D1 databases, R2 buckets, KV namespaces, Access apps, and secrets isolated according to the PRD.
 - Check the authenticated account before creating a resource. Reuse a verified existing resource where it matches the intended environment. Do not assume that this document proves a resource is currently deployed or healthy.
-- Provision development and staging first. After acceptance, provision isolated production resources and deploy the exact same release with synthetic fixtures behind Access or unrouted preview endpoints. Do not attach the production public hostname or route customers. Supabase access and customer-data migration are follow-up work.
+- Development, staging, and production resources remain future provisioning work. Follow the approved phase and deployment boundaries before creating or deploying them. No deployed Pages configuration or live Cloudflare resource state is asserted here. Supabase access and customer-data migration are follow-up work.
 - Store generated Cloudflare API tokens in protected runtime/CI secret stores. Do not place tokens in this directory or include them in logs or reports.
+
+## Local browser development
+
+- Run `npm run dev:staff` to apply local migrations, insert the deterministic phase 1 test fixture, and start the shared local Worker on port 8789 plus staff Vite on 5173. It fails if either port is occupied instead of silently selecting a different port. Setup uses Wrangler's `--local` D1 commands only. The launcher enables test auth only through local Wrangler CLI overrides; the normal `npm run dev` Worker on 8787 remains fail-closed and separate. Then run `npm run dev:owner` in another terminal for owner Vite on 5174 against the same Worker and D1 database. Vite injects fixed staff or owner test headers only for these launcher processes.
+- The local synthetic owner receives owner access to businesses created through the local staff test identity, including their pages. This provisioning is guarded by `APP_ENV=local`, `LOCAL_TEST_AUTH=true`, and the fixed `test-admin` staff subject; regular staff creation and production authorization behavior are unchanged. The isolated E2E harness uses its own unique `.wrangler/e2e/<run-id>` store.
+- `npm run dev:owner-demo` is an explicit opt-in local demo. It applies migrations and only the owner demo fixture to `nextap-owner-demo` under `.wrangler/owner-demo`, starts a demo Worker on 8788, and starts owner Vite with a proxy to that Worker. The config binds a different database name and requires `LOCAL_OWNER_DEMO=1`, `APP_ENV=local`, and exact matching database/persist identifiers. The demo identity is fixed server-side; no request header or body selects its identity. This command never uses `--remote` and is not enabled by either normal local configuration or production builds.
 
 ## Primary contract
 
-The [Landing Delivery and Supabase Exit PRD](../../docs/specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) owns Cloudflare routing, immutable publication, data, security, performance, backup, recovery, migration, and cutover requirements. The [rebuild plan](../../docs/REBUILD_EXECUTION_PLAN.md) and [AI handoff prompt](../../docs/AI_HANDOFF_PROMPT.md) describe the clean full implementation task, existing authenticated Cloudflare access, and explicit deferred data-migration boundary.
+The [Landing Delivery and Supabase Exit PRD](../../docs/specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) owns Cloudflare routing, immutable publication, data, security, performance, backup, recovery, migration, and cutover requirements. The [rebuild plan](../../docs/REBUILD_EXECUTION_PLAN.md) defines the current implementation sequence and deployment boundaries.
+
+Production invitation delivery requires `OWNER_INVITATION_URL_TEMPLATE` (HTTPS with exactly one `{{token}}`), `INVITATION_TOKEN_ENCRYPTION_KEY`, `RESEND_API_KEY`, and `RESEND_FROM` in the deployment secret/configuration store. Local development uses dummy invitation preparation values; email delivery still requires a configured provider.

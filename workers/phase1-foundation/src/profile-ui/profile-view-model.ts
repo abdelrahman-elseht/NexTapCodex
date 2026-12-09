@@ -1,0 +1,168 @@
+// Shared public profile data contracts and HTML boundary helpers. Page rendering lives in site/.
+import type { OrderCharges } from "../domain/order-charges";
+
+export type ProfileLanguage = "en" | "ar";
+export type ProfilePaletteId = string;
+export type ProfilePresentation = { preset: { id:string; vocabulary:{catalog:Record<ProfileLanguage,string>;item:Record<ProfileLanguage,string>;cart:Record<ProfileLanguage,string>}; sections:{profile:boolean;catalog:boolean;cart:boolean}; components?:Partial<Record<"profile"|"catalog"|"cart",string[]>>; fulfilmentModes:Array<"dine_in"|"pickup"|"delivery"> }; palette:{primary:string;secondary:string} };
+export interface ProfileImage {
+  src: string;
+  alt: string;
+  mediaAssetId?: string;
+  mediaContentType?: "image/avif" | "image/webp";
+}
+
+export interface ProfileLink {
+  label: string;
+  href: string;
+  icon?: string;
+  // Optional account name shown on the tile (for example "@northside"); max 60 characters. Older drafts without it show the label.
+  handle?: string;
+}
+
+export interface ProfileNavigation {
+  homeHref: string;
+  catalogHref: string;
+  cartHref: string;
+}
+
+export interface ProfileService {
+  id: string;
+  title: string;
+  description: string;
+  image: ProfileImage;
+  detail?: string;
+  actionLabel?: string;
+  /** Site page: the price shown on the card back as "From <price>", e.g. "60.00 EGP". */
+  price?: string;
+  /** Site page: up to three short lines on the card back. */
+  points?: string[];
+}
+
+export interface ProfileOffer {
+  badge: "hot" | "new" | "limited" | "bestseller" | null;
+  discount: { type: "percent" | "fixed"; value: number };
+  /** Already formatted, e.g. "60.00 EGP". */
+  priceBefore?: string;
+  priceAfter?: string;
+  endsAtUtc: string;
+}
+
+export interface ProfileProduct {
+  id: string;
+  name: string;
+  description: string;
+  /** Longer copy for the item window; the card shows description. */
+  details?: string;
+  price: string;
+  image: ProfileImage;
+  category?: string;
+  featured?: boolean;
+  customizable?: boolean;
+  /** defaultValue: the option value chosen when the window opens (the first value when omitted). */
+  options?: Array<{ name: string; values: string[]; defaultValue?: string }>;
+  analyticsTracked?: boolean;
+  offer?: ProfileOffer;
+}
+
+export interface ProfileBranch {
+  name: string;
+  address: string;
+  hours?: string;
+  directionsHref: string;
+  image?: ProfileImage;
+}
+
+export interface WifiVisitorViewModel {
+  slug: string;
+  skipEnabled: boolean;
+  ssid: string;
+  password?: string;
+  qrDataUrl?: string;
+  fields: Array<{ name: string; type: "text" | "email" | "phone" | "number"; required: boolean; label: string }>;
+  formEnabled?: boolean;
+}
+
+/** Live offers of the published page, embedded so the public catalog shows them; the catalog artifact itself has no schedules. */
+export interface LiveOffers {
+  products: Record<string, ProfileOffer>;
+  offers: Array<{ productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; badge: "hot" | "new" | "limited" | "bestseller" | null; endsAtUtc: string }>;
+}
+
+export interface BusinessProfileViewModel {
+  editorSampleSections?: string[];
+  liveOffers?: LiveOffers;
+  editorCatalogReference?: string;
+  /** Owner-selected charges by order type; omitted charge values are disabled. */
+  sectionOrder?: string[];
+  hiddenSections?: string[];
+  orderCharges?: OrderCharges;
+  /** Stable published page identifier used only for selected interaction summaries. */
+  analyticsPageId?: string;
+  /** Action keys selected for analytics on this profile. */
+  analyticsActions?: string[];
+  paletteId?: ProfilePaletteId;
+  presentation?: ProfilePresentation;
+  language: ProfileLanguage;
+  direction: "ltr" | "rtl";
+  brandName: string;
+  businessName: string;
+  logo: ProfileImage;
+  cover: ProfileImage;
+  location: string;
+  openStatus: string;
+  rating: string;
+  contact: { phone: string; whatsapp?: string; vcard?: string };
+  actions: { directions: string; reviews?: string; catalogHref?: string };
+  catalogEnabled?: boolean;
+  /** Search placeholder and label on the catalog tab; omitted, the vocabulary's "Search <catalog>" is used. */
+  catalogSearchLabel?: string;
+  update?: { label: string; age: string; message: string };
+  services: ProfileService[];
+  topPicks: ProfileProduct[];
+  testimonials: Array<{ quote: string; author: string; rating?: string; /** Second line under the author, e.g. "Regular since 2022"; max 60 characters. */ note?: string }>;
+  /** Heading is optional: when empty the page shows "About <business name>". */
+  about: { heading?: string; body: string };
+  gallery: ProfileImage[];
+  socialLinks: ProfileLink[];
+  openingHours: Array<{ day: string; hours: string }>;
+  // Structured weekly intervals in the page timezone, set by the weekly-hours schedule; the browser uses them for the "Open until" line.
+  openingWeek?: { timezone: string; intervals: Array<{ weekday: number; startMinute: number; endMinute: number; allDay: boolean }> };
+  branches: ProfileBranch[];
+  faqs: Array<{ question: string; answer: string }>;
+  payments: ProfileImage[];
+  vodafoneCash?: { number: string };
+  paymentDetailsNote?: string;
+  footerLogo: ProfileImage;
+  navigation?: ProfileNavigation;
+  /** Figma's expanded profile frame opens this service detail over the page. */
+  mediaBasePath?: string;
+  /** Owner preview only: catalog photo asset id to its draft preview URL (published pages use /media/<id>.avif). */
+  catalogMedia?: Record<string, string>;
+  /** Published Wi-Fi details and form only; omission means the feature is unavailable. */
+  wifi?: WifiVisitorViewModel;
+  quickActionsPerRow?: number;
+}
+
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character] ?? character;
+  });
+}
+
+export function safeHref(href: string): string {
+  const allowedScheme = /^(https?:\/\/|tel:|mailto:|#|\/(?![\\/]))/i.test(href);
+  const hasControlCharacter = Array.from(href).some((character) => {
+    const codePoint = character.charCodeAt(0);
+    return codePoint < 32 || codePoint === 127;
+  });
+  if (allowedScheme && !href.includes("\\") && !hasControlCharacter) return escapeHtml(href);
+  return "#";
+}
+

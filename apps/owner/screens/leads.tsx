@@ -1,0 +1,327 @@
+import { ownerRequest, ownerGet, ownerPath, ownerRaw } from "../api";
+import { labels, pathFor, asError, PageHeader, Frame } from "../ui";
+// Owner route screen; route behavior and markup are kept local to this module.
+// Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Search } from "lucide-react";
+import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
+
+import { Button } from "@/apps/shared/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/apps/shared/components/ui/dropdown-menu";
+
+
+import type { ContextProps, Lead } from "../types";
+import { Input } from "@/apps/shared/components/ui/input";
+
+export default function Leads({ businessId, pageId, locale }: ContextProps) {
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [sources, setSources] = useState<
+    Array<{ formId: string; label: string }>
+  >([]);
+  const [error, setError] = useState<Error | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [formId, setFormId] = useState("");
+  const [fromDay, setFromDay] = useState(() => {
+    const day = new Date();
+    day.setUTCDate(day.getUTCDate() - 6);
+    return day.toISOString().slice(0, 10);
+  });
+  const [throughDay, setThroughDay] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [pending, setPending] = useState("");
+  const [notice, setNotice] = useState("");
+  function queryString() {
+    const params = new URLSearchParams({
+      limit: "100",
+      fromUtcDay: fromDay,
+      throughUtcDay: throughDay,
+    });
+    if (search) params.set("search", search);
+    if (formId) params.set("formId", formId);
+    return params.toString();
+  }
+  function exportQueryString() {
+    const params = new URLSearchParams({
+      fromUtcDay: fromDay,
+      throughUtcDay: throughDay,
+    });
+    if (search) params.set("search", search);
+    if (formId) params.set("formId", formId);
+    return params.toString();
+  }
+  async function load(query = queryString()) {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await ownerGet<{
+        sources: Array<{ formId: string; label: string }>;
+        leads: Lead[];
+      }>(businessId, pageId, `/leads?${query}`);
+      setSources(result.sources);
+      setLeads(result.leads);
+    } catch (e) {
+      setError(asError(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [businessId, pageId]);
+  async function exportCsv() {
+    try {
+      const blob = await ownerRaw(
+        businessId,
+        pageId,
+        `/leads.csv?${exportQueryString()}`,
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "wifi-leads.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setNotice(asError(e).message);
+    }
+  }
+  return (
+    <div data-testid="owner-main" data-page="owner-leads">
+      <PageHeader
+        title={labels[locale].leads}
+        description={
+          locale === "en"
+            ? "Wi-Fi form leads for this page. Expired records are excluded."
+            : "عملاء نموذج Wi-Fi لهذه الصفحة. تُستبعد السجلات المنتهية."
+        }
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void exportCsv()}
+          >
+            {locale === "en" ? "Export CSV" : "تصدير CSV"}
+          </Button>
+        }
+      />
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <label className="grid gap-1 text-sm">
+          {locale === "en" ? "Search text" : "بحث نصي"}
+          <Input
+            aria-label={locale === "en" ? "Search leads" : "البحث في العملاء"}
+            placeholder={
+              locale === "en" ? "Search submitted text" : "البحث في النص المرسل"
+            }
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <div className="grid gap-1 text-sm">
+          <span>{locale === "en" ? "Source" : "المصدر"}</span>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="touch"
+                  variant="outline"
+                  className="w-full justify-between"
+                  aria-label={locale === "en" ? "Lead source" : "مصدر العميل"}
+                />
+              }
+            >
+              {sources.find((source) => source.formId === formId)?.label ??
+                (locale === "en" ? "All Wi-Fi forms" : "كل نماذج Wi-Fi")}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  {locale === "en" ? "Capture source" : "مصدر التسجيل"}
+                </DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => setFormId("")}>
+                  {locale === "en" ? "All Wi-Fi forms" : "كل نماذج Wi-Fi"}
+                </DropdownMenuItem>
+                {sources.map((source) => (
+                  <DropdownMenuItem
+                    key={source.formId}
+                    onClick={() => setFormId(source.formId)}
+                  >
+                    {source.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <label className="grid gap-1 text-sm">
+          {locale === "en" ? "From (UTC)" : "من (UTC)"}
+          <Input
+            type="date"
+            aria-label={
+              locale === "en"
+                ? "From date UTC"
+                : "تاريخ البداية بالتوقيت العالمي"
+            }
+            value={fromDay}
+            max={throughDay}
+            onChange={(e) => setFromDay(e.target.value)}
+          />
+        </label>
+        <label className="grid gap-1 text-sm">
+          {locale === "en" ? "Through (UTC)" : "إلى (UTC)"}
+          <Input
+            type="date"
+            aria-label={
+              locale === "en"
+                ? "Through date UTC"
+                : "تاريخ النهاية بالتوقيت العالمي"
+            }
+            value={throughDay}
+            min={fromDay}
+            max={new Date().toISOString().slice(0, 10)}
+            onChange={(e) => setThroughDay(e.target.value)}
+          />
+        </label>
+        <Button
+          type="button"
+          size="touch"
+          variant="outline"
+          disabled={
+            !fromDay ||
+            !throughDay ||
+            (new Date(`${throughDay}T00:00:00Z`).getTime() -
+              new Date(`${fromDay}T00:00:00Z`).getTime()) /
+              86400000 >
+              6
+          }
+          onClick={() => void load()}
+        >
+          <Search aria-hidden="true" />
+          {locale === "en" ? "Apply filters" : "تطبيق المرشحات"}
+        </Button>
+        <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-5">
+          {locale === "en"
+            ? "Dates use UTC and cover up to seven days. Results are limited to this page; all branches are not available for this grant."
+            : "تستخدم التواريخ UTC وتغطي حتى سبعة أيام. النتائج خاصة بهذه الصفحة؛ لا يتوفر عرض كل الفروع لهذه الصلاحية."}
+        </p>
+      </div>
+      {notice && (
+        <p role="status" className="mb-3 text-sm">
+          {notice}
+        </p>
+      )}
+      <Frame title={locale === "en" ? "Recent leads" : "العملاء الأحدث"}>
+        {loading ? (
+          <LoadingState label="Loading leads" />
+        ) : error ? (
+          <ErrorState
+            error={{ code: "leads_load_failed", message: error.message }}
+            onRetry={() => void load()}
+          />
+        ) : !leads.length ? (
+          <EmptyState
+            title={locale === "en" ? "No active leads" : "لا يوجد عملاء نشطون"}
+            description={
+              locale === "en"
+                ? "Check Wi-Fi form setup to make sure the form is enabled."
+                : "تحقق من إعداد نموذج Wi-Fi للتأكد من تفعيله."
+            }
+            action={
+              <Link
+                className="text-sm font-medium underline underline-offset-4"
+                to={pathFor(businessId, pageId, "wifi")}
+              >
+                {labels[locale].wifi}
+              </Link>
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-[36rem]">
+              <div className="grid grid-cols-[minmax(0,1fr)_12rem_8rem] gap-3 border-b pb-2 text-xs font-medium text-muted-foreground">
+                <span>
+                  {locale === "en" ? "Submitted fields" : "الحقول المرسلة"}
+                </span>
+                <span>{locale === "en" ? "Received" : "تاريخ الاستلام"}</span>
+                <span>{locale === "en" ? "Action" : "الإجراء"}</span>
+              </div>
+              {leads.map((lead) => (
+                <div
+                  key={lead.id}
+                  className="grid grid-cols-[minmax(0,1fr)_12rem_8rem] gap-3 border-b py-3 text-sm"
+                >
+                  <div className="grid gap-1">
+                    {Object.entries(lead.values).map(([key, value]) => (
+                      <p key={key} className="break-words">
+                        <span className="text-muted-foreground">{key}: </span>
+                        {value}
+                      </p>
+                    ))}
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {new Date(lead.createdAt).toLocaleString(locale)}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPending(lead.id)}
+                  >
+                    {locale === "en" ? "Delete" : "حذف"}
+                  </Button>
+                  {pending === lead.id && (
+                    <div
+                      className="col-span-3 flex flex-wrap items-center gap-2 bg-muted p-3"
+                      role="alert"
+                    >
+                      <span className="text-sm">
+                        {locale === "en"
+                          ? "Delete this lead permanently?"
+                          : "هل تريد حذف هذا العميل نهائياً؟"}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={async () => {
+                          try {
+                            await ownerRequest(
+                              ownerPath(
+                                businessId,
+                                pageId,
+                                `/leads/${encodeURIComponent(lead.id)}`,
+                              ),
+                              { method: "DELETE" },
+                            );
+                            setPending("");
+                            await load();
+                          } catch (e) {
+                            setNotice(asError(e).message);
+                          }
+                        }}
+                      >
+                        {locale === "en" ? "Confirm delete" : "تأكيد الحذف"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPending("")}
+                      >
+                        {locale === "en" ? "Cancel" : "إلغاء"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Frame>
+    </div>
+  );
+}
+

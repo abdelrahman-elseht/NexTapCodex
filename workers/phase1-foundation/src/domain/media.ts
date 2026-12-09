@@ -15,7 +15,7 @@ export interface MediaAsset {
   businessId: string;
   pageId: string;
   objectKey: string;
-  contentType: "image/avif";
+  contentType: "image/avif" | "image/webp";
   byteLength: number;
   width: number;
   height: number;
@@ -52,7 +52,8 @@ export async function uploadPrivateMedia(
   const page = await env.DB.prepare(`SELECT id FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL`)
     .bind(scope.pageId, scope.businessId).first<{ id: string }>();
   if (!page) throw new DomainError("page_scope_not_found", 404);
-  const objectKey = `private/${scope.businessId}/${scope.pageId}/${image.sha256}.avif`;
+  const extension = image.contentType === "image/webp" ? "webp" : "avif";
+  const objectKey = `private/${scope.businessId}/${scope.pageId}/${image.sha256}.${extension}`;
   const assetId = scopedMediaId("original", scope, image.sha256);
   const existing = await env.DB.prepare(`SELECT id, business_id, page_id, privacy, media_role, object_key,
     content_type, byte_length, sha256, width, height, deleted_at FROM media_assets
@@ -76,7 +77,7 @@ export async function uploadPrivateMedia(
   } else {
     await env.PRIVATE_MEDIA.put(objectKey, image.bytes, {
       httpMetadata: { contentType: image.contentType, cacheControl: "private, no-store" },
-      customMetadata: { businessId: scope.businessId, pageId: scope.pageId, sha256: image.sha256 },
+    customMetadata: { businessId: scope.businessId, pageId: scope.pageId, sha256: image.sha256, contentType: image.contentType },
     });
     const checked = await verifyR2Object(env.PRIVATE_MEDIA, objectKey, {
       sha256: image.sha256, byteLength: image.byteLength,
@@ -107,7 +108,7 @@ export async function uploadPrivateMedia(
   }
   return {
     id: existing?.id ?? assetId, businessId: scope.businessId, pageId: scope.pageId, objectKey,
-    contentType: "image/avif", byteLength: image.byteLength, width: image.width,
+    contentType: image.contentType, byteLength: image.byteLength, width: image.width,
     height: image.height, sha256: image.sha256,
   };
 }
@@ -198,11 +199,11 @@ function scopedMediaId(role: "original", scope: MediaScope, sha256: string): str
 }
 
 function toAsset(row: MediaRow): MediaAsset {
-  if (row.content_type !== "image/avif" || row.width === null || row.height === null) {
+  if (!(row.content_type === "image/avif" || row.content_type === "image/webp") || row.width === null || row.height === null) {
     throw new DomainError("media_metadata_invalid", 409);
   }
   return {
     id: row.id, businessId: row.business_id, pageId: row.page_id, objectKey: row.object_key,
-    contentType: "image/avif", byteLength: row.byte_length, width: row.width, height: row.height, sha256: row.sha256,
+    contentType: row.content_type, byteLength: row.byte_length, width: row.width, height: row.height, sha256: row.sha256,
   };
 }

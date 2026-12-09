@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildPublicationExport } from "../../scripts/export-local-publication.mjs";
-import { renderProfilePage, type BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-renderer";
+import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
+import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 
 const temporaryDirectories: string[] = [];
 
@@ -32,13 +33,13 @@ async function fixture(): Promise<{ databasePath: string; outputDirectory: strin
 
   const profile: BusinessProfileViewModel = {
     analyticsPageId: "page", language: "en", direction: "ltr", brandName: "Catalog business", businessName: "Catalog business",
-    logo: { src: "imgNorthsideCoffeeBusinessLogo.svg", alt: "Catalog business" },
-    cover: { src: "imgProfileCoverPhotograph.webp", alt: "Cover" }, location: "Cairo", openStatus: "Open", rating: "5.0",
+    logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Catalog business" },
+    cover: { src: "/profile-assets/site/assets/cover.png", alt: "Cover" }, location: "Cairo", openStatus: "Open", rating: "5.0",
     contact: { phone: "+201000000000" }, actions: { directions: "https://example.invalid/map" }, services: [], topPicks: [],
     testimonials: [], about: { heading: "About", body: "Synthetic" }, gallery: [], socialLinks: [], openingHours: [],
-    branches: [], faqs: [], payments: [], footerLogo: { src: "imgNexTapLogoGoldLockup.svg", alt: "NexTap" },
+    branches: [], faqs: [], payments: [], footerLogo: { src: "/profile-assets/site/assets/logo.svg", alt: "NexTap" },
   };
-  const html = Buffer.from(renderProfilePage(profile));
+  const html = Buffer.from(renderSitePage(profile, { catalog: null }));
   const catalogSnapshot = {
     categories: [{ id: "drinks", title: { en: "Drinks", ar: "مشروبات" }, position: 0 }],
     products: [{ id: "selected-latte", productCode: "LATTE", title: { en: "House latte", ar: "لاتيه" }, options: [],

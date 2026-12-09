@@ -14,7 +14,7 @@ interface CompressedImageInput {
 
 interface VerifiedImage {
   bytes: Uint8Array;
-  contentType: "image/avif";
+  contentType: "image/avif" | "image/webp";
   byteLength: number;
   width: number;
   height: number;
@@ -34,6 +34,58 @@ interface Dimensions {
 
 function malformed(): never {
   throw new DomainError("invalid_avif_image", 415);
+}
+
+function malformedWebp(): never { throw new DomainError("invalid_webp_image", 415); }
+
+function inspectWebp(bytes: Uint8Array): Dimensions {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u32 = (offset: number) => {
+    if (offset + 4 > view.byteLength) return malformedWebp();
+    return view.getUint32(offset, true);
+  };
+  const u8 = (offset: number) => {
+    if (offset < 0 || offset >= bytes.byteLength) return malformedWebp();
+    const value = bytes[offset];
+    return value === undefined ? malformedWebp() : value;
+  };
+  if (bytes.byteLength < 20 || String.fromCharCode(...bytes.subarray(0, 4)) !== "RIFF" ||
+    String.fromCharCode(...bytes.subarray(8, 12)) !== "WEBP" || u32(4) !== bytes.byteLength - 8) return malformedWebp();
+  let offset = 12;
+  let dimensions: Dimensions | undefined;
+  let hasVp8x = false;
+  let hasImagePayload = false;
+  while (offset < bytes.byteLength) {
+    if (offset + 8 > bytes.byteLength) return malformedWebp();
+    const type = String.fromCharCode(...bytes.subarray(offset, offset + 4));
+    const size = u32(offset + 4);
+    const start = offset + 8;
+    const end = start + size;
+    if (end > bytes.byteLength || end + (size & 1) > bytes.byteLength) return malformedWebp();
+    if (type === "ANIM" || type === "ANMF") return malformedWebp();
+    if (type === "VP8X") {
+      if (hasVp8x || size !== 10 || (u8(start) & 0x02) !== 0 || (u8(start) & 0xc1) !== 0) return malformedWebp();
+      hasVp8x = true;
+      dimensions = { width: 1 + u8(start + 4) + (u8(start + 5) << 8) + (u8(start + 6) << 16),
+        height: 1 + u8(start + 7) + (u8(start + 8) << 8) + (u8(start + 9) << 16) };
+    } else if (type === "VP8 ") {
+      if (dimensions && !hasVp8x || size < 10 || u8(start + 3) !== 0x9d || u8(start + 4) !== 0x01 || u8(start + 5) !== 0x2a) return malformedWebp();
+      const frame = { width: (u8(start + 6) | u8(start + 7) << 8) & 0x3fff, height: (u8(start + 8) | u8(start + 9) << 8) & 0x3fff };
+      if (!frame.width || !frame.height || (dimensions && (dimensions.width !== frame.width || dimensions.height !== frame.height))) return malformedWebp();
+      dimensions = frame;
+      hasImagePayload = true;
+    } else if (type === "VP8L") {
+      if (dimensions && !hasVp8x || size < 5 || u8(start) !== 0x2f) return malformedWebp();
+      const width = 1 + u8(start + 1) + ((u8(start + 2) & 0x3f) << 8);
+      const height = 1 + (u8(start + 2) >> 6) + (u8(start + 3) << 2) + ((u8(start + 4) & 0x0f) << 10);
+      if (dimensions && (dimensions.width !== width || dimensions.height !== height)) return malformedWebp();
+      dimensions = { width, height };
+      hasImagePayload = true;
+    }
+    offset = end + (size & 1);
+  }
+  if (!dimensions || !dimensions.width || !dimensions.height || !hasImagePayload) return malformedWebp();
+  return dimensions;
 }
 
 class Reader {
@@ -328,13 +380,20 @@ export async function validateCompressedImage(
   }
 
   const { bytes, declaredContentType } = input;
+  if (declaredContentType === "image/svg+xml" || declaredContentType === "image/svg") {
+    throw new DomainError("unsupported_image_type", 415);
+  }
+  if (declaredContentType !== "image/avif" && declaredContentType !== "image/webp") {
+    throw new DomainError("unsupported_or_mismatched_media_type", 415);
+  }
   if (bytes.byteLength === 0 || (maxUploadBytes !== undefined && bytes.byteLength > maxUploadBytes)) {
     throw new DomainError("invalid_media_size", 413);
   }
-  if (declaredContentType !== "image/avif") {
+  const isWebp = declaredContentType === "image/webp";
+  if (isWebp !== (bytes.byteLength >= 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP")) {
     throw new DomainError("unsupported_or_mismatched_media_type", 415);
   }
-  const { width, height } = inspectAvif(bytes);
+  const { width, height } = isWebp ? inspectWebp(bytes) : inspectAvif(bytes);
   if ((maxWidth !== undefined && width > maxWidth) || (maxHeight !== undefined && height > maxHeight) ||
       (maxPixels !== undefined && width > Math.floor(maxPixels / height))) {
     throw new DomainError("image_dimensions_exceed_policy", 413);
@@ -344,5 +403,5 @@ export async function validateCompressedImage(
     : new Uint8Array(bytes);
   const digest = await crypto.subtle.digest("SHA-256", hashInput);
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return { bytes, contentType: "image/avif", byteLength: bytes.byteLength, width, height, sha256 };
+  return { bytes, contentType: declaredContentType, byteLength: bytes.byteLength, width, height, sha256 };
 }

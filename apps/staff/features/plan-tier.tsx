@@ -1,0 +1,82 @@
+/** Staff plan-tier assignment card. Owners never choose tiers; the Worker enforces capability, revision and audit. */
+import { useState, type FormEvent } from "react";
+import { EmptyState } from "@/apps/shared/data-state";
+import { Badge } from "@/apps/shared/components/ui/badge";
+import { Button } from "@/apps/shared/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
+import { Input } from "@/apps/shared/components/ui/input";
+import { staffApi, type StaffPlanTier } from "./staff-api";
+import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
+
+const tiers = [
+  { tier: 1, images: "35", en: "Profile only", ar: "الملف فقط" },
+  { tier: 2, images: "85", en: "Catalog & inquiry cart", ar: "الكتالوج وسلة الاستفسار" },
+  { tier: 3, images: "135", en: "Catalog, cart & palette choice", ar: "الكتالوج والسلة واختيار الألوان" },
+  { tier: 4, images: "∞", en: "Everything, unlimited images", ar: "كل الميزات وصور غير محدودة" },
+] as const;
+
+export function PlanTierCard({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
+  const ar = locale === "ar";
+  const plan = useRequest((signal) => staffApi.planTier(businessId, signal), `plan-tier:${businessId}`);
+  return <Card>
+    <CardHeader>
+      <CardTitle>{ar ? "خطة الاشتراك" : "Plan tier"}</CardTitle>
+      <CardDescription>{ar ? "تحدد NexTap الخطة. التخفيض لا يحذف المحتوى؛ الحدود الجديدة تطبق على التعديلات القادمة، والصفحات تحتاج إعادة نشر." : "Assigned by NexTap. A downgrade keeps existing content; new limits apply to future edits and pages need republishing."}</CardDescription>
+    </CardHeader>
+    <CardContent>
+      <Region state={plan.state} retry={plan.reload} empty={<EmptyState title={ar ? "الخطة غير متاحة" : "Plan unavailable"} description={ar ? "لم يرجع الخادم بيانات الخطة." : "The service returned no plan details."} />}>
+        {(data) => <PlanTierForm key={data.revision} value={data} businessId={businessId} locale={locale} onSaved={plan.reload} />}
+      </Region>
+    </CardContent>
+  </Card>;
+}
+
+function PlanTierForm({ value, businessId, locale, onSaved }: { value: StaffPlanTier; businessId: string; locale: "en" | "ar"; onSaved: () => void }) {
+  const ar = locale === "ar";
+  const [tier, setTier] = useState<number | null>(value.tier);
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState("");
+  const unchanged = tier === value.tier;
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (tier === null || unchanged || !reason.trim()) return;
+    setPending(true); setStatus("");
+    try {
+      await staffApi.savePlanTier(businessId, { tier, reason: reason.trim(), expectedRevision: value.revision });
+      setStatus(ar ? "تم تحديث الخطة. أعد نشر الصفحات لتطبيقها." : "Plan updated. Republish pages to apply it publicly.");
+      onSaved();
+    } catch (error) { setStatus(failed(error).message); } finally { setPending(false); }
+  }
+  return <form className="grid gap-4" onSubmit={save}>
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">{ar ? "الحالية:" : "Current:"}</span>
+      <Badge variant={value.tier === null ? "outline" : "default"}>{value.tier === null ? (ar ? "غير محددة" : "Not assigned") : `${ar ? "الفئة" : "Tier"} ${value.tier}`}</Badge>
+      <span className="text-muted-foreground tabular-nums">{ar ? "الصور" : "Images"}: {value.imageUsage} / {value.imageLimit ?? "∞"}</span>
+    </div>
+    <fieldset className="grid gap-2">
+      <legend className="mb-1 text-sm font-medium">{ar ? "اختر الفئة" : "Choose tier"}</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {tiers.map((option) => {
+          const over = option.images !== "∞" && value.imageUsage > Number(option.images);
+          return <label key={option.tier} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-[:checked]:border-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
+            <input type="radio" name="plan-tier" className="mt-1 accent-primary" checked={tier === option.tier} onChange={() => setTier(option.tier)} />
+            <span className="grid gap-0.5">
+              <span className="font-medium">{ar ? "الفئة" : "Tier"} {option.tier}</span>
+              <span className="text-muted-foreground">{ar ? option.ar : option.en} · {option.images} {ar ? "صورة" : "images"}</span>
+              {over && <span className="text-destructive">{ar ? "الاستخدام الحالي يتجاوز هذا الحد؛ لن تُقبل صور جديدة." : "Current usage exceeds this limit; new uploads will be blocked."}</span>}
+            </span>
+          </label>;
+        })}
+      </div>
+    </fieldset>
+    <label className="grid gap-1.5 text-sm" htmlFor="plan-tier-reason">
+      <span className="font-medium">{ar ? "السبب (مطلوب للسجل)" : "Reason (required for the audit log)"}</span>
+      <Input id="plan-tier-reason" value={reason} maxLength={500} required onChange={(event) => setReason(event.target.value)} />
+    </label>
+    <div className="flex flex-wrap items-center gap-3">
+      <Button type="submit" disabled={pending || unchanged || tier === null || !reason.trim()}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "تحديث الخطة" : "Update plan"}</Button>
+      {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
+    </div>
+  </form>;
+}

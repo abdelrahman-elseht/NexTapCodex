@@ -1,0 +1,272 @@
+// Owns owner endpoint paths, revision fences and typed transport; excludes identity issuance and Worker policy.
+import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
+
+export class OwnerAccessError extends Error {
+  /** `code` carries the Worker error code, such as `catalog_not_entitled`, when screens need to tell denials apart. */
+  constructor(readonly status: 401 | 403, message: string, readonly code = "forbidden") {
+    super(message);
+    this.name = "OwnerAccessError";
+  }
+}
+
+export class OwnerConflictError extends Error {
+  /** Worker conflict code, such as `revision_conflict` or `slug_reserved`, for screen-specific copy. */
+  constructor(readonly code = "conflict") {
+    super("This item changed since you opened it. Your current edits are still here; reload the latest version and reapply the affected fields before saving again.");
+    this.name = "OwnerConflictError";
+  }
+}
+
+/** Fence headers and their starting values. The Worker sends real values on responses; until one arrives a value stays at its default. */
+const FENCE_DEFAULTS = new Map<string, string>([
+  ["x-owner-grant-revision", "1"],
+  ["x-owner-service-revision", "1"],
+  ["x-owner-assignment-revision", "1"],
+  ["x-owner-module-revision", "1"],
+  ["x-owner-page-grant-revision", "0"],
+  // Scoped module fences for routes that authorize a second capability, such as catalog publish
+  // also checking `page:publish` (see `authorizeOwnerRoute` fenceScope in the Worker owner routes).
+  ["x-owner-page-publish-module-revision", "1"],
+  ["x-owner-schedule-page-publish-module-revision", "1"],
+  ["x-owner-wifi-form-module-revision", "1"],
+]);
+const VALID_REVISION = /^(0|[1-9]\d*)$/;
+/** Fence values per business, learned from that business's own responses, so one business never sends another's fences. */
+const fencesByBusiness = new Map<string, Map<string, string>>();
+/** Fences from responses that name no business (discovery, sent only when the owner has one business). Used when a business has none of its own. */
+const sharedFences = new Map<string, string>();
+/** Module revisions keyed by business and module id. */
+const moduleRevisions = new Map<string, string>();
+
+function moduleKey(businessId: string | undefined, moduleId: string): string {
+  return `${businessId ?? ""}|${moduleId}`;
+}
+
+function pathOf(input: RequestInfo | URL): string {
+  return new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://owner.local").pathname;
+}
+
+function businessIdOf(path: string): string | undefined {
+  const match = /\/owner\/businesses\/([^/]+)/.exec(path);
+  return match?.[1] ? decodeURIComponent(match[1]) : undefined;
+}
+
+function fenceValues(businessId: string | undefined): Map<string, string> {
+  const values = new Map(FENCE_DEFAULTS);
+  sharedFences.forEach((value, name) => values.set(name, value));
+  if (businessId !== undefined) fencesByBusiness.get(businessId)?.forEach((value, name) => values.set(name, value));
+  return values;
+}
+
+/** Stores the fence and module values a response carries, under the business named in its path. */
+function learnFences(input: RequestInfo | URL, response: Response) {
+  const businessId = businessIdOf(pathOf(input));
+  let target = sharedFences;
+  if (businessId !== undefined) {
+    target = fencesByBusiness.get(businessId) ?? new Map<string, string>();
+    fencesByBusiness.set(businessId, target);
+  }
+  for (const name of FENCE_DEFAULTS.keys()) {
+    const value = response.headers.get(name);
+    if (value && VALID_REVISION.test(value)) target.set(name, value);
+  }
+  const moduleId = ownerModuleForPath(input);
+  const moduleRevision = response.headers.get("x-owner-module-revision");
+  if (moduleId && moduleRevision && VALID_REVISION.test(moduleRevision)) moduleRevisions.set(moduleKey(businessId, moduleId), moduleRevision);
+}
+
+/** Stores each business's grant and service fences from the discovery body, so an owner of several businesses sends current values. */
+export function learnDiscoveryFences(businesses: ReadonlyArray<{ businessId: string; fences?: { grantRevision: number; serviceRevision: number } }>) {
+  for (const business of businesses) {
+    if (!business.fences) continue;
+    const target = fencesByBusiness.get(business.businessId) ?? new Map<string, string>();
+    fencesByBusiness.set(business.businessId, target);
+    target.set("x-owner-grant-revision", String(business.fences.grantRevision));
+    target.set("x-owner-service-revision", String(business.fences.serviceRevision));
+  }
+}
+
+/** Sets the fence headers for one request from its business's stored values. */
+function applyFences(headers: Headers, path: string) {
+  const businessId = businessIdOf(path);
+  fenceValues(businessId).forEach((value, name) => headers.set(name, value));
+  const moduleId = ownerModuleForPath(path);
+  if (moduleId) headers.set("x-owner-module-revision", moduleRevisions.get(moduleKey(businessId, moduleId)) ?? "1");
+}
+
+function ownerModuleForPath(input: RequestInfo | URL): string | undefined {
+  const pathname = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://owner.local").pathname;
+  if (/\/catalog(?:\/|$)/.test(pathname)) return "catalog";
+  if (/\/(?:tracking)(?:\/|$)/.test(pathname)) return "analytics";
+  if (/\/(?:leads|wifi-form)(?:\/|$)/.test(pathname)) return "wifi_leads";
+  if (/\/schedules?(?:\/|$)/.test(pathname)) return "schedule";
+  if (/\/pages\/[^/]+\/(?:draft|sections|section-order|publish|media|slug-change-requests|order-modes|wifi-network)(?:\/|$)/.test(pathname)) return "profile";
+  return undefined;
+}
+
+// Error bodies are read from a clone so screens can show extra detail (for example missing profile fields) that the shared client drops.
+let lastFailureBody: unknown = null;
+const missingFieldsByError = new WeakMap<ApiRequestError, string[]>();
+
+function missingFieldsFrom(body: unknown): string[] {
+  const candidates = [body, (body as { error?: unknown })?.error];
+  for (const value of candidates) {
+    const record = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+    const direct = Array.isArray(record.missing) ? record.missing : Array.isArray((record.details as { missing?: unknown } | undefined)?.missing) ? (record.details as { missing: unknown[] }).missing : null;
+    if (direct) return direct.filter((item): item is string => typeof item === "string");
+  }
+  return [];
+}
+
+/** Fields the Worker reported as missing for the failed request, or an empty list. */
+export function ownerErrorMissingFields(error: unknown): string[] {
+  return error instanceof ApiRequestError ? missingFieldsByError.get(error) ?? [] : [];
+}
+
+const api = createApiClient({
+  fetcher: async (input, init) => {
+    const response = await fetch(input, init);
+    lastFailureBody = response.ok ? null : await response.clone().json().catch(() => null);
+    learnFences(input, response);
+    return response;
+  },
+});
+
+export function ownerPath(
+  businessId: string,
+  pageId: string,
+  suffix = "",
+): string {
+  return `/owner/businesses/${encodeURIComponent(businessId)}/pages/${encodeURIComponent(pageId)}${suffix}`;
+}
+
+export async function ownerRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const requestWithCurrentFences = () => {
+    const headers = new Headers(init.headers);
+    applyFences(headers, path);
+    return api.request<T>(path, { ...init, headers });
+  };
+  try {
+    let response: Awaited<ReturnType<typeof api.request<T>>>;
+    try {
+      response = await requestWithCurrentFences();
+    } catch (error) {
+      if (!(error instanceof ApiRequestError) || error.status !== 403 || error.code !== "stale_revision" || path === "/owner/discovery") throw error;
+      const refreshed = await api.request<{ businesses?: unknown }>("/owner/discovery");
+      const businesses = "data" in refreshed ? refreshed.data?.businesses : undefined;
+      if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
+      response = await requestWithCurrentFences();
+    }
+    if (!("data" in response)) throw new Error(response.message);
+    if (path === "/owner/discovery") {
+      const businesses = (response.data as { businesses?: unknown } | null)?.businesses;
+      if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
+    }
+    return response.data;
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 403) {
+      throw new OwnerAccessError(403,
+        "Access changed or this action is outside your current grant. Refresh access or contact the business administrator.",
+        error.code,
+      );
+    }
+    if (error instanceof ApiRequestError && error.status === 401) {
+      throw new OwnerAccessError(401,
+        "Your owner session is unavailable or expired. Sign in through your business access link, then retry.",
+      );
+    }
+    if (error instanceof ApiRequestError) missingFieldsByError.set(error, missingFieldsFrom(lastFailureBody));
+    if (error instanceof ApiRequestError && error.status === 409) {
+      throw new OwnerConflictError(error.code);
+    }
+    throw error;
+  }
+}
+
+export function ownerGet<T>(
+  businessId: string,
+  pageId: string,
+  suffix: string,
+): Promise<T> {
+  return ownerRequest<T>(ownerPath(businessId, pageId, suffix));
+}
+
+export function ownerPut<T>(
+  businessId: string,
+  pageId: string,
+  suffix: string,
+  value: unknown,
+): Promise<T> {
+  return ownerRequest<T>(ownerPath(businessId, pageId, suffix), {
+    method: "PUT",
+    body: JSON.stringify(value),
+  });
+}
+
+export function ownerPost<T>(
+  businessId: string,
+  pageId: string,
+  suffix: string,
+  value: unknown,
+): Promise<T> {
+  return ownerRequest<T>(ownerPath(businessId, pageId, suffix), {
+    method: "POST",
+    body: JSON.stringify(value),
+  });
+}
+
+export function ownerBusinessPath(businessId: string, suffix = ""): string {
+  return `/owner/businesses/${encodeURIComponent(businessId)}${suffix}`;
+}
+
+export async function ownerBusinessRequest<T>(
+  businessId: string,
+  suffix: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set(
+    "x-expected-grant-revision",
+    currentRevision("x-owner-grant-revision", businessId),
+  );
+  if (
+    init.method === "POST" ||
+    init.method === "PUT" ||
+    init.method === "DELETE"
+  )
+    headers.set("idempotency-key", crypto.randomUUID());
+  return ownerRequest<T>(ownerBusinessPath(businessId, suffix), {
+    ...init,
+    headers,
+  });
+}
+
+export async function ownerRaw(
+  businessId: string,
+  pageId: string,
+  suffix: string,
+): Promise<Blob> {
+  const headers = new Headers();
+  const path = ownerPath(businessId, pageId, suffix);
+  applyFences(headers, path);
+  const response = await fetch(path, {
+    headers,
+    credentials: "same-origin",
+  });
+  learnFences(path, response);
+  if (!response.ok)
+    throw new Error(
+      response.status === 403
+        ? "Export is outside your current grant."
+        : `Export unavailable (${response.status}).`,
+    );
+  return response.blob();
+}
+
+/** Current fence value for one business (or the shared value when the business has none yet). */
+export function currentRevision(name: string, businessId?: string): string {
+  return fenceValues(businessId).get(name) ?? "1";
+}

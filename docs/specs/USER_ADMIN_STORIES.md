@@ -524,11 +524,111 @@ The values must never be copied into this catalog, tests, screenshots, PR descri
 
 **As a customer,** I want to browse products and prepare a cart message in the same business page session so I can ask the business about selected items.
 
-**Acceptance:** The catalog and cart are separate in-page views under the canonical business URL. Catalog bytes load only on first entry and are reused during later view changes. Hidden products and hidden prices are not exposed. Cart lines preserve selected options, quantities, and only permitted display-price snapshots in same-device storage scoped by business; storage expires seven days after the last change. On cart entry, unavailable products or changed options/prices are marked or removed for correction before a WhatsApp link can be prepared. The preview states that the business confirms final price and availability. The flow does not create an order, payment, reservation, inventory hold, or completed-order state, and emits no new catalog analytics events.
+**Acceptance:** The catalog and cart are separate in-page views under the canonical business URL. Catalog bytes load only on first entry and are reused during later view changes. Hidden products and hidden prices are not exposed. Cart lines preserve selected options, quantities, and only permitted display-price snapshots in same-device storage scoped by business; storage expires seven days after the last change. On cart entry, unavailable products or changed options/prices are marked or removed for correction before a WhatsApp link can be prepared. The preview states that the business confirms final price and availability. The flow does not create an order, payment, reservation, inventory hold, or completed-order state. A product interaction contributes to analytics only when its product is selected for that branch; counts remain in the client session summary and do not trigger a NexTap Worker per click.
 
 **Stage / coverage / risk / environment / fixture:** migration-active / partial / high / local browser with mocked owner/public APIs and catalog payload plus isolated Cloudflare staging pending / synthetic 100-product maximum catalog, hidden-price product, stale product/option/price variants, controlled cart clock, and a disposable owner fixture. Local mocks do not prove D1 authorization, R2/CDN freshness, static warm delivery, cache behavior, Android performance, or hosted acceptance.
 
 **E2E:** `tests/e2e/phase45-catalog.e2e.ts` currently checks owner catalog edits and the visitor's lazy-load/reuse against a 100-product fixture, hidden product/price omission, in-page navigation, and no-JavaScript profile visibility at mobile and desktop viewport targets. Cart-line persistence, seven-day expiry, catalog reconciliation, and WhatsApp message preparation remain integration coverage to add. Captured payload bytes are local fixture measurements only; approved ten-run Slow 3G/4x CPU and low-end Android budgets remain staging acceptance work.
+
+### MIG-11 — Owner configures branch analytics
+
+**As an authorized owner or delegated collaborator,** I want to choose which supported profile actions and catalog products are tracked for the selected branch so each location has relevant analytics.
+
+**Acceptance:** Tracking selections belong to one stable page/branch and are independent across branches. Supported actions and eligible visible products share one tier cap per page: T1=3, T2=10, T3=25, T4=80. The screen shows selected branch, current count, cap, and validation/upgrade state. The server validates page grant, product/action eligibility, duplicates, current revision, and the tier cap. A downgrade preserves the saved selection for recovery but prevents publishing an over-cap set until resolved; changing one branch never changes another branch. Customer clicks do not call a NexTap Worker.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local owner UI and Worker/D1 integration plus isolated GA4 staging / two businesses with multiple branches, each tier boundary, hidden/deleted products, duplicate/invalid IDs, stale revision, cross-branch isolation, and one-branch downgrade.
+
+**E2E:** Add an owner browser journey for branch-specific selection and cap validation; service tests verify authorization and persistence. Staging proves published configuration maps to aggregate reports.
+
+### MIG-12 — Owner reviews branch analytics
+
+**As an authorized owner or collaborator,** I want a daily trend and downloadable report for the selected branch so I can compare tracked actions and products without seeing visitor-level histories.
+
+**Acceptance:** Show the selected branch/page and 7/30-day range, daily aggregate action and selected-item counts, and an export for the same business/page/date scope. An All branches/business rollup is available only with an explicit business-wide grant. Report states identify delayed, partial, unavailable, and empty data; historical business-only D1 totals are never presented as branch-attributed GA4 data. Do not expose visitor IDs or individual sessions. GA4 Data API credentials remain server-side. Customer clicks never hit the report Worker/API.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local fake GA4 adapter and isolated non-production GA4 property / controlled counts across several branches and dates, cross-business denial, missing/partial/delayed reports, quota errors, export bounds, and legacy totals.
+
+**E2E:** Add owner branch-report and authorized-rollup browser journeys. Actual account report accuracy, item dimensions, cardinality, quotas, retention, delay, privacy/consent behavior, and cost are Phase 3 staging gates.
+
+### MIG-13 — Visitor requests Wi-Fi access
+
+**As a business customer,** I want to submit the branch's Wi-Fi access form or use its explicit skip path so I can connect without an unexpected analytics or Worker request.
+
+**Acceptance:** The form is branch/form scoped and uses only the configured bounded field types and required/optional flags. When skip is enabled, choosing “Skip and get Wi-Fi” stores no lead and makes no Worker request. A valid submission makes one authorized idempotent request; retries do not create duplicates. Page view, QR display, and password copy make no Worker request. Success shows the configured network details. Submitted field values and Wi-Fi passwords are never logged. Do not add consent or marketing opt-in controls to this Wi-Fi screen.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local visitor browser and D1/Worker integration plus isolated staging / required form, skip, duplicate retry, validation failure, branch identity, rate limit, and redacted log fixtures.
+
+**E2E:** Add browser assertions for skip/no request, submit/one result, retry/idempotency, and confirmation. Hosted request counts and abuse controls remain Phase 3 acceptance.
+
+### MIG-14 — Owner manages Wi-Fi leads
+
+**As an authorized owner or delegated collaborator,** I want a permission-scoped Leads inbox for my selected branch so I can search, export, and delete recent Wi-Fi submissions.
+
+**Acceptance:** Lead capture has a separate entitlement. Leads are associated with business, branch/page, and form; the selected branch is the default scope. All branches and named NexTap support access require explicit business-wide grants. Search, inspect, CSV export, single/bulk delete, and reads/exports are permission-checked and audited. Retention is seven days by default and maximum; owners may choose a shorter period, expired records are automatically deleted, and exports cannot include expired leads. Leads never appear in Analytics. Logs contain no submitted values.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local owner/staff UI and D1 authorization/cleanup integration plus isolated staging / entitlement-denied, branch isolation, retention clock, search/export/delete, audit, and expired-record cases.
+
+**E2E:** Add owner Leads inbox and staff-scope journeys plus deterministic expiry tests; staging verifies cleanup and audited export/delete behavior.
+
+### MIG-15 — Owner manages catalog fields and branch catalogs
+
+**As an authorized owner,** I want business-specific typed product fields, reusable option groups, and independent or linked branch catalogs so each location can use the catalog that fits it.
+
+**Acceptance:** Custom field definitions are business-specific and limited to supported types; reusable option groups can be attached to eligible products. A branch catalog can start blank, copy another branch into an independent catalog, link shared content, or unlink into an independent copy. The current branch remains visible and all operations enforce branch/module grants and revision checks. This does not let the owner create profile pages or sections.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local owner UI and D1 integration / two businesses with colliding field labels, two branches with shared/independent catalogs, copy/unlink operations, invalid types, revoked grants, and stale revisions.
+
+**E2E:** Add catalog field and branch-sharing journeys, including isolation after unlink and reload.
+
+### MIG-16 — Owner requests a URL change
+
+**As an authorized owner or collaborator,** I want to submit a proposed page URL change and see its status without having direct slug-edit access.
+
+**Acceptance:** The request records the page, proposed slug, reason, requester, status, and timestamps. Owners/collaborators cannot mutate canonical slugs. Only NexTap staff with slug capability may accept/reject a request; acceptance uses the canonical rename and permanent alias-reservation workflow and records an audit event. Invalid/conflicting proposals remain non-mutating and explain the result.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local owner/staff UI and D1/Worker integration / valid request, unauthorized actor, conflicting/current/historical alias, review decision, audit, and preserved QR/NFC alias cases.
+
+**E2E:** Add owner request/status and staff review journeys with cross-business denial and alias-resolution checks.
+
+### MIG-17 — Catalog-only edits preserve unrelated artifacts
+
+**As a business owner,** I want a price or item change to update the affected branch catalog without republishing unchanged page assets so customers receive the change without invalidating unrelated cached content.
+
+**Acceptance:** A catalog-only mutation creates and verifies only the affected branch catalog artifact and minimum activation/reference metadata. Byte-identical profile HTML, media, shared assets, sibling branches, and unrelated business pages remain reusable. The prior catalog reference remains available for rollback. A new or reloaded session observes the verified catalog within the approved freshness limit; an already-open session may keep its downloaded catalog. A failed write leaves the previous catalog reference active.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local artifact-hash integration and isolated Cloudflare staging / price edit, item addition, simultaneous branch publication, failed activation, rollback, and warmed cache.
+
+**E2E:** Add deterministic hash comparisons for local export and staging evidence for freshness, rollback, and absence of unrelated artifact updates. Do not treat a static export test as proof of a CDN cache-tier hit.
+
+### MIG-18 — Guest sends an ephemeral restaurant table request
+
+**As a dine-in guest,** I want to enter my table number and send my current request so staff can come to me.
+
+**Acceptance:** The guest submits the table number, note, and current cart details to the branch pager. NexTap sends a push request and stores no order or pager payload.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local Worker and public browser / synthetic branch, cart, and subscribed device.
+
+**E2E:** Planned guest pager submit test; cover table input, accepted request, unavailable staff fallback, and absence of persisted order data.
+
+### MIG-19 — Owner or manager connects a staff device
+
+**As a business owner or manager,** I want to connect a staff device from my session so waiters can receive table requests without getting NexTap logins.
+
+**Acceptance:** An authorized owner/manager connects and tests a device from that device's browser. Waiters receive no NexTap login or edit access; the device subscription remains active after the owner/manager logs out.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local owner UI and Worker / authorized branch owner/manager and synthetic device.
+
+**E2E:** Planned device connection and test-ring tests; cover authorization, permission denial, test delivery, and subscription persistence after logout.
+
+### MIG-20 — Staff device receives table request details
+
+**As restaurant staff,** I want a connected device to show the table number and request details so I can respond to the guest.
+
+**Acceptance:** Each subscribed device receives the request details in a Web Push notification. Clicking it displays notification content only and does not require login; no request/order data is persisted.
+
+**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local Worker and push test service / synthetic request and subscribed devices.
+
+**E2E:** Planned Web Push delivery test; cover payload content, multiple devices, ephemeral handling, and no order persistence.
 
 ### OPS-01 — Diagnostics remain controlled
 

@@ -1,0 +1,64 @@
+// Owns shared owner-route schemas and authorization fencing; excludes route registration and domain workflows.
+import type { Context } from "hono";
+import { z } from "zod";
+import type { AppVariables, Env } from "../env";
+import { authorizeOwnerPage } from "../security/authorization";
+import { localOwnerDemo } from "../security/identity";
+
+export type OwnerApp = { Bindings: Env; Variables: AppVariables };
+export type OwnerContext = Context<OwnerApp>;
+export const identifier = z.string().min(1).max(200);
+export const revision = z.number().int().positive();
+
+export async function input<T>(context: OwnerContext, schema: z.ZodType<T>): Promise<T> {
+  return schema.parse(await context.req.json());
+}
+
+export function readRevision(header: string | undefined): number | null {
+  if (header === undefined || !/^(0|[1-9]\d*)$/.test(header)) return null;
+  const value = Number(header);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+export async function authorizeOwnerRoute(context: OwnerContext, capability: string, fenceScope?: string, pageId?: string): Promise<Response | null> {
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  if (actor.isLocalDemoOwner && (context.req.param("businessId") !== localOwnerDemo.businessId ||
+    (pageId ?? context.req.param("pageId")) !== localOwnerDemo.pageId)) return context.json({ error: "forbidden" }, 403);
+  const expectedGrantRevision = readRevision(context.req.header("x-owner-grant-revision"));
+  const expectedServiceRevision = readRevision(context.req.header("x-owner-service-revision"));
+  const expectedAssignmentRevision = readRevision(context.req.header("x-owner-assignment-revision"));
+  const expectedModuleRevision = readRevision(context.req.header(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision"));
+  const pageGrantHeader = (fenceScope ? context.req.header(`x-owner-${fenceScope}-page-grant-revision`) : undefined) ?? context.req.header("x-owner-page-grant-revision");
+  const pageGrantRevision = pageGrantHeader === undefined ? undefined : readRevision(pageGrantHeader);
+  if (expectedGrantRevision === null || expectedServiceRevision === null || expectedAssignmentRevision === null || expectedModuleRevision === null || pageGrantRevision === null) return context.json({ error: "authorization_revision_required" }, 400);
+  const result = await authorizeOwnerPage(context.env.DB, { actor, businessId: context.req.param("businessId") ?? "",
+    pageId: pageId ?? context.req.param("pageId") ?? "", capability, expectedGrantRevision, expectedServiceRevision,
+    expectedAssignmentRevision, expectedModuleRevision,
+    ...(pageGrantRevision === undefined ? {} : { expectedPageGrantRevision: pageGrantRevision }) });
+  if (!result.allowed) return context.json({ error: result.staleRevision ? "stale_revision" : "forbidden" }, 403);
+  context.header("x-owner-grant-revision", String(result.grantRevision));
+  context.header("x-owner-service-revision", String(result.serviceRevision));
+  context.header("x-owner-assignment-revision", String(result.assignmentRevision));
+  context.header(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision", String(result.moduleRevision));
+  context.header(fenceScope ? `x-owner-${fenceScope}-page-grant-revision` : "x-owner-page-grant-revision", String(result.pageGrantRevision ?? 0));
+  return null;
+}
+
+/** Read-only iframe authorization uses the mapped identity and page:read grant without revision headers. */
+export async function authorizeOwnerPreview(context: OwnerContext): Promise<Response | null> {
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  const businessId = context.req.param("businessId") ?? "";
+  const pageId = context.req.param("pageId") ?? "";
+  if (actor.isLocalDemoOwner && (businessId !== localOwnerDemo.businessId || pageId !== localOwnerDemo.pageId)) return context.json({ error: "forbidden" }, 403);
+  const allowed = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_identities i
+    JOIN owner_memberships m ON m.identity_id=i.id AND m.business_id=? AND m.active=1
+    JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
+    JOIN business_pages p ON p.id=? AND p.business_id=m.business_id AND p.deleted_at IS NULL AND p.archived_at IS NULL
+    LEFT JOIN owner_page_grants g ON g.membership_id=m.id AND g.page_id=p.id AND g.capability='page:read' AND g.active=1
+    WHERE i.id=? AND i.issuer=? AND i.subject=? AND i.active=1
+      AND (m.membership_kind='owner' OR g.page_id IS NOT NULL)`)
+    .bind(businessId, pageId, actor.identityId, actor.issuer, actor.subject).first();
+  return allowed ? null : context.json({ error: "forbidden" }, 403);
+}

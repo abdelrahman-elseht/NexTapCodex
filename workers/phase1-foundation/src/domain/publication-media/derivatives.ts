@@ -1,0 +1,49 @@
+// Owns public derivative media for publication: copies verified private sources into PUBLIC_OUTPUT and records their public media_assets rows.
+// Shared by page publication (domain/publication.ts) and catalog artifact publication (domain/catalog-publication.ts).
+// Excludes publication_media rows, which reference a page publication id and are written by page publication only.
+import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
+import { sha256Hex } from "../digests";
+import { DomainError } from "../errors";
+import { verifyR2Object } from "../operations";
+import type { PublicationMediaRow } from "./index";
+
+export function derivativeObjectKey(asset: Pick<PublicationMediaRow, "business_id" | "page_id" | "sha256" | "content_type">): string {
+  return `media/${encodeURIComponent(asset.business_id)}/${encodeURIComponent(asset.page_id)}/${asset.sha256}.${asset.content_type === "image/webp" ? "webp" : "avif"}`;
+}
+
+export async function writePublicDerivatives(
+  env: { PRIVATE_MEDIA: R2Bucket; PUBLIC_OUTPUT: R2Bucket },
+  media: PublicationMediaRow[],
+): Promise<void> {
+  await Promise.all(media.map(async (asset) => {
+    const object = await env.PRIVATE_MEDIA.get(asset.object_key);
+    if (!object) throw new DomainError("publication_media_source_missing", 409);
+    const sourceBytes = new Uint8Array(await object.arrayBuffer());
+    const sourceHash = await sha256Hex(sourceBytes);
+    if (sourceHash !== asset.sha256 || sourceBytes.byteLength !== asset.byte_length) {
+      throw new DomainError("publication_media_source_invalid", 409);
+    }
+    await writeAndVerify(env.PUBLIC_OUTPUT, derivativeObjectKey(asset), sourceBytes, asset.sha256, asset.content_type);
+  }));
+}
+
+export function publicDerivativeStatements(db: D1Database, media: PublicationMediaRow[], createdAt: string): D1PreparedStatement[] {
+  return media.map((asset) => db.prepare(`INSERT OR IGNORE INTO media_assets
+      (id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256, source_asset_id, created_at, width, height)
+      SELECT ?, ?, ?, 'public', 'derivative', ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
+        (SELECT 1 FROM media_assets WHERE id = ?)`)
+    .bind(asset.publicId, asset.business_id, asset.page_id, derivativeObjectKey(asset), asset.content_type, asset.byte_length,
+      asset.sha256, asset.id, createdAt, asset.width, asset.height, asset.publicId));
+}
+
+export async function writeAndVerify(
+  bucket: R2Bucket, key: string, bytes: Uint8Array<ArrayBuffer>, sha256: string, contentType: string,
+): Promise<void> {
+  await bucket.put(key, bytes, {
+    onlyIf: { etagDoesNotMatch: "*" },
+    httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" },
+    customMetadata: { sha256, byteLength: String(bytes.byteLength) },
+  });
+  const result = await verifyR2Object(bucket, key, { sha256, byteLength: bytes.byteLength });
+  if (!result.matches) throw new DomainError("publication_artifact_integrity_failed", 502);
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
-import { inspectBackupSchemaCoverage, verifyR2Object } from "../../workers/phase1-foundation/src/domain/operations";
+import { inspectBackupSchemaCoverage, readIdempotentResult, requestDigest, verifyR2Object } from "../../workers/phase1-foundation/src/domain/operations";
 
 describe("operations integrity helpers", () => {
   it("checks exact R2 bytes and reports missing or corrupt artifacts", async () => {
@@ -27,5 +27,15 @@ describe("operations integrity helpers", () => {
       missingFromBackupAllowlist: ["media_assets"],
       unknownInBackupAllowlist: ["legacy_table"],
     });
+  });
+
+  it("replays a matching idempotent request and rejects a reused key with a different request as a 409 conflict", async () => {
+    const receipt = { request_sha256: await requestDigest({ expectedDraftRevision: 3 }), response_json: JSON.stringify({ version: 2 }) };
+    const db = {
+      prepare: vi.fn(() => ({ bind: () => ({ first: async () => receipt }) })),
+    } as unknown as D1Database;
+    await expect(readIdempotentResult(db, "actor", "op", "key", { expectedDraftRevision: 3 })).resolves.toEqual({ version: 2 });
+    await expect(readIdempotentResult(db, "actor", "op", "key", { expectedDraftRevision: 4 }))
+      .rejects.toMatchObject({ name: "DomainError", code: "idempotency_conflict", status: 409 });
   });
 });

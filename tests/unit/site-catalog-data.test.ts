@@ -1,0 +1,143 @@
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { siteDataFixture } from "../../workers/phase1-foundation/src/profile-ui/site/site-data-fixture";
+import type { SiteData } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
+
+interface Chip { label: string; image: string; size: number; category: string | null }
+interface Mapped {
+  CURRENCY: string;
+  PRODUCTS: Array<{ id: string; section: string; name: string; price: number; desc: string; longDesc: string; photo: string; options: Array<{ id: string; label: string; choices: Array<{ id: string; label: string }>; defaultId: string }> }>;
+  SECTIONS: Array<{ id: string; title: string }>;
+  OFFERS: Array<{ variant: string; title: string; price: string; detail: string; image: string; cta: string; cartProductId?: string; priceMinor?: number }>;
+  CHIPS: Chip[];
+}
+interface Adapter { map(data: SiteData, now: number): Mapped }
+
+const context = createContext({});
+runInContext(readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/catalog-data.js", import.meta.url), "utf8"), context);
+const adapter = (context as unknown as { SiteCatalogData: Adapter }).SiteCatalogData;
+
+// before the fixture offers end (2027-12-31)
+const NOW = Date.parse("2026-12-08T18:35:00Z");
+
+// The prototype's catalog.js constants, written out: the demo fixture must map to exactly these.
+const PROTOTYPE_CHIPS: Chip[] = [
+  { label: "All", image: "/profile-assets/site/assets/cat-coffee.png", size: 44, category: null },
+  { label: "Cold drinks", image: "/profile-assets/site/assets/cat-cold.png", size: 44, category: "cold" },
+  { label: "Pastries", image: "/profile-assets/site/assets/offer-2.png", size: 44, category: "bakery" },
+  { label: "Breakfast", image: "/profile-assets/site/assets/cat-breakfast.png", size: 44, category: "breakfast" },
+  { label: "Beans", image: "/profile-assets/site/assets/offer-1.png", size: 44, category: "beans" },
+];
+const PROTOTYPE_SECTIONS = [
+  { id: "coffee", title: "Recommended in Coffee" },
+  { id: "cold", title: "Recommended in Cold drinks" },
+  { id: "bakery", title: "Recommended in Bakery" },
+];
+const PROTOTYPE_PRODUCTS: Array<[string, string, string, number, string, string]> = [
+  ["cappuccino", "coffee", "House cappuccino", 4.75, "Double espresso · silky milk", "/profile-assets/site/assets/cat-coffee.png"],
+  ["honey-oat-latte", "coffee", "Honey oat latte", 5.8, "Oat milk · wildflower honey", "/profile-assets/site/assets/cat-cold.png"],
+  ["flat-white", "coffee", "Northside Flat White", 5.5, "Double espresso, silky oat milk", "/profile-assets/site/assets/flat-white.png"],
+  ["pour-over", "coffee", "Single-Origin Pour-over", 6, "Rotating beans, brewed to order", "/profile-assets/site/assets/pour-over.png"],
+  ["iced-caramel-latte", "cold", "Iced caramel latte", 5.4, "Espresso · milk · caramel", "/profile-assets/site/assets/offer-1.png"],
+  ["pistachio-cloud", "cold", "Pistachio cloud", 5.9, "Pistachio · rose · cold milk", "/profile-assets/site/assets/cat-cold.png"],
+  ["cold-brew", "cold", "Cold brew", 4.5, "Placeholder item", "/profile-assets/site/assets/cat-cold.png"],
+  ["iced-matcha", "cold", "Iced matcha", 5.2, "Placeholder item", "/profile-assets/site/assets/offer-1.png"],
+  ["butter-croissant", "bakery", "Butter croissant", 3.6, "Baked in small batches", "/profile-assets/site/assets/offer-2.png"],
+  ["market-focaccia", "bakery", "Market focaccia", 8.5, "Vegetables · mozzarella", "/profile-assets/site/assets/cat-breakfast.png"],
+  ["cardamom-bun", "bakery", "Cardamom Morning Bun", 4.25, "Laminated in-house, every morning", "/profile-assets/site/assets/cover.png"],
+];
+const PROTOTYPE_OFFERS = [
+  { variant: "glass", title: "A little extra", price: "20.00 EGP", detail: "Add a pastry to any latte, save 2.00 EGP", image: "/profile-assets/site/assets/offer-1.png", cta: "GET OFFER" },
+  { variant: "glass", title: "A better morning", price: "8.00 EGP", detail: "Coffe and pastry", image: "/profile-assets/site/assets/offer-2.png", cta: "GET OFFER" },
+];
+
+const milkChoices = [{ id: "Oat milk", label: "Oat milk" }, { id: "Dairy", label: "Dairy" }, { id: "Almond", label: "Almond" }];
+const tempChoices = [{ id: "Hot", label: "Hot" }, { id: "Iced", label: "Iced" }];
+
+describe("site catalog adapter", () => {
+  it("maps the demo fixture to the prototype constants", () => {
+    const mapped = adapter.map(siteDataFixture, NOW);
+    expect(mapped.CURRENCY).toBe("EGP");
+    expect(mapped.SECTIONS).toEqual(PROTOTYPE_SECTIONS);
+    expect(mapped.CHIPS).toEqual(PROTOTYPE_CHIPS);
+    expect(mapped.OFFERS.map((offer) => ({ variant: offer.variant, title: offer.title, price: offer.price, detail: offer.detail, image: offer.image, cta: offer.cta }))).toEqual(PROTOTYPE_OFFERS);
+    expect(mapped.PRODUCTS.map((p) => [p.id, p.section, p.name, p.price, p.desc, p.photo])).toEqual(PROTOTYPE_PRODUCTS);
+  });
+
+  it("gives every product the prototype's milk and temperature groups, with Iced as the default temperature", () => {
+    const mapped = adapter.map(siteDataFixture, NOW);
+    for (const product of mapped.PRODUCTS) {
+      expect(product.options).toEqual([
+        { id: "milk", label: "Milk", choices: milkChoices, defaultId: "Oat milk" },
+        { id: "temp", label: "Temperature", choices: tempChoices, defaultId: "Iced" },
+      ]);
+    }
+    expect(mapped.PRODUCTS[0]?.longDesc).toBe("Double espresso with silky steamed milk and a soft layer of foam.");
+  });
+
+  it("drops offers that have ended and keeps live ones", () => {
+    const ended = adapter.map(siteDataFixture, Date.parse("2028-01-01T00:00:00Z"));
+    expect(ended.OFFERS).toEqual([]);
+  });
+
+  it("maps a product offer to its after price and its product photo", () => {
+    const data: SiteData = structuredClone(siteDataFixture);
+    data.liveOffers = {
+      products: { cappuccino: { title: "Cappuccino day", description: "Any size", priceMinorAfter: 399, priceMinorBefore: 475, discount: { type: "fixed", value: 76 }, badge: "hot", endsAtUtc: "2027-01-01T00:00:00Z" } },
+      offers: [],
+    };
+    const mapped = adapter.map(data, NOW);
+    expect(mapped.OFFERS[0]).toEqual({ variant: "glass", title: "Cappuccino day", price: "3.99 EGP", detail: "Any size", image: "/profile-assets/site/assets/cat-coffee.png", cta: "GET OFFER" });
+  });
+
+  it("keeps bundle identity and fixed price on the offer card for cart ordering", () => {
+    const data = structuredClone(siteDataFixture);
+    const mapped = adapter.map(data, NOW);
+    expect(mapped.OFFERS[0]).toMatchObject({ title: "A little extra", cartProductId: "__bundle_offer_0", priceMinor: 2000 });
+  });
+
+  it("maps a different catalog: 3 categories, 7 products, no photo, no options, 3 option groups, no offers", () => {
+    const data: SiteData = {
+      currency: "EGP",
+      catalog: {
+        pageId: "alt",
+        categories: [
+          { id: "hot", title: { en: "Hot" }, position: 1 },
+          { id: "food", title: { en: "Food" }, position: 0 },
+          { id: "empty", title: { en: "Empty" }, position: 2 },
+        ],
+        products: [
+          { id: "p1", productCode: "p1", title: { en: "Soup" }, description: { en: "Warm" }, options: [], position: 0, imageAssetId: "img-1", categoryIds: ["food"], priceMinor: 1200 },
+          { id: "p2", productCode: "p2", title: { en: "Tea" }, description: { en: "Black" }, options: [], position: 1, imageAssetId: null, categoryIds: ["hot"], priceMinor: 300 },
+          { id: "p3", productCode: "p3", title: { en: "Latte" }, description: { en: "Milk" }, position: 2, imageAssetId: null, categoryIds: ["hot"], priceMinor: 500,
+            options: [
+              { id: "size", title: { en: "Size" }, values: ["S", "M", "L"] },
+              { id: "milk", title: { en: "Milk" }, values: [{ en: "Oat" }, { en: "Dairy" }] },
+              { id: "shots", title: { en: "Shots" }, values: ["1", "2"], defaultValue: "2" },
+            ] },
+          { id: "p4", productCode: "p4", title: { en: "Hidden" }, description: { en: "x" }, options: [], position: 3, imageAssetId: null, categoryIds: ["food"], priceMinor: 900, visible: false },
+          { id: "p5", productCode: "p5", title: { en: "No price" }, description: { en: "x" }, options: [], position: 4, imageAssetId: null, categoryIds: ["food"], priceMinor: null },
+          { id: "p6", productCode: "p6", title: { en: "Toast" }, description: { en: "Butter" }, options: [], position: 5, imageAssetId: "img-6", categoryIds: ["food"], priceMinor: 450 },
+          { id: "p7", productCode: "p7", title: { en: "Cake" }, description: { en: "Lemon" }, options: [], position: 6, imageAssetId: "img-7", categoryIds: ["food", "hot"], priceMinor: 700 },
+        ],
+      },
+      liveOffers: null,
+      media: {},
+      presentation: {},
+      settings: { orderModes: [], charges: null, whatsapp: "", business: { name: "Test", area: "" } },
+    };
+    const mapped = adapter.map(data, NOW);
+    expect(mapped.SECTIONS.map((s) => s.id)).toEqual(["food", "hot"]);
+    expect(mapped.PRODUCTS.map((p) => `${p.section}:${p.id}`)).toEqual(["food:p1", "food:p6", "food:p7", "hot:p2", "hot:p3", "hot:p7"]);
+    expect(mapped.PRODUCTS.find((p) => p.id === "p2")?.photo).toBe("");
+    expect(mapped.PRODUCTS.find((p) => p.id === "p1")?.photo).toBe("/media/img-1.avif");
+    expect(mapped.PRODUCTS.find((p) => p.id === "p2")?.options).toEqual([]);
+    expect(mapped.PRODUCTS.find((p) => p.id === "p3")?.options.map((g) => [g.label, g.defaultId])).toEqual([["Size", "S"], ["Milk", "Oat"], ["Shots", "2"]]);
+    expect(mapped.OFFERS).toEqual([]);
+    // no presentation chips: All plus one chip per category, in position order
+    expect(mapped.CHIPS.map((c) => [c.label, c.category])).toEqual([["All", null], ["Food", "food"], ["Hot", "hot"], ["Empty", "empty"]]);
+    expect(mapped.CHIPS[0]?.image).toBe("/media/img-1.avif");
+    expect(mapped.CHIPS[3]?.image).toBe("");
+  });
+});

@@ -3,15 +3,37 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireCapability } from "../security/identity";
 import type { AppVariables, Env } from "../env";
-import { saveTrackingSettings } from "../domain/owner-features";
+import { ownerTrackingOptions, saveTrackingSettings } from "../domain/owner-features";
 import { getPageAnalyticsReport } from "../domain/analytics";
 import { DomainError } from "../domain/errors";
+import { quoteCsvCell } from "./csv";
 import { auditLeadAccess, input, identifier, scope } from "./owner";
 import { authorizeBusiness } from "../security/authorization";
+import { changeBusinessPlanTier, getBusinessPlanUsage } from "../domain/entitlements";
 type App = { Bindings: Env; Variables: AppVariables };
 const page = "/admin/businesses/:businessId/pages/:pageId";
 const router = new Hono<App>();
 const business = "/admin/businesses/:businessId";
+
+router.get(business + "/plan-tier", async (context) => {
+  const denied = requireCapability(context, "entitlement:manage");
+  if (denied) return denied;
+  const businessId = context.req.param("businessId") ?? "";
+  const scopeDenied = await authorizeBusiness(context, businessId, "entitlement:manage");
+  if (scopeDenied) return scopeDenied;
+  return context.json(await getBusinessPlanUsage(context.env.DB, businessId));
+});
+
+router.put(business + "/plan-tier", async (context) => {
+  const denied = requireCapability(context, "entitlement:manage");
+  if (denied) return denied;
+  const businessId = context.req.param("businessId") ?? "";
+  const scopeDenied = await authorizeBusiness(context, businessId, "entitlement:manage");
+  if (scopeDenied) return scopeDenied;
+  const body = await input(context, z.object({ tier: z.number().int().min(1).max(4),
+    reason: z.string().trim().min(1).max(500), expectedRevision: z.number().int().nonnegative() }).strict());
+  return context.json(await changeBusinessPlanTier(context.env.DB, { businessId, actorId: context.get("actor").subject, ...body }));
+});
 
 router.get(business + "/wifi-leads-entitlement", async (context) => {
   const denied = requireCapability(context, "entitlement:manage");
@@ -55,12 +77,9 @@ router.put(business + "/wifi-leads-entitlement", async (context) => {
 router.get(page + "/tracking", async (context) => {
   const denied = requireCapability(context, "read");
   if (denied) return denied;
-  const row = await context.env.DB.prepare(`SELECT revision,selected_actions_json AS actions,selected_product_ids_json AS productIds
-    FROM page_tracking_settings WHERE page_id=? AND EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`)
-    .bind(context.req.param("pageId"), context.req.param("pageId"), context.req.param("businessId"))
-    .first<{ revision: number; actions: string; productIds: string }>();
-  return context.json(row ? { revision: row.revision, actions: JSON.parse(row.actions), productIds: JSON.parse(row.productIds) }
-    : { revision: 0, actions: [], productIds: [] });
+  return context.json(await ownerTrackingOptions(context.env.DB, {
+    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
+  }));
 });
 
 router.get(page + "/tracking/report", async (context) => {
@@ -86,7 +105,7 @@ router.put(page + "/tracking", async (context) => {
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
   const body = await input(context, z.object({ expectedRevision: z.number().int().nonnegative(),
-    actions: z.array(z.enum(["whatsapp", "phone", "directions", "reviews", "catalog"])).max(80),
+    actions: z.array(z.string().min(1).max(140)).max(80),
     productIds: z.array(identifier).max(80),
   }).strict());
   return context.json(await saveTrackingSettings(context.env.DB, { ...scope(context), ...body, updatedAt: new Date().toISOString() }));
@@ -137,32 +156,45 @@ router.put(page + "/wifi-form", async (context) => {
 });
 
 router.get(page + "/leads", async (context) => {
-  const denied = requireCapability(context, "read");
+  const denied = requireCapability(context, "leads:read");
   if (denied) return denied;
-  const query = z.object({ search: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(context.req.query());
-  const rows = await context.env.DB.prepare(`SELECT id,values_json AS valuesJson,created_at AS createdAt,expires_at AS expiresAt
-    FROM wifi_leads WHERE page_id=? AND expires_at>? AND (? IS NULL OR EXISTS (
+  const query = leadQuerySchema.parse(context.req.query());
+  const rows = await context.env.DB.prepare(`SELECT id,form_id AS formId,values_json AS valuesJson,created_at AS createdAt,expires_at AS expiresAt
+    FROM wifi_leads WHERE page_id=? AND expires_at>? AND (? IS NULL OR form_id=?)
+      AND (? IS NULL OR substr(created_at,1,10)>=?) AND (? IS NULL OR substr(created_at,1,10)<=?) AND (? IS NULL OR EXISTS (
       SELECT 1 FROM json_each(wifi_leads.values_json) AS field
       WHERE field.type='text' AND instr(lower(field.value),lower(?))>0
     )) ORDER BY created_at DESC LIMIT ?`)
-    .bind(context.req.param("pageId"), new Date().toISOString(), query.search ?? null, query.search ?? null, query.limit)
-    .all<{ id: string; valuesJson: string; createdAt: string; expiresAt: string }>();
-  const leads = (rows.results ?? []).map((row) => ({ id: row.id, values: JSON.parse(row.valuesJson) as Record<string, string>, createdAt: row.createdAt, expiresAt: row.expiresAt }));
+    .bind(context.req.param("pageId"), new Date().toISOString(), query.formId ?? null, query.formId ?? null,
+      query.fromUtcDay ?? null, query.fromUtcDay ?? null, query.throughUtcDay ?? null, query.throughUtcDay ?? null,
+      query.search ?? null, query.search ?? null, query.limit)
+    .all<{ id: string; formId: string; valuesJson: string; createdAt: string; expiresAt: string }>();
+  const leads = (rows.results ?? []).map((row) => ({ id: row.id, formId: row.formId,
+    values: JSON.parse(row.valuesJson) as Record<string, string>, createdAt: row.createdAt, expiresAt: row.expiresAt }));
   await auditLeadAccess(context, "wifi_lead.search", { count: leads.length, searched: Boolean(query.search) });
   return context.json({ leads });
 });
 
 router.get(page + "/leads.csv", async (context) => {
-  const denied = requireCapability(context, "export");
+  const denied = requireCapability(context, "leads:export");
   if (denied) return denied;
-  const rows = await context.env.DB.prepare(`SELECT id,values_json AS valuesJson,created_at AS createdAt FROM wifi_leads
-    WHERE page_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 1000`)
-    .bind(context.req.param("pageId"), new Date().toISOString()).all<{ id: string; valuesJson: string; createdAt: string }>();
+  const query = leadQuerySchema.parse(context.req.query());
+  const rows = await context.env.DB.prepare(`SELECT id,form_id AS formId,values_json AS valuesJson,created_at AS createdAt FROM wifi_leads
+    WHERE page_id=? AND expires_at>? AND (? IS NULL OR form_id=?)
+      AND (? IS NULL OR substr(created_at,1,10)>=?) AND (? IS NULL OR substr(created_at,1,10)<=?)
+      AND (? IS NULL OR EXISTS (
+        SELECT 1 FROM json_each(wifi_leads.values_json) AS field
+        WHERE field.type='text' AND instr(lower(field.value),lower(?))>0
+      ))
+    ORDER BY created_at DESC LIMIT 1000`)
+    .bind(context.req.param("pageId"), new Date().toISOString(), query.formId ?? null, query.formId ?? null,
+      query.fromUtcDay ?? null, query.fromUtcDay ?? null, query.throughUtcDay ?? null, query.throughUtcDay ?? null,
+      query.search ?? null, query.search ?? null)
+    .all<{ id: string; formId: string; valuesJson: string; createdAt: string }>();
   const fields = [...new Set((rows.results ?? []).flatMap((row) => Object.keys(JSON.parse(row.valuesJson) as object)))];
-  const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
-  const csv = [["id", "created_at", ...fields].map(quote).join(","), ...(rows.results ?? []).map((row) => {
+  const csv = [["id", "form_id", "created_at", ...fields].map(quoteCsvCell).join(","), ...(rows.results ?? []).map((row) => {
     const values = JSON.parse(row.valuesJson) as Record<string, string>;
-    return [row.id, row.createdAt, ...fields.map((field) => values[field] ?? "")].map(quote).join(",");
+    return [row.id, row.formId, row.createdAt, ...fields.map((field) => values[field] ?? "")].map(quoteCsvCell).join(",");
   })].join("\r\n");
   await auditLeadAccess(context, "wifi_lead.export", { count: rows.results?.length ?? 0 });
   return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": "attachment; filename=wifi-leads.csv", "cache-control": "private, no-store" } });
@@ -191,3 +223,12 @@ router.delete(page + "/leads/:leadId", async (context) => {
 });
 
 export default router;
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
+});
+const leadQuerySchema = z.object({ search: z.string().max(100).optional(), formId: z.string().min(1).max(200).optional(),
+  fromUtcDay: day.optional(), throughUtcDay: day.optional(), limit: z.coerce.number().int().min(1).max(100).default(50) })
+  .refine((query) => !query.fromUtcDay || !query.throughUtcDay || query.fromUtcDay <= query.throughUtcDay,
+    { message: "Invalid lead date range" });

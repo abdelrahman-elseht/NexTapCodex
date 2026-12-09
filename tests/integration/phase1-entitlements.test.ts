@@ -69,8 +69,8 @@ describe("plan entitlements through local request routes", () => {
     const preview = await app.request("/local/preview/plan-t1-page", { headers }, env);
     expect(preview.status).toBe(200);
     const previewHtml = await preview.text();
-    expect(previewHtml).not.toContain('aria-label="Catalog"');
-    expect(previewHtml).not.toContain('aria-label="Cart"');
+    expect(previewHtml).toContain('id="page-catalog" hidden');
+    expect(previewHtml).toContain('id="page-cart" hidden');
     const publicationResponse = await app.request("/admin/businesses/plan-t1/pages/plan-t1-page/publish", {
       method: "POST", headers,
       body: JSON.stringify({ expectedDraftRevision: 1, operationId: "publish-t1", idempotencyKey: "publish-t1" }),

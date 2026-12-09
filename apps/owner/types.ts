@@ -1,0 +1,54 @@
+import type { OwnerScheduleKind } from "./schedule-editor";
+// Shared owner route and API types.
+export type Section = {
+  kind: string;
+  position: number;
+  enabled: boolean;
+  content: unknown;
+};
+export type Draft = {
+  pageId: string;
+  draftRevision: number;
+  direction: "ltr" | "rtl";
+  sections: Section[];
+};
+export type Lead = {
+  id: string;
+  formId?: string;
+  values: Record<string, string>;
+  createdAt: string;
+  expiresAt: string;
+};
+export type Schedule = {
+  id: string;
+  kind: OwnerScheduleKind;
+  pageId: string;
+  state: string;
+  revision: number;
+  generation: number;
+  timezone: string;
+  allDay: boolean;
+  localStart: string | null;
+  localEnd: string | null;
+  selectedUtcOffset: string | null;
+  startsAtUtc: string | null;
+  endsAtUtc: string | null;
+  draft: unknown;
+};
+
+export type DiscoveryPage = {
+  pageId: string;
+  pageKind: string;
+  title: string;
+  slug: string;
+};
+export type DiscoveryBusiness = {
+  businessId: string;
+  name: string;
+  membershipKind: "owner" | "staff";
+  fences?: { grantRevision: number; serviceRevision: number };
+  pages: DiscoveryPage[];
+};
+
+
+export type ContextProps = { businessId: string; pageId: string; locale: "en" | "ar" };

@@ -8,6 +8,7 @@ import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
 
 const migrationsDirectory = resolve("infra/cloudflare/d1/migrations");
 const headers = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
+const stillWebp = Uint8Array.from([..."RIFF"].map((char) => char.charCodeAt(0)).concat([18,0,0,0,...[..."WEBP"].map((char)=>char.charCodeAt(0)),...[..."VP8L"].map((char)=>char.charCodeAt(0)),5,0,0,0,0x2f,2,0x40,0,0,0]));
 const profile = {
   language: "en", direction: "ltr", brandName: "Synthetic", businessName: "Synthetic",
   logo: { src: "logo.svg", alt: "Synthetic" }, cover: { src: "cover.webp", alt: "Cover" },
@@ -68,8 +69,13 @@ describe("authenticated preview media", () => {
     }, env);
     expect(upload.status).toBe(201);
     const source = await upload.json() as { id: string; sha256: string };
+    const webpUpload = await app.request("/admin/businesses/preview-business-1/pages/preview-page-1/media", {
+      method: "PUT", headers: { ...headers, "content-type": "image/webp" }, body: stillWebp,
+    }, env);
+    expect(webpUpload.status).toBe(201);
+    const webpSource = await webpUpload.json() as { id: string };
     const draft = await request("/admin/businesses/preview-business-1/pages/preview-page-1/sections/profile-view", "PUT", {
-      expectedRevision: 1, content: { ...profile, gallery: [{ src: "", alt: "Preview source", mediaAssetId: source.id }] },
+      expectedRevision: 1, content: { ...profile, gallery: [{ src: "", alt: "Preview source", mediaAssetId: source.id }, { src: "", alt: "WebP source", mediaAssetId: webpSource.id }] },
     });
     expect(draft.status).toBe(200);
 
@@ -82,6 +88,12 @@ describe("authenticated preview media", () => {
     expect(media.headers.get("content-type")).toBe("image/avif");
     expect(media.headers.get("cache-control")).toBe("private, no-store");
     expect(new Uint8Array(await media.arrayBuffer())).toEqual(sourceBytes);
+    const webpPath = `/local/preview/preview-page-1/media/${webpSource.id}.webp`;
+    const webpMedia = await app.request(webpPath, { headers }, env);
+    expect(webpMedia.status).toBe(200);
+    expect(webpMedia.headers.get("content-type")).toBe("image/webp");
+    expect(webpMedia.headers.get("cache-control")).toBe("private, no-store");
+    expect(new Uint8Array(await webpMedia.arrayBuffer())).toEqual(stillWebp);
 
     const unknown = await app.request(`/local/preview/preview-page-1/media/original_${"0".repeat(64)}.avif`, { headers }, env);
     expect(unknown.status).toBe(404);
@@ -99,5 +111,34 @@ describe("authenticated preview media", () => {
     const publicId = publicMedia!.id;
     const publicDerivative = await app.request(`/local/preview/preview-page-1/media/${publicId}.avif`, { headers }, env);
     expect(publicDerivative.status).toBe(404);
+
+    await DB.prepare("UPDATE business_pages SET archived_at = '2026-12-07' WHERE id = 'preview-page-1'").run();
+    expect((await app.request("/local/preview/preview-page-1", { headers }, env)).status).toBe(404);
+
+    // A stored profile that passes the shape check but cannot be rendered is rejected as invalid input, not a 500.
+    await request("/admin/businesses", "POST", { businessId: "preview-business-3", name: "Partial business", imagePlanTier: "T2" });
+    await request("/admin/businesses/preview-business-3/pages", "POST", {
+      pageId: "preview-page-3", title: "Partial page", slug: "preview-page-3", language: "en", templateId: "profile-default",
+      initialProfile: { businessName: "Partial" },
+    });
+    const sparseSave = await request("/admin/businesses/preview-business-3/pages/preview-page-3/sections/profile-view", "PUT", {
+      expectedRevision: 1, content: { businessName: "Partial" },
+    });
+    expect(sparseSave.status).toBe(200);
+    const partial = await request("/admin/businesses/preview-business-3/pages/preview-page-3/publish", "POST", {
+      expectedDraftRevision: 2, operationId: "preview-partial-publication", idempotencyKey: "preview-partial-publication",
+    });
+    expect(partial.status).toBe(422);
+    expect(await partial.json()).toEqual({ error: "profile_view_invalid", missing: ["contact-actions"] });
+
+    await request("/admin/businesses", "POST", { businessId: "publish-minimum", name: "Publish minimum", imagePlanTier: "T2" });
+    await request("/admin/businesses/publish-minimum/pages", "POST", {
+      pageId: "publish-minimum-page", title: "Publish minimum", slug: "publish-minimum", language: "en", templateId: "profile-default",
+      initialProfile: { businessName: "Publish minimum", contact: { whatsapp: "https://wa.me/15551234567" } },
+    });
+    const minimum = await request("/admin/businesses/publish-minimum/pages/publish-minimum-page/publish", "POST", {
+      expectedDraftRevision: 1, operationId: "minimum-publication", idempotencyKey: "minimum-publication",
+    });
+    expect(minimum.status).toBe(200);
   });
 });

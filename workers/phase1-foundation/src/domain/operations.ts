@@ -1,4 +1,5 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import { DomainError } from "./errors";
 
 export interface OperationInput {
   actorId: string;
@@ -90,7 +91,7 @@ export async function readIdempotentResult<T>(
     "SELECT request_sha256, response_json FROM operation_receipts WHERE actor_id = ? AND operation_id = ? AND idempotency_key = ?",
   ).bind(actorId, operationId, key).first<{ request_sha256: string; response_json: string }>();
   if (!receipt) return null;
-  if (receipt.request_sha256 !== await requestDigest(request)) throw new Error("idempotency_conflict");
+  if (receipt.request_sha256 !== await requestDigest(request)) throw new DomainError("idempotency_conflict", 409);
   return JSON.parse(receipt.response_json) as T;
 }
 

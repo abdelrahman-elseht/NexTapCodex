@@ -1,0 +1,131 @@
+/* Catalog adapter: maps the embedded site data (<script type="application/json" id="nextap-site-data">, built by
+   src/profile-ui/site/site-data.ts) to the constants the prototype engine reads: catalog.js DATA (CURRENCY, PRODUCTS,
+   SECTIONS, OFFERS, CHIPS). Owns the mapping only; the engine code stays in catalog.js and cart.js.
+   Excludes rendering, the demo content (site-data-fixture.ts) and fetching. Runs as a plain script before catalog.js. */
+(() => {
+  const CHIP_SIZE = 44;
+  const OFFER_VARIANT = 'glass';
+  // fixed UI copy: the prototype text as written; on an Arabic page the site data's copy map gives the Arabic (site-copy.ts)
+  const SITE_BLOCK = typeof document !== 'undefined' ? document.getElementById('nextap-site-data') : null;
+  const SITE_COPY = SITE_BLOCK ? JSON.parse(SITE_BLOCK.textContent).copy || {} : {};
+  const fillCopy = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => (values && values[name] != null ? values[name] : ''));
+  globalThis.SiteCopy = { t: (key, values) => fillCopy(SITE_COPY[key] || key, values) };
+
+  // the page language's text first, then the other language (English pages keep English first)
+  let lang = 'en';
+  const text = (value) => {
+    if (typeof value === 'string') return value.trim();
+    const order = lang === 'ar' ? ['ar', 'en'] : ['en', 'ar'];
+    return value?.[order[0]]?.trim() || value?.[order[1]]?.trim() || '';
+  };
+  const photoUrl = (assetId, media) => (assetId ? media[assetId] ?? `/media/${encodeURIComponent(assetId)}.avif` : '');
+  const isLive = (endsAtUtc, now) => Date.parse(endsAtUtc) > now;
+
+  // an option group becomes { id, label, choices, defaultId }; a choice's id is its label, which is unique within a group
+  function mapGroup(group) {
+    const choices = (group.values || []).map((value) => {
+      const label = text(value);
+      return { id: label, label };
+    });
+    const wanted = group.defaultValue === undefined ? undefined : text(group.defaultValue);
+    const defaultId = choices.some((choice) => choice.id === wanted) ? wanted : choices[0]?.id;
+    return { id: group.id, label: text(group.title), choices, defaultId };
+  }
+
+  function mapProduct(product, sectionId, currency, media) {
+    return {
+      id: product.id,
+      section: sectionId,
+      name: text(product.title) || product.productCode,
+      price: product.priceMinor / 100,
+      desc: product.summary || text(product.description),
+      longDesc: text(product.description),
+      photo: photoUrl(product.imageAssetId, media),
+      options: (product.options || []).map(mapGroup),
+    };
+  }
+
+  /* Maps one embedded site data object to the prototype constants. now (ms) decides which offers are live. */
+  function mapSiteData(data, now) {
+    const editorMode = typeof document !== 'undefined' && document.documentElement.dataset.nextapEditor === 'true';
+    lang = data.language === 'ar' ? 'ar' : 'en';
+    const currency = data.currency;
+    const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
+    const media = data.media || {};
+    const categories = [...(data.catalog.categories || [])].sort((a, b) => a.position - b.position);
+    const allProducts = [...(data.catalog.products || [])].sort((a, b) => a.position - b.position);
+    const shown = allProducts.filter((p) => p.visible !== false && p.priceVisible !== false && Number.isSafeInteger(p.priceMinor));
+    const byId = new Map(allProducts.map((p) => [p.id, p]));
+    const liveOffers = data.liveOffers || null;
+
+    // a product appears in each category it belongs to; categories without products get no section
+    const sections = [];
+    const products = [];
+    for (const category of categories) {
+      const members = shown.filter((p) => (p.categoryIds || []).includes(category.id));
+      if (members.length === 0 && !editorMode) continue;
+      sections.push({ id: category.id, title: SiteCopy.t('Recommended in {category}', { category: text(category.title) }) });
+      for (const member of members) products.push(mapProduct(member, category.id, currency, media));
+    }
+    if (editorMode) {
+      const uncategorised = shown.filter((p) => !(p.categoryIds || []).length);
+      if (uncategorised.length) {
+        sections.push({ id: '__uncategorised__', title: SiteCopy.t('Uncategorised') });
+        for (const member of uncategorised) products.push(mapProduct(member, '__uncategorised__', currency, media));
+      }
+    }
+
+    const offer = (fields) => ({ variant: OFFER_VARIANT, cta: SiteCopy.t('GET OFFER'), ...fields });
+    const offers = [];
+    // a live product offer shows its after price; its image is the product photo
+    for (const product of shown) {
+      const live = liveOffers ? liveOffers.products?.[product.id] : product.offer;
+      if (!live || !isLive(live.endsAtUtc, now)) continue;
+      const after = Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : product.priceMinor;
+      offers.push(offer({
+        title: live.title || text(product.title),
+        price: money(after),
+        detail: live.description || text(product.description),
+        image: photoUrl(product.imageAssetId, media),
+      }));
+    }
+    // a bundle offer is one fixed price over its products; its image is the first product's photo
+    const bundles = (liveOffers ? liveOffers.offers : data.catalog.offers) || [];
+    for (const [bundleIndex, bundle] of bundles.entries()) {
+      if (!isLive(bundle.endsAtUtc, now)) continue;
+      const members = bundle.productIds.map((id) => byId.get(id)).filter(Boolean);
+      if (members.length === 0) continue;
+      offers.push(offer({
+        cartProductId: `__bundle_offer_${bundleIndex}`,
+        priceMinor: bundle.priceMinor,
+        title: bundle.title || members.map((m) => text(m.title)).join(' + '),
+        price: money(bundle.priceMinor),
+        detail: bundle.description || '',
+        image: photoUrl(members[0].imageAssetId, media),
+      }));
+    }
+
+    // the chip bar: the page's presentation list when given, else All plus one chip per category
+    const firstPhoto = (members) => photoUrl(members.find((p) => p.imageAssetId)?.imageAssetId, media);
+    const chips = data.presentation?.chips
+      ? data.presentation.chips.map((chip) => ({ label: chip.label, image: photoUrl(chip.imageAssetId, media), size: CHIP_SIZE, category: chip.category }))
+      : [{ label: SiteCopy.t('All'), image: firstPhoto(shown), size: CHIP_SIZE, category: null },
+        ...categories.map((category) => ({
+          label: text(category.title),
+          image: firstPhoto(shown.filter((p) => (p.categoryIds || []).includes(category.id))),
+          size: CHIP_SIZE,
+          category: category.id,
+        }))];
+
+    return { CURRENCY: currency, PRODUCTS: products, SECTIONS: sections, OFFERS: offers, CHIPS: chips };
+  }
+
+  // reads the embedded block; a page without one has no catalog to show
+  function embedded() {
+    const node = document.getElementById('nextap-site-data');
+    if (!node) throw new Error('nextap-site-data block missing');
+    return mapSiteData(JSON.parse(node.textContent), Date.now());
+  }
+
+  globalThis.SiteCatalogData = { map: mapSiteData, embedded };
+})();

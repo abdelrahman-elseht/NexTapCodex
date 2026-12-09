@@ -44,6 +44,8 @@ Out of scope:
 
 Card tokens and serials retain their existing values. An active card resolves to its current eligible published page; reassignment changes the resolved page without changing the card URL. Unassigned, disabled, invalid, or otherwise ineligible tokens show the existing branded unavailable state. Status changes become visible within the approved freshness bound, and KV is never the sole authority for those transitions.
 
+Delivery (owner decision 2026-12-07): Phase 3 builds and proves static per-card `/c/{token}` artifacts with single-file rewrite and purge. Phase 4 card state changes call that artifact interface instead of adding a per-tap Worker/D1 lookup. If the Phase 3 proof fails, Phase 4 implements a Worker resolver with a short edge cache invalidated on card changes. The parent PRD Decision Status holds the full contract.
+
 Direct-profile QR/NFC URLs have no token indirection. Every historical direct-profile slug remains reserved for its original page indefinitely, including after production cutover. Do not expire or reassign aliases. The approved Menu link remains `/b/{slug}/menu` when enabled; the card resolver does not call the Menu product.
 
 All business-scoped admin operations require an explicit canonical business ID and application-level authorization. Assignment, status, and replacement changes write idempotent history/audit records with the same transaction and retry guarantees required by the Phase 2 contract.

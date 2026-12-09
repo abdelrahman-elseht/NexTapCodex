@@ -1,67 +1,105 @@
 ---
-Status: approved contracts recorded; physical schema remains subject to the listed review gates
+Status: current local D1 schema record; hosted state is unverified here
 Owner: NexTap Core engineering
-Supersedes: none
-Path globs: ["infra/cloudflare/d1/**", "tests/fixtures/phase1-d1/**", "tests/unit/phase1-d1-schema.test.ts"]
-Topic tags: cloudflare, d1, schema, migration, parity
+Supersedes: prior chronology-only migration record
+Path globs: ["infra/cloudflare/d1/**", "workers/phase1-foundation/src/**"]
+Topic tags: cloudflare, d1, schema, migration, publication, owner-service
 ---
 
-# Phase 1 D1 Schema Decisions
+# D1 Schema Decisions
 
-This record captures approved Phase 1 contracts and their physical representation. It is not owner approval of the complete schema or data-import contract. Migrations `0001_phase1_core_schema.sql`, `0002_permanent_slug_aliases.sql`, and `0003_approved_page_publication_contracts.sql` are applied to development and staging; keep them immutable. Migration `0003` adds the approved page-level Menu flag.
+This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0014_staff_lifecycle.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
 
-## Approved owner decisions
+## Local schema and migration provenance
 
-- Preserve the owner-approved profile link contract at `/b/{slug}/menu`. This supersedes conflicting URL wording in the Landing Delivery PRD, which has not been revised. The Menu application remains separate. Phase 1 does not implement a Menu page, menu data, or a Core runtime dependency.
-- Every existing profile slug and direct-profile QR/NFC destination must continue resolving to the same profile indefinitely. This supersedes the conflicting post-cutover retention clause in the Landing Delivery PRD. A historical slug remains an alias to its original page and is never reassigned. This does not change tokenized card routes.
-- Recovery objective: RTO is 4 hours. This schema record does not claim the objective has been measured or proven.
-- RPO is owner-approved at a maximum of 24 hours of data loss. Backup capability and operational attainment of this objective remain unproven pending a representative restore rehearsal and validation of backup cadence.
-- `has_menu` is page-level state, defaults to false, and is copied into each immutable publication snapshot as `page.hasMenu`.
-- The version-1 contact projection is stored only inside each immutable publication snapshot. It contains published contact values, never a separately indexed or mutable projection; draft contact configuration remains page state.
-- Staff capabilities are global and initially match legacy roles: administrator=`read, edit, media, publish, inventory, export, delete`; publisher=`read, edit, media, publish`; editor=`read, edit, media`; inventory=`read, inventory, export`; auditor=`read`. Unknown/unadmitted staff and unknown roles are denied. Every business operation must name an explicit business target.
+Apply the numbered files in order to reproduce the local schema. Migrations are append-only; changes to an existing migration require a new migration rather than editing applied history.
 
-## Physical model candidate
+| Migration | Local schema responsibility |
+| --- | --- |
+| [0001_local_phase1_foundation.sql](migrations/0001_local_phase1_foundation.sql) | Core business/page identity, sections and contacts, slug registry, publication candidate/publication state, media, cards and assignment history, staff identity, audit/idempotency, schedules, catalogs, and operational limits. |
+| [0002_local_phase1_domain_contracts.sql](migrations/0002_local_phase1_domain_contracts.sql) | Catalog category/product relationships, schedule records/work, catalog published revision, and legacy business/day profile action aggregate. |
+| [0003_local_business_revision.sql](migrations/0003_local_business_revision.sql) | Business/media/card revisions and catalog publication/media reference records. |
+| [0004_local_publication_manifest_integrity.sql](migrations/0004_local_publication_manifest_integrity.sql) | Publication manifest integrity fields, plan limits, staff business grants, and takedown events. |
+| [0005_business_plan_entitlements.sql](migrations/0005_business_plan_entitlements.sql) | Business plan tier. |
+| [0006_owner_branch_contracts.sql](migrations/0006_owner_branch_contracts.sql) | Page tracking settings; feature assignments; Wi-Fi forms/leads; catalog custom fields/options/branch links; slug change requests; staff slug capabilities. |
+| [0007_catalog_artifact_activation.sql](migrations/0007_catalog_artifact_activation.sql) | Catalog artifact key/hash/byte metadata and reference reconciliation. |
+| [0008_owner_identity_and_grants.sql](migrations/0008_owner_identity_and_grants.sql) | Owner identities, invitations, memberships, `owner_business_grant_state`, `owner_service_settings`, page assignment state/modules, and page grants. |
+| [0009_wifi_leads_entitlements.sql](migrations/0009_wifi_leads_entitlements.sql) | `business_feature_entitlements`, independent Wi-Fi lead feature entitlement. |
+| [0010_invitation_delivery_outbox.sql](migrations/0010_invitation_delivery_outbox.sql) | Invitation delivery outbox and lookup indexes. |
+| [0011_business_brand_and_branch_timezone.sql](migrations/0011_business_brand_and_branch_timezone.sql) | Canonical one-to-one business brand settings and the branch page timezone column, defaulted to `Africa/Cairo`. |
+| [0012_profile_palettes_and_business_type_presets.sql](migrations/0012_profile_palettes_and_business_type_presets.sql) | `profile_palettes` registry, palette assignment, and page-scoped business-type preset column. |
+| [0013_catalog_product_descriptions.sql](migrations/0013_catalog_product_descriptions.sql) | Bounded bilingual `catalog_products.description_json`. |
+| [0014_staff_lifecycle.sql](migrations/0014_staff_lifecycle.sql) | Business `archived_at`, page revision and archive columns, and saved pre-archive availability for reversible staff archive. |
 
-Migration `0001` uses application-supplied text IDs and timestamps, relational foreign keys, uniqueness constraints, stable-state checks, and query indexes. It covers businesses, pages/branches, ordered draft sections, slug ownership, immutable-publication metadata, media references, card batches/cards/assignment history, audit events, and idempotency receipts. JSON is stored as validated text with candidate byte limits. `0002` constrains slug registry rows to `canonical` or `alias`; historical aliases have no expiry field and are retained as resolvable rows. Forward migration `0006` adds required unique `card_batches.batch_code` values constrained to the `BATCH-*` prefix; target-created batches must supply this code. Existing target-only rows receive deterministic `BATCH-MIGRATED-<id>` placeholders, while imported legacy values must be preserved exactly. Phase 2 migration `0007` adds append-only private publication candidates, bound to business/page revisions and excluded from legacy source-import rows; Phase 3 verifies artifacts and creates/activates real publication records.
+For exact table definitions and constraints, the SQL files are authoritative. The schema includes `business_feature_entitlements`, `page_tracking_settings`, `page_feature_assignments`, `wifi_forms`, `wifi_leads`, `slug_change_requests`, `staff_slug_capabilities`, and `invitation_delivery_outbox`; these are part of the checked-in chain, not proposed additions.
 
-The SQL has no triggers or stored procedures. Application services must implement authorization, alias creation on rename, publication verification and activation, append-only publication/card/audit history, revision conflict handling, idempotency semantics, and cross-service D1/R2/KV coordination. SQL constraints provide integrity checks; they do not make rows immutable against a privileged application writer.
+`owner_business_grant_state` is a per-business revision fence for owner membership/grant changes. `owner_service_settings` separately records owner-service enablement. Page module assignment state is another boundary, distinct from both business grant revision and page capability grants. A missing service-settings row denies owner operations; missing module assignment means no module is assigned.
 
-## Legacy parity facts
+## Implemented behavior and boundaries
 
-- Businesses/pages have stable UUID identities; slugs are route addresses. Branch pages belong to a business and may reference a parent page.
-- Legacy slug rename records the previous slug against the same page and rejects collisions. Owner decision now fixes retention to indefinite and forbids reassignment.
-- Draft writes validate revisions and commit related changes atomically. The D1 candidate carries revisions, but the transaction and conflict behavior belongs to application services.
-- Publication versions are immutable in the legacy behavior; a page points to its active version. D1 has publication IDs, versions, snapshot/manifest metadata, and a same-page composite pointer reference. Immutability requires an application service contract because SQL triggers are out of scope.
-- Cards have stable IDs, unique tokens and serials, lifecycle state, optional page assignment, and assignment history. The candidate has these records and their basic integrity constraints; valid transition rules remain application-owned.
-- Legacy batch codes are stable manufacturing export identifiers, unique and non-null, shown in admin, and used in ZIP/CSV filenames. Phase 4 preserves imported codes exactly and preserves export filenames; new target-created batches use the target `BATCH-*` convention.
-- Contact download content is derived from published contact values, not drafts. The approved version-1 projection lives only in each publication snapshot.
-- Legacy staff identity is provider-authenticated and allowlisted with capabilities. The approved initial capability set matches the legacy role matrix above; business operations require a specific business target.
+The worker implementation is under [workers/phase1-foundation/src](../../../workers/phase1-foundation/src/INDEX.md). It owns application authorization, revision checks, idempotent mutations, audit writes, publication generation/verification/activation/rollback, schedules, catalog artifact activation, tracking settings, Wi-Fi lead workflows, and invitation operations. D1 constraints enforce relational integrity and stable uniqueness/state rules. SQL has no triggers or stored procedures; workflow invariants remain in application services.
 
-These facts are sourced from `docs/research/PHASE_1_LEGACY_PARITY_INVENTORY.md` and its cited legacy migrations/tests. They establish parity requirements, not approval of this physical layout.
+The local publication flow creates an immutable candidate/snapshot, renders static HTML, writes versioned artifacts and manifests to R2, verifies artifact integrity, then conditionally updates the D1 active-publication pointer. D1 and R2 do not share a transaction: failures must preserve the prior active artifact and leave retry/reconciliation work. Catalog artifacts have their own revision and metadata path; catalog-only activation must not be described as full-page publication. This local implementation does not establish hosted R2, Pages, CDN, or DNS state.
 
-## Remaining review gates
+The local database retains `profile_analytics_daily` as a legacy business/day aggregate without branch attribution. Page-scoped tracking selections are stored separately. The approved product direction for GA4 action/item and Cloudflare Web Analytics view reporting still requires Phase 3 provider/account validation; local tables are not evidence that reporting is configured.
 
-- Content contract: confirm section kinds, JSON field shapes and size bounds, slug normalization/length, timestamp representation, publication manifest shape, and stable-ID serialization against migration inputs.
-- Retention: approve audit and idempotency receipt retention and the archival/export policy for historical records.
-- Enforcement boundary: application-service tests must prove rename creates and preserves aliases, publication/card history is append-only, and authorization is enforced. Direct SQL constraints cannot enforce these workflow guarantees without triggers or restricting all writers to a service boundary.
-- Recovery: the 4-hour RTO and 24-hour maximum RPO are owner-approved objectives, but neither is operationally proven. A representative rehearsal with explicit start/end boundaries and evidence that backup cadence can meet the RPO is still required.
+## Phase 2 business brand and branch timezone
 
-## Phase 4.5 Owner-Service Schema Contract
+Decision recorded 2026-12-06.
 
-Migration `0008_phase4_5_owner_service.sql` is the approved additive Part 2 schema contract after `0007_publication_candidates.sql`. It is local schema work only; applying it to staging or production is not authorized by this record. Do not modify migrations `0001`–`0007` to implement owner service.
+The Phase 2 staff screen contract distinguishes page-scoped business-type presentation from business-wide brand colors/assets. Migration 0012 adds `profile_palettes`, a staff-managed CRUD registry of bilingual names and validated primary/secondary `#RRGGBB` colors, and changes `business_brand_settings.palette_id` to reference it; it seeds `default`, `olive-ink`, `terracotta`, `harbor`, and `berry`. `default` starts at `#491024` / `#D7AD58`, matching the profile CSS `--wine` / `--gold` values. IDs present in migration 0011 are retained as active legacy palette rows; null or unresolved IDs resolve to `default` at read time. Palette archival is allowed while assigned: existing businesses continue resolving the archived record, but owner selection accepts active palettes only. Palette updates and business assignment use revision compare-and-set; mutation audits are atomic. Asset references still point to undeleted private original/draft media belonging to the same business.
 
-The migration adds `owner_identities`, `owner_invitations`, `owner_memberships`, `owner_service_settings`, and `owner_page_grants`. Owner identities are separate from `staff_identities`. Identity provider issuer and subject are unique; verified email normalization and exact invitation matching remain application responsibilities. Invitation rows retain only a SHA-256 token digest and permit one redemption. Owner membership is business-wide and therefore covers future pages. Staff capabilities are explicit by membership, page, and approved capability. `business:staff_manage` is intentionally absent from the staff-grant check and remains owner-only.
+Migration 0012 also adds `business_pages.business_type_preset_id`, defaulting to `general`. The versioned code registry contains `general`, `restaurant`, `clothing`, `pharmacy`, and `salon`; it is not D1-editable. Assignment uses the page draft revision and an atomic audit, and increments that revision so publication fences observe the change. Presets resolve bilingual catalog/item/cart vocabulary, enabled sections, allowed fulfilment modes, and suggested custom-field definitions. Suggestions never create or replace business catalog fields. One presentation resolver hydrates both preview and publication; publication snapshots retain the resolved preset and palette tokens. Static public requests remain D1-free.
 
-`owner_service_settings.enabled` defaults to false and stores the business `grant_revision`. `page_module_assignments` records NexTap-owned stable module assignments, and `page_assignment_revisions` provides a page-wide assignment fence in addition to individual module revisions. New pages without assignment rows expose no owner module or catalog by default. Downgrade retains page drafts and catalog records privately; service authorization blocks writes and publication that exceed the new assignment.
+The branch screen contract requires new branches to default to `Africa/Cairo` and lets staff select another zone. Migration 0011 adds `business_pages.timezone TEXT NOT NULL DEFAULT 'Africa/Cairo'`; the canonical setting is used for rows with `page_kind='branch'`. Domain boundaries validate supported IANA zone names. Schedule rows continue to retain their own timezone snapshot and absolute UTC instants; changing a branch's current timezone does not reinterpret existing schedules.
 
-`owner_page_drafts` stores one private JSON overlay and draft revision per page, bounded to 512 KiB. The overlay contains only allowlisted content/order for existing NexTap-defined sections. Reads and candidate generation compose it with current Core-owned page, section, and contact state. Owner writes advance the shared page draft revision atomically so concurrent Core edits conflict. A missing owner-service settings row denies access; missing assignment rows mean no assigned module. `page_schedule_jobs` preserves page timezone, an explicit all-day flag, local times, selected UTC offsets/instants, schedule state and generation. `page_schedule_work` fences transitions by schedule generation and has unique work and operation IDs. Time-zone validation, repeated/nonexistent local-time handling, overlap rules, retry claiming and stale-generation rejection are service responsibilities.
+Profile layout templates remain code-owned; the registry still contains only `profile-default`. Palette CRUD is a separate approved contract and does not make layouts mutable. Business-type presets are also code-owned, versioned presentation metadata, while palettes are staff-managed D1 records.
 
-`page_catalogs`, `catalog_categories`, and `catalog_products` are page-scoped. Categories have stable IDs and ordering; `catalog_product_categories` supports products in multiple categories with same-page composite foreign keys. EGP price uses integer minor units. Product visibility and `price_visible` are separate booleans, with price visibility defaulting to true. Options and bilingual status labels are bounded JSON. `page_schedule_offer_products` likewise constrains offer eligibility to products on the same page. The catalog assignment is independent of `has_menu`; the reserved Menu field, page defaults, and existing publication snapshot shape are not changed. The maximum of 100 products per page is service-enforced because this schema does not use triggers or cross-row count constraints.
+Migration 0013 adds optional bilingual descriptions to catalog products as bounded `description_json`. Owner catalog writes validate English/Arabic keys and a 2,000-character per-language limit, while existing rows read as an empty description. Catalog draft and published product representations carry the field without changing revision or publication boundaries.
 
-`owner_publication_intents` binds an existing private `publication_candidates` row to draft, business grant, page assignment, and optional catalog revisions. Activation must check current identity, active membership, service flag, grants, assignments and the captured generation immediately before invoking the existing conditional publication activation path. `page_publications` and `business_pages.published_publication_id` remain the canonical publication registry and active pointer. `owner_catalog_publications` records verified content-hash, byte-length and immutable payload-key metadata against an existing page publication. Multiple publication rows may reference the same content-addressed key when catalog content is unchanged. It does not make an unverified D1 snapshot public.
+## Behavioral and target invariants
 
-`owner_operation_receipts` provides actor/operation/idempotency-key uniqueness, request fingerprint conflict detection, stable operation IDs and bounded result JSON. Existing `audit_events` remains the audit store. Mutation state, receipt and redacted audit write together in a D1 transaction; logs use per-attempt request IDs. Application cleanup enforces the approved 90-day audit retention. R2, Pages promotion and cache invalidation remain outside D1 transactions and require reconciliation. SQL still contains no triggers or stored procedures.
+- Stable business/page/card IDs are identities; slugs are route addresses. The owner-approved direct-profile slug policy is indefinite alias retention with no reassignment. `/c/{token}` is a separate tokenized-card route.
+- A page's published pointer may reference only a verified publication for that page. Publication rows and card assignment history are append-only by application contract. A D1 candidate or snapshot is not public output.
+- Menu remains a separate application. `has_menu` controls the `/b/{slug}/menu` link; Core stores no Menu data or runtime dependency.
+- Staff and owner identities remain distinct. Owner membership is business-scoped; page assignment and capability grant checks bound access. NexTap-owned page/template/module assignments remain under staff control.
+- Keep shared business settings, branch-local settings, page state, and schedule snapshots separate when they have different scopes or lifecycles. A nested JSON field on a page cannot enforce business-wide consistency, and a schedule's timezone snapshot is not the branch's current default.
+- Keep authorization at the domain mutation boundary as well as route admission for sensitive operations. The dedicated slug capability is persisted separately and canonical rename commits alias reservation, page state, request status, and audit as one D1-owned workflow.
+- Wi-Fi lead entitlement is independent of business plan and page assignment. Leads are page/form scoped, idempotent, permission checked, and retained for at most seven days. Skip/non-submission does not store a lead.
+- Owner-service business enablement, membership grant revisions, page module assignment revisions, and page grants are separate authorization inputs. Downgrade must preserve private content while blocking disallowed writes/publication.
+- D1-owned atomic updates (for example, a state transition with its receipt and audit record) stay within D1 transactions/batches. R2 writes, media transforms, cache invalidation, and provider calls are external effects and require verification/reconciliation.
+- Audit mutations are redacted and atomic with the associated mutation where the operation contract requires it. Phase 2 specifies 90-day audit retention and at-most-seven-day diagnostics; local schema alone does not prove cleanup execution or hosted retention.
+- Recovery objectives and provider/platform freshness remain targets until supported by recorded operational evidence. Never label a local test or checked-in binding as remote proof.
 
-The typed service operation inputs, revision preconditions and conflict behavior are specified in [Part 2 Data and Service Contract](../../../docs/specs/NEXTAP_PHASE_4_5_OWNER_SERVICE_EXECUTION_SPEC.md#part-2-data-and-service-contract). The legacy staff and publication readers do not query the new tables, and this migration neither backfills owner identities nor changes old records or pointers. Compatibility must be verified by applying the full chain through `0008` to a local database containing the existing `0007` schema and a previously active publication.
+## Historical evidence and remote status
 
-No production schema or data operation is authorized by this record. Any change to an applied migration must be made in a new numbered migration and reviewed before application.
+Historical Supabase migrations and tests are referenced by the [Phase 1 legacy parity inventory](../../../docs/research/PHASE_1_LEGACY_PARITY_INVENTORY.md). They explain compatibility requirements such as stable UUID identities, slug aliases, publication immutability, inventory history, and media privacy. Supabase paths cited by that record are historical references and may not exist in this checkout; they do not define the current local physical schema.
+
+Older D1 notes describing a three-file `0001`-`0003` chain applied to development/staging or describing `0008` as a future, unapproved migration are superseded by the checked-in chain listed above. This document does not claim whether any numbered migration is applied remotely. Current sequencing is Phase 1 local domain/API/runtime, Phase 2 local interfaces and acceptance, and Phase 3 staging acceptance plus isolated production deployment. “Phase 4.5” refers only to historical owner-service contract terminology.
+
+## Current evidence and source references
+
+- [Migration series index](migrations/INDEX.md)
+- [Local D1 source index](INDEX.md)
+- [Data model](../../../docs/DATA_MODEL.md)
+- [Architecture](../../../docs/ARCHITECTURE.md)
+- [Current rebuild sequence](../../../docs/REBUILD_EXECUTION_PLAN.md)
+- [Phase 2 execution contract](../../../docs/specs/NEXTAP_PHASE_2_EXECUTION_SPEC.md)
+- [Phase 3 execution contract](../../../docs/specs/NEXTAP_PHASE_3_EXECUTION_SPEC.md)
+- [Historical Phase 1 parity inventory](../../../docs/research/PHASE_1_LEGACY_PARITY_INVENTORY.md)
+
+Update this record when a new migration or material data-boundary decision changes the local schema or its application-owned invariants. Keep remote deployment claims in dated operational evidence, not inferences from migration files.
+
+## Migration 0014: reversible staff lifecycle
+
+Migration 0014 adds `archived_at` to businesses and pages plus page revision and saved availability columns. D1 rejects foreign-key toggling and writable-schema edits, so the existing `businesses.status` check remains unchanged; archive stores `status='inactive'` with a non-null `archived_at`, while staff reads expose the effective status `archived`. Restoring returns the storage status to `active`. This preserves existing business foreign keys and records while implementing reversible archive behavior. The two saved page states remain independent so restoring a business does not expose an individually archived page. No publication, slug, owner membership, or card row is deleted. Card replacement uses the existing card state, assignment history, revision, and audit tables in one D1 batch; history reason `replaced` identifies the old-card disable transition.
+
+## Staff lifecycle archive decision (2026-12-07)
+
+Decision recorded 2026-12-07.
+
+- No hard deletes. Businesses and pages/branches are archived and restored, never removed; archive is reversible and staff-only.
+- Each archive or restore is revision-fenced, requires a reason of 1 to 500 characters, and writes its audit event atomically with the state change (`business.archive`/`business.restore`, `page.archive`/`page.restore`).
+- Restoring a business returns its pages to their saved pre-archive availability; restoring a page returns its saved availability. Neither releases slugs, aliases, publications, or owner memberships.
+- Cards are never deleted: a card is disabled (with history) or replaced through the atomic card replacement batch.
+- Archived businesses and pages are omitted from static export. The export query requires `p.archived_at IS NULL` and business `status='active'`; archive also sets `availability_state='unavailable'`.

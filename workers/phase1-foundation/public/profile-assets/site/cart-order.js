@@ -1,0 +1,143 @@
+/* Cart order helpers (slice 3a): order types, charge amounts, line validity against the catalog, the stored-cart codec,
+   and the WhatsApp order text. Pure functions, no DOM. Charge arithmetic and the WhatsApp URL come from
+   profile-cart-routing.js (profileCartRouting), the same code the old public cart used.
+   Excludes rendering (cart.js), catalog loading (catalog.js) and the embedded data (catalog-data.js). Exposes window.SiteCartOrder. */
+(() => {
+  const ICONS = { dine_in: 'knife', delivery: 'moped', pickup: 'bag' };
+  // profile-view order type -> charge key (the same mapping as the old cart)
+  const CHARGE_KEYS = { dine_in: 'onsite', delivery: 'delivery', pickup: 'pickup' };
+  const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;   // the old cart kept a saved cart for a week
+  const MAX_LINE_QUANTITY = 1000;               // storage limit of the old cart
+  // Words of the WhatsApp text, copied from the old public cart (profile.js), so the message reads the same.
+  const WORDS = {
+    en: {
+      hello: 'Hello, I would like to ask about:', mode: 'Fulfilment', dine_in: 'Dine-in', delivery: 'Delivery', pickup: 'Pickup',
+      orderNo: 'Order number', details: 'Details', confirms: 'The business confirms final price and availability.',
+      service: 'Service', taxes: 'Taxes', deliveryFees: 'Delivery fees', total: 'Total',
+    },
+    ar: {
+      hello: 'مرحبًا، أود الاستفسار عن:', mode: 'طريقة الاستلام', dine_in: 'داخل المكان', delivery: 'توصيل', pickup: 'استلام',
+      orderNo: 'رقم الطلب', details: 'التفاصيل', confirms: 'يؤكد النشاط التجاري السعر النهائي والتوفر.',
+      service: 'رسوم الخدمة', taxes: 'الضرائب', deliveryFees: 'رسوم التوصيل', total: 'الإجمالي',
+    },
+  };
+
+  // The order types the page offers, in cart order, with their localized label and icon.
+  const segments = (orderModes, language) => orderModes.map((mode) => ({
+    id: mode.id,
+    label: mode.label[language] ?? mode.label.en ?? mode.label.ar ?? '',
+    icon: ICONS[mode.id],
+  }));
+
+  const chargeSettings = (charges, modeId) => (charges && charges[CHARGE_KEYS[modeId]]) || {};
+
+  // Charge amounts in minor units over the given lines ({ priceMinor, qty }), as the old cart computed them.
+  const amounts = (lines, charges, modeId) => profileCartRouting.calculateOrderCharges(
+    lines.map((line) => ({ amountMinor: line.priceMinor, quantity: line.qty })),
+    chargeSettings(charges, modeId),
+  );
+
+  // The rows a mode shows: tax, service (on-site) and delivery fee (delivery). A charge the page does not set is null.
+  const chargeRows = (charges, modeId, computed) => {
+    const settings = chargeSettings(charges, modeId);
+    return {
+      tax: settings.taxPercent ? { percent: settings.taxPercent, minor: computed.taxMinor } : null,
+      service: settings.servicePercent ? { percent: settings.servicePercent, minor: computed.serviceMinor } : null,
+      deliveryFee: settings.deliveryFeeMinor ? { minor: computed.deliveryFeeMinor } : null,
+    };
+  };
+
+  // A line is valid when its product is still in the catalog at the same price and every option matches a group title and value.
+  const isValidLine = (line, products) => {
+    const product = products.find((candidate) => candidate.id === line.productId);
+    return Boolean(product)
+      && line.priceMinor === Math.round(product.price * 100)
+      && line.options.every((option) => product.options.some((group) => group.label === option.name
+        && group.choices.some((choice) => choice.label === option.value)));
+  };
+
+  // A catalog key is the product id followed by one choice id per option group (a choice id is its label): options are read by group order.
+  const optionsFromKey = (key, products) => {
+    const [productId, ...values] = key.split('|');
+    const product = products.find((candidate) => candidate.id === productId);
+    const options = product ? product.options.map((group, index) => ({ name: group.label, value: values[index] ?? '' })) : [];
+    return { productId, options };
+  };
+
+  // A cart item (what cart.js paints) from a stored line. Price and photo come from the catalog when the product still exists.
+  const itemFromLine = (line, products) => {
+    const product = products.find((candidate) => candidate.id === line.productId);
+    const values = line.options.map((option) => option.value);
+    return {
+      key: [line.productId, ...values].join('|'),
+      productId: line.productId,
+      name: line.name,
+      desc: values.join(' · '),
+      price: line.priceMinor / 100,
+      photo: product ? product.photo : '',
+      qty: line.qty,
+      options: line.options,
+      priceMinor: line.priceMinor,
+    };
+  };
+
+  // The stored cart: the old runtime's format under the same key, so a cart saved by either page is read by both.
+  const toStored = (items, now) => ({
+    updatedAt: now,
+    lines: items.map((item) => ({ productId: item.productId, name: item.name, quantity: item.qty, options: item.options, priceMinor: item.priceMinor })),
+  });
+
+  // Returns the stored lines as cart lines, or null when the saved cart is missing, expired or malformed (the caller clears it).
+  const fromStored = (saved, now) => {
+    if (!saved || !Number.isFinite(saved.updatedAt) || now - saved.updatedAt > MAX_AGE_MS || !Array.isArray(saved.lines)) return null;
+    return saved.lines
+      .filter((line) => line && typeof line.productId === 'string' && Number.isSafeInteger(line.quantity)
+        && line.quantity > 0 && line.quantity <= MAX_LINE_QUANTITY && Number.isSafeInteger(line.priceMinor)
+        && Array.isArray(line.options) && line.options.every((option) => typeof option?.name === 'string' && typeof option?.value === 'string'))
+      .map((line) => ({ productId: line.productId, name: String(line.name ?? ''), qty: line.quantity, options: line.options.map((option) => ({ name: option.name, value: option.value })), priceMinor: line.priceMinor }));
+  };
+
+  // The Details line of an order: the address for delivery, otherwise the old cart's wording for the order type.
+  const DETAILS = {
+    en: { dine_in: 'Served at your table', pickup: 'The business will confirm pickup time.' },
+    ar: { dine_in: 'تُقدَّم على طاولتك', pickup: 'سيؤكد النشاط التجاري وقت الاستلام.' },
+  };
+  // delivery: the address; pickup: "Pickup, <time>" once the customer has entered a time (the business note until then); on-site: the table note
+  const PICKUP_LABEL = { en: 'Pickup', ar: 'استلام' };
+  const detailsText = (modeId, language, address, pickupTime = '') => {
+    if (modeId === 'delivery') return address;
+    if (modeId === 'pickup' && pickupTime) return `${PICKUP_LABEL[language] ?? PICKUP_LABEL.en}, ${pickupTime}`;
+    return (DETAILS[language] ?? DETAILS.en)[modeId];
+  };
+
+  // The WhatsApp destination must be an https wa.me or api.whatsapp.com link (the old cart's rule).
+  const isHandoffDestination = (destination) => /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(destination);
+
+  const whatsappUrl = (destination, text) => profileCartRouting.whatsappHandoffUrl(destination, text);
+
+  // The order text the customer sends: greeting, order type, number, details, valid lines, the business note, charges and total.
+  const orderMessage = ({ language, modeId, details, orderNo, items, rows, totalMinor, currency }) => {
+    const w = WORDS[language] ?? WORDS.en;
+    const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
+    const itemLines = items.map((item) => `• ${item.name} × ${item.qty}${item.options.length ? ` (${item.options.map((option) => `${option.name}: ${option.value}`).join(', ')})` : ''} — ${money(item.priceMinor * item.qty)}`);
+    const chargeLines = [
+      rows.service && `${w.service} (${rows.service.percent}%): ${money(rows.service.minor)}`,
+      rows.tax && `${w.taxes} (${rows.tax.percent}%): ${money(rows.tax.minor)}`,
+      rows.deliveryFee && `${w.deliveryFees}: ${money(rows.deliveryFee.minor)}`,
+    ].filter(Boolean);
+    return [
+      `${w.hello}\n${w.mode}: ${w[modeId]}`,
+      `${w.orderNo}: #${orderNo}`,
+      `${w.details}: ${details}`,
+      ...itemLines,
+      w.confirms,
+      ...chargeLines,
+      `${w.total}: ${money(totalMinor)}`,
+    ].join('\n');
+  };
+
+  globalThis.SiteCartOrder = Object.freeze({
+    segments, chargeSettings, amounts, chargeRows, isValidLine, optionsFromKey, itemFromLine,
+    toStored, fromStored, detailsText, isHandoffDestination, whatsappUrl, orderMessage,
+  });
+})();

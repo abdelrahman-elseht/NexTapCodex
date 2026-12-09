@@ -1,0 +1,7 @@
+# Owner Phase 2 integration contracts
+
+Purpose: Verifies owner-only API journeys against migration-backed local D1 and the Worker router.
+
+Boundary: These suites use synthetic identities and content. They cover owner admission, scope, revision fences, and domain integration; they do not establish provider-hosted Access behavior or UI acceptance.
+
+Important files: `owner-draft-routes.test.ts` verifies owner workspace routes; `owner-catalog.test.ts` verifies catalog definitions, typed custom-field values, and tier-gated palette selection; `owner-demo-auth.test.ts` verifies the opt-in fixed-principal local demo boundary.

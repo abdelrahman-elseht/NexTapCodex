@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
+import { offerProductIds, validateOfferProducts } from "./schedule-offers";
 import { readIdempotentResult, requestDigest } from "./operations";
 
 export type ScheduleKind = "weekly_hours" | "availability_override" | "announcement" | "offer";
@@ -80,14 +81,17 @@ export async function saveScheduleDraft(db: D1Database, input: SaveScheduleInput
   const writes = await db.batch([
     save,
     db.prepare(`INSERT INTO operation_receipts (actor_id, operation_id, idempotency_key, request_sha256, response_json, created_at)
-      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_schedules WHERE id = ? AND page_id = ? AND revision = ?)`)
+      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_schedules WHERE id = ? AND page_id = ? AND revision = ?
+        AND draft_json = ? AND updated_at = ?)`)
       .bind(input.actorId, operation, input.idempotencyKey, digest, JSON.stringify(updated), input.updatedAt,
-        input.id, input.pageId, revision),
+        input.id, input.pageId, revision, JSON.stringify(input.draft), input.updatedAt),
     db.prepare(`INSERT INTO audit_events (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
       SELECT ?, ?, ?, ?, 'page_schedule', ?, 'succeeded', ?, ?
-      WHERE EXISTS (SELECT 1 FROM page_schedules WHERE id = ? AND page_id = ? AND revision = ?)`)
+      WHERE EXISTS (SELECT 1 FROM page_schedules WHERE id = ? AND page_id = ? AND revision = ?
+        AND draft_json = ? AND updated_at = ?)`)
       .bind(crypto.randomUUID(), input.actorId, operation, input.businessId, input.id,
-        JSON.stringify({ kind: input.kind, revision }), input.updatedAt, input.id, input.pageId, revision),
+        JSON.stringify({ kind: input.kind, revision }), input.updatedAt, input.id, input.pageId, revision,
+        JSON.stringify(input.draft), input.updatedAt),
   ]);
   if (writes.some((write) => !write.success) || writes[0]?.meta.changes !== 1) {
     const retry = await readIdempotentResult<ScheduleRecord>(db, input.actorId, operation, input.idempotencyKey, request);
@@ -110,7 +114,10 @@ export async function publishSchedule(db: D1Database, input: PublishScheduleInpu
     throw new DomainError("revision_conflict", 409);
   }
   const nextGeneration = row.generation + 1;
-  const targetState: ScheduleState = row.schedule_kind === "weekly_hours" ? "active" : "scheduled";
+  // A schedule that has already started is live in this same batch; only a future start waits for the scheduler.
+  const startsAt = mapSchedule(row).startsAtUtc;
+  const startsNow = !startsAt || Date.parse(startsAt) <= Date.parse(input.publishedAt);
+  const targetState: ScheduleState = row.schedule_kind === "weekly_hours" || startsNow ? "active" : "scheduled";
   const published = { ...mapSchedule(row), generation: nextGeneration, state: targetState,
     published: JSON.parse(row.draft_json) as unknown, updatedAt: input.publishedAt };
   if (row.schedule_kind === "offer") await validateOfferProducts(db, input.pageId, published.published);
@@ -177,6 +184,12 @@ export async function cancelSchedule(db: D1Database, input: {
     db.prepare(`INSERT INTO operation_receipts (actor_id, operation_id, idempotency_key, request_sha256, response_json, created_at)
       SELECT ?, 'schedule.cancel', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_schedules WHERE id = ? AND generation = ? AND state = 'cancelled')`)
       .bind(input.actorId, input.idempotencyKey, digest, JSON.stringify(cancelled), input.cancelledAt, input.id, cancelled.generation),
+    db.prepare(`INSERT INTO audit_events (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
+      SELECT ?, ?, 'schedule.cancel', ?, 'page_schedule', ?, 'succeeded', ?, ? WHERE EXISTS
+        (SELECT 1 FROM page_schedules WHERE id = ? AND generation = ? AND state = 'cancelled' AND cancelled_at = ?)`)
+      .bind(crypto.randomUUID(), input.actorId, input.businessId, input.id,
+        JSON.stringify({ generation: cancelled.generation, revision: cancelled.revision }), input.cancelledAt,
+        input.id, cancelled.generation, input.cancelledAt),
   ]);
   if (writes.some((write) => !write.success) || writes[0]?.meta.changes !== 1) throw new DomainError("revision_conflict", 409);
   return cancelled;
@@ -457,26 +470,10 @@ async function hasScheduleOverlap(db: D1Database, row: ScheduleRow, scheduleId: 
   return Boolean(match);
 }
 
-async function validateOfferProducts(db: D1Database, pageId: string, draft: unknown): Promise<void> {
-  const productIds = offerProductIds(draft);
-  const placeholders = productIds.map(() => "?").join(", ");
-  const products = await db.prepare(`SELECT id FROM catalog_products WHERE page_id = ? AND id IN (${placeholders})`)
-    .bind(pageId, ...productIds).all<{ id: string }>();
-  if ((products.results ?? []).length !== productIds.length) throw new DomainError("invalid_offer_products", 400);
-}
-
-function offerProductIds(draft: unknown): string[] {
-  if (!draft || typeof draft !== "object" || Array.isArray(draft)) throw new DomainError("invalid_offer", 400);
-  const productIds = (draft as Record<string, unknown>).productIds;
-  if (!Array.isArray(productIds) || productIds.length === 0 || productIds.length > 100 ||
-      productIds.some((id) => typeof id !== "string" || !id.trim()) || new Set(productIds).size !== productIds.length) {
-    throw new DomainError("invalid_offer_products", 400);
-  }
-  return productIds as string[];
-}
-
 async function requirePage(db: D1Database, businessId: string, pageId: string): Promise<void> {
-  const page = await db.prepare("SELECT id FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL")
+  const page = await db.prepare(`SELECT p.id FROM business_pages p JOIN businesses b ON b.id = p.business_id
+    WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL AND p.archived_at IS NULL
+      AND b.status = 'active' AND b.archived_at IS NULL`)
     .bind(pageId, businessId).first<{ id: string }>();
   if (!page) throw new DomainError("page_not_found", 404);
 }

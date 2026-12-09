@@ -1,0 +1,253 @@
+
+  // Fit the 390px design to the screen: phones get their full width; wider screens keep a 390px column.
+  (() => {
+    const app = document.querySelector('.app');
+    // CSS zoom (not transform scale) so the browser lays everything out at real pixel size:
+    // scaled rounded corners and glass edges otherwise get resampled and look jagged.
+    const fit = () => {
+      const z = window.innerWidth <= 500 ? window.innerWidth / 390 : 1;
+      app.dataset.scale = z;
+      app.style.zoom = z;
+      app.style.height = `${window.innerHeight / z}px`;
+      app.style.left = `${window.innerWidth / (2 * z) - 195}px`;   // centred on screen
+    };
+    fit();
+    window.addEventListener('resize', fit);
+  })();
+
+  // Add to contacts is a plain link to the business's contact file (rendered by site-profile-top.ts); no script needed.
+
+  // Bottom navigation motion (reads the reference video frame by frame):
+  // the active bubble sinks, the bar's notch slides under it while the top edge bulges,
+  // then the bubble rises on the new tab with a small overshoot.
+  (() => {
+    const SVG_W = 430;          // bar artwork width (Figma units)
+    const PX_W = 390;           // rendered width on the screen
+    const BUBBLE_CX = 71.6667;  // bubble centre inside its own 143.333 x 100 artwork
+    const TAB_CX = [71.6667, 215, 358.3333];           // notch centres per tab (Figma units)
+    // Arabic (RTL): the bar art is flipped in site-rtl.css, so TAB_CX holds; the bubble box, the cart badge and the
+    // page slide mirror too (the next page comes from the left, and a swipe to the right moves forward).
+    const rtl = document.documentElement.dir === 'rtl';
+    const sgn = rtl ? -1 : 1;
+    const DURATION = 900;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    const bar = document.getElementById('tabbar-shape');
+    const bubbles = [...document.querySelectorAll('.tab-bubble')];
+    const tabs = [...document.querySelectorAll('.tab')];
+    const icons = tabs.map(t => t.querySelector('.tab-icon'));
+    const navBadge = document.getElementById('cart-badge');
+    if (!bar || !navBadge || !bubbles.length) return;   // no bottom navigation on this page
+    const REST_BADGE = { x: 341, y: 55 };   // the cart icon's top-right corner, while another tab is open
+
+    let active = 0;     // tab the user last chose; its page is the one sliding in
+    let drawn = null;   // what the bar looks like on screen right now
+    let barAnim = null;
+
+    const clamp01 = v => Math.min(1, Math.max(0, v));
+    const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const easeOut = t => 1 - Math.pow(1 - t, 3);
+    const easeOutBack = t => {
+      const c1 = 1.70158, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    };
+
+    // Same command structure as the three Figma bar variants; only the notch position and depth change.
+    const barPath = (cx, depth) => {
+      const l = cx - 58, r = cx + 58;
+      return `M22 0H${l}C${cx - 28} 0 ${cx - 38} ${depth} ${cx} ${depth}C${cx + 38} ${depth} ${cx + 28} 0 ${r} 0H408C420 0 430 10 430 22V70H0V22C0 10 10 0 22 0Z`;
+    };
+
+    const draw = ({ cx, depth, bubbleCx, scale, lift, shown, opacities }) => {
+      bar.setAttribute('d', barPath(cx, depth));
+      const pxLtr = bubbleCx * PX_W / SVG_W - BUBBLE_CX;
+      const px = rtl ? -pxLtr : pxLtr;   // RTL: the bubble box is anchored on the right edge
+      bubbles.forEach((b, i) => {
+        b.style.transform = `translate(${px}px, ${lift}px) scale(${scale})`;
+        b.style.opacity = i === shown ? 1 : 0;
+      });
+      // While the cart bubble is on screen, the count sits on its top-right edge (bubble centre 71.67, 43, with its lift
+      // and scale). Otherwise it sits on the cart icon's corner and fades with that icon (opacities[2]).
+      const onCart = shown === 2;
+      const bxLtr = 71.6667 + pxLtr + 17.63 * scale;
+      const bx = rtl ? PX_W - bxLtr : bxLtr;
+      const by = 43 + lift - 17.7 * scale;
+      navBadge.style.left = `${onCart ? bx : (rtl ? PX_W - REST_BADGE.x : REST_BADGE.x)}px`;
+      navBadge.style.top = `${onCart ? by : REST_BADGE.y}px`;
+      navBadge.style.transform = `translate(-50%, -50%) scale(${onCart ? scale : 1})`;
+      navBadge.style.opacity = onCart ? 1 : opacities[2];
+      navBadge.classList.toggle('on-cart', onCart);
+      icons.forEach((icon, i) => { icon.style.opacity = opacities[i]; });
+    };
+
+    const restState = index => ({
+      cx: TAB_CX[index], depth: 44, bubbleCx: TAB_CX[index], scale: 1, lift: 0,
+      shown: index, opacities: [0, 1, 2].map(i => (i === index ? 0 : 1)),
+    });
+
+    // Pages in tab order: Home (profile), Catalog, Cart
+    const pages = [document.getElementById('page-home'), document.getElementById('page-catalog'), document.getElementById('page-cart')];
+    // Pages: each one is its own scroll area, so it keeps its place while hidden.
+    // pos is where the pages are, in page units: 0 = Home, 1 = Catalog, 2 = Cart.
+    const W = 390;
+    let pos = 0;
+    let k = 1;              // page travel per page unit: PEEK for taps, 1 for swipes
+    let slideAnim = null;
+
+    const setTabState = index => tabs.forEach((t, i) => {
+      if (i === index) t.setAttribute('aria-current', 'page');
+      else t.removeAttribute('aria-current');
+    });
+
+    // moving: during a tap or swipe, the neighbour stays visible at the edge
+    const renderPages = moving => {
+      pages.forEach((page, i) => {
+        const d = i - pos;
+        const ad = Math.abs(d);
+        page.style.transform = d ? `translateX(${sgn * d * W * k}px)` : '';
+        page.style.opacity = 1;
+        page.style.visibility = ad < 1 || (moving && ad <= 1) ? 'visible' : 'hidden';
+        page.style.pointerEvents = i === active ? 'auto' : 'none';
+        page.style.zIndex = ad < 0.5 ? 2 : 1;
+      });
+    };
+
+    const slideTo = (target, mode, span) => {
+      if (slideAnim) cancelAnimationFrame(slideAnim);
+      k = 1;   // taps and swipes move the pages the same way
+      const from = pos;
+      const t0 = performance.now();
+      const dur = reduceMotion.matches ? 1 : Math.max(200, span);
+      const step = t => {
+        const p = clamp01((t - t0) / dur);
+        pos = from + (target - from) * easeInOut(p);
+        const running = p < 1;
+        slideAnim = running ? requestAnimationFrame(step) : null;
+        renderPages(running);
+      };
+      slideAnim = requestAnimationFrame(step);
+    };
+
+    const setActive = index => {
+      active = index;
+      if (slideAnim) cancelAnimationFrame(slideAnim);
+      slideAnim = null;
+      pos = index;
+      k = 1;
+      setTabState(index);
+      renderPages(false);
+      drawn = restState(index);
+      draw(drawn);
+    };
+
+    // A tap, or a swipe that let go past the middle. The bar and the pages move together.
+    // Tapping again mid-animation is fine: both turn around from where they are now.
+    const animateTo = (target, mode = 'tap', span = DURATION) => {
+      if (target === active) return;
+      active = target;
+      setTabState(target);
+      slideTo(target, mode, span);
+
+      const from = drawn;                 // start from wherever the bar is right now
+      const cxTo = TAB_CX[target];
+      const t0 = performance.now();
+      const duration = reduceMotion.matches ? 1 : DURATION;
+      if (barAnim) cancelAnimationFrame(barAnim);
+
+      const frame = t => {
+        const p = clamp01((t - t0) / duration);
+
+        // notch slides from where it is to the new tab, with a slight bulge in the middle
+        const m = easeInOut(clamp01((p - 0.12) / 0.6));
+        const cx = from.cx + (cxTo - from.cx) * m;
+        const depth = 44 + 6 * Math.sin(Math.PI * clamp01((p - 0.08) / 0.76));
+
+        // bubble: sink (0 to 0.2), travel with the notch, rise with overshoot (0.7 to 1)
+        let scale, lift;
+        if (p < 0.7) {
+          const s = easeOut(clamp01(p / 0.2));
+          scale = from.scale + (0.7 - from.scale) * s;
+          lift = from.lift + (16 - from.lift) * s;
+        } else {
+          const r = easeOutBack(clamp01((p - 0.7) / 0.3));
+          scale = 0.7 + 0.3 * r;
+          lift = 16 * (1 - r);
+        }
+
+        // icons: the target's icon stays hidden (the bubble carries it); any icon that was hidden
+        // fades back in once the bubble has left its spot, so two icons never show at once
+        const opacities = [0, 1, 2].map(i => {
+          if (i === target) return 0;
+          const o = from.opacities[i];
+          return o + (1 - o) * clamp01((p - 0.45) / 0.15);
+        });
+
+        drawn = {
+          cx, depth, bubbleCx: cx, scale, lift,
+          shown: p < 0.45 ? from.shown : target,
+          opacities,
+        };
+        draw(drawn);
+        barAnim = p < 1 ? requestAnimationFrame(frame) : null;
+      };
+      barAnim = requestAnimationFrame(frame);
+    };
+
+    tabs.forEach((tab, i) => tab.addEventListener('click', () => animateTo(i)));
+
+    // Swipe: drag sideways on a page to peek at its neighbour. Let go past the middle to change page,
+    // or before it to snap back. Carousels and the item window keep their own horizontal gestures.
+    const stage = document.querySelector('.stage');
+    const app = document.querySelector('.app');
+    const SWIPE_SKIP = '.carousel, .scroll-row, .chips, .photo-track, dialog';
+    let drag = null;
+    let suppressClick = false;
+
+    stage.addEventListener('pointerdown', e => {
+      suppressClick = false;
+      if (e.button !== 0 || e.target.closest(SWIPE_SKIP)) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pos: pos, active: false };
+    });
+
+    stage.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!drag.active) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { drag = null; return; }  // a vertical scroll
+        if (Math.abs(dx) < 8) return;
+        drag.active = true;
+        drag.pos = pos;
+        stage.setPointerCapture(e.pointerId);
+        if (slideAnim) { cancelAnimationFrame(slideAnim); slideAnim = null; }
+        k = 1;
+      }
+      const scale = Number(app.dataset.scale) || 1;
+      pos = Math.min(2, Math.max(0, drag.pos - sgn * dx / scale / W));
+      renderPages(true);
+    });
+
+    const endDrag = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const wasActive = drag.active;
+      drag = null;
+      if (!wasActive) return;
+      suppressClick = true;
+      const moved = pos - active;
+      let target = active;
+      if (moved > 0.3 && active < 2) target = active + 1;
+      else if (moved < -0.3 && active > 0) target = active - 1;
+      const span = DURATION * Math.max(0.2, Math.abs(target - pos));
+      if (target === active) slideTo(active, 'swipe', span);
+      else animateTo(target, 'swipe', span);
+    };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+
+    // a swipe that ends on a card or button should not also open it
+    stage.addEventListener('click', e => {
+      if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }
+    }, true);
+
+    setActive(0);
+  })();

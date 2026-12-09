@@ -1,0 +1,124 @@
+// Owns loading, queued saving, and revision fencing of the profile-view draft for the live editor.
+// Excludes rendering, preview frame control, and editor state; saves go through the owner API only.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
+import { asError } from "@/apps/owner/ui";
+import type { Draft } from "@/apps/owner/types";
+import { pick, type Locale } from "./copy";
+import type { ProfileModel } from "./profile-model";
+import { normalizeProfileModel } from "./profile-normalize";
+import { publishEverything, publishIssueFrom, type PublishIssue } from "./publish";
+
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+type Options = { businessId: string; pageId: string; locale: Locale; onDraftChanged?: () => void };
+
+export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: Options) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [model, setModel] = useState<ProfileModel | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  const [notice, setNotice] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [publishIssue, setPublishIssue] = useState<PublishIssue | null>(null);
+
+  const revisionRef = useRef(0);
+  const sequenceRef = useRef(0);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const onDraftChangedRef = useRef(onDraftChanged);
+  onDraftChangedRef.current = onDraftChanged;
+
+  const applyDraft = useCallback((next: Draft) => {
+    const section = next.sections.find((item) => item.kind === "profile-view");
+    if (!section || !section.content || typeof section.content !== "object") {
+      throw new Error(pick(locale, "This page has no editable profile content.", "لا يحتوي هذا الملف على محتوى قابل للتحرير."));
+    }
+    revisionRef.current = next.draftRevision;
+    setDraft(next);
+    setModel(normalizeProfileModel(section.content, next.direction));
+  }, [locale]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      applyDraft(await ownerGet<Draft>(businessId, pageId, "/draft"));
+    } catch (error) {
+      setLoadError(asError(error));
+    } finally {
+      setLoading(false);
+    }
+  }, [businessId, pageId, applyDraft]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const persist = useCallback(async (sequence: number, content: ProfileModel) => {
+    // A newer edit is already queued and carries everything this one changed, so skip the stale write.
+    if (sequence !== sequenceRef.current) return;
+    // Saving checks only the section being edited (the dialog does that). Completeness is checked at publish.
+    setStatus("saving");
+    try {
+      const result = await ownerPut<{ revision: number }>(businessId, pageId, "/sections/profile-view", {
+        expectedRevision: revisionRef.current,
+        content,
+      });
+      revisionRef.current = result.revision;
+      setStatus("saved");
+      setNotice("");
+      onDraftChangedRef.current?.();
+    } catch (error) {
+      if (error instanceof OwnerConflictError) {
+        try {
+          const latest = await ownerGet<Draft>(businessId, pageId, "/draft");
+          applyDraft(latest);
+          onDraftChangedRef.current?.();
+          setStatus("idle");
+          setNotice(pick(locale, 
+            "This page was changed somewhere else, so we loaded the latest version. Please make your change again.",
+            "تغيّرت هذه الصفحة في مكان آخر، لذلك حمّلنا أحدث نسخة. يرجى إجراء التغيير مرة أخرى.",
+          ));
+        } catch (reloadError) {
+          setStatus("error");
+          setNotice(asError(reloadError).message);
+        }
+        return;
+      }
+      setStatus("error");
+      setNotice(asError(error).message);
+    }
+  }, [businessId, pageId, locale, applyDraft]);
+
+  /** Shows the edit at once and saves it privately after earlier saves finish. */
+  const commit = useCallback((next: ProfileModel) => {
+    setModel(next);
+    sequenceRef.current += 1;
+    const sequence = sequenceRef.current;
+    queueRef.current = queueRef.current.then(() => persist(sequence, next));
+    return queueRef.current;
+  }, [persist]);
+
+  const publish = useCallback(async () => {
+    setPublishing(true);
+    setNotice("");
+    setPublishIssue(null);
+    try {
+      await queueRef.current;
+      await publishEverything(businessId, pageId, revisionRef.current);
+      setNotice(pick(locale, "Publication request accepted.", "تم قبول طلب النشر."));
+    } catch (error) {
+      setPublishIssue(publishIssueFrom(error, locale));
+    } finally {
+      setPublishing(false);
+    }
+  }, [businessId, pageId, locale]);
+
+  /** Other endpoints that write the profile draft (order types, Wi-Fi network) return the new draft revision; adopt it so the next save is not fenced out. */
+  const adoptDraftRevision = useCallback((revision: number) => {
+    revisionRef.current = revision;
+  }, []);
+
+  return { draft, model, loading, loadError, status, notice, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision };
+}

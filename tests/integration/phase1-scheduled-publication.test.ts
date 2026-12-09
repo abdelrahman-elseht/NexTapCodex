@@ -129,7 +129,7 @@ describe("migrated scheduled publication lifecycle", () => {
       draft: { en: "Scheduled notice", ar: "تنويه مجدول" },
     });
     const offer = await saveAndPublishSchedule(request, {
-      id: "offer", kind: "offer", startsAtUtc: startAt, endsAtUtc: endAt, draft: { productIds: ["tea"] },
+      id: "offer", kind: "offer", startsAtUtc: startAt, endsAtUtc: endAt, draft: { productIds: ["tea"], discount: { type: "percent", value: 20 } },
     });
     const override = await saveAndPublishSchedule(request, {
       id: "override", kind: "availability_override", startsAtUtc: startAt, endsAtUtc: endAt,
@@ -145,7 +145,11 @@ describe("migrated scheduled publication lifecycle", () => {
     expect(activeSnapshot.html).toContain("Scheduled notice");
     expect(activeSnapshot.html).toContain("Closed");
     expect(activeSnapshot.html).toContain("Monday");
-    expect(activeSnapshot.catalog?.products.map((product) => product.id)).toEqual(["tea"]);
+    // A live offer keeps the whole catalog visible and only annotates eligible products.
+    expect(activeSnapshot.catalog?.products.map((product) => product.id)).toEqual(["coffee", "tea"]);
+    expect(activeSnapshot.catalog?.products.find((product) => product.id === "tea")?.offer)
+      .toMatchObject({ discount: { type: "percent", value: 20 }, endsAtUtc: endAt });
+    expect(activeSnapshot.catalog?.products.find((product) => product.id === "coffee")?.offer).toBeUndefined();
     expect(activeSnapshot.manifest.media).toContainEqual(expect.objectContaining({ sha256: uploaded.sha256 }));
     await expectRetainedSnapshot(output, initialSnapshot);
     expect(await DB.prepare("SELECT published_publication_id FROM business_pages WHERE id = 'schedule-page'")
@@ -283,7 +287,7 @@ async function readActiveSnapshot(db: Env["DB"], bucket: Env["PUBLIC_OUTPUT"]) {
     manifestSha256: page!.manifestSha256,
     manifest,
     html: new TextDecoder().decode(htmlBytes),
-    catalog: catalog as { products: Array<{ id: string }> } | null,
+    catalog: catalog as { products: Array<{ id: string; offer?: Record<string, unknown> }> } | null,
   };
 }
 

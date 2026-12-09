@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
+import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const ownerHeaders = {
@@ -41,12 +42,31 @@ describe("owner-facing feature routes", () => {
     await DB.batch([
       DB.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES ('owner-business','Owner business','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('owner-page','owner-business','Owner page','owner-page','main','now','now')"),
+      DB.prepare(`INSERT INTO page_sections(id,page_id,section_kind,position,enabled,content_json,revision,updated_at)
+        VALUES ('owner-profile','owner-page','profile-view',0,1,?,1,'now')`).bind(JSON.stringify({
+        ...northsideDemoProfile,
+        contact: { ...northsideDemoProfile.contact, phone: "+201000000000", whatsapp: "https://wa.me/201000000000", vcard: "https://example.test/contact.vcf" },
+        actions: { ...northsideDemoProfile.actions, directions: "https://maps.example.test", reviews: "https://reviews.example.test" },
+        socialLinks: [{ href: "https://instagram.com/owner", label: "Instagram", icon: "/profile-assets/site/assets/icon-instagram.svg" }],
+        branches: [{ name: "North", address: "", directionsHref: "https://maps.example.test/north" }],
+        payments: [{ src: "", alt: "Instapay" }], vodafoneCash: { number: "01012345678" },
+      })),
+      DB.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES ('owner-page',1,'now')"),
+      DB.prepare("INSERT INTO catalog_categories(id,page_id,title_json,position) VALUES ('owner-drinks','owner-page',?,0)").bind(JSON.stringify({ en: "Drinks", ar: "مشروبات" })),
+      DB.prepare(`INSERT INTO media_assets(id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
+        VALUES ('owner-product-image','owner-business','owner-page','private','draft','private/owner-business/owner-page/image','image/webp',1,?,'now')`).bind("a".repeat(64)),
+      DB.prepare(`INSERT INTO catalog_products(id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position,image_asset_id)
+        VALUES ('owner-product','owner-page','owner-product',?,'[]',100,1,1,0,'owner-product-image'),
+          ('hidden-owner-product','owner-page','hidden-owner-product',?,'[]',100,0,1,1,NULL)`)
+        .bind(JSON.stringify({ en: "Tea", ar: "شاي" }), JSON.stringify({ en: "Hidden", ar: "مخفي" })),
+      DB.prepare("INSERT INTO catalog_product_categories(product_id,category_id,page_id,position) VALUES ('owner-product','owner-drinks','owner-page',0)"),
       DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='owner-business'"),
       DB.prepare(`INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at)
         VALUES ('owner-identity','https://owner.cloudflareaccess.com','owner-subject','Owner@example.test','Owner@example.test','now','now')`),
       DB.prepare(`INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at)
         VALUES ('owner-membership','owner-identity','owner-business','owner',3,'now','now')`),
       DB.prepare("INSERT INTO owner_service_settings(business_id,enabled,grant_revision,updated_at) VALUES ('owner-business',1,2,'now')"),
+      DB.prepare("INSERT INTO business_feature_entitlements(business_id,feature_id,revision,enabled,updated_at) VALUES ('owner-business','wifi_leads',1,1,'now')"),
       DB.prepare("INSERT INTO owner_page_assignment_state(page_id,revision,updated_at) VALUES ('owner-page',4,'now')"),
       ...[["profile", 5], ["analytics", 6], ["catalog", 7], ["wifi_leads", 8]].map(([module, revision]) =>
         DB.prepare(`INSERT INTO owner_page_module_assignments(page_id,module_id,assigned,revision,updated_at) VALUES ('owner-page',?,?,?,'now')`)
@@ -75,6 +95,84 @@ describe("owner-facing feature routes", () => {
     expect(staleDataRevision.status).toBe(409);
   });
 
+  it("lets the business owner read Wi-Fi setup through the assigned wifi_leads module", async () => {
+    const path = "/owner/businesses/owner-business/pages/owner-page/wifi-form";
+    expect((await app.request(path, {}, env)).status).toBe(401);
+    const response = await app.request(path, { headers: { ...ownerHeaders, "x-owner-wifi-form-module-revision": "8" } }, env);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ entitled: true, assigned: false, enabled: false });
+  });
+
+  it("serves a draft editor preview to the mapped owner without revision headers", async () => {
+    await env.DB.prepare("UPDATE page_sections SET content_json=? WHERE page_id='owner-page' AND section_kind='profile-view'")
+      .bind(JSON.stringify(northsideDemoProfile)).run();
+    const path = "/owner/businesses/owner-business/pages/owner-page/preview";
+    expect((await app.request(path, {}, env)).status).toBe(401);
+    expect((await app.request("/owner/businesses/other-business/pages/owner-page/preview", { headers: ownerHeaders }, env)).status).toBe(403);
+    const response = await app.request(path, { headers: { "x-local-test-owner": "owner-subject", "x-local-test-owner-email": "Owner@example.test" } }, env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const previewHtml = await response.text();
+    expect(previewHtml).toContain('data-nextap-editor="true"');
+    expect(previewHtml).toContain("/profile-assets/editor/editor-bridge.js");
+    expect(previewHtml).toContain("/profile-assets/editor/editor-bridge.css");
+    expect(previewHtml).not.toContain('id="preloader"');
+  });
+
+  it("serves the draft catalog JSON only to its owner with the published catalog shape", async () => {
+    const path = "/owner/businesses/owner-business/pages/owner-page/preview/catalog.json";
+    expect((await app.request(path, {}, env)).status).toBe(401);
+    expect((await app.request(path, { headers: ownerHeaders }, env)).status).toBe(200);
+    expect((await app.request("/owner/businesses/other-business/pages/owner-page/preview/catalog.json", { headers: ownerHeaders }, env)).status).toBe(403);
+    const response = await app.request(path, { headers: ownerHeaders }, env);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toMatchObject({ pageId: "owner-page", revision: 1,
+      categories: [{ id: "owner-drinks", title: { en: "Drinks" } }], products: [{ id: "owner-product", title: { en: "Tea" }, categoryIds: ["owner-drinks"] }, { id: "hidden-owner-product", visible: false }] });
+  });
+
+  it("accepts distinct profile and analytics module revisions and rejects a stale module revision", async () => {
+    const profileHeaders = { ...ownerHeaders, "x-owner-module-revision": "5" };
+    const analyticsHeaders = { ...ownerHeaders, "x-owner-module-revision": "6" };
+    const profile = await app.request("/owner/businesses/owner-business/pages/owner-page/draft", { headers: profileHeaders }, env);
+    const reportPath = "/owner/businesses/owner-business/pages/owner-page/tracking/report?fromUtcDay=2026-01-01&throughUtcDay=2026-01-31";
+    const analytics = await app.request(reportPath, { headers: analyticsHeaders }, env);
+    const staleAnalytics = await app.request("/owner/businesses/owner-business/pages/owner-page/tracking/report", {
+      headers: { ...analyticsHeaders, "x-owner-module-revision": "5" },
+    }, env);
+
+    expect(profile.status).toBe(200);
+    expect(profile.headers.get("x-owner-module-revision")).toBe("5");
+    expect(analytics.status).toBe(200);
+    expect(analytics.headers.get("x-owner-module-revision")).toBe("6");
+    expect(staleAnalytics.status).toBe(403);
+    expect(await staleAnalytics.json()).toEqual({ error: "stale_revision" });
+  });
+
+  it("returns content-derived tracking options and validates selected action IDs", async () => {
+    const path = "/owner/businesses/owner-business/pages/owner-page/tracking";
+    const response = await app.request(path, { headers: ownerHeaders }, env);
+    expect(response.status).toBe(200);
+    const options = await response.json() as { cap: number; actions: string[]; groups: Array<{ id: string; options: Array<{ id: string; title?: { en: string }; category?: { en: string }; thumbnail?: { contentType: string } | null }> }> };
+    expect(options.cap).toBe(10);
+    expect(options.groups.find(({ id }) => id === "contact")?.options.map(({ id }) => id)).toEqual(["phone", "whatsapp", "vcard"]);
+    expect(options.groups.find(({ id }) => id === "location")?.options.map(({ id }) => id)).toContain("branch:0");
+    expect(options.groups.find(({ id }) => id === "social")?.options.map(({ id }) => id)).toContain("social:instagram");
+    expect(options.groups.find(({ id }) => id === "payments")?.options.map(({ id }) => id)).toContain("pay:instapay");
+    expect(options.groups.find(({ id }) => id === "page")?.options.map(({ id }) => id)).toEqual(expect.arrayContaining(["reviews", "catalog"]));
+    const products = options.groups.find(({ id }) => id === "products")?.options;
+    expect(products).toHaveLength(1);
+    expect(products?.[0]).toMatchObject({ id: "owner-product", title: { en: "Tea" }, category: { en: "Drinks" }, thumbnail: { contentType: "image/webp" } });
+
+    const invalid = await app.request(path, { method: "PUT", headers: ownerHeaders,
+      body: JSON.stringify({ expectedRevision: 0, actions: ["social:youtube"], productIds: [] }) }, env);
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toEqual({ error: "tracking_action_ineligible" });
+    const saved = await app.request(path, { method: "PUT", headers: ownerHeaders,
+      body: JSON.stringify({ expectedRevision: 0, actions: ["phone", "branch:0", "social:instagram", "pay:instapay"], productIds: ["owner-product"] }) }, env);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ revision: 1, actions: ["phone", "branch:0", "social:instagram", "pay:instapay"], productIds: ["owner-product"] });
+  });
+
   it("supports scoped URL requests and catalog definitions without granting direct slug changes", async () => {
     const profileHeaders = { ...ownerHeaders, "x-owner-module-revision": "5" };
     const urlRequest = await app.request("/owner/businesses/owner-business/pages/owner-page/slug-change-requests", {
@@ -83,6 +181,13 @@ describe("owner-facing feature routes", () => {
     expect(urlRequest.status).toBe(201);
     expect(await env.DB.prepare("SELECT slug FROM business_pages WHERE id='owner-page'").first()).toMatchObject({ slug: "owner-page" });
     expect((await app.request("/owner/businesses/owner-business/pages/owner-page/slug-change-requests", { headers: profileHeaders }, env)).status).toBe(200);
+    await env.DB.prepare("INSERT INTO slug_registry(slug,page_id,kind,created_at) VALUES ('kept-owner-alias','owner-page','alias','now')").run();
+    const reservedRequest = await app.request("/owner/businesses/owner-business/pages/owner-page/slug-change-requests", {
+      method: "POST", headers: profileHeaders, body: JSON.stringify({ proposedSlug: "kept-owner-alias", reason: "Reuse an alias" }),
+    }, env);
+    expect(reservedRequest.status).toBe(409);
+    expect(await reservedRequest.json()).toEqual({ error: "slug_reserved" });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM slug_change_requests WHERE proposed_slug='kept-owner-alias'").first()).toEqual({ n: 0 });
     expect((await app.request("/owner/businesses/owner-business/pages/owner-page/slug", { method: "POST", headers: profileHeaders,
       body: JSON.stringify({ slug: "changed-directly", expectedRevision: 1 }) }, env)).status).toBe(404);
 

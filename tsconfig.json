@@ -3,8 +3,8 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022", "WebWorker"],
-    "types": ["@cloudflare/workers-types", "vitest/globals"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
+    "types": ["@cloudflare/workers-types", "vitest/globals", "vite/client"],
     "strict": true,
     "allowJs": true,
     "checkJs": false,
@@ -13,7 +13,10 @@
     "exactOptionalPropertyTypes": true,
     "useUnknownInCatchVariables": true,
     "skipLibCheck": true,
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": { "@/*": ["./*"] }
   },
-  "include": ["workers/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
+  "include": ["workers/**/*.ts", "apps/**/*.ts", "apps/**/*.tsx", "components/**/*.tsx", "tests/**/*.ts", "tests/**/*.tsx", "vitest.config.ts", "vite.config.*.ts"]
 }

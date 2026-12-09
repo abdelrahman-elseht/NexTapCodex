@@ -10,6 +10,12 @@ function avifInput(encoded = opaqueAvif) {
   return { bytes: Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0)), declaredContentType: "image/avif" };
 }
 
+function webpInput(animated = false) {
+  const chunk = (type: string, data: number[]) => [type.charCodeAt(0), type.charCodeAt(1), type.charCodeAt(2), type.charCodeAt(3), data.length, 0, 0, 0, ...data, ...(data.length & 1 ? [0] : [])];
+  const payload = [..."WEBP"].map((char) => char.charCodeAt(0)).concat(chunk("VP8L", [0x2f, 2, 0x40, 0, 0]), ...(animated ? [chunk("ANIM", [0, 0, 0, 0, 0, 0])]: []));
+  return { bytes: Uint8Array.from([...'RIFF'].map((char) => char.charCodeAt(0)).concat([payload.length, 0, 0, 0], payload)), declaredContentType: "image/webp" };
+}
+
 function boxTypeOffset(bytes: Uint8Array, type: string): number {
   const encodedType = new TextEncoder().encode(type);
   for (let offset = 0; offset <= bytes.byteLength - encodedType.byteLength; offset += 1) {
@@ -42,6 +48,11 @@ describe("browser-compressed AVIF uploads", () => {
       .rejects.toMatchObject({ code: "invalid_avif_image", status: 415 });
   });
 
+  it("returns a distinct unsupported-image code for oversized SVG uploads", async () => {
+    await expect(validateCompressedImage({ bytes: new Uint8Array(20_000), declaredContentType: "image/svg+xml" }, { maxUploadBytes: 16_000 }))
+      .rejects.toMatchObject({ code: "unsupported_image_type", status: 415 });
+  });
+
   it("rejects truncated data and invalid AV1 stream framing", async () => {
     const input = avifInput();
     await expect(validateCompressedImage({ ...input, bytes: input.bytes.subarray(0, -1) }))
@@ -59,5 +70,17 @@ describe("browser-compressed AVIF uploads", () => {
       .rejects.toMatchObject({ code: "image_dimensions_exceed_policy", status: 413 });
     await expect(validateCompressedImage(input, { maxWidth: 2 }))
       .rejects.toMatchObject({ code: "image_dimensions_exceed_policy", status: 413 });
+  });
+
+  it("accepts a still WebP with validated RIFF, WEBP, VP8X and dimensions", async () => {
+    await expect(validateCompressedImage(webpInput())).resolves.toMatchObject({ contentType: "image/webp", width: 3, height: 2 });
+  });
+
+  it("rejects WebP MIME/signature mismatches, malformed chunks, truncation, animation and limits", async () => {
+    const input = webpInput();
+    await expect(validateCompressedImage({ ...input, declaredContentType: "image/avif" })).rejects.toMatchObject({ code: "unsupported_or_mismatched_media_type" });
+    await expect(validateCompressedImage({ ...input, bytes: input.bytes.subarray(0, -1) })).rejects.toMatchObject({ code: "invalid_webp_image" });
+    await expect(validateCompressedImage(webpInput(true))).rejects.toMatchObject({ code: "invalid_webp_image" });
+    await expect(validateCompressedImage(input, { maxWidth: 2 })).rejects.toMatchObject({ code: "image_dimensions_exceed_policy" });
   });
 });

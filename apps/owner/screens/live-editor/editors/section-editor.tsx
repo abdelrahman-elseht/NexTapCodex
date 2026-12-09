@@ -1,0 +1,98 @@
+// Owns the mapping from a bridge section id to its editor body and dialog title.
+// Excludes footer actions (editor-footer.tsx) and list overviews (list-overview.tsx); unknown ids get a plain message.
+import { pick, type Locale } from "../copy";
+import { AboutEditor } from "./about-editor";
+import { BranchEditor } from "./branch-editor";
+import { CardItemEditor } from "./card-item-editor";
+import { ContactEditor } from "./contact-editor";
+import { FaqEditor } from "./faq-editor";
+import { GalleryEditor } from "./gallery-editor";
+import { HeroEditor } from "./hero-editor";
+import { HoursEditor } from "./hours-editor";
+import { PaymentsEditor } from "./payments-editor";
+import { ReviewEditor } from "./review-editor";
+import { SocialEditor } from "./social-editor";
+import type { EditorProps } from "./types";
+import { UpdateEditor } from "./update-editor";
+import { OrderChargesEditor } from "./order-charges-editor";
+import { FooterLogoEditor } from "./footer-logo-editor";
+import { isExternalSection } from "./external-editor";
+
+export function sectionTitle(section: string, locale: Locale, isNew: boolean): string {
+  const titles: Record<string, [string, string]> = {
+    "profile-hero": ["Business details", "بيانات النشاط"],
+    "add-contact": ["Save contact button", "زر حفظ جهة الاتصال"],
+    "contact-actions": ["Contact buttons", "أزرار التواصل"],
+    update: ["Update banner", "شريط التحديث"],
+    services: ["Service", "الخدمة"],
+    "top-picks": ["Top pick", "الاختيار المميز"],
+    reviews: ["Customer review", "تقييم العميل"],
+    about: ["About", "نبذة عنا"],
+    gallery: ["Gallery photo", "صورة المعرض"],
+    "catalog-products": ["Product", "المنتج"],
+    "catalog-categories": ["Categories", "الفئات"],
+    "catalog-offers": ["Offers", "العروض"],
+    "order-charges": ["Order charges", "رسوم الطلب"],
+    "order-modes": ["Order types", "أنواع الطلب"],
+    "social-links": ["Social link", "رابط التواصل"],
+    "opening-hours": ["Opening hours", "ساعات العمل"],
+    branches: ["Branch", "الفرع"],
+    faq: ["Question", "سؤال"],
+    "payment-options": ["Payment options", "طرق الدفع"],
+    "profile-footer": ["Footer logo", "شعار التذييل"],
+    wifi: ["Wi-Fi", "الواي فاي"],
+  };
+  const [en, ar] = titles[section] ?? ["Section", "القسم"];
+  const base = pick(locale, en, ar);
+  return isNew ? pick(locale, `New ${base.toLowerCase()}`, `${base} جديد`) : base;
+}
+
+/** Every profile section id that has an editor here, plus the self-saving catalog, offers, order type and Wi-Fi editors. */
+const PROFILE_EDITOR_IDS = [
+  "profile-hero", "profile-footer", "add-contact", "contact-actions", "update", "services", "top-picks", "reviews", "about",
+  "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "order-charges",
+];
+
+/** True when a bridge select may open an editor. Fixed chrome and unknown ids are not editable. */
+export function isEditableSection(section: string): boolean {
+  return PROFILE_EDITOR_IDS.includes(section) || isExternalSection(section);
+}
+
+/** Plural name for a list window (the cards of one section), as opposed to one card's title. */
+export function listTitle(section: string, locale: Locale): string {
+  const names: Record<string, [string, string]> = {
+    services: ["Services", "الخدمات"],
+    "top-picks": ["Top picks", "الاختيارات المميزة"],
+    reviews: ["Reviews", "التقييمات"],
+    gallery: ["Gallery", "معرض الصور"],
+    "social-links": ["Social links", "روابط التواصل"],
+    branches: ["Branches", "الفروع"],
+    faq: ["FAQs", "الأسئلة الشائعة"],
+  };
+  const pair = names[section];
+  return pair ? pick(locale, pair[0], pair[1]) : sectionTitle(section, locale, false);
+}
+
+export function SectionEditor({ section, ...props }: EditorProps & { section: string }) {
+  switch (section) {
+    case "profile-hero": return <HeroEditor {...props} />;
+    case "profile-footer": return <FooterLogoEditor {...props} />;
+    case "add-contact": return <ContactEditor {...props} section="add-contact" />;
+    case "contact-actions": return <ContactEditor {...props} section="contact-actions" />;
+    case "update": return <UpdateEditor {...props} />;
+    case "services": return <CardItemEditor {...props} section="services" />;
+    case "top-picks": return <CardItemEditor {...props} section="top-picks" />;
+    case "reviews": return <ReviewEditor {...props} />;
+    case "about": return <AboutEditor {...props} />;
+    case "gallery": return <GalleryEditor {...props} />;
+    case "social-links": return <SocialEditor {...props} />;
+    case "opening-hours": return <HoursEditor {...props} />;
+    case "branches": return <BranchEditor {...props} />;
+    case "faq": return <FaqEditor {...props} />;
+    case "payment-options": return <PaymentsEditor {...props} />;
+    case "order-charges": return <OrderChargesEditor {...props} />;
+    default:
+      // Unknown sections are ignored by the screen, so this branch only guards a typo in a new section id.
+      return null;
+  }
+}

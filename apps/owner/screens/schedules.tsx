@@ -1,0 +1,452 @@
+// Owner route screen; route behavior and markup are kept local to this module.
+// Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
+import { Button } from "@/apps/shared/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/apps/shared/components/ui/dropdown-menu";
+import { Badge } from "@/apps/shared/components/ui/badge";
+import { ownerGet, ownerPost, ownerPut } from "../api";
+import { labels, asError, PageHeader, Frame } from "../ui";
+import type { ContextProps, Schedule } from "../types";
+import { Input } from "@/apps/shared/components/ui/input";
+import { OwnerScheduleDraftFields, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
+import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
+import { validateOfferDraft } from "@/apps/shared/offer-fields";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
+
+export default function Schedules({ businessId, pageId, locale }: ContextProps) {
+  const [items, setItems] = useState<Schedule[]>([]);
+  const [error, setError] = useState<Error | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<Schedule | null>(null);
+  const [kind, setKind] = useState<OwnerScheduleKind>("weekly_hours");
+  const [timezone, setTimezone] = useState("Africa/Cairo");
+  const [allDay, setAllDay] = useState(false);
+  const [selectedUtcOffset, setSelectedUtcOffset] = useState("");
+  const [startsAtUtc, setStartsAtUtc] = useState("");
+  const [endsAtUtc, setEndsAtUtc] = useState("");
+  const [draft, setDraft] = useState<unknown>([]);
+  const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [cancelId, setCancelId] = useState("");
+  const [draftIdempotencyKey, setDraftIdempotencyKey] = useState("");
+  async function load() {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await ownerGet<{ schedules: Schedule[] }>(
+        businessId,
+        pageId,
+        "/schedules",
+      );
+      setItems(result.schedules);
+    } catch (e) {
+      setError(asError(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [businessId, pageId]);
+  useEffect(() => {
+    let active = true;
+    void ownerGet<{ products: Array<{ id: string; title: { en?: string; ar?: string } }> }>(businessId, pageId, "/catalog").then((result) => {
+      if (active) setProducts(result.products.map((product) => ({ id: product.id, title: product.title.en || product.title.ar || product.id })));
+    }).catch(() => {
+      // No catalog (404) or no catalog entitlement: the offer form shows its empty-catalog notice.
+      if (active) setProducts([]);
+    });
+    return () => { active = false; };
+  }, [businessId, pageId]);
+  function edit(schedule?: Schedule) {
+    setSelected(schedule ?? null);
+    const nextKind = schedule?.kind ?? "weekly_hours";
+    setKind(nextKind);
+    setTimezone(schedule?.timezone ?? "Africa/Cairo");
+    setAllDay(schedule?.allDay ?? false);
+    setSelectedUtcOffset(schedule?.selectedUtcOffset ?? "");
+    setStartsAtUtc(schedule?.startsAtUtc ?? "");
+    setEndsAtUtc(schedule?.endsAtUtc ?? "");
+    const nextDraft = schedule?.draft ?? (nextKind === "weekly_hours" ? [] : {});
+    setDraft(nextDraft);
+    setNotice("");
+  }
+  async function save() {
+    if (kind === "offer" && validateOfferDraft(draft).length) { setNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
+    setBusy(true);
+    setNotice("");
+    const id = selected?.id ?? crypto.randomUUID();
+    const idempotencyKey = draftIdempotencyKey || crypto.randomUUID();
+    setDraftIdempotencyKey(idempotencyKey);
+    try {
+      const saved = await ownerPut<Schedule>(
+        businessId,
+        pageId,
+        `/schedules/${encodeURIComponent(id)}`,
+        ownerScheduleSaveEnvelope({
+          kind,
+          expectedRevision: selected?.revision ?? 0,
+          expectedGeneration: selected?.generation ?? 0,
+          timezone,
+          allDay,
+          selectedUtcOffset,
+          startsAtUtc,
+          endsAtUtc,
+          draft,
+          idempotencyKey,
+          existing: selected,
+        }),
+      );
+      setSelected(saved);
+      setDraftIdempotencyKey("");
+      setNotice(
+        locale === "en" ? "Schedule draft saved." : "تم حفظ مسودة الجدول.",
+      );
+      await load();
+    } catch (e) {
+      setNotice(asError(e).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function publish() {
+    if (!selected) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await ownerPost(
+        businessId,
+        pageId,
+        `/schedules/${encodeURIComponent(selected.id)}/publish`,
+        {
+          expectedRevision: selected.revision,
+          expectedGeneration: selected.generation,
+          operationId: crypto.randomUUID(),
+          idempotencyKey: crypto.randomUUID(),
+        },
+      );
+      setNotice(
+        locale === "en"
+          ? "Schedule published. Weekly hours also requested whole-page publication."
+          : "تم نشر الجدول. كما طلبت ساعات العمل نشر الصفحة كاملة.",
+      );
+      await load();
+    } catch (e) {
+      setNotice(asError(e).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function cancel() {
+    const schedule = items.find((item) => item.id === cancelId);
+    if (!schedule) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await ownerPost(
+        businessId,
+        pageId,
+        `/schedules/${encodeURIComponent(schedule.id)}/cancel`,
+        {
+          expectedRevision: schedule.revision,
+          expectedGeneration: schedule.generation,
+          idempotencyKey: crypto.randomUUID(),
+        },
+      );
+      setCancelId("");
+      setNotice(locale === "en" ? "Schedule cancelled." : "تم إلغاء الجدول.");
+      await load();
+    } catch (e) {
+      setNotice(asError(e).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div data-testid="owner-main" data-page="owner-schedules">
+      <PageHeader
+        title={labels[locale].schedules}
+        description={
+          locale === "en"
+            ? "Manage scheduled profile updates and availability."
+            : "أدر تحديثات الملف الشخصي والتوفر المجدولة."
+        }
+        actions={
+          <Button type="button" size="touch" onClick={() => edit()}>
+            <Plus aria-hidden="true" />
+            {locale === "en" ? "New schedule" : "جدول جديد"}
+          </Button>
+        }
+      />
+      {notice && (
+        <p role="status" aria-live="polite" className="mb-3 text-sm">
+          {notice}
+        </p>
+      )}
+      <Frame
+        title={locale === "en" ? "Scheduled updates" : "التحديثات المجدولة"}
+      >
+        {loading ? (
+          <LoadingState label="Loading schedules" />
+        ) : error ? (
+          <ErrorState
+            error={{ code: "schedules_load_failed", message: error.message }}
+            onRetry={() => void load()}
+          />
+        ) : !items.length ? (
+          <EmptyState
+            title={
+              locale === "en"
+                ? "No scheduled updates"
+                : "لا توجد تحديثات مجدولة"
+            }
+            description={
+              locale === "en"
+                ? "Create a schedule draft, validate its content, then publish or cancel it."
+                : "أنشئ مسودة جدول، وتحقق من محتواها، ثم انشرها أو ألغها."
+            }
+            action={
+              <Button type="button" size="touch" onClick={() => edit()}>
+                <Plus aria-hidden="true" />
+                {locale === "en" ? "New schedule" : "جدول جديد"}
+              </Button>
+            }
+          />
+        ) : (
+          <div className="grid gap-3">
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
+              >
+                <div>
+                  <p className="text-sm font-medium">
+                    {item.kind.replaceAll("_", " ")} · {item.timezone}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {item.startsAtUtc ??
+                      (locale === "en"
+                        ? "Weekly schedule"
+                        : "جدول أسبوعي")}{" "}
+                    · r{item.revision}
+                  </p>
+                </div>
+                <Badge variant="secondary">{item.state}</Badge>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="touch"
+                    variant="outline"
+                    onClick={() => edit(item)}
+                  >
+                    {locale === "en" ? "Edit draft" : "تحرير المسودة"}
+                  </Button>
+                  {item.state !== "cancelled" && item.state !== "completed" && (
+                    <Button
+                      type="button"
+                      size="touch"
+                      variant="ghost"
+                      onClick={() => setCancelId(item.id)}
+                    >
+                      {locale === "en" ? "Cancel schedule" : "إلغاء الجدول"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Frame>
+      <Frame
+        title={
+          locale === "en"
+            ? selected
+              ? "Edit schedule"
+              : "New schedule"
+            : selected
+              ? "تحرير الجدول"
+              : "جدول جديد"
+        }
+      >
+        <div className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1 text-sm">
+              <span>{locale === "en" ? "Schedule type" : "نوع الجدول"}</span>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="touch"
+                      variant="outline"
+                      className="w-full justify-between"
+                    />
+                  }
+                >
+                  {kind.replaceAll("_", " ")}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  {([
+                    "weekly_hours",
+                    "availability_override",
+                    "announcement",
+                    "offer",
+                  ] as const).map((item) => (
+                    <DropdownMenuItem
+                      key={item}
+                      disabled={Boolean(selected && selected.kind !== item)}
+                      onClick={() => {
+                        setKind(item);
+                        if (!selected) {
+                          const initial = item === "weekly_hours" ? [] : {};
+                          setDraft(initial);
+                        }
+                      }}
+                    >
+                      {item.replaceAll("_", " ")}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <label className="grid gap-1 text-sm">
+              {locale === "en" ? "Time zone" : "المنطقة الزمنية"}
+              <Input
+                value={timezone}
+                onChange={(event) => setTimezone(event.target.value)}
+                placeholder="Africa/Cairo"
+              />
+            </label>
+          </div>
+          {kind !== "weekly_hours" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm">
+                {locale === "en"
+                  ? "Starts at (ISO UTC)"
+                  : "وقت البدء (ISO UTC)"}
+                <Input
+                  value={startsAtUtc}
+                  onChange={(event) => setStartsAtUtc(event.target.value)}
+                  placeholder="2026-12-08T10:00:00+00:00"
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                {locale === "en"
+                  ? "Ends at (ISO UTC)"
+                  : "وقت الانتهاء (ISO UTC)"}
+                <Input
+                  value={endsAtUtc}
+                  onChange={(event) => setEndsAtUtc(event.target.value)}
+                  placeholder="2026-12-08T12:00:00+00:00"
+                />
+              </label>
+              {allDay && (
+                <label className="grid gap-1 text-sm">
+                  {locale === "en"
+                    ? "Selected UTC offset"
+                    : "إزاحة التوقيت المختارة"}
+                  <Input
+                    value={selectedUtcOffset}
+                    onChange={(event) =>
+                      setSelectedUtcOffset(event.target.value)
+                    }
+                    placeholder="+02:00"
+                  />
+                </label>
+              )}
+            </div>
+          )}
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={allDay}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setAllDay(enabled);
+                if (kind === "weekly_hours") setDraft(ownerScheduleDraft(kind, readOwnerScheduleFields(kind, draft), enabled));
+              }}
+            />
+            {locale === "en" ? "All day" : "طوال اليوم"}
+          </label>
+          <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />
+          <p className="text-xs text-muted-foreground">
+            {locale === "en"
+              ? "The Worker validates schedule kind, time zone, daylight-saving offsets, interval rules and revision before accepting the draft."
+              : "يتحقق الخادم من نوع الجدول والمنطقة الزمنية وتغييرات التوقيت الصيفي والفترات والمراجعة قبل قبول المسودة."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="touch"
+              disabled={busy || !timezone.trim() || (kind === "offer" && validateOfferDraft(draft).length > 0)}
+              onClick={() => void save()}
+            >
+              {locale === "en" ? "Save draft" : "حفظ المسودة"}
+            </Button>
+            {selected && (
+              <Button
+                type="button"
+                size="touch"
+                variant="outline"
+                disabled={busy || selected.state === "cancelled"}
+                onClick={() => void publish()}
+              >
+                {locale === "en" ? "Publish schedule" : "نشر الجدول"}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="touch"
+              variant="ghost"
+              onClick={() => {
+                setSelected(null);
+                setNotice("");
+              }}
+            >
+              {locale === "en" ? "Close editor" : "إغلاق المحرر"}
+            </Button>
+          </div>
+        </div>
+      </Frame>
+      <AlertDialog
+        open={Boolean(cancelId)}
+        onOpenChange={(open) => {
+          if (!open && !busy) setCancelId("");
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {locale === "en"
+                ? "Cancel this schedule?"
+                : "هل تريد إلغاء هذا الجدول؟"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {locale === "en"
+                ? "Cancellation is recorded and any pending schedule work is stopped."
+                : "يُسجل الإلغاء ويتوقف أي عمل مجدول معلق."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>
+              {locale === "en" ? "Keep schedule" : "الاحتفاظ بالجدول"}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={(event) => {
+                event.preventDefault();
+                void cancel();
+              }}
+            >
+              {locale === "en" ? "Confirm cancel" : "تأكيد الإلغاء"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+

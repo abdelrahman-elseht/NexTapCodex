@@ -3,10 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import type { PlatformProxy } from "wrangler";
 import type { D1Database } from "@cloudflare/workers-types";
-import { getCatalog, getPublishedCatalog, publishCatalog, saveCatalog, type CatalogProductInput } from "../../workers/phase1-foundation/src/domain/catalog";
+import { getCatalog, getPublishedCatalog, publishCatalog, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../../workers/phase1-foundation/src/domain/catalog";
 import { getDailyAnalytics, recordProfileAction } from "../../workers/phase1-foundation/src/domain/analytics";
 import { configureBranchCatalog } from "../../workers/phase1-foundation/src/domain/branch-catalogs";
-import { saveCatalogCustomField, saveCatalogOptionGroup, saveTrackingSettings } from "../../workers/phase1-foundation/src/domain/owner-features";
+import { saveTrackingSettings } from "../../workers/phase1-foundation/src/domain/owner-features";
 import { claimDueScheduleWork, finishScheduleTransition, publishSchedule, saveScheduleDraft } from "../../workers/phase1-foundation/src/domain/schedules";
 
 let platform: PlatformProxy<{ DB: D1Database }>;
@@ -14,7 +14,7 @@ let db: D1Database;
 
 async function applyMigration(path: string): Promise<void> {
   const sql = await readFile(path, "utf8");
-  for (const statement of sql.split(";").map((part) => part.trim()).filter(Boolean)) {
+  for (const statement of sql.replace(/^\s*--.*$/gm, "").split(";").map((part) => part.trim()).filter(Boolean)) {
     await db.prepare(statement).run();
   }
 }
@@ -35,11 +35,19 @@ describe("phase 1 domain services against the real local D1 binding", () => {
     await applyMigration("infra/cloudflare/d1/migrations/0005_business_plan_entitlements.sql");
     await applyMigration("infra/cloudflare/d1/migrations/0006_owner_branch_contracts.sql");
     await applyMigration("infra/cloudflare/d1/migrations/0007_catalog_artifact_activation.sql");
+    await applyMigration("infra/cloudflare/d1/migrations/0009_wifi_leads_entitlements.sql");
+    await applyMigration("infra/cloudflare/d1/migrations/0013_catalog_product_descriptions.sql");
+    await applyMigration("infra/cloudflare/d1/migrations/0014_staff_lifecycle.sql");
     await db.prepare(`INSERT INTO businesses (id,name,status,plan_tier,created_at,updated_at)
       VALUES ('b1','Business','active','T2','2026-01-01','2026-01-01')`).run();
     await db.prepare(`INSERT INTO business_pages (id,business_id,page_kind,title,slug,language,template_id,created_at,updated_at)
       VALUES ('pg1','b1','main','Business','business','en','profile-default','2026-01-01','2026-01-01')`).run();
     await db.prepare("INSERT INTO page_catalogs (page_id, revision, updated_at) VALUES ('pg1',1,'2026-01-01')").run();
+    await db.prepare(`INSERT INTO page_sections(id,page_id,section_kind,position,enabled,content_json,revision,updated_at)
+      VALUES ('pg1-profile','pg1','profile-view',0,1,?,1,'2026-01-01')`).bind(JSON.stringify({
+      contact: { phone: "+14165550148", whatsapp: "https://wa.me/14165550148" },
+      actions: { directions: "https://maps.example.test", reviews: "https://reviews.example.test" },
+    })).run();
   });
 
   afterAll(async () => { await platform?.dispose(); });
@@ -106,6 +114,19 @@ describe("phase 1 domain services against the real local D1 binding", () => {
       completedAt: "2026-06-01T09:00:02Z", success: true })).toBe(false);
   });
 
+  it("activates a schedule whose start has already passed when it is published", async () => {
+    const draft = await saveScheduleDraft(db, { businessId: "b1", pageId: "pg1", actorId: "staff1", id: "notice-live",
+      kind: "announcement", expectedRevision: 0, expectedGeneration: 0, timezone: "Africa/Cairo", allDay: false,
+      localStart: "03:00", localEnd: "03:00", selectedUtcOffset: "+03:00",
+      startsAtUtc: "2026-05-01T00:00:00Z", endsAtUtc: "2026-05-08T00:00:00Z",
+      draft: { en: "Open now", ar: "مفتوح الآن" }, updatedAt: "2026-05-01T00:00:00Z", idempotencyKey: "save-notice-live" });
+    const published = await publishSchedule(db, { businessId: "b1", pageId: "pg1", actorId: "staff1", id: draft.id,
+      expectedRevision: draft.revision, expectedGeneration: draft.generation, operationId: "publish-notice-live-op",
+      publishedAt: "2026-05-01T00:01:00Z", idempotencyKey: "publish-notice-live" });
+    expect(published.state).toBe("active");
+    expect(await claimDueScheduleWork(db, { nowUtc: "2026-05-01T00:01:00Z", limit: 10 })).toHaveLength(0);
+  });
+
   it("uses half-open UTC overlap checks for overrides and only overlaps offers on shared products", async () => {
     const makeSchedule = (id: string, kind: "availability_override" | "offer", start: string, end: string, draft: unknown) =>
       saveScheduleDraft(db, { businessId: "b1", pageId: "pg1", actorId: "staff1", id, kind,
@@ -126,12 +147,12 @@ describe("phase 1 domain services against the real local D1 binding", () => {
 
     await saveCatalog(db, { businessId: "b1", pageId: "pg1", expectedRevision: 3,
       updatedAt: "2026-07-01", products: [catalogProduct("offer-product-a", "A"), catalogProduct("offer-product-b", "B")] });
-    const offerA = await makeSchedule("offer-a", "offer", "2026-08-01T09:00:00Z", "2026-08-01T10:00:00Z", { productIds: ["offer-product-a"] });
+    const offerA = await makeSchedule("offer-a", "offer", "2026-08-01T09:00:00Z", "2026-08-01T10:00:00Z", { productIds: ["offer-product-a"], discount: { type: "percent", value: 20 } });
     await publish(offerA.id, offerA.revision, offerA.generation);
-    const collidingOffer = await makeSchedule("offer-collision", "offer", "2026-08-01T09:30:00Z", "2026-08-01T11:00:00Z", { productIds: ["offer-product-a"] });
+    const collidingOffer = await makeSchedule("offer-collision", "offer", "2026-08-01T09:30:00Z", "2026-08-01T11:00:00Z", { productIds: ["offer-product-a"], discount: { type: "percent", value: 20 } });
     await expect(publish(collidingOffer.id, collidingOffer.revision, collidingOffer.generation))
       .rejects.toMatchObject({ code: "schedule_overlap", status: 409 });
-    const separateOffer = await makeSchedule("offer-b", "offer", "2026-08-01T09:30:00Z", "2026-08-01T11:00:00Z", { productIds: ["offer-product-b"] });
+    const separateOffer = await makeSchedule("offer-b", "offer", "2026-08-01T09:30:00Z", "2026-08-01T11:00:00Z", { productIds: ["offer-product-b"], discount: { type: "percent", value: 20 } });
     await expect(publish(separateOffer.id, separateOffer.revision, separateOffer.generation)).resolves.toMatchObject({ state: "scheduled" });
   });
 

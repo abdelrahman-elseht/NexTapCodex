@@ -32,24 +32,24 @@ describe("scheduled availability effects against local D1", () => {
 
   afterAll(async () => { await platform?.dispose(); });
 
-  it("applies weekly hours, availability, localized notice, and eligible products to a publication snapshot", () => {
+  it("applies schedules and annotates eligible products without hiding the rest of the catalog", () => {
     const snapshot = applyScheduleEffectsToSnapshot({
       profile: { ...northsideProfile, language: "en", openingHours: [], openStatus: "Open" },
       catalog: { pageId: "effect-page", revision: 4, categories: [], products: [
         { id: "coffee", productCode: "coffee", title: { en: "Coffee" }, options: [], position: 0,
-          statusLabels: {}, imageAssetId: null, categoryIds: [] },
+          statusLabels: {}, imageAssetId: null, categoryIds: [], priceMinor: 1000 },
         { id: "tea", productCode: "tea", title: { en: "Tea" }, options: [], position: 1,
-          statusLabels: {}, imageAssetId: null, categoryIds: [] },
+          statusLabels: {}, imageAssetId: null, categoryIds: [], priceMinor: 1000 },
       ] },
       effects: [
-        { kind: "weekly_hours", generation: 2, timezone: "Africa/Cairo", payload: [
+        { kind: "weekly_hours", generation: 2, timezone: "Africa/Cairo", endsAtUtc: "2026-01-01T00:00:00Z", payload: [
           { weekday: 1, startMinute: 1320, endMinute: 120, allDay: false },
           { weekday: 2, startMinute: 0, endMinute: 0, allDay: true },
         ] },
-        { kind: "availability_override", generation: 3, timezone: "Africa/Cairo", payload: { state: "closed" } },
-        { kind: "announcement", generation: 5, timezone: "Africa/Cairo", payload: { en: "Holiday hours", ar: "ساعات العطلة" } },
-        { kind: "offer", generation: 8, timezone: "Africa/Cairo", payload: { productIds: ["tea"] } },
-        { kind: "offer", generation: 9, timezone: "Africa/Cairo", payload: { productIds: ["coffee"] } },
+        { kind: "availability_override", generation: 3, timezone: "Africa/Cairo", endsAtUtc: "2026-01-01T00:00:00Z", payload: { state: "closed" } },
+        { kind: "announcement", generation: 5, timezone: "Africa/Cairo", endsAtUtc: "2026-01-01T00:00:00Z", payload: { en: "Holiday hours", ar: "ساعات العطلة" } },
+        { kind: "offer", generation: 8, timezone: "Africa/Cairo", endsAtUtc: "2026-08-01T10:00:00Z", payload: { productIds: ["tea"], discount: { type: "percent", value: 20 } } },
+        { kind: "offer", generation: 9, timezone: "Africa/Cairo", endsAtUtc: "2026-08-01T10:00:00Z", payload: { productIds: ["coffee"], discount: { type: "fixed", value: 250 } } },
       ],
     });
     expect(snapshot.profile.openingHours).toEqual([
@@ -59,16 +59,24 @@ describe("scheduled availability effects against local D1", () => {
     expect(snapshot.profile.openStatus).toBe("Closed");
     expect(snapshot.profile.update).toEqual({ label: "UPDATE", age: "Scheduled", message: "Holiday hours" });
     expect(snapshot.catalog?.products.map((product) => product.id)).toEqual(["coffee", "tea"]);
+    expect(snapshot.catalog?.products.map((product) => product.offer?.priceMinorAfter)).toEqual([750, 800]);
+  });
+
+  it("keeps hidden prices out of the offer annotation", () => {
+    const snapshot = applyScheduleEffectsToSnapshot({ profile: northsideProfile, catalog: { pageId: "p", revision: 1, categories: [], products: [
+      { id: "hidden", productCode: "h", title: {}, options: [], position: 0, statusLabels: {}, imageAssetId: null, categoryIds: [] },
+    ] }, effects: [{ kind: "offer", generation: 1, timezone: "UTC", endsAtUtc: "end", payload: { productIds: ["hidden"], discount: { type: "percent", value: 10 }, badge: "hot" } }] });
+    expect(snapshot.catalog?.products[0]?.offer).toEqual({ discount: { type: "percent", value: 10 }, badge: "hot", endsAtUtc: "end" });
   });
 
   it("formats the published weekly schedule and announcement in Arabic", () => {
     const snapshot = applyScheduleEffectsToSnapshot({
       profile: { ...northsideProfile, language: "ar", openingHours: [], openStatus: "مفتوح" }, catalog: null,
       effects: [
-        { kind: "weekly_hours", generation: 1, timezone: "Africa/Cairo", payload: [
+        { kind: "weekly_hours", generation: 1, timezone: "Africa/Cairo", endsAtUtc: "2026-01-01T00:00:00Z", payload: [
           { weekday: 5, startMinute: 540, endMinute: 1020, allDay: false },
         ] },
-        { kind: "announcement", generation: 1, timezone: "Africa/Cairo", payload: { en: "Closed", ar: "مغلق" } },
+        { kind: "announcement", generation: 1, timezone: "Africa/Cairo", endsAtUtc: "2026-01-01T00:00:00Z", payload: { en: "Closed", ar: "مغلق" } },
       ],
     });
     expect(snapshot.profile.openingHours).toEqual([{ day: "الجمعة", hours: "09:00–17:00" }]);

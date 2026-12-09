@@ -1,0 +1,154 @@
+// Owns choosing a private media photo for one profile image field: pick from the page library or upload a new file.
+// Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
+import { useEffect, useState } from "react";
+import { ImagePlus } from "lucide-react";
+import { ownerGet, ownerPath, ownerRequest } from "@/apps/owner/api";
+import { OwnerMediaUploadError, prepareOwnerMediaUpload } from "@/apps/owner/media-upload";
+import { Button } from "@/apps/shared/components/ui/button";
+import { Input } from "@/apps/shared/components/ui/input";
+import { cn } from "@/apps/shared/utils";
+import { pick, type Locale } from "../copy";
+import type { ProfileImage } from "../profile-model";
+
+export type EditorContext = { businessId: string; pageId: string; locale: Locale };
+
+type LibraryAsset = { id: string; contentType: string };
+
+const ALLOWED_TYPES = ["image/avif", "image/webp"] as const;
+/** Raster formats the browser can decode and compress; SVG and others are refused before processing. */
+const UPLOAD_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"] as const;
+
+function isAllowedType(value: string): value is "image/avif" | "image/webp" {
+  return (ALLOWED_TYPES as readonly string[]).includes(value);
+}
+
+/** Preview URL for an image: private media goes through the owner preview route, bundled assets through /profile-assets. */
+export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string {
+  if (!image) return "";
+  if (image.mediaAssetId && image.mediaContentType) {
+    const extension = image.mediaContentType === "image/webp" ? "webp" : "avif";
+    return ownerPath(ctx.businessId, ctx.pageId, `/preview/media/${encodeURIComponent(image.mediaAssetId)}.${extension}`);
+  }
+  if (!image.src) return "";
+  if (/^https:\/\//.test(image.src)) return image.src;
+  return `/profile-assets/${image.src.replace(/^\/+/, "").replace(/^profile-assets\//, "")}`;
+}
+
+export function PhotoPicker({ ctx, label, image, alt, onChange }: {
+  ctx: EditorContext;
+  label: string;
+  image: ProfileImage | null;
+  alt: string;
+  onChange: (next: ProfileImage) => void;
+}) {
+  const { locale } = ctx;
+  const [open, setOpen] = useState(false);
+  const [assets, setAssets] = useState<LibraryAsset[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  // A saved photo id carries no content type, which sets the preview extension; the library supplies it.
+  const needsType = Boolean(image?.mediaAssetId && !image.mediaContentType);
+  const knownType = needsType ? assets?.find((asset) => asset.id === image?.mediaAssetId)?.contentType : undefined;
+  const url = imageUrl(ctx, image && knownType && isAllowedType(knownType) ? { ...image, mediaContentType: knownType } : image);
+
+  useEffect(() => {
+    if ((!open && !needsType) || assets) return;
+    let cancelled = false;
+    ownerGet<{ assets: LibraryAsset[] }>(ctx.businessId, ctx.pageId, "/media")
+      .then((result) => { if (!cancelled) setAssets(result.assets); })
+      .catch(() => { if (!cancelled) setAssets([]); if (!cancelled) setMessage(pick(locale, "Your photo library could not load. Try again or upload a photo.", "تعذر تحميل مكتبة الصور. حاول مرة أخرى أو ارفع صورة.")); });
+    return () => { cancelled = true; };
+  }, [open, needsType, assets, ctx.businessId, ctx.pageId, locale]);
+
+  function choose(asset: LibraryAsset) {
+    if (!isAllowedType(asset.contentType)) {
+      setMessage(pick(locale, "This photo format cannot be shown. Choose another photo.", "لا يمكن عرض صيغة هذه الصورة. اختر صورة أخرى."));
+      return;
+    }
+    onChange({ src: "", alt, mediaAssetId: asset.id, mediaContentType: asset.contentType });
+    setMessage("");
+    setOpen(false);
+  }
+
+  async function upload(file: File) {
+    if (!(UPLOAD_TYPES as readonly string[]).includes(file.type)) {
+      setMessage(pick(locale, "Use a PNG, JPG or WebP photo.", "استخدم صورة بصيغة PNG أو JPG أو WebP."));
+      return;
+    }
+    setBusy(true);
+    setMessage(pick(locale, "Preparing photo…", "جارٍ تجهيز الصورة…"));
+    try {
+      const prepared = await prepareOwnerMediaUpload(file);
+      setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
+      const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
+        method: "POST",
+        headers: { "Content-Type": prepared.type },
+        body: prepared,
+      });
+      setAssets(null);
+      choose(created);
+    } catch (error) {
+      setMessage(error instanceof OwnerMediaUploadError && error.reason === "unsupported"
+        ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
+        : pick(locale, "The photo did not upload. Try a smaller photo.", "لم تُرفع الصورة. جرّب صورة أصغر."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      <span className="text-sm font-medium">{label}</span>
+      <div className="flex items-center gap-3">
+        <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">
+          {url ? <img src={url} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />}
+        </div>
+        <Button type="button" variant="outline" className="min-h-11" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          {url ? pick(locale, "Change photo", "تغيير الصورة") : pick(locale, "Choose photo", "اختيار صورة")}
+        </Button>
+      </div>
+      {open && (
+        <div className="grid gap-3 rounded-xl border p-3">
+          <label className="grid gap-1.5 text-sm">
+            {pick(locale, "Upload a new photo", "رفع صورة جديدة")}
+            <Input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" disabled={busy} onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void upload(file);
+            }} />
+          </label>
+          {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+          {assets === null ? (
+            <p className="text-sm text-muted-foreground">{pick(locale, "Loading your photos…", "جارٍ تحميل صورك…")}</p>
+          ) : assets.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{pick(locale, "No photos yet. Upload one above.", "لا توجد صور بعد. ارفع صورة من الأعلى.")}</p>
+          ) : (
+            <ul className="grid grid-cols-3 gap-2">
+              {assets.map((asset) => {
+                const selected = image?.mediaAssetId === asset.id;
+                return (
+                  <li key={asset.id}>
+                    <button
+                      type="button"
+                      aria-label={pick(locale, "Use this photo", "استخدام هذه الصورة")}
+                      aria-pressed={selected}
+                      onClick={() => choose(asset)}
+                      className={cn("block aspect-square w-full overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", selected ? "border-primary" : "border-transparent")}
+                    >
+                      <img
+                        src={imageUrl(ctx, { src: "", alt, mediaAssetId: asset.id, mediaContentType: isAllowedType(asset.contentType) ? asset.contentType : undefined })}
+                        alt=""
+                        className="size-full object-cover"
+                      />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+      {!open && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+    </div>
+  );
+}

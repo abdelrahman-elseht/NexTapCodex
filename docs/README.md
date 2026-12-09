@@ -8,14 +8,13 @@ This tree keeps the current Cloudflare target, migration acceptance requirements
 - [Target architecture](ARCHITECTURE.md) defines Cloudflare runtime boundaries and local/staging/production parity.
 - [Testing and acceptance guide](TESTING.md) defines target test layers and evidence requirements.
 - [Landing delivery and Supabase exit PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) is authoritative for target architecture, URLs, migration scope, security, performance, operations, and exit criteria.
-- [AI implementation handoff](AI_HANDOFF_PROMPT.md) is the copy-ready brief.
-- [Rebuild execution plan](REBUILD_EXECUTION_PLAN.md) records the current owner direction to execute one complete replacement workstream and the profile stack recommendation.
+- [Rebuild execution plan](REBUILD_EXECUTION_PLAN.md) defines the current sequence and release gates for rebuild tasks. Consult its design-reference requirements when the task falls within its scope.
 - [User and admin stories](specs/USER_ADMIN_STORIES.md) records customer, staff, owner, card, and manufacturing outcomes to preserve.
 - [Data model](DATA_MODEL.md) and [CODEBOOK](../CODEBOOK.md) provide current/target entity relationships and stable domain terms.
 
 ## Detailed acceptance specifications
 
-The execution specifications below remain domain contracts and test inventories. Their historical phase sequencing is not the implementation sequence for this clean rebuild.
+The execution specifications below remain domain contracts and test inventories. Their historical phase sequencing is not the implementation sequence for this clean rebuild. Follow the three current rebuild phases in the execution plan.
 
 - [Phase 0 routing plan](specs/NEXTAP_PHASE_0_EXECUTION_PLAN.md)
 - [Phase 1 environments and controls](specs/NEXTAP_PHASE_1_EXECUTION_SPEC.md)
@@ -41,6 +40,8 @@ The execution specifications below remain domain contracts and test inventories.
 - [Recurring Cloudflare setup issue](known-issues/cloudflare-setup.md)
 
 ## Current decisions and evidence
+
+- [Owner-selected analytics and branch catalog publication](designs/OWNER_SELECTED_ANALYTICS_AND_BRANCH_CATALOG_PUBLICATION.md) records the approved GA4 Direct event shape, branch-scoped tracking caps/reports, and selective catalog publication design; implementation must first amend the conflicting PRD and Phase 4.5 contracts.
 
 - [Profile delivery baseline and migration audit](research/LANDING_PAGE_CLOUDFLARE_MIGRATION_AUDIT.md)
 - [Profile feature, cost, and performance analysis](research/CLOUDFLARE_PROFILE_FEATURES_COST_AND_PERFORMANCE_20261114.md)

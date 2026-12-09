@@ -1,0 +1,129 @@
+// Owns private-source media collection and the renderer-safe transformations used by publication.
+import type { D1Database } from "@cloudflare/workers-types";
+import type { BusinessProfileViewModel } from "../../profile-ui/profile-view-model";
+import type { getCatalogSnapshotByRevision } from "../catalog";
+import type { BusinessBrandSettings } from "../staff-brand";
+import { DomainError } from "../errors";
+
+export interface PublicationMediaRow {
+  id: string;
+  business_id: string;
+  page_id: string;
+  object_key: string;
+  byte_length: number;
+  sha256: string;
+  content_type: "image/avif" | "image/webp";
+  width: number | null;
+  height: number | null;
+  publicId: string;
+}
+
+export async function loadPublicationMedia(
+  db: D1Database,
+  pageId: string,
+  businessId: string,
+  brandAssetIds: string[],
+): Promise<PublicationMediaRow[]> {
+  const result = await db.prepare(`SELECT DISTINCT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height FROM page_media_references r
+    JOIN media_assets m ON m.id = r.media_asset_id AND m.page_id = r.page_id
+    WHERE r.page_id = ? AND m.privacy = 'private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
+    UNION
+    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height FROM media_assets m
+    WHERE m.id IN (?, ?) AND m.business_id = ? AND m.privacy = 'private'
+      AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
+    ORDER BY id`)
+    .bind(pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId).all<Omit<PublicationMediaRow, "publicId">>();
+  if (brandAssetIds.some((id) => !(result.results ?? []).some((asset) => asset.id === id))) {
+    throw new DomainError("publication_media_reference_missing", 409);
+  }
+  return (result.results ?? []).map((asset) => ({
+    ...asset,
+    publicId: `media_${encodeURIComponent(asset.id)}_${asset.sha256}`,
+  }));
+}
+
+export function applyBusinessBrandSettings(
+  profile: BusinessProfileViewModel,
+  brand: Pick<BusinessBrandSettings, "paletteId" | "logoAssetId" | "coverAssetId">,
+): BusinessProfileViewModel {
+  return {
+    ...profile,
+    paletteId: brand.paletteId,
+    ...(brand.logoAssetId ? { logo: { ...profile.logo, mediaAssetId: brand.logoAssetId } } : {}),
+    ...(brand.coverAssetId ? { cover: { ...profile.cover, mediaAssetId: brand.coverAssetId } } : {}),
+  };
+}
+
+export function transformProfileMedia(
+  profile: BusinessProfileViewModel,
+  assets: ReadonlyMap<string, PublicationMediaRow>,
+): BusinessProfileViewModel {
+  function mapValue(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(mapValue);
+    if (!value || typeof value !== "object") return value;
+    const record = value as Record<string, unknown>;
+    if (typeof record.mediaAssetId === "string") {
+      const asset = assets.get(record.mediaAssetId);
+      if (!asset) throw new DomainError("publication_media_reference_missing", 409);
+      return { ...record, mediaAssetId: asset.publicId, mediaContentType: asset.content_type };
+    }
+    return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
+  }
+  return { ...(mapValue(profile) as BusinessProfileViewModel), mediaBasePath: "/media" };
+}
+
+/** Content type of the business's private draft or original media assets, keyed by asset id. */
+export async function mediaContentTypes(db: D1Database, businessId: string, ids: string[]): Promise<Map<string, "image/avif" | "image/webp">> {
+  if (!ids.length) return new Map();
+  const rows = await db.prepare(`SELECT id, content_type FROM media_assets WHERE business_id = ? AND id IN (${ids.map(() => "?").join(",")})
+    AND privacy = 'private' AND media_role IN ('original','draft') AND deleted_at IS NULL`)
+    .bind(businessId, ...ids).all<{ id: string; content_type: "image/avif" | "image/webp" }>();
+  return new Map((rows.results ?? []).map((row) => [row.id, row.content_type]));
+}
+
+/** Draft catalog photos for the owner preview: asset id to <basePath>/<id>.<avif|webp>, since drafts are not published under /media yet. */
+export async function previewCatalogMedia(db: D1Database, businessId: string, imageAssetIds: Array<string | null>, basePath: string): Promise<Record<string, string>> {
+  const types = await mediaContentTypes(db, businessId, [...new Set(imageAssetIds.filter((id): id is string => Boolean(id)))]);
+  return Object.fromEntries([...types].map(([id, type]) => [id, `${basePath}/${encodeURIComponent(id)}.${type === "image/webp" ? "webp" : "avif"}`]));
+}
+
+export async function applyMediaContentTypes(
+  db: D1Database, profile: BusinessProfileViewModel, businessId: string,
+): Promise<BusinessProfileViewModel> {
+  const ids = [...new Set(collectMediaIds(profile))];
+  if (!ids.length) return profile;
+  const types = await mediaContentTypes(db, businessId, ids);
+  function mapValue(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(mapValue);
+    if (!value || typeof value !== "object") return value;
+    const record = value as Record<string, unknown>;
+    if (typeof record.mediaAssetId === "string" && types.has(record.mediaAssetId)) {
+      return { ...record, mediaContentType: types.get(record.mediaAssetId) };
+    }
+    return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
+  }
+  return mapValue(profile) as BusinessProfileViewModel;
+}
+
+export function transformCatalogMedia(
+  catalog: NonNullable<Awaited<ReturnType<typeof getCatalogSnapshotByRevision>>>,
+  assets: ReadonlyMap<string, PublicationMediaRow>,
+): typeof catalog {
+  return {
+    ...catalog,
+    products: catalog.products.map((product) => {
+      if (!product.imageAssetId) return product;
+      const asset = assets.get(product.imageAssetId);
+      if (!asset) throw new DomainError("publication_catalog_media_missing", 409);
+      return { ...product, imageAssetId: asset.publicId };
+    }),
+  };
+}
+
+export function collectMediaIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(collectMediaIds);
+  if (!value || typeof value !== "object") return [];
+  const record = value as Record<string, unknown>;
+  const found = typeof record.mediaAssetId === "string" ? [record.mediaAssetId] : [];
+  return [...found, ...Object.values(record).flatMap(collectMediaIds)];
+}

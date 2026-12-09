@@ -1,0 +1,65 @@
+/* Arabic (RTL) overrides for the bound site page. Loaded only when the page language is "ar" (render-site-page.ts), after site.css.
+   Owns the Arabic font faces and the mirroring of the prototype layout. English pages never load this file.
+   Rules: logical or [dir=rtl] overrides only, so site.css stays verbatim. Positions mirror around the 390px canvas. */
+
+/* Tajawal (profile font, Arabic and Latin ranges) for all text. The site.css families (Poppins, Open Sans, Instrument Sans) are not used on Arabic pages. */
+@font-face {
+  font-family: "Tajawal";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+0660-0669, U+0020-007E;
+}
+@font-face {
+  font-family: "Tajawal";
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("/profile-assets/fonts/tajawal-600-700.af75b068ceb5b62b.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+0660-0669, U+0020-007E;
+}
+
+html[dir="rtl"] *:not(svg):not(svg *) {
+  font-family: "Tajawal", system-ui, sans-serif;
+}
+
+/* Mirroring (slice 4b). Inline offsets are mirrored by the server (inlineStart, mirrorTabbar). These rules mirror the
+   class-based physical left/right, padding, margin, text-align and origin rules that the Arabic layout needs. Each value
+   keeps its distance from the start edge; site.css stays verbatim. */
+html[dir="rtl"] .contacts-btn { left: auto; right: 16px; }
+html[dir="rtl"] .tab-icon { left: auto; right: 53px; }
+html[dir="rtl"] .tab-bubble { left: auto; right: 0; }
+/* the bar art is drawn for the left-to-right order; flipping it puts Home's notch under the right-hand tab (TAB_CX stays the same) */
+html[dir="rtl"] .tabbar-bar { transform: scaleX(-1); }
+html[dir="rtl"] .site-hero-meta { padding-left: 0; padding-right: 113px; }
+html[dir="rtl"] .site-hero-row.site-hero-rating { padding-left: 0; padding-right: 60.5px; }
+html[dir="rtl"] .site-hero-line-2 { margin-left: 0; margin-right: 2.79px; }
+html[dir="rtl"] .flip-ptxt { left: auto; right: 12px; }
+html[dir="rtl"] .flip-item { transform: translateX(24px); }
+html[dir="rtl"] .flip-cta svg { transform: scaleX(-1); }
+html[dir="rtl"] .flip-cta:hover svg { transform: scaleX(-1) translateX(4px); }
+html[dir="rtl"] .faq-q { text-align: right; border-radius: 18px 18px 6px 18px; }
+html[dir="rtl"] .faq-row { transform-origin: left bottom; }
+html[dir="rtl"] .pay { padding-left: 0; padding-right: 12px; }
+html[dir="rtl"] button.pay { padding: 0 12px 0 0; text-align: right; }
+html[dir="rtl"] .hero-title { margin-left: 0; margin-right: 16px; }
+html[dir="rtl"] .search { margin-left: 0; margin-right: 16px; padding-left: 0; padding-right: 16px; }
+html[dir="rtl"] .offers { padding-left: 0; padding-right: 16px; }
+html[dir="rtl"] .offers-count { text-align: left; }
+html[dir="rtl"] .offer-label { left: auto; right: 12px; }
+html[dir="rtl"] .offer-panel { left: auto; right: 0; }
+html[dir="rtl"] .glass { left: auto; right: -8px; }
+html[dir="rtl"] .chips { margin-left: 0; margin-right: -16px; }
+html[dir="rtl"] .chip { padding: 0 4px 0 0; }
+html[dir="rtl"] .chip-text { padding: 0 8px 0 16px; }
+html[dir="rtl"] .product-add { left: auto; right: 142px; }
+html[dir="rtl"] .sheet-close { left: auto; right: 302px; }
+html[dir="rtl"] .scroll-thumb { right: auto; left: 2px; }
+html[dir="rtl"] .pay-head, html[dir="rtl"] .wifi-front .pay-title { padding-right: 0; padding-left: 44px; }
+html[dir="rtl"] .cart-item-info { padding: 8px 8px 8px 16px; }
+html[dir="rtl"] .cart-sum-row small { margin-left: 0; margin-right: 2px; }
+html[dir="rtl"] .hours-row .time { text-align: left; }
+
+/* Rolling numbers keep left-to-right digit order inside Arabic text (otherwise 3.60 reads as 06.3). */
+html[dir=rtl] flow-number{direction:ltr;unicode-bidi:isolate}

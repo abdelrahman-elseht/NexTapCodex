@@ -1,0 +1,26 @@
+// Maps a BusinessProfileViewModel to the cart settings embedded in the site data (order types, charges, WhatsApp destination, receipt shop).
+// Owns that mapping only. Excludes the cart and receipt behaviour (public/profile-assets/site/cart.js, cart-order.js) and catalog data.
+import type { OrderCharges } from "../../domain/order-charges";
+import type { BusinessProfileViewModel } from "../profile-view-model";
+import type { LocalizedText, SiteCartSettings, SiteOrderModeId } from "./site-data";
+
+// Prototype labels (EN/AR). Order types the page does not offer are left out; a page without a presentation offers all three.
+const ORDER_MODE_ORDER: readonly SiteOrderModeId[] = ["dine_in", "delivery", "pickup"];
+const ORDER_MODE_LABELS: Record<SiteOrderModeId, LocalizedText> = {
+  dine_in: { en: "On-site", ar: "داخل المكان" },
+  delivery: { en: "Delivery", ar: "توصيل" },
+  pickup: { en: "Pickup", ar: "استلام" },
+};
+
+export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSettings {
+  // presentation.preset.fulfilmentModes is already the owner's selection intersected with the business-type preset
+  const offered: ReadonlyArray<string> = model.presentation?.preset.fulfilmentModes ?? ORDER_MODE_ORDER;
+  const charges: OrderCharges | null = model.orderCharges ?? null;
+  return {
+    orderModes: ORDER_MODE_ORDER.filter((id) => offered.includes(id)).map((id) => ({ id, label: ORDER_MODE_LABELS[id] })),
+    charges,
+    whatsapp: (model.contact.whatsapp ?? "").trim(),
+    // the receipt's area is the first branch's address (the view model has no page-level address)
+    business: { name: model.businessName, area: model.branches?.[0]?.address ?? "" },
+  };
+}

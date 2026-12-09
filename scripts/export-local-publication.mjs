@@ -1,13 +1,120 @@
 import { DatabaseSync } from "node:sqlite";
-import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { transform } from "esbuild";
 import { contactFileResponse } from "../workers/phase1-foundation/src/domain/contact.ts";
-import { renderProfilePage } from "../workers/phase1-foundation/src/profile-ui/profile-renderer.ts";
+import { renderSitePage } from "../workers/phase1-foundation/src/profile-ui/site/render-site-page.ts";
 import { locateD1File, readR2Object, requireIntegrity, sha256, withLocalBindings } from "./local-backup.mjs";
+import { generateHeadersFile } from "./public-cache-policy.mjs";
 
 const hashPattern = /^[a-f0-9]{64}$/;
+const profileAssetsSource = fileURLToPath(new URL("../workers/phase1-foundation/public/profile-assets/", import.meta.url));
+
+// Every asset the profile HTML loads is fingerprinted so the public service worker can cache it for offline use.
+const fingerprintedProfileAssets = ["profile-cart-routing.js"];
+
+async function profileAssetNames() {
+  const names = [];
+  const sources = [...fingerprintedProfileAssets];
+  const site = join(profileAssetsSource, "site");
+  async function collectSite(directory, prefix = "site/") {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await collectSite(path, `${prefix}${entry.name}/`);
+      else if (entry.isFile() && /\.(?:css|js|woff2|png|jpe?g|webp|svg)$/.test(entry.name)) sources.push(`${prefix}${entry.name}`);
+    }
+  }
+  await collectSite(site).catch((error) => error.code === "ENOENT" ? undefined : Promise.reject(error));
+  const contents = new Map(await Promise.all(sources.map(async (source) => [source, await readFile(join(profileAssetsSource, source))])));
+  const namesBySource = new Map();
+  for (const source of sources) {
+    const extension = source.split(".").at(-1);
+    const bytes = contents.get(source);
+    const name = `${source.slice(0, -extension.length - 1)}.${sha256(bytes).slice(0, 16)}.${extension}`;
+    namesBySource.set(source, name);
+    names.push({ source, name, bytes });
+  }
+  for (const asset of names) {
+    if (!asset.source.startsWith("site/") || !asset.source.endsWith(".css")) continue;
+    let css = asset.bytes.toString("utf8");
+    for (const [source, name] of namesBySource) css = css.replaceAll(`/profile-assets/${source})`, `/profile-assets/${name})`);
+    asset.bytes = Buffer.from(css, "utf8");
+    const extension = "css";
+    asset.name = `${asset.source.slice(0, -extension.length - 1)}.${sha256(asset.bytes).slice(0, 16)}.${extension}`;
+  }
+  return names;
+}
+
+// Pages load the profile stylesheet and component assets as one bundle each; these match the renderer's tags.
+const profileStylesheetPattern = /<link rel="stylesheet" href="\/profile-assets\/(site\/[^"]+\.css)">/g;
+const profileComponentScriptPattern = /<script src="\/profile-assets\/(site\/[^"]+\.js)" defer><\/script>/g;
+const relativeCssUrlPattern = /url\(\s*(["']?)(?![a-zA-Z][a-zA-Z0-9+.-]*:|\/|#)([^"')\s]+)\1\s*\)/g;
+
+function absoluteCssUrls(css, source) {
+  const directory = posix.dirname(source);
+  return css.replace(relativeCssUrlPattern, (_, quote, reference) => {
+    const resolved = posix.normalize(posix.join(directory, reference));
+    if (resolved.startsWith("..")) fail(`Profile asset ${source} references outside the asset root`);
+    return `url(${quote}/profile-assets/${resolved}${quote})`;
+  });
+}
+
+function replaceFirstOnly(html, pattern, replacement) {
+  let replaced = false;
+  return html.replace(pattern, () => {
+    const result = replaced ? "" : replacement;
+    replaced = true;
+    return result;
+  });
+}
+
+async function bundleProfileAssets(html, bundles) {
+  // The prototype renderer loads its individual scripts in strict document order; static export fingerprints them separately.
+  if (html.includes('href="/profile-assets/site/site.css"')) return html;
+  const stylesheets = [...html.matchAll(profileStylesheetPattern)].map((match) => match[1]);
+  const scripts = [...html.matchAll(profileComponentScriptPattern)].map((match) => match[1]);
+  if (stylesheets.length === 0) fail("Profile HTML has no stylesheet to bundle");
+  const cssSources = [];
+  for (const source of stylesheets) {
+    cssSources.push(absoluteCssUrls(await readFile(join(profileAssetsSource, source), "utf8"), source));
+  }
+  const css = (await transform(cssSources.join("\n"), { loader: "css", minify: true })).code;
+  const cssName = `bundles/${sha256(Buffer.from(css)).slice(0, 16)}.css`;
+  bundles.set(cssName, Buffer.from(css));
+  let bundled = replaceFirstOnly(html, profileStylesheetPattern, `<link rel="stylesheet" href="/profile-assets/${cssName}">`);
+  if (scripts.length > 0) {
+    const jsSources = [];
+    for (const source of scripts) {
+      jsSources.push(`;(()=>{\n${await readFile(join(profileAssetsSource, source), "utf8")}\n})();`);
+    }
+    const js = (await transform(jsSources.join("\n"), { loader: "js", minify: true, target: "es2019" })).code;
+    const jsName = `bundles/${sha256(Buffer.from(js)).slice(0, 16)}.js`;
+    bundles.set(jsName, Buffer.from(js));
+    bundled = replaceFirstOnly(bundled, profileComponentScriptPattern, `<script src="/profile-assets/${jsName}" defer></script>`);
+  }
+  return bundled;
+}
+
+async function copyProfileAssets(output, fingerprinted, bundles) {
+  const destination = join(output, "profile-assets");
+  await cp(profileAssetsSource, destination, { recursive: true });
+  for (const { source, name, bytes: fingerprintedBytes } of fingerprinted) {
+    const sourcePath = join(destination, source);
+    const bytes = fingerprintedBytes ?? await readFile(sourcePath);
+    await writeFileOnce(join(destination, name), bytes);
+    if (!source.startsWith("site/")) await rm(sourcePath);
+  }
+  await mkdir(join(destination, "bundles"), { recursive: true });
+  for (const [name, bytes] of bundles) await writeFileOnce(join(destination, name), bytes);
+  await cp(fileURLToPath(new URL("../workers/phase1-foundation/public/sw.js", import.meta.url)), join(output, "sw.js"));
+}
+
+function fingerprintProfileReferences(html, fingerprinted) {
+  return fingerprinted.reduce((result, { source, name }) =>
+    result.replaceAll(`/profile-assets/${source}"`, `/profile-assets/${name}"`), html);
+}
 
 function fail(message) {
   throw new Error(message);
@@ -62,17 +169,7 @@ function writeFileOnce(path, bytes) {
   return writeFile(path, bytes, { flag: "wx", mode: 0o644 });
 }
 
-async function writeFileIfSame(path, bytes) {
-  try {
-    await writeFileOnce(path, bytes);
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
-    const existing = await readFile(path);
-    if (!existing.equals(Buffer.from(bytes))) fail(`Conflicting static export file ${path}`);
-  }
-}
-
-function activePages(db) {
+export function activePages(db) {
   return db.prepare(`SELECT p.id AS page_id, p.business_id, p.slug, p.availability_state,
       p.deleted_at, p.published_publication_id, b.status AS business_status, b.plan_tier,
       pub.id, pub.page_id AS publication_page_id, pub.business_id AS publication_business_id,
@@ -82,7 +179,7 @@ function activePages(db) {
     JOIN businesses b ON b.id = p.business_id
     JOIN page_publications pub ON pub.id = p.published_publication_id
     WHERE p.published_publication_id IS NOT NULL AND p.deleted_at IS NULL
-      AND p.availability_state = 'available' AND b.status = 'active'
+      AND p.availability_state = 'available' AND p.archived_at IS NULL AND b.status = 'active'
     ORDER BY p.id`).all();
 }
 
@@ -94,7 +191,7 @@ function pageSlugs(db, page) {
   return { canonical: cleanSlug(canonical[0].slug), slugs };
 }
 
-async function exportPage(db, env, page, output) {
+async function exportPage(db, env, page, output, fingerprintedAssets, bundles) {
   if (page.publication_page_id !== page.page_id || page.publication_business_id !== page.business_id) {
     fail(`Active publication ${page.id} does not match its page pointer`);
   }
@@ -131,14 +228,16 @@ async function exportPage(db, env, page, output) {
     ...snapshot.profile,
     mediaBasePath: "/media",
   };
-  const expectedHtml = Buffer.from(renderProfilePage(rendererProfile));
+  const expectedHtml = Buffer.from(renderSitePage(rendererProfile, { catalog: snapshot.catalog ?? null }));
   if (!expectedHtml.equals(Buffer.from(html.bytes))) {
     fail(`Active profile artifact differs from the shared renderer for ${page.id}`);
   }
+  const bundledHtml = await bundleProfileAssets(Buffer.from(html.bytes).toString("utf8"), bundles);
+  const exportedHtml = Buffer.from(fingerprintProfileReferences(bundledHtml, fingerprintedAssets));
   for (const slug of slugs) {
     const pageDirectory = join(output, "b", slug);
     await mkdir(pageDirectory, { recursive: true });
-    await writeFileOnce(join(pageDirectory, "index.html"), html.bytes);
+    await writeFileOnce(join(pageDirectory, "index.html"), exportedHtml);
   }
   const contactResponse = contactFileResponse(snapshot.profile?.contact
     ? { name: snapshot.profile.businessName, ...snapshot.profile.contact }
@@ -185,9 +284,6 @@ async function exportPage(db, env, page, output) {
       byteLength: snapshot.byteLength,
     }));
     await writeFileOnce(join(catalogDirectory, "current.json"), currentReference);
-    await writeFileIfSame(join(output, "_headers"), Buffer.from(
-      "/catalogs/*/current.json\n  Cache-Control: public, max-age=60, s-maxage=60\n",
-    ));
     const catalogPath = join(output, "b", canonical, "catalog.json");
     await writeFileOnce(catalogPath, snapshot);
     for (const slug of slugs.filter((entry) => entry !== canonical)) {
@@ -201,17 +297,18 @@ async function exportPage(db, env, page, output) {
     validateObjectReference(media, "media");
     if (typeof media.id !== "string" || !/^[A-Za-z0-9_%.-]{1,500}$/.test(media.id)
       || typeof media.publicKey !== "string" || !/^[A-Za-z0-9_%.-]{1,520}$/.test(media.publicKey)
-      || media.contentType !== "image/avif") fail(`Unsupported public media reference in ${page.id}`);
-    const asset = db.prepare(`SELECT privacy, media_role, deleted_at, object_key, sha256, byte_length
+      || !["image/avif", "image/webp"].includes(media.contentType)) fail(`Unsupported public media reference in ${page.id}`);
+    const extension = media.contentType === "image/webp" ? "webp" : "avif";
+    const asset = db.prepare(`SELECT privacy, media_role, deleted_at, object_key, content_type, sha256, byte_length
       FROM media_assets WHERE id = ? AND page_id = ?`).get(media.id, page.page_id);
     if (!asset || asset.deleted_at || asset.privacy !== "public" || asset.media_role !== "derivative"
-      || asset.object_key !== media.key || asset.sha256 !== media.sha256 || asset.byte_length !== media.byteLength) {
+      || asset.object_key !== media.key || asset.content_type !== media.contentType || asset.sha256 !== media.sha256 || asset.byte_length !== media.byteLength) {
       fail(`Publication media ${media.id} is not an active public derivative`);
     }
     const bytes = await bytesForObject(env, "PUBLIC_OUTPUT", media);
     const contentHash = sha256(bytes);
-    if (contentHash !== media.sha256 || !media.key.endsWith(`/${contentHash}.avif`)
-      || media.publicKey !== `${media.id}.avif`) fail(`Media hash mismatch for ${media.id}`);
+    if (contentHash !== media.sha256 || !media.key.endsWith(`/${contentHash}.${extension}`)
+      || media.publicKey !== `${media.id}.${extension}`) fail(`Media hash mismatch for ${media.id}`);
     await mkdir(join(output, "media"), { recursive: true });
     const path = join(output, "media", media.publicKey);
     const existing = await readFile(path).catch((error) => error.code === "ENOENT" ? null : Promise.reject(error));
@@ -257,15 +354,22 @@ function unavailableCardHtml() {
 export async function buildPublicationExport({ databasePath, outputDirectory, withBindings }) {
   const db = new DatabaseSync(databasePath, { readOnly: true });
   try {
+    const fingerprintedAssets = await profileAssetNames();
+    const bundles = new Map();
     const pages = activePages(db);
     const pageReports = [];
     const pagesById = new Map();
     for (const page of pages) {
-      const report = await exportPage(db, withBindings, page, outputDirectory);
+      const report = await exportPage(db, withBindings, page, outputDirectory, fingerprintedAssets, bundles);
       pageReports.push(report);
       pagesById.set(page.page_id, report);
     }
+    await copyProfileAssets(outputDirectory, fingerprintedAssets, bundles);
     const redirects = await exportCards(db, outputDirectory, pagesById);
+    await writeFileOnce(join(outputDirectory, "_headers"), Buffer.from(generateHeadersFile(
+      fingerprintedAssets.map(({ name }) => name),
+      [...bundles.keys()],
+    )));
     await writeFileOnce(join(outputDirectory, "redirects.json"), JSON.stringify(redirects));
     await writeFileOnce(join(outputDirectory, "404.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Profile not found</title></head><body><main><h1>Profile not found</h1><p>Check the address or contact the business.</p></main></body></html>\n");
     return { pages: pageReports, activePages: pageReports.length, activeCardRoutes: Object.keys(redirects).length };

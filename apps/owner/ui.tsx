@@ -1,0 +1,148 @@
+import { Alert, AlertDescription, AlertTitle } from "@/apps/shared/components/ui/alert";
+// Shared owner-only presentation helpers and route labels.
+import type {
+  ReactNode
+} from "react";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle
+} from "@/apps/shared/components/ui/card";
+export const labels = {
+  en: {
+    groups: ["Workspace", "Content", "Growth", "Administration"],
+    overview: "Overview",
+    pages: "Pages",
+    catalog: "Catalog",
+    schedules: "Schedules",
+    media: "Media",
+    analytics: "Analytics",
+    leads: "Leads",
+    wifi: "Wi-Fi setup",
+    requests: "URL requests",
+    collaborators: "People & access",
+    usage: "Plan & usage",
+    actions: "Open action palette",
+    switchLanguage: "العربية",
+    signInBlocked:
+      "Sign in through your business’s Cloudflare Access owner link with the email address that received this invitation, then redeem it here.",
+    invitationFailed:
+      "This invitation could not be redeemed. Check that you signed in with the invited email and that the invitation is still active, then ask the business owner to resend it if needed.",
+    redeemInvitation: "Redeem invitation",
+    redeemingInvitation: "Redeeming invitation…",
+    invitationReady: "After redemption, your available business pages will appear in the owner workspace.",
+    blockedTitle: "Business access required",
+    demoAccessTitle: "Choose a demo page",
+    blockedBody:
+      "Sign in through the owner app link provided by your business. Use the verified email associated with your business access.",
+    ownerRecovery:
+      "If you own this business and no page appears, ask NexTap support to map the email you use for Cloudflare Access to an active owner membership. If you were invited as a collaborator, ask the business owner to invite that same email and assign page access. After your access is updated, return here and retry.",
+    discoveryUnavailable:
+      "We could not read your business access list. Check that you are signed in through the business Access-protected owner app, then retry. If the problem continues, ask NexTap support to check the owner service connection.",
+    sessionRequired:
+      "Your Cloudflare Access session is missing or expired. Open the owner app through your business Access link, sign in with the email associated with your access, then retry here.",
+    identityNotMapped:
+      "Cloudflare Access sign-in succeeded, but this email is not mapped to an active business membership. If you own the business, ask NexTap support to map your verified Access identity to an owner membership. If you are a collaborator, ask the business owner to invite this email and assign a page.",
+    demoOwnerNotice:
+      "Local demo owner — synthetic data only. Changes in this session stay in the isolated local demo environment.",
+  },
+  ar: {
+    groups: ["مساحة العمل", "المحتوى", "النمو", "الإدارة"],
+    overview: "نظرة عامة",
+    pages: "الصفحات",
+    catalog: "الكتالوج",
+    schedules: "الجداول",
+    media: "الوسائط",
+    analytics: "التحليلات",
+    leads: "العملاء المحتملون",
+    wifi: "إعداد Wi-Fi",
+    requests: "طلبات الرابط",
+    collaborators: "الأشخاص والصلاحيات",
+    usage: "الخطة والاستخدام",
+    actions: "فتح قائمة الإجراءات",
+    switchLanguage: "English",
+    signInBlocked:
+      "سجّل الدخول عبر رابط المالك المحمي بـ Cloudflare Access باستخدام البريد الإلكتروني الذي تلقى هذه الدعوة، ثم استردها هنا.",
+    invitationFailed:
+      "تعذر استرداد الدعوة. تحقق من تسجيل الدخول بالبريد المدعو وأن الدعوة ما زالت فعالة، ثم اطلب من مالك النشاط إعادة إرسالها عند الحاجة.",
+    redeemInvitation: "استرداد الدعوة",
+    redeemingInvitation: "جارٍ استرداد الدعوة…",
+    invitationReady: "بعد الاسترداد، ستظهر صفحات النشاط المتاحة في مساحة عمل المالك.",
+    blockedTitle: "يلزم الوصول إلى النشاط التجاري",
+    demoAccessTitle: "اختر صفحة تجريبية",
+    blockedBody:
+      "سجّل الدخول عبر رابط تطبيق المالك الذي زوّدك به نشاطك التجاري، باستخدام البريد الإلكتروني الموثق المرتبط بصلاحية الوصول.",
+    ownerRecovery:
+      "إذا كنت مالك النشاط ولم تظهر أي صفحة، فاطلب من دعم NexTap ربط البريد الذي تستخدمه في Cloudflare Access بعضوية مالك نشطة. إذا دُعيت كمتعاون، فاطلب من مالك النشاط دعوة البريد نفسه وتعيين صلاحية الصفحة. بعد تحديث الصلاحية، عُد إلى هنا وأعد المحاولة.",
+    discoveryUnavailable:
+      "تعذر قراءة قائمة صلاحياتك للنشاط التجاري. تأكد من تسجيل الدخول عبر تطبيق المالك المحمي بـ Access ثم أعد المحاولة. إذا استمرت المشكلة، فاطلب من دعم NexTap التحقق من اتصال خدمة المالك.",
+    sessionRequired:
+      "جلسة Cloudflare Access غير موجودة أو انتهت صلاحيتها. افتح تطبيق المالك عبر رابط Access الخاص بنشاطك وسجّل الدخول بالبريد المرتبط بصلاحيتك، ثم أعد المحاولة هنا.",
+    identityNotMapped:
+      "تم تسجيل الدخول عبر Cloudflare Access، لكن هذا البريد غير مرتبط بعضوية نشطة في نشاط تجاري. إذا كنت المالك، فاطلب من دعم NexTap ربط هويتك الموثقة بعضوية مالك. وإذا كنت متعاوناً، فاطلب من مالك النشاط دعوة هذا البريد وتعيين صفحة له.",
+    demoOwnerNotice:
+      "جلسة مالك تجريبية محلية — بيانات اصطناعية فقط. تبقى تغييرات هذه الجلسة ضمن بيئة العرض المحلية المعزولة.",
+  },
+} as const;
+
+export function pathFor(businessId: string, pageId: string, route: string) {
+  return `/owner/businesses/${encodeURIComponent(businessId)}/pages/${encodeURIComponent(pageId)}/${route}`;
+}
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <div className="grid gap-0.5">
+        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+export function Frame({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardTitle className="text-base">{title}</CardTitle>
+        {action}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+export function asError(error: unknown): Error {
+  return error instanceof Error
+    ? error
+    : new Error("Request failed. Try again.");
+}
+
+
+export function LocalDemoOwnerNotice({ locale }: { locale: "en" | "ar" }) {
+  return (
+    <Alert role="status" data-testid="owner-demo-banner">
+      <AlertTitle>
+        {locale === "en" ? "Local demo owner" : "مالك تجريبي محلي"}
+      </AlertTitle>
+      <AlertDescription>{labels[locale].demoOwnerNotice}</AlertDescription>
+    </Alert>
+  );
+}

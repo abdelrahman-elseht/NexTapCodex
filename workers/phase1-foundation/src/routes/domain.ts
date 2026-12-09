@@ -12,20 +12,27 @@ import {
   cancelSchedule, createScheduleJob, listSchedules, publishSchedule, saveScheduleDraft,
 } from "../domain/schedules";
 import { getDailyAnalytics } from "../domain/analytics";
-import { saveCatalogCustomField, saveCatalogOptionGroup, submitWifiLead } from "../domain/owner-features";
+import { submitWifiLead } from "../domain/owner-features";
+import { saveCatalogCustomField, saveCatalogOptionGroup } from "../domain/catalog";
 import { createManufacturingBatch, exportManufacturingBatch } from "../domain/manufacturing";
 import { deletePrivateMedia, uploadPrivateMedia } from "../domain/media";
 import { DomainError } from "../domain/errors";
 import { contactFileResponse, getPublishedContact } from "../domain/contact";
-import { normalizeSlug, renamePage, setPageAvailability } from "../domain/pages";
+import { setPageAvailability } from "../domain/pages";
+import { setPageArchived, replaceCard } from "../domain/staff-lifecycle";
 import { publishPage } from "../domain/publication";
 import ownerRouter, { input, identifier, revision, scope } from "./owner";
+import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
+import ownerProfileSettingsRouter from "./owner-profile-settings";
+import staffAdminRouter from "./staff-admin";
 import staffTrackingRouter from "./staff-tracking";
 import staffInvitationRouter from "./staff-invitations";
+import pagerRouter from "./pager";
 
 type App = { Bindings: Env; Variables: AppVariables };
 
 const app = new Hono<App>();
+app.route("/", pagerRouter);
 const business = "/admin/businesses/:businessId";
 const page = business + "/pages/:pageId";
 const card = business + "/cards/:cardId";
@@ -41,7 +48,6 @@ app.use("/admin/businesses/:businessId/*", async (context, next) => {
   await next();
 });
 // Keep nested resource identifiers bound to the business authorized by the URL.
-// A valid grant on business A must never authorize page B by substituting its ID.
 app.use(page + "/*", async (context, next) => {
   const row = await context.env.DB.prepare(`SELECT 1 AS allowed FROM business_pages
     WHERE id=? AND business_id=? AND deleted_at IS NULL`)
@@ -50,12 +56,17 @@ app.use(page + "/*", async (context, next) => {
   if (row?.allowed !== 1) return context.json({ error: "page_not_found" }, 404);
   await next();
 });
+
+app.route("/", staffAdminRouter);
+
 app.use("/local/live/*", async (context, next) => {
   if (context.env.APP_ENV !== "local") return context.notFound();
   await next();
 });
 
+app.use("/owner/discovery", ownerDiscoveryFenceHeaders);
 app.route('/', ownerRouter);
+app.route('/', ownerProfileSettingsRouter);
 
 app.post("/api/wifi-leads/:slug", async (context) => {
   const body = await input(context, z.object({ idempotencyKey, values: z.record(z.string(), z.string().max(500)) }).strict());
@@ -74,27 +85,6 @@ app.post("/api/wifi-leads/:slug", async (context) => {
 
 app.route('/', staffTrackingRouter);
 app.route('/', staffInvitationRouter);
-app.post(page + "/slug-change-requests", async (context) => {
-  const denied = requireCapability(context, "edit");
-  if (denied) return denied;
-  const body = await input(context, z.object({ proposedSlug: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict());
-  const proposedSlug = normalizeSlug(body.proposedSlug);
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const pageId = context.req.param("pageId") ?? "";
-  const businessId = context.req.param("businessId") ?? "";
-  const writes = await context.env.DB.batch([
-    context.env.DB.prepare(`INSERT INTO slug_change_requests (id,page_id,business_id,requester_id,proposed_slug,reason,created_at)
-      SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL)`)
-      .bind(id, pageId, businessId, context.get("actor").subject, proposedSlug, body.reason, now, pageId, businessId),
-    context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
-      SELECT ?,?,'page.slug.request',?,'page',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`)
-      .bind(crypto.randomUUID(), context.get("actor").subject, businessId, pageId, JSON.stringify({ proposedSlug }), now, pageId, businessId),
-  ]);
-  if (writes.some((write) => !write.success) || writes.some((write) => write.meta.changes !== 1)) throw new DomainError("slug_request_failed", 409);
-  return context.json({ id, status: "pending" }, 201);
-});
-
 app.put(business + "/catalog/option-groups/:optionGroupId", async (context) => {
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
@@ -116,42 +106,6 @@ app.put(business + "/catalog/custom-fields/:fieldId", async (context) => {
     id: context.req.param("fieldId") ?? "", fieldKey: body.fieldKey, label: body.label, valueType: body.valueType,
     ...(body.optionGroupId ? { optionGroupId: body.optionGroupId } : {}), required: body.required });
   return context.body(null, 204);
-});
-
-app.get(business + "/slug-change-requests", async (context) => {
-  const denied = requireCapability(context, "read");
-  if (denied) return denied;
-  const rows = await context.env.DB.prepare(`SELECT id,page_id AS pageId,requester_id AS requesterId,proposed_slug AS proposedSlug,
-    reason,status,decision_actor_id AS decisionActorId,decision_reason AS decisionReason,created_at AS createdAt,decided_at AS decidedAt
-    FROM slug_change_requests WHERE business_id=? ORDER BY created_at DESC`)
-    .bind(context.req.param("businessId")).all();
-  return context.json({ requests: rows.results ?? [] });
-});
-
-app.post(business + "/slug-change-requests/:requestId/decision", async (context) => {
-  const capability = await context.env.DB.prepare("SELECT 1 AS allowed FROM staff_slug_capabilities WHERE subject=?")
-    .bind(context.get("actor").subject).first<{ allowed: number }>();
-  if (!capability) return context.json({ error: "forbidden" }, 403);
-  const body = await input(context, z.object({ decision: z.enum(["approved", "rejected"]), reason: z.string().trim().min(1).max(500), expectedRevision: revision }).strict());
-  const request = await context.env.DB.prepare(`SELECT id,page_id AS pageId,business_id AS businessId,proposed_slug AS proposedSlug
-    FROM slug_change_requests WHERE id=? AND business_id=? AND status='pending'`)
-    .bind(context.req.param("requestId"), context.req.param("businessId"))
-    .first<{ id: string; pageId: string; businessId: string; proposedSlug: string }>();
-  if (!request) return context.notFound();
-  if (body.decision === "approved") await renamePage(context.env.DB, { ...request, slug: request.proposedSlug,
-    expectedRevision: body.expectedRevision, actorId: context.get("actor").subject });
-  const now = new Date().toISOString();
-  const writes = await context.env.DB.batch([
-    context.env.DB.prepare(`UPDATE slug_change_requests SET status=?,decision_actor_id=?,decision_reason=?,decided_at=?
-      WHERE id=? AND status='pending'`).bind(body.decision, context.get("actor").subject, body.reason, now, request.id),
-    context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
-      SELECT ?,?,? ,?,'slug_change_request',?,'succeeded',?,? WHERE EXISTS
-      (SELECT 1 FROM slug_change_requests WHERE id=? AND status=? AND decision_actor_id=?)`)
-      .bind(crypto.randomUUID(), context.get("actor").subject, `page.slug.${body.decision}`, request.businessId,
-        request.id, JSON.stringify({ pageId: request.pageId, reason: body.reason }), now, request.id, body.decision, context.get("actor").subject),
-  ]);
-  if (writes.some((write) => !write.success) || writes.some((write) => write.meta.changes !== 1)) throw new DomainError("slug_request_conflict", 409);
-  return context.json({ id: request.id, status: body.decision });
 });
 
 app.get(page + "/catalog", async (context) => {
@@ -237,6 +191,16 @@ app.post(page + "/availability", async (context) => {
   await setPageAvailability(context.env.DB, { ...scope(context), ...body });
   return context.body(null, 204);
 });
+
+for (const [action, archive] of [["archive", true], ["restore", false]] as const) {
+  app.post(page + `/${action}`, async (context) => {
+    const denied = requireCapability(context, "publish");
+    if (denied) return denied;
+    const body = await input(context, z.object({ expectedRevision: revision, reason: z.string().trim().min(1).max(500) }).strict());
+    return context.json(await setPageArchived(context.env.DB, { ...scope(context), ...body, archive,
+      actorId: context.get("actor").subject }));
+  });
+}
 
 app.get("/local/live/b/:slug/catalog", async (context) => {
   if (context.env.APP_ENV !== "local") return context.notFound();
@@ -338,6 +302,15 @@ app.post(card + "/state", async (context) => {
   }));
 });
 
+app.post(card + "/replace", async (context) => {
+  const denied = requireCapability(context, "inventory");
+  if (denied) return denied;
+  const body = await input(context, z.object({ replacementCardId: identifier, expectedRevision: revision,
+    reason: z.string().trim().min(1).max(500) }).strict());
+  return context.json(await replaceCard(context.env.DB, { ...scope(context), ...body,
+    cardId: context.req.param("cardId") ?? "", actorId: context.get("actor").subject }));
+});
+
 app.post(batches, async (context) => {
   const denied = requireCapability(context, "inventory");
   if (denied) return denied;
@@ -387,6 +360,22 @@ app.get("/local/live/c/:token/contact.vcf", async (context) => {
 
 app.get("/local/live/b/:slug/contact.vcf", async (context) => {
   return contactFileResponse(await getPublishedContact(context.env.DB, context.req.param("slug")));
+});
+
+// Local only: production serves published media and catalog files from the static host; the local live view needs them too.
+app.get("/media/:file", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  const id = context.req.param("file").replace(/.(avif|webp)$/, "");
+  const asset = await context.env.DB.prepare("SELECT object_key AS key, content_type AS type FROM media_assets WHERE id = ? AND privacy = 'public'")
+    .bind(id).first<{ key: string; type: string }>();
+  const object = asset ? await context.env.PUBLIC_OUTPUT.get(asset.key) : null;
+  return object && asset ? new Response(await object.arrayBuffer(), { headers: { "content-type": asset.type, "cache-control": "no-store" } }) : context.notFound();
+});
+
+app.get("/catalogs/:pageId/:file", async (context) => {
+  if (context.env.APP_ENV !== "local" || !/^(current|[a-f0-9]{64}).json$/.test(context.req.param("file"))) return context.notFound();
+  const object = await context.env.PUBLIC_OUTPUT.get(`catalogs/${encodeURIComponent(context.req.param("pageId"))}/${context.req.param("file")}`);
+  return object ? new Response(await object.arrayBuffer(), { headers: { "content-type": "application/json", "cache-control": "no-store" } }) : context.notFound();
 });
 
 app.get("/local/live/b/:slug", async (context) => {

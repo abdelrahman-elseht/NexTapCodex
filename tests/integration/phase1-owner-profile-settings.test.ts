@@ -1,0 +1,127 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import app from "../../workers/phase1-foundation/src/index";
+import type { Env } from "../../workers/phase1-foundation/src/env";
+import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+
+const migrations = resolve("infra/cloudflare/d1/migrations");
+const staff = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
+const base = "/owner/businesses/nb/pages/np";
+const owner = { "content-type": "application/json", "x-local-test-owner": "owner-subject", "x-local-test-owner-email": "owner@example.test",
+  "x-owner-grant-revision": "3", "x-owner-service-revision": "1", "x-owner-assignment-revision": "1",
+  "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0" };
+
+describe("owner profile settings: Wi-Fi network, order types, sparse drafts", () => {
+  let miniflare: Miniflare;
+  let env: Env;
+
+  beforeEach(async () => {
+    miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
+      d1Databases: { DB: "phase1-owner-profile-settings" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
+    const DB = await miniflare.getD1Database("DB") as unknown as Env["DB"];
+    for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
+      const source = (await readFile(join(migrations, name), "utf8")).replace(/^\s*--.*$/gm, "");
+      for (const statement of source.split(";").map((part) => part.trim()).filter(Boolean)) {
+        if (!/^PRAGMA\s+foreign_keys/i.test(statement)) await DB.prepare(statement).run();
+      }
+    }
+    await DB.prepare("INSERT INTO staff_identities(subject,role,active,created_at,updated_at) VALUES ('test-admin','administrator',1,'now','now')").run();
+    env = { APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false", DB,
+      PUBLIC_OUTPUT: await miniflare.getR2Bucket("PUBLIC_OUTPUT") as unknown as Env["PUBLIC_OUTPUT"],
+      PRIVATE_MEDIA: await miniflare.getR2Bucket("PRIVATE_MEDIA") as unknown as Env["PRIVATE_MEDIA"],
+      LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
+      ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"],
+      OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience" };
+    await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T2" }) }, env);
+    await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staff, body: JSON.stringify({ pageId: "np", title: "Main", slug: "main", language: "en",
+      templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
+    await DB.batch([
+      DB.prepare(`INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('oi','https://owner.cloudflareaccess.com','owner-subject','owner@example.test','owner@example.test','now','now')`),
+      DB.prepare(`INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at)
+        VALUES ('om','oi','nb','owner',3,'now','now')`),
+      DB.prepare("UPDATE business_pages SET business_type_preset_id='restaurant' WHERE id='np'"),
+    ]);
+  });
+
+  afterEach(async () => miniflare?.dispose());
+
+  it("saves the Wi-Fi network name and password on the profile draft and rejects a short password", async () => {
+    const read = await app.request(`${base}/wifi-network`, { headers: owner }, env);
+    expect(read.status).toBe(200);
+    const before = await read.json() as { draftRevision: number; entitled: boolean; ssid: string };
+    expect(before).toMatchObject({ entitled: true, ssid: "Northside-Guest" });
+
+    const short = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: "Cafe", password: "short", qrMediaAssetId: null }) }, env);
+    expect(short.status).toBe(422);
+    expect(await short.json()).toEqual({ error: "invalid_wifi_password" });
+
+    const saved = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: " Cafe Guest ", password: "cafe-guest-2026", qrMediaAssetId: null }) }, env);
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get("cache-control")).toBe("private, no-store");
+    expect(await saved.json()).toMatchObject({ draftRevision: before.draftRevision + 1, ssid: "Cafe Guest", password: "cafe-guest-2026" });
+
+    const stale = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: "Other", password: null, qrMediaAssetId: null }) }, env);
+    expect(stale.status).toBe(409);
+
+    const content = await env.DB.prepare("SELECT content_json FROM page_sections WHERE page_id='np' AND section_kind='profile-view'").first<{ content_json: string }>();
+    expect(JSON.parse(content!.content_json).wifi).toMatchObject({ ssid: "Cafe Guest", password: "cafe-guest-2026" });
+    expect(JSON.parse(content!.content_json).wifi.slug).toBeTruthy();
+  });
+
+  it("refuses Wi-Fi network writes without the owner's fences and without a Wi-Fi entitlement", async () => {
+    const denied = await app.request(`${base}/wifi-network`, { method: "PUT", headers: { ...owner, "x-owner-grant-revision": "2" },
+      body: JSON.stringify({ expectedRevision: 1, ssid: "Cafe", password: null, qrMediaAssetId: null }) }, env);
+    expect(denied.status).toBe(403);
+
+    await env.DB.prepare("UPDATE business_feature_entitlements SET enabled=0 WHERE business_id='nb' AND feature_id='wifi_leads'").run();
+    const notEntitled = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: 1, ssid: "Cafe", password: null, qrMediaAssetId: null }) }, env);
+    expect(notEntitled.status).toBe(403);
+    expect(await notEntitled.json()).toEqual({ error: "wifi_leads_not_entitled" });
+  });
+
+  it("stores a non-empty subset of the preset order types and rejects anything else", async () => {
+    const initial = await (await app.request(`${base}/order-modes`, { headers: owner }, env)).json() as { draftRevision: number; presetOrderModes: string[]; orderModes: string[] };
+    expect(initial).toMatchObject({ presetOrderModes: ["onsite", "pickup", "delivery"], orderModes: ["onsite", "pickup", "delivery"] });
+
+    const onlyPickup = await app.request(`${base}/order-modes`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: initial.draftRevision, orderModes: ["pickup", "delivery"] }) }, env);
+    expect(onlyPickup.status).toBe(200);
+    expect(await onlyPickup.json()).toMatchObject({ orderModes: ["pickup", "delivery"] });
+    const afterSave = await (await app.request(`${base}/order-modes`, { headers: owner }, env)).json() as { draftRevision: number; orderModes: string[] };
+    expect(afterSave.orderModes).toEqual(["pickup", "delivery"]);
+
+    for (const orderModes of [[], ["pickup", "pickup"], ["drive_thru"]]) {
+      const rejected = await app.request(`${base}/order-modes`, { method: "PUT", headers: owner,
+        body: JSON.stringify({ expectedRevision: afterSave.draftRevision, orderModes }) }, env);
+      expect(rejected.status).toBe(422);
+      expect(await rejected.json()).toEqual({ error: "invalid_order_modes" });
+    }
+  });
+
+  it("does not offer order types on a plan without the cart", async () => {
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='nb'").run();
+    const response = await app.request(`${base}/order-modes`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: 1, orderModes: ["pickup"] }) }, env);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "cart_not_entitled" });
+  });
+
+  it("saves sparse drafts and reports the missing publish sections at publish time", async () => {
+    const draft = await env.DB.prepare("SELECT draft_revision AS revision FROM business_pages WHERE id='np'").first<{ revision: number }>();
+    const sparse = await app.request(`${base}/sections/profile-view`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: draft!.revision, content: { businessName: "Sparse cafe" } }) }, env);
+    expect(sparse.status).toBe(200);
+
+    const publish = await app.request(`${base}/publish`, { method: "POST", headers: owner,
+      body: JSON.stringify({ expectedDraftRevision: draft!.revision + 1, operationId: "publish-sparse", idempotencyKey: "publish-sparse" }) }, env);
+    expect(publish.status).toBe(422);
+    expect(await publish.json()).toEqual({ error: "profile_view_invalid", missing: ["contact-actions"] });
+  });
+});

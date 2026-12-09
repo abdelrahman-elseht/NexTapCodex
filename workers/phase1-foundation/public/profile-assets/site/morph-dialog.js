@@ -1,0 +1,192 @@
+
+/* Morphing dialog (morphing-dialog component). A trigger (a product card, the Wi-Fi button, the Vodafone Cash button)
+   and its window share parts (data-part): the window's box is the surface, and its photo and title map onto the card's.
+   The motion is CSS. JS measures once per open or close and writes four numbers per part (--tx, --ty, --sx, --sy).
+   Measures are read in screen pixels and written in the dialog's own pixels, because the 390px canvas is CSS-zoomed on
+   narrow screens. A close pressed during the open waits until the open has landed. */
+(() => {
+  const root = document.documentElement
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+  const dialogFor = (t) => document.getElementById(t.getAttribute("aria-controls"))
+  const triggerFor = (d) => d._trigger || document.querySelector(`[aria-controls="${d.id}"]`)
+  const zoomOf = () => parseFloat(document.querySelector(".app")?.dataset.scale) || 1
+  const msOf = (name) => {
+    const v = getComputedStyle(root).getPropertyValue(name).trim()
+    return v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000
+  }
+  const surfaceOf = (d) => d.querySelector('[data-part="surface"]')
+  const setPart = (el, x, y, sx, sy) => {
+    el.style.setProperty("--tx", `${x}px`)
+    el.style.setProperty("--ty", `${y}px`)
+    el.style.setProperty("--sx", String(sx))
+    el.style.setProperty("--sy", String(sy))
+  }
+
+  // Places every part for the card (the start of an open, the end of a close). The surface maps its box onto the card.
+  // A child part sits inside the surface, so its values also undo the surface's own move; without that it starts in the wrong place.
+  const place = (d, t, z) => {
+    const s = surfaceOf(d)
+    const SL = s.getBoundingClientRect()          // the window's box, at rest
+    const CS = t.getBoundingClientRect()          // the card
+    const sx = CS.width / SL.width
+    const sy = CS.height / SL.height
+    setPart(s, (CS.left - SL.left) / z, (CS.top - SL.top) / z, sx, sy)
+    for (const el of d.querySelectorAll("[data-part]")) {
+      if (el === s) continue
+      const from = t.querySelector(`[data-part="${el.dataset.part}"]`)
+      if (!from) { setPart(el, 0, 0, 1, 1); continue }
+      const EL = el.getBoundingClientRect()
+      const CC = from.getBoundingClientRect()
+      setPart(el,
+        ((CC.left - CS.left) / sx + SL.left - EL.left) / z,
+        ((CC.top - CS.top) / sy + SL.top - EL.top) / z,
+        CC.width / (sx * EL.width),
+        CC.height / (sy * EL.height))
+    }
+  }
+
+  // done runs when the surface lands (its transform transition ends), or after the duration if nothing moved.
+  const flight = (d, ms, done) => {
+    const s = surfaceOf(d)
+    let landed = false
+    const land = () => {
+      if (landed) return
+      landed = true
+      clearTimeout(timer)
+      s.removeEventListener("transitionend", onEnd)
+      done()
+    }
+    const onEnd = (e) => { if (e.target === s && e.propertyName === "transform") land() }
+    const timer = setTimeout(land, ms + 80)
+    s.addEventListener("transitionend", onEnd)
+  }
+
+  // Fades the trigger card's opacity. Inline styles; the close event clears them.
+  const fadeCard = (t, to, ms, delay) => {
+    t.style.transition = "none"
+    t.style.opacity = to ? "0" : "1"
+    void t.offsetWidth
+    t.style.transition = `opacity ${ms}ms ease-out ${delay}ms`
+    t.style.opacity = String(to)
+  }
+
+  // The photo flies as a copy of the whole card (photo, blur layer, name, price, +) whose box (left, top, width, height)
+  // changes, not a scaled box: the photo keeps its object-fit cover crop every frame, and the blur layer and text fade
+  // in on the way, so a close lands as the finished card in one piece (no photo first, then the blur on top).
+  // Rects are screen pixels; the copy is placed in the dialog's own pixels (divide by the zoom).
+  const flyPhoto = (d, t, opening, ms) => {
+    const real = d.querySelector('[data-part="image"]')
+    const img = t.querySelector('img[data-part="image"]')
+    if (!real || !img) return
+    const z = zoomOf()
+    const D = d.getBoundingClientRect()
+    const box = (r, radius) => ({
+      left: `${(r.left - D.left) / z}px`, top: `${(r.top - D.top) / z}px`,
+      width: `${r.width / z}px`, height: `${r.height / z}px`, borderRadius: radius,
+    })
+    const atCard = box(t.getBoundingClientRect(), "14px")
+    const atWindow = box(real.getBoundingClientRect(), "12px")   // the window photo's box and radius
+    const fly = t.cloneNode(true)
+    fly.removeAttribute("style")
+    for (const el of [fly, ...fly.querySelectorAll("*")]) {
+      for (const a of ["data-part", "data-md-trigger", "aria-controls", "id", "tabindex", "role", "aria-label"]) el.removeAttribute(a)
+    }
+    fly.classList.add("md-photo-fly")
+    fly.setAttribute("aria-hidden", "true")
+    fly.inert = true
+    const tint = document.createElement("div")                 // the window photo's tint
+    tint.className = "md-photo-tint"
+    fly.querySelector(".product-photo")?.after(tint)
+    d.appendChild(fly)
+    d._fly = fly
+    real.style.visibility = "hidden"
+    const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
+    fly.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
+    // the card's layers over the photo (blur, name, price, +): they fade out early in an open and fade in during the
+    // last part of a close, while the copy shrinks, so they arrive together with the photo
+    const layers = opening ? [{ opacity: 1 }, { opacity: 0, offset: 0.25 }, { opacity: 0 }]
+                           : [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }]
+    const tinted = opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }]
+                           : [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }]
+    for (const el of fly.children) {
+      if (el.classList.contains("product-photo")) continue
+      el.animate(el === tint ? tinted : layers, { duration: ms, fill: "both" })
+    }
+  }
+  const dropPhoto = (d) => {
+    d._fly?.remove()
+    d._fly = null
+    const real = d.querySelector('[data-part="image"]')
+    if (real) real.style.visibility = ""
+  }
+
+  const reset = (d) => {
+    dropPhoto(d)
+    d.classList.remove("md-snap", "md-flying", "md-opening", "md-closing")
+    d._closeQueued = false
+  }
+
+  function open(d, t) {
+    if (d.open) return
+    d._trigger = t
+    d.showModal()
+    surfaceOf(d).scrollTop = 0
+    if (reduced()) return
+    place(d, t, zoomOf())                         // measured at rest, before any transform
+    flyPhoto(d, t, true, msOf("--md-open"))       // also measured at rest
+    d.classList.add("md-snap", "md-flying")       // the card's place, drawn with no transition
+    void d.offsetWidth
+    d.classList.remove("md-snap", "md-flying")    // the parts now fly to their own places
+    d.classList.add("md-opening")
+    // the card fades out while the window fades in over it, so the card turns into the window
+    fadeCard(t, 0, msOf("--md-open") * 0.45, 0)
+    flight(d, msOf("--md-open"), () => {
+      d.classList.remove("md-opening")
+      dropPhoto(d)
+      t.style.visibility = "hidden"
+      if (d._closeQueued) { d._closeQueued = false; beginClose(d) }
+    })
+  }
+
+  function beginClose(d) {
+    if (!d.open || d.classList.contains("md-closing")) return
+    if (d.classList.contains("md-opening")) { d._closeQueued = true; return }
+    const t = triggerFor(d)
+    if (!t || reduced()) { d.close(); return }
+    place(d, t, zoomOf())                         // at rest, so these are the true boxes
+    flyPhoto(d, t, false, msOf("--md-close"))
+    d.classList.add("md-closing", "md-flying")    // the parts fly back onto the card
+    // the real card fades in under the window while the window shrinks onto it and fades out
+    t.style.visibility = ""
+    fadeCard(t, 1, msOf("--md-close") * 0.45, 0)
+    flight(d, msOf("--md-close"), () => d.close())
+  }
+
+  // Once a window is closed: clear the flight and bring the card back.
+  document.addEventListener("close", (e) => {
+    const d = e.target
+    if (!(d instanceof HTMLDialogElement)) return
+    reset(d)
+    const t = triggerFor(d)
+    if (t) { t.style.visibility = ""; t.style.opacity = ""; t.style.transition = "" }
+  }, true)
+
+  let pressed = null
+  document.addEventListener("pointerdown", (e) => { pressed = e.target })
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest?.("[data-md-trigger]")
+    if (trigger) {
+      const d = dialogFor(trigger)
+      if (d && !d.open) open(d, trigger)
+      return
+    }
+    const closer = e.target.closest?.("[data-md-close]")
+    if (closer) { beginClose(closer.closest("dialog")); return }
+    // Backdrop: a press and release on the dialog itself, outside the surface.
+    if (e.target instanceof HTMLDialogElement && e.target === pressed) beginClose(e.target)
+  })
+  // Escape: run the morph close instead of the native one.
+  document.addEventListener("cancel", (e) => {
+    if (e.target instanceof HTMLDialogElement) { e.preventDefault(); beginClose(e.target) }
+  }, true)
+})()

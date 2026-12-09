@@ -2,49 +2,320 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
-import { authenticateOwner } from "../security/identity";
-import { authorizeOwnerPage } from "../security/authorization";
+import { authenticateOwner, resolveVerifiedOwnerClaims } from "../security/identity";
+import { localOwnerDemo } from "../security/identity";
+import { redeemOwnerInvitation } from "../security/invitations";
 import type { AppVariables, Env } from "../env";
 import { getPageAnalyticsReport } from "../domain/analytics";
-import { getBusinessEntitlements } from "../domain/entitlements";
-import { saveCatalogCustomField, saveCatalogOptionGroup, saveTrackingSettings } from "../domain/owner-features";
-import { configureBranchCatalog } from "../domain/branch-catalogs";
-import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
-import { getCatalog, saveCatalog } from "../domain/catalog";
-import { normalizeSlug } from "../domain/pages";
+import { getOwnerWifiForm, saveOwnerWifiForm, saveTrackingSettings, trackingSelectionForPublication, ownerTrackingOptions } from "../domain/owner-features";
 import { DomainError } from "../domain/errors";
+import { updateSection } from "../domain/drafts";
+import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwnerSectionEnabled } from "../domain/owner-pages";
+import { publishPage } from "../domain/publication";
+import { deletePrivateMedia, uploadPrivateMedia } from "../domain/media";
+import { quoteCsvCell } from "./csv";
+import { getBusinessPlanUsage } from "../domain/entitlements";
+import collaboratorsRoutes from "./owner-collaborators";
+import catalogRoutes from "./owner-catalog";
+import scheduleRoutes from "./owner-schedules";
+import pagerRoutes from "./owner-pager";
+import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview } from "./owner-route-helpers";
+import { getBusinessEntitlements } from "../domain/entitlements";
+import { assignBusinessPalette, listProfilePalettes } from "../domain/palettes";
+import { listBusinessTypePresets } from "../domain/profile-presentation";
+import { getBusinessBrandSettings } from "../domain/staff-brand";
+import { applyBusinessBrandSettings, applyMediaContentTypes, previewCatalogMedia } from "../domain/publication-media";
+import { resolveProfilePresentation } from "../domain/profile-presentation";
+import { getEntitlements } from "../domain/entitlements";
+import { getProfileTemplate } from "../profile-templates";
+import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
+import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
+import { getDraftCatalogPreview } from "../domain/catalog";
+import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
+export { input, identifier, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
 type APIContext = Context<App>;
 const owner = "/owner/businesses/:businessId/pages/:pageId";
-export const identifier = z.string().min(1).max(200);
-export const revision = z.number().int().positive();
-export async function input<T>(context: APIContext, schema: z.ZodType<T>): Promise<T> { return schema.parse(await context.req.json()); }
+const utcDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}, "invalid_utc_day");
+const leadFilterSchema = z.object({ search: z.string().max(100).optional(), formId: identifier.optional(),
+  fromUtcDay: utcDay.optional(), throughUtcDay: utcDay.optional() }).strict();
+const leadQuerySchema = leadFilterSchema.extend({ limit: z.coerce.number().int().min(1).max(100).default(50) });
 export function scope(context: APIContext) { return { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", actorId: context.get("actor").subject }; }
 const router = new Hono<App>();
-async function requireCatalogEntitlement(context: APIContext): Promise<void> {
-  const entitlements = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
-  if (!entitlements.catalog) throw new DomainError("catalog_not_entitled", 403);
-}
-router.use(owner + "/*", async (context, next) => {
+router.use("/owner/businesses/:businessId/*", async (context, next) => {
   context.header("cache-control", "private, no-store");
   return authenticateOwner(context, next);
+});
+router.route("/", catalogRoutes);
+router.route("/", collaboratorsRoutes);
+router.route("/", scheduleRoutes);
+router.route("/", pagerRoutes);
+
+router.get("/owner/businesses/:businessId/plan-usage", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const actor = context.get("ownerActor");
+  if (!actor) throw new DomainError("owner_identity_missing", 401);
+  const businessId = context.req.param("businessId") ?? "";
+  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, businessId).first<{ allowed: number }>();
+  if (!membership) return context.json({ error: "forbidden" }, 403);
+  return context.json(await getBusinessPlanUsage(context.env.DB, businessId));
+});
+
+router.get("/owner/businesses/:businessId/profile-palettes", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  const businessId = context.req.param("businessId") ?? "";
+  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, businessId).first<{ allowed: number }>();
+  if (!membership) return context.json({ error: "forbidden" }, 403);
+  return context.json({ palettes: await listProfilePalettes(context.env.DB, true),
+    brand: await getBusinessBrandSettings(context.env.DB, businessId) });
+});
+
+router.get("/owner/businesses/:businessId/business-type-presets", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, context.req.param("businessId")).first();
+  if (!membership) return context.json({ error: "forbidden" }, 403);
+  return context.json({ presets: listBusinessTypePresets() });
+});
+
+router.put("/owner/businesses/:businessId/palette", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  const businessId = context.req.param("businessId") ?? "";
+  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND membership_kind='owner' AND active=1`).bind(actor.identityId, businessId).first();
+  if (!membership) return context.json({ error: "forbidden" }, 403);
+  const entitlements = await getBusinessEntitlements(context.env.DB, businessId);
+  if (!entitlements.canChoosePalette) return context.json({ error: "forbidden" }, 403);
+  const body = await input(context, z.object({ expectedRevision: revision, paletteId: identifier }).strict());
+  return context.json(await assignBusinessPalette(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
+});
+
+// Invitation redemption is the only pre-mapping path: authority comes solely from a verified Access assertion.
+router.post("/owner/invitations/redeem", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const demoConfigPresent = context.env.LOCAL_OWNER_DEMO !== undefined ||
+    context.env.LOCAL_OWNER_DEMO_DATABASE_NAME !== undefined || context.env.LOCAL_OWNER_DEMO_PERSIST_DIRECTORY !== undefined;
+  if (demoConfigPresent) return context.json({ error: "local_owner_demo_unavailable" }, 503);
+  const claims = await resolveVerifiedOwnerClaims(context);
+  if (!claims) return context.json({ error: "unauthorized" }, 401);
+  const body = await input(context, z.object({ token: z.string().min(20).max(512) }).strict());
+  const result = await redeemOwnerInvitation(context.env.DB, { token: body.token, claims });
+  if (!result.redeemed) return context.json({ error: "invitation_invalid" }, 403);
+  return context.json({ redeemed: true });
+});
+
+router.get("/owner/discovery", authenticateOwner, async (context) => {
+  context.header("cache-control", "private, no-store");
+  const actor = context.get("ownerActor")!;
+  if (actor.isLocalDemoOwner) {
+    const row = await context.env.DB.prepare(`SELECT b.name,p.title,p.slug,p.page_kind AS pageKind
+      FROM businesses b JOIN business_pages p ON p.business_id=b.id
+      WHERE b.id=? AND p.id=? AND p.deleted_at IS NULL`)
+      .bind(localOwnerDemo.businessId, localOwnerDemo.pageId)
+      .first<{ name: string; title: string; slug: string; pageKind: string }>();
+    if (!row) return context.json({ error: "local_owner_demo_unavailable" }, 503);
+    return context.json({ isLocalDemoOwner: true, businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
+      membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug }] }] });
+  }
+  const businesses = await listOwnerBusinessPages(context.env.DB, {
+    identityId: actor.identityId, issuer: actor.issuer, subject: actor.subject,
+  });
+  return context.json({ isLocalDemoOwner: false, businesses });
+});
+
+router.get(owner + "/draft", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:read");
+  if (denied) return denied;
+  return context.json(await getOwnerDraftPage(context.env.DB, {
+    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
+  }));
+});
+
+router.get(owner + "/preview/media/:assetFile", async (context) => {
+  const denied = await authorizeOwnerPreview(context);
+  if (denied) return denied;
+  const businessId = context.req.param("businessId") ?? "";
+  const pageId = context.req.param("pageId") ?? "";
+  const assetFile = context.req.param("assetFile") ?? "";
+  const extension = assetFile.endsWith(".webp") ? ".webp" : assetFile.endsWith(".avif") ? ".avif" : "";
+  if (!extension) return context.json({ error: "not_found" }, 404);
+  const assetId = assetFile.slice(0, -extension.length);
+  const asset = await context.env.DB.prepare(`SELECT object_key,content_type,byte_length,sha256 FROM media_assets
+    WHERE id=? AND business_id=? AND privacy='private' AND (page_id=? OR id IN
+      (SELECT logo_media_asset_id FROM business_brand_settings WHERE business_id=?) OR id IN
+      (SELECT cover_media_asset_id FROM business_brand_settings WHERE business_id=?))
+      AND media_role IN ('original','draft') AND deleted_at IS NULL`)
+    .bind(assetId, businessId, pageId, businessId, businessId)
+    .first<{ object_key: string; content_type: string; byte_length: number; sha256: string }>();
+  if (!asset || asset.content_type !== (extension === ".webp" ? "image/webp" : "image/avif") || !/^[a-f0-9]{64}$/.test(asset.sha256) ||
+    !Number.isSafeInteger(asset.byte_length) || asset.byte_length < 0 || !asset.object_key.startsWith(`private/${businessId}/`)) return context.json({ error: "not_found" }, 404);
+  const object = await context.env.PRIVATE_MEDIA.get(asset.object_key);
+  if (!object) return context.json({ error: "not_found" }, 404);
+  const bytes = await object.arrayBuffer();
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  if (digest !== asset.sha256 || bytes.byteLength !== asset.byte_length) return context.json({ error: "not_found" }, 404);
+  return new Response(bytes, { headers: { "content-type": asset.content_type, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+});
+
+router.get(owner + "/preview", async (context) => {
+  const denied = await authorizeOwnerPreview(context);
+  if (denied) return denied;
+  const pageId = context.req.param("pageId") ?? "";
+  const businessId = context.req.param("businessId") ?? "";
+  const row = await context.env.DB.prepare(`SELECT p.id,p.template_id,p.business_id,p.business_type_preset_id,p.language,b.plan_tier,s.content_json
+    FROM business_pages p JOIN businesses b ON b.id=p.business_id JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
+    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
+    .bind(pageId, businessId).first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; language: string; plan_tier: string | null; content_json: string }>();
+  if (!row) return context.json({ error: "not_found" }, 404);
+  const template = getProfileTemplate(row.template_id);
+  if (!template) return context.json({ error: "unknown_template" }, 422);
+  try {
+    const brand = await getBusinessBrandSettings(context.env.DB, businessId);
+    const presentation = await resolveProfilePresentation(context.env.DB, { businessTypePresetId: row.business_type_preset_id, orderModes: (JSON.parse(row.content_json) as { orderModes?: unknown }).orderModes }, brand);
+    const model = await applyMediaContentTypes(context.env.DB, applyBusinessBrandSettings(withProfileDraftDefaults(JSON.parse(row.content_json) as Partial<BusinessProfileViewModel>, row.language), brand), businessId);
+    if (model.wifi) {
+      const wifiForm = await context.env.DB.prepare(`SELECT f.enabled,f.fields_json,a.assigned FROM wifi_forms f
+        LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
+        .bind(pageId).first<{ enabled: number; fields_json: string; assigned: number | null }>();
+      const fields = wifiForm?.enabled === 1 && wifiForm.assigned === 1
+        ? JSON.parse(wifiForm.fields_json) as NonNullable<BusinessProfileViewModel["wifi"]>["fields"] : [];
+      model.wifi = { ...model.wifi, fields, formEnabled: fields.length > 0 };
+    }
+    model.presentation = presentation;
+    model.catalogEnabled = getEntitlements(row.plan_tier).catalog;
+    model.mediaBasePath = `${owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId))}/preview/media`;
+    const tracking = await trackingSelectionForPublication(context.env.DB, { businessId, pageId, eligibleProductIds: [] });
+    model.analyticsPageId = pageId;
+    model.editorCatalogReference = `${owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId))}/preview/catalog.json`;
+    model.analyticsActions = tracking.actions;
+    const catalog = getEntitlements(row.plan_tier).catalog
+      ? await getDraftCatalogPreview(context.env.DB, { businessId, pageId }) : null;
+    if (catalog) model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
+    if (catalog) model.catalogMedia = await previewCatalogMedia(context.env.DB, businessId, catalog.products.map((product) => product.imageAssetId), model.mediaBasePath);
+    return context.html(template.renderProfile(model, { editor: true, catalog }), 200, { "cache-control": "private, no-store" });
+  } catch {
+    return context.json({ error: "invalid_profile_view" }, 422);
+  }
+});
+
+router.put(owner + "/sections/:sectionKind", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:edit");
+  if (denied) return denied;
+  const body = await input(context, z.object({ expectedRevision: revision, content: z.unknown() }).strict());
+  const result = await updateSection(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", sectionKind: context.req.param("sectionKind") ?? "",
+    content: body.content, expectedRevision: body.expectedRevision, actorId: context.get("ownerActor")!.identityId });
+  return context.json({ revision: result });
+});
+
+router.patch(owner + "/sections/:sectionKind/visibility", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:edit");
+  if (denied) return denied;
+  const body = await input(context, z.object({ expectedRevision: revision, enabled: z.boolean() }).strict());
+  const result = await setOwnerSectionEnabled(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", sectionKind: context.req.param("sectionKind") ?? "",
+    enabled: body.enabled, expectedRevision: body.expectedRevision, actorId: context.get("ownerActor")!.identityId });
+  return context.json({ revision: result });
+});
+
+router.put(owner + "/section-order", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:edit");
+  if (denied) return denied;
+  const body = await input(context, z.object({ expectedRevision: revision, sectionKinds: z.array(identifier).min(1).max(100) }).strict());
+  const result = await reorderOwnerSections(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", sectionKinds: body.sectionKinds,
+    expectedRevision: body.expectedRevision, actorId: context.get("ownerActor")!.identityId });
+  return context.json({ revision: result });
+});
+
+router.post(owner + "/publish", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:publish");
+  if (denied) return denied;
+  const body = await input(context, z.object({ expectedDraftRevision: revision,
+    operationId: identifier, idempotencyKey: identifier }).strict());
+  const result = await publishPage(context.env, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
+    ...body });
+  return context.json(result);
+});
+
+router.get(owner + "/media", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:read");
+  if (denied) return denied;
+  const rows = await context.env.DB.prepare(`SELECT m.id,m.content_type AS contentType,m.byte_length AS byteLength,m.sha256,
+    m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id) AS referencesCount
+    FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 500`)
+    .bind(context.req.param("businessId"), context.req.param("pageId")).all();
+  return context.json({ assets: rows.results ?? [] });
+});
+
+router.post(owner + "/media", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "media:upload");
+  if (denied) return denied;
+  const contentType = context.req.header("content-type");
+  if (!contentType) throw new DomainError("media_type_required", 415);
+  const bytes = new Uint8Array(await context.req.arrayBuffer());
+  const asset = await uploadPrivateMedia(context.env, { actorId: context.get("ownerActor")!.identityId,
+    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, { bytes, contentType });
+  return context.json({ id: asset.id, contentType: asset.contentType, byteLength: asset.byteLength, sha256: asset.sha256 }, 201);
+});
+
+router.delete(owner + "/media/:assetId", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "media:upload");
+  if (denied) return denied;
+  await deletePrivateMedia(context.env, { actorId: context.get("ownerActor")!.identityId,
+    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, context.req.param("assetId") ?? "");
+  return context.body(null, 204);
+});
+
+router.get(owner + "/wifi-form", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "leads:read", "wifi-form");
+  if (denied) return denied;
+  const ownerActor = context.get("ownerActor")!;
+  return context.json(await getOwnerWifiForm(context.env.DB, { identityId: ownerActor.identityId, issuer: ownerActor.issuer,
+    subject: ownerActor.subject, businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }));
+});
+
+router.put(owner + "/wifi-form", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "leads:read", "wifi-form");
+  if (denied) return denied;
+  const ownerActor = context.get("ownerActor")!;
+  const ownerMembership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND membership_kind='owner' AND active=1`)
+    .bind(ownerActor.identityId, context.req.param("businessId")).first<{ allowed: number }>();
+  if (ownerMembership?.allowed !== 1) return context.json({ error: "forbidden" }, 403);
+  const body = await input(context, z.object({ expectedRevision: z.number().int().nonnegative(), enabled: z.boolean(),
+    retentionDays: z.number().int().min(1).max(7), fields: z.array(z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+      type: z.enum(["text", "email", "phone", "number"]), required: z.boolean(), label: z.string().trim().min(1).max(80) }).strict()).max(20),
+  }).strict());
+  return context.json(await saveOwnerWifiForm(context.env.DB, { identityId: ownerActor.identityId, issuer: ownerActor.issuer,
+    subject: ownerActor.subject, businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", ...body }));
 });
 
 router.get(owner + "/tracking", async (context) => {
   const denied = await authorizeOwnerRoute(context, "tracking:manage");
   if (denied) return denied;
-  const row = await context.env.DB.prepare(`SELECT revision,selected_actions_json AS actions,selected_product_ids_json AS productIds
-    FROM page_tracking_settings WHERE page_id=?`)
-    .bind(context.req.param("pageId")).first<{ revision: number; actions: string; productIds: string }>();
-  return context.json(row ? { revision: row.revision, actions: JSON.parse(row.actions), productIds: JSON.parse(row.productIds) }
-    : { revision: 0, actions: [], productIds: [] });
+  return context.json(await ownerTrackingOptions(context.env.DB, {
+    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
+  }));
 });
 
 router.put(owner + "/tracking", async (context) => {
   const denied = await authorizeOwnerRoute(context, "tracking:manage");
   if (denied) return denied;
   const body = await input(context, z.object({ expectedRevision: z.number().int().nonnegative(),
-    actions: z.array(z.enum(["whatsapp", "phone", "directions", "reviews", "catalog"])).max(80),
+    actions: z.array(z.string().min(1).max(140)).max(80),
     productIds: z.array(identifier).max(80),
   }).strict());
   return context.json(await saveTrackingSettings(context.env.DB, {
@@ -75,33 +346,49 @@ router.get(owner + "/tracking/report", async (context) => {
 router.get(owner + "/leads", async (context) => {
   const denied = await authorizeOwnerRoute(context, "leads:read");
   if (denied) return denied;
-  const query = z.object({ search: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(context.req.query());
+  const query = leadQuerySchema.parse(context.req.query());
   const pageId = context.req.param("pageId") ?? "";
-  const rows = await context.env.DB.prepare(`SELECT id,values_json AS valuesJson,created_at AS createdAt,expires_at AS expiresAt
-    FROM wifi_leads WHERE page_id=? AND expires_at>? AND (? IS NULL OR EXISTS (
-      SELECT 1 FROM json_each(wifi_leads.values_json) AS field WHERE field.type='text' AND instr(lower(field.value),lower(?))>0
-    )) ORDER BY created_at DESC LIMIT ?`)
-    .bind(pageId, new Date().toISOString(), query.search ?? null, query.search ?? null, query.limit)
-    .all<{ id: string; valuesJson: string; createdAt: string; expiresAt: string }>();
-  const leads = (rows.results ?? []).map((row) => ({ id: row.id, values: JSON.parse(row.valuesJson) as Record<string, string>, createdAt: row.createdAt, expiresAt: row.expiresAt }));
-  await auditOwnerLeadAccess(context, "wifi_lead.search", { count: leads.length, searched: Boolean(query.search) });
-  return context.json({ leads });
+  const filter = resolveLeadFilter(query, new Date());
+  const where = ["page_id=?", "expires_at>?", ...filter.clauses];
+  const bindings: unknown[] = [pageId, new Date().toISOString(), ...filter.bindings];
+  if (query.search) {
+    where.push(`EXISTS (SELECT 1 FROM json_each(wifi_leads.values_json) AS field WHERE field.type='text' AND instr(lower(field.value),lower(?))>0)`);
+    bindings.push(query.search);
+  }
+  const rows = await context.env.DB.prepare(`SELECT id,form_id AS formId,values_json AS valuesJson,created_at AS createdAt,expires_at AS expiresAt
+    FROM wifi_leads WHERE ${where.join(" AND ")} ORDER BY created_at DESC LIMIT ?`)
+    .bind(...bindings, query.limit)
+    .all<{ id: string; formId: string; valuesJson: string; createdAt: string; expiresAt: string }>();
+  const leads = (rows.results ?? []).map((row) => ({ id: row.id, formId: row.formId,
+    values: JSON.parse(row.valuesJson) as Record<string, string>, createdAt: row.createdAt, expiresAt: row.expiresAt }));
+  const form = await context.env.DB.prepare("SELECT id FROM wifi_forms WHERE page_id=?").bind(pageId).first<{ id: string }>();
+  await auditOwnerLeadAccess(context, "wifi_lead.search", { count: leads.length, searched: Boolean(query.search),
+    filteredByForm: Boolean(query.formId), filteredByDate: Boolean(query.fromUtcDay) });
+  return context.json({ pageId, sources: form ? [{ formId: form.id, label: "Wi-Fi form" }] : [], leads });
 });
 
 router.get(owner + "/leads.csv", async (context) => {
   const denied = await authorizeOwnerRoute(context, "leads:export");
   if (denied) return denied;
+  const query = leadFilterSchema.parse(context.req.query());
   const pageId = context.req.param("pageId") ?? "";
+  const filter = resolveLeadFilter(query, new Date());
+  const where = ["page_id=?", "expires_at>?", ...filter.clauses];
+  const bindings: unknown[] = [pageId, new Date().toISOString(), ...filter.bindings];
+  if (query.search) {
+    where.push(`EXISTS (SELECT 1 FROM json_each(wifi_leads.values_json) AS field WHERE field.type='text' AND instr(lower(field.value),lower(?))>0)`);
+    bindings.push(query.search);
+  }
   const rows = await context.env.DB.prepare(`SELECT id,values_json AS valuesJson,created_at AS createdAt FROM wifi_leads
-    WHERE page_id=? AND expires_at>? ORDER BY created_at DESC LIMIT 1000`)
-    .bind(pageId, new Date().toISOString()).all<{ id: string; valuesJson: string; createdAt: string }>();
+    WHERE ${where.join(" AND ")} ORDER BY created_at DESC LIMIT 1000`)
+    .bind(...bindings).all<{ id: string; valuesJson: string; createdAt: string }>();
   const fields = [...new Set((rows.results ?? []).flatMap((row) => Object.keys(JSON.parse(row.valuesJson) as object)))];
-  const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
-  const csv = [["id", "created_at", ...fields].map(quote).join(","), ...(rows.results ?? []).map((row) => {
+  const csv = [["id", "created_at", ...fields].map(quoteCsvCell).join(","), ...(rows.results ?? []).map((row) => {
     const values = JSON.parse(row.valuesJson) as Record<string, string>;
-    return [row.id, row.createdAt, ...fields.map((field) => values[field] ?? "")].map(quote).join(",");
+    return [row.id, row.createdAt, ...fields.map((field) => values[field] ?? "")].map(quoteCsvCell).join(",");
   })].join("\r\n");
-  await auditOwnerLeadAccess(context, "wifi_lead.export", { count: rows.results?.length ?? 0 });
+  await auditOwnerLeadAccess(context, "wifi_lead.export", { count: rows.results?.length ?? 0,
+    filteredByForm: Boolean(query.formId), filteredByDate: Boolean(query.fromUtcDay), searched: Boolean(query.search) });
   return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": "attachment; filename=wifi-leads.csv", "cache-control": "private, no-store" } });
 });
 
@@ -125,165 +412,23 @@ router.delete(owner + "/leads/:leadId", async (context) => {
   return context.body(null, 204);
 });
 
-router.post(owner + "/slug-change-requests", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "page:edit");
-  if (denied) return denied;
-  const body = await input(context, z.object({ proposedSlug: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict());
-  const proposedSlug = normalizeSlug(body.proposedSlug);
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const pageId = context.req.param("pageId") ?? "";
-  const businessId = context.req.param("businessId") ?? "";
-  const actorId = context.get("ownerActor")!.identityId;
-  const writes = await context.env.DB.batch([
-    context.env.DB.prepare(`INSERT INTO slug_change_requests (id,page_id,business_id,requester_id,proposed_slug,reason,created_at)
-      SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL)`)
-      .bind(id, pageId, businessId, actorId, proposedSlug, body.reason, now, pageId, businessId),
-    context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
-      SELECT ?,?,'page.slug.request',?,'page',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`)
-      .bind(crypto.randomUUID(), actorId, businessId, pageId, JSON.stringify({ requestId: id }), now, pageId, businessId),
-  ]);
-  if (writes.some((write) => !write.success) || writes.some((write) => write.meta.changes !== 1)) throw new DomainError("slug_request_failed", 409);
-  return context.json({ id, status: "pending" }, 201);
-});
-
-router.get(owner + "/slug-change-requests", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "page:read");
-  if (denied) return denied;
-  const rows = await context.env.DB.prepare(`SELECT id,page_id AS pageId,requester_id AS requesterId,proposed_slug AS proposedSlug,
-    reason,status,decision_reason AS decisionReason,created_at AS createdAt,decided_at AS decidedAt
-    FROM slug_change_requests WHERE business_id=? AND page_id=? ORDER BY created_at DESC`)
-    .bind(context.req.param("businessId"), context.req.param("pageId")).all();
-  return context.json({ requests: rows.results ?? [] });
-});
-
-router.put(owner + "/catalog/option-groups/:optionGroupId", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:taxonomy_edit");
-  if (denied) return denied;
-  await requireCatalogEntitlement(context);
-  const body = await input(context, z.object({ name: z.string().trim().min(1).max(100),
-    options: z.array(z.object({ value: identifier, label: z.object({ en: z.string().max(200), ar: z.string().max(200) }).strict() })).min(1).max(100),
-  }).strict());
-  await saveCatalogOptionGroup(context.env.DB, { businessId: context.req.param("businessId") ?? "",
-    id: context.req.param("optionGroupId") ?? "", ...body });
-  return context.body(null, 204);
-});
-
-router.put(owner + "/catalog/custom-fields/:fieldId", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:taxonomy_edit");
-  if (denied) return denied;
-  await requireCatalogEntitlement(context);
-  const body = await input(context, z.object({ fieldKey: z.string(), label: z.object({ en: z.string().max(100), ar: z.string().max(100) }).strict(),
-    valueType: z.enum(["text", "number", "boolean", "select", "multi_select"]), optionGroupId: identifier.optional(), required: z.boolean(),
-  }).strict());
-  await saveCatalogCustomField(context.env.DB, { businessId: context.req.param("businessId") ?? "",
-    id: context.req.param("fieldId") ?? "", fieldKey: body.fieldKey, label: body.label, valueType: body.valueType,
-    ...(body.optionGroupId ? { optionGroupId: body.optionGroupId } : {}), required: body.required });
-  return context.body(null, 204);
-});
-
-router.get(owner + "/catalog/definitions", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:taxonomy_edit");
-  if (denied) return denied;
-  await requireCatalogEntitlement(context);
-  const businessId = context.req.param("businessId") ?? "";
-  const [groups, fields] = await Promise.all([
-    context.env.DB.prepare(`SELECT id,name,options_json AS options FROM catalog_option_groups WHERE business_id=? ORDER BY name,id`)
-      .bind(businessId).all<{ id: string; name: string; options: string }>(),
-    context.env.DB.prepare(`SELECT id,field_key AS fieldKey,label_json AS label,value_type AS valueType,
-      option_group_id AS optionGroupId,required FROM catalog_custom_fields WHERE business_id=? ORDER BY field_key,id`)
-      .bind(businessId).all<{ id: string; fieldKey: string; label: string; valueType: string; optionGroupId: string | null; required: number }>(),
-  ]);
-  return context.json({ optionGroups: (groups.results ?? []).map((row) => ({ id: row.id, name: row.name, options: JSON.parse(row.options) })),
-    customFields: (fields.results ?? []).map((row) => ({ ...row, label: JSON.parse(row.label), required: row.required === 1 })) });
-});
-
-router.get(owner + "/catalog", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
-  if (denied) return denied;
-  const catalog = await getCatalog(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" });
-  return catalog ? context.json(catalog) : context.notFound();
-});
-
-router.put(owner + "/catalog", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
-  if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: revision,
-    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)) })).max(100).optional(),
-    products: z.array(z.object({ id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
-      options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(), visible: z.boolean(), priceVisible: z.boolean(),
-      statusLabels: z.record(z.string(), z.string().max(100)).optional(), imageAssetId: identifier.nullable().optional(),
-      categoryIds: z.array(identifier).max(100).optional(), customFields: z.record(z.string(), z.unknown()).optional(),
-    })).max(100),
-  }).strict());
-  const result = await saveCatalog(context.env.DB, { expectedRevision: body.expectedRevision,
-    ...(body.categories === undefined ? {} : { categories: body.categories }),
-    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, ...product }) => ({ ...product,
-      ...(statusLabels ? { statusLabels } : {}), ...(imageAssetId !== undefined ? { imageAssetId } : {}),
-      ...(categoryIds ? { categoryIds } : {}), ...(customFields ? { customFields } : {}),
-    })), businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
-    updatedAt: new Date().toISOString() });
-  return context.json(result);
-});
-
-router.put(owner + "/catalog/branch-mode", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
-  if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: revision, mode: z.enum(["blank", "copy", "link", "unlink"]),
-    sourcePageId: identifier.optional() }).strict());
-  if (body.sourcePageId) {
-    const sourceDenied = await authorizeOwnerRoute(context, "catalog:products_edit", "source", body.sourcePageId);
-    if (sourceDenied) return sourceDenied;
+function resolveLeadFilter(query: { formId?: string | undefined; fromUtcDay?: string | undefined; throughUtcDay?: string | undefined }, now: Date): { clauses: string[]; bindings: string[] } {
+  const clauses: string[] = [];
+  const bindings: string[] = [];
+  if (query.formId) { clauses.push("form_id=?"); bindings.push(query.formId); }
+  if (Boolean(query.fromUtcDay) !== Boolean(query.throughUtcDay)) throw new DomainError("invalid_lead_date_range", 400);
+  if (query.fromUtcDay && query.throughUtcDay) {
+    const from = new Date(`${query.fromUtcDay}T00:00:00.000Z`);
+    const through = new Date(`${query.throughUtcDay}T00:00:00.000Z`);
+    const days = Math.floor((through.getTime() - from.getTime()) / 86400000) + 1;
+    const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const earliest = new Date(today.getTime() - 6 * 86400000);
+    if (days < 1 || days > 7 || through > today || from < earliest) throw new DomainError("invalid_lead_date_range", 400);
+    clauses.push("created_at>=?", "created_at<?");
+    bindings.push(from.toISOString(), new Date(through.getTime() + 86400000).toISOString());
   }
-  return context.json(await configureBranchCatalog(context.env.DB, {
-    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
-    actorId: context.get("ownerActor")!.identityId, expectedRevision: body.expectedRevision, mode: body.mode,
-    ...(body.sourcePageId ? { sourcePageId: body.sourcePageId } : {}), updatedAt: new Date().toISOString(),
-  }));
-});
-
-router.post(owner + "/catalog/publish", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
-  if (denied) return denied;
-  const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
-  if (pagePublishDenied) return pagePublishDenied;
-  const body = await input(context, z.object({ expectedRevision: revision }).strict());
-  const result = await publishCatalogArtifact(context.env, {
-    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
-    ...body, actorId: context.get("ownerActor")!.identityId, publishedAt: new Date().toISOString(),
-  });
-  return context.json(result, result.referenceStatus === "pending" ? 202 : 200);
-});
-
-router.post(owner + "/catalog/rollback", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
-  if (denied) return denied;
-  const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
-  if (pagePublishDenied) return pagePublishDenied;
-  const body = await input(context, z.object({ expectedPublishedRevision: revision, targetRevision: revision }).strict());
-  const result = await rollbackCatalogArtifact(context.env, {
-    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
-    ...body, actorId: context.get("ownerActor")!.identityId, rolledBackAt: new Date().toISOString(),
-  });
-  return context.json(result, result.referenceStatus === "pending" ? 202 : 200);
-});
-
-export async function authorizeOwnerRoute(context: APIContext, capability: string, fenceScope?: string, pageId?: string): Promise<Response | null> {
-  const actor = context.get("ownerActor"); if (!actor) return context.json({ error: "unauthorized" }, 401);
-  const expectedGrantRevision = readRevision(context.req.header("x-owner-grant-revision"));
-  const expectedServiceRevision = readRevision(context.req.header("x-owner-service-revision"));
-  const expectedAssignmentRevision = readRevision(context.req.header("x-owner-assignment-revision"));
-  const expectedModuleRevision = readRevision(context.req.header(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision"));
-  const pageGrantHeader = (fenceScope ? context.req.header(`x-owner-${fenceScope}-page-grant-revision`) : undefined) ?? context.req.header("x-owner-page-grant-revision");
-  const pageGrantRevision = pageGrantHeader === undefined ? undefined : readRevision(pageGrantHeader);
-  if (expectedGrantRevision === null || expectedServiceRevision === null || expectedAssignmentRevision === null || expectedModuleRevision === null || pageGrantRevision === null) return context.json({ error: "authorization_revision_required" }, 400);
-  const result = await authorizeOwnerPage(context.env.DB, { actor, businessId: context.req.param("businessId") ?? "", pageId: pageId ?? context.req.param("pageId") ?? "", capability, expectedGrantRevision, expectedServiceRevision, expectedAssignmentRevision, expectedModuleRevision, ...(pageGrantRevision === undefined ? {} : { expectedPageGrantRevision: pageGrantRevision }) });
-  if (!result.allowed) return context.json({ error: "forbidden" }, 403);
-  context.header("x-owner-grant-revision", String(result.grantRevision)); context.header("x-owner-service-revision", String(result.serviceRevision)); context.header("x-owner-assignment-revision", String(result.assignmentRevision));
-  context.header(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision", String(result.moduleRevision));
-  context.header(fenceScope ? `x-owner-${fenceScope}-page-grant-revision` : "x-owner-page-grant-revision", String(result.pageGrantRevision ?? 0)); return null;
+  return { clauses, bindings };
 }
-function readRevision(header: string | undefined): number | null { if (header === undefined || !/^(0|[1-9]\d*)$/.test(header)) return null; const n=Number(header); return Number.isSafeInteger(n)?n:null; }
 export async function auditOwnerLeadAccess(context: APIContext, operation: string, metadata: Record<string,string|number|boolean>): Promise<void> { const actor=context.get("ownerActor"); if(!actor) throw new DomainError("owner_identity_missing",401); const result=await context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at) SELECT ?,?,?,?,'wifi_lead_access',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`).bind(crypto.randomUUID(),actor.identityId,operation,context.req.param("businessId"),context.req.param("pageId"),JSON.stringify(metadata),new Date().toISOString(),context.req.param("pageId"),context.req.param("businessId")).run(); if(!result.success||result.meta.changes!==1) throw new DomainError("lead_audit_failed",500); }
 export async function auditLeadAccess(context: APIContext, operation: string, metadata: Record<string,string|number|boolean>): Promise<void> { const result=await context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at) SELECT ?,?,?,?,'wifi_lead_access',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`).bind(crypto.randomUUID(),context.get("actor").subject,operation,context.req.param("businessId"),context.req.param("pageId"),JSON.stringify(metadata),new Date().toISOString(),context.req.param("pageId"),context.req.param("businessId")).run(); if(!result.success||result.meta.changes!==1) throw new DomainError("lead_audit_failed",500); }
 export default router;

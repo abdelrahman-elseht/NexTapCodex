@@ -4,8 +4,10 @@ import { activateCatalogPublication, prepareCatalogPublication } from "./catalog
 import { sha256Hex } from "./digests";
 import { DomainError } from "./errors";
 import { verifyR2Object } from "./operations";
+import { loadPublicationMedia, transformCatalogMedia } from "./publication-media";
+import { publicDerivativeStatements, writePublicDerivatives } from "./publication-media/derivatives";
 
-export interface CatalogPublicationEnvironment { DB: D1Database; PUBLIC_OUTPUT: R2Bucket }
+export interface CatalogPublicationEnvironment { DB: D1Database; PUBLIC_OUTPUT: R2Bucket; PRIVATE_MEDIA: R2Bucket }
 export interface CatalogArtifactResult {
   pageId: string; revision: number; artifactKey: string; sha256: string; byteLength: number;
   referenceKey: string; referenceStatus: "active" | "pending";
@@ -18,10 +20,17 @@ export async function publishCatalogArtifact(env: CatalogPublicationEnvironment,
     .bind(input.pageId).first<{ linked: number }>();
   if (linked) throw new DomainError("linked_catalog_is_read_only", 409);
   const candidate = await prepareCatalogPublication(env.DB, input);
-  const bytes = new TextEncoder().encode(JSON.stringify(candidate));
+  // Product photos are published as public derivatives exactly as page publication makes them. The stored snapshot keeps
+  // private ids (page publication transforms it); only the public artifact references public ids.
+  const imageIds = new Set(candidate.products.flatMap((product) => product.imageAssetId ? [product.imageAssetId] : []));
+  const sources = (await loadPublicationMedia(env.DB, input.pageId, input.businessId, [])).filter((asset) => imageIds.has(asset.id));
+  const publicCatalog = transformCatalogMedia(candidate, new Map(sources.map((asset) => [asset.id, asset])));
+  const bytes = new TextEncoder().encode(JSON.stringify(publicCatalog));
   if (bytes.byteLength > 262144) throw new DomainError("catalog_snapshot_too_large", 400);
   const sha256 = await sha256Hex(bytes);
   const artifactKey = catalogArtifactKey(input.pageId, sha256);
+  await writePublicDerivatives(env, sources);
+  if (sources.length > 0) await env.DB.batch(publicDerivativeStatements(env.DB, sources, input.publishedAt));
   await putAndVerify(env.PUBLIC_OUTPUT, artifactKey, bytes, sha256, "application/json", "public, max-age=31536000, immutable");
   await activateCatalogPublication(env.DB, input, candidate,
     { key: artifactKey, sha256, byteLength: bytes.byteLength });

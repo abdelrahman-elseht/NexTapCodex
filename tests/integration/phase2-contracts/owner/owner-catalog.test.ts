@@ -1,0 +1,159 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import app from "../../../../workers/phase1-foundation/src/index";
+import type { Env } from "../../../../workers/phase1-foundation/src/env";
+
+const migrations = resolve("infra/cloudflare/d1/migrations");
+const headers = { "content-type": "application/json", "x-local-test-owner": "catalog-owner",
+  "x-local-test-owner-email": "Catalog@example.test", "x-owner-grant-revision": "1",
+  "x-owner-service-revision": "1", "x-owner-assignment-revision": "1", "x-owner-module-revision": "1",
+  "x-owner-source-module-revision": "1" };
+
+describe("owner catalog definitions and custom fields contract", () => {
+  let miniflare: Miniflare;
+  let env: Env;
+
+  beforeEach(async () => {
+    miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
+      d1Databases: { DB: "phase2-owner-catalog" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"],
+      kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
+    const DB = await miniflare.getD1Database("DB") as unknown as Env["DB"];
+    for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
+      const source = (await readFile(join(migrations, name), "utf8")).replace(/^\s*--.*$/gm, "");
+      for (const statement of source.split(";").map((part) => part.trim()).filter(Boolean)) {
+        if (!/^PRAGMA\s+foreign_keys\s*=\s*ON$/i.test(statement)) await DB.prepare(statement).run();
+      }
+    }
+    env = { APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false",
+      OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience", DB,
+      PUBLIC_OUTPUT: await miniflare.getR2Bucket("PUBLIC_OUTPUT") as unknown as Env["PUBLIC_OUTPUT"],
+      PRIVATE_MEDIA: await miniflare.getR2Bucket("PRIVATE_MEDIA") as unknown as Env["PRIVATE_MEDIA"],
+      LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
+      ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
+    await DB.batch([
+      DB.prepare("INSERT INTO businesses(id,name,plan_tier,created_at,updated_at) VALUES('b','Business','T2','now','now')"),
+      DB.prepare("INSERT INTO business_pages(id,business_id,title,slug,language,created_at,updated_at) VALUES('p','b','Page','page','en','now','now')"),
+      DB.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('p',1,'now')"),
+      DB.prepare("INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at) VALUES('oi','https://owner.cloudflareaccess.com','catalog-owner','Catalog@example.test','Catalog@example.test','now','now')"),
+      DB.prepare("INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES('om','oi','b','owner',1,'now','now')"),
+      DB.prepare("INSERT INTO owner_business_grant_state(business_id,revision,updated_at) VALUES('b',1,'now')"),
+      DB.prepare("INSERT INTO owner_service_settings(business_id,enabled,grant_revision,updated_at) VALUES('b',1,1,'now')"),
+      DB.prepare("INSERT INTO owner_page_assignment_state(page_id,revision,updated_at) VALUES('p',1,'now')"),
+      DB.prepare("INSERT INTO owner_page_module_assignments(page_id,module_id,assigned,revision,updated_at) VALUES('p','catalog',1,1,'now')"),
+    ]);
+  });
+
+  afterEach(async () => miniflare?.dispose());
+
+  it("accepts option-backed typed product fields, returns definitions and rejects invalid or missing required values atomically", async () => {
+    const base = "/owner/businesses/b/pages/p";
+    const group = await app.request(`${base}/catalog/option-groups/size-options`, { method: "PUT", headers,
+      body: JSON.stringify({ name: "Size", options: [{ value: "small", label: { en: "Small", ar: "صغير" } },
+        { value: "large", label: { en: "Large", ar: "كبير" } }] }) }, env);
+    expect(group.status).toBe(204);
+    for (const [fieldId, fieldKey, valueType] of [["size-field", "size", "select"], ["feature-field", "features", "multi_select"]]) {
+      const response = await app.request(`${base}/catalog/custom-fields/${fieldId}`, { method: "PUT", headers,
+        body: JSON.stringify({ fieldKey, label: { en: fieldKey, ar: fieldKey }, valueType, optionGroupId: "size-options", required: true }) }, env);
+      expect(response.status).toBe(204);
+    }
+    const definitions = await app.request(`${base}/catalog/definitions`, { headers }, env);
+    expect(definitions.status).toBe(200);
+    expect(await definitions.json()).toMatchObject({
+      optionGroups: [{ id: "size-options", options: [{ value: "small" }, { value: "large" }] }],
+      customFields: [{ id: "feature-field", fieldKey: "features", valueType: "multi_select", optionGroupId: "size-options", required: true },
+        { id: "size-field", fieldKey: "size", valueType: "select", optionGroupId: "size-options", required: true }],
+    });
+
+    const product = { id: "tea", productCode: "tea", title: { en: "Tea", ar: "شاي" }, options: [], priceMinor: 100,
+      visible: true, priceVisible: true, customFields: { size: "large", features: ["small", "large"] } };
+    const saved = await app.request(`${base}/catalog`, { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 1, products: [product] }) }, env);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ revision: 2, products: [{ customFields: product.customFields }] });
+
+    for (const customFields of [{ size: "xlarge", features: ["small"] }, { size: "small", features: ["small", "small"] },
+      { size: "small" }]) {
+      const invalid = await app.request(`${base}/catalog`, { method: "PUT", headers,
+        body: JSON.stringify({ expectedRevision: 2, products: [{ ...product, id: "invalid", productCode: "invalid", customFields }] }) }, env);
+      expect(invalid.status).toBe(400);
+      expect(await env.DB.prepare("SELECT revision FROM page_catalogs WHERE page_id='p'").first()).toMatchObject({ revision: 2 });
+      expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM catalog_products WHERE id='invalid'").first()).toMatchObject({ count: 0 });
+    }
+  });
+
+  it("allows owners to choose active palettes only at tiers T3 and T4", async () => {
+    await env.DB.prepare(`INSERT INTO profile_palettes
+      (id,name_en,name_ar,primary_color,secondary_color,status,revision,created_at,created_by,updated_at,updated_by)
+      VALUES ('owner-choice','Choice','اختيار','#112233','#AABBCC','active',1,'now','staff','now','staff')`).run();
+    const choices = await app.request("/owner/businesses/b/profile-palettes", { headers }, env);
+    expect(choices.status).toBe(200);
+    expect(await choices.json()).toMatchObject({ palettes: expect.arrayContaining([expect.objectContaining({ id: "owner-choice" })]) });
+    for (const tier of ["T1", "T2"] as const) {
+      await env.DB.prepare("UPDATE businesses SET plan_tier=? WHERE id='b'").bind(tier).run();
+      const denied = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
+        body: JSON.stringify({ expectedRevision: 1, paletteId: "owner-choice" }) }, env);
+      expect(denied.status).toBe(403);
+    }
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='b'").run();
+    const tier3 = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 1, paletteId: "owner-choice" }) }, env);
+    expect(tier3.status).toBe(200);
+    await expect(env.DB.prepare("SELECT operation,entity_id FROM audit_events WHERE operation='business.palette.assign'").first())
+      .resolves.toMatchObject({ operation: "business.palette.assign", entity_id: "b" });
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='b'").run();
+    const tier4 = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 2, paletteId: "default" }) }, env);
+    expect(tier4.status).toBe(200);
+    await env.DB.prepare("UPDATE profile_palettes SET status='archived' WHERE id='owner-choice'").run();
+    const archived = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 3, paletteId: "owner-choice" }) }, env);
+    expect(archived.status).toBe(409);
+  });
+
+  it("keeps blank, copied, linked, and unlinked branch catalogs behind revision fences", async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO business_pages(id,business_id,parent_page_id,page_kind,title,slug,language,created_at,updated_at) VALUES('branch','b','p','branch','Branch','branch','en','now','now')"),
+      env.DB.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('branch',1,'now')"),
+      env.DB.prepare("INSERT INTO owner_page_assignment_state(page_id,revision,updated_at) VALUES('branch',1,'now')"),
+      env.DB.prepare("INSERT INTO owner_page_module_assignments(page_id,module_id,assigned,revision,updated_at) VALUES('branch','catalog',1,1,'now')"),
+    ]);
+    const base = (page: string) => `/owner/businesses/b/pages/${page}/catalog`;
+    const product = { id: "tea", productCode: "tea", title: { en: "Tea", ar: "شاي" }, options: [], priceMinor: 125,
+      visible: true, priceVisible: true };
+    const saved = await app.request(base("p"), { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 1, categories: [{ id: "drinks", title: { en: "Drinks", ar: "مشروبات" } }],
+        products: [{ ...product, categoryIds: ["drinks"] }] }) }, env);
+    expect(saved.status).toBe(200);
+    expect(await (await app.request(base("branch"), { headers }, env)).json()).toMatchObject({ revision: 1, products: [], categories: [] });
+
+    const copy = await app.request(`${base("branch")}/branch-mode`, { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 1, mode: "copy", sourcePageId: "p" }) }, env);
+    expect(copy.status).toBe(200);
+    const copied = await (await app.request(base("branch"), { headers }, env)).json() as { revision: number; products: Array<{ id: string; imageAssetId: string | null; categoryIds: string[] }> };
+    expect(copied).toMatchObject({ revision: 2, products: [{ productCode: "tea", categoryIds: expect.any(Array), imageAssetId: null }] });
+    expect(copied.products[0]?.id).not.toBe("tea");
+
+    const link = await app.request(`${base("branch")}/branch-mode`, { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 2, mode: "link", sourcePageId: "p" }) }, env);
+    expect(link.status).toBe(200);
+    expect(await env.DB.prepare("SELECT revision FROM page_catalogs WHERE page_id='branch'").first()).toMatchObject({ revision: 3 });
+    expect(await env.DB.prepare("SELECT source_page_id AS sourcePageId FROM branch_catalog_links WHERE page_id='branch'").first()).toMatchObject({ sourcePageId: "p" });
+    const sourceUpdate = await app.request(base("p"), { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 2, products: [{ ...product, title: { en: "Tea updated", ar: "شاي" } }] }) }, env);
+    expect(sourceUpdate.status).toBe(200);
+    expect(await (await app.request(base("branch"), { headers }, env)).json()).toMatchObject({ products: [{ title: { en: "Tea updated" } }] });
+
+    const unlink = await app.request(`${base("branch")}/branch-mode`, { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 3, mode: "unlink" }) }, env);
+    expect(unlink.status).toBe(200);
+    expect(await env.DB.prepare("SELECT revision FROM page_catalogs WHERE page_id='branch'").first()).toMatchObject({ revision: 4 });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM branch_catalog_links WHERE page_id='branch'").first()).toMatchObject({ count: 0 });
+    expect(await (await app.request(base("branch"), { headers }, env)).json()).toMatchObject({ revision: 4,
+      products: [{ title: { en: "Tea updated" }, imageAssetId: null }] });
+    const stale = await app.request(`${base("branch")}/branch-mode`, { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 3, mode: "blank" }) }, env);
+    expect(stale.status).toBe(409);
+  });
+});

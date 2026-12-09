@@ -1,9 +1,11 @@
 # Profile UI source
 
-Purpose: Owns registered profile rendering and its demo fixtures for previews and publication.
+Purpose: Owns the prototype-based public profile renderer, shared profile view-model contracts, and demo fixtures for previews and publication.
 
-Boundary: Renderer behavior belongs here; public static assets belong under `public/profile-assets`, and HTTP route dispatch belongs in `src/routes`.
+Boundary: Public markup and rendering behavior live in `site/`; reusable profile types and HTML boundary helpers live in `profile-view-model.ts`; public static assets belong under `workers/phase1-foundation/public/profile-assets/site`. Public/domain dispatch is composed in `src/routes/domain.ts`; the top-level `src/index.ts` also handles preview and admin routes.
 
-Important files: `profile-renderer.ts` and `demo-fixtures.ts`.
+Important files: `site/render-site-page.ts`, `profile-view-model.ts`, `profile-sections.ts` (draft section validation), `demo-fixtures.ts`, and static interaction contracts under `public/profile-assets/site/`; `profile-cart-routing.js` is shared with the site cart.
 
-Navigation: Parent [source index](../INDEX.md).
+Resolved presentation presets and palettes flow through the view model; the prototype site consumes them alongside catalog and cart data.
+
+Navigation: Parent [source index](../INDEX.md); repository map [FOLDERS_INDEX.md](../../../../FOLDERS_INDEX.md).

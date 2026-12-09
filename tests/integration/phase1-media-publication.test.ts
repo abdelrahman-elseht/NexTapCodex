@@ -6,6 +6,7 @@ import type { Env } from "../../workers/phase1-foundation/src/env";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
 
 const headers = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
+const stillWebp = Uint8Array.from([..."RIFF"].map((char) => char.charCodeAt(0)).concat([18,0,0,0,...[..."WEBP"].map((char)=>char.charCodeAt(0)),...[..."VP8L"].map((char)=>char.charCodeAt(0)),5,0,0,0,0x2f,2,0x40,0,0,0]));
 const profile = {
   language: "en", direction: "ltr", brandName: "Synthetic", businessName: "Synthetic",
   logo: { src: "logo.svg", alt: "Synthetic" }, cover: { src: "cover.webp", alt: "Cover" },
@@ -62,8 +63,14 @@ describe("private upload to immutable public publication", () => {
     expect(upload.status).toBe(201);
     const uploaded = await upload.json() as { id: string; sha256: string };
     expect(uploaded.id).toContain(`_${uploaded.sha256}`);
+    const webpResponse = await app.request("/admin/businesses/media-business/pages/media-page/media", {
+      method: "PUT", headers: { ...headers, "content-type": "image/webp" }, body: stillWebp,
+    }, env);
+    expect(webpResponse.status).toBe(201);
+    const webp = await webpResponse.json() as { id: string; sha256: string; contentType: string };
+    expect(webp.contentType).toBe("image/webp");
 
-    const updated = { ...profile, cover: { ...profile.cover, mediaAssetId: uploaded.id } };
+    const updated = { ...profile, cover: { ...profile.cover, mediaAssetId: uploaded.id }, gallery: [{ src: "", alt: "WebP", mediaAssetId: webp.id }] };
     const draft = await request("/admin/businesses/media-business/pages/media-page/sections/profile-view", "PUT", {
       expectedRevision: 1, content: updated,
     });
@@ -77,18 +84,23 @@ describe("private upload to immutable public publication", () => {
     const manifestObject = await env.PUBLIC_OUTPUT.get(publication.manifestKey);
     expect(manifestObject).not.toBeNull();
     const manifest = JSON.parse(await manifestObject!.text()) as {
-      media: Array<{ id: string; key: string; sha256: string; byteLength: number }>;
+      media: Array<{ id: string; key: string; publicKey: string; contentType: string; sha256: string; byteLength: number }>;
     };
-    expect(manifest.media).toHaveLength(1);
-    expect(manifest.media[0]).toMatchObject({ id: expect.stringContaining(uploaded.id), publicKey: expect.any(String) });
-    const derivative = await env.PUBLIC_OUTPUT.get(manifest.media[0]!.key);
+    expect(manifest.media).toHaveLength(2);
+    const avif = manifest.media.find((entry) => entry.contentType === "image/avif")!;
+    expect(avif).toMatchObject({ id: expect.stringContaining(uploaded.id), publicKey: expect.any(String) });
+    const derivative = await env.PUBLIC_OUTPUT.get(avif.key);
     expect(derivative).not.toBeNull();
     expect(new Uint8Array(await derivative!.arrayBuffer())).toEqual(sourceBytes);
+    const publishedWebp = manifest.media.find((entry) => entry.contentType === "image/webp");
+    expect(publishedWebp).toMatchObject({ key: expect.stringMatching(/\.webp$/), publicKey: expect.stringMatching(/\.webp$/) });
+    expect(await env.PUBLIC_OUTPUT.get(publishedWebp!.key)).not.toBeNull();
+    expect(await env.PRIVATE_MEDIA.get(`private/media-business/media-page/${webp.sha256}.webp`)).not.toBeNull();
 
     const privateSource = await env.PRIVATE_MEDIA.get(`private/media-business/media-page/${uploaded.sha256}.avif`);
     expect(privateSource).not.toBeNull();
     expect(await DB.prepare("SELECT privacy, media_role FROM media_assets WHERE id = ?")
-      .bind(manifest.media[0]!.id).first()).toEqual({ privacy: "public", media_role: "derivative" });
+      .bind(avif.id).first()).toEqual({ privacy: "public", media_role: "derivative" });
     expect(await DB.prepare("SELECT privacy, media_role FROM media_assets WHERE id = ?")
       .bind(uploaded.id).first()).toEqual({ privacy: "private", media_role: "original" });
   });

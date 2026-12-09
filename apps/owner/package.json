@@ -1,0 +1,5 @@
+{
+  "name": "@nextap/owner-app",
+  "private": true,
+  "type": "module"
+}

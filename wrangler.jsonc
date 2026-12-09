@@ -2,25 +2,43 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "nextap-phase1-foundation-local",
   "main": "workers/phase1-foundation/src/index.ts",
-  "assets": { "directory": "workers/phase1-foundation/public", "binding": "ASSETS", "run_worker_first": ["/local/*", "/admin/*", "/health", "/diagnostics", "/api/*"] },
+  "assets": {
+    "directory": "workers/phase1-foundation/public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/local/*",
+      "/admin/*",
+      "/health",
+      "/diagnostics",
+      "/api/*",
+    ],
+  },
   "compatibility_date": "2026-11-27",
   "triggers": { "crons": ["* * * * *"] },
   "workers_dev": false,
   "observability": { "enabled": true },
   "vars": {
     "APP_ENV": "local",
-    "LOCAL_TEST_AUTH": "true",
+    "LOCAL_TEST_AUTH": "false",
     "SUPABASE_ENABLED": "false",
-    "DIAGNOSTICS_ENABLED": "false"
+    "DIAGNOSTICS_ENABLED": "false",
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "nextap-local", "database_id": "local-only", "migrations_dir": "infra/cloudflare/d1/migrations" }
+    {
+      "binding": "DB",
+      "database_name": "nextap-local",
+      "database_id": "local-only",
+      "migrations_dir": "infra/cloudflare/d1/migrations",
+    },
   ],
   "r2_buckets": [
     { "binding": "PUBLIC_OUTPUT", "bucket_name": "nextap-local-public-output" },
-    { "binding": "PRIVATE_MEDIA", "bucket_name": "nextap-local-private-media" }
+    { "binding": "PRIVATE_MEDIA", "bucket_name": "nextap-local-private-media" },
   ],
-  "kv_namespaces": [
-    { "binding": "LOOKUP_CACHE", "id": "local-only" }
-  ]
+  "kv_namespaces": [{ "binding": "LOOKUP_CACHE", "id": "local-only" }],
+  "ratelimits": [
+    { "name": "PAGER_IP_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "PAGER_PAGE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+    { "name": "PAGER_DEDUPE_LIMITER", "namespace_id": "1003", "simple": { "limit": 1, "period": 60 } },
+  ],
 }

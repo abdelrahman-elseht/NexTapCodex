@@ -1,9 +1,88 @@
 // Owns branch tracking and Wi-Fi lead invariants; excludes authentication, rendering, and GA4 credentials.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
+import { getTrackingOptions, isTrackingActionId, trackingCap, type TrackingOptions } from "./profile-tracking";
 
-export type TrackedAction = "whatsapp" | "phone" | "directions" | "reviews" | "catalog";
-const caps = [3, 10, 25, 80] as const;
+export type TrackedAction = string;
+
+export interface WifiFormField {
+  name: string; type: "text" | "email" | "phone" | "number"; required: boolean; label: string;
+}
+
+export async function getOwnerWifiForm(db: D1Database, input: {
+  identityId: string; issuer: string; subject: string; businessId: string; pageId: string;
+}): Promise<{ entitled: true; id: string | null; revision: number; assigned: boolean; enabled: boolean; retentionDays: number; fields: WifiFormField[] }> {
+  await assertOwnerWifiPage(db, input);
+  const row = await db.prepare(`SELECT id,revision,enabled,retention_days AS retentionDays,fields_json AS fields
+    FROM wifi_forms WHERE page_id=?`).bind(input.pageId)
+    .first<{ id: string; revision: number; enabled: number; retentionDays: number; fields: string }>();
+  const assignment = await db.prepare("SELECT assigned FROM page_feature_assignments WHERE page_id=? AND feature_id='wifi_leads'")
+    .bind(input.pageId).first<{ assigned: number }>();
+  return { entitled: true, id: row?.id ?? null, revision: row?.revision ?? 0,
+    assigned: assignment?.assigned === 1, enabled: row?.enabled === 1, retentionDays: row?.retentionDays ?? 7,
+    fields: row ? JSON.parse(row.fields) as WifiFormField[] : [] };
+}
+
+export async function saveOwnerWifiForm(db: D1Database, input: {
+  identityId: string; issuer: string; subject: string; businessId: string; pageId: string; expectedRevision: number;
+  enabled: boolean; retentionDays: number; fields: WifiFormField[];
+}): Promise<{ id: string; revision: number; assigned: boolean; enabled: boolean; retentionDays: number; fields: WifiFormField[] }> {
+  await assertOwnerWifiPage(db, input);
+  if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0 || !Number.isInteger(input.retentionDays) ||
+      input.retentionDays < 1 || input.retentionDays > 7 || input.fields.length > 20 ||
+      new Set(input.fields.map((field) => field.name)).size !== input.fields.length ||
+      input.fields.some((field) => !/^[a-z][a-z0-9_]{0,39}$/.test(field.name) ||
+        !["text", "email", "phone", "number"].includes(field.type) || !field.label.trim() || field.label.length > 80)) {
+    throw new DomainError("invalid_wifi_fields", 400);
+  }
+  const current = await db.prepare("SELECT id,revision FROM wifi_forms WHERE page_id=?")
+    .bind(input.pageId).first<{ id: string; revision: number }>();
+  if ((current?.revision ?? 0) !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
+  const now = new Date().toISOString();
+  const id = current?.id ?? crypto.randomUUID();
+  const next = input.expectedRevision + 1;
+  // The owner's switch decides whether the page collects visitor details; the plan check below (wifi_leads entitlement) still applies.
+  const assigned = input.enabled;
+  const statements = [current
+    ? db.prepare(`UPDATE wifi_forms SET revision=?,enabled=?,retention_days=?,fields_json=?,updated_at=?
+        WHERE id=? AND page_id=? AND revision=? AND EXISTS (SELECT 1 FROM business_feature_entitlements
+          WHERE business_id=? AND feature_id='wifi_leads' AND enabled=1)`)
+      .bind(next,Number(input.enabled),input.retentionDays,JSON.stringify(input.fields),now,id,input.pageId,input.expectedRevision,input.businessId)
+    : db.prepare(`INSERT INTO wifi_forms(id,page_id,revision,enabled,retention_days,fields_json,updated_at)
+        SELECT ?,?,?, ?,?,?,? WHERE EXISTS (SELECT 1 FROM business_feature_entitlements
+          WHERE business_id=? AND feature_id='wifi_leads' AND enabled=1)`)
+      .bind(id,input.pageId,next,Number(input.enabled),input.retentionDays,JSON.stringify(input.fields),now,input.businessId),
+  // wifi_forms is the source of truth for visitor fields; do not mirror them into profile-view.
+  db.prepare(`INSERT INTO page_feature_assignments(page_id,feature_id,assigned,updated_at)
+    SELECT ?,'wifi_leads',?,? WHERE EXISTS (SELECT 1 FROM wifi_forms WHERE page_id=? AND revision=?)
+    ON CONFLICT(page_id,feature_id) DO UPDATE SET assigned=excluded.assigned,updated_at=excluded.updated_at`)
+    .bind(input.pageId,Number(assigned),now,input.pageId,next),
+  db.prepare(`INSERT INTO audit_events(id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
+    SELECT ?,?,'wifi_form.configure',?,'wifi_form',?,'succeeded',?,? WHERE EXISTS
+    (SELECT 1 FROM wifi_forms WHERE page_id=? AND revision=?)`)
+    .bind(crypto.randomUUID(),input.identityId,input.businessId,id,JSON.stringify({ enabled: input.enabled, assigned,
+      retentionDays: input.retentionDays, fieldNames: input.fields.map((field) => field.name) }),now,input.pageId,next)];
+  const writes = await db.batch(statements);
+  if (writes.some((write) => !write.success) || writes[0]?.meta.changes !== 1 || writes[2]?.meta.changes !== 1) {
+    throw new DomainError("wifi_form_update_failed", 409);
+  }
+  return { id, revision: next, assigned, enabled: input.enabled, retentionDays: input.retentionDays, fields: input.fields };
+}
+
+async function assertOwnerWifiPage(db: D1Database, input: {
+  identityId: string; issuer: string; subject: string; businessId: string; pageId: string;
+}): Promise<void> {
+  const row = await db.prepare(`SELECT 1 AS allowed FROM owner_identities i
+    JOIN owner_memberships m ON m.identity_id=i.id AND m.business_id=? AND m.membership_kind='owner' AND m.active=1
+    JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
+    JOIN business_pages p ON p.id=? AND p.business_id=m.business_id AND p.deleted_at IS NULL
+    JOIN owner_page_assignment_state pa ON pa.page_id=p.id
+    JOIN owner_page_module_assignments ma ON ma.page_id=p.id AND ma.module_id='wifi_leads' AND ma.assigned=1
+    JOIN business_feature_entitlements e ON e.business_id=m.business_id AND e.feature_id='wifi_leads' AND e.enabled=1
+    WHERE i.id=? AND i.issuer=? AND i.subject=? AND i.active=1`)
+    .bind(input.businessId,input.pageId,input.identityId,input.issuer,input.subject).first<{ allowed: number }>();
+  if (row?.allowed !== 1) throw new DomainError("forbidden",403);
+}
 
 export async function trackingSelectionForPublication(db: D1Database, input: {
   businessId: string; pageId: string; eligibleProductIds: string[];
@@ -14,14 +93,17 @@ export async function trackingSelectionForPublication(db: D1Database, input: {
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`)
     .bind(input.pageId, input.businessId).first<{ plan_tier: string | null; actions: string | null; products: string | null }>();
   if (!row) throw new DomainError("page_not_found", 404);
-  const tierIndex = Number(row.plan_tier?.replace("T", "")) - 1;
-  if (!Number.isInteger(tierIndex) || tierIndex < 0 || tierIndex > 3) throw new DomainError("plan_unconfigured", 409);
+  const cap = trackingCap(row.plan_tier);
   const selectedActions = row.actions ? JSON.parse(row.actions) as TrackedAction[] : [];
   const eligible = new Set(input.eligibleProductIds);
   const selectedProducts = row.products ? (JSON.parse(row.products) as string[]).filter((id) => eligible.has(id)) : [];
-  const actionCount = Math.min(selectedActions.length, caps[tierIndex]!);
+  const actionCount = Math.min(selectedActions.length, cap);
   return { actions: selectedActions.slice(0, actionCount),
-    productIds: selectedProducts.slice(0, Math.max(0, caps[tierIndex]! - actionCount)) };
+    productIds: selectedProducts.slice(0, Math.max(0, cap - actionCount)) };
+}
+
+export async function ownerTrackingOptions(db: D1Database, input: { businessId: string; pageId: string }): Promise<TrackingOptions> {
+  return getTrackingOptions(db, input);
 }
 
 export async function saveTrackingSettings(db: D1Database, input: {
@@ -32,21 +114,21 @@ export async function saveTrackingSettings(db: D1Database, input: {
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`).bind(input.pageId, input.businessId)
     .first<{ plan_tier: string | null }>();
   if (!row) throw new DomainError("page_not_found", 404);
-  const tierIndex = Number(row.plan_tier?.replace("T", "")) - 1;
-  if (!Number.isInteger(tierIndex) || tierIndex < 0 || tierIndex > 3) throw new DomainError("plan_unconfigured", 409);
+  const cap = trackingCap(row.plan_tier);
   const actions = [...new Set(input.actions)];
   const products = [...new Set(input.productIds)];
-  if (actions.length !== input.actions.length || products.length !== input.productIds.length || actions.length + products.length > caps[tierIndex]!) {
+  if (actions.length !== input.actions.length || products.length !== input.productIds.length || actions.length + products.length > cap) {
     throw new DomainError("tracking_selection_limit", 400);
   }
-  if (actions.some((action) => !["whatsapp", "phone", "directions", "reviews", "catalog"].includes(action))) {
+  if (actions.some((action) => !isTrackingActionId(action))) {
     throw new DomainError("invalid_tracking_action", 400);
   }
+  const available = await getTrackingOptions(db, { businessId: input.businessId, pageId: input.pageId });
+  const availableActions = new Set(available.groups.flatMap((group) => group.options.filter((option) => option.kind === "action").map(({ id }) => id)));
+  if (actions.some((action) => !availableActions.has(action))) throw new DomainError("tracking_action_ineligible", 400);
   if (products.length) {
-    const allowed = await db.prepare(`SELECT COUNT(*) AS count FROM catalog_products cp JOIN page_catalogs pc ON pc.page_id=cp.page_id
-      WHERE cp.page_id=? AND cp.id IN (${products.map(() => "?").join(",")}) AND cp.visible=1 AND pc.page_id=?`)
-      .bind(input.pageId, ...products, input.pageId).first<{ count: number }>();
-    if (allowed?.count !== products.length) throw new DomainError("tracking_product_ineligible", 400);
+    const availableProducts = new Set(available.groups.find((group) => group.id === "products")?.options.map(({ id }) => id) ?? []);
+    if (products.some((id) => !availableProducts.has(id))) throw new DomainError("tracking_product_ineligible", 400);
   }
   const current = await db.prepare("SELECT revision FROM page_tracking_settings WHERE page_id=? AND EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)")
     .bind(input.pageId, input.pageId, input.businessId).first<{ revision: number }>();
@@ -109,43 +191,4 @@ export async function expireWifiLeads(db: D1Database, now: string): Promise<numb
   const result = await db.prepare("DELETE FROM wifi_leads WHERE expires_at <= ?").bind(now).run();
   if (!result.success) throw new DomainError("lead_expiry_failed", 500);
   return result.meta.changes;
-}
-
-export async function saveCatalogOptionGroup(db: D1Database, input: {
-  businessId: string; id: string; name: string; options: Array<{ value: string; label: { en: string; ar: string } }>;
-}): Promise<void> {
-  const name = input.name.trim();
-  if (!name || name.length > 100 || input.options.length < 1 || input.options.length > 100 ||
-    new Set(input.options.map((option) => option.value)).size !== input.options.length ||
-    input.options.some((option) => !option.value.trim() || option.value.length > 80 ||
-      !option.label.en.trim() || !option.label.ar.trim() || option.label.en.length > 200 || option.label.ar.length > 200)) {
-    throw new DomainError("invalid_catalog_option_group", 400);
-  }
-  const result = await db.prepare(`INSERT INTO catalog_option_groups (id,business_id,name,options_json) VALUES (?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET name=excluded.name,options_json=excluded.options_json WHERE catalog_option_groups.business_id=excluded.business_id`)
-    .bind(input.id, input.businessId, name, JSON.stringify(input.options)).run();
-  if (!result.success || result.meta.changes !== 1) throw new DomainError("catalog_option_group_conflict", 409);
-}
-
-export async function saveCatalogCustomField(db: D1Database, input: {
-  businessId: string; id: string; fieldKey: string; label: { en: string; ar: string };
-  valueType: "text" | "number" | "boolean" | "select" | "multi_select"; optionGroupId?: string; required: boolean;
-}): Promise<void> {
-  if (!/^[a-z][a-z0-9_]{0,79}$/.test(input.fieldKey) || !input.label.en.trim() || !input.label.ar.trim() ||
-    input.label.en.length > 100 || input.label.ar.length > 100 ||
-    ((input.valueType === "select" || input.valueType === "multi_select") !== Boolean(input.optionGroupId))) {
-    throw new DomainError("invalid_catalog_custom_field", 400);
-  }
-  if (input.optionGroupId) {
-    const optionGroup = await db.prepare("SELECT 1 AS found FROM catalog_option_groups WHERE id=? AND business_id=?")
-      .bind(input.optionGroupId, input.businessId).first<{ found: number }>();
-    if (!optionGroup) throw new DomainError("catalog_option_group_not_found", 404);
-  }
-  const result = await db.prepare(`INSERT INTO catalog_custom_fields
-    (id,business_id,field_key,label_json,value_type,option_group_id,required) VALUES (?,?,?,?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET field_key=excluded.field_key,label_json=excluded.label_json,value_type=excluded.value_type,
-      option_group_id=excluded.option_group_id,required=excluded.required WHERE catalog_custom_fields.business_id=excluded.business_id`)
-    .bind(input.id, input.businessId, input.fieldKey, JSON.stringify(input.label), input.valueType,
-      input.optionGroupId ?? null, Number(input.required)).run();
-  if (!result.success || result.meta.changes !== 1) throw new DomainError("catalog_custom_field_conflict", 409);
 }

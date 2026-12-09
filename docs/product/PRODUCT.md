@@ -25,7 +25,7 @@ NexTap gives a business one persistent profile destination reached by its QR and
 
 ## Brand and design reference
 
-Use the supplied NexTap Figma file as the exact visual source. The provided business screens are demos. The staff admin dashboard is the factory for creating dynamic business profiles that follow those designs using each business's saved content. Do not make demo sample data the default for real profiles.
+Use the supplied NexTap Figma file as the exact visual source. Inspect it at the start and reproduce its business profile design locally in Phase 1 so the owner can review the real rendering. Those screens are demos. The staff dashboard is the factory for creating dynamic business profiles that follow the designs using each business's saved content. Build the complete dashboard and owner interface after local service contracts pass in Phase 2. Do not make demo sample data the default for real profiles.
 
 ## Technical constraints
 

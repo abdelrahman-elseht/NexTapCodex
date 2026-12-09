@@ -15,7 +15,9 @@ const invitationPath = adminBusiness + "/owner-invitations";
 router.get(invitationPath, async (context) => {
   const denied = requireStaffCapability(context, "read");
   if (denied) return denied;
-  return context.json({ invitations: await listOwnerInvitations(context.env.DB, context.req.param("businessId") ?? "") });
+  const businessId = context.req.param("businessId") ?? "";
+  const state = await context.env.DB.prepare("SELECT revision FROM owner_business_grant_state WHERE business_id=?").bind(businessId).first<{ revision: number }>();
+  return context.json({ invitations: await listOwnerInvitations(context.env.DB, businessId), grantRevision: state?.revision ?? 1 });
 });
 router.post(invitationPath, async (context) => {
   const denied = requireStaffCapability(context, "edit");
@@ -33,7 +35,8 @@ router.post(invitationPath + "/:invitationId/resend", async (context) => {
   if (denied) return denied;
   return deliverMutation(context, "resend", {}, async (fingerprint, operationId, expectedGrantRevision) => resendOwnerInvitation(context.env.DB, {
     actor: { kind: "staff", actorId: context.get("actor").subject }, actorId: context.get("actor").subject,
-    invitationId: context.req.param("invitationId") ?? "", expectedGrantRevision, operationId,
+    invitationId: context.req.param("invitationId") ?? "", expectedBusinessId: context.req.param("businessId") ?? "",
+    expectedGrantRevision, operationId,
     idempotencyKey: requireIdempotencyKey(context), requestFingerprint: fingerprint,
     prepareDelivery: (delivery) => prepareInvitationDelivery(context.env, context.env.DB, delivery),
   }));
@@ -43,7 +46,8 @@ router.delete(invitationPath + "/:invitationId", async (context) => {
   if (denied) return denied;
   try {
     const result = await revokeOwnerInvitation(context.env.DB, { actor: { kind: "staff", actorId: context.get("actor").subject }, actorId: context.get("actor").subject,
-      invitationId: context.req.param("invitationId") ?? "", expectedGrantRevision: requireExpectedGrant(context), operationId: operationIdFor(context, "revoke"), idempotencyKey: requireIdempotencyKey(context), requestFingerprint: await requestFingerprint(context, {}) });
+      invitationId: context.req.param("invitationId") ?? "", expectedBusinessId: context.req.param("businessId") ?? "",
+      expectedGrantRevision: requireExpectedGrant(context), operationId: operationIdFor(context, "revoke"), idempotencyKey: requireIdempotencyKey(context), requestFingerprint: await requestFingerprint(context, {}) });
     return context.json(result);
   } catch (error) { return invitationError(context, error); }
 });
@@ -59,7 +63,9 @@ router.delete(adminBusiness + "/owner-memberships/:membershipId", async (context
   const denied = requireStaffCapability(context, "edit");
   if (denied) return denied;
   try {
-    const result = await revokeOwnerMembership(context.env.DB, { actorId: context.get("actor").subject, membershipId: context.req.param("membershipId") ?? "", expectedGrantRevision: requireExpectedGrant(context), operationId: operationIdFor(context), idempotencyKey: requireIdempotencyKey(context), requestFingerprint: await requestFingerprint(context, {}) });
+    const result = await revokeOwnerMembership(context.env.DB, { actorId: context.get("actor").subject,
+      expectedBusinessId: context.req.param("businessId") ?? "", membershipId: context.req.param("membershipId") ?? "",
+      expectedGrantRevision: requireExpectedGrant(context), operationId: operationIdFor(context), idempotencyKey: requireIdempotencyKey(context), requestFingerprint: await requestFingerprint(context, {}) });
     return context.json(result);
   } catch (error) { return invitationError(context, error); }
 });
@@ -74,11 +80,22 @@ async function deliverMutation<T extends { invitationId: string; token?: string;
   try {
     const result = await mutate(await requestFingerprint(context, body), operationIdFor(context, operation), requireExpectedGrant(context));
     const prior = result.replayed ? await getInvitationDeliveryStatus(context.env.DB, result.invitationId) : null;
-    const delivery = prior?.status === "sent" ? null : await deliverInvitation(context.env, context.env.DB, result.deliveryEventId);
-    if (delivery && delivery.status !== "sent") return context.json({ error: "delivery_unavailable", invitationId: result.invitationId }, 503);
+    let deliveryStatus = prior?.status ?? result.deliveryStatus;
+    let deliveryError: string | undefined;
+    if (prior?.status !== "sent") {
+      try {
+        const delivery = await deliverInvitation(context.env, context.env.DB, result.deliveryEventId);
+        deliveryStatus = delivery.status;
+        if (deliveryStatus !== "sent") deliveryError = "delivery_unavailable";
+      } catch {
+        deliveryStatus = "failed";
+        deliveryError = "delivery_unavailable";
+      }
+    }
     const { token: _token, ...safeResult } = result;
     void _token;
-    return context.json({ ...safeResult, deliveryStatus: delivery?.status ?? prior?.status ?? "pending" }, result.replayed ? 200 : 201);
+    return context.json({ ...safeResult, deliveryStatus,
+      ...(deliveryError ? { deliveryError } : {}) }, result.replayed ? 200 : 201);
   } catch (error) { return invitationError(context, error); }
 }
 async function parseJson<T>(context: APIContext, schema: z.ZodType<T>): Promise<T> { return schema.parse(await context.req.json()); }
@@ -87,6 +104,6 @@ function requireIdempotencyKey(context: APIContext): string { const key = contex
 function requireExpectedGrant(context: APIContext): number { const value = context.req.header("x-expected-grant-revision"); if (!value || !/^[1-9]\d*$/.test(value)) throw new Error("revision_required"); const revision = Number(value); if (!Number.isSafeInteger(revision)) throw new Error("revision_required"); return revision; }
 function operationIdFor(context: APIContext, operation = "membership-revoke"): string { return `owner.${operation}.${context.req.param("businessId") ?? ""}`; }
 async function requestFingerprint(context: APIContext, body: unknown): Promise<string> { const canonical = JSON.stringify({ method: context.req.method, path: new URL(context.req.url).pathname, body, expectedGrantRevision: context.req.header("x-expected-grant-revision") ?? null }); const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)); return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(""); }
-function invitationError(context: APIContext, error: unknown): Response { const code = error instanceof Error ? error.message : "invitation_failed"; const statuses: Record<string, number> = { invalid_email: 400, revision_conflict: 409, idempotency_conflict: 409, forbidden: 403, invitation_invalid: 404, recovery_invalid: 404, membership_invalid: 404, invalid_operation: 400, invitation_delivery_unavailable: 503, idempotency_key_required: 400, revision_required: 400 }; const status = statuses[code] ?? 500; return context.json({ error: status === 500 ? "invitation_failed" : code }, status as 400 | 403 | 404 | 409 | 500 | 503); }
+function invitationError(context: APIContext, error: unknown): Response { const rawCode = error instanceof Error ? error.message : "invitation_failed"; const code = /^(OWNER_INVITATION_URL_TEMPLATE_(missing|invalid)|INVITATION_TOKEN_ENCRYPTION_KEY_missing)$/.test(rawCode) ? "invitation_delivery_unavailable" : rawCode; const statuses: Record<string, number> = { invalid_email: 400, revision_conflict: 409, idempotency_conflict: 409, forbidden: 403, invitation_invalid: 404, recovery_invalid: 404, membership_invalid: 404, invalid_operation: 400, invitation_delivery_unavailable: 503, idempotency_key_required: 400, revision_required: 400 }; const status = statuses[code] ?? 500; if (code === "invitation_delivery_unavailable") console.error("invitation_delivery_unavailable"); return context.json({ error: status === 500 ? "invitation_failed" : code }, status as 400 | 403 | 404 | 409 | 500 | 503); }
 
 export default router;

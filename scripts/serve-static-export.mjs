@@ -4,10 +4,12 @@ import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { cacheControlForPath, cacheControlFromHeaders } from "./public-cache-policy.mjs";
 
 const contentTypes = new Map([
   [".css", "text/css; charset=utf-8"],
   [".avif", "image/avif"],
+  [".webp", "image/webp"],
   [".html", "text/html; charset=utf-8"],
   [".ico", "image/x-icon"],
   [".jpeg", "image/jpeg"],
@@ -16,7 +18,6 @@ const contentTypes = new Map([
   [".json", "application/json; charset=utf-8"],
   [".png", "image/png"],
   [".svg", "image/svg+xml"],
-  [".webp", "image/webp"],
   [".vcf", "text/vcard; charset=utf-8"],
 ]);
 
@@ -60,6 +61,10 @@ export async function serveStaticExport(directory, port) {
   }
   const notFoundPage = await readFile(join(root, "404.html"), "utf8").catch((error) => {
     if (error.code === "ENOENT") return "Not Found";
+    throw error;
+  });
+  const headerRules = await readFile(join(root, "_headers"), "utf8").catch((error) => {
+    if (error.code === "ENOENT") return "";
     throw error;
   });
   const respondNotFound = (response) => {
@@ -136,9 +141,7 @@ export async function serveStaticExport(directory, port) {
     const headers = {
       "content-length": details.size,
       "content-type": contentTypes.get(extname(file).toLowerCase()) ?? "application/octet-stream",
-      "cache-control": url.pathname.startsWith("/media/")
-        ? "public, max-age=31536000, immutable"
-        : "public, max-age=0, must-revalidate",
+      "cache-control": cacheControlFromHeaders(url.pathname, headerRules) ?? cacheControlForPath(url.pathname),
       "x-content-type-options": "nosniff",
     };
     response.writeHead(200, headers);

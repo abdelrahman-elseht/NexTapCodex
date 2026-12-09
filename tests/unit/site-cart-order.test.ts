@@ -1,0 +1,177 @@
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+import { siteCartSettings } from "../../workers/phase1-foundation/src/profile-ui/site/site-cart-settings";
+import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
+
+// The browser helpers, loaded as the page loads them: profile-cart-routing.js first (it provides profileCartRouting), then cart-order.js.
+const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets/", import.meta.url);
+const context = createContext({ URL });
+runInContext(readFileSync(new URL("profile-cart-routing.js", publicDir), "utf8"), context);
+runInContext(readFileSync(new URL("site/cart-order.js", publicDir), "utf8"), context);
+
+interface Line { productId: string; name: string; qty: number; options: Array<{ name: string; value: string }>; priceMinor: number }
+interface Choice { id: string; label: string }
+interface Group { id: string; label: string; choices: Choice[]; defaultId: string }
+interface Product { id: string; name: string; price: number; photo: string; options: Group[] }
+interface Rows { tax: { percent: number; minor: number } | null; service: { percent: number; minor: number } | null; deliveryFee: { minor: number } | null }
+interface Helpers {
+  segments(modes: Array<{ id: string; label: { en?: string; ar?: string } }>, language: string): Array<{ id: string; label: string; icon: string }>;
+  amounts(lines: Array<{ priceMinor: number; qty: number }>, charges: unknown, modeId: string): { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number };
+  chargeRows(charges: unknown, modeId: string, computed: unknown): Rows;
+  isValidLine(line: Line, products: Product[]): boolean;
+  optionsFromKey(key: string, products: Product[]): { productId: string; options: Array<{ name: string; value: string }> };
+  itemFromLine(line: Line, products: Product[]): { key: string; desc: string; price: number; photo: string; qty: number };
+  toStored(items: unknown[], now: number): { updatedAt: number; lines: Line[] };
+  fromStored(saved: unknown, now: number): Array<{ productId: string; qty: number; priceMinor: number }> | null;
+  detailsText(modeId: string, language: string, address: string): string;
+  isHandoffDestination(destination: string): boolean;
+  whatsappUrl(destination: string, text: string): string;
+  orderMessage(input: unknown): string;
+}
+const helpers = (context as unknown as { SiteCartOrder: Helpers }).SiteCartOrder;
+
+const honeyOat: Product = {
+  id: "honey-oat-latte", name: "Honey oat latte", price: 5.8, photo: "/photo.png",
+  options: [
+    { id: "milk", label: "Milk", choices: [{ id: "Oat milk", label: "Oat milk" }, { id: "Dairy", label: "Dairy" }], defaultId: "Oat milk" },
+    { id: "temp", label: "Temperature", choices: [{ id: "Hot", label: "Hot" }, { id: "Iced", label: "Iced" }], defaultId: "Iced" },
+  ],
+};
+const products = [honeyOat];
+const honeyLine: Line = { productId: "honey-oat-latte", name: "Honey oat latte", qty: 2, options: [{ name: "Milk", value: "Oat milk" }, { name: "Temperature", value: "Iced" }], priceMinor: 580 };
+const charges = { onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 2500 }, pickup: { taxPercent: 14 } };
+
+describe("cart order helpers", () => {
+  it("maps the page's order types in cart order with EN/AR labels and icons", () => {
+    const segments = helpers.segments([
+      { id: "pickup", label: { en: "Pickup", ar: "استلام" } },
+      { id: "dine_in", label: { en: "On-site", ar: "داخل المكان" } },
+    ], "ar");
+    expect(segments).toEqual([
+      { id: "pickup", label: "استلام", icon: "bag" },
+      { id: "dine_in", label: "داخل المكان", icon: "knife" },
+    ]);
+    expect(helpers.segments([{ id: "delivery", label: { en: "Delivery" } }], "ar")[0]?.label).toBe("Delivery");
+  });
+
+  it("computes tax, service and delivery fee per order type from the page charges", () => {
+    const lines = [{ priceMinor: 580, qty: 2 }, { priceMinor: 475, qty: 1 }];
+    const onsite = helpers.amounts(lines, charges, "dine_in");
+    // subtotal 1635; service round(1635 * 12%) = 196; tax round((1635 + 196) * 14%) = 256
+    expect(onsite).toMatchObject({ subtotalMinor: 1635, serviceMinor: 196, taxMinor: 256, deliveryFeeMinor: 0, totalMinor: 2087 });
+    expect(helpers.amounts(lines, charges, "delivery")).toMatchObject({ taxMinor: 229, deliveryFeeMinor: 2500, totalMinor: 4364 });
+    expect(helpers.amounts(lines, charges, "pickup")).toMatchObject({ serviceMinor: 0, taxMinor: 229, totalMinor: 1864 });
+    expect(helpers.amounts(lines, null, "pickup").totalMinor).toBe(1635);
+  });
+
+  it("shows only the rows the charges set", () => {
+    const computed = helpers.amounts([{ priceMinor: 1000, qty: 1 }], charges, "dine_in");
+    expect(helpers.chargeRows(charges, "dine_in", computed)).toEqual({
+      tax: { percent: 14, minor: computed.taxMinor }, service: { percent: 12, minor: computed.serviceMinor }, deliveryFee: null,
+    });
+    expect(helpers.chargeRows(charges, "pickup", computed)).toEqual({ tax: { percent: 14, minor: computed.taxMinor }, service: null, deliveryFee: null });
+  });
+
+  it("treats a line as valid only while the catalog offers the same product, price and options", () => {
+    expect(helpers.isValidLine(honeyLine, products)).toBe(true);
+    expect(helpers.isValidLine({ ...honeyLine, productId: "gone" }, products)).toBe(false);
+    expect(helpers.isValidLine({ ...honeyLine, priceMinor: 600 }, products)).toBe(false);
+    expect(helpers.isValidLine({ ...honeyLine, options: [{ name: "Milk", value: "Almond" }] }, products)).toBe(false);
+    expect(helpers.isValidLine({ ...honeyLine, options: [{ name: "Size", value: "Oat milk" }] }, products)).toBe(false);
+  });
+
+  it("accepts a bundle as a single catalog priced line for WhatsApp ordering", () => {
+    const bundle: Product = { id: "__bundle_offer_0", name: "A little extra", price: 20, photo: "/offer.png", options: [] };
+    const line: Line = { productId: bundle.id, name: bundle.name, qty: 1, options: [], priceMinor: 2000 };
+    expect(helpers.isValidLine(line, [bundle])).toBe(true);
+    const amounts = helpers.amounts([line], null, "pickup");
+    expect(amounts.totalMinor).toBe(2000);
+    expect(helpers.orderMessage({ language: "en", modeId: "pickup", details: "Pickup", orderNo: "B-1", items: [line], rows: helpers.chargeRows(null, "pickup", amounts), totalMinor: amounts.totalMinor, currency: "EGP" }))
+      .toContain("A little extra × 1 — 20.00 EGP");
+  });
+
+  it("reads a catalog key into the product id and options by group title", () => {
+    expect(helpers.optionsFromKey("honey-oat-latte|Oat milk|Iced", products)).toEqual({
+      productId: "honey-oat-latte", options: [{ name: "Milk", value: "Oat milk" }, { name: "Temperature", value: "Iced" }],
+    });
+    expect(helpers.itemFromLine(honeyLine, products)).toMatchObject({ key: "honey-oat-latte|Oat milk|Iced", desc: "Oat milk · Iced", price: 5.8, photo: "/photo.png", qty: 2 });
+  });
+
+  it("stores the cart in the old runtime's format and reads it back within a week", () => {
+    const now = Date.parse("2026-12-08T12:00:00Z");
+    const stored = helpers.toStored([{ ...helpers.itemFromLine(honeyLine, products), productId: "honey-oat-latte", name: "Honey oat latte", options: honeyLine.options, priceMinor: 580, qty: 2 }], now);
+    expect(stored).toEqual({ updatedAt: now, lines: [{ productId: "honey-oat-latte", name: "Honey oat latte", quantity: 2, options: honeyLine.options, priceMinor: 580 }] });
+    expect(helpers.fromStored(JSON.parse(JSON.stringify(stored)), now + 1000)).toEqual([
+      expect.objectContaining({ productId: "honey-oat-latte", qty: 2, priceMinor: 580 }),
+    ]);
+    expect(helpers.fromStored(stored, now + 8 * 24 * 60 * 60 * 1000)).toBeNull();
+    expect(helpers.fromStored({ updatedAt: now, lines: "bad" }, now)).toBeNull();
+    expect(helpers.fromStored(null, now)).toBeNull();
+  });
+
+  it("drops stored lines that are malformed or out of the quantity limit", () => {
+    const now = 1_000;
+    const saved = { updatedAt: now, lines: [
+      { productId: "a", name: "A", quantity: 1, options: [], priceMinor: 100 },
+      { productId: "b", name: "B", quantity: 0, options: [], priceMinor: 100 },
+      { productId: "c", name: "C", quantity: 1001, options: [], priceMinor: 100 },
+      { productId: "d", name: "D", quantity: 1, options: [{ name: "x" }], priceMinor: 100 },
+    ] };
+    expect(helpers.fromStored(saved, now)?.map((line) => line.productId)).toEqual(["a"]);
+  });
+
+  it("names the details line per order type and takes the address for delivery", () => {
+    expect(helpers.detailsText("dine_in", "en", "")).toBe("Served at your table");
+    expect(helpers.detailsText("pickup", "en", "")).toBe("The business will confirm pickup time.");
+    expect(helpers.detailsText("delivery", "en", "12 main st, cairo, Apt 12")).toBe("12 main st, cairo, Apt 12");
+  });
+
+  it("accepts only https wa.me and api.whatsapp.com destinations", () => {
+    expect(helpers.isHandoffDestination("https://wa.me/14165550148")).toBe(true);
+    expect(helpers.isHandoffDestination("https://api.whatsapp.com/send?phone=1")).toBe(true);
+    expect(helpers.isHandoffDestination("http://wa.me/14165550148")).toBe(false);
+    expect(helpers.isHandoffDestination("https://example.test/14165550148")).toBe(false);
+    expect(helpers.isHandoffDestination("")).toBe(false);
+  });
+
+  it("builds the order message as the old public cart did and hands it to WhatsApp", () => {
+    const computed = helpers.amounts([{ priceMinor: 580, qty: 2 }], charges, "delivery");
+    const text = helpers.orderMessage({
+      language: "en", modeId: "delivery", details: "12 main st, cairo, Apt 12", orderNo: "NS-12345",
+      items: [honeyLine], rows: helpers.chargeRows(charges, "delivery", computed), totalMinor: computed.totalMinor, currency: "EGP",
+    });
+    expect(text).toBe([
+      "Hello, I would like to ask about:",
+      "Fulfilment: Delivery",
+      "Order number: #NS-12345",
+      "Details: 12 main st, cairo, Apt 12",
+      "• Honey oat latte × 2 (Milk: Oat milk, Temperature: Iced) — 11.60 EGP",
+      "The business confirms final price and availability.",
+      "Taxes (14%): 1.62 EGP",
+      "Delivery fees: 25.00 EGP",
+      "Total: 38.22 EGP",
+    ].join("\n"));
+    const url = new URL(helpers.whatsappUrl("https://wa.me/14165550148", text));
+    expect(url.origin + url.pathname).toBe("https://api.whatsapp.com/send");
+    expect(url.searchParams.get("phone")).toBe("14165550148");
+    expect(url.searchParams.get("text")).toBe(text);
+  });
+});
+
+describe("site cart settings from the profile view model", () => {
+  it("offers the presentation's order types and the page's charges and contact", () => {
+    const model = northsideDemoProfile as BusinessProfileViewModel;
+    const settings = siteCartSettings(model);
+    expect(settings.orderModes.map((mode) => mode.id)).toEqual(["dine_in", "delivery", "pickup"]);
+    expect(settings.charges).toEqual(model.orderCharges);
+    expect(settings.whatsapp).toBe(model.contact.whatsapp);
+    expect(settings.business).toEqual({ name: model.businessName, area: model.branches?.[0]?.address });
+  });
+
+  it("leaves out order types the presentation does not offer", () => {
+    const model = { ...northsideDemoProfile, presentation: { preset: { fulfilmentModes: ["delivery", "pickup"] } } } as unknown as BusinessProfileViewModel;
+    expect(siteCartSettings(model).orderModes.map((mode) => mode.id)).toEqual(["delivery", "pickup"]);
+  });
+});

@@ -1,12 +1,15 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getBusinessEntitlements } from "./entitlements";
+import { localizedText } from "./localized-text";
 import { trackingSelectionForPublication } from "./owner-features";
+import { validateCatalogInputForLanguage } from "./catalog-validation";
 
 export interface CatalogProductInput {
   id: string;
   productCode: string;
   title: Record<string, string>;
+  description?: Partial<Record<"en" | "ar", string>>;
   options: unknown[];
   priceMinor: number | null;
   visible: boolean;
@@ -19,6 +22,45 @@ export interface CatalogProductInput {
 
 export interface CatalogCategoryInput { id: string; title: Record<string, string> }
 
+export async function saveCatalogOptionGroup(db: D1Database, input: {
+  businessId: string; id: string; name: string; options: Array<{ value: string; label: { en: string; ar: string } }>;
+}): Promise<void> {
+  const name = input.name.trim();
+  if (!name || name.length > 100 || input.options.length < 1 || input.options.length > 100 ||
+    new Set(input.options.map((option) => option.value)).size !== input.options.length ||
+    input.options.some((option) => !option.value.trim() || option.value.length > 80 ||
+      !option.label.en.trim() || !option.label.ar.trim() || option.label.en.length > 200 || option.label.ar.length > 200)) {
+    throw new DomainError("invalid_catalog_option_group", 400);
+  }
+  const result = await db.prepare(`INSERT INTO catalog_option_groups (id,business_id,name,options_json) VALUES (?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name,options_json=excluded.options_json WHERE catalog_option_groups.business_id=excluded.business_id`)
+    .bind(input.id, input.businessId, name, JSON.stringify(input.options)).run();
+  if (!result.success || result.meta.changes !== 1) throw new DomainError("catalog_option_group_conflict", 409);
+}
+
+export async function saveCatalogCustomField(db: D1Database, input: {
+  businessId: string; id: string; fieldKey: string; label: { en: string; ar: string };
+  valueType: "text" | "number" | "boolean" | "select" | "multi_select"; optionGroupId?: string; required: boolean;
+}): Promise<void> {
+  if (!/^[a-z][a-z0-9_]{0,79}$/.test(input.fieldKey) || !input.label.en.trim() || !input.label.ar.trim() ||
+    input.label.en.length > 100 || input.label.ar.length > 100 ||
+    ((input.valueType === "select" || input.valueType === "multi_select") !== Boolean(input.optionGroupId))) {
+    throw new DomainError("invalid_catalog_custom_field", 400);
+  }
+  if (input.optionGroupId) {
+    const optionGroup = await db.prepare("SELECT 1 AS found FROM catalog_option_groups WHERE id=? AND business_id=?")
+      .bind(input.optionGroupId, input.businessId).first<{ found: number }>();
+    if (!optionGroup) throw new DomainError("catalog_option_group_not_found", 404);
+  }
+  const result = await db.prepare(`INSERT INTO catalog_custom_fields
+    (id,business_id,field_key,label_json,value_type,option_group_id,required) VALUES (?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET field_key=excluded.field_key,label_json=excluded.label_json,value_type=excluded.value_type,
+      option_group_id=excluded.option_group_id,required=excluded.required WHERE catalog_custom_fields.business_id=excluded.business_id`)
+    .bind(input.id, input.businessId, input.fieldKey, JSON.stringify(input.label), input.valueType,
+      input.optionGroupId ?? null, Number(input.required)).run();
+  if (!result.success || result.meta.changes !== 1) throw new DomainError("catalog_custom_field_conflict", 409);
+}
+
 export interface CatalogInput {
   businessId: string;
   pageId: string;
@@ -30,11 +72,11 @@ export interface CatalogInput {
 
 export interface CatalogProduct extends CatalogProductInput { position: number; statusLabels: Record<string, string>; imageAssetId: string | null; categoryIds: string[] }
 export interface CatalogCategory extends CatalogCategoryInput { position: number }
-export interface Catalog { pageId: string; revision: number; categories: CatalogCategory[]; products: CatalogProduct[] }
-export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { priceMinor?: number };
+export interface Catalog { pageId: string; revision: number; publishedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] }
+export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | null; endsAtUtc: string }; visible?: false };
 
 type ProductRow = {
-  id: string; product_code: string; title_json: string; options_json: string;
+  id: string; product_code: string; title_json: string; description_json: string; options_json: string;
   price_minor: number | null; visible: number; price_visible: number; position: number;
   status_labels_json: string; image_asset_id: string | null; custom_fields_json: string;
 };
@@ -42,10 +84,10 @@ type ProductRow = {
 export async function getCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<Catalog | null> {
   await requireCatalog(db, scope.businessId);
   // The revision fences writes to the requested branch, even while its content is linked.
-  const target = await db.prepare(`SELECT pc.revision FROM page_catalogs pc
+  const target = await db.prepare(`SELECT pc.revision, pc.published_revision AS publishedRevision FROM page_catalogs pc
     JOIN business_pages bp ON bp.id = pc.page_id
     WHERE pc.page_id = ? AND bp.business_id = ? AND bp.deleted_at IS NULL`)
-    .bind(scope.pageId, scope.businessId).first<{ revision: number }>();
+    .bind(scope.pageId, scope.businessId).first<{ revision: number; publishedRevision: number }>();
   if (!target) return null;
   const effectivePageId = await getEffectiveCatalogPageId(db, scope.businessId, scope.pageId);
   const rows = await db.prepare("SELECT * FROM catalog_products WHERE page_id = ? ORDER BY position")
@@ -58,7 +100,7 @@ export async function getCatalog(db: D1Database, scope: { businessId: string; pa
   for (const mapping of mappings.results ?? []) {
     categoryIds.set(mapping.product_id, [...(categoryIds.get(mapping.product_id) ?? []), mapping.category_id]);
   }
-  return { pageId: scope.pageId, revision: target.revision,
+  return { pageId: scope.pageId, revision: target.revision, publishedRevision: target.publishedRevision,
     categories: (categories.results ?? []).map((category) => {
       const title = parseLocalizedText(category.title_json);
       if (!category.id.trim() || !Number.isInteger(category.position) || category.position < 0 || !Object.keys(title).length) {
@@ -74,8 +116,15 @@ export async function getPublicCatalog(db: D1Database, scope: { businessId: stri
   return catalog?.products ?? null;
 }
 
+/** A catalog-level offer: one fixed price over the listed products, with optional page-language copy. */
+export interface PublishedOffer {
+  productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number;
+  badge: "hot" | "new" | "limited" | "bestseller" | null; endsAtUtc: string;
+}
+
 export interface PublishedCatalog {
   pageId: string; revision: number; categories: CatalogCategory[]; products: PublicCatalogProduct[];
+  offers?: PublishedOffer[];
   tracking?: { actions: string[]; productIds: string[] };
 }
 
@@ -93,7 +142,7 @@ export async function getCatalogSnapshotByRevision(
   const published = snapshot as Omit<PublishedCatalog, "pageId" | "revision">;
   if (!Array.isArray(published.products) || !Array.isArray(published.categories)) throw new DomainError("invalid_catalog_snapshot", 500);
   return { pageId: scope.pageId, revision: scope.revision, categories: published.categories, products: published.products,
-    tracking: published.tracking ?? { actions: [], productIds: [] } };
+    ...(published.offers ? { offers: published.offers } : {}), tracking: published.tracking ?? { actions: [], productIds: [] } };
 }
 
 export async function getPublishedCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublishedCatalog | null> {
@@ -109,7 +158,7 @@ export async function getPublishedCatalog(db: D1Database, scope: { businessId: s
   const published = snapshot as Omit<PublishedCatalog, "pageId" | "revision">;
   if (!Array.isArray(published.products) || !Array.isArray(published.categories)) throw new DomainError("invalid_catalog_snapshot", 500);
   return { pageId: scope.pageId, revision: row.revision, categories: published.categories, products: published.products,
-    tracking: published.tracking ?? { actions: [], productIds: [] } };
+    ...(published.offers ? { offers: published.offers } : {}), tracking: published.tracking ?? { actions: [], productIds: [] } };
 }
 
 export async function publishCatalog(db: D1Database, input: {
@@ -133,26 +182,56 @@ export async function prepareCatalogPublication(db: D1Database, input: {
   if (draft.revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
   const existing = await getPublishedCatalog(db, input);
   if (existing?.revision === input.expectedRevision) return existing;
-  const visibleProducts = draft.products.filter((product) => product.visible);
-  const usedCategoryIds = new Set(visibleProducts.flatMap((product) => product.categoryIds));
-  const tracking = await trackingSelectionForPublication(db, { businessId: input.businessId, pageId: input.pageId,
-    eligibleProductIds: visibleProducts.map((product) => product.id) });
-  const snapshot: Omit<PublishedCatalog, "pageId" | "revision"> = {
-    categories: draft.categories.filter((category) => usedCategoryIds.has(category.id)),
-    products: visibleProducts.map((product) => {
-    const publicProduct: PublicCatalogProduct = {
-      id: product.id, productCode: product.productCode, title: product.title,
-      options: product.options, position: product.position, statusLabels: product.statusLabels,
-      imageAssetId: product.imageAssetId, categoryIds: product.categoryIds.filter((id) => usedCategoryIds.has(id)),
-    };
-    if (product.priceVisible && product.priceMinor !== null) publicProduct.priceMinor = product.priceMinor;
-    return publicProduct;
-    }),
-    tracking,
-  };
+  const snapshot = await catalogSnapshotFromDraft(db, draft, input);
   const encoded = JSON.stringify(snapshot);
   if (new TextEncoder().encode(encoded).byteLength > 262144) throw new DomainError("catalog_snapshot_too_large", 400);
   return { pageId: input.pageId, revision: input.expectedRevision, ...snapshot };
+}
+
+/** Public catalog shape built from a draft: visible products only (the editor preview may include hidden ones), with the page's tracking selection. */
+// Publication hides categories without visible products; the editor preview keeps every category so an empty one can receive its first product.
+async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: { businessId: string; pageId: string },
+  options: { keepUnusedCategories?: boolean; includeHidden?: boolean } = {}): Promise<Omit<PublishedCatalog, "pageId" | "revision">> {
+  const visibleProducts = draft.products.filter((product) => product.visible);
+  const shownProducts = options.includeHidden === true ? draft.products : visibleProducts;
+  const usedCategoryIds = new Set(visibleProducts.flatMap((product) => product.categoryIds));
+  const categoryKept = (id: string) => options.keepUnusedCategories === true || usedCategoryIds.has(id);
+  const tracking = await trackingSelectionForPublication(db, { businessId: scope.businessId, pageId: scope.pageId,
+    eligibleProductIds: visibleProducts.map((product) => product.id) });
+  return {
+    categories: draft.categories.filter((category) => categoryKept(category.id)),
+    products: shownProducts.map((product) => {
+      const publicProduct: PublicCatalogProduct = {
+        id: product.id, productCode: product.productCode, title: product.title,
+        ...(product.description ? { description: product.description } : {}),
+        options: product.options, position: product.position, statusLabels: product.statusLabels,
+        imageAssetId: product.imageAssetId, categoryIds: product.categoryIds.filter(categoryKept),
+      };
+      if (product.priceVisible && product.priceMinor !== null) publicProduct.priceMinor = product.priceMinor;
+      if (!product.visible) publicProduct.visible = false;
+      return publicProduct;
+    }),
+    tracking,
+  };
+}
+
+/** Owner preview of the unpublished draft, in the published catalog shape. Read-only; never written to storage. */
+export async function getDraftCatalogPreview(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublishedCatalog | null> {
+  const draft = await getCatalog(db, scope);
+  if (!draft) return null;
+  const page = await db.prepare("SELECT language FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
+    .bind(scope.pageId, scope.businessId).first<{ language: string | null }>();
+  const pageLanguage = page?.language === "ar" ? "ar" : "en";
+  const effectivePageId = await getEffectiveCatalogPageId(db, scope.businessId, scope.pageId);
+  const snapshot = await catalogSnapshotFromDraft(db, draft, { businessId: scope.businessId, pageId: effectivePageId }, { keepUnusedCategories: true, includeHidden: true });
+  const complete = (value: Partial<Record<"en" | "ar", string>> | undefined) => ({
+    en: localizedText(value, "en", pageLanguage), ar: localizedText(value, "ar", pageLanguage),
+  });
+  return { pageId: scope.pageId, revision: draft.revision,
+    categories: snapshot.categories.map((category) => ({ ...category, title: complete(category.title) })),
+    products: snapshot.products.map((product) => ({ ...product, title: complete(product.title),
+      ...(product.description ? { description: complete(product.description) } : {}) })),
+    ...(snapshot.tracking ? { tracking: snapshot.tracking } : {}) };
 }
 
 export async function activateCatalogPublication(db: D1Database, input: {
@@ -199,10 +278,14 @@ export async function activateCatalogPublication(db: D1Database, input: {
   return catalog;
 }
 
-export async function saveCatalog(db: D1Database, input: CatalogInput): Promise<Catalog> {
-  validateCatalog(input);
+export async function saveCatalog(db: D1Database, input: CatalogInput, requestedPageLanguage?: "en" | "ar"): Promise<Catalog> {
+  const requestedPage = requestedPageLanguage ? null : await db.prepare("SELECT language FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
+    .bind(input.pageId, input.businessId).first<{ language: "en" | "ar" }>();
+  const language = requestedPageLanguage ?? requestedPage?.language;
+  if (!language) throw new DomainError("page_not_found", 404);
   const effectivePageId = await getEffectiveCatalogPageId(db, input.businessId, input.pageId);
-  if (effectivePageId !== input.pageId) return saveCatalog(db, { ...input, pageId: effectivePageId });
+  if (effectivePageId !== input.pageId) return saveCatalog(db, { ...input, pageId: effectivePageId }, language);
+  validateCatalogInputForLanguage(input, language);
   const entitlement = await requireCatalog(db, input.businessId);
   await validateCustomFieldValues(db, input.businessId, input.products);
   await validateImageOwnership(db, input.businessId, input.pageId, input.products, entitlement.maxPageImages);
@@ -232,10 +315,10 @@ export async function saveCatalog(db: D1Database, input: CatalogInput): Promise<
       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
       .bind(category.id, input.pageId, JSON.stringify(category.title), position, input.pageId, nextRevision)),
     ...input.products.map((product, position) => db.prepare(`INSERT INTO catalog_products
-      (id, page_id, product_code, title_json, options_json, price_minor, visible, price_visible, position, status_labels_json, image_asset_id, custom_fields_json)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
+      (id, page_id, product_code, title_json, description_json, options_json, price_minor, visible, price_visible, position, status_labels_json, image_asset_id, custom_fields_json)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
       (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
-      .bind(product.id, input.pageId, product.productCode, JSON.stringify(product.title), JSON.stringify(product.options),
+      .bind(product.id, input.pageId, product.productCode, JSON.stringify(product.title), JSON.stringify(product.description ?? {}), JSON.stringify(product.options),
         product.priceMinor, Number(product.visible), Number(product.priceVisible), position,
         JSON.stringify(product.statusLabels ?? {}), product.imageAssetId ?? null, JSON.stringify(product.customFields ?? {}),
         input.pageId, nextRevision)),
@@ -273,42 +356,9 @@ export async function getEffectiveCatalogPageId(db: D1Database, businessId: stri
   return row?.sourcePageId ?? pageId;
 }
 
-function validateCatalog(input: CatalogInput): void {
-  const products = input.products;
-  const categories = input.categories ?? [];
-  if (products.length > 100) throw new DomainError("catalog_product_limit", 400);
-  const ids = new Set<string>();
-  const codes = new Set<string>();
-  const categoryIds = new Set<string>();
-  for (const category of categories) {
-    if (!category.id.trim() || categoryIds.has(category.id)) throw new DomainError("invalid_catalog_category", 400);
-    validateLocalizedText(category.title);
-    categoryIds.add(category.id);
-  }
-  for (const product of products) {
-    if (!product.id.trim() || !product.productCode.trim() || ids.has(product.id) || codes.has(product.productCode)) {
-      throw new DomainError("invalid_catalog_product", 400);
-    }
-    if (product.priceMinor !== null && (!Number.isSafeInteger(product.priceMinor) || product.priceMinor < 0)) {
-      throw new DomainError("invalid_catalog_price", 400);
-    }
-    validateLocalizedText(product.title);
-    validateOptions(product.options);
-    validateStatusLabels(product.statusLabels ?? {});
-    if (product.imageAssetId !== undefined && product.imageAssetId !== null && !product.imageAssetId.trim()) {
-      throw new DomainError("invalid_catalog_media", 400);
-    }
-    const productCategories = product.categoryIds ?? [];
-    if (new Set(productCategories).size !== productCategories.length || productCategories.some((categoryId) => !categoryIds.has(categoryId))) {
-      throw new DomainError("invalid_catalog_category", 400);
-    }
-    ids.add(product.id);
-    codes.add(product.productCode);
-  }
-}
-
 function mapProduct(row: ProductRow): CatalogProduct {
   const title = parseLocalizedText(row.title_json);
+  const description = parseLocalizedText(row.description_json);
   const statusLabels = parseLocalizedText(row.status_labels_json);
   const options: unknown = JSON.parse(row.options_json);
   if (!row.id.trim() || !row.product_code.trim() || !Array.isArray(options) || !Number.isInteger(row.position) || row.position < 0 ||
@@ -316,11 +366,14 @@ function mapProduct(row: ProductRow): CatalogProduct {
     throw new DomainError("invalid_catalog_record", 500);
   }
   validateLocalizedRecord(title);
+  if (Object.keys(description).some((language) => language !== "en" && language !== "ar") || Object.values(description).some((value) => value.length > 2000)) {
+    throw new DomainError("invalid_catalog_record", 500);
+  }
   if (Object.keys(statusLabels).length > 2 || Object.values(statusLabels).some((label) => !label.trim() || label.length > 40)) {
     throw new DomainError("invalid_catalog_record", 500);
   }
   validateStoredOptions(options);
-  return { id: row.id, productCode: row.product_code, title,
+  return { id: row.id, productCode: row.product_code, title, ...(Object.keys(description).length ? { description } : {}),
     options, priceMinor: row.price_minor, visible: row.visible === 1,
     priceVisible: row.price_visible === 1, position: row.position,
     statusLabels, imageAssetId: row.image_asset_id, categoryIds: [], customFields: parseCustomFieldValues(row.custom_fields_json) };
@@ -360,8 +413,9 @@ function parseCustomFieldValues(encoded: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+// A title carries the page language; the other language is optional and falls back to the primary one at render time.
 function validateLocalizedText(value: Record<string, string>): void {
-  if (Object.keys(value).length !== 2 || !value.en || !value.ar ||
+  if (Object.keys(value).length < 1 || Object.keys(value).length > 2 ||
       Object.keys(value).some((language) => language !== "en" && language !== "ar") ||
       Object.values(value).some((text) => typeof text !== "string" || !text.trim() || text.length > 200)) {
     throw new DomainError("invalid_catalog_localized_text", 400);
@@ -381,15 +435,6 @@ function parseLocalizedText(json: string): Record<string, string> {
 
 function validateLocalizedRecord(value: Record<string, string>): void {
   if (!Object.keys(value).length) throw new DomainError("invalid_catalog_record", 500);
-}
-
-function validateStatusLabels(labels: Record<string, string>): void {
-  if (Object.keys(labels).length !== 0 && Object.keys(labels).length !== 2) throw new DomainError("invalid_catalog_status_labels", 400);
-  for (const [language, label] of Object.entries(labels)) {
-    if ((language !== "en" && language !== "ar") || typeof label !== "string" || !label.trim() || label.length > 40) {
-      throw new DomainError("invalid_catalog_status_labels", 400);
-    }
-  }
 }
 
 function validateOptions(options: unknown[]): void {

@@ -24,12 +24,15 @@ Generated, dependency, tool-state, build, and temporary folders are intentionall
 | `tests` | [INDEX.md](tests/INDEX.md) |
 | `tests/fixtures` | [INDEX.md](tests/fixtures/INDEX.md) |
 | `tests/fixtures/phase1-d1` | [INDEX.md](tests/fixtures/phase1-d1/INDEX.md) |
+| `tests/fixtures/phase2` | [INDEX.md](tests/fixtures/phase2/INDEX.md) |
+| `tests/e2e` | [INDEX.md](tests/e2e/INDEX.md) |
 | `tests/integration` | [INDEX.md](tests/integration/INDEX.md) |
 | `tests/unit` | [INDEX.md](tests/unit/INDEX.md) |
 | `workers` | [INDEX.md](workers/INDEX.md) |
 | `workers/phase1-foundation` | [INDEX.md](workers/phase1-foundation/INDEX.md) |
 | `workers/phase1-foundation/public` | [INDEX.md](workers/phase1-foundation/public/INDEX.md) |
 | `workers/phase1-foundation/public/profile-assets` | [INDEX.md](workers/phase1-foundation/public/profile-assets/INDEX.md) |
+| `workers/phase1-foundation/public/profile-assets/site` | [INDEX.md](workers/phase1-foundation/public/profile-assets/site/INDEX.md) |
 | `workers/phase1-foundation/src` | [INDEX.md](workers/phase1-foundation/src/INDEX.md) |
 | `workers/phase1-foundation/src/browser-media` | [INDEX.md](workers/phase1-foundation/src/browser-media/INDEX.md) |
 | `workers/phase1-foundation/src/domain` | [INDEX.md](workers/phase1-foundation/src/domain/INDEX.md) |

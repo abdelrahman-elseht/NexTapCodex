@@ -13,6 +13,7 @@ const profile = {
   contact: { phone: "+14165550148" }, actions: { directions: "https://maps.example.test" }, services: [], topPicks: [],
   testimonials: [], about: { heading: "About", body: "Synthetic profile." }, gallery: [], socialLinks: [], openingHours: [],
   branches: [], faqs: [], payments: [], footerLogo: { src: "/logo.svg", alt: "Wi-Fi" },
+  wifi: { slug: "wifi-profile", skipEnabled: false, ssid: "Guest", fields: [] },
 };
 
 describe("Wi-Fi lead business entitlement", () => {
@@ -57,6 +58,9 @@ describe("Wi-Fi lead business entitlement", () => {
   it("fails closed until an authorized, scoped business grant and keeps assignment/form state separate", async () => {
     await createBusiness("wifi-entitled");
     await createBusiness("wifi-other");
+    const disabled = await app.request("/admin/businesses/wifi-entitled/wifi-leads-entitlement", { method: "PUT", headers: staff,
+      body: JSON.stringify({ expectedRevision: 1, enabled: false }) }, env);
+    expect(disabled.status).toBe(200);
     await env.DB.prepare("DELETE FROM staff_business_grants WHERE subject='entitlement-admin' AND business_id='wifi-other'").run();
     const headers = staff;
     const formPath = "/admin/businesses/wifi-entitled/pages/wifi-entitled-page/wifi-form";
@@ -70,9 +74,9 @@ describe("Wi-Fi lead business entitlement", () => {
     expect(missing?.count).toBe(0);
 
     const granted = await app.request("/admin/businesses/wifi-entitled/wifi-leads-entitlement", { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 0, enabled: true }) }, env);
+      body: JSON.stringify({ expectedRevision: 2, enabled: true }) }, env);
     expect(granted.status).toBe(200);
-    expect(await granted.json()).toEqual({ revision: 1, enabled: true });
+    expect(await granted.json()).toEqual({ revision: 3, enabled: true });
 
     const wrongBusiness = await app.request("/admin/businesses/wifi-other/wifi-leads-entitlement", { method: "PUT", headers,
       body: JSON.stringify({ expectedRevision: 0, enabled: true }) }, env);
@@ -80,7 +84,7 @@ describe("Wi-Fi lead business entitlement", () => {
 
     const configured = await app.request(formPath, { method: "PUT", headers, body: JSON.stringify(formBody) }, env);
     expect(configured.status).toBe(200);
-    expect(await configured.json()).toMatchObject({ revision: 1, assigned: true, enabled: true });
+    expect(await configured.json()).toMatchObject({ revision: 1, enabled: true });
     const formAndAssignment = await env.DB.prepare(`SELECT f.enabled AS formEnabled,a.assigned,e.enabled AS entitlementEnabled
       FROM wifi_forms f JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads'
       JOIN business_feature_entitlements e ON e.business_id='wifi-entitled' WHERE f.page_id='wifi-entitled-page'`)
@@ -90,34 +94,60 @@ describe("Wi-Fi lead business entitlement", () => {
     const published = await app.request("/admin/businesses/wifi-entitled/pages/wifi-entitled-page/publish", { method: "POST", headers,
       body: JSON.stringify({ expectedDraftRevision: 1, operationId: "wifi-entitlement-publish", idempotencyKey: "wifi-entitlement-publish" }) }, env);
     expect(published.status).toBe(200);
+    const publication = await env.DB.prepare("SELECT snapshot_json FROM page_publications WHERE page_id='wifi-entitled-page' ORDER BY version DESC LIMIT 1")
+      .first<{ snapshot_json: string }>();
+    expect(JSON.parse(publication!.snapshot_json).profile.wifi.fields).toEqual(formBody.fields);
     const liveSubmission = await app.request("/api/wifi-leads/wifi-entitled-profile", { method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey: "before-revoke", values: { email: "a@example.com" } }) }, env);
     expect(liveSubmission.status).toBe(201);
 
-    const audit = await env.DB.prepare(`SELECT operation,metadata_json FROM audit_events WHERE entity_type='business_feature_entitlement'`)
+    const audit = await env.DB.prepare(`SELECT operation,metadata_json FROM audit_events WHERE entity_type='business_feature_entitlement' AND operation='wifi_leads.entitlement.grant'`)
       .first<{ operation: string; metadata_json: string }>();
     expect(audit?.operation).toBe("wifi_leads.entitlement.grant");
-    expect(JSON.parse(audit!.metadata_json)).toEqual({ revision: 1 });
+    expect(JSON.parse(audit!.metadata_json)).toEqual({ revision: 3 });
 
     const staleRevoke = await app.request("/admin/businesses/wifi-entitled/wifi-leads-entitlement", { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 0, enabled: false }) }, env);
+      body: JSON.stringify({ expectedRevision: 1, enabled: false }) }, env);
     expect(staleRevoke.status).toBe(409);
     const revoked = await app.request("/admin/businesses/wifi-entitled/wifi-leads-entitlement", { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 1, enabled: false }) }, env);
+      body: JSON.stringify({ expectedRevision: 3, enabled: false }) }, env);
     expect(revoked.status).toBe(200);
-    expect(await revoked.json()).toEqual({ revision: 2, enabled: false });
+    expect(await revoked.json()).toEqual({ revision: 4, enabled: false });
     const submission = await app.request("/api/wifi-leads/wifi-entitled-profile", { method: "POST",
       headers: { "content-type": "application/json" }, body: JSON.stringify({ idempotencyKey: "revoked", values: { email: "a@example.com" } }) }, env);
     expect(submission.status).toBe(404);
   });
 
+  it("publishes saved Wi-Fi form fields as the visitor form and validates lead values against them", async () => {
+    await createBusiness("wifi-fields");
+    await app.request("/admin/businesses/wifi-fields/wifi-leads-entitlement", { method: "PUT", headers: staff,
+      body: JSON.stringify({ expectedRevision: 1, enabled: true }) }, env);
+    const configured = await app.request("/admin/businesses/wifi-fields/pages/wifi-fields-page/wifi-form", { method: "PUT", headers: staff,
+      body: JSON.stringify({ expectedRevision: 0, assigned: true, enabled: true, retentionDays: 7,
+        fields: [{ name: "email", type: "email", required: true, label: "Email address" }] }) }, env);
+    expect(configured.status).toBe(200);
+    const published = await app.request("/admin/businesses/wifi-fields/pages/wifi-fields-page/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedDraftRevision: 1, operationId: "wifi-fields-publish", idempotencyKey: "wifi-fields-publish" }) }, env);
+    expect(published.status).toBe(200);
+    const publication = await env.DB.prepare("SELECT snapshot_json FROM page_publications WHERE page_id='wifi-fields-page'")
+      .first<{ snapshot_json: string }>();
+    expect(JSON.parse(publication!.snapshot_json).profile.wifi.fields).toEqual([{ name: "email", type: "email", required: true, label: "Email address" }]);
+    const accepted = await app.request("/api/wifi-leads/wifi-fields-profile", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idempotencyKey: "wifi-fields-lead", values: { email: "person@example.test" } }) }, env);
+    expect(accepted.status).toBe(201);
+    const rejected = await app.request("/api/wifi-leads/wifi-fields-profile", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idempotencyKey: "wifi-fields-invalid", values: { name: "Person" } }) }, env);
+    expect(rejected.status).toBe(400);
+  });
+
   it("does not derive permission from an analytics capability or plan tier", async () => {
     await createBusiness("wifi-plan-independent");
+    await env.DB.prepare("UPDATE business_feature_entitlements SET enabled=0 WHERE business_id='wifi-plan-independent'").run();
     const configure = await app.request("/admin/businesses/wifi-plan-independent/pages/wifi-plan-independent-page/wifi-form", { method: "PUT", headers: staff,
       body: JSON.stringify({ expectedRevision: 0, assigned: true, enabled: true, retentionDays: 1, fields: [] }) }, env);
     expect(configure.status).toBe(403);
     const status = await app.request("/admin/businesses/wifi-plan-independent/wifi-leads-entitlement", { headers: staff }, env);
-    expect(await status.json()).toEqual({ revision: 0, enabled: false });
+    expect(await status.json()).toEqual({ revision: 1, enabled: false });
   });
 });

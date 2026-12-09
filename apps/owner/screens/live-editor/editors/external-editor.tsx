@@ -1,0 +1,37 @@
+// Owns the routing of self-saving editors (catalog, offers, Wi-Fi) that persist through their own APIs, not the profile draft.
+// Excludes profile section editors (section-editor.tsx) and the dialog frame (morph-dialog.tsx). Each editor brings its own footer.
+import type { SelectContext } from "../bridge-messages";
+import type { EditorContext } from "./photo-picker";
+import { CatalogCategoriesEditor } from "./catalog-categories-editor";
+import { CatalogProductsEditor } from "./catalog-products-editor";
+import { OffersEditor } from "./offers-editor";
+import { WifiFormEditor } from "./wifi-form-editor";
+import { OrderModesEditor } from "./order-modes-editor";
+
+export const EXTERNAL_SECTIONS = ["catalog-products", "catalog-categories", "catalog-offers", "wifi", "order-modes"] as const;
+export type ExternalSection = (typeof EXTERNAL_SECTIONS)[number];
+
+export function isExternalSection(section: string): section is ExternalSection {
+  return (EXTERNAL_SECTIONS as readonly string[]).includes(section);
+}
+
+type Props = {
+  section: ExternalSection;
+  ctx: EditorContext;
+  item: string | null;
+  context: SelectContext | null;
+  /** Receives the profile draft revision when the editor moved it (order types, Wi-Fi network). */
+  onDraftRevision: (revision: number) => void;
+  onSaved: () => void;
+  onCancel: () => void;
+};
+
+export function ExternalEditor({ section, ctx, item, context, onDraftRevision, onSaved, onCancel }: Props) {
+  switch (section) {
+    case "catalog-products": return <CatalogProductsEditor ctx={ctx} item={item} context={context} onSaved={onSaved} onCancel={onCancel} />;
+    case "catalog-categories": return <CatalogCategoriesEditor ctx={ctx} onSaved={onSaved} onCancel={onCancel} />;
+    case "catalog-offers": return <OffersEditor ctx={ctx} onSaved={onSaved} onCancel={onCancel} />;
+    case "wifi": return <WifiFormEditor ctx={ctx} onDraftRevision={onDraftRevision} onSaved={onSaved} onCancel={onCancel} />;
+    case "order-modes": return <OrderModesEditor ctx={ctx} onDraftRevision={onDraftRevision} onSaved={onSaved} onCancel={onCancel} />;
+  }
+}

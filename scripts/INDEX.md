@@ -2,8 +2,10 @@
 
 Purpose: Holds local build, validation, export, backup, restore, recovery, and static-serving scripts used by the rebuild workflow.
 
+Package validation entry point: `npm run check:all` runs the canonical pre-review checks and full Vitest suite.
+
 Boundary: Scripts orchestrate tooling and local operations; domain rules and worker routes remain in `workers`.
 
-Important files: `check-architecture.mjs`, `check-traceability.mjs`, `local-backup.mjs`, `local-restore.mjs`, `export-local-publication.mjs`, and `build-browser-media.mjs`.
+Important files: `check-architecture.mjs`, `check-traceability.mjs`, `check-encoding.mjs` (mojibake and placeholder-run guard for tracked text), `check-bundle-budget.mjs` with `bundle-budget.json`, `public-cache-policy.mjs`, `local-backup.mjs`, `local-restore.mjs`, `export-local-publication.mjs` (fingerprints prototype-site assets for static export), `serve-static-export.mjs`, `build-browser-media.mjs`, `dev-local-app.mjs` with `local-worker-readiness.mjs` (shared authenticated staff/owner launcher), and `dev-owner-demo.mjs` (isolated, opt-in owner demo launcher).
 
 Navigation: Parent [repository folder map](../FOLDERS_INDEX.md).

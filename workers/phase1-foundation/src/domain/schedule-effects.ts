@@ -1,13 +1,14 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { PublishedCatalog } from "./catalog";
+import type { PublicCatalogProduct, PublishedCatalog, PublishedOffer } from "./catalog";
 import type { ScheduleKind } from "./schedules";
-import type { BusinessProfileViewModel } from "../profile-ui/profile-renderer";
+import type { BusinessProfileViewModel, LiveOffers } from "../profile-ui/profile-view-model";
 
 export interface ScheduleSnapshotEffect {
   kind: ScheduleKind;
   generation: number;
   payload: unknown;
   timezone: string;
+  endsAtUtc: string;
 }
 
 export function applyScheduleEffectsToSnapshot(input: {
@@ -16,46 +17,126 @@ export function applyScheduleEffectsToSnapshot(input: {
   effects: ScheduleSnapshotEffect[];
 }): { profile: BusinessProfileViewModel; catalog: PublishedCatalog | null } {
   let profile = { ...input.profile };
-  let catalog = input.catalog;
-  const eligibleProductIds = new Set<string>();
-  let hasActiveOffer = false;
   for (const effect of input.effects) {
     if (!Number.isInteger(effect.generation) || effect.generation < 1) throw new Error("invalid_schedule_generation");
-    if (effect.kind === "weekly_hours") profile = { ...profile, openingHours: weeklyOpeningHours(effect.payload, profile.language) };
+    if (effect.kind === "weekly_hours") {
+      const intervals = readWeeklyIntervals(effect.payload);
+      profile = { ...profile, openingHours: weeklyOpeningHours(intervals, profile.language), openingWeek: { timezone: effect.timezone, intervals } };
+    }
     if (effect.kind === "availability_override") profile = { ...profile, openStatus: overrideStatus(effect.payload, profile.language) };
     if (effect.kind === "announcement") profile = { ...profile, update: announcementUpdate(effect.payload, profile.language) };
-    if (effect.kind === "offer") {
-      hasActiveOffer = true;
-      for (const id of offerProductIds(effect.payload)) eligibleProductIds.add(id);
-    }
   }
-  if (catalog && hasActiveOffer) catalog = { ...catalog, products: catalog.products.filter((product) => eligibleProductIds.has(product.id)) };
-  return { profile, catalog };
+  return { profile, catalog: input.catalog ? applyOfferEffectsToCatalog(input.catalog, input.effects) : null };
 }
 
-function weeklyOpeningHours(payload: unknown, language: BusinessProfileViewModel["language"]): BusinessProfileViewModel["openingHours"] {
+/** Applies live offer effects to a catalog: a product offer on each listed product, and fixed-price offers as catalog offers. Other kinds are ignored. */
+export function applyOfferEffectsToCatalog(catalog: PublishedCatalog, effects: ScheduleSnapshotEffect[]): PublishedCatalog {
+  const offers = new Map<string, ProductOffer>();
+  const bundles: BundleOffer[] = [];
+  for (const effect of effects) {
+    if (effect.kind !== "offer") continue;
+    const offer = readOffer(effect.payload);
+    if (!isPerProductDiscount(offer.discount)) bundles.push({ ...offer, endsAtUtc: effect.endsAtUtc });
+    else {
+      const copy: ProductOffer = { discount: offer.discount, badge: offer.badge, endsAtUtc: effect.endsAtUtc, ...(offer.title ? { title: offer.title } : {}), ...(offer.description ? { description: offer.description } : {}) };
+      for (const id of offer.productIds) offers.set(id, copy);
+    }
+  }
+  let next = catalog;
+  if (offers.size) next = { ...next, products: next.products.map((product) => {
+    const offer = offers.get(product.id);
+    if (!offer) return product;
+    if (product.priceMinor === undefined || product.priceMinor === null) return { ...product, offer: { ...offer } };
+    const after = offer.discount.type === "percent"
+      ? Math.round(product.priceMinor * (100 - offer.discount.value) / 100)
+      : Math.max(0, product.priceMinor - offer.discount.value);
+    return { ...product, offer: after < product.priceMinor
+      ? { ...offer, priceMinorBefore: product.priceMinor, priceMinorAfter: after }
+      : { ...offer } };
+  }) };
+  if (bundles.length) {
+    const products = next.products;
+    next = { ...next, offers: bundles.flatMap((bundle) => bundleOffer(bundle, products)) };
+  }
+  return next;
+}
+
+/** Live offers of a catalog in the shape the public page embeds (see LiveOffers in profile-view-model.ts). */
+export function liveOffersOf(catalog: PublishedCatalog): LiveOffers {
+  return {
+    products: Object.fromEntries(catalog.products.flatMap((product) => product.offer ? [[product.id, product.offer]] : [])),
+    offers: catalog.offers ?? [],
+  };
+}
+
+/** Live offer schedules of a page as snapshot effects, so the owner preview shows the offers customers see. */
+export async function loadLiveOfferEffects(db: D1Database, pageId: string): Promise<ScheduleSnapshotEffect[]> {
+  const rows = await db.prepare(`SELECT generation, published_json, timezone, ends_at_utc FROM page_schedules
+    WHERE page_id = ? AND schedule_kind = 'offer' AND state = 'active' AND published_json IS NOT NULL`)
+    .bind(pageId).all<{ generation: number; published_json: string; timezone: string; ends_at_utc: string }>();
+  return (rows.results ?? []).map((row) => ({ kind: "offer", generation: row.generation, payload: JSON.parse(row.published_json) as unknown,
+    timezone: row.timezone, endsAtUtc: row.ends_at_utc }));
+}
+
+type OfferEffect = ReturnType<typeof readOffer>;
+type BundleOffer = OfferEffect & { endsAtUtc: string };
+type ProductOffer = { discount: { type: "percent" | "fixed"; value: number }; badge: OfferEffect["badge"]; endsAtUtc: string; title?: string; description?: string };
+
+/** Percent and amount-off offers apply to each product; a price offer is one bundle price. */
+function isPerProductDiscount(discount: OfferEffect["discount"]): discount is { type: "percent" | "fixed"; value: number } {
+  return discount.type !== "price";
+}
+
+/** A fixed-price offer over several products. Its struck-through price is their current total when the offer costs less; it is dropped when a product is gone. */
+function bundleOffer(bundle: BundleOffer, products: PublicCatalogProduct[]): PublishedOffer[] {
+  const priced = bundle.productIds.map((id) => products.find((product) => product.id === id));
+  if (priced.some((product) => !product)) return [];
+  const totalMinor = priced.reduce((sum, product) => sum + (product?.priceMinor ?? 0), 0);
+  return [{
+    productIds: bundle.productIds,
+    ...(bundle.title ? { title: bundle.title } : {}),
+    ...(bundle.description ? { description: bundle.description } : {}),
+    priceMinor: bundle.discount.value,
+    ...(totalMinor > bundle.discount.value ? { priceMinorBefore: totalMinor } : {}),
+    badge: bundle.badge,
+    endsAtUtc: bundle.endsAtUtc,
+  }];
+}
+
+type WeeklyInterval = NonNullable<BusinessProfileViewModel["openingWeek"]>["intervals"][number];
+
+function readWeeklyIntervals(payload: unknown): WeeklyInterval[] {
   if (!Array.isArray(payload)) throw new Error("invalid_weekly_hours");
-  const days = language === "ar"
-    ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
-    : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   return payload.map((interval) => {
     if (!interval || typeof interval !== "object" || Array.isArray(interval)) throw new Error("invalid_weekly_hours");
     const record = interval as Record<string, unknown>;
     const weekday = record.weekday;
-    const start = record.startMinute;
-    const end = record.endMinute;
     if (!Number.isInteger(weekday) || Number(weekday) < 0 || Number(weekday) > 6 || typeof record.allDay !== "boolean") {
       throw new Error("invalid_weekly_hours");
     }
-    const hours = record.allDay ? (language === "ar" ? "طوال اليوم" : "All day")
-      : `${formatMinute(start)}–${formatMinute(end)}${Number(end) < Number(start) ? (language === "ar" ? " (+١)" : " (+1 day)") : ""}`;
-    return { day: days[Number(weekday)]!, hours };
+    if (record.allDay) return { weekday: Number(weekday), startMinute: 0, endMinute: 1440, allDay: true };
+    return { weekday: Number(weekday), startMinute: minuteOf(record.startMinute), endMinute: minuteOf(record.endMinute), allDay: false };
   });
 }
 
-function formatMinute(value: unknown): string {
+function weeklyOpeningHours(intervals: WeeklyInterval[], language: BusinessProfileViewModel["language"]): BusinessProfileViewModel["openingHours"] {
+  const days = language === "ar"
+    ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+    : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  return intervals.map((interval) => {
+    const hours = interval.allDay ? (language === "ar" ? "طوال اليوم" : "All day")
+      : `${formatMinute(interval.startMinute)}–${formatMinute(interval.endMinute)}${interval.endMinute < interval.startMinute ? (language === "ar" ? " (+١)" : " (+1 day)") : ""}`;
+    return { day: days[interval.weekday]!, hours };
+  });
+}
+
+function minuteOf(value: unknown): number {
   if (!Number.isInteger(value) || Number(value) < 0 || Number(value) >= 1440) throw new Error("invalid_weekly_hours");
-  const minutes = Number(value);
+  return Number(value);
+}
+
+function formatMinute(value: number): string {
+  const minutes = value;
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
@@ -73,11 +154,21 @@ function announcementUpdate(payload: unknown, language: BusinessProfileViewModel
   return { label: "UPDATE", age: "Scheduled", message };
 }
 
-function offerProductIds(payload: unknown): string[] {
+function readOffer(payload: unknown): { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | null; title?: string; description?: string } {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("invalid_offer");
-  const productIds = (payload as Record<string, unknown>).productIds;
-  if (!Array.isArray(productIds) || productIds.some((id) => typeof id !== "string")) throw new Error("invalid_offer_products");
-  return productIds;
+  const record = payload as Record<string, unknown>;
+  const productIds = record.productIds;
+  const discount = record.discount;
+  if (!Array.isArray(productIds) || productIds.some((id) => typeof id !== "string") || !discount || typeof discount !== "object" || Array.isArray(discount)) throw new Error("invalid_offer");
+  const value = discount as Record<string, unknown>;
+  if ((value.type !== "percent" || !Number.isInteger(value.value) || Number(value.value) < 1 || Number(value.value) > 90) &&
+      (value.type !== "fixed" || !Number.isInteger(value.value) || Number(value.value) <= 0) &&
+      (value.type !== "price" || !Number.isInteger(value.value) || Number(value.value) <= 0)) throw new Error("invalid_offer");
+  const title = typeof record.title === "string" && record.title.trim() ? record.title.trim() : undefined;
+  const description = typeof record.description === "string" && record.description.trim() ? record.description.trim() : undefined;
+  const badge = record.badge;
+  if (badge !== undefined && badge !== null && !["hot", "new", "limited", "bestseller"].includes(String(badge))) throw new Error("invalid_offer");
+  return { productIds: productIds as string[], discount: { type: value.type as "percent" | "fixed" | "price", value: Number(value.value) }, badge: badge as "hot" | "new" | "limited" | "bestseller" | undefined ?? null, ...(title ? { title } : {}), ...(description ? { description } : {}) };
 }
 
 /** Applies the effect for a claimed schedule transition.

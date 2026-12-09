@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildPublicationExport } from "../../scripts/export-local-publication.mjs";
 import { serveStaticExport } from "../../scripts/serve-static-export.mjs";
-import { renderProfilePage, type BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-renderer";
+import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
+import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 
 const temporaryDirectories: string[] = [];
 
@@ -41,31 +42,40 @@ async function createFixtureDatabase(path: string, objectBytes: Map<string, Buff
 
   const priorHtml = Buffer.from("<main>prior version</main>");
   const publicMedia = Buffer.from("synthetic-avif-content");
+  const publicWebpMedia = Buffer.from("synthetic-webp-content");
   const sourceMediaId = `original_business-1_page-1_${hash(publicMedia)}`;
   const mediaId = `media_${encodeURIComponent(sourceMediaId)}_${hash(publicMedia)}`;
+  const webpSourceMediaId = `original_business-1_page-1_${hash(publicWebpMedia)}`;
+  const webpMediaId = `media_${encodeURIComponent(webpSourceMediaId)}_${hash(publicWebpMedia)}`;
   const profile: BusinessProfileViewModel = {
     language: "en", direction: "ltr", brandName: "Synthetic brand", businessName: "Synthetic business",
-    logo: { src: "imgNorthsideCoffeeBusinessLogo.svg", alt: "Synthetic business" },
-    cover: { src: "923-1951_imgTheBarGraphic.webp", alt: "Synthetic cover" },
+    logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Synthetic business" },
+    cover: { src: "/profile-assets/site/assets/cover.png", alt: "Synthetic cover" },
     location: "Synthetic location", openStatus: "Open", rating: "5.0", contact: { phone: "+15551234567" },
     actions: { directions: "https://example.invalid/directions" }, services: [], topPicks: [], testimonials: [],
     about: { heading: "About", body: "Synthetic profile" },
-    gallery: [{ src: "", alt: "Synthetic media", mediaAssetId: mediaId }], socialLinks: [], openingHours: [], branches: [],
-    faqs: [], payments: [], footerLogo: { src: "imgNorthsideCoffeeBusinessLogo.svg", alt: "Synthetic brand" }, mediaBasePath: "/media",
+    gallery: [
+      { src: "", alt: "Synthetic media", mediaAssetId: mediaId, mediaContentType: "image/avif" },
+      { src: "", alt: "Synthetic WebP", mediaAssetId: webpMediaId, mediaContentType: "image/webp" },
+    ], socialLinks: [], openingHours: [], branches: [],
+    faqs: [], payments: [], footerLogo: { src: "/profile-assets/site/assets/logo.svg", alt: "Synthetic brand" }, mediaBasePath: "/media",
   };
-  const html = Buffer.from(renderProfilePage(profile));
+  const html = Buffer.from(renderSitePage(profile, { catalog: null }));
   const catalogSnapshot = { categories: [], products: [{ id: "p2", title: "Current" }] };
   const catalog = Buffer.from(JSON.stringify({ pageId: "page-1", revision: 2, ...catalogSnapshot }));
   const artifact = { key: `publications/business-1/page-1/v2/${hash(html)}.html`, contentType: "text/html; charset=utf-8", byteLength: html.byteLength, sha256: hash(html) };
   const catalogRef = { revision: 2, key: `publications/business-1/page-1/v2/catalog/${hash(catalog)}.json`, contentType: "application/json", byteLength: catalog.byteLength, sha256: hash(catalog) };
   const media = { id: mediaId, key: `media/business-1/page-1/${hash(publicMedia)}.avif`, publicKey: `${mediaId}.avif`,
     contentType: "image/avif", byteLength: publicMedia.byteLength, sha256: hash(publicMedia) };
-  const manifest = { schemaVersion: 1, publicationId: "publication-2", businessId: "business-1", pageId: "page-1", version: 2, draftRevision: 3, artifacts: [artifact], catalog: catalogRef, media: [media] };
+  const webpMedia = { id: webpMediaId, key: `media/business-1/page-1/${hash(publicWebpMedia)}.webp`, publicKey: `${webpMediaId}.webp`,
+    contentType: "image/webp", byteLength: publicWebpMedia.byteLength, sha256: hash(publicWebpMedia) };
+  const manifest = { schemaVersion: 1, publicationId: "publication-2", businessId: "business-1", pageId: "page-1", version: 2, draftRevision: 3, artifacts: [artifact], catalog: catalogRef, media: [media, webpMedia] };
   const manifestBytes = Buffer.from(JSON.stringify(manifest));
   const manifestKey = `publications/business-1/page-1/v2/${hash(manifestBytes)}.json`;
   objectBytes.set(artifact.key, html);
   objectBytes.set(catalogRef.key, catalog);
   objectBytes.set(media.key, publicMedia);
+  objectBytes.set(webpMedia.key, publicWebpMedia);
   objectBytes.set(manifestKey, manifestBytes);
   objectBytes.set(`publications/business-1/page-1/v1/${hash(priorHtml)}.html`, priorHtml);
   database.prepare(`INSERT INTO catalog_publications (id, page_id, revision, snapshot_json, created_at)
@@ -83,9 +93,17 @@ async function createFixtureDatabase(path: string, objectBytes: Map<string, Buff
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(mediaId, "business-1", "page-1", "public", "derivative", media.key, "image/avif", publicMedia.byteLength,
       hash(publicMedia), "2026-01-01T00:00:00.000Z");
+  database.prepare(`INSERT INTO media_assets
+    (id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(webpMediaId, "business-1", "page-1", "public", "derivative", webpMedia.key, "image/webp", publicWebpMedia.byteLength,
+      hash(publicWebpMedia), "2026-01-01T00:00:00.000Z");
   database.prepare(`INSERT INTO publication_media (publication_id, media_asset_id, object_key, sha256, byte_length)
     VALUES (?, ?, ?, ?, ?)`)
     .run("publication-2", mediaId, media.key, hash(publicMedia), publicMedia.byteLength);
+  database.prepare(`INSERT INTO publication_media (publication_id, media_asset_id, object_key, sha256, byte_length)
+    VALUES (?, ?, ?, ?, ?)`)
+    .run("publication-2", webpMediaId, webpMedia.key, hash(publicWebpMedia), publicWebpMedia.byteLength);
   database.prepare("UPDATE business_pages SET published_publication_id = ? WHERE id = ?")
     .run("publication-2", "page-1");
   database.prepare(`INSERT INTO card_batches (id, business_id, batch_code, quantity, created_by, created_at)
@@ -130,6 +148,16 @@ describe("local static publication export", () => {
     const canonical = await readFile(join(outputDirectory, "b", "current-profile", "index.html"), "utf8");
     expect(exportReport.pages[0]).toMatchObject({ publicationId: "publication-2", version: 2 });
     expect(canonical).toContain("Synthetic business");
+    const stylesheetLinks = canonical.match(/<link rel="stylesheet" href="\/profile-assets\/site\/site\.[a-f0-9]{16}\.css">/g) ?? [];
+    expect(stylesheetLinks).toHaveLength(1);
+    // Prototype assets remain separate and each referenced site file receives an immutable fingerprint.
+    expect(canonical).toMatch(/\/profile-assets\/site\/catalog-data\.[a-f0-9]{16}\.js/);
+    expect(canonical).toMatch(/\/profile-assets\/site\/assets\/nav-icon-home\.[a-f0-9]{16}\.svg/);
+    expect(canonical).toMatch(/\/profile-assets\/site\/fonts\/fonts\.[a-f0-9]{16}\.css/);
+    const stylesheet = /href="(\/profile-assets\/site\/site\.[a-f0-9]{16}\.css)"/.exec(canonical)?.[1] ?? "";
+    expect((await readFile(join(outputDirectory, stylesheet))).byteLength).toBeGreaterThan(0);
+    const headers = await readFile(join(outputDirectory, "_headers"), "utf8");
+    expect(headers).toContain(`${stylesheet}\n  Cache-Control: public, max-age=31536000, immutable`);
     expect(canonical).not.toContain("prior version");
     expect(await readFile(join(outputDirectory, "b", "old-profile", "index.html"), "utf8")).toBe(canonical);
     expect(JSON.parse(await readFile(join(outputDirectory, "b", "current-profile", "catalog.json"), "utf8"))).toMatchObject({ revision: 2 });
@@ -139,6 +167,9 @@ describe("local static publication export", () => {
     expect(canonical).toContain(`/media/${exportedMediaId}.avif`);
     expect(await readFile(join(outputDirectory, "media", `${exportedMediaId}.avif`))).toEqual(Buffer.from("synthetic-avif-content"));
     await expect(readFile(join(outputDirectory, "media", exportedMediaId))).rejects.toMatchObject({ code: "ENOENT" });
+    const exportedWebpId = `media_${encodeURIComponent(`original_business-1_page-1_${hash(Buffer.from("synthetic-webp-content"))}`)}_${hash(Buffer.from("synthetic-webp-content"))}`;
+    expect(canonical).toContain(`/media/${exportedWebpId}.webp`);
+    expect(await readFile(join(outputDirectory, "media", `${exportedWebpId}.webp`))).toEqual(Buffer.from("synthetic-webp-content"));
 
     const server = await serveStaticExport(outputDirectory, 0);
     try {
@@ -148,6 +179,7 @@ describe("local static publication export", () => {
       const profile = await fetch(`${baseUrl}/b/old-profile`);
       expect(profile.status).toBe(200);
       expect(await profile.text()).toContain("Synthetic business");
+      expect(profile.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=60");
       const card = await fetch(`${baseUrl}/c/active-token`, { redirect: "manual" });
       expect(card.status).toBe(302);
       expect(card.headers.get("location")).toBe("/b/current-profile/");
@@ -160,7 +192,12 @@ describe("local static publication export", () => {
       const mediaResponse = await fetch(`${baseUrl}/media/${exportedMediaId}.avif`);
       expect(mediaResponse.status).toBe(200);
       expect(mediaResponse.headers.get("content-type")).toBe("image/avif");
-      expect(mediaResponse.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+      expect(mediaResponse.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=60");
+      const webpResponse = await fetch(`${baseUrl}/media/${exportedWebpId}.webp`);
+      expect(webpResponse.status).toBe(200);
+      expect(webpResponse.headers.get("content-type")).toBe("image/webp");
+      expect(webpResponse.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=60");
+      expect(Buffer.from(await webpResponse.arrayBuffer())).toEqual(Buffer.from("synthetic-webp-content"));
       expect(dataOperations).toBe(operationsAfterExport);
     } finally {
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

@@ -40,7 +40,8 @@ function assertEqual(actual, expected, label) {
 }
 
 async function configForRecovery() {
-  const config = JSON.parse(await readFile(configPath, "utf8"));
+  // wrangler.jsonc may carry JSONC trailing commas; strip them before strict JSON parsing.
+  const config = JSON.parse((await readFile(configPath, "utf8")).replace(/,\s*([}\]])/g, "$1"));
   const db = config.d1_databases[0];
   if (
     config.vars.APP_ENV !== "local" ||

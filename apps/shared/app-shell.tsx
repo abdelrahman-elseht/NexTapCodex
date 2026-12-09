@@ -1,0 +1,78 @@
+import { useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { LayoutDashboard, LifeBuoy, LogOut } from "lucide-react";
+import { ActionPalette, type PaletteAction } from "./action-palette";
+import type { NavigationGroup, SessionIdentity } from "./types";
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
+  SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
+  SidebarMenuItem, SidebarProvider, SidebarTrigger,
+} from "@/apps/shared/components/ui/sidebar";
+import { Button } from "@/apps/shared/components/ui/button";
+import { useIsMobile } from "./hooks/use-mobile";
+import { useLocale } from "./locale";
+
+export interface AppShellProps {
+  applicationName: string;
+  navigation: readonly NavigationGroup[];
+  identity: SessionIdentity | null;
+  actions?: readonly PaletteAction[];
+  onSignOut?: () => void | Promise<void>;
+  children: ReactNode;
+}
+
+/** Responsive authenticated workspace chrome. Mobile uses the shipped sidebar Sheet. */
+export function AppShell({ applicationName, navigation, identity, actions = [], onSignOut, children }: AppShellProps) {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const isMobile = useIsMobile();
+  const location = useLocation();
+  const ar = useLocale() === "ar";
+
+  return (
+    <SidebarProvider open={sidebarOpen && !isMobile} onOpenChange={setSidebarOpen}>
+      <Sidebar collapsible="offcanvas" side={ar ? "right" : "left"}>
+        <SidebarHeader className="gap-2 border-b p-4">
+          <Link to="/" className="flex min-h-11 items-center gap-2 text-sm font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="grid size-8 place-items-center rounded-md bg-primary text-primary-foreground" aria-hidden="true">N</span>
+            <span>{applicationName}</span>
+          </Link>
+        </SidebarHeader>
+        <SidebarContent>
+          {navigation.map((group) => (
+            <SidebarGroup key={group.id}>
+              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {group.items.map((item) => {
+                    const active = location.pathname === item.href;
+                    const Icon = item.icon ?? LayoutDashboard;
+                    return (
+                      <SidebarMenuItem key={item.id}>
+                        <SidebarMenuButton render={<Link to={item.href} aria-current={active ? "page" : undefined} />} isActive={active} tooltip={item.label} size="lg">
+                          <Icon aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ))}
+        </SidebarContent>
+        <SidebarFooter className="border-t p-3">
+          {identity && <p className="truncate px-2 text-xs text-muted-foreground">{identity.displayName ?? identity.email ?? identity.role}</p>}
+          {onSignOut && <Button type="button" variant="ghost" className="w-full justify-start" onClick={onSignOut}><LogOut aria-hidden="true" />{ar ? "تسجيل الخروج" : "Sign out"}</Button>}
+          <a href="mailto:support@nextap.com" className="flex min-h-11 items-center gap-2 px-2 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><LifeBuoy aria-hidden="true" />{ar ? "المساعدة" : "Help"}</a>
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset className="min-h-svh min-w-0">
+        <header className="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-3 border-b bg-background/95 px-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:px-6">
+          <SidebarTrigger aria-label={ar ? "إظهار أو إخفاء القائمة" : "Toggle navigation"} />
+          <ActionPalette actions={actions} {...(ar ? { label: "فتح قائمة الإجراءات", triggerText: "الإجراءات" } : {})} />
+        </header>
+        <main id="main-content" className="min-w-0 flex-1 p-4 sm:p-6" tabIndex={-1}>{children}</main>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}

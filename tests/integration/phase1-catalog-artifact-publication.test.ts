@@ -185,4 +185,37 @@ describe("selective catalog artifact publication", () => {
     expect(JSON.parse(await (await realBucket.get("catalogs/catalog-page/current.json"))!.text()).revision).toBe(6);
     env.PUBLIC_OUTPUT = realBucket;
   });
+  it("publishes product photos as public derivatives and never references a private asset", async () => {
+    expect((await app.request("/admin/businesses", { method: "POST", headers,
+      body: JSON.stringify({ businessId: "photo-business", name: "Photo Business", imagePlanTier: "T2" }) }, env)).status).toBe(201);
+    expect((await app.request("/admin/businesses/photo-business/pages", { method: "POST", headers,
+      body: JSON.stringify({ pageId: "photo-page", title: "Photo Page", slug: "photo-page", language: "en",
+        templateId: "profile-default", initialProfile: profile }) }, env)).status).toBe(201);
+    const photo = new TextEncoder().encode("synthetic-avif-product-photo");
+    const photoHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", photo)),
+      (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const sourceKey = "private/photo-business/photo-page/product.avif";
+    await env.PRIVATE_MEDIA.put(sourceKey, photo);
+    await env.DB.prepare(`INSERT INTO media_assets(id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
+      VALUES ('source-photo','photo-business','photo-page','private','original',?,'image/avif',?,?, '2026-11-30')`)
+      .bind(sourceKey, photo.byteLength, photoHash).run();
+    const saved = await app.request("/admin/businesses/photo-business/pages/photo-page/catalog", { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision: 1, products: [{ id: "pistachio", productCode: "pistachio", title: { en: "Pistachio", ar: "فستق" },
+        options: [], priceMinor: 590, visible: true, priceVisible: true, imageAssetId: "source-photo" }] }) }, env);
+    expect(saved.status).toBe(200);
+    const published = await app.request("/admin/businesses/photo-business/pages/photo-page/catalog/publish", { method: "POST", headers,
+      body: JSON.stringify({ expectedRevision: 2 }) }, env);
+    expect(published.status).toBe(200);
+    const { artifactKey } = await published.json() as { artifactKey: string };
+    const artifact = await env.PUBLIC_OUTPUT.get(artifactKey);
+    const catalog = JSON.parse(await artifact!.text()) as { products: Array<{ imageAssetId: string | null }> };
+    const referenced = catalog.products.map((product) => product.imageAssetId).filter((id): id is string => Boolean(id));
+    expect(referenced).toHaveLength(1);
+    expect(referenced[0]).not.toBe("source-photo");
+    const asset = await env.DB.prepare("SELECT privacy, object_key AS key FROM media_assets WHERE id = ?").bind(referenced[0])
+      .first<{ privacy: string; key: string }>();
+    expect(asset?.privacy).toBe("public");
+    expect(await env.PUBLIC_OUTPUT.get(asset!.key)).not.toBeNull();
+  });
+
 });

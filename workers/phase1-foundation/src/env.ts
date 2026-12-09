@@ -1,10 +1,13 @@
-import type { D1Database, Fetcher, KVNamespace, R2Bucket } from "@cloudflare/workers-types";
+import type { D1Database, Fetcher, KVNamespace, R2Bucket, RateLimit } from "@cloudflare/workers-types";
 
 export type StaffRole = "administrator" | "publisher" | "editor" | "inventory" | "auditor";
 
 export interface Env {
   APP_ENV: string;
   LOCAL_TEST_AUTH: string;
+  LOCAL_OWNER_DEMO?: string;
+  LOCAL_OWNER_DEMO_DATABASE_NAME?: string;
+  LOCAL_OWNER_DEMO_PERSIST_DIRECTORY?: string;
   SUPABASE_ENABLED: string;
   DIAGNOSTICS_ENABLED: string;
   CLOUDFLARE_ACCESS_ISSUER?: string;
@@ -22,6 +25,12 @@ export interface Env {
   RESEND_FROM?: string;
   INVITATION_TOKEN_ENCRYPTION_KEY?: string;
   OWNER_INVITATION_URL_TEMPLATE?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  PAGER_IP_LIMITER?: RateLimit;
+  PAGER_PAGE_LIMITER?: RateLimit;
+  PAGER_DEDUPE_LIMITER?: RateLimit;
 }
 
 export interface StaffActor {
@@ -35,6 +44,7 @@ export interface OwnerActor {
   subject: string;
   email: string;
   identityId: string;
+  isLocalDemoOwner?: true;
 }
 
 export interface AppVariables {

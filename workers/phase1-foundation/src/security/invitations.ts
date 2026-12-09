@@ -1,5 +1,6 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { canonicalOwnerEmail, type VerifiedOwnerClaims } from "./identity";
+import { digestInvitationToken, randomInvitationToken } from "./invitation-tokens";
 
 const invitationLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -94,8 +95,8 @@ export async function issueOwnerInvitation(db: D1Database, input: OwnerInvitatio
   const now = input.now ?? new Date();
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + invitationLifetimeMs).toISOString();
-  const token = randomToken();
-  const digest = await digestToken(token);
+  const token = randomInvitationToken();
+  const digest = await digestInvitationToken(token);
   await db.prepare(`INSERT INTO owner_business_grant_state (business_id, revision, updated_at)
     SELECT id, 1, ? FROM businesses WHERE id = ? ON CONFLICT(business_id) DO NOTHING`)
     .bind(issuedAt, input.businessId).run();
@@ -141,22 +142,25 @@ export async function redeemOwnerInvitation(
   const emailKey = canonicalOwnerEmail(input.claims.email);
   if (!emailKey || emailKey !== input.claims.emailKey) return { redeemed: false };
   const now = (input.now ?? new Date()).toISOString();
-  const digest = await digestToken(input.token);
+  const digest = await digestInvitationToken(input.token);
   const invitation = await db.prepare(`SELECT 1 AS valid FROM owner_invitations
     WHERE token_digest = ? AND invited_email_key = ? AND revoked_at IS NULL AND redeemed_at IS NULL AND expires_at > ?`)
     .bind(digest, emailKey, now).first<{ valid: number }>();
   if (!invitation) return { redeemed: false };
-  const identityId = `owner_${await digestToken(`${input.claims.issuer}\0${input.claims.subject}`)}`;
+  const identityId = `owner_${await digestInvitationToken(`${input.claims.issuer}\0${input.claims.subject}`)}`;
   const membershipId = crypto.randomUUID();
   const redemptionId = crypto.randomUUID();
 
   await db.batch([
     db.prepare(`INSERT INTO owner_identities (id, issuer, subject, verified_email, email_key, active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+      SELECT ?, ?, ?, ?, ?, 1, ?, ? WHERE EXISTS (
+        SELECT 1 FROM owner_invitations v JOIN owner_service_settings s ON s.business_id = v.business_id AND s.enabled = 1
+        WHERE v.token_digest = ? AND v.invited_email_key = ? AND v.revoked_at IS NULL AND v.redeemed_at IS NULL AND v.expires_at > ?)
       ON CONFLICT(issuer, subject) DO NOTHING`)
-      .bind(identityId, input.claims.issuer, input.claims.subject, input.claims.email, emailKey, now, now),
+      .bind(identityId, input.claims.issuer, input.claims.subject, input.claims.email, emailKey, now, now, digest, emailKey, now),
     db.prepare(`UPDATE owner_invitations SET redeemed_at = ?, redeemed_by_identity_id = ?, redemption_id = ?
       WHERE token_digest = ? AND invited_email_key = ? AND revoked_at IS NULL AND redeemed_at IS NULL AND expires_at > ?
+        AND EXISTS (SELECT 1 FROM owner_service_settings WHERE business_id = owner_invitations.business_id AND enabled = 1)
         AND EXISTS (SELECT 1 FROM owner_identities WHERE issuer = ? AND subject = ? AND active = 1 AND email_key = ?)`)
       .bind(now, identityId, redemptionId, digest, emailKey, now, input.claims.issuer, input.claims.subject, emailKey),
     db.prepare(`INSERT INTO owner_memberships (id, identity_id, business_id, membership_kind, active, grant_revision, created_at, updated_at)
@@ -185,7 +189,7 @@ export async function redeemOwnerInvitation(
 }
 
 export async function digestOwnerInvitationToken(token: string): Promise<string> {
-  return digestToken(token);
+  return digestInvitationToken(token);
 }
 
 /** Lists invitations without exposing token material or the original email casing. */
@@ -206,12 +210,16 @@ export async function issueOwnerInvitationOperation(
   await assertInvitationActor(db, input.actor, input.businessId, input.membershipKind);
   const prior = await readReceipt(db, input);
   if (prior) return parseOwnerInvitationOperationResult(prior);
+  // Businesses created before grant state was seeded at creation have no row yet; a fresh business starts at revision 1.
+  await db.prepare(`INSERT INTO owner_business_grant_state (business_id, revision, updated_at)
+    SELECT id, 1, ? FROM businesses WHERE id = ? ON CONFLICT(business_id) DO NOTHING`)
+    .bind((input.now ?? new Date()).toISOString(), input.businessId).run();
   await assertGrantRevision(db, input.businessId, input.expectedGrantRevision);
   const now = input.now ?? new Date();
   const createdAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + invitationLifetimeMs).toISOString();
-  const token = randomToken();
-  const digest = await digestToken(token);
+  const token = randomInvitationToken();
+  const digest = await digestInvitationToken(token);
   const invitationId = digest;
   const grantRevision = input.expectedGrantRevision + 1;
   const delivery = await prepareDelivery(input.prepareDelivery, { invitationId, businessId: input.businessId, recipientEmail: input.email, token, expiresAt, operationId: input.operationId, now });
@@ -240,23 +248,25 @@ export async function issueOwnerInvitationOperation(
 }
 
 export async function resendOwnerInvitation(
-  db: D1Database, input: OwnerMutationContext & { invitationId: string; actor: InvitationActor; expectedGrantRevision: number; prepareDelivery?: InvitationDeliveryPreparer; now?: Date },
+  db: D1Database, input: OwnerMutationContext & { invitationId: string; expectedBusinessId: string; actor: InvitationActor; expectedGrantRevision: number; prepareDelivery?: InvitationDeliveryPreparer; now?: Date },
 ): Promise<OwnerInvitationOperationResult> {
   assertContext(input);
+  const invitation = await db.prepare(`SELECT business_id, invited_email, invited_email_key, membership_kind, expires_at, revoked_at, redeemed_at
+    FROM owner_invitations WHERE token_digest = ? AND business_id = ?`).bind(input.invitationId, input.expectedBusinessId).first<{ business_id: string; invited_email: string; invited_email_key: string; membership_kind: "owner" | "staff"; expires_at: string; revoked_at: string | null; redeemed_at: string | null }>();
+  if (!invitation) throw new Error("invitation_invalid");
+  await assertInvitationActor(db, input.actor, invitation.business_id, invitation.membership_kind);
   const prior = await readReceipt(db, input);
   if (prior) return parseOwnerInvitationOperationResult(prior);
-  const invitation = await db.prepare(`SELECT business_id, invited_email, invited_email_key, membership_kind, expires_at, revoked_at, redeemed_at
-    FROM owner_invitations WHERE token_digest = ?`).bind(input.invitationId).first<{ business_id: string; invited_email: string; invited_email_key: string; membership_kind: "owner" | "staff"; expires_at: string; revoked_at: string | null; redeemed_at: string | null }>();
-  if (!invitation || invitation.revoked_at || invitation.redeemed_at || invitation.expires_at <= (input.now ?? new Date()).toISOString()) throw new Error("invitation_invalid");
-  await assertInvitationActor(db, input.actor, invitation.business_id, invitation.membership_kind);
+  if (invitation.revoked_at || invitation.redeemed_at || invitation.expires_at <= (input.now ?? new Date()).toISOString()) throw new Error("invitation_invalid");
   return issueOwnerInvitationOperation(db, { ...input, businessId: invitation.business_id, email: invitation.invited_email, membershipKind: invitation.membership_kind });
 }
 
 export async function revokeOwnerInvitation(
-  db: D1Database, input: OwnerMutationContext & { invitationId: string; actor: InvitationActor; expectedGrantRevision: number; now?: Date },
+  db: D1Database, input: OwnerMutationContext & { invitationId: string; expectedBusinessId: string; actor: InvitationActor; expectedGrantRevision: number; now?: Date },
 ): Promise<{ invitationId: string; grantRevision: number; replayed?: boolean }> {
   assertContext(input);
-  const row = await db.prepare("SELECT business_id FROM owner_invitations WHERE token_digest = ?").bind(input.invitationId).first<{ business_id: string }>();
+  const row = await db.prepare("SELECT business_id FROM owner_invitations WHERE token_digest = ? AND business_id = ?")
+    .bind(input.invitationId, input.expectedBusinessId).first<{ business_id: string }>();
   if (!row) throw new Error("invitation_invalid");
   await assertInvitationActor(db, input.actor, row.business_id, "staff");
   const prior = await readReceipt(db, input); if (prior) return parseOwnerInvitationRevocationResult(prior);
@@ -274,13 +284,15 @@ export async function revokeOwnerInvitation(
   return response;
 }
 
-export async function revokeOwnerMembership(db: D1Database, input: OwnerMutationContext & { membershipId: string; actorId: string; expectedGrantRevision: number; now?: Date }): Promise<{ membershipId: string; grantRevision: number; replayed?: boolean }> {
+export async function revokeOwnerMembership(db: D1Database, input: OwnerMutationContext & { membershipId: string; expectedBusinessId: string; actorId: string; expectedGrantRevision: number; now?: Date }): Promise<{ membershipId: string; grantRevision: number; replayed?: boolean }> {
   assertContext(input);
+  const membership = await db.prepare("SELECT business_id, identity_id, active FROM owner_memberships WHERE id = ? AND business_id = ?")
+    .bind(input.membershipId, input.expectedBusinessId).first<{ business_id: string; identity_id: string; active: number }>();
+  if (!membership) throw new Error("membership_invalid");
   const prior = await readReceipt(db, input);
   if (prior) return parseOwnerMembershipRevocationResult(prior);
-  const membership = await db.prepare("SELECT business_id, identity_id FROM owner_memberships WHERE id = ? AND active = 1").bind(input.membershipId).first<{ business_id: string; identity_id: string }>();
-  if (!membership) throw new Error("membership_invalid");
   await assertBusinessMutationActor(db, input.actorId, membership.business_id);
+  if (membership.active !== 1) throw new Error("membership_invalid");
   await assertGrantRevision(db, membership.business_id, input.expectedGrantRevision);
   const now = (input.now ?? new Date()).toISOString(); const response = { membershipId: input.membershipId, grantRevision: input.expectedGrantRevision + 1 };
   const result = await db.batch([
@@ -323,7 +335,7 @@ export async function reissueOwnerRecoveryInvitation(
   const targetGrantRevision = input.expectedGrantRevisions[input.targetBusinessId];
   if (typeof targetGrantRevision !== "number" || !Number.isInteger(targetGrantRevision)) throw new Error("revision_conflict");
   const now = input.now ?? new Date(); const timestamp = now.toISOString(); const expiresAt = new Date(now.getTime() + invitationLifetimeMs).toISOString();
-  const token = randomToken(); const digest = await digestToken(token);
+  const token = randomInvitationToken(); const digest = await digestInvitationToken(token);
   const delivery = await prepareDelivery(input.prepareDelivery, { invitationId: digest, businessId: input.targetBusinessId, recipientEmail: input.replacementEmail, token, expiresAt, operationId: input.operationId, now });
   const response = { invitationId: digest, expiresAt, grantRevision: targetGrantRevision + 1, deliveryEventId: delivery.eventId, deliveryStatus: "pending" as const };
   // This is the transaction's first statement. Recheck the pre-read set and every
@@ -473,20 +485,4 @@ async function assertInvitationActor(db: D1Database, actor: InvitationActor, bus
   const row = await db.prepare(`SELECT 1 AS allowed FROM owner_identities i JOIN owner_memberships m ON m.identity_id=i.id
     WHERE i.id=? AND i.issuer=? AND i.subject=? AND i.active=1 AND m.business_id=? AND m.active=1 AND m.membership_kind='owner'`).bind(actor.identityId,actor.issuer,actor.subject,businessId).first();
   if (!row) throw new Error("forbidden");
-}
-
-function randomToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return base64Url(bytes);
-}
-
-async function digestToken(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function base64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }

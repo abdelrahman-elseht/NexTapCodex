@@ -6,8 +6,10 @@ import type { Context } from "hono";
 import { authenticateStaff, requireCapability } from "./security/identity";
 import { safeRequestPath } from "./security/redaction";
 import { logRequestCompleted, logRequestFailure } from "./security/logger";
-import type { BusinessProfileViewModel } from "./profile-ui/profile-renderer";
-import { deliveryCart, northsideCatalog, northsideProfile, onsiteCart, pickupCart } from "./profile-ui/demo-fixtures";
+import type { BusinessProfileViewModel } from "./profile-ui/profile-view-model";
+import { northsideDemoProfile } from "./profile-ui/demo-fixtures";
+import { renderSitePage, renderSitePageRaw } from "./profile-ui/site/render-site-page";
+import { northsideDemoProfileAr } from "./profile-ui/site/site-demo-ar";
 import { getProfileTemplate } from "./profile-templates";
 import { DomainError } from "./domain/errors";
 import { expireWifiLeads, trackingSelectionForPublication } from "./domain/owner-features";
@@ -15,7 +17,13 @@ import { createBusiness, createPage, renamePage } from "./domain/pages";
 import { updateSection } from "./domain/drafts";
 import { getEntitlements } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
+import { applyBusinessBrandSettings, applyMediaContentTypes } from "./domain/publication-media";
+import { resolveProfilePresentation } from "./domain/profile-presentation";
+import { resolveQuickActionsPerRow } from "./domain/profile-quick-actions";
+import { getBusinessBrandSettings } from "./domain/staff-brand";
 import { repairCatalogReference } from "./domain/catalog-publication";
+import { getDraftCatalogPreview } from "./domain/catalog";
+import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "./domain/schedule-effects";
 import { claimDueScheduleWork, finishScheduleTransition } from "./domain/schedules";
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
 
@@ -72,14 +80,31 @@ app.get("/diagnostics", authenticateStaff, (context) => {
 
 app.get("/profile-assets/*", async (context) => {
   const asset = await context.env.ASSETS.fetch(context.req.url);
-  return new Response(await asset.arrayBuffer(), { status: asset.status, headers: asset.headers });
+  const headers: Record<string, string> = {};
+  asset.headers.forEach((value, name) => { headers[name] = value; });
+  return new Response(await asset.arrayBuffer(), { status: asset.status, headers });
 });
 
 app.get("/local/preview/demo", authenticateStaff, (context) => {
   const denied = requireCapability(context, "read");
   if (denied) return denied;
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
-  return context.html(getDefaultTemplate().renderProfile(northsideProfile));
+  return context.html(renderSitePage(northsideDemoProfile));
+});
+
+app.get("/local/preview/site", authenticateStaff, (context) => {
+  const denied = requireCapability(context, "read");
+  if (denied) return denied;
+  if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
+  // ?lang=ar renders the Arabic (RTL) demo of the same page
+  return context.html(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile));
+});
+
+app.get("/local/preview/site-raw", authenticateStaff, (context) => {
+  const denied = requireCapability(context, "read");
+  if (denied) return denied;
+  if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
+  return context.html(renderSitePageRaw());
 });
 
 app.get("/local/preview/demo/contact.vcf", authenticateStaff, (context) => {
@@ -97,17 +122,16 @@ app.get("/local/preview/catalog", authenticateStaff, (context) => {
   const denied = requireCapability(context, "read");
   if (denied) return denied;
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
-  return context.html(getDefaultTemplate().renderCatalog(northsideCatalog));
+  return context.html(renderSitePage(northsideDemoProfile));
 });
 
 app.get("/local/preview/cart/:mode", authenticateStaff, (context) => {
   const denied = requireCapability(context, "read");
   if (denied) return denied;
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
-  const carts = { onsite: onsiteCart, delivery: deliveryCart, pickup: pickupCart };
-  const cart = carts[context.req.param("mode") as keyof typeof carts];
-  if (!cart) return context.json({ error: "preview_not_found" }, 404);
-  return context.html(getDefaultTemplate().renderCart(cart));
+  const mode = context.req.param("mode");
+  if (!["onsite", "delivery", "pickup"].includes(mode)) return context.json({ error: "preview_not_found" }, 404);
+  return context.html(renderSitePage(northsideDemoProfile));
 });
 
 app.get("/local/preview/:pageId/media/:assetFile", authenticateStaff, async (context) => {
@@ -122,16 +146,19 @@ app.get("/local/preview/:pageId/media/:assetFile", authenticateStaff, async (con
   if (grantDenied) return grantDenied;
 
   const assetFile = context.req.param("assetFile");
-  if (!assetFile.endsWith(".avif")) return context.notFound();
-  const assetId = assetFile.slice(0, -5);
+  const extension = assetFile.endsWith(".webp") ? ".webp" : assetFile.endsWith(".avif") ? ".avif" : "";
+  if (!extension) return context.notFound();
+  const assetId = assetFile.slice(0, -extension.length);
   const asset = await context.env.DB.prepare(`SELECT object_key, content_type, byte_length, sha256
-    FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ? AND privacy = 'private'
+    FROM media_assets WHERE id = ? AND business_id = ? AND privacy = 'private'
+      AND (page_id = ? OR id IN (SELECT logo_media_asset_id FROM business_brand_settings WHERE business_id = ?)
+        OR id IN (SELECT cover_media_asset_id FROM business_brand_settings WHERE business_id = ?))
       AND media_role IN ('original','draft') AND deleted_at IS NULL`)
-    .bind(assetId, page.business_id, pageId)
+    .bind(assetId, page.business_id, pageId, page.business_id, page.business_id)
     .first<{ object_key: string; content_type: string; byte_length: number; sha256: string }>();
-  if (!asset || asset.content_type !== "image/avif" || !/^[a-f0-9]{64}$/.test(asset.sha256)
+  if (!asset || asset.content_type !== (extension === ".webp" ? "image/webp" : "image/avif") || !/^[a-f0-9]{64}$/.test(asset.sha256)
     || !Number.isSafeInteger(asset.byte_length) || asset.byte_length < 0
-    || !asset.object_key.startsWith(`private/${page.business_id}/${pageId}/`)) return context.notFound();
+    || !asset.object_key.startsWith(`private/${page.business_id}/`)) return context.notFound();
 
   const object = await context.env.PRIVATE_MEDIA.get(asset.object_key);
   if (!object) return context.notFound();
@@ -140,7 +167,7 @@ app.get("/local/preview/:pageId/media/:assetFile", authenticateStaff, async (con
     (byte) => byte.toString(16).padStart(2, "0")).join("");
   if (digest !== asset.sha256 || bytes.byteLength !== asset.byte_length) return context.notFound();
   return new Response(bytes, { headers: {
-    "content-type": "image/avif",
+    "content-type": asset.content_type,
     "cache-control": "private, no-store",
     "x-content-type-options": "nosniff",
   } });
@@ -151,18 +178,23 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
   if (denied) return denied;
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
   const pageId = context.req.param("pageId");
-  const row = await context.env.DB.prepare(`SELECT bp.id, bp.template_id, bp.business_id, b.plan_tier, ps.content_json FROM business_pages bp
+  const row = await context.env.DB.prepare(`SELECT bp.id, bp.template_id, bp.business_id, bp.business_type_preset_id, b.plan_tier, ps.content_json FROM business_pages bp
     JOIN businesses b ON b.id = bp.business_id
     JOIN page_sections ps ON ps.page_id = bp.id AND ps.section_kind = 'profile-view'
-    WHERE bp.id = ? AND bp.deleted_at IS NULL`).bind(pageId)
-    .first<{ id: string; template_id: string; business_id: string; plan_tier: string | null; content_json: string }>();
+    WHERE bp.id = ? AND bp.deleted_at IS NULL AND bp.archived_at IS NULL`).bind(pageId)
+    .first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; plan_tier: string | null; content_json: string }>();
   if (!row) return context.json({ error: "preview_not_found" }, 404);
   const grantDenied = await authorizeBusinessScope(context, row.business_id);
   if (grantDenied) return grantDenied;
+  const brand = await getBusinessBrandSettings(context.env.DB, row.business_id);
+  const presentation = await resolveProfilePresentation(context.env.DB, { businessTypePresetId: row.business_type_preset_id,
+    orderModes: (JSON.parse(row.content_json) as { orderModes?: unknown }).orderModes }, brand);
   const template = getProfileTemplate(row.template_id);
   if (!template) return context.json({ error: "unknown_template" }, 422);
   try {
-    const model = JSON.parse(row.content_json) as BusinessProfileViewModel;
+    const model = await applyMediaContentTypes(context.env.DB,
+      applyBusinessBrandSettings(JSON.parse(row.content_json) as BusinessProfileViewModel, brand), row.business_id);
+    model.presentation = presentation;
     validateProfileModel(model);
     model.catalogEnabled = getEntitlements(row.plan_tier).catalog;
     model.mediaBasePath = `/local/preview/${encodeURIComponent(pageId)}/media`;
@@ -170,9 +202,13 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
       businessId: row.business_id, pageId: row.id, eligibleProductIds: [],
     });
     model.analyticsPageId = row.id;
-    model.analyticsActions = tracking.actions.filter((action): action is "phone" | "whatsapp" | "directions" =>
-      action === "phone" || action === "whatsapp" || action === "directions");
-    return context.html(template.renderProfile(model));
+    model.analyticsActions = tracking.actions;
+    const catalog = getEntitlements(row.plan_tier).catalog
+      ? await getDraftCatalogPreview(context.env.DB, { businessId: row.business_id, pageId }) : null;
+    if (catalog) {
+      model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
+    }
+    return context.html(template.renderProfile(model, { catalog }));
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }
@@ -182,15 +218,22 @@ app.get("/admin/businesses/:businessId/pages/:pageId", authenticateStaff, async 
   const denied = requireCapability(context, "read");
   if (denied) return denied;
   const row = await context.env.DB.prepare(`SELECT p.id, p.business_id AS businessId, p.parent_page_id AS parentPageId,
-    p.page_kind AS pageKind, p.title, p.slug, p.language, p.template_id AS templateId, p.has_menu AS hasMenu,
-    b.plan_tier AS planTier,
-    draft_revision AS draftRevision, publication_version AS publicationVersion, availability_state AS availabilityState
+    p.page_kind AS pageKind, p.title, p.slug, p.language, p.template_id AS templateId,
+    p.business_type_preset_id AS businessTypePresetId, p.has_menu AS hasMenu,
+    b.plan_tier AS planTier, p.revision,
+    draft_revision AS draftRevision, publication_version AS publicationVersion, availability_state AS availabilityState,
+    json_type(ps.content_json) AS profileContentType,
+    json_extract(ps.content_json, '$.quickActionsPerRow') AS quickActionsPerRow
     FROM business_pages p JOIN businesses b ON b.id = p.business_id
+    LEFT JOIN page_sections ps ON ps.page_id = p.id AND ps.section_kind = 'profile-view'
     WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL`)
-    .bind(context.req.param("pageId"), context.req.param("businessId")).first();
+    .bind(context.req.param("pageId"), context.req.param("businessId"))
+    .first<{ planTier: string | null; profileContentType: string | null; quickActionsPerRow: unknown }>();
   if (!row) return context.json({ error: "page_not_found" }, 404);
-  const entitlements = getEntitlements((row as { planTier: string | null }).planTier);
-  return context.json({ ...row, catalogEnabled: entitlements.catalog, cartEnabled: entitlements.cart });
+  const { profileContentType, quickActionsPerRow, ...page } = row;
+  const entitlements = getEntitlements(page.planTier);
+  return context.json({ ...page, catalogEnabled: entitlements.catalog, cartEnabled: entitlements.cart,
+    quickActionsPerRow: profileContentType === "object" ? resolveQuickActionsPerRow(quickActionsPerRow) : null });
 });
 
 app.post("/admin/businesses", authenticateStaff, async (context) => {
@@ -202,6 +245,7 @@ app.post("/admin/businesses", authenticateStaff, async (context) => {
       ...body,
       actorId: context.get("actor").subject,
     });
+    if (isLocalBrowserTestIdentity(context)) await provisionLocalBrowserOwner(context.env.DB, body.businessId);
     return context.json({ businessId: body.businessId }, 201);
   } catch (error) {
     return domainErrorResponse(context, error);
@@ -212,13 +256,32 @@ app.post("/admin/businesses/:businessId/pages", authenticateStaff, async (contex
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
   try {
-    const body = await context.req.json<{ pageId: string; parentPageId?: string; title: string; slug: string; language: "en" | "ar"; templateId: string; initialProfile: unknown }>();
+    const body = await context.req.json<{ pageId: string; parentPageId?: string; title: string; slug: string; language: "en" | "ar"; templateId: string; initialProfile: unknown; businessTypePresetId?: string | null }>();
     await createPage(context.env.DB, { ...body, businessId: context.req.param("businessId"), actorId: context.get("actor").subject });
+    if (isLocalBrowserTestIdentity(context)) await provisionLocalBrowserOwner(context.env.DB, context.req.param("businessId") ?? "");
     return context.json({ pageId: body.pageId }, 201);
   } catch (error) {
     return domainErrorResponse(context, error);
   }
 });
+
+function isLocalBrowserTestIdentity(context: Context<{ Bindings: Env; Variables: AppVariables }>): boolean {
+  return context.env.APP_ENV === "local" && context.env.LOCAL_TEST_AUTH === "true" && context.get("actor").subject === "test-admin";
+}
+
+async function provisionLocalBrowserOwner(db: Env["DB"], businessId: string): Promise<void> {
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO owner_identities(id,issuer,subject,verified_email,email_key,active,created_at,updated_at)
+      VALUES ('local-browser-owner','https://nextap.cloudflareaccess.com','local-browser-owner','owner@example.test','owner@example.test',1,?,?)`).bind(now, now),
+    db.prepare(`INSERT OR IGNORE INTO owner_memberships(id,identity_id,business_id,membership_kind,active,grant_revision,created_at,updated_at)
+      SELECT 'local-browser-owner:' || ?, 'local-browser-owner', ?, 'owner', 1, 1, ?, ?
+      WHERE EXISTS (SELECT 1 FROM businesses WHERE id=?)`).bind(businessId, businessId, now, now, businessId),
+    db.prepare(`INSERT INTO owner_service_settings(business_id,enabled,grant_revision,updated_at)
+      SELECT ?,1,1,? WHERE EXISTS (SELECT 1 FROM businesses WHERE id=?)
+      ON CONFLICT(business_id) DO UPDATE SET enabled=1,updated_at=excluded.updated_at`).bind(businessId, now, businessId),
+  ]);
+}
 
 app.put("/admin/businesses/:businessId/pages/:pageId/sections/:sectionKind", authenticateStaff, async (context) => {
   const denied = requireCapability(context, "edit");
@@ -237,8 +300,9 @@ app.put("/admin/businesses/:businessId/pages/:pageId/sections/:sectionKind", aut
 });
 
 app.post("/admin/businesses/:businessId/pages/:pageId/slug", authenticateStaff, async (context) => {
-  const denied = requireCapability(context, "edit");
-  if (denied) return denied;
+  const slugCapability = await context.env.DB.prepare("SELECT 1 AS allowed FROM staff_slug_capabilities WHERE subject=?")
+    .bind(context.get("actor").subject).first<{ allowed: number }>();
+  if (!slugCapability) return context.json({ error: "forbidden" }, 403);
   try {
     const body = await context.req.json<{ slug: string; expectedRevision: number }>();
     await renamePage(context.env.DB, {
@@ -296,11 +360,12 @@ app.onError((error, context) => {
   return context.json({ error: "internal_error", requestId: context.get("requestId") }, 500);
 });
 
-export default app;
-
 export const scheduled: ExportedHandlerScheduledHandler<Env> = async (controller, env, context) => {
   context.waitUntil(processScheduledWork(env, controller.scheduledTime));
 };
+
+// Workers dispatches cron events to the default export's scheduled handler, so the named export alone never runs.
+export default Object.assign(app, { scheduled });
 
 async function processScheduledWork(env: Env, scheduledAt: number): Promise<void> {
   const db = env.DB;
@@ -348,14 +413,8 @@ function validateProfileModel(value: BusinessProfileViewModel): void {
 }
 
 function domainErrorResponse(context: Context<{ Bindings: Env; Variables: AppVariables }>, error: unknown): Response {
-  if (error instanceof DomainError) return context.json({ error: error.code }, error.status as 400 | 404 | 409 | 413 | 415 | 422);
+  if (error instanceof DomainError) return context.json({ error: error.code, ...(error.details ?? {}) }, error.status as 400 | 404 | 409 | 413 | 415 | 422);
   if (error instanceof SyntaxError || error instanceof ZodError) return context.json({ error: "invalid_request" }, 400);
   throw error;
-}
-
-function getDefaultTemplate() {
-  const template = getProfileTemplate("profile-default");
-  if (!template) throw new Error("default_profile_template_missing");
-  return template;
 }
 

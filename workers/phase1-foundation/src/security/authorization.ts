@@ -1,21 +1,9 @@
 import type { Context } from "hono";
 import type { D1Database } from "@cloudflare/workers-types";
 import type { AppVariables, Env, OwnerActor } from "../env";
+import { ownerDelegableCapabilities } from "../domain/owner-grants";
 
-export const ownerCapabilityModule: Readonly<Record<string, string>> = {
-  "page:read": "profile",
-  "page:edit": "profile",
-  "page:publish": "profile",
-  "media:upload": "profile",
-  "catalog:products_edit": "catalog",
-  "catalog:taxonomy_edit": "catalog",
-  "catalog:offers_edit": "catalog",
-  "tracking:manage": "analytics",
-  "leads:read": "wifi_leads",
-  "leads:export": "wifi_leads",
-  "leads:delete": "wifi_leads",
-  "schedule:manage": "schedule",
-};
+export const ownerCapabilityModule: Readonly<Record<string, string>> = ownerDelegableCapabilities;
 
 export interface OwnerAuthorizationInput {
   actor: OwnerActor;
@@ -31,6 +19,7 @@ export interface OwnerAuthorizationInput {
 
 export interface OwnerAuthorizationResult {
   allowed: boolean;
+  staleRevision?: boolean;
   grantRevision?: number;
   serviceRevision?: number;
   assignmentRevision?: number;
@@ -67,13 +56,16 @@ export async function authorizeOwnerPage(db: D1Database, input: OwnerAuthorizati
       page_grant_revision: number | null; page_grant_active: number | null;
       page_read_revision: number | null; page_read_active: number | null;
     }>();
-  if (!row || row.service_enabled !== 1 || row.assigned !== 1 ||
-    row.grant_revision !== input.expectedGrantRevision || row.service_revision !== input.expectedServiceRevision ||
-    row.assignment_revision !== input.expectedAssignmentRevision || row.module_revision !== input.expectedModuleRevision) return { allowed: false };
+  if (!row || row.service_enabled !== 1) return { allowed: false };
+  if (row.grant_revision !== input.expectedGrantRevision || row.service_revision !== input.expectedServiceRevision ||
+    row.assignment_revision !== input.expectedAssignmentRevision || row.module_revision !== input.expectedModuleRevision) {
+    return { allowed: false, staleRevision: true };
+  }
+  if (row.assigned !== 1) return { allowed: false };
 
   const owner = row.membership_kind === "owner";
-  if (!owner && (row.page_read_active !== 1 || row.page_grant_active !== 1 ||
-    row.page_grant_revision !== input.expectedPageGrantRevision)) return { allowed: false };
+  if (!owner && (row.page_read_active !== 1 || row.page_grant_active !== 1)) return { allowed: false };
+  if (!owner && row.page_grant_revision !== input.expectedPageGrantRevision) return { allowed: false, staleRevision: true };
   if (owner && input.expectedPageGrantRevision !== undefined && input.expectedPageGrantRevision !== 0) return { allowed: false };
   return {
     allowed: true,
