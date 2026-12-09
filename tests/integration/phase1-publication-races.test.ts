@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import app, { scheduled } from "../../workers/phase1-foundation/src/index";
+import app, { scheduled, SCHEDULE_CATALOG_CRON } from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
 
@@ -197,7 +197,7 @@ async function applyMigrations(db: Env["DB"]): Promise<void> {
 
 async function runCron(env: Env, scheduledTime: number): Promise<void> {
   const pending: Promise<unknown>[] = [];
-  await scheduled({ scheduledTime, cron: "* * * * *", noRetry() {} }, env, {
+  await scheduled({ scheduledTime, cron: SCHEDULE_CATALOG_CRON, noRetry() {} }, env, {
     waitUntil(promise: Promise<unknown>) { pending.push(promise); },
     passThroughOnException() {},
   } as never);

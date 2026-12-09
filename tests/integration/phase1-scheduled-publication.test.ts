@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import app, { scheduled } from "../../workers/phase1-foundation/src/index";
+import app, { scheduled, SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
 
@@ -46,10 +46,15 @@ describe("migrated scheduled publication lifecycle", () => {
       VALUES ('test-admin', 'administrator', 1, '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z')`).run();
     const actualOutput = await runtime.getR2Bucket("PUBLIC_OUTPUT");
     let failNextScheduledWrite = false;
+    let failCatalogReference = true;
     const output = new Proxy(actualOutput, {
       get(target, property) {
         if (property === "put") {
           return async (key: string, value: unknown, options?: unknown) => {
+            if (failCatalogReference && key === "catalogs/schedule-page/current.json") {
+              failCatalogReference = false;
+              throw new Error("injected_catalog_reference_failure");
+            }
             if (failNextScheduledWrite && key.startsWith("publications/schedule-business/schedule-page/v")) {
               failNextScheduledWrite = false;
               throw new Error("injected_r2_publish_failure");
@@ -67,6 +72,15 @@ describe("migrated scheduled publication lifecycle", () => {
       PRIVATE_MEDIA: await runtime.getR2Bucket("PRIVATE_MEDIA"), LOOKUP_CACHE: await runtime.getKVNamespace("LOOKUP_CACHE"),
       ASSETS: { fetch: async () => new Response("missing", { status: 404 }) },
     } as unknown as Env;
+    const idleProbe = spyScheduledDb(DB);
+    await runCron({ ...env, DB: idleProbe.db }, Date.now());
+    expect(idleProbe.queries).toHaveLength(1);
+    const plan = await DB.prepare(`EXPLAIN QUERY PLAN ${idleProbe.queries[0]}`)
+      .bind(new Date().toISOString()).all<{ detail: string }>();
+    expect(plan.results.map(({ detail }) => detail).join("\n")).toContain("page_schedule_work_due_idx");
+    const unknown = spyScheduledDb(DB);
+    await runCron({ ...env, DB: unknown.db }, Date.now(), "unexpected");
+    expect(unknown.queries).toHaveLength(0);
     const request = async (path: string, method: string, body?: unknown): Promise<Response> => app.request(path, {
       method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }, env);
@@ -104,7 +118,12 @@ describe("migrated scheduled publication lifecycle", () => {
     const catalogPublished = await request("/admin/businesses/schedule-business/pages/schedule-page/catalog/publish", "POST", {
       expectedRevision: 2,
     });
-    expect(catalogPublished.status).toBe(200);
+    // The injected reference-write failure leaves the activation pending repair, which the route reports as 202.
+    expect(catalogPublished.status).toBe(202);
+    const repair =DB.prepare("SELECT page_id FROM catalog_reference_reconciliation WHERE page_id='schedule-page'");
+    expect(await repair.first()).toEqual({ page_id: "schedule-page" });
+    await runCron(env, Date.now());
+    expect(await repair.first()).toBeNull();
     const initialPublicationResponse = await request("/admin/businesses/schedule-business/pages/schedule-page/publish", "POST", {
       expectedDraftRevision: 2, operationId: "schedule-baseline", idempotencyKey: "schedule-baseline",
     });
@@ -137,9 +156,21 @@ describe("migrated scheduled publication lifecycle", () => {
     });
     const publicationBeforeStart = (await readActiveSnapshot(DB, output)).publicationId;
 
+    await DB.prepare(`INSERT INTO wifi_forms (id, page_id, updated_at)
+      VALUES ('cron-form', 'schedule-page', ?)`).bind(startAt).run();
+    await DB.prepare(`INSERT INTO wifi_leads (id, page_id, form_id, idempotency_key, values_json, created_at, expires_at)
+      VALUES ('expired', 'schedule-page', 'cron-form', 'expired', '{}', ?, ?),
+             ('retained', 'schedule-page', 'cron-form', 'retained', '{}', ?, ?)`)
+      .bind(startAt, startAt, startAt, new Date(Date.parse(startAt) + 86_400_000).toISOString()).run();
+    const expiredLead = DB.prepare("SELECT id FROM wifi_leads WHERE id = 'expired'");
+    const hourly = spyScheduledDb(DB, true);
+    const hourlyEnv = { ...env, DB: hourly.db };
+    await runCron(hourlyEnv, Date.parse(startAt), WIFI_LEAD_EXPIRY_CRON);
+    expect(await expiredLead.first()).toEqual({ id: "expired" });
     await runCron(env, Date.parse(startAt) - 1);
     expect((await readActiveSnapshot(DB, output)).publicationId).toBe(publicationBeforeStart);
     await runCron(env, Date.parse(startAt));
+    expect(await expiredLead.first()).toEqual({ id: "expired" });
     const activeSnapshot = await readActiveSnapshot(DB, output);
     expect(activeSnapshot.publicationId).not.toBe(publicationBeforeStart);
     expect(activeSnapshot.html).toContain("Scheduled notice");
@@ -163,6 +194,11 @@ describe("migrated scheduled publication lifecycle", () => {
       .all()).toMatchObject({ results: [{ state: "completed" }, { state: "completed" }, { state: "completed" }] });
 
     await runCron(env, Date.parse(endAt) - 1);
+    const expiryQuery = "DELETE FROM wifi_leads WHERE expires_at <= ?";
+    await runCron(hourlyEnv, Date.parse(startAt) + 3_600_000, WIFI_LEAD_EXPIRY_CRON);
+    expect(hourly.queries).toEqual([expiryQuery, expiryQuery]);
+    expect(await expiredLead.first()).toBeNull();
+    expect(await DB.prepare("SELECT id FROM wifi_leads WHERE id = 'retained'").first()).toEqual({ id: "retained" });
     expect((await readActiveSnapshot(DB, output)).publicationId).toBe(activeSnapshot.publicationId);
     await runCron(env, Date.parse(endAt));
     const endedSnapshot = await readActiveSnapshot(DB, output);
@@ -247,13 +283,30 @@ async function saveAndPublishSchedule(
   return publicationResponse.schedule ?? publicationResponse as { revision: number; generation: number; state: string };
 }
 
-async function runCron(env: Env, scheduledTime: number): Promise<void> {
+async function runCron(env: Env, scheduledTime: number, cron = SCHEDULE_CATALOG_CRON): Promise<void> {
   const promises: Promise<unknown>[] = [];
-  await scheduled({ scheduledTime, cron: "* * * * *", noRetry() {} }, env, {
+  await scheduled({ scheduledTime, cron, noRetry() {} }, env, {
     waitUntil(promise: Promise<unknown>) { promises.push(promise); },
     passThroughOnException() {},
   } as never);
   await Promise.all(promises);
+}
+
+function spyScheduledDb(db: Env["DB"], failExpiry = false): { db: Env["DB"]; queries: string[] } {
+  const queries: string[] = [];
+  const wrapped = new Proxy(db, { get(target, property) {
+    if (property === "prepare") return (sql: string) => {
+      queries.push(sql.replace(/\s+/g, " ").trim());
+      if (failExpiry && sql.startsWith("DELETE FROM wifi_leads")) {
+        failExpiry = false;
+        throw new Error("injected_wifi_expiry_failure");
+      }
+      return target.prepare(sql);
+    };
+    const value = Reflect.get(target, property, target) as unknown;
+    return typeof value === "function" ? value.bind(target) : value;
+  } }) as Env["DB"];
+  return { db: wrapped, queries };
 }
 
 async function readActiveSnapshot(db: Env["DB"], bucket: Env["PUBLIC_OUTPUT"]) {

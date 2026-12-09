@@ -29,6 +29,9 @@ import { authorizeBusinessScope, requireBusinessGrant } from "./security/authori
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
+export const SCHEDULE_CATALOG_CRON = "*/5 * * * *";
+export const WIFI_LEAD_EXPIRY_CRON = "0 * * * *";
+
 app.use("*", async (context, next) => {
   const startedAt = Date.now();
   const requestId = context.req.header("cf-ray") ?? crypto.randomUUID();
@@ -361,21 +364,37 @@ app.onError((error, context) => {
 });
 
 export const scheduled: ExportedHandlerScheduledHandler<Env> = async (controller, env, context) => {
-  context.waitUntil(processScheduledWork(env, controller.scheduledTime));
+  context.waitUntil(processScheduledWork(env, controller.scheduledTime, controller.cron));
 };
 
 // Workers dispatches cron events to the default export's scheduled handler, so the named export alone never runs.
 export default Object.assign(app, { scheduled });
 
-async function processScheduledWork(env: Env, scheduledAt: number): Promise<void> {
+async function processScheduledWork(env: Env, scheduledAt: number, cron: string): Promise<void> {
   const db = env.DB;
-  await expireWifiLeads(db, new Date(scheduledAt).toISOString());
+  const now = new Date(scheduledAt).toISOString();
+  if (cron === WIFI_LEAD_EXPIRY_CRON) {
+    try {
+      await expireWifiLeads(db, now);
+    } catch {
+      console.error(JSON.stringify({ code: "wifi_lead_expiry_failed" }));
+    }
+    return;
+  }
+  if (cron !== SCHEDULE_CATALOG_CRON) {
+    console.error(JSON.stringify({ code: "unknown_cron" }));
+    return;
+  }
+  const due = await db.prepare(`SELECT EXISTS(SELECT 1 FROM page_schedule_work
+      WHERE state IN ('pending','failed') AND due_at_utc <= ?) OR
+    EXISTS(SELECT 1 FROM catalog_reference_reconciliation) AS due`).bind(now).first<{ due: number }>();
+  if (!due?.due) return;
   const catalogRepairs = await db.prepare(`SELECT page_id AS pageId FROM catalog_reference_reconciliation
     ORDER BY updated_at LIMIT 50`).all<{ pageId: string }>();
   for (const repair of catalogRepairs.results ?? []) {
-    await repairCatalogReference(env, repair.pageId, new Date(scheduledAt).toISOString());
+    await repairCatalogReference(env, repair.pageId, now);
   }
-  const work = await claimDueScheduleWork(db, { nowUtc: new Date(scheduledAt).toISOString(), limit: 50 });
+  const work = await claimDueScheduleWork(db, { nowUtc: now, limit: 50 });
   for (const item of work) {
     try {
       const target = await db.prepare(`SELECT p.business_id, p.id AS page_id, p.draft_revision FROM page_schedules s
