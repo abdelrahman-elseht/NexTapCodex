@@ -68,16 +68,10 @@ app.use("/owner/discovery", ownerDiscoveryFenceHeaders);
 app.route('/', ownerRouter);
 app.route('/', ownerProfileSettingsRouter);
 
-app.post("/api/wifi-leads/:slug", async (context) => {
+app.post("/api/wifi-forms/:formId/leads", async (context) => {
   const body = await input(context, z.object({ idempotencyKey, values: z.record(z.string(), z.string().max(500)) }).strict());
-  const pageRecord = await context.env.DB.prepare(`SELECT p.id AS pageId FROM slug_registry s
-    JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id
-    WHERE s.slug=? AND p.published_publication_id IS NOT NULL AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`)
-    .bind(context.req.param("slug")).first<{ pageId: string }>();
-  if (!pageRecord) return context.notFound();
   const result = await submitWifiLead(context.env.DB, {
-    pageId: pageRecord.pageId, id: crypto.randomUUID(), idempotencyKey: body.idempotencyKey,
+    formId: context.req.param("formId") ?? "", id: crypto.randomUUID(), idempotencyKey: body.idempotencyKey,
     values: body.values, now: new Date().toISOString(),
   });
   return context.json(result, result.created ? 201 : 200);

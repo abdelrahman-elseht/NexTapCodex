@@ -137,7 +137,7 @@
   const submitLead = async () => {
     const values = Object.fromEntries(WIFI_FIELDS.map((f) => [f.key, fieldInput(f).value]));
     if (!idempotencyKey) idempotencyKey = newKey();
-    const response = await fetch(`/api/wifi-leads/${encodeURIComponent(WIFI.slug)}`, {
+    const response = await fetch(`/api/wifi-forms/${encodeURIComponent(WIFI.formId)}/leads`, {
       method: "POST", credentials: "omit", headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey, values }),
     });

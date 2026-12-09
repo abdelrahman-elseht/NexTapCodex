@@ -74,6 +74,8 @@ export interface ProfileBranch {
 
 export interface WifiVisitorViewModel {
   slug: string;
+  /** Stable form id is present only when visitor lead collection is enabled. */
+  formId?: string;
   skipEnabled: boolean;
   ssid: string;
   password?: string;

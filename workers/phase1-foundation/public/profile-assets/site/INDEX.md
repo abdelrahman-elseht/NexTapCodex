@@ -26,6 +26,8 @@ Fonts (slice 3c): `fonts/` holds the woff2 files of the prototype's Google Fonts
 
 Cart details (slice 3c): the delivery and pickup cards hold the customer's own inputs (`cart-input`, labels and placeholders in EN and AR); the values are kept while the order type changes. The receipt's details row is the address (delivery) or "Pickup, <time>" (pickup); the customer's name is added to the WhatsApp text only. The About text under an empty cart comes from the page data (`page.aboutText`).
 
+Wi-Fi lead submission (slice 4): published page data includes `formId` only when the visitor form is enabled. `windows.js` posts to `/api/wifi-forms/:formId/leads` with credentials omitted and reuses its idempotency key after a failed request. Static Wi-Fi details remain request-free.
+
 WhatsApp (slice 3c): the Confirm tap opens a blank tab (a browser allows this inside the tap), and the countdown navigates that tab to WhatsApp. Cancel closes it. If the tap cannot open a tab, the countdown falls back to a new tab, and when that is blocked the hint and the Open WhatsApp button take over.
 
 Owner preview only (not in the public page): `editor-cart-sample.js` seeds one sample cart line before `cart.js` (removed on pagehide), and `editor-marks.js` tags the catalog DOM the engine renders (categories, products, offers, "+ Add" cards, the example offer). Both are added by `render-site-page.ts` when `editor: true`; their elements carry `nextap-editor-` classes so the pixel check can hide them.

@@ -83,7 +83,7 @@ Compact JSON fields: `{ "v":1, "kind":"pager", "table":"12", "items":[{"n":"Fala
 
 ### Wi-Fi lead hot path
 
-At publication, include the stable `wifi_form_id` in the published page data whenever the Wi-Fi lead form is enabled. Keep public Wi-Fi network name/password/QR details static and avoid a request when there is no lead form. Change `POST /api/wifi-leads/:slug` to use the published form/page identifier so the slug-registry join disappears. Preserve current field and idempotency semantics, seven-day maximum retention, owner read/export/delete permissions, and redaction of submitted values/passwords from logs. Replace the remaining sequential D1 statements with one `db.batch()` in existing transaction order. Do not change result codes or create lead records for non-submissions.
+At publication, include the stable `wifi_form_id` in the published page data whenever the Wi-Fi lead form is enabled. Keep public Wi-Fi network name/password/QR details static and avoid a request when there is no lead form. Use `POST /api/wifi-forms/:formId/leads` so the slug-registry join disappears. Preserve current field and idempotency semantics, seven-day maximum retention, owner read/export/delete permissions, and redaction of submitted values/passwords from logs. Replace the remaining sequential D1 statements with one `db.batch()` in existing transaction order. Do not change result codes or create lead records for non-submissions.
 
 ### Scheduled work
 

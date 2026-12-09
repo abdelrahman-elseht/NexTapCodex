@@ -126,13 +126,14 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const profile = applyBusinessBrandSettings(
     await loadProfile(env.DB, page.id, new Set(mediaBySourceId.keys()), "/media"), brand,
   );
-  const wifiForm = await env.DB.prepare(`SELECT f.enabled,f.fields_json,a.assigned FROM wifi_forms f
+  const wifiForm = await env.DB.prepare(`SELECT f.id,f.enabled,f.fields_json,a.assigned FROM wifi_forms f
     LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
-    .bind(page.id).first<{ enabled: number; fields_json: string; assigned: number | null }>();
+    .bind(page.id).first<{ id: string; enabled: number; fields_json: string; assigned: number | null }>();
   if (profile.wifi) {
     const fields = wifiForm?.enabled === 1 && wifiForm.assigned === 1
       ? JSON.parse(wifiForm.fields_json) as NonNullable<BusinessProfileViewModel["wifi"]>["fields"] : [];
-    profile.wifi = { ...profile.wifi, fields, formEnabled: fields.length > 0 };
+    profile.wifi = { ...profile.wifi, ...(fields.length > 0 && wifiForm ? { formId: wifiForm.id } : {}), fields,
+      formEnabled: fields.length > 0 };
   }
   const effective = applyScheduleEffectsToSnapshot({
     profile: transformProfileMedia(profile, mediaBySourceId),

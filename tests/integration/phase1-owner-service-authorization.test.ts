@@ -67,7 +67,8 @@ describe("owner-service Wi-Fi API safety", () => {
     expect((await createPage("leads", "leads-main", "leads-main")).status).toBe(201);
     await grantWifiLeadsEntitlement("leads");
     await configureAndPublish("leads-main", "leads-main");
-    const submit = (email: string) => app.request("/api/wifi-leads/leads-main", { method: "POST", headers: { "content-type": "application/json" },
+    const form = await env.DB.prepare("SELECT id FROM wifi_forms WHERE page_id='leads-main'").first<{ id: string }>();
+    const submit = (email: string) => app.request(`/api/wifi-forms/${form!.id}/leads`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey: "same-key", values: { email } }) }, env);
     expect((await submit("not-an-email")).status).toBe(400);
     const responses = await Promise.all([submit("visitor@example.test"), submit("visitor@example.test")]);

@@ -50,10 +50,10 @@ describe("Phase 2 staff routes", () => {
     await DB.prepare(`INSERT INTO wifi_forms(id,page_id,revision,enabled,retention_days,fields_json,updated_at)
       VALUES ('staff-form','staff-main',1,1,7,'[{"name":"email","type":"email","required":true,"label":"Email"}]','2026-12-01T00:00:00Z')`).run();
     await DB.prepare(`INSERT INTO wifi_leads(id,page_id,form_id,idempotency_key,values_json,created_at,expires_at)
-      VALUES ('lead-in-range','staff-main','staff-form','lead-key-1','{"email":"visitor@example.test"}','2026-12-02T10:00:00Z','2026-12-09T10:00:00Z'),
+      VALUES ('lead-in-range','staff-main','staff-form','lead-key-1','{"email":"visitor@example.test"}','2026-12-02T10:00:00Z','2099-12-09T10:00:00Z'),
       ('lead-out-of-range','staff-main','staff-form','lead-key-2','{"email":"other@example.test"}','2026-12-04T10:00:00Z','2026-12-11T10:00:00Z')`).run();
     await DB.prepare(`INSERT INTO wifi_leads(id,page_id,form_id,idempotency_key,values_json,created_at,expires_at)
-      VALUES ('lead-formula','staff-main','staff-form','lead-key-formula','{"email":"visitor@example.test","note":"\\t=2+2 visitor"}','2026-12-02T11:00:00Z','2026-12-09T11:00:00Z')`).run();
+      VALUES ('lead-formula','staff-main','staff-form','lead-key-formula','{"email":"visitor@example.test","note":"\\t=2+2 visitor"}','2026-12-02T11:00:00Z','2099-12-09T11:00:00Z')`).run();
   });
 
   afterEach(async () => runtime?.dispose());

@@ -120,7 +120,8 @@ describe("Phase 1 owner service contracts", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM wifi_leads WHERE page_id='wifi-page'").first<{ count: number }>())?.count)
       .toBe(0);
 
-    const submission = () => app.request("/api/wifi-leads/wifi-profile", { method: "POST", headers: { "content-type": "application/json" },
+    const wifiForm = await env.DB.prepare("SELECT id FROM wifi_forms WHERE page_id='wifi-page'").first<{ id: string }>();
+    const submission = () => app.request(`/api/wifi-forms/${wifiForm!.id}/leads`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey: "same-submit", values: { email: "visitor@example.test" } }) }, env);
     const first = await submission();
     const replay = await submission();
@@ -138,7 +139,7 @@ describe("Phase 1 owner service contracts", () => {
       body: JSON.stringify({ expectedRevision: 2, assigned: true, enabled: true, retentionDays: 8,
         fields: [{ name: "email", type: "email", required: true, label: "Email" }] }) }, env);
     expect(tooLong.status).toBe(400);
-    const shortLead = await app.request("/api/wifi-leads/wifi-profile", { method: "POST", headers: { "content-type": "application/json" },
+    const shortLead = await app.request(`/api/wifi-forms/${wifiForm!.id}/leads`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey: "short-submit", values: { email: "private@example.test" } }) }, env);
     expect(shortLead.status).toBe(201);
     const stored = await env.DB.prepare("SELECT expires_at FROM wifi_leads WHERE idempotency_key='short-submit'")

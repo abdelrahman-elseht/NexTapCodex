@@ -97,7 +97,9 @@ describe("Wi-Fi lead business entitlement", () => {
     const publication = await env.DB.prepare("SELECT snapshot_json FROM page_publications WHERE page_id='wifi-entitled-page' ORDER BY version DESC LIMIT 1")
       .first<{ snapshot_json: string }>();
     expect(JSON.parse(publication!.snapshot_json).profile.wifi.fields).toEqual(formBody.fields);
-    const liveSubmission = await app.request("/api/wifi-leads/wifi-entitled-profile", { method: "POST",
+    const wifiForm = await env.DB.prepare("SELECT id FROM wifi_forms WHERE page_id='wifi-entitled-page'").first<{ id: string }>();
+    expect(JSON.parse(publication!.snapshot_json).profile.wifi.formId).toBe(wifiForm!.id);
+    const liveSubmission = await app.request(`/api/wifi-forms/${wifiForm!.id}/leads`, { method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey: "before-revoke", values: { email: "a@example.com" } }) }, env);
     expect(liveSubmission.status).toBe(201);
@@ -114,7 +116,7 @@ describe("Wi-Fi lead business entitlement", () => {
       body: JSON.stringify({ expectedRevision: 3, enabled: false }) }, env);
     expect(revoked.status).toBe(200);
     expect(await revoked.json()).toEqual({ revision: 4, enabled: false });
-    const submission = await app.request("/api/wifi-leads/wifi-entitled-profile", { method: "POST",
+    const submission = await app.request(`/api/wifi-forms/${wifiForm!.id}/leads`, { method: "POST",
       headers: { "content-type": "application/json" }, body: JSON.stringify({ idempotencyKey: "revoked", values: { email: "a@example.com" } }) }, env);
     expect(submission.status).toBe(404);
   });
@@ -133,10 +135,12 @@ describe("Wi-Fi lead business entitlement", () => {
     const publication = await env.DB.prepare("SELECT snapshot_json FROM page_publications WHERE page_id='wifi-fields-page'")
       .first<{ snapshot_json: string }>();
     expect(JSON.parse(publication!.snapshot_json).profile.wifi.fields).toEqual([{ name: "email", type: "email", required: true, label: "Email address" }]);
-    const accepted = await app.request("/api/wifi-leads/wifi-fields-profile", { method: "POST", headers: { "content-type": "application/json" },
+    const wifiForm = await env.DB.prepare("SELECT id FROM wifi_forms WHERE page_id='wifi-fields-page'").first<{ id: string }>();
+    expect(JSON.parse(publication!.snapshot_json).profile.wifi.formId).toBe(wifiForm!.id);
+    const accepted = await app.request(`/api/wifi-forms/${wifiForm!.id}/leads`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey: "wifi-fields-lead", values: { email: "person@example.test" } }) }, env);
     expect(accepted.status).toBe(201);
-    const rejected = await app.request("/api/wifi-leads/wifi-fields-profile", { method: "POST", headers: { "content-type": "application/json" },
+    const rejected = await app.request(`/api/wifi-forms/${wifiForm!.id}/leads`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey: "wifi-fields-invalid", values: { name: "Person" } }) }, env);
     expect(rejected.status).toBe(400);
   });

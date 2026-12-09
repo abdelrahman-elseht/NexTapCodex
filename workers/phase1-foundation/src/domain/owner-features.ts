@@ -145,18 +145,19 @@ export async function saveTrackingSettings(db: D1Database, input: {
 }
 
 export async function submitWifiLead(db: D1Database, input: {
-  pageId: string; id: string; idempotencyKey: string; values: Record<string, string>; now: string;
+  formId: string; id: string; idempotencyKey: string; values: Record<string, string>; now: string;
 }): Promise<{ id: string; created: boolean }> {
   if (!input.idempotencyKey.trim() || input.idempotencyKey.length > 200 || Object.keys(input.values).length > 20 ||
       new TextEncoder().encode(JSON.stringify(input.values)).byteLength > 8192) {
     throw new DomainError("invalid_lead", 400);
   }
-  const form = await db.prepare(`SELECT f.id,f.retention_days,f.fields_json FROM wifi_forms f
+  const form = await db.prepare(`SELECT f.id,f.page_id AS pageId,f.retention_days,f.fields_json FROM wifi_forms f
     JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' AND a.assigned=1
     JOIN business_pages p ON p.id=f.page_id JOIN businesses b ON b.id=p.business_id
     JOIN business_feature_entitlements e ON e.business_id=b.id AND e.feature_id='wifi_leads' AND e.enabled=1
-    WHERE f.page_id=? AND f.enabled=1 AND p.deleted_at IS NULL AND p.availability_state='available' AND b.status='active'`)
-    .bind(input.pageId).first<{ id: string; retention_days: number; fields_json: string }>();
+    WHERE f.id=? AND f.enabled=1 AND p.published_publication_id IS NOT NULL AND p.deleted_at IS NULL
+      AND p.availability_state='available' AND b.status='active'`)
+    .bind(input.formId).first<{ id: string; pageId: string; retention_days: number; fields_json: string }>();
   if (!form) throw new DomainError("wifi_leads_unavailable", 404);
   const fields = JSON.parse(form.fields_json) as Array<{ name: string; type: string; required: boolean }>;
   const names = new Set(fields.map((field) => field.name));
@@ -170,21 +171,16 @@ export async function submitWifiLead(db: D1Database, input: {
       if (field.type === "number") return !Number.isFinite(Number(value)) || !value.trim();
       return false;
     })) throw new DomainError("invalid_lead_fields", 400);
-  const existing = await db.prepare("SELECT id FROM wifi_leads WHERE form_id=? AND idempotency_key=?")
-    .bind(form.id, input.idempotencyKey).first<{ id: string }>();
-  if (existing) return { id: existing.id, created: false };
   const expires = new Date(new Date(input.now).getTime() + Math.min(7, form.retention_days) * 86400000).toISOString();
-  try {
-    const result = await db.prepare(`INSERT INTO wifi_leads (id,page_id,form_id,idempotency_key,values_json,created_at,expires_at)
-      VALUES (?,?,?,?,?,?,?)`).bind(input.id, input.pageId, form.id, input.idempotencyKey, JSON.stringify(input.values), input.now, expires).run();
-    if (result.success && result.meta.changes === 1) return { id: input.id, created: true };
-  } catch {
-    // Concurrent submissions race on the form-scoped unique idempotency key.
-  }
-  const raced = await db.prepare("SELECT id FROM wifi_leads WHERE form_id=? AND idempotency_key=?")
-    .bind(form.id, input.idempotencyKey).first<{ id: string }>();
-  if (raced) return { id: raced.id, created: false };
-  throw new DomainError("lead_submit_failed", 500);
+  const [insert, selected] = await db.batch([
+    db.prepare(`INSERT INTO wifi_leads (id,page_id,form_id,idempotency_key,values_json,created_at,expires_at)
+      VALUES (?,?,?,?,?,?,?) ON CONFLICT(form_id,idempotency_key) DO NOTHING`)
+      .bind(input.id, form.pageId, form.id, input.idempotencyKey, JSON.stringify(input.values), input.now, expires),
+    db.prepare("SELECT id FROM wifi_leads WHERE form_id=? AND idempotency_key=?").bind(form.id, input.idempotencyKey),
+  ]);
+  const lead = selected?.results?.[0] as { id: string } | undefined;
+  if (!lead) throw new DomainError("lead_submit_failed", 500);
+  return { id: lead.id, created: insert?.meta.changes === 1 };
 }
 
 export async function expireWifiLeads(db: D1Database, now: string): Promise<number> {
