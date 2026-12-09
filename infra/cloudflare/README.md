@@ -30,3 +30,5 @@ This directory preserves Cloudflare environment decisions and operating records.
 The [Landing Delivery and Supabase Exit PRD](../../docs/specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) owns Cloudflare routing, immutable publication, data, security, performance, backup, recovery, migration, and cutover requirements. The [rebuild plan](../../docs/REBUILD_EXECUTION_PLAN.md) defines the current implementation sequence and deployment boundaries.
 
 Production invitation delivery requires `OWNER_INVITATION_URL_TEMPLATE` (HTTPS with exactly one `{{token}}`), `INVITATION_TOKEN_ENCRYPTION_KEY`, `RESEND_API_KEY`, and `RESEND_FROM` in the deployment secret/configuration store. Local development uses dummy invitation preparation values; email delivery still requires a configured provider.
+
+Phase 3 pager runtime configuration requires Worker secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`, plus rate-limit bindings `PAGER_IP_LIMITER`, `PAGER_PAGE_LIMITER`, and `PAGER_DEDUPE_LIMITER`. These are required names only; values and deployed configuration are not recorded here.

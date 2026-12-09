@@ -8,7 +8,7 @@ Topic tags: cloudflare, d1, schema, migration, publication, owner-service
 
 # D1 Schema Decisions
 
-This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0014_staff_lifecycle.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
+This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0015_pager_push_subscriptions.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
 
 ## Local schema and migration provenance
 
@@ -30,8 +30,13 @@ Apply the numbered files in order to reproduce the local schema. Migrations are 
 | [0012_profile_palettes_and_business_type_presets.sql](migrations/0012_profile_palettes_and_business_type_presets.sql) | `profile_palettes` registry, palette assignment, and page-scoped business-type preset column. |
 | [0013_catalog_product_descriptions.sql](migrations/0013_catalog_product_descriptions.sql) | Bounded bilingual `catalog_products.description_json`. |
 | [0014_staff_lifecycle.sql](migrations/0014_staff_lifecycle.sql) | Business `archived_at`, page revision and archive columns, and saved pre-archive availability for reversible staff archive. |
+| [0015_pager_push_subscriptions.sql](migrations/0015_pager_push_subscriptions.sql) | Branch page scoped Web Push endpoint and key configuration. |
 
-For exact table definitions and constraints, the SQL files are authoritative. The schema includes `business_feature_entitlements`, `page_tracking_settings`, `page_feature_assignments`, `wifi_forms`, `wifi_leads`, `slug_change_requests`, `staff_slug_capabilities`, and `invitation_delivery_outbox`; these are part of the checked-in chain, not proposed additions.
+For exact table definitions and constraints, the SQL files are authoritative. The schema includes `business_feature_entitlements`, `page_tracking_settings`, `page_feature_assignments`, `wifi_forms`, `wifi_leads`, `slug_change_requests`, `staff_slug_capabilities`, `invitation_delivery_outbox`, and `pager_push_subscriptions`; these are part of the checked-in chain, not proposed additions.
+
+## Migration 0015: pager device subscriptions
+
+`pager_push_subscriptions` is a D1 table because owner-authorized device configuration must survive Worker restarts and be listed, upserted, and removed by branch page. `UNIQUE(page_id, endpoint)` makes reconnecting the same device idempotent within its branch while allowing a device to subscribe independently to another branch. There is no time expiry: subscriptions remain until explicit owner disconnect or push-service 404/410 cleanup, avoiding silent loss of staff devices. The guest request and order payload are never stored. Durable Objects are unnecessary because delivery is direct Web Push and rate limiting uses platform bindings; no queue, coordination state, or live connection needs durable object storage. VAPID credentials are Worker secrets and never enter D1; endpoint, `p256dh`, and `auth` are the device configuration required for Web Push delivery.
 
 `owner_business_grant_state` is a per-business revision fence for owner membership/grant changes. `owner_service_settings` separately records owner-service enablement. Page module assignment state is another boundary, distinct from both business grant revision and page capability grants. A missing service-settings row denies owner operations; missing module assignment means no module is assigned.
 

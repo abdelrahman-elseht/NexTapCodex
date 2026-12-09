@@ -150,7 +150,7 @@ The application owns operations that SQL cannot enforce: verified invitation ema
 
 ## Schedule Contract Gates
 
-Use a branch-local IANA timezone, assigned by NexTap from the branch location, for each page's schedules. Reject nonexistent local times during daylight-saving transitions and require an explicit offset when a local time occurs twice. The approved materialization trigger is once per minute.
+Use a branch-local IANA timezone, assigned by NexTap from the branch location, for each page's schedules. Reject nonexistent local times during daylight-saving transitions and require an explicit offset when a local time occurs twice. The implemented materialization trigger runs every five minutes; scheduled transitions may therefore be up to five minutes late plus execution time.
 
 The approved Part 1 decision register resolves overnight recurring hours, interval inclusivity, override precedence/cancellation, offer overlap, schedule edit-versus-publish, missed-job behavior, and maximum display delay.
 
