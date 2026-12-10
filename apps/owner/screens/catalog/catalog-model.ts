@@ -3,13 +3,25 @@ export type Locale = "en" | "ar";
 export type Localized = { en: string; ar: string };
 export type CatalogCategory = { id: string; title: Localized; position?: number };
 /** A customer choice group such as Milk with Oat, Dairy, and Almond. */
-export type CatalogOption = { id: string; title: Partial<Localized>; values: Array<Partial<Localized>> };
+export type OptionChoice = string | Partial<Localized> | { label: string | Partial<Localized>; priceMinorDelta?: number; soldOut?: boolean };
+export function choiceLabel(choice: OptionChoice, locale: Locale): string {
+  if (typeof choice === "string") return choice;
+  const label = "label" in choice ? choice.label : choice;
+  return typeof label === "string" ? label : label[locale] ?? "";
+}
+export function isPricedChoice(choice: OptionChoice): choice is Extract<OptionChoice, { label: string | Partial<Localized> }> {
+  return typeof choice === "object" && choice !== null && "label" in choice;
+}
+// Legacy string and localized choices stay valid alongside priced choices.
+export type CatalogOption = { id: string; title: Partial<Localized>; values: OptionChoice[]; defaultValue?: string | undefined; selection?: "single" | "multi"; max?: number | undefined; required?: boolean };
+export type CatalogDetails = { tags?: Partial<Localized>[]; facts?: Array<{ label: Partial<Localized>; value: Partial<Localized> }> | undefined; includes?: Partial<Localized>[] };
 export type CatalogProduct = {
   id: string;
   productCode: string;
   title: Localized;
   description?: Partial<Localized>;
   options: CatalogOption[];
+  details?: CatalogDetails;
   priceMinor: number | null;
   visible: boolean;
   priceVisible: boolean;
@@ -82,14 +94,15 @@ function filledText(value: Partial<Localized>): Partial<Localized> {
 
 // Option titles and choices follow the product rule: the page language is required, the other language is optional and never sent empty.
 function storedOption(option: CatalogOption) {
-  return { id: option.id, title: filledText(option.title), values: option.values.map(filledText).filter((value) => Object.keys(value).length > 0) };
+  return { ...option, title: filledText(option.title), values: option.values.map((choice) => typeof choice === "string" ? choice : "label" in choice ? { ...choice, label: typeof choice.label === "string" ? choice.label : filledText(choice.label) } : filledText(choice)).filter((choice) => typeof choice === "string" || "label" in choice || Object.keys(choice).length > 0) };
 }
 
 export function toCatalogPayload(draft: CatalogDraft) {
   return {
     categories: draft.categories.map(({ id, title }) => ({ id, title: filledText(title) })),
-    products: draft.products.map(({ id, productCode, title, description, options, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
+    products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
       id, productCode, title: filledText(title), ...(description ? { description: filledText(description) } : {}), options: options.map(storedOption), priceMinor, visible, priceVisible,
+      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}) } } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}),
@@ -118,6 +131,24 @@ export function validateOwnerCatalog(value: { categories?: unknown[]; products: 
   const groups = new Map(definitions.optionGroups.map((group) => [group.id, new Set(group.options.map((option) => option.value))]));
   for (const item of value.products) {
     const product = item as { categoryIds?: unknown; customFields?: unknown };
+    const record = item as Record<string, unknown>;
+    if (Array.isArray(record.options) && (record.options.length > 100 || record.options.some((option) => {
+      if (!option || typeof option !== "object" || Array.isArray(option)) return true;
+      const group = option as Record<string, unknown>, values = group.values;
+      if (typeof group.id !== "string" || !group.id.trim() || !validLocalized(group.title, locale, 200) || !Array.isArray(values) || !values.length || values.length > 100) return true;
+      const selection = group.selection ?? "single";
+      if (selection !== "single" && selection !== "multi" || selection === "multi" && (group.defaultValue !== undefined || !Number.isInteger(group.max) || Number(group.max) < 1 || Number(group.max) > 20 || Number(group.max) > values.length) || selection === "single" && group.max !== undefined) return true;
+      if (group.defaultValue !== undefined && (typeof group.defaultValue !== "string" || !values.some((choice) => choiceText(choice, locale) === group.defaultValue))) return true;
+      if (group.required !== undefined && typeof group.required !== "boolean") return true;
+      return values.some((choice) => {
+        if (typeof choice === "string") return !choice.trim() || choice.length > 200;
+        const item = choice && typeof choice === "object" && !Array.isArray(choice) ? choice as Record<string, unknown> : null;
+        if (!item) return true;
+        if (Object.hasOwn(item, "label")) return Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut"].includes(key)) || (item.priceMinorDelta !== undefined && (!Number.isInteger(item.priceMinorDelta) || Number(item.priceMinorDelta) < 0 || Number(item.priceMinorDelta) > 100000000)) || (item.soldOut !== undefined && typeof item.soldOut !== "boolean") || !(typeof item.label === "string" ? Boolean(item.label.trim()) && item.label.length <= 200 : validLocalized(item.label, locale, 200));
+        return !validLocalized(item, locale, 200);
+      });
+    }))) return message;
+    if (!validDetails(record.details, locale)) return message;
     if (Array.isArray(product.categoryIds) && product.categoryIds.some((id) => !known.has(id))) return locale === "en" ? "Products must reference existing categories." : "يجب أن تشير المنتجات إلى فئات موجودة.";
     const fields = product.customFields && typeof product.customFields === "object" ? product.customFields as Record<string, unknown> : {};
     if (Object.keys(fields).some((key) => !definitions.customFields.some((field) => field.fieldKey === key))) return message;
@@ -129,4 +160,27 @@ export function validateOwnerCatalog(value: { categories?: unknown[]; products: 
     }
   }
   return null;
+}
+
+function validLocalized(value: unknown, locale: Locale, max: number): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entries = Object.entries(value as Record<string, unknown>);
+  return entries.length > 0 && entries.every(([key, text]) => (key === "en" || key === "ar") && typeof text === "string" && Boolean(text.trim()) && text.length <= max) && Boolean((value as Record<string, string>)[locale]?.trim());
+}
+function choiceText(value: unknown, locale: Locale): string | undefined {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object") return undefined;
+  const item = value as Record<string, unknown>;
+  if (typeof item.label === "string") return item.label;
+  const label = item.label && typeof item.label === "object" ? item.label as Record<string, unknown> : item;
+  return typeof label[locale] === "string" ? label[locale] as string : undefined;
+}
+function validDetails(value: unknown, locale: Locale): boolean {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const details = value as Record<string, unknown>;
+  return Object.keys(details).every((key) => ["tags", "facts", "includes"].includes(key)) &&
+    (details.tags === undefined || Array.isArray(details.tags) && details.tags.length <= 6 && details.tags.every((tag) => validLocalized(tag, locale, 40))) &&
+    (details.facts === undefined || Array.isArray(details.facts) && details.facts.length <= 6 && details.facts.every((fact) => Boolean(fact && typeof fact === "object" && !Array.isArray(fact) && Object.keys(fact).every((key) => key === "label" || key === "value") && validLocalized((fact as {label?: unknown}).label, locale, 40) && validLocalized((fact as {value?: unknown}).value, locale, 40)))) &&
+    (details.includes === undefined || Array.isArray(details.includes) && details.includes.length <= 12 && details.includes.every((line) => validLocalized(line, locale, 80))) && new TextEncoder().encode(JSON.stringify(value)).byteLength <= 16384;
 }

@@ -4,7 +4,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerConflictError } from "@/apps/owner/api";
 import { Button } from "@/apps/shared/components/ui/button";
-import { parseCatalogPriceMinor, type CatalogOption, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { choiceLabel, parseCatalogPriceMinor, type CatalogOption, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { asError } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import type { SelectContext } from "../bridge-messages";
@@ -39,7 +39,7 @@ function optionDraftsFrom(options: CatalogOption[], locale: Locale): OptionDraft
   return options.map((option) => ({
     id: option.id,
     name: option.title[locale] ?? "",
-    values: option.values.map((value) => value[locale] ?? "").filter(Boolean),
+    values: option.values.map((value) => choiceLabel(value, locale)).filter(Boolean),
   }));
 }
 

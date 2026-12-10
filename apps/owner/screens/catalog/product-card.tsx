@@ -8,6 +8,7 @@ import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 import { parseCatalogPriceMinor, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
+import { ProductAdvanced } from "./product-advanced";
 
 type Props = {
   product: CatalogProduct; index: number; count: number; categories: CatalogCategory[];
@@ -79,6 +80,7 @@ export function ProductCard({ product, index, count, categories, fields, optionG
           <SelectContent><SelectItem value="available">{text(locale, "Available", "متاح")}</SelectItem><SelectItem value="unavailable">{text(locale, "Unavailable", "غير متاح")}</SelectItem><SelectItem value="out_of_stock">{text(locale, "Out of stock", "نفد المخزون")}</SelectItem></SelectContent>
         </Select>
       </label>
+      <ProductAdvanced product={product} locale={locale} onChange={set} />
       {fields.map((field) => {
         const value = product.customFields?.[field.fieldKey];
         const label = field.label[locale] || field.fieldKey;
