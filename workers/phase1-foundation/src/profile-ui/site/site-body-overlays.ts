@@ -28,6 +28,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
         <span class="offers-count" id="offers-count"></span>
       </div>
       <div class="scroll-row offers" id="offers"></div>
+      <div class="photo-dots offers-dots" id="offers-dots" aria-hidden="true"></div>
     </div>
   </section>
 

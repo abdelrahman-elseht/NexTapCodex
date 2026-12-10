@@ -118,13 +118,16 @@
       if (!live || !isLive(live.endsAtUtc, now)) continue;
       const after = Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : product.priceMinor;
       offers.push(offer({
+        ...(Number.isSafeInteger(live.priceMinorBefore) ? { was: live.priceMinorBefore / 100 } : {}),
+        ...(live.badge ? { badge: live.badge } : {}),
+        ...(live.stickerText && { stickerLabel: text(live.stickerText) }),
         title: live.title || text(product.title),
         price: money(after),
         detail: live.description || text(product.description),
         image: photoUrl(product.imageAssetId, media),
       }));
     }
-    // a bundle offer is one fixed price over its products; its image is the first product's photo
+    // a bundle offer is one fixed price over its products; use its saved image when set, else its first product's photo
     const bundles = (liveOffers ? liveOffers.offers : data.catalog.offers) || [];
     for (const [bundleIndex, bundle] of bundles.entries()) {
       if (!isLive(bundle.endsAtUtc, now)) continue;
@@ -133,10 +136,14 @@
       offers.push(offer({
         cartProductId: `__bundle_offer_${bundleIndex}`,
         priceMinor: bundle.priceMinor,
+        ...(Number.isSafeInteger(bundle.priceMinorBefore) ? { was: bundle.priceMinorBefore / 100 } : {}),
+        ...(bundle.badge && { badge: bundle.badge }),
+        ...(bundle.stickerText && { stickerLabel: text(bundle.stickerText) }),
+        ...(bundle.stickerAssetId ? { stickerImage: photoUrl(bundle.stickerAssetId, media) } : {}),
         title: bundle.title || members.map((m) => text(m.title)).join(' + '),
         price: money(bundle.priceMinor),
         detail: bundle.description || '',
-        image: photoUrl(members[0].imageAssetId, media),
+        image: photoUrl(bundle.imageAssetId || members[0].imageAssetId, media),
       }));
     }
 

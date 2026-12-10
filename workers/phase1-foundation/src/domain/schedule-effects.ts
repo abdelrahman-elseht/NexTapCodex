@@ -2,6 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import type { PublicCatalogProduct, PublishedCatalog, PublishedOffer } from "./catalog";
 import type { ScheduleKind } from "./schedules";
 import type { BusinessProfileViewModel, LiveOffers } from "../profile-ui/profile-view-model";
+import { offerStickerTextFor, parseOfferStickerText, type OfferStickerText } from "./offer-stickers";
 
 export interface ScheduleSnapshotEffect {
   kind: ScheduleKind;
@@ -38,7 +39,8 @@ export function applyOfferEffectsToCatalog(catalog: PublishedCatalog, effects: S
     const offer = readOffer(effect.payload);
     if (!isPerProductDiscount(offer.discount)) bundles.push({ ...offer, endsAtUtc: effect.endsAtUtc });
     else {
-      const copy: ProductOffer = { discount: offer.discount, badge: offer.badge, endsAtUtc: effect.endsAtUtc, ...(offer.title ? { title: offer.title } : {}), ...(offer.description ? { description: offer.description } : {}) };
+      const stickerText = offerStickerTextFor(offer.badge, offer.stickerText);
+      const copy: ProductOffer = { discount: offer.discount, badge: offer.badge, endsAtUtc: effect.endsAtUtc, ...(offer.title ? { title: offer.title } : {}), ...(offer.description ? { description: offer.description } : {}), stickerText };
       for (const id of offer.productIds) offers.set(id, copy);
     }
   }
@@ -78,27 +80,29 @@ export async function loadLiveOfferEffects(db: D1Database, pageId: string): Prom
     timezone: row.timezone, endsAtUtc: row.ends_at_utc }));
 }
 
-type OfferEffect = ReturnType<typeof readOffer>;
+type OfferEffect = OfferPayload;
 type BundleOffer = OfferEffect & { endsAtUtc: string };
-type ProductOffer = { discount: { type: "percent" | "fixed"; value: number }; badge: OfferEffect["badge"]; endsAtUtc: string; title?: string; description?: string };
+type ProductOffer = { discount: { type: "percent" | "fixed"; value: number }; badge: OfferEffect["badge"]; endsAtUtc: string; title?: string; description?: string; stickerText?: OfferStickerText };
 
 /** Percent and amount-off offers apply to each product; a price offer is one bundle price. */
 function isPerProductDiscount(discount: OfferEffect["discount"]): discount is { type: "percent" | "fixed"; value: number } {
   return discount.type !== "price";
 }
 
-/** A fixed-price offer over several products. Its struck-through price is their current total when the offer costs less; it is dropped when a product is gone. */
+/** A fixed-price offer over several products. Its struck-through price is the owner's original price, shown only when one was entered; it is dropped when a product is gone. */
 function bundleOffer(bundle: BundleOffer, products: PublicCatalogProduct[]): PublishedOffer[] {
-  const priced = bundle.productIds.map((id) => products.find((product) => product.id === id));
-  if (priced.some((product) => !product)) return [];
-  const totalMinor = priced.reduce((sum, product) => sum + (product?.priceMinor ?? 0), 0);
+  if (bundle.productIds.some((id) => !products.some((product) => product.id === id))) return [];
+  const stickerText = offerStickerTextFor(bundle.badge, bundle.stickerText);
   return [{
     productIds: bundle.productIds,
     ...(bundle.title ? { title: bundle.title } : {}),
     ...(bundle.description ? { description: bundle.description } : {}),
+    ...(bundle.imageAssetId ? { imageAssetId: bundle.imageAssetId } : {}),
+    ...(bundle.stickerAssetId ? { stickerAssetId: bundle.stickerAssetId } : {}),
     priceMinor: bundle.discount.value,
-    ...(totalMinor > bundle.discount.value ? { priceMinorBefore: totalMinor } : {}),
+    ...(bundle.priceMinorBefore !== undefined ? { priceMinorBefore: bundle.priceMinorBefore } : {}),
     badge: bundle.badge,
+    stickerText,
     endsAtUtc: bundle.endsAtUtc,
   }];
 }
@@ -154,7 +158,9 @@ function announcementUpdate(payload: unknown, language: BusinessProfileViewModel
   return { label: "UPDATE", age: "Scheduled", message };
 }
 
-function readOffer(payload: unknown): { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | null; title?: string; description?: string } {
+type OfferPayload = { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; title?: string; description?: string; imageAssetId?: string; stickerAssetId?: string; priceMinorBefore?: number; stickerText?: OfferStickerText };
+
+function readOffer(payload: unknown): OfferPayload {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("invalid_offer");
   const record = payload as Record<string, unknown>;
   const productIds = record.productIds;
@@ -167,8 +173,14 @@ function readOffer(payload: unknown): { productIds: string[]; discount: { type: 
   const title = typeof record.title === "string" && record.title.trim() ? record.title.trim() : undefined;
   const description = typeof record.description === "string" && record.description.trim() ? record.description.trim() : undefined;
   const badge = record.badge;
-  if (badge !== undefined && badge !== null && !["hot", "new", "limited", "bestseller"].includes(String(badge))) throw new Error("invalid_offer");
-  return { productIds: productIds as string[], discount: { type: value.type as "percent" | "fixed" | "price", value: Number(value.value) }, badge: badge as "hot" | "new" | "limited" | "bestseller" | undefined ?? null, ...(title ? { title } : {}), ...(description ? { description } : {}) };
+  if (badge !== undefined && badge !== null && !["hot", "new", "limited", "bestseller", "discount", "family", "combo", "sticker"].includes(String(badge))) throw new Error("invalid_offer");
+  const imageAssetId = typeof record.imageAssetId === "string" && record.imageAssetId.trim() ? record.imageAssetId.trim() : undefined;
+  const stickerAssetId = typeof record.stickerAssetId === "string" && record.stickerAssetId.trim() ? record.stickerAssetId.trim() : undefined;
+  const priceMinorBefore = record.priceMinorBefore;
+  if (priceMinorBefore !== undefined && (value.type !== "price" || !Number.isInteger(priceMinorBefore) || Number(priceMinorBefore) <= Number(value.value))) throw new Error("invalid_offer");
+  const stickerText = record.stickerText === undefined ? undefined : parseOfferStickerText(record.stickerText);
+  if (record.stickerText !== undefined && !stickerText) throw new Error("invalid_offer");
+  return { productIds: productIds as string[], discount: { type: value.type as "percent" | "fixed" | "price", value: Number(value.value) }, badge: badge as "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | undefined ?? null, ...(title ? { title } : {}), ...(description ? { description } : {}), ...(imageAssetId ? { imageAssetId } : {}), ...(stickerAssetId ? { stickerAssetId } : {}), ...(priceMinorBefore !== undefined ? { priceMinorBefore: Number(priceMinorBefore) } : {}), ...(stickerText ? { stickerText } : {}) };
 }
 
 /** Applies the effect for a claimed schedule transition.

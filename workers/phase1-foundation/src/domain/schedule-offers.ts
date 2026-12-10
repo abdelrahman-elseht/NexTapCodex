@@ -1,6 +1,7 @@
-// Validates scheduled offer payloads (products, discount, badge, optional title and description) for schedules.ts; offer display math lives in schedule-effects.ts.
+// Validates scheduled offer payloads (products, discount, badge, optional title, description, original price, sticker text and images) for schedules.ts; offer display math lives in schedule-effects.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
+import { parseOfferStickerText } from "./offer-stickers";
 
 export async function validateOfferProducts(db: D1Database, pageId: string, draft: unknown): Promise<void> {
   const productIds = offerProductIds(draft);
@@ -23,7 +24,13 @@ export function offerProductIds(draft: unknown): string[] {
     : discountRecord.type === "fixed" ? Number.isInteger(value) && Number(value) > 0
       : discountRecord.type === "price" ? Number.isInteger(value) && Number(value) > 0 && Number(value) <= 100_000_000 : false;
   if (!validValue) throw new DomainError("invalid_offer", 400);
-  if (badge !== undefined && badge !== null && !["hot", "new", "limited", "bestseller"].includes(String(badge))) throw new DomainError("invalid_offer", 400);
+  if (badge !== undefined && badge !== null && !["hot", "new", "limited", "bestseller", "discount", "family", "combo", "sticker"].includes(String(badge))) throw new DomainError("invalid_offer", 400);
+  if (offer.imageAssetId !== undefined && (typeof offer.imageAssetId !== "string" || !offer.imageAssetId.trim())) throw new DomainError("invalid_offer", 400);
+  if (offer.stickerAssetId !== undefined && (typeof offer.stickerAssetId !== "string" || !offer.stickerAssetId.trim())) throw new DomainError("invalid_offer", 400);
+  // The original price is owner-entered and only a bundle (price) offer has one; it must sit above the offer price.
+  if (offer.priceMinorBefore !== undefined && (discountRecord.type !== "price" || !Number.isInteger(offer.priceMinorBefore) ||
+      Number(offer.priceMinorBefore) <= Number(value) || Number(offer.priceMinorBefore) > 100_000_000)) throw new DomainError("invalid_offer", 400);
+  if (offer.stickerText !== undefined && !parseOfferStickerText(offer.stickerText)) throw new DomainError("invalid_offer", 400);
   if (offer.title !== undefined && (typeof offer.title !== "string" || !offer.title.trim() || offer.title.trim().length > 80)) throw new DomainError("invalid_offer", 400);
   if (offer.description !== undefined && (typeof offer.description !== "string" || offer.description.trim().length > 160)) throw new DomainError("invalid_offer", 400);
   // A price offer is one fixed price over one or more products; percent and amount-off offers apply to each product.

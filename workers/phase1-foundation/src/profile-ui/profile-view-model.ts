@@ -42,7 +42,7 @@ export interface ProfileService {
 }
 
 export interface ProfileOffer {
-  badge: "hot" | "new" | "limited" | "bestseller" | null;
+  badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null;
   discount: { type: "percent" | "fixed"; value: number };
   /** Already formatted, e.g. "60.00 EGP". */
   priceBefore?: string;
@@ -89,7 +89,7 @@ export interface WifiVisitorViewModel {
 /** Live offers of the published page, embedded so the public catalog shows them; the catalog artifact itself has no schedules. */
 export interface LiveOffers {
   products: Record<string, ProfileOffer>;
-  offers: Array<{ productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; badge: "hot" | "new" | "limited" | "bestseller" | null; endsAtUtc: string }>;
+  offers: Array<{ productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: { en: string; ar: string }; endsAtUtc: string }>;
 }
 
 export interface BusinessProfileViewModel {

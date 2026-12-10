@@ -9,7 +9,7 @@ interface Mapped {
   CURRENCY: string;
   PRODUCTS: Array<{ id: string; section: string; name: string; price: number; desc: string; longDesc: string; photo: string; options: Array<{ id: string; label: string; choices: Array<{ id: string; label: string; price: number; soldOut: boolean }>; defaultId?: string; defaultIds?: string[]; selection: string; max?: number; required: boolean }>; details?: { tags: string[]; facts: Array<{ label: string; value: string }>; includes: string[] } }>;
   SECTIONS: Array<{ id: string; title: string }>;
-  OFFERS: Array<{ variant: string; title: string; price: string; detail: string; image: string; cta: string; cartProductId?: string; priceMinor?: number }>;
+  OFFERS: Array<{ variant: string; title: string; price: string; detail: string; image: string; cta: string; cartProductId?: string; priceMinor?: number; was?: number; badge?: string }>;
   CHIPS: Chip[];
 }
 interface Adapter { map(data: SiteData, now: number): Mapped }
@@ -146,13 +146,31 @@ describe("site catalog adapter", () => {
       offers: [],
     };
     const mapped = adapter.map(data, NOW);
-    expect(mapped.OFFERS[0]).toEqual({ variant: "glass", title: "Cappuccino day", price: "3.99 EGP", detail: "Any size", image: "/profile-assets/site/assets/cat-coffee.avif", cta: "GET OFFER" });
+    expect(mapped.OFFERS[0]).toEqual({ variant: "glass", title: "Cappuccino day", price: "3.99 EGP", detail: "Any size", image: "/profile-assets/site/assets/cat-coffee.avif", cta: "GET OFFER", was: 4.75, badge: "hot" });
   });
 
   it("keeps bundle identity and fixed price on the offer card for cart ordering", () => {
     const data = structuredClone(siteDataFixture);
     const mapped = adapter.map(data, NOW);
     expect(mapped.OFFERS[0]).toMatchObject({ title: "A little extra", cartProductId: "__bundle_offer_0", priceMinor: 2000 });
+  });
+
+  it("maps bundle original price, badge, and independent image for the home offer cards", () => {
+    const data: SiteData = structuredClone(siteDataFixture);
+    // the published catalog's offers are read only when no live schedule offers are embedded (the fixture embeds some)
+    data.liveOffers = null;
+    data.catalog.offers = [{ productIds: ["cappuccino"], title: "Breakfast", description: "Save today", priceMinor: 400, priceMinorBefore: 500, badge: "family", imageAssetId: "sticker-image", stickerText: { en: "FAMILY DEAL", ar: "عرض عائلي" }, endsAtUtc: "2027-01-01T00:00:00Z" }];
+    const mapped = adapter.map(data, NOW).OFFERS[0];
+    expect(mapped).toMatchObject({ was: 5, badge: "family", image: "/media/sticker-image.avif", stickerLabel: "FAMILY DEAL" });
+  });
+
+  it("shows no original price or sticker label for a bundle the owner gave no original price", () => {
+    const data: SiteData = structuredClone(siteDataFixture);
+    data.liveOffers = null;
+    data.catalog.offers = [{ productIds: ["cappuccino"], title: "Breakfast", priceMinor: 400, badge: null, endsAtUtc: "2027-01-01T00:00:00Z" }];
+    const mapped = adapter.map(data, NOW).OFFERS[0];
+    expect(mapped).not.toHaveProperty("was");
+    expect(mapped?.price).toBe("4.00 EGP");
   });
 
   it("maps a different catalog: 3 categories, 7 products, no photo, no options, 3 option groups, no offers", () => {

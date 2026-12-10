@@ -127,6 +127,8 @@ Pager request payloads and guest order details are ephemeral: they are sent to p
 
 Profile drafts are partial and save without publication completeness checks. Publication requires a business name and at least one phone or WhatsApp contact method; validation returns missing profile section IDs. Catalog product titles, category names, and descriptions require the page's primary language, with other translations optional and resolved at render time.
 
+Catalog offer and schedule presentation values (badge kind, owner-entered original price `priceMinorBefore`, sticker text `stickerText` with English and Arabic, optional card image asset ID `imageAssetId`, and optional sticker image asset ID `stickerAssetId`) are serialized in the existing JSON snapshots. Sticker text defaults come from `workers/phase1-foundation/src/domain/offer-stickers.ts` and are resolved when the offer is published. Percentage-off and savings copy are derived by the site renderer; no D1 columns are needed.
+
 ## Slug, card, and menu invariants
 
 - `/b/{slug}` is a public route; the slug is not a tenant/business ID.

@@ -76,14 +76,14 @@ export const siteDataFixture = {
     products: {},
     offers: [
       // productIds: final-next lists no items for this offer; kept from the earlier demo so the offer still shows (flagged)
-      { productIds: ["iced-caramel-latte", "butter-croissant"], title: "A little extra", description: "Add a pastry to any latte, save 2.00 EGP", priceMinor: 2000, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["butter-croissant", "flat-white"], title: "A better morning", description: "Coffee and pastry", priceMinor: 800, priceMinorBefore: 910, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["iced-caramel-latte", "butter-croissant"], title: "A little extra", description: "Add a pastry to any latte, save 2.00 EGP", priceMinor: 2000, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["butter-croissant", "flat-white"], title: "A better morning", description: "Coffee and pastry", priceMinor: 800, priceMinorBefore: 910, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
       // The bundle image is its first product photo: the item order is chosen so it matches final-next where it can (offer-2, cover); Breakfast duo and Sweet pair differ (flagged).
       // final-next badge "combo" and "family" are not OfferBadge values, so they are null here (flagged)
-      { productIds: ["avocado-toast", "cappuccino"], title: "Breakfast duo", description: "Avocado toast and a cappuccino", priceMinor: 1100, priceMinorBefore: 1375, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["iced-caramel-latte", "cardamom-bun"], title: "Sweet pair", description: "Iced caramel latte and a cardamom bun", priceMinor: 800, priceMinorBefore: 965, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["cardamom-bun", "market-focaccia", "butter-croissant", "flat-white"], title: "Family box", description: "Four items to share", priceMinor: 1750, priceMinorBefore: 2185, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["pour-over", "ethiopia-beans"], title: "Beans and brew", description: "Pour-over and Ethiopia beans", priceMinor: 1920, priceMinorBefore: 2400, badge: "limited", endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["avocado-toast", "cappuccino"], title: "Breakfast duo", description: "Avocado toast and a cappuccino", priceMinor: 1100, priceMinorBefore: 1375, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["iced-caramel-latte", "cardamom-bun"], title: "Sweet pair", description: "Iced caramel latte and a cardamom bun", priceMinor: 800, priceMinorBefore: 965, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["cardamom-bun", "market-focaccia", "butter-croissant", "flat-white"], title: "Family box", description: "Four items to share", priceMinor: 1750, priceMinorBefore: 2185, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["pour-over", "ethiopia-beans"], title: "Beans and brew", description: "Pour-over and Ethiopia beans", priceMinor: 1920, priceMinorBefore: 2400, badge: "limited", stickerText: { en: "LIMITED", ar: "محدود" }, endsAtUtc: "2027-12-31T00:00:00Z" },
     ],
   },
   media: {

@@ -28,19 +28,31 @@
 
   function offerCard(o) {
     const card = el('article', 'offer');
+    const was = Number.isFinite(o.was) && o.was > 0 ? o.was : null;
+    const now = Number(o.price.replace(/[^0-9.]/g, ''));
+    const pct = was ? Math.round((1 - now / was) * 100) : 0;
+    // A sticker needs an original price; its text is the owner's (or the kind's default), its percentage is computed.
+    const label = o.stickerLabel || '';
+    const badge = !was ? '' : o.stickerImage ?`<img class="deal-kind custom-sticker" src="${SiteEscape.html(o.stickerImage)}" alt="" decoding="async">` : o.badge === 'family'
+      ? `<span class="deal-kind b-family">${SiteEscape.html(label)}<b>${SiteEscape.html(pct)}% OFF</b></span>`
+      : o.badge === 'combo' ? `<span class="deal-kind b-combo">${SiteEscape.html(label)}</span>`
+      : o.badge === 'limited' ? `<span class="deal-kind b-limited">${SiteEscape.html(label)}</span>`
+      : o.badge === 'new' ? `<span class="deal-kind b-new"><span class="n">${SiteEscape.html(label)}</span><span class="o">−${SiteEscape.html(pct)}%</span></span>`
+      : `<span class="deal-badge offer-deal-badge"><span>${SiteEscape.html(label)}</span><b>${SiteEscape.html(pct)}%</b></span>`;
     card.innerHTML = `
       <img class="offer-img" src="${SiteEscape.html(o.image)}" alt="" loading="lazy" decoding="async">
       <div class="glass"></div>
-      <div class="offer-body glass-variant">
+      <div class="offer-body glass-variant${was ? ' is-deal' : ''}">
         <div class="offer-title-row">
           <p class="offer-title type-sb">${SiteEscape.html(o.title)}</p>
-          <p class="offer-price">${SiteEscape.html(o.price)}</p>
+          ${was ? `<p class="deal-price"><s>${SiteEscape.html(was.toFixed(2))}</s><b>${SiteEscape.html(o.price)}</b></p>` : `<p class="offer-price">${SiteEscape.html(o.price)}</p>`}
         </div>
         <div class="offer-detail-row">
-          <p class="offer-detail">${SiteEscape.html(o.detail)}</p>
+          <p class="offer-detail">${SiteEscape.html(o.detail)}${was ? ` · <span class="deal-save">You save ${SiteEscape.html((was - now).toFixed(2))} EGP</span>` : ''}</p>
           <button class="offer-cta" type="button">${SiteEscape.html(o.cta)}</button>
         </div>
       </div>`;
+    if (badge) card.prepend(document.createRange().createContextualFragment(badge));
     return card;
   }
 
@@ -223,10 +235,33 @@
   /* ---------- Offers ---------- */
   const offersEl = document.getElementById('offers');
   OFFERS.forEach((o) => offersEl.appendChild(offerCard(o)));
+  const homeOffers = document.getElementById('home-offers');
+  if (homeOffers) OFFERS.forEach((o) => homeOffers.appendChild(offerCard(o)));
+  for (const [row, dotsId] of [[homeOffers, 'home-offers-dots'], [document.getElementById('services'), 'services-dots']]) {
+    const dots = document.getElementById(dotsId);
+    if (!row || !dots || row.children.length < 2) continue;
+    dots.replaceChildren(...Array.from(row.children, (_, index) => {
+      const dot = document.createElement('span');
+      dot.className = `dot${index === 0 ? ' is-active' : ''}`;
+      return dot;
+    }));
+    row.addEventListener('scroll', () => {
+      const index = Math.round(row.scrollLeft / row.children[0].getBoundingClientRect().width);
+      [...dots.children].forEach((dot, i) => dot.classList.toggle('is-active', i === index));
+    }, { passive: true });
+  }
   offersEl.addEventListener('click', (event) => {
     const button = event.target.closest('.offer-cta');
     const card = button && button.closest('.offer');
     const offer = card && OFFERS[[...offersEl.children].indexOf(card)];
+    if (!offer?.cartProductId || !window.Cart) return;
+    window.Cart.add({ key: offer.cartProductId, name: offer.title, desc: offer.detail, price: offer.priceMinor / 100, photo: offer.image }, 1);
+    button.textContent = SiteCopy.t('Added {qty} to cart', { qty: 1 });
+  });
+  homeOffers?.addEventListener('click', (event) => {
+    const button = event.target.closest('.offer-cta');
+    const card = button && button.closest('.offer');
+    const offer = card && OFFERS[[...homeOffers.children].indexOf(card)];
     if (!offer?.cartProductId || !window.Cart) return;
     window.Cart.add({ key: offer.cartProductId, name: offer.title, desc: offer.detail, price: offer.priceMinor / 100, photo: offer.image }, 1);
     button.textContent = SiteCopy.t('Added {qty} to cart', { qty: 1 });
@@ -472,8 +507,8 @@
     const name = el('span', 'sel-name', choice.label);
     name.dir = 'auto';
     button.appendChild(name);
-    const price = choice.soldOut ? SiteCopy.t('Sold out') : `${choice.price > 0 ? '+' : ''}${choice.price} ${CURRENCY}`;
-    button.appendChild(el('span', 'sel-price', price));
+    const price = choice.soldOut ? SiteCopy.t('Sold out') : choice.price > 0 ? `+${choice.price} ${CURRENCY}` : '';
+    if (price) button.appendChild(el('span', 'sel-price', price));
     button.addEventListener('click', () => {
       const selected = selectedFor(group).includes(choice.id);
       const picked = selectedFor(group);
@@ -503,7 +538,7 @@
         heading.appendChild(el('span', '', instruction));
       }
       wrap.appendChild(heading);
-      const row = el('div', 'options');
+      const row = el('div', group.choices.length > 2 ? 'options is-grid' : 'options');
       row.setAttribute('role', group.selection === 'multi' ? 'group' : 'radiogroup');
       row.setAttribute('aria-label', group.label);
       wrap.appendChild(row);
@@ -602,7 +637,7 @@
     itemSheet.appendChild(ghost);
     const land = () => { ghost.remove(); onLand(); };
     const animation = ghost.getAnimations()[0];
-    if (animation) animation.finished.then(land, land);
+    if (animation) animation.finished.then(() => { land(); const b = document.querySelector('.cart-badge'); b.classList.remove('is-pop'); b.offsetWidth; b.classList.add('is-pop'); }, land);
     else land();
   }
 
@@ -636,6 +671,6 @@
     addCartBtn.disabled = true;
     flyToCart(photoUrl, () => {
       window.Cart.add(line, qty);
-      sheetClose.click();
+      addCartBtn.disabled = false;
     });
   });

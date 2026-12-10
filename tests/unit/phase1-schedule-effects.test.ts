@@ -66,7 +66,7 @@ describe("scheduled availability effects against local D1", () => {
     const snapshot = applyScheduleEffectsToSnapshot({ profile: northsideProfile, catalog: { pageId: "p", revision: 1, categories: [], products: [
       { id: "hidden", productCode: "h", title: {}, options: [], position: 0, statusLabels: {}, imageAssetId: null, categoryIds: [] },
     ] }, effects: [{ kind: "offer", generation: 1, timezone: "UTC", endsAtUtc: "end", payload: { productIds: ["hidden"], discount: { type: "percent", value: 10 }, badge: "hot" } }] });
-    expect(snapshot.catalog?.products[0]?.offer).toEqual({ discount: { type: "percent", value: 10 }, badge: "hot", endsAtUtc: "end" });
+    expect(snapshot.catalog?.products[0]?.offer).toEqual({ discount: { type: "percent", value: 10 }, badge: "hot", stickerText: { en: "HOT DEAL", ar: "عرض ساخن" }, endsAtUtc: "end" });
   });
 
   it("formats the published weekly schedule and announcement in Arabic", () => {

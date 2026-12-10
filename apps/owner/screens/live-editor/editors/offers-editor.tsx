@@ -1,5 +1,5 @@
-// Owns bundle offers: title, description, products, one fixed bundle price, list, and end actions.
-// Excludes per-product discounts (catalog-products-editor.tsx) and schedule persistence (offers-api.ts); bundle photos use the first product's photo.
+// Owns bundle offers: title, description, products, one fixed bundle price, owner-entered original price, sticker kind and text, card photo, list, and end actions.
+// Excludes per-product discounts (catalog-products-editor.tsx) and schedule persistence (offers-api.ts); a bundle without its own photo uses the first product's photo.
 // An offer's draft is replaced on every save, so the full product list is always sent. A product belongs to one offer at a time.
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
@@ -13,12 +13,18 @@ import { Chips, Field } from "./controls";
 import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
-import { endOffer, listOffers, saveOffer, type OfferSchedule } from "./offers-api";
+import { endOffer, listOffers, saveOffer, type OfferBadge, type OfferSchedule } from "./offers-api";
+import { PhotoPicker } from "./photo-picker";
+import { OFFER_STICKER_TEXT_MAX, defaultOfferStickerText, isOfferStickerKind, parseOfferStickerText, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 
 type Props = { ctx: EditorContext; onSaved: () => void; onCancel: () => void };
-type Editing = { offer: OfferSchedule | null; productIds: string[]; query: string; title: string; description: string; price: string };
+type Editing = {
+  offer: OfferSchedule | null; productIds: string[]; query: string; title: string; description: string; price: string;
+  /** Original price as typed; empty means none, so no struck-through price or discount badge is shown. */
+  priceBefore: string; badge: OfferBadge; stickerText: OfferStickerText; stickerAssetId: string | undefined; imageAssetId: string | undefined;
+};
 
-export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "description" | "price">, locale: "en" | "ar", badge: OfferSchedule["draft"]["badge"] = null): OfferSchedule["draft"] {
+export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "description" | "price"> & Partial<Pick<Editing, "badge" | "stickerAssetId" | "priceBefore" | "stickerText" | "imageAssetId">>, locale: "en" | "ar", badge: OfferSchedule["draft"]["badge"] = value.badge ?? null): OfferSchedule["draft"] {
   const title = value.title.trim();
   const priceMinor = Math.round(Number(value.price) * 100);
   if (!title) throw new Error(pick(locale, "Enter an offer title.", "أدخل عنوان العرض."));
@@ -29,7 +35,21 @@ export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "d
     ? pick(locale, `With a two-line title, keep the description to ${descriptionMax} characters, or shorten the title to 14.`, `مع عنوان من سطرين، اجعل الوصف ${descriptionMax} حرفًا، أو اختصر العنوان إلى 14.`)
     : pick(locale, `Use at most ${descriptionMax} characters for the description.`, `استخدم ${descriptionMax} حرفًا للوصف كحد أقصى.`));
   if (value.productIds.length === 0 || value.productIds.length > 50 || !Number.isFinite(priceMinor) || priceMinor <= 0 || priceMinor > 100_000_000) throw new Error(pick(locale, "Choose products and enter a bundle price above 0.", "اختر المنتجات وأدخل سعر حزمة أكبر من 0."));
-  return { productIds: value.productIds, discount: { type: "price", value: priceMinor }, badge, title, ...(value.description.trim() ? { description: value.description.trim() } : {}) };
+  const priceBefore = value.priceBefore?.trim() ? Math.round(Number(value.priceBefore) * 100) : undefined;
+  if (priceBefore !== undefined && (!Number.isFinite(priceBefore) || priceBefore <= priceMinor || priceBefore > 100_000_000)) throw new Error(pick(locale, "The original price must be higher than the bundle price.", "يجب أن يكون السعر الأصلي أعلى من سعر الحزمة."));
+  let stickerText: OfferStickerText | undefined;
+  if (isOfferStickerKind(badge)) {
+    stickerText = parseOfferStickerText(value.stickerText) ?? undefined;
+    if (!stickerText) throw new Error(pick(locale, `Enter the sticker text in English and Arabic, up to ${OFFER_STICKER_TEXT_MAX} characters each.`, `أدخل نص الشارة بالإنجليزية والعربية، حتى ${OFFER_STICKER_TEXT_MAX} حرفًا لكل لغة.`));
+  }
+  return {
+    productIds: value.productIds, discount: { type: "price", value: priceMinor }, badge, title,
+    ...(value.description.trim() ? { description: value.description.trim() } : {}),
+    ...(priceBefore !== undefined ? { priceMinorBefore: priceBefore } : {}),
+    ...(stickerText ? { stickerText } : {}),
+    ...(value.stickerAssetId && badge === "sticker" ? { stickerAssetId: value.stickerAssetId } : {}),
+    ...(value.imageAssetId ? { imageAssetId: value.imageAssetId } : {}),
+  };
 }
 
 export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
@@ -60,7 +80,20 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
   function startEdit(offer: OfferSchedule | null) {
     setError(null);
     const productIds = offer?.draft.productIds ?? [];
-    setEditing({ offer, productIds, query: "", title: offer?.draft.title ?? "", description: offer?.draft.description ?? "", price: offer?.draft.discount.type === "price" ? String(offer.draft.discount.value / 100) : "" });
+    const badge = offer?.draft.badge ?? "discount";
+    setEditing({
+      offer, productIds, query: "", title: offer?.draft.title ?? "", description: offer?.draft.description ?? "",
+      price: offer?.draft.discount.type === "price" ? String(offer.draft.discount.value / 100) : "",
+      priceBefore: offer?.draft.priceMinorBefore === undefined ? "" : String(offer.draft.priceMinorBefore / 100),
+      badge, stickerText: offer?.draft.stickerText ?? defaultOfferStickerText(isOfferStickerKind(badge) ? badge : "discount"),
+      stickerAssetId: offer?.draft.stickerAssetId, imageAssetId: offer?.draft.imageAssetId,
+    });
+  }
+
+  /** Changing the sticker kind resets its text to that kind's default in both languages. */
+  function chooseBadge(badge: OfferBadge) {
+    if (!editing) return;
+    setEditing({ ...editing, badge, stickerText: isOfferStickerKind(badge) ? defaultOfferStickerText(badge) : editing.stickerText });
   }
 
   function toggleProduct(id: string) {
@@ -75,7 +108,7 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
     if (!editing) return;
     let draft: OfferSchedule["draft"];
     try {
-      draft = bundleDraftFrom(editing, locale, editing.offer?.draft.badge ?? null);
+      draft = bundleDraftFrom(editing, locale);
     } catch (reason) {
       return setError(asError(reason).message);
     }
@@ -128,6 +161,16 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
             onToggle={toggleProduct}
           />
           <Field id="bundle-price" label={pick(locale, "Bundle price (EGP)", "سعر الحزمة (ج.م)")}><Input id="bundle-price" inputMode="decimal" value={editing.price} onChange={(event) => setEditing({ ...editing, price: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" /></Field>
+          <Field id="bundle-price-before" label={pick(locale, "Original price (EGP, optional)", "السعر الأصلي (ج.م، اختياري)")} hint={pick(locale, "Shown crossed out with the discount. Leave empty for no discount.", "يظهر مشطوبًا مع نسبة الخصم. اتركه فارغًا بلا خصم.")}><Input id="bundle-price-before" inputMode="decimal" value={editing.priceBefore} onChange={(event) => setEditing({ ...editing, priceBefore: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" /></Field>
+          <Field id="offer-sticker-kind" label={pick(locale, "Sticker", "الشارة")}><select id="offer-sticker-kind" className="min-h-11 rounded-md border bg-background px-3" value={editing.badge} onChange={(event) => chooseBadge(event.target.value as OfferBadge)}><option value="discount">{pick(locale, "% OFF", "خصم %")}</option><option value="family">{pick(locale, "FAMILY DEAL", "عرض عائلي")}</option><option value="limited">{pick(locale, "LIMITED", "محدود")}</option><option value="new">{pick(locale, "NEW", "جديد")}</option><option value="combo">COMBO</option><option value="sticker">{pick(locale, "Sticker image", "صورة الشارة")}</option></select></Field>
+          {isOfferStickerKind(editing.badge) && (
+            <div className="grid grid-cols-2 gap-3">
+              <Field id="sticker-text-en" label={pick(locale, "Sticker text (English)", "نص الشارة (إنجليزي)")}><Input id="sticker-text-en" value={editing.stickerText.en} maxLength={OFFER_STICKER_TEXT_MAX} onChange={(event) => setEditing({ ...editing, stickerText: { ...editing.stickerText, en: event.target.value } })} className="min-h-11" /></Field>
+              <Field id="sticker-text-ar" label={pick(locale, "Sticker text (Arabic)", "نص الشارة (عربي)")}><Input id="sticker-text-ar" dir="rtl" value={editing.stickerText.ar} maxLength={OFFER_STICKER_TEXT_MAX} onChange={(event) => setEditing({ ...editing, stickerText: { ...editing.stickerText, ar: event.target.value } })} className="min-h-11" /></Field>
+            </div>
+          )}
+          {editing.badge === "sticker" && <PhotoPicker ctx={ctx} slot="sticker" label={pick(locale, "Sticker image", "صورة الشارة")} image={editing.stickerAssetId ? { src: "", mediaAssetId: editing.stickerAssetId, alt: "Offer sticker" } : null} alt="Offer sticker" onChange={(image) => setEditing({ ...editing, stickerAssetId: image.mediaAssetId })} />}
+          <PhotoPicker ctx={ctx} slot="offer" label={pick(locale, "Offer photo (optional, otherwise the first product's photo)", "صورة العرض (اختياري، وإلا فصورة أول منتج)")} image={editing.imageAssetId ? { src: "", mediaAssetId: editing.imageAssetId, alt: "Offer" } : null} alt="Offer" onChange={(image) => setEditing({ ...editing, imageAssetId: image.mediaAssetId })} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </div>
         <EditorFooter locale={locale} error={null} canDelete={false} onCancel={() => setEditing(null)} onDone={() => void save()} onDelete={() => undefined} />

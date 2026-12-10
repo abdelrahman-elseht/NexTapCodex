@@ -1,6 +1,6 @@
 // Owns choosing a private media photo for one profile image field: pick from the page library or upload a new file.
 // Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { ownerGet, ownerPath, ownerRequest } from "@/apps/owner/api";
 import { OwnerMediaUploadError, prepareOwnerMediaRenditions, type PhotoSlot } from "@/apps/owner/media-upload";
@@ -49,6 +49,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [cropFile, setCropFile] = useState<File | null>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const wasCropping = useRef(false);
   // A saved photo id carries no content type, which sets the preview extension; the library supplies it.
   const needsType = Boolean(image?.mediaAssetId && !image.mediaContentType);
   const knownType = needsType ? assets?.find((asset) => asset.id === image?.mediaAssetId)?.contentType : undefined;
@@ -62,6 +64,14 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       .catch(() => { if (!cancelled) setAssets([]); if (!cancelled) setMessage(pick(locale, "Your photo library could not load. Try again or upload a photo.", "تعذر تحميل مكتبة الصور. حاول مرة أخرى أو ارفع صورة.")); });
     return () => { cancelled = true; };
   }, [open, needsType, assets, ctx.businessId, ctx.pageId, locale]);
+
+  useEffect(() => {
+    if (cropFile) wasCropping.current = true;
+    else if (wasCropping.current) {
+      wasCropping.current = false;
+      chooseButton.current?.focus();
+    }
+  }, [cropFile]);
 
   function choose(asset: LibraryAsset) {
     if (!isAllowedType(asset.contentType)) {
@@ -109,7 +119,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
         <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">
           {url ? <img src={url} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />}
         </div>
-        <Button type="button" variant="outline" className="min-h-11" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <Button ref={chooseButton} type="button" variant="outline" className="min-h-11" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           {url ? pick(locale, "Change photo", "تغيير الصورة") : pick(locale, "Choose photo", "اختيار صورة")}
         </Button>
       </div>

@@ -2,12 +2,18 @@
 // Excludes the catalog itself (catalog-api.ts) and offer display on the public page (Worker).
 import { ownerGet, ownerPost, ownerPut } from "@/apps/owner/api";
 import type { EditorContext } from "./photo-picker";
+import type { OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 
-export type OfferBadge = "hot" | "new" | "limited" | "bestseller";
+export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker";
 /** "price" is one fixed price (minor units) over all listed products; "fixed" is an amount off one product, kept for existing offers. */
 export type OfferDraft = {
   productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: OfferBadge | null;
   title?: string; description?: string;
+  /** Owner-entered original price (minor units) of a price offer; shown struck through only when present. */
+  priceMinorBefore?: number;
+  /** Sticker text in both languages for a text sticker kind; the kind's default is used when absent. */
+  stickerText?: OfferStickerText;
+  imageAssetId?: string; stickerAssetId?: string;
 };
 export type OfferSchedule = {
   id: string; revision: number; generation: number; endsAtUtc: string | null; draft: OfferDraft;

@@ -205,6 +205,27 @@ describe("owner photo pipeline through the real worker", () => {
     expect(alphaAt(70, 99)).toBeGreaterThan(223);
   });
 
+  it("keeps the alpha channel for a transparent sticker and encodes it with the logo rules", async () => {
+    const png = await solidOrPatternPng(192, 192, (x) => (x < 96 ? [20, 20, 20, 0] : [240, 40, 40, 255]));
+    const reply = await runWorker({ type: "single", file: asFile(png, "sticker.png", "image/png"), slot: "sticker", density: "1x" });
+
+    expect(reply.type).toBe("complete");
+    expect(reply.format).toBe("image/avif");
+    expect(PHOTO_SLOT_POLICY.sticker.kind).toBe("logo");
+    expect(hooks.encodeOptions.every((options) => options.subsample === 3)).toBe(true);
+
+    const decoded = await decodedOf(reply.buffer!);
+    expect(decoded.width).toBe(96);
+    expect(decoded.height).toBe(96);
+    const alphaAt = (xFrom: number, xTo: number) => {
+      let total = 0; let count = 0;
+      for (let y = 0; y < decoded.height; y += 1) for (let x = xFrom; x < xTo; x += 1) { total += decoded.data[(y * decoded.width + x) * 4 + 3]!; count += 1; }
+      return total / count;
+    };
+    expect(alphaAt(0, 28)).toBeLessThan(32);
+    expect(alphaAt(68, 96)).toBeGreaterThan(223);
+  });
+
   it("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
     const photo = new Uint8Array(await readFile(join(assetFolder, "coffee.png")));
     const file = asFile(photo, "coffee.png", "image/png");
@@ -349,6 +370,8 @@ describe("owner photo slot measurement through the real worker", () => {
     await mkdir(evidenceFolder, { recursive: true });
     await writeFile(join(evidenceFolder, "quality.txt"), `${rows.join("\n")}\n`, "utf8");
     expect(violations).toEqual([]);
-    expect(total).toBe(photos.length * 12);
+    // Every slot/density pair runs once per photo, so the expected count follows the policy (sticker adds one pair).
+    const pairsPerPhoto = Object.values(PHOTO_SLOT_POLICY).reduce((sum, policy) => sum + policy.densities.length, 0);
+    expect(total).toBe(photos.length * pairsPerPhoto);
   }, 900_000);
 });

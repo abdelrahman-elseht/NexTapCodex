@@ -36,9 +36,10 @@ const boundScripts = [...bodyScripts, "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
 const editorScripts = ["catalog-data", "catalog", "editor-cart-sample", ...bodyScripts.slice(2), "editor-marks", "sw-register"];
 
-// Self-hosted prototype Poppins and Open Sans faces are in site/fonts. Only first-view Latin faces are preloaded.
+// Self-hosted prototype Poppins and Open Sans faces are in site/fonts. Only the first-view Latin faces are preloaded (the same three as final-next);
+// Poppins 500 (the Reviews heading, below the first view) loads from fonts.css when needed.
 const selfHostedFontsCss = `${siteAssetBase}/fonts/fonts.css`;
-const preloadedFonts = [`${siteAssetBase}/fonts/open-sans-latin-400.woff2`, `${siteAssetBase}/fonts/open-sans-latin-600.woff2`, `${siteAssetBase}/fonts/poppins-latin-500.woff2`, `${siteAssetBase}/fonts/poppins-latin-600.woff2`];
+const preloadedFonts = [`${siteAssetBase}/fonts/open-sans-latin-400.woff2`, `${siteAssetBase}/fonts/open-sans-latin-600.woff2`, `${siteAssetBase}/fonts/poppins-latin-600.woff2`];
 // The prototype uses Open Sans 400/600 and Poppins 500/600; both bound and raw pages use the local font sheet.
 const selfHostedFontPreloads = preloadedFonts.map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`);
 const selfHostedFontLinks = [...selfHostedFontPreloads, `<link rel="stylesheet" href="${selfHostedFontsCss}">`];

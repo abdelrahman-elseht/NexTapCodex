@@ -17,7 +17,7 @@ export function renderSiteProfileBody(model: BusinessProfileViewModel, options: 
   return [
     options.preloader === false ? "" : sitePreloaderGatedMarkup,
     '<!-- site stylesheet -->',
-    renderSiteFrame(model.brandName, model.language),
+    renderSiteFrame(model),
     '<div class="app">',
     '<div class="stage">',
     '<div class="page" id="page-home">',

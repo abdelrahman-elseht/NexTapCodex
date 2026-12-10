@@ -4,6 +4,7 @@ import { getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
 import { trackingSelectionForPublication } from "./owner-features";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
+import type { OfferStickerText } from "./offer-stickers";
 
 export interface CatalogProductInput {
   id: string;
@@ -82,7 +83,7 @@ export interface CatalogInput {
 export interface CatalogProduct extends CatalogProductInput { position: number; statusLabels: Record<string, string>; imageAssetId: string | null; categoryIds: string[] }
 export interface CatalogCategory extends CatalogCategoryInput { position: number }
 export interface Catalog { pageId: string; revision: number; publishedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] }
-export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "details" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { imageAsset2xId?: string; imageContentType?: "image/avif" | "image/webp"; priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | null; endsAtUtc: string }; visible?: false };
+export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "details" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { imageAsset2xId?: string; imageContentType?: "image/avif" | "image/webp"; priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string }; visible?: false };
 
 type ProductRow = {
   id: string; product_code: string; title_json: string; description_json: string; details_json: string; options_json: string;
@@ -127,8 +128,8 @@ export async function getPublicCatalog(db: D1Database, scope: { businessId: stri
 
 /** A catalog-level offer: one fixed price over the listed products, with optional page-language copy. */
 export interface PublishedOffer {
-  productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number;
-  badge: "hot" | "new" | "limited" | "bestseller" | null; endsAtUtc: string;
+  productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string;
+  badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string;
 }
 
 export interface PublishedCatalog {

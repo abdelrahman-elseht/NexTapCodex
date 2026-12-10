@@ -96,15 +96,17 @@ test.describe("customer view (repo page)", () => {
     return handle;
   }
 
-  // Item window, one option, added to the cart, sheet closed, cart tab open.
+  // Item window, one option, added to the cart; Add keeps the sheet open until the customer closes it.
   async function addOneToCart(page: Page) {
     await openItemWindow(page);
     await tapOption(page);
     await page.waitForTimeout(1_200);
     await page.locator('.sheet .add-cart').tap();
-    // Add flies the photo to the cart and closes the window by itself (catalog.js), so the test waits for that close.
-    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
+    // Add flies the photo and adds the line while keeping the item window open.
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(1, { timeout: 5_000 });
     await page.waitForTimeout(800);
+    await page.locator('#sheet-close').tap();
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
     await page.locator('.tabbar .tab[data-index="2"]').tap();
     await page.waitForTimeout(1_200);
   }
@@ -435,6 +437,10 @@ test.describe("customer view (repo page)", () => {
     if (options.change) await tapOption(page);
     await page.waitForTimeout(1_200);
     await page.locator(".sheet .add-cart").tap();
+    // Add keeps the item window open; the customer closes it with the X.
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(1, { timeout: 5_000 });
+    await page.waitForTimeout(800);
+    await page.locator("#sheet-close").tap();
     await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
     await page.waitForTimeout(800);
     await page.locator('.tabbar .tab[data-index="2"]').tap();
@@ -563,6 +569,7 @@ test.describe("customer view (repo page)", () => {
   });
 
   test("cart stepper stops at 9", async ({ page }) => {
+    test.slow();   // nine taps and two window round trips on the 4x CPU throttle
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await addLine(page, { change: false });

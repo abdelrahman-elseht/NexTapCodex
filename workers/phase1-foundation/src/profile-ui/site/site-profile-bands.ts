@@ -54,7 +54,7 @@ function servicesBand(model: Model, ed: EditorMarks): string {
   // "Book now" goes to WhatsApp when the business has a number there, otherwise the phone (the older renderer's rule).
   const bookingAction = model.contact.whatsapp ? "whatsapp" : "phone";
   const cards = model.services.map((service, index) => serviceCard(service, index, bookingAction, model, ed)).join("");
-  return `<section class="band"${sectionAttrs(ed, "services", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb">${copy("Services")}</h2><div class="carousel" aria-label="${copy("Services")}">${cards}${addCard(ed, "")}</div></section>`;
+  return `<section class="band"${sectionAttrs(ed, "services", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb">${copy("Services")}</h2><div class="carousel" aria-label="${copy("Services")}">${cards}${addCard(ed, "")}</div><div class="photo-dots services-dots" id="services-dots" aria-hidden="true"></div></section>`;
 }
 
 function pickCard(pick: ProfileProduct, index: number, model: Model, ed: EditorMarks): string {
@@ -80,7 +80,8 @@ function pickCard(pick: ProfileProduct, index: number, model: Model, ed: EditorM
 
 function topPicksBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
-  if (!model.topPicks.length && !ed.on) return "";
+  if (!(model.liveOffers?.offers.length) && !model.topPicks.length && !ed.on) return "";
+  if (model.liveOffers?.offers.length) return `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:286px; background:var(--secondary);"><div style="position:relative; width:100%; height:34px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:-1px; color:var(--primary);">${copy("Top picks")}</h2></div><div class="carousel scroll-row" id="home-offers" style="width:358px; height:226px;"></div><div class="photo-dots home-dots" id="home-offers-dots" aria-hidden="true"></div></section>`;
   return [
     `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:286px; background:var(--secondary);">`,
     `<div style="position:relative; width:100%; height:34px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:-1px; color:var(--primary);">${copy("Top picks")}</h2></div>`,
@@ -121,7 +122,7 @@ function aboutBand(model: Model, ed: EditorMarks): string {
   // Arabic pages default to "عن <name>", English pages to "About <name>".
   const defaultHeading = model.language === "ar" ? `عن ${model.businessName}` : `About ${model.businessName}`;
   const heading = model.about.heading?.trim() || defaultHeading;
-  const body = paragraphs.map((paragraph) => `<p class="os-rg body" style="width:358px;">${escapeHtml(paragraph)}</p>`).join("");
+  const body = paragraphs.map((paragraph) => `<p class="about-hl"><span>${escapeHtml(paragraph)}</span></p>`).join("");
   return `<section class="band"${sectionAttrs(ed, "about", true)} style="min-height:160px; padding-bottom:0; background:var(--secondary); color:var(--primary);"><h2 class="h2 pop-sb">${escapeHtml(heading)}</h2>${body}</section>`;
 }
 

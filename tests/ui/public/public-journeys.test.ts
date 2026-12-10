@@ -63,6 +63,9 @@ describe("prototype public order journey", () => {
     await page.locator("#item-sheet").waitFor({ state: "visible" });
     await page.locator("#add-cart").click();
     await expect.poll(() => page.locator("#cart-badge flow-number").getAttribute("value")).toBe("1");
+    // Add keeps the item window open; close it so the tab bar is clickable.
+    await page.locator("#sheet-close").click();
+    await expect.poll(() => page.locator("#item-sheet").getAttribute("open")).toBeNull();
     await page.getByRole("button", { name: "Cart", exact: true }).click();
     await expect.poll(() => page.locator("#cart-items").innerText()).toContain("House cappuccino");
     await page.locator("#cart-summary .cart-confirm").click();

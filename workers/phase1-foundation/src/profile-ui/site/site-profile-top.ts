@@ -48,6 +48,11 @@ function hero(model: BusinessProfileViewModel, ed: EditorMarks): string {
   ].join("");
 }
 
+// Prototype person icon: "ico-plain" bobs until the contact is added, then "ico-done" (person with a tick) shows.
+const contactsIcon = '<svg class="contacts-ico" viewBox="0 0 24 24" aria-hidden="true">'
+  + '<g class="ico-plain"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></g>'
+  + '<g class="ico-done"><circle cx="9" cy="8" r="4"/><path d="M1 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/><path d="M17 12l2.2 2.2L23 10"/></g></svg>';
+
 // The contact file (vcard) as a link, as the older renderer did; without one, the phone number opens the dialer. No contact means no band.
 function contactsBand(model: BusinessProfileViewModel, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
@@ -56,20 +61,23 @@ function contactsBand(model: BusinessProfileViewModel, ed: EditorMarks): string 
   const href = vcard || (phone ? `tel:${phone}` : "");
   if (!href) return "";
   const tracking = vcard ? analyticsAttr(model.analyticsActions, "vcard") : "";
-  return `<div class="contacts-band"${sectionAttrs(ed, "add-contact", true)}><a class="contacts-btn" href="${escapeHtml(safeHref(href))}" aria-label="${escapeHtml(copy("Add {name} to contacts", { name: model.businessName }))}"${tracking}>${siteGlyph("contacts")}<span>${copy("Add to contacts")}</span></a></div>`;
+  return `<div class="contacts-band"${sectionAttrs(ed, "add-contact", true)}><a class="contacts-btn" href="${escapeHtml(safeHref(href))}" aria-label="${escapeHtml(copy("Add {name} to contacts", { name: model.businessName }))}"${tracking}>${contactsIcon}<span>${copy("Add to contacts")}</span></a></div>`;
 }
 
+// Today's update: the message runs on an endless tape (shell.js clones it to fill the bar). The label and age are not shown,
+// as in the prototype; they stay in the accessible name so the owner's text is still read out.
 function updateBanner(model: BusinessProfileViewModel, ed: EditorMarks): string {
   const update = model.update;
   if (!update?.message) return "";
-  const edge = inlineStart(model.language);
+  const copy = siteCopy(model.language);
+  const label = [update.label, update.age].filter(Boolean).join(", ");
   return [
-    `<section class="update"${sectionAttrs(ed, "update", true)}>`,
-    '<div class="update-head">',
-    `<p class="abs os-rg caption" style="${edge}:0; top:2px; width:86px; height:14px; color:var(--accent); white-space:nowrap;">${escapeHtml(update.label)}</p>`,
-    `<p class="abs os-rg smalltxt" style="${edge}:102px; top:3.5px; width:58px; height:11px; color:var(--white); white-space:nowrap;">${escapeHtml(update.age)}</p>`,
-    "</div>",
-    `<p class="os-sb body-lg update-message">${escapeHtml(update.message)}</p>`,
+    `<section class="update" aria-label="${escapeHtml(copy("Today's update"))}"${sectionAttrs(ed, "update", true)}>`,
+    '<div class="tape">',
+    '<div class="tape__track">',
+    `<ul class="tape__group"><li class="tape__item">${escapeHtml(update.message)}</li></ul>`,
+    "</div></div>",
+    label ? `<span class="visually-hidden">${escapeHtml(label)}</span>` : "",
     "</section>",
   ].join("");
 }

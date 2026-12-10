@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { applyOfferEffectsToCatalog, liveOffersOf, type ScheduleSnapshotEffect } from "@/workers/phase1-foundation/src/domain/schedule-effects";
 import type { PublishedCatalog } from "@/workers/phase1-foundation/src/domain/catalog";
+import { offerProductIds } from "@/workers/phase1-foundation/src/domain/schedule-offers";
 
 const catalog = {
   pageId: "page", revision: 1, categories: [],
@@ -15,15 +16,38 @@ const catalog = {
 const effect = (payload: unknown): ScheduleSnapshotEffect => ({ kind: "offer", generation: 1, payload, timezone: "UTC", endsAtUtc: "2099-01-01T00:00:00.000Z" });
 
 describe("schedule offer bundles", () => {
-  it("turns a fixed price over several products into one catalog offer with the old total", () => {
-    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: "limited", title: "A little extra", description: "Save 1.00 EGP" })]);
-    expect(result.offers).toEqual([{ productIds: ["latte", "croissant"], title: "A little extra", description: "Save 1.00 EGP", priceMinor: 800, priceMinorBefore: 900, badge: "limited", endsAtUtc: "2099-01-01T00:00:00.000Z" }]);
+  it("turns a fixed price over several products into one catalog offer with the owner's original price and sticker text", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: "limited", title: "A little extra", description: "Save 1.00 EGP", priceMinorBefore: 1000, stickerText: { en: "SAVE", ar: "وفر" } })]);
+    expect(result.offers).toEqual([{ productIds: ["latte", "croissant"], title: "A little extra", description: "Save 1.00 EGP", priceMinor: 800, priceMinorBefore: 1000, badge: "limited", stickerText: { en: "SAVE", ar: "وفر" }, endsAtUtc: "2099-01-01T00:00:00.000Z" }]);
     expect(result.products.every((product) => product.offer === undefined)).toBe(true);
+  });
+
+  it("shows no original price when the owner entered none, even though the items cost more", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: "limited" })]);
+    expect(result.offers?.[0]).not.toHaveProperty("priceMinorBefore");
+  });
+
+  it("fills the default sticker text in both languages when the owner kept it", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: "family" })]);
+    expect(result.offers?.[0]?.stickerText).toEqual({ en: "FAMILY DEAL", ar: "عرض عائلي" });
+  });
+
+  it("refuses an original price that is not above the bundle price", () => {
+    expect(() => applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: null, priceMinorBefore: 800 })])).toThrow("invalid_offer");
+  });
+
+  it("validates the owner's original price and sticker text when an offer is saved", () => {
+    const base = { productIds: ["latte"], discount: { type: "price", value: 500 }, badge: "limited" };
+    expect(offerProductIds({ ...base, priceMinorBefore: 600, stickerText: { en: "LIMITED", ar: "محدود" } })).toEqual(["latte"]);
+    expect(() => offerProductIds({ ...base, priceMinorBefore: 500 })).toThrow("invalid_offer");
+    expect(() => offerProductIds({ ...base, discount: { type: "percent", value: 10 }, priceMinorBefore: 600 })).toThrow("invalid_offer");
+    expect(() => offerProductIds({ ...base, stickerText: { en: "LIMITED", ar: "" } })).toThrow("invalid_offer");
+    expect(() => offerProductIds({ ...base, stickerText: { en: "X".repeat(17), ar: "محدود" } })).toThrow("invalid_offer");
   });
 
   it("keeps per-product discounts on each product, with title and description when given", () => {
     const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte"], discount: { type: "percent", value: 10 }, badge: null, title: "Latte week" })]);
-    expect(result.products[0]?.offer).toEqual({ discount: { type: "percent", value: 10 }, badge: null, endsAtUtc: "2099-01-01T00:00:00.000Z", title: "Latte week", priceMinorBefore: 540, priceMinorAfter: 486 });
+    expect(result.products[0]?.offer).toEqual({ discount: { type: "percent", value: 10 }, badge: null, endsAtUtc: "2099-01-01T00:00:00.000Z", title: "Latte week", stickerText: { en: "OFF", ar: "خصم" }, priceMinorBefore: 540, priceMinorAfter: 486 });
     expect(result.offers).toBeUndefined();
   });
 

@@ -15,7 +15,6 @@
     window.addEventListener('resize', fit);
   })();
 
-  // Add to contacts is a plain link to the business's contact file (rendered by site-profile-top.ts); no script needed.
 
   // Bottom navigation motion (reads the reference video frame by frame):
   // the active bubble sinks, the bar's notch slides under it while the top edge bulges,
@@ -251,3 +250,65 @@
 
     setActive(0);
   })();
+
+
+  // Today's update tape (final-next): the message is written once; this clones it to fill the bar, so the loop is endless at any width.
+  // Measures once, rebuilds on resize (debounced), pauses while the bar is off screen, and holds for 0.8 s after a tap.
+  (() => {
+    const tapes = [...document.querySelectorAll('.tape')];
+    if (!tapes.length) return;
+
+    // Hidden copies: not read out, and nothing in them can take focus.
+    const hiddenCopy = (node) => {
+      const copy = node.cloneNode(true);
+      copy.setAttribute('aria-hidden', 'true');
+      copy.inert = true;
+      return copy;
+    };
+
+    const build = (tape) => {
+      const track = tape.querySelector('.tape__track');
+      const real = track.firstElementChild;
+      // offsetWidth, not getBoundingClientRect: the page is zoomed to the screen, and the loop maths is in unscaled units.
+      const groupWidth = real.offsetWidth;
+      // Groups needed to cover the bar in one half of the track.
+      const perHalf = Math.max(1, Math.ceil(tape.clientWidth / groupWidth));
+      const frag = document.createDocumentFragment();
+      for (let i = 1; i < perHalf; i++) frag.append(hiddenCopy(real)); // rest of first half
+      for (let i = 0; i < perHalf; i++) frag.append(hiddenCopy(real)); // identical second half
+      track.replaceChildren(real, frag);                              // one DOM write
+    };
+
+    const buildAll = () => tapes.forEach(build);
+    buildAll();
+    // The message font loads after the first measure; measure again once it is in.
+    if (document.fonts) document.fonts.ready.then(buildAll);
+
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        for (const entry of entries) entry.target.classList.toggle('is-offscreen', !entry.isIntersecting);
+      });
+      tapes.forEach((t) => io.observe(t));
+    }
+
+    const TAP_HOLD_MS = 800;
+    tapes.forEach((tape) => {
+      let resume = 0;
+      tape.addEventListener('pointerdown', () => {
+        tape.classList.add('is-tapped');
+        clearTimeout(resume);
+        resume = setTimeout(() => tape.classList.remove('is-tapped'), TAP_HOLD_MS);
+      }, { passive: true });
+    });
+
+    let timer;
+    window.addEventListener('resize', () => {
+      clearTimeout(timer);
+      timer = setTimeout(buildAll, 150);
+    }, { passive: true });
+  })();
+
+  // Add to contacts: the link downloads the contact file; afterwards the person shows a tick and stops bobbing.
+  document.querySelectorAll('.contacts-btn').forEach((btn) => {
+    btn.addEventListener('click', () => btn.classList.add('is-added'));
+  });

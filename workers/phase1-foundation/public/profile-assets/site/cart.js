@@ -8,6 +8,14 @@
     // the footer is one component: every [data-footer] slot gets a copy of the template
     const footerTpl = document.getElementById('footer-tpl');
     document.querySelectorAll('[data-footer]').forEach(slot => slot.appendChild(footerTpl.content.cloneNode(true)));
+    // the footer reveal: one observer for every copy. It replays each time a footer scrolls into view; reduced motion shows it at once.
+    if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const footerIo = new IntersectionObserver(es => es.forEach(e => e.target.toggleAttribute('data-in', e.isIntersecting)), { threshold: 0 });
+      document.querySelectorAll('.footer').forEach(f => {
+        f.setAttribute('data-fwr-js', '');
+        footerIo.observe(f);   // the whole footer reveals together, when any part of it is on screen
+      });
+    }
     const brandbarTpl = document.getElementById('brandbar-tpl');
     document.querySelectorAll('[data-brandbar]').forEach(slot => slot.appendChild(brandbarTpl.content.cloneNode(true)));
 
@@ -160,7 +168,7 @@
           <div class="cart-sum-group">
             ${ITEMS.map((it, i) => `<div class="cart-sum-row" data-sum="${i}"><span>${esc(it.name)} <small>x<flow-number value="${it.qty}"></flow-number></small></span><span class="cart-sum-price">${flowMoney(lineOf(it))}</span></div>`).join('')}
           </div>
-          <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount></span></div>
+          <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
           <div class="cart-sum-row" data-fee><span data-fee-label></span><span class="cart-sum-price" data-fee-amount></span></div>
           <div class="cart-sum-total"><span>${SiteCopy.t('Total')}</span><span>${flowMoney(0)}</span></div>
         </div>
@@ -235,7 +243,7 @@
       taxRow.hidden = !rows.tax;
       if (rows.tax) {
         taxRow.querySelector('small').textContent = `(${rows.tax.percent}%)`;
-        taxRow.querySelector('[data-tax-amount]').textContent = money(rows.tax.minor / 100);
+        setFlow(taxRow.querySelector('[data-tax-amount]'), rows.tax.minor / 100);
       }
       const fee = summaryEl.querySelector('[data-fee]');
       const feeRow = rows.service ?? rows.deliveryFee;
@@ -314,7 +322,6 @@
         ],
         countdownBefore: SiteCopy.t('Opening WhatsApp in'),
         countdownAfter: SiteCopy.t('seconds. Press Cancel if you are still not sure.'),
-        thanks: SiteCopy.t('Thank you, your order is pending until the shop confirms it.'),
         cancelLabel: SiteCopy.t('Cancel'),
         openLabel: SiteCopy.t('Open WhatsApp'),
         blockedHint: SiteCopy.t('Your browser blocked the new tab. Press Open WhatsApp to continue.'),
@@ -363,9 +370,7 @@
       const subtotal = r2(lines.reduce((s, v) => s + v, 0));
       const items = ITEMS.map((it, i) => `
           <div class="cf-item">
-            <div><p class="cf-name">${esc(it.name)}</p><p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p>
-              ${it.showOptions && it.options?.length ? `<p class="cf-sub">${it.options.map(option => `${esc(option.name)}: ${esc(option.value)}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${esc(CURRENCY)})` : ''}`).join(' · ')}</p>` : ''}
-            </div>
+            <div><p class="cf-name">${esc(it.name)}</p>${it.qty > 1 ? `<p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p>` : ''}${it.showOptions && it.options?.length ? `<p class="cf-opt">${it.options.map(option => `${esc(option.value)}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${esc(CURRENCY)})` : ''}`).join(' · ')}</p>` : ''}</div>
             <p class="cf-amt">${lines[i].toFixed(2)} ${esc(CURRENCY)}</p>
           </div>`).join('');
       const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} (${rows.tax.percent}%)</dt><dd>${esc(money(rows.tax.minor / 100))}</dd></div>` : '';
@@ -383,7 +388,6 @@
         ${viaWA ? `<div class="cf-banner" role="status" aria-live="polite"><p data-cf-hint>${esc(CF.whatsapp.countdownBefore)} <flow-number class="cf-count" data-cf-count trend="-1" value="${CF.redirectSeconds}"></flow-number> ${esc(CF.whatsapp.countdownAfter)}</p></div>` : ''}
         <div class="cf-window">
           <article class="cf-paper">
-            <div class="cf-stamp-row"><span class="cf-stamp">${viaWA ? esc(CF.stamps.pending) : esc(pagerSent ? CF.stamps.sent : CF.stamps.notSent)}</span></div>
             <div class="cf-content" tabindex="0">
               <header>
                 <p class="cf-merchant">${esc(CF.shopName)}</p>
@@ -402,6 +406,7 @@
               <div class="cf-total">
                 <span>${SiteCopy.t('Total')}</span>
                 <strong>${esc(money(total))}</strong>
+                <div class="cf-stamp-row"><span class="cf-stamp">${viaWA ? esc(CF.stamps.pending) : esc(pagerSent ? CF.stamps.sent : CF.stamps.notSent)}</span></div>
               </div>
               <hr class="cf-rule">
               <dl class="cf-sums">
@@ -412,13 +417,13 @@
               ${viaWA ? `
               <section class="cf-steps">
                 <p class="cf-steps-title">${esc(CF.whatsapp.title)}</p>
-                <ol>${CF.whatsapp.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+                <p class="cf-hint">${esc(CF.whatsapp.steps.join(' '))}</p>
               </section>` : `
               <section class="cf-steps">
                 <p class="cf-steps-title">${esc(CF.onsite.title)}</p>
                 <p class="cf-hint">${esc(CF.onsite.text)}</p>
               </section>`}
-              ${viaWA || pagerSent ? `<p class="cf-thanks">${esc(viaWA ? CF.whatsapp.thanks : CF.onsite.thanks)}</p>` : ''}
+              ${!viaWA && pagerSent ? `<p class="cf-thanks">${esc(CF.onsite.thanks)}</p>` : ''}
             </div>
           </article>
           <div class="cf-slot" aria-hidden="true"></div>

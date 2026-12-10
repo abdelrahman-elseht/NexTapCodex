@@ -62,6 +62,8 @@ A **module assignment** is NexTap-owned permission to expose a stable feature mo
 
 An **owner draft** is private, page-scoped mutable editor state. It has its own revision and does not change public content until explicit publication. A **schedule generation** is one version of a scheduled transition definition. Due work is tied to the generation so retries cannot activate superseded or expired state. A **catalog product** has bilingual titles, optional bilingual descriptions, independent product visibility and price visibility, with EGP represented in integer minor units. The cart remains device-local and is not a Core order.
 
+Offer schedules may carry a presentation badge kind (discount, family, limited, new, combo, hot, bestseller, or sticker), an owner-entered original price (shown struck through only when entered), sticker text in English and Arabic (defaults per text kind when omitted), an optional card image asset ID (falls back to the first product's photo), and an optional custom sticker image asset ID for the sticker kind. The public renderer computes the percentage and savings from the original and offer prices; these fields remain in the existing schedule and catalog JSON records.
+
 An **owner publication intent** binds an existing immutable publication candidate to the draft, grant, module-assignment, and optional catalog revisions that authorized its creation. It does not create a second public pointer. The existing page publication pointer changes only after artifact verification and the established conditional activation operation succeeds. An **operation ID** is a stable opaque identifier reused across retries; a request ID identifies one attempt.
 
 ## Relationships and Lifecycle

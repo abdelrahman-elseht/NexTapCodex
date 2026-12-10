@@ -7,7 +7,7 @@ import type { CatalogOptionGroup, CatalogOptionValue, PublishedCatalog } from ".
 import type { LiveOffers } from "../profile-view-model";
 
 export type LocalizedText = Partial<Record<"en" | "ar", string>>;
-export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | null;
+export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null;
 
 type SiteOptionValue = string | (Exclude<CatalogOptionValue, string> & LocalizedText);
 export type SiteOptionGroup = Omit<CatalogOptionGroup, "values"> & { values: SiteOptionValue[] };
@@ -19,6 +19,7 @@ export interface SiteProductOffer {
   priceMinorBefore?: number;
   discount: { type: "percent" | "fixed"; value: number };
   badge: OfferBadge;
+  stickerText?: LocalizedText;
   endsAtUtc: string;
 }
 
@@ -28,7 +29,10 @@ export interface SiteBundleOffer {
   description?: string;
   priceMinor: number;
   priceMinorBefore?: number;
+  imageAssetId?: string;
+  stickerAssetId?: string;
   badge: OfferBadge;
+  stickerText?: LocalizedText;
   endsAtUtc: string;
 }
 

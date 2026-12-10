@@ -10,7 +10,13 @@ export async function proxyLocalWorker(page: Page, identity: Record<string, stri
     if (!/\/(admin|owner|api|local)\//.test(source.pathname)) return route.continue();
     if (source.pathname.startsWith("/owner/") && request.headers().accept?.includes("text/html")) return route.continue();
     const target = `${workerOrigin}${source.pathname}${source.search}`;
-    const upstream = await route.fetch({ url: target, headers: { ...request.headers(), ...identity } });
-    await route.fulfill({ response: upstream });
+    try {
+      const upstream = await route.fetch({ url: target, headers: { ...request.headers(), ...identity } });
+      await route.fulfill({ response: upstream });
+    } catch (error) {
+      // A request still in flight when the test ends (its page is closed) has nothing left to answer.
+      if (page.isClosed()) return;
+      throw error;
+    }
   });
 }
