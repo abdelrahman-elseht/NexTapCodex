@@ -9,6 +9,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync } from "node:zlib";
 import { scanHtmlValues } from "./site-escape-scan.mjs";
+import { checkCssVars } from "./css-vars-scan.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baseline = JSON.parse(readFileSync(join(root, "scripts/customer-view-baseline.json"), "utf8"));
@@ -148,6 +149,15 @@ rule("escaped-innerhtml", "Owner data written into innerHTML without escaping le
     }
   }
   notes.push(`escaped-innerhtml: ${values} HTML values checked, ${ESCAPE_ALLOW_LINES.size} allow-listed lines`);
+  return problems;
+});
+
+rule("css-vars-defined", "A var(--name) with no definition silently falls back to the browser default: an undefined --fs-body rendered option names in Times New Roman. Define the token, or give the var() a fallback value.", () => {
+  const sourceFiles = [...siteCode, join(siteDir, "fonts/fonts.css"), ...listFiles(rendererDir, /\.ts$/)];
+  const sources = sourceFiles.map((file) => ({ file: relative(root, file).split(sep).join("/"), text: text(file) }));
+  const { problems, warnings, counts } = checkCssVars(sources);
+  for (const warning of warnings) notes.push(`css-vars-defined warning: ${warning}`);
+  notes.push(`css-vars-defined: ${counts.used} names used, ${counts.defined} defined, ${counts.fallbackOnly} fallback-only (warnings)`);
   return problems;
 });
 
