@@ -10,6 +10,10 @@ import { staffApi } from "../../staff-api";
 import { MediaUploadError, prepareMediaUpload } from "@/apps/shared/media/upload-compression";
 import { AsyncRegion as Region, failed, useRequest } from "../../staff-state";
 import { PageSelector, ContractNotice } from "../shared";
+import { photoSlotByteCap } from "@/workers/phase1-foundation/src/domain/media-slots";
+
+// Staff uploads are compressed to the gallery 1x slot cap, which is the limit the error text reports.
+const photoLimit = `${Math.round(photoSlotByteCap("gallery", "1x") / 1024)} KB`;
 
 export function MediaManager({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
   const [pageId, setPageId] = useState(""); const [uploadPageId, setUploadPageId] = useState(""); const [search, setSearch] = useState(""); const [file, setFile] = useState<File | null>(null); const [status, setStatus] = useState(""); const [pending, setPending] = useState(false); const [compressing, setCompressing] = useState(false); const [deleteTarget, setDeleteTarget] = useState<{ id: string; pageId: string } | null>(null); const ar = locale === "ar";
@@ -32,7 +36,7 @@ export function MediaManager({ businessId, locale }: { businessId: string; local
       setCompressing(false);
       if (error instanceof MediaUploadError) {
         setStatus(error.reason === "too_large"
-          ? (ar ? "\u062a\u0639\u0630\u0631 \u062a\u0642\u0644\u064a\u0644 \u062d\u062c\u0645 \u0647\u0630\u0647 \u0627\u0644\u0635\u0648\u0631\u0629 \u0625\u0644\u0649 \u0623\u0642\u0644 \u0645\u0646 16,000 \u0628\u0627\u064a\u062a. \u062c\u0631\u0651\u0628 \u0635\u0648\u0631\u0629 \u0623\u0628\u0633\u0637 \u0623\u0648 \u0623\u0635\u063a\u0631." : "This image cannot be reduced below 16,000 bytes. Try a simpler or smaller image.")
+          ? (ar ? `\u062a\u0639\u0630\u0631 \u062a\u0642\u0644\u064a\u0644 \u062d\u062c\u0645 \u0647\u0630\u0647 \u0627\u0644\u0635\u0648\u0631\u0629 \u0625\u0644\u0649 \u0623\u0642\u0644 \u0645\u0646 ${photoLimit}. \u062c\u0631\u0651\u0628 \u0635\u0648\u0631\u0629 \u0623\u0628\u0633\u0637 \u0623\u0648 \u0623\u0635\u063a\u0631.` : `This image cannot be reduced below ${photoLimit}. Try a simpler or smaller image.`)
           : error.reason === "unsupported"
             ? (ar ? "\u0647\u0630\u0627 \u0627\u0644\u0645\u062a\u0635\u0641\u062d \u0644\u0627 \u064a\u062f\u0639\u0645 \u0645\u0639\u0627\u0644\u062c\u0629 \u0627\u0644\u0635\u0648\u0631\u0629. \u062c\u0631\u0651\u0628 \u0645\u062a\u0635\u0641\u062d\u064b\u0627 \u0645\u062f\u0639\u0648\u0645\u064b\u0627 \u0623\u0648 \u0635\u0648\u0631\u0629 \u0623\u062e\u0631\u0649." : "This browser cannot process the image. Try a supported browser or another image.")
             : (ar ? "\u062a\u0639\u0630\u0631\u062a \u0645\u0639\u0627\u0644\u062c\u0629 \u0627\u0644\u0635\u0648\u0631\u0629. \u0644\u0645 \u064a\u062a\u0645 \u0631\u0641\u0639\u0647\u0627\u061b \u062c\u0631\u0651\u0628 \u0635\u0648\u0631\u0629 \u0623\u062e\u0631\u0649." : "Image processing failed. Your image was not uploaded; try another image."));
