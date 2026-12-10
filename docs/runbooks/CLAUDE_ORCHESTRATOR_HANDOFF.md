@@ -97,12 +97,18 @@ Prototype work in `F:\projects\Components\receipt-printer\` (outside the repo, n
 - `confirm-bottom-up-v4\index.html`: working copy with item details/options and the receipt pager.
 - `confirm-bottom-up-v4\final\`: the optimized build (CSS/JS split and minified, idle loops stopped, self-hosted fonts except Open Sans 600, which stays on Google until a local WOFF2 exists; AVIF/WebP images: 24.1 MB to 6.4 MB, first viewport 4.8 MB to 164 KB). Its README lists checklist rows A01-A42 and how each was preserved.
 - `perf-notes\ANIMATION_INVENTORY.md`: the 36-entry original checklist. Do not apply its "reduce cart dust particles" idea (changes the look).
-- Nothing has been opened in a browser yet.
+- `perf-notes\PAGE_INVENTORY.md`: 69 ordered page points (P001-P069: preloader phases, infinite tape, topics, offers, services order, every section and screen). `perf-notes\GAPS.md`: static comparison of `final` against the original, 0 gaps found.
+- `perf-notes\parity\`: the full browser test (Sol-built, never run yet). `run.mjs` (parity + orchestration), `behaviour.mjs` (11 flows), `perf.mjs` (load, taps, scroll smoothness, idle and hidden cost), `test-points.json` (every P and A id mapped; the dry run fails if any id is uncovered), `README.md`. Run it from `F:\projects\Components\receipt-printer` (it loads Playwright and sharp from the repo's `node_modules`): `node perf-notes/parity/run.mjs --dry-run`, then `--confirmed`, filters with `--only`.
+- An older bench under `perf-notes\bench\` (partial coverage) is superseded; ignore it.
+
+Owner rule (2026-12-10): the original `confirm-bottom-up\index.html` is the ground truth for design AND animation: every section, its content order, the preloader, the tape, every micro-interaction. Optimization may only improve how things run, never remove or change what the user sees. Intentional differences only: item options/details, the on-site Table card, the receipt Table row and Sent/Not sent stamp text, AVIF/WebP markup, fonts.
 
 ## 6. Next steps
 
-1. Browser checks need the user's yes first: follow the `web-perf-optimise` skill (`C:\Users\elseh\.claude\skills\web-perf-optimise\SKILL.md`): dry-run the plan, ask with its options, run only with `--confirmed`. This covers the visual and motion comparison of `final` and the repo public page against the original at 360-430px, then 3G and slow-CPU runs.
-2. Phase 3 (staging, Cloudflare) when the user opens it.
+1. Run the full parity test. The user said yes to the plan (385 scenarios, about 59 minutes, local Chrome) but moved it to a new session; the dry run passed with coverage P 69/69 and A 42/42. Show the dry run once more, get the user's yes in the new session, then run `node perf-notes/parity/run.mjs --confirmed` in the background from `F:\projects\Components\receipt-printer`. It is the harness's first run: if failures come from the test itself, have Sol fix the harness and rerun only the failing scenarios from the same list. Known traps: the preloader blocks taps for about 7.8 s (wait until `elementFromPoint` at the tab bar is inside `.tabbar`); the item window stays open after Add to cart (close via `#sheet-close`); the original has one pre-existing 404.
+2. Real gaps go to Sol as fix slices in `confirm-bottom-up-v4\final\src\` (rebuild the minified files), and also in `v4\index.html` if they apply there. Then rerun the failed points, then the full test. Repeat until parity passes everywhere and the speed numbers stop improving.
+3. Then port anything changed in `final` to the repo's public site (`workers/phase1-foundation/public/profile-assets/site/`), run `npm.cmd run check:all` with TEMP on C:, and commit.
+4. Phase 3 (staging, Cloudflare) when the user opens it.
 
 ## 7. Never commit
 
