@@ -1,0 +1,49 @@
+{
+  "_comment": "Budgets, known violations and protected hashes for scripts/check-customer-view.mjs. Raise a budget only with the owner's OK; knownViolations may shrink, never grow.",
+  "brotliBudget": {
+    "cart-order.js": 2851,
+    "cart.js": 9035,
+    "catalog-data.js": 2749,
+    "catalog.js": 7262,
+    "decode.js": 185,
+    "editor-cart-sample.js": 481,
+    "editor-marks.js": 1215,
+    "faq.js": 1990,
+    "flow-number.js": 2423,
+    "morph-dialog.js": 2909,
+    "pager-request.js": 448,
+    "preloader-gate.js": 692,
+    "scroll-thumb.js": 480,
+    "select-pill.js": 1528,
+    "services.js": 346,
+    "shell.js": 3726,
+    "site-rtl.css": 1257,
+    "site.css": 14148,
+    "sw-register.js": 261,
+    "windows.js": 2777
+  },
+  "imageCap": {
+    "bytes": 16384,
+    "hardBytes": 20480,
+    "maxBetween": 3
+  },
+  "fontFamilies": [
+    "Poppins",
+    "Open Sans",
+    "Tajawal",
+    "SFMono-Regular",
+    "Menlo",
+    "Consolas"
+  ],
+  "knownViolations": {
+    "images": [
+    ],
+    "fontFamilies": [
+      "Instrument Sans"
+    ]
+  },
+  "prototype": {
+    "path": "F:/projects/Components/receipt-printer/confirm-bottom-up/index.html",
+    "sha256": "95afe07923c3d4e0b5ae478e2a1c23bf444b33b4e33b33bfec0c52ae64c6f25c"
+  }
+}

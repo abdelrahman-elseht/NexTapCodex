@@ -18,6 +18,8 @@ Playwright E2E tests live in `tests/e2e/` and use `tests/e2e/playwright.config.t
 
 `npm run check:all` is the canonical pre-review gate. It runs the local checks and full Vitest suite in sequence, stopping at the first failure.
 
+Customer view guards (the bound prototype page at `/local/preview/site`): `npm run check:customer-view` is a static check of `workers/phase1-foundation/public/profile-assets/site` (no inline base64 images, Brotli budgets, image caps, allowed font families, asset paths, plain stylesheet link, prototype hash). Known violations and budgets are in `scripts/customer-view-baseline.json`; they may shrink, never grow. `tests/e2e/customer-view.spec.ts` is the browser half: it taps the page at 390x844 on a 4x slower CPU (mobile-chromium project only), and each check that fails today is a `test.fixme` labelled with the port slice that fixes it. Run it with `npx playwright test -c tests/e2e/playwright.config.ts customer-view --project=mobile-chromium`. On Windows, set `NEXTAP_VITE_CACHE_DIR` to a folder outside the repo (for example `E:\nextap-tmp\vite`) first, because the default Vite cache under `apps/staff/node_modules/.vite` is locked.
+
 Run from the repository root:
 
 ```sh
