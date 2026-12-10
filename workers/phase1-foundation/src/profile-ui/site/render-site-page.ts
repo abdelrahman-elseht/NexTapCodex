@@ -20,27 +20,29 @@ import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
 
 const siteAssetBase = "/profile-assets/site";
-const firstPaintGate = '<style>:where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }</style>';
+// Before site.css arrives the intro's cover is drawn inline, so the page cannot show under it. The letters wait for --app-css like the page does.
+const firstPaintGate = '<style>:where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
+  + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: #490F24; }'
+  + '#preloader[hidden] { display: none; } #preloader p, #preloader .pl-rule { visibility: var(--app-css, hidden); }</style>';
 
 // Same order and placement as the prototype: head scripts run before the body is parsed, body scripts run at the end of the body.
 // Classic scripts without defer keep the prototype's synchronous execution order.
 const headScripts = ["select-pill", "flow-number"];
 // catalog-data.js maps the embedded site data (site-data.ts) for catalog.js, so it runs first.
-// The bound page adds the preloader gate and the service worker registration after the prototype scripts.
+// The bound page runs the preloader gate from its markup (site-body-preloader.ts) and defers the head and body scripts (order kept); sw-register follows them.
 // profile-cart-routing.js (shared with the old public cart: charge arithmetic and the WhatsApp URL) and cart-order.js run before cart.js.
 const bodyScripts = ["catalog-data", "catalog", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
-const boundScripts = [...bodyScripts, "preloader-gate", "sw-register"];
+const boundScripts = [...bodyScripts, "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
-const editorScripts = ["catalog-data", "catalog", "editor-cart-sample", ...bodyScripts.slice(2), "editor-marks", "preloader-gate", "sw-register"];
+const editorScripts = ["catalog-data", "catalog", "editor-cart-sample", ...bodyScripts.slice(2), "editor-marks", "sw-register"];
 
 // Self-hosted prototype Poppins and Open Sans faces are in site/fonts. Only first-view Latin faces are preloaded.
 const selfHostedFontsCss = `${siteAssetBase}/fonts/fonts.css`;
 const preloadedFonts = [`${siteAssetBase}/fonts/open-sans-latin-400.woff2`, `${siteAssetBase}/fonts/open-sans-latin-600.woff2`, `${siteAssetBase}/fonts/poppins-latin-500.woff2`, `${siteAssetBase}/fonts/poppins-latin-600.woff2`];
 // The prototype uses Open Sans 400/600 and Poppins 500/600; both bound and raw pages use the local font sheet.
-const selfHostedFontLinks = [
-  ...preloadedFonts.map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`),
-  `<link rel="stylesheet" href="${selfHostedFontsCss}">`,
-];
+const selfHostedFontPreloads = preloadedFonts.map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`);
+const selfHostedFontLinks = [...selfHostedFontPreloads, `<link rel="stylesheet" href="${selfHostedFontsCss}">`];
+const selfHostedFontSheet = `<link rel="stylesheet" href="${selfHostedFontsCss}">`;
 // Arabic pages use Tajawal (the repo's profile font, with Arabic and Latin ranges) for all text, so only its two faces load.
 const arabicFontLinks = ["/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2", "/profile-assets/fonts/tajawal-600-700.af75b068ceb5b62b.woff2"]
   .map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`);
@@ -48,6 +50,8 @@ const arabicStylesheet = `${siteAssetBase}/site-rtl.css`;
 
 // a name starting with "/" is a shared public script (path as given); any other name is a file of the site folder
 const scriptTag = (name: string) => `<script src="${name.startsWith("/") ? name : `${siteAssetBase}/${name}.js`}"></script>`;
+// Deferred scripts keep their document order and run after parsing, before DOMContentLoaded.
+const deferScriptTag = (name: string) => scriptTag(name).replace("></script>", " defer></script>");
 
 interface ShellOptions {
   title: string;
@@ -60,9 +64,13 @@ interface ShellOptions {
   editor?: boolean;
   /** Extra attributes on the html element (editor only: the catalog sample flag). */
   htmlAttrs?: string;
+  /** Bound page: page scripts run after parsing in the same order, so the preloader gate runs first. */
+  deferScripts?: boolean;
+  /** Bound page: the font sheet is linked in the body after the preloader gate, so the gate does not wait for it. */
+  fontSheetInBody?: boolean;
 }
 
-function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, language = "en", editor = false, htmlAttrs = "" }: ShellOptions): string {
+function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false }: ShellOptions): string {
   const rtl = language === "ar";
   return [
     "<!DOCTYPE html>",
@@ -77,12 +85,12 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, l
     ...(rtl ? [`<link rel="stylesheet" href="${arabicStylesheet}">`] : []),
     ...(editor ? ['<link rel="stylesheet" href="/profile-assets/editor/editor-bridge.css">'] : []),
     ...(editor ? ['<script src="/profile-assets/editor/editor-bridge.js" defer></script>'] : []),
-    ...headScripts.map(scriptTag),
+    ...headScripts.map(deferScripts ? deferScriptTag : scriptTag),
     "</head>",
     `<body${bodyClass}>`,
-    body.replace('<!-- site stylesheet -->', `<link rel="stylesheet" href="${siteAssetBase}/site.css">`),
+    body.replace('<!-- site stylesheet -->', `${fontSheetInBody ? selfHostedFontSheet : ""}<link rel="stylesheet" href="${siteAssetBase}/site.css">`),
     renderSiteDataScript(siteData),
-    ...scripts.map(scriptTag),
+    ...scripts.map(deferScripts ? deferScriptTag : scriptTag),
     "</body>",
     "</html>",
     "",
@@ -97,7 +105,7 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const page = sitePageData(model);
   const settings = siteCartSettings(model);
   if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug };
-  return { ...base, ...siteCatalogData(catalog, model.liveOffers), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug };
+  return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug };
 }
 
 /** Editor markers on the static cart screens (their contents are rendered by cart.js). */
@@ -137,8 +145,10 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     bodyClass: "",
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays,
     siteData: options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null)),
-    fontLinks: language === "ar" ? arabicFontLinks : selfHostedFontLinks,
+    fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
     scripts: editor ? editorScripts : boundScripts,
+    deferScripts: !editor,
+    fontSheetInBody: !editor && language !== "ar",
     language,
     editor,
     htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",

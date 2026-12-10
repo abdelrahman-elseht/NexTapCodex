@@ -10,7 +10,7 @@ Owner preview (editor): `site-editor-marks.ts` owns the `data-edit-*` attributes
 
 Pointers: view model types in `../profile-view-model.ts`; demo values in `../demo-fixtures.ts`; optional-field validation in `../../domain/profile-validation.ts`; tests in `tests/unit/site-profile-body.test.ts` and `tests/ui/public/public-journeys.test.ts`.
 
-Page values: `site-page-data.ts` maps the view model to the `page` field of the site data block (WhatsApp number for Book now, Vodafone Cash number, Wi-Fi settings, About text for the empty cart); `site-body-preloader.ts` exports the gated preloader (hidden until `preloader-gate.js` runs).
+Page values: `site-page-data.ts` maps the view model to the `page` field of the site data block (WhatsApp number for Book now, Vodafone Cash number, Wi-Fi settings, About text for the empty cart); `site-body-preloader.ts` exports the gated preloader (hidden until the inline gate `sitePreloaderGateScript` runs; the editor renders no preloader markup).
 
 Cart settings: `site-cart-settings.ts` maps the view model to `settings` (order types from the presentation, charges, WhatsApp destination, receipt shop); the cart behaviour is `public/profile-assets/site/cart.js` and `cart-order.js`. The raw page embeds the fixture settings.
 

@@ -17,5 +17,48 @@ export const sitePreloaderMarkup = String.raw`
 
 `;
 
-/** The bound page starts hidden; preloader-gate.js shows it only when the intro should play. */
-export const sitePreloaderGatedMarkup = sitePreloaderMarkup.replace('<div id="preloader">', '<div id="preloader" hidden>');
+// Preloader gate: decides whether the intro (the #preloader markup, hidden by default) plays on this load, and when it opens.
+// Ported from the older runtime (components/preloader.js). The intro's look and timing are in site.css.
+// It plays once per tab session, never with reduced motion, and never in the owner's editor preview (the editor renders no #preloader markup, so the gate exits there).
+// The opening waits for the stylesheet (--app-css), fonts and pictures in the first viewport; a 3 s cap stops a stalled file from holding it, and the stylesheet poll stops at the same 3 s.
+export const sitePreloaderGateScript = String.raw`(() => {
+  const el = document.getElementById("preloader");
+  if (!el) return;
+  const root = document.documentElement;
+  const remove = () => el.remove();
+  let seen = false;
+  try { seen = sessionStorage.getItem("nextap:intro-seen") === "1"; } catch (_) { /* storage blocked: the intro plays on each load */ }
+  if (root.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches || seen) { remove(); return; }
+  try { sessionStorage.setItem("nextap:intro-seen", "1"); } catch (_) { /* see above */ }
+  el.hidden = false;
+  const stop = setTimeout(remove, 7500);
+  const ready = () => {
+    clearTimeout(stop);
+    if (performance.now() < 400) { remove(); return; }
+    root.classList.add("is-leaving");
+    setTimeout(remove, 1300);
+  };
+  const styled = () => new Promise((done) => {
+    const deadline = performance.now() + 3000;
+    const check = () => {
+      if (/visible/.test(getComputedStyle(root).getPropertyValue("--app-css")) || performance.now() >= deadline) { done(); return; }
+      setTimeout(check, 30);
+    };
+    check();
+  });
+  const pictures = () => Promise.all([...document.images].filter((img) => {
+    const box = img.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && box.top < innerHeight;
+  }).map((img) => img.decode().catch(() => {})));
+  const go = () => {
+    if (document.readyState === "loading") return;
+    document.removeEventListener("readystatechange", go);
+    Promise.race([Promise.all([styled(), document.fonts.ready, pictures()]), new Promise((done) => setTimeout(done, 3000))]).then(ready);
+  };
+  document.addEventListener("readystatechange", go);
+  go();
+})();`;
+
+/** The gate runs inline after the markup, before deferred page scripts and content paint. */
+export const sitePreloaderGatedMarkup = sitePreloaderMarkup.replace('<div id="preloader">', '<div id="preloader" hidden>')
+  + `\n<script>${sitePreloaderGateScript}</script>\n`;

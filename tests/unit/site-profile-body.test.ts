@@ -38,8 +38,10 @@ describe("bound site profile body", () => {
     const html = renderSitePage(northsideDemoProfile);
     const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
     const gate = head.indexOf(":where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }");
-    const stylesheet = head.indexOf('<link rel="stylesheet"');
+    // Stylesheets may sit in the body (after the preloader); the gate must still come before the first one in the document.
+    const stylesheet = html.indexOf('<link rel="stylesheet"') - html.indexOf("<head>");
     expect(gate).toBeGreaterThan(-1);
+    expect(stylesheet).toBeGreaterThan(-1);
     expect(gate).toBeLessThan(stylesheet);
     expect(readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8")).not.toContain(":where(body");
   });
