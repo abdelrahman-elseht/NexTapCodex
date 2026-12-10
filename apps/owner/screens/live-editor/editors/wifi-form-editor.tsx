@@ -1,4 +1,4 @@
-// Owns the Wi-Fi editor: the network (name, password or open network, QR photo) above the visitor form (on/off, retention, fields).
+// Owns the Wi-Fi editor: the network (name, password or open network, generated QR) above the visitor form.
 // Excludes visitor submissions and leads. Network saves PUT /wifi-network (moves the profile draft revision); the form saves PUT /wifi-form.
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
@@ -6,22 +6,22 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerAccessError, OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
-import type { ProfileImage } from "../profile-model";
 import { pick, type Locale } from "../copy";
 import { Field, Segmented, Switch } from "./controls";
 import { EditorFooter } from "./editor-footer";
-import { PhotoPicker, type EditorContext } from "./photo-picker";
+import type { EditorContext } from "./photo-picker";
+import { createWifiQrSvg } from "./wifi-qr";
 
 type FieldType = "text" | "email" | "phone" | "number";
 type WifiField = { name: string; type: FieldType; required: boolean; label: string };
 type WifiForm = { revision: number; assigned: boolean; enabled: boolean; retentionDays: number; fields: WifiField[] };
-type WifiNetwork = { draftRevision: number; entitled: boolean; ssid: string; password: string | null; qrMediaAssetId: string | null };
+type WifiNetwork = { draftRevision: number; entitled: boolean; ssid: string; password: string | null; qrSvg: string | null };
 
 const MAX_FIELDS = 20;
 
 /** Comparable network state: an open network stores no password, whatever the field held. */
 function networkKey(network: WifiNetwork, isOpen: boolean): string {
-  return JSON.stringify({ ssid: network.ssid.trim(), password: isOpen ? null : network.password ?? "", qrMediaAssetId: network.qrMediaAssetId });
+  return JSON.stringify({ ssid: network.ssid.trim(), password: isOpen ? null : network.password ?? "" });
 }
 const TYPES: Array<{ value: FieldType; en: string; ar: string }> = [
   { value: "text", en: "Text", ar: "نص" },
@@ -39,7 +39,6 @@ function wifiErrorMessage(error: unknown, locale: Locale): string {
   const code = (error as { code?: unknown } | null)?.code;
   if (code === "invalid_wifi_network") return pick(locale, "Enter a network name from 1 to 32 characters.", "أدخل اسم شبكة من 1 إلى 32 حرفًا.");
   if (code === "invalid_wifi_password") return pick(locale, "Use a password of 8 to 63 characters, or turn on open network.", "استخدم كلمة مرور من 8 إلى 63 حرفًا، أو فعّل الشبكة المفتوحة.");
-  if (code === "wifi_qr_media_invalid") return pick(locale, "Choose a PNG, JPG or WebP photo for the QR code.", "اختر صورة PNG أو JPG أو WebP لرمز QR.");
   return asError(error).message;
 }
 
@@ -85,8 +84,6 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
     [fields[index], fields[target]] = [fields[target]!, fields[index]!];
     setField({ fields });
   };
-  const qrImage: ProfileImage | null = network.qrMediaAssetId ? { src: "", alt: "", mediaAssetId: network.qrMediaAssetId } : null;
-
   async function save() {
     const ssid = network!.ssid.trim();
     if (ssid.length < 1 || ssid.length > 32) return setError(pick(locale, "Enter a network name from 1 to 32 characters.", "أدخل اسم شبكة من 1 إلى 32 حرفًا."));
@@ -96,16 +93,17 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
     if (!Number.isInteger(form!.retentionDays) || form!.retentionDays < 1 || form!.retentionDays > 7) return setError(pick(locale, "Keep visitor data from 1 to 7 days.", "احتفظ ببيانات الزوار من 1 إلى 7 أيام."));
     setError(null);
     try {
-      if (networkKey(network!, open) !== initialNetwork) {
+      if (networkKey(network!, open) !== initialNetwork || (network!.entitled && !network!.qrSvg)) {
+        const qrSvg = createWifiQrSvg(ssid, password);
         const saved = await ownerPut<{ draftRevision: number }>(ctx.businessId, ctx.pageId, "/wifi-network", {
           expectedRevision: network!.draftRevision,
           ssid,
           password,
-          qrMediaAssetId: network!.qrMediaAssetId,
+          qrSvg,
         });
         onDraftRevision(saved.draftRevision);
         setInitialNetwork(networkKey({ ...network!, ssid, password: password ?? null }, open));
-        setNetwork({ ...network!, ssid, password, draftRevision: saved.draftRevision });
+        setNetwork({ ...network!, ssid, password, qrSvg, draftRevision: saved.draftRevision });
       }
       if (JSON.stringify(form) !== initialForm) {
         await ownerPut(ctx.businessId, ctx.pageId, "/wifi-form", {
@@ -142,13 +140,6 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
               </div>
             </Field>
           )}
-          <PhotoPicker
-            ctx={ctx}
-            label={pick(locale, "Network QR code photo", "صورة رمز QR للشبكة")}
-            alt={pick(locale, "Wi-Fi network QR code", "رمز QR لشبكة الواي فاي")}
-            image={qrImage}
-            onChange={(next) => setNetwork({ ...network, qrMediaAssetId: next.mediaAssetId ?? null })}
-          />
         </section>
 
         <section className="grid gap-4" aria-labelledby="wifi-visitor-heading">

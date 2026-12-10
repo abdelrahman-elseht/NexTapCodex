@@ -59,7 +59,7 @@
     type: f.type === "phone" ? "tel" : f.type,
     check: f.type === "phone" ? (v) => v.replace(/\D/g, "").length >= 10 : (v) => v.trim().length > 0,
   }));
-  const WIFI = { slug: wifi.slug, ssid: wifi.ssid, pass: wifi.password || "", qrDataUrl: wifi.qrDataUrl || "" };
+  const WIFI = { formId: wifi.formId, ssid: wifi.ssid, pass: wifi.password || "", qrSvg: wifi.qrSvg };
 
   function wifiPlaceholder(f) {
     if (f.type === "tel") return "01XXXXXXXXX";
@@ -98,32 +98,15 @@
   wifiGet.disabled = !wifiValid();
   wifiForm.addEventListener("input", () => { wifiGet.disabled = !wifiValid(); });
 
-  // The QR library (MIT, qrcode-generator) loads only when the Wi-Fi window is used and the page has no QR image
-  let qrLib = null;
-  const loadQr = () => qrLib || (qrLib = new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = "/profile-assets/site/assets/vendor/qrcode-generator.js";
-    s.onload = () => resolve();
-    s.onerror = () => { qrLib = null; reject(new Error("QR library did not load")); };
-    document.head.append(s);
-  }));
-  const escapeWifi = (s) => s.replace(/[\\;,:"]/g, "\\$&");
-  const showQr = async () => {
-    if (wifiQr.childElementCount) return;
-    if (/^data:image\/(?:png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(WIFI.qrDataUrl)) {
-      const img = document.createElement("img");
-      img.src = WIFI.qrDataUrl;
-      img.alt = SiteCopy.t("Wi-Fi network QR code");
-      wifiQr.append(img);
-      return;
-    }
-    await loadQr();
-    const qr = qrcode(0, "M");
-    const auth = WIFI.pass ? `WIFI:T:WPA;S:${escapeWifi(WIFI.ssid)};P:${escapeWifi(WIFI.pass)};;` : `WIFI:T:nopass;S:${escapeWifi(WIFI.ssid)};;`;
-    qr.addData(auth);
-    qr.make();
-    wifiQr.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 8 });
+  const showQr = () => {
+    if (!WIFI.qrSvg || wifiQr.childElementCount) return;
+    const img = document.createElement("img");
+    img.src = `data:image/svg+xml,${encodeURIComponent(WIFI.qrSvg)}`;
+    img.alt = ""; // The QR container provides the accessible name.
+    img.width = img.height = 176;
+    wifiQr.append(img);
   };
+  if (!WIFI.qrSvg) wifiQr.remove();
 
   let idempotencyKey = "";
   const newKey = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
@@ -146,11 +129,7 @@
   };
 
   const showDetails = () => {
-    document.getElementById("wifi-ssid").textContent = WIFI.ssid;
-    const passRow = document.getElementById("wifi-copy-pass").closest(".wifi-row");
-    if (WIFI.pass) document.getElementById("wifi-pass").textContent = WIFI.pass;
-    else passRow.remove();
-    showQr().catch(() => {});
+    showQr();
     wifiSheet.classList.add("is-flipped");
   };
   // With no visitor fields there is nothing to submit: the button shows the network details straight away.
@@ -159,7 +138,7 @@
     wifiGet.disabled = false;
   }
 
-  wifiQa.addEventListener("click", (e) => { e.preventDefault(); if (!WIFI.qrDataUrl) loadQr().catch(() => {}); });
+  wifiQa.addEventListener("click", (e) => e.preventDefault());
   wifiForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (WIFI_FIELDS.length === 0) return showDetails();
@@ -178,7 +157,13 @@
   });
   // closing the window shows the form again
   wifiDlg.addEventListener("close", () => wifiSheet.classList.remove("is-flipped"));
+  document.getElementById("wifi-ssid").textContent = WIFI.ssid;
   document.getElementById("wifi-copy-name").addEventListener("click", (e) => copyText(WIFI.ssid, e.currentTarget));
   const passCopy = document.getElementById("wifi-copy-pass");
-  if (WIFI.pass) passCopy.addEventListener("click", (e) => copyText(WIFI.pass, e.currentTarget));
+  if (WIFI.pass) {
+    document.getElementById("wifi-pass").textContent = WIFI.pass;
+    passCopy.addEventListener("click", (e) => copyText(WIFI.pass, e.currentTarget));
+  } else {
+    passCopy.closest(".wifi-row").remove();
+  }
 })();

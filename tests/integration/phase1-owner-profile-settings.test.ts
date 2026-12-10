@@ -2,6 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import { createWifiQrSvg } from "../../apps/owner/screens/live-editor/editors/wifi-qr";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
@@ -48,40 +49,68 @@ describe("owner profile settings: Wi-Fi network, order types, sparse drafts", ()
 
   afterEach(async () => miniflare?.dispose());
 
-  it("saves the Wi-Fi network name and password on the profile draft and rejects a short password", async () => {
+  it("saves the Wi-Fi credentials and owner QR in the draft and publication", async () => {
     const read = await app.request(`${base}/wifi-network`, { headers: owner }, env);
     expect(read.status).toBe(200);
     const before = await read.json() as { draftRevision: number; entitled: boolean; ssid: string };
-    expect(before).toMatchObject({ entitled: true, ssid: "Northside-Guest" });
+    expect(before).toMatchObject({ entitled: true, ssid: "Northside-Guest", qrSvg: null });
+    const qrSvg = createWifiQrSvg("Cafe Guest", "cafe-guest-2026");
 
     const short = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
-      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: "Cafe", password: "short", qrMediaAssetId: null }) }, env);
+      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: "Cafe", password: "short", qrSvg }) }, env);
     expect(short.status).toBe(422);
     expect(await short.json()).toEqual({ error: "invalid_wifi_password" });
 
     const saved = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
-      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: " Cafe Guest ", password: "cafe-guest-2026", qrMediaAssetId: null }) }, env);
+      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: " Cafe Guest ", password: "cafe-guest-2026", qrSvg }) }, env);
     expect(saved.status).toBe(200);
     expect(saved.headers.get("cache-control")).toBe("private, no-store");
-    expect(await saved.json()).toMatchObject({ draftRevision: before.draftRevision + 1, ssid: "Cafe Guest", password: "cafe-guest-2026" });
+    expect(await saved.json()).toMatchObject({ draftRevision: before.draftRevision + 1, ssid: "Cafe Guest", password: "cafe-guest-2026", qrSvg });
 
     const stale = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
-      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: "Other", password: null, qrMediaAssetId: null }) }, env);
+      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: "Other", password: null, qrSvg }) }, env);
     expect(stale.status).toBe(409);
 
     const content = await env.DB.prepare("SELECT content_json FROM page_sections WHERE page_id='np' AND section_kind='profile-view'").first<{ content_json: string }>();
-    expect(JSON.parse(content!.content_json).wifi).toMatchObject({ ssid: "Cafe Guest", password: "cafe-guest-2026" });
-    expect(JSON.parse(content!.content_json).wifi.slug).toBeTruthy();
+    expect(JSON.parse(content!.content_json).wifi).toMatchObject({ ssid: "Cafe Guest", password: "cafe-guest-2026", qrSvg });
+
+    const published = await app.request(`${base}/publish`, { method: "POST", headers: owner,
+      body: JSON.stringify({ expectedDraftRevision: before.draftRevision + 1, operationId: "publish-wifi", idempotencyKey: "publish-wifi" }) }, env);
+    expect(published.status).toBe(200);
+    const page = await app.request("/local/live/b/main", {}, env);
+    expect(page.status).toBe(200);
+    const json = (await page.text()).match(/<script type="application\/json" id="nextap-site-data">([\s\S]*?)<\/script>/)?.[1];
+    expect(JSON.parse(json!).page.wifi).toMatchObject({ ssid: "Cafe Guest", qrSvg });
+  });
+
+  it.each([
+    ["script element", (svg: string) => svg.replace("</svg>", "<script/></svg>")],
+    ["onload attribute", (svg: string) => svg.replace("<svg ", '<svg onload="" ')],
+    ["external href", (svg: string) => svg.replace("<path ", '<path href="https://example.invalid/qr.svg" ')],
+  ])("rejects a QR SVG with a %s through both draft write routes", async (_, alterSvg) => {
+    const expectedRevision = 1;
+    const qrSvg = alterSvg(createWifiQrSvg("Cafe", null));
+    const network = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision, ssid: "Cafe", password: null, qrSvg }) }, env);
+    expect(network.status).toBe(422);
+    expect(await network.json()).toEqual({ error: "invalid_wifi_qr_svg" });
+    const draft = await app.request(`${base}/sections/profile-view`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision, content: { wifi: { qrSvg } } }) }, env);
+    expect(draft.status).toBe(422);
+    expect(await draft.json()).toEqual({ error: "invalid_wifi_qr_svg" });
+    const read = await app.request(`${base}/wifi-network`, { headers: owner }, env);
+    expect(await read.json()).toMatchObject({ draftRevision: expectedRevision, qrSvg: null });
   });
 
   it("refuses Wi-Fi network writes without the owner's fences and without a Wi-Fi entitlement", async () => {
+    const qrSvg = createWifiQrSvg("Cafe", null);
     const denied = await app.request(`${base}/wifi-network`, { method: "PUT", headers: { ...owner, "x-owner-grant-revision": "2" },
-      body: JSON.stringify({ expectedRevision: 1, ssid: "Cafe", password: null, qrMediaAssetId: null }) }, env);
+      body: JSON.stringify({ expectedRevision: 1, ssid: "Cafe", password: null, qrSvg }) }, env);
     expect(denied.status).toBe(403);
 
     await env.DB.prepare("UPDATE business_feature_entitlements SET enabled=0 WHERE business_id='nb' AND feature_id='wifi_leads'").run();
     const notEntitled = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
-      body: JSON.stringify({ expectedRevision: 1, ssid: "Cafe", password: null, qrMediaAssetId: null }) }, env);
+      body: JSON.stringify({ expectedRevision: 1, ssid: "Cafe", password: null, qrSvg }) }, env);
     expect(notEntitled.status).toBe(403);
     expect(await notEntitled.json()).toEqual({ error: "wifi_leads_not_entitled" });
   });

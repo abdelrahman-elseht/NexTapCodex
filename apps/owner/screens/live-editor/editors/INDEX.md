@@ -13,7 +13,7 @@ Parent: [live editor](../INDEX.md). This folder owns the dialog bodies for each 
   - `catalog-products-editor.tsx`: product photo, name, price, categories, options, offer, visibility, delete. Saves PUT `/catalog` (`catalog-api.ts`) and offers (`offers-api.ts`).
   - `catalog-categories-editor.tsx`: rename, reorder, add. Saves PUT `/catalog`.
   - `offers-editor.tsx`: create and edit fixed-price bundles (title, description, products, price), list and end offers. Bundle cards use the first selected product's photo; per-product discounts stay in the product editor. Uses `offers-api.ts` (GET `/schedules`, PUT `/schedules/:id`, POST publish or cancel).
-  - `wifi-form-editor.tsx`: network name, password (or open network), QR photo (PUT `/wifi-network`), and visitor form (PUT `/wifi-form`).
+  - `wifi-form-editor.tsx`: network name, password (or open network), and generated QR (PUT `/wifi-network`), plus the visitor form (PUT `/wifi-form`). `wifi-qr.ts` builds the QR SVG in the owner browser.
   - `order-modes-editor.tsx`: order type toggles limited to the preset (PUT `/order-modes`).
 - `contact-editor.tsx`: phone, WhatsApp (own number or same as phone), and for contact buttons the directions link. Egypt numbers (`isEgyptianMobile` in `../validation.ts`).
 - Shared: `offer-fields.tsx` (None, % off, new price, badge; form-to-draft conversion), `catalog-api.ts`, `offers-api.ts`, `external-editor.tsx`, `editor-footer.tsx`.

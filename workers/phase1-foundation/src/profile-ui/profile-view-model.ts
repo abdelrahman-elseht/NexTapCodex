@@ -81,7 +81,7 @@ export interface WifiVisitorViewModel {
   skipEnabled: boolean;
   ssid: string;
   password?: string;
-  qrDataUrl?: string;
+  qrSvg?: string;
   fields: Array<{ name: string; type: "text" | "email" | "phone" | "number"; required: boolean; label: string }>;
   formEnabled?: boolean;
 }

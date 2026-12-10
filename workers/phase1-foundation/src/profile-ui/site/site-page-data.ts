@@ -1,6 +1,7 @@
 // Page values the site scripts read from the embedded site data block: business name, WhatsApp and phone for "Book now", the Vodafone Cash number, the Wi-Fi access settings, and the About text for the empty cart.
 // Owns the mapping from BusinessProfileViewModel only. Excludes catalog data (site-data-fixture.ts), markup (site-profile-*.ts) and the browser code that reads it.
 import type { BusinessProfileViewModel, WifiVisitorViewModel } from "../profile-view-model";
+import { isWifiQrSvg } from "../profile-wifi-qr";
 
 export interface SitePageData {
   businessName: string;
@@ -19,6 +20,18 @@ export interface SitePageData {
 const waMeNumber = /wa\.me\/\+?(\d+)/;
 const plainNumber = /^\+?(\d+)$/;
 
+function siteWifiData(wifi: WifiVisitorViewModel | undefined): WifiVisitorViewModel | null {
+  if (!wifi) return null;
+  const { slug, formId, skipEnabled, ssid, password, fields, formEnabled, qrSvg } = wifi;
+  return {
+    slug, skipEnabled, ssid, fields,
+    ...(formId === undefined ? {} : { formId }),
+    ...(password === undefined ? {} : { password }),
+    ...(formEnabled === undefined ? {} : { formEnabled }),
+    ...(isWifiQrSvg(qrSvg) ? { qrSvg } : {}),
+  };
+}
+
 export function sitePageData(model: BusinessProfileViewModel): SitePageData {
   const whatsapp = (model.contact.whatsapp ?? "").trim();
   const number = waMeNumber.exec(whatsapp)?.[1] ?? plainNumber.exec(whatsapp)?.[1] ?? null;
@@ -27,7 +40,7 @@ export function sitePageData(model: BusinessProfileViewModel): SitePageData {
     whatsappNumber: number,
     phone: model.contact.phone.trim(),
     vodafoneCash: model.vodafoneCash?.number ?? null,
-    wifi: model.wifi ?? null,
+    wifi: siteWifiData(model.wifi),
     aboutText: model.about.body.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean).join(" "),
   };
 }

@@ -6,6 +6,6 @@ Boundary: Public markup and rendering behavior live in `site/`; reusable profile
 
 Important files: `site/render-site-page.ts`, `profile-view-model.ts`, `profile-sections.ts` (draft section validation), `demo-fixtures.ts`, and static interaction contracts under `public/profile-assets/site/`; `profile-cart-routing.js` is shared with the site cart.
 
-Resolved presentation presets and palettes flow through the view model; the prototype site consumes them alongside catalog and cart data.
+Resolved presentation presets and palettes flow through the view model; the prototype site consumes them alongside catalog and cart data. `profile-wifi-qr.ts` defines the allowed SVG shape for both draft validation and rendering.
 
 Navigation: Parent [source index](../INDEX.md); repository map [FOLDERS_INDEX.md](../../../../FOLDERS_INDEX.md).

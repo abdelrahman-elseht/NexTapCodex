@@ -3,9 +3,10 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { authorizeOwnerRoute, identifier, input, revision } from "./owner-route-helpers";
+import { authorizeOwnerRoute, input, revision } from "./owner-route-helpers";
 import { getOwnerOrderModes, saveOwnerOrderModes } from "../domain/order-modes";
 import { getOwnerWifiNetwork, saveOwnerWifiNetwork, validateWifiNetwork } from "../domain/wifi-network";
+import { MAX_WIFI_QR_SVG_BYTES } from "../profile-ui/profile-wifi-qr";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -43,8 +44,8 @@ router.put(owner + "/wifi-network", async (context) => {
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
   const body = await input(context, z.object({ expectedRevision: revision, ssid: z.string().max(200),
-    password: z.string().max(200).nullable(), qrMediaAssetId: identifier.nullable() }).strict());
-  const network = validateWifiNetwork({ ssid: body.ssid, password: body.password, qrMediaAssetId: body.qrMediaAssetId });
+    password: z.string().max(200).nullable(), qrSvg: z.string().max(MAX_WIFI_QR_SVG_BYTES) }).strict());
+  const network = validateWifiNetwork(body);
   return context.json(await saveOwnerWifiNetwork(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
     actorId: context.get("ownerActor")!.identityId, expectedRevision: body.expectedRevision, network,

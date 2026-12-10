@@ -1,5 +1,6 @@
 // Owns publish-time profile completeness and accepted rating formats; draft edits stay partial.
 import { DomainError } from "./errors";
+import { isWifiQrSvg } from "../profile-ui/profile-wifi-qr";
 
 export function validateProfileRatings(value: unknown): void {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
@@ -31,7 +32,9 @@ export const MAX_TESTIMONIAL_NOTE_LENGTH = 60;
 // A top pick name may hold one line break ("Northside\nFlat White"); more than one is rejected.
 export function validateProfileContentFields(value: unknown): void {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
-  const profile = value as { testimonials?: unknown; topPicks?: unknown };
+  const profile = value as { testimonials?: unknown; topPicks?: unknown; wifi?: { qrSvg?: unknown } };
+  const qrSvg = profile.wifi?.qrSvg;
+  if (qrSvg != null && !isWifiQrSvg(qrSvg)) throw new DomainError("invalid_wifi_qr_svg", 422);
   const testimonials = Array.isArray(profile.testimonials) ? profile.testimonials : [];
   const noteInvalid = testimonials.some((entry) => {
     const note = entry && typeof entry === "object" ? (entry as { note?: unknown }).note : undefined;

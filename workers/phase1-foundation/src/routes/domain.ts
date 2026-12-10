@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import qrcode from "qrcode-generator";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
 import { authenticateStaff, requireCapability } from "../security/identity";
@@ -317,6 +316,8 @@ app.post(batches, async (context) => {
 app.get(batches + "/:batchId/export.zip", async (context) => {
   const denied = requireCapability(context, "export");
   if (denied) return denied;
+  // The staff manufacturing export creates card labels separately from public page Wi-Fi.
+  const { default: qrcode } = await import("qrcode-generator");
   const result = await exportManufacturingBatch(context.env.DB, {
     ...scope(context), batchId: context.req.param("batchId") ?? "", publicBaseUrl: "https://nextap.services",
     renderQrSvg(url) {
