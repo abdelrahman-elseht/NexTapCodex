@@ -16,6 +16,13 @@
     btn._timer = setTimeout(() => { btn.textContent = btn.dataset.label; }, 1600);
   };
 
+  // Wi-Fi join payload (the format phones read from a QR). Special characters are escaped with a backslash; open networks omit P:.
+  const wifiPayload = (ssid, pass) => {
+    const esc = (value) => String(value).replace(/[\\;,:"]/g, "\\$&");
+    return `WIFI:T:${pass ? "WPA" : "nopass"};S:${esc(ssid)};${pass ? `P:${esc(pass)};` : ""};`;
+  };
+  globalThis.SiteWifiPayload = Object.freeze({ build: wifiPayload });
+
   const dataBlock = document.getElementById("nextap-site-data");
   const page = (dataBlock && JSON.parse(dataBlock.textContent).page) || {};
 
@@ -59,7 +66,8 @@
     type: f.type === "phone" ? "tel" : f.type,
     check: f.type === "phone" ? (v) => v.replace(/\D/g, "").length >= 10 : (v) => v.trim().length > 0,
   }));
-  const WIFI = { formId: wifi.formId, ssid: wifi.ssid, pass: wifi.password || "", qrSvg: wifi.qrSvg };
+  const WIFI = { formId: wifi.formId, ssid: wifi.ssid, pass: wifi.password || "" };
+  const WIFI_QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 
   function wifiPlaceholder(f) {
     if (f.type === "tel") return "01XXXXXXXXX";
@@ -98,15 +106,30 @@
   wifiGet.disabled = !wifiValid();
   wifiForm.addEventListener("input", () => { wifiGet.disabled = !wifiValid(); });
 
+  // The gold QR script loads once, when the details side first shows. The canvas label stays generic: the payload holds the password.
+  let qrRequested = false;
   const showQr = () => {
-    if (!WIFI.qrSvg || wifiQr.childElementCount) return;
-    const img = document.createElement("img");
-    img.src = `data:image/svg+xml,${encodeURIComponent(WIFI.qrSvg)}`;
-    img.alt = ""; // The QR container provides the accessible name.
-    img.width = img.height = 176;
-    wifiQr.append(img);
+    if (qrRequested) return;
+    qrRequested = true;
+    const canvas = document.createElement("canvas");
+    canvas.style.display = "block";
+    wifiQr.append(canvas);
+    const mount = () => {
+      const qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, {
+        value: globalThis.SiteWifiPayload.build(WIFI.ssid, WIFI.pass),
+        size: 176, logoSize: 0.22, showLogo: true, shown: false,
+        labels: { label: SiteCopy.t("Wi-Fi QR code") },
+      });
+      qr.update({ shown: true }); // Reduced motion is handled by the component: it settles without the swarm.
+    };
+    if (globalThis.GoldQrSwarm) return mount();
+    const script = document.createElement("script");
+    script.src = WIFI_QR_SCRIPT;
+    script.onload = mount;
+    script.onerror = () => { qrRequested = false; canvas.remove(); };
+    document.head.append(script);
   };
-  if (!WIFI.qrSvg) wifiQr.remove();
+  if (!WIFI.ssid) wifiQr.remove();
 
   let idempotencyKey = "";
   const newKey = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);

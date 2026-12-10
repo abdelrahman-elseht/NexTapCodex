@@ -8,7 +8,7 @@ Topic tags: cloudflare, d1, schema, migration, publication, owner-service
 
 # D1 Schema Decisions
 
-This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0016_catalog_product_details.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
+This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0017_media_asset_renditions.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
 
 ## Local schema and migration provenance
 
@@ -32,6 +32,7 @@ Apply the numbered files in order to reproduce the local schema. Migrations are 
 | [0014_staff_lifecycle.sql](migrations/0014_staff_lifecycle.sql) | Business `archived_at`, page revision and archive columns, and saved pre-archive availability for reversible staff archive. |
 | [0015_pager_push_subscriptions.sql](migrations/0015_pager_push_subscriptions.sql) | Branch page scoped Web Push endpoint and key configuration. |
 | [0016_catalog_product_details.sql](migrations/0016_catalog_product_details.sql) | Bounded bilingual product details JSON on catalog products. |
+| [0017_media_asset_renditions.sql](migrations/0017_media_asset_renditions.sql) | Links one private photo asset to its 2x rendition. |
 
 For exact table definitions and constraints, the SQL files are authoritative. The schema includes `business_feature_entitlements`, `page_tracking_settings`, `page_feature_assignments`, `wifi_forms`, `wifi_leads`, `slug_change_requests`, `staff_slug_capabilities`, `invitation_delivery_outbox`, and `pager_push_subscriptions`; these are part of the checked-in chain, not proposed additions.
 
@@ -73,7 +74,7 @@ Migration 0016 adds `catalog_products.details_json`, defaulting to `{}` and capp
 - Staff and owner identities remain distinct. Owner membership is business-scoped; page assignment and capability grant checks bound access. NexTap-owned page/template/module assignments remain under staff control.
 - Keep shared business settings, branch-local settings, page state, and schedule snapshots separate when they have different scopes or lifecycles. A nested JSON field on a page cannot enforce business-wide consistency, and a schedule's timezone snapshot is not the branch's current default.
 - Keep authorization at the domain mutation boundary as well as route admission for sensitive operations. The dedicated slug capability is persisted separately and canonical rename commits alias reservation, page state, request status, and audit as one D1-owned workflow.
-- Wi-Fi network settings, including the owner-generated `wifi.qrSvg`, use the existing `profile-view` row in `page_sections.content_json`. The worker validates the SVG on draft writes. No schema migration is needed.
+- Wi-Fi network settings (name and optional password) use the existing `profile-view` row in `page_sections.content_json` at `wifi`. No QR is stored. No schema migration is needed.
 - Wi-Fi lead entitlement is independent of business plan and page assignment. Leads are page/form scoped, idempotent, permission checked, and retained for at most seven days. Skip/non-submission does not store a lead.
 - Owner-service business enablement, membership grant revisions, page module assignment revisions, and page grants are separate authorization inputs. Downgrade must preserve private content while blocking disallowed writes/publication.
 - D1-owned atomic updates (for example, a state transition with its receipt and audit record) stay within D1 transactions/batches. R2 writes, media transforms, cache invalidation, and provider calls are external effects and require verification/reconciliation.
@@ -112,3 +113,5 @@ Decision recorded 2026-12-07.
 - Restoring a business returns its pages to their saved pre-archive availability; restoring a page returns its saved availability. Neither releases slugs, aliases, publications, or owner memberships.
 - Cards are never deleted: a card is disabled (with history) or replaced through the atomic card replacement batch.
 - Archived businesses and pages are omitted from static export. The export query requires `p.archived_at IS NULL` and business `status='active'`; archive also sets `availability_state='unavailable'`.
+
+Migration 0017 adds `media_asset_renditions` to associate a private photo's 1x media asset with its 2x asset. Browser workers encode slot-sized AVIF files; the upload boundary enforces allowed image MIME structure, a 16,000-byte per-file cap, and exact slot dimensions before storage. Publication preserves the pair for customer `srcset` output, while older assets without a relation remain valid.

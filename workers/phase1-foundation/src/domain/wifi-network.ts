@@ -3,18 +3,16 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { updateSection } from "./drafts";
-import { isWifiQrSvg } from "../profile-ui/profile-wifi-qr";
 
 export interface WifiNetwork {
   ssid: string;
   /** Null means an open network. */
   password: string | null;
-  qrSvg: string | null;
 }
 
 interface StoredWifi extends Record<string, unknown> {
   slug?: unknown; skipEnabled?: unknown; fields?: unknown;
-  ssid?: unknown; password?: unknown; qrSvg?: unknown;
+  ssid?: unknown; password?: unknown;
 }
 
 export function validateWifiNetwork(input: WifiNetwork): WifiNetwork {
@@ -23,7 +21,7 @@ export function validateWifiNetwork(input: WifiNetwork): WifiNetwork {
   const password = input.password === "" ? null : input.password;
   // WPA2/WPA3 passphrases are 8 to 63 characters; an empty password means an open network.
   if (password !== null && (password.length < 8 || password.length > 63)) throw new DomainError("invalid_wifi_password", 422);
-  return { ssid, password, qrSvg: input.qrSvg };
+  return { ssid, password };
 }
 
 export async function getOwnerWifiNetwork(db: D1Database, input: { businessId: string; pageId: string }):
@@ -39,7 +37,6 @@ export async function getOwnerWifiNetwork(db: D1Database, input: { businessId: s
     draftRevision: row.draftRevision, entitled: await isWifiEntitled(db, input.businessId),
     ssid: typeof wifi.ssid === "string" ? wifi.ssid : "",
     password: typeof wifi.password === "string" ? wifi.password : null,
-    qrSvg: isWifiQrSvg(wifi.qrSvg) ? wifi.qrSvg : null,
   };
 }
 
@@ -59,9 +56,10 @@ export async function saveOwnerWifiNetwork(db: D1Database, input: {
     slug: typeof existing.slug === "string" && existing.slug ? existing.slug : "wifi",
     skipEnabled: typeof existing.skipEnabled === "boolean" ? existing.skipEnabled : false,
     ssid: input.network.ssid,
-    qrSvg: input.network.qrSvg,
   };
   if (input.network.password === null) delete wifi.password; else wifi.password = input.network.password;
+  // Drafts saved while the owner app still sent a QR SVG may hold one; the public page draws the QR itself, so drop it.
+  delete wifi.qrSvg;
   const draftRevision = await updateSection(db, { businessId: input.businessId, pageId: input.pageId, sectionKind: "profile-view",
     content: { ...profile, wifi }, expectedRevision: input.expectedRevision, actorId: input.actorId });
   return { draftRevision };

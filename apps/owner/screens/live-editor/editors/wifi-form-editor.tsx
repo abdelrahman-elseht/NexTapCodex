@@ -1,4 +1,4 @@
-// Owns the Wi-Fi editor: the network (name, password or open network, generated QR) above the visitor form.
+// Owns the Wi-Fi editor: the network (name, password or open network) above the visitor form.
 // Excludes visitor submissions and leads. Network saves PUT /wifi-network (moves the profile draft revision); the form saves PUT /wifi-form.
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
@@ -10,12 +10,11 @@ import { pick, type Locale } from "../copy";
 import { Field, Segmented, Switch } from "./controls";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
-import { createWifiQrSvg } from "./wifi-qr";
 
 type FieldType = "text" | "email" | "phone" | "number";
 type WifiField = { name: string; type: FieldType; required: boolean; label: string };
 type WifiForm = { revision: number; assigned: boolean; enabled: boolean; retentionDays: number; fields: WifiField[] };
-type WifiNetwork = { draftRevision: number; entitled: boolean; ssid: string; password: string | null; qrSvg: string | null };
+type WifiNetwork = { draftRevision: number; entitled: boolean; ssid: string; password: string | null };
 
 const MAX_FIELDS = 20;
 
@@ -93,17 +92,15 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
     if (!Number.isInteger(form!.retentionDays) || form!.retentionDays < 1 || form!.retentionDays > 7) return setError(pick(locale, "Keep visitor data from 1 to 7 days.", "احتفظ ببيانات الزوار من 1 إلى 7 أيام."));
     setError(null);
     try {
-      if (networkKey(network!, open) !== initialNetwork || (network!.entitled && !network!.qrSvg)) {
-        const qrSvg = createWifiQrSvg(ssid, password);
+      if (networkKey(network!, open) !== initialNetwork) {
         const saved = await ownerPut<{ draftRevision: number }>(ctx.businessId, ctx.pageId, "/wifi-network", {
           expectedRevision: network!.draftRevision,
           ssid,
           password,
-          qrSvg,
         });
         onDraftRevision(saved.draftRevision);
         setInitialNetwork(networkKey({ ...network!, ssid, password: password ?? null }, open));
-        setNetwork({ ...network!, ssid, password, qrSvg, draftRevision: saved.draftRevision });
+        setNetwork({ ...network!, ssid, password, draftRevision: saved.draftRevision });
       }
       if (JSON.stringify(form) !== initialForm) {
         await ownerPut(ctx.businessId, ctx.pageId, "/wifi-form", {

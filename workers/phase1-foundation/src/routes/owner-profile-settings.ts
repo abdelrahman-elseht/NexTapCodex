@@ -6,7 +6,6 @@ import type { AppVariables, Env } from "../env";
 import { authorizeOwnerRoute, input, revision } from "./owner-route-helpers";
 import { getOwnerOrderModes, saveOwnerOrderModes } from "../domain/order-modes";
 import { getOwnerWifiNetwork, saveOwnerWifiNetwork, validateWifiNetwork } from "../domain/wifi-network";
-import { MAX_WIFI_QR_SVG_BYTES } from "../profile-ui/profile-wifi-qr";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -44,7 +43,7 @@ router.put(owner + "/wifi-network", async (context) => {
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
   const body = await input(context, z.object({ expectedRevision: revision, ssid: z.string().max(200),
-    password: z.string().max(200).nullable(), qrSvg: z.string().max(MAX_WIFI_QR_SVG_BYTES) }).strict());
+    password: z.string().max(200).nullable() }).strict());
   const network = validateWifiNetwork(body);
   return context.json(await saveOwnerWifiNetwork(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
