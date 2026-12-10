@@ -81,24 +81,29 @@ Repo branch `NextapCloudflareRebuild` (main branch `beta01`). Not pushed. Commit
 | `756e00b` | Slice 5: two cron triggers |
 | `12129a1` | Slice 6: docs (data model, schema decisions, traceability, Phase 3 secret/binding names) |
 
-Full suite was 448/448 after slice 5.
+| `2b2d336` | This handoff runbook |
+| `b8d54e3` | Catalog: per-option prices (`priceMinorDelta`), `soldOut`, multi-select groups with `max`, product `details` (tags, facts, includes) in `details_json` (migration 0016) |
+| `b11eab2` | Public site: priced options and details in the item window; on-site table number + pager POST; receipt stamps Sent / Not sent |
+| `81fba2f` | Owner app: `pager-devices.ts`, notification-only `public/pager-sw.js` (one notification per request), Pager devices screen for branch pages |
+| `f32f512` | Branch publications embed `publicPageSlug`; previews and editors embed null and fall back to Not sent without a request |
 
-Pager slices left in the repo: slice 2 (guest table entry in the real cart, `workers/phase1-foundation/public/profile-assets/site/cart.js`) and slice 3 (owner "connect this device" and test ring screen in `apps/owner`). Both are UI: they wait for the Phase 2 design checkpoint and must follow the receipt-pager decision above. Phase 3 items: R2 domain/cache/purge, VAPID secrets, rate-limit binding billing, CPU per call, real iPhone/Android push tests.
+Full suite 463/463 after `f32f512`.
+
+Pager slices 2 and 3 are done. In flight at the last update: Sol slice P4, the owner catalog editor for option prices, selection type, sold out and product details (`apps/owner/screens/catalog*`). If uncommitted changes exist there, run the gates and review before committing. Phase 3 items (need the user and Cloudflare): R2 domain/cache/purge, VAPID secrets, rate-limit binding billing, CPU per call, real iPhone/Android push tests.
 
 Prototype work in `F:\projects\Components\receipt-printer\` (outside the repo, not in git):
 
 - `confirm-bottom-up\index.html`: the original design and motion reference. Never edit it.
-- `confirm-bottom-up-v4\index.html`: working copy with the new item details and option groups (done, syntax-checked, not yet viewed in a browser).
-- `perf-notes\ANIMATION_INVENTORY.md`: 36-entry checklist (A01-A36) of every animation and micro-interaction in the original. Every optimized version must preserve all of them. Do not apply its "reduce cart dust particles" idea (changes the look).
-- In flight at handoff time: Sol slice B1, runtime optimization of v4 into `confirm-bottom-up-v4\final\` (CSS/JS split and minified, idle animation loops stopped, transform/opacity instead of layout properties where identical, self-hosted fonts from the repo's `profile-assets/site/fonts`, README with a checklist row per effect). Check whether `confirm-bottom-up-v4\final\README.md` exists to know if it finished.
+- `confirm-bottom-up-v4\index.html`: working copy with item details/options and the receipt pager.
+- `confirm-bottom-up-v4\final\`: the optimized build (CSS/JS split and minified, idle loops stopped, self-hosted fonts except Open Sans 600, which stays on Google until a local WOFF2 exists; AVIF/WebP images: 24.1 MB to 6.4 MB, first viewport 4.8 MB to 164 KB). Its README lists checklist rows A01-A42 and how each was preserved.
+- `perf-notes\ANIMATION_INVENTORY.md`: the 36-entry original checklist. Do not apply its "reduce cart dust particles" idea (changes the look).
+- Nothing has been opened in a browser yet.
 
 ## 6. Next steps
 
-1. When B1 is done: read its report and README; confirm zero checklist rows were changed; static checks only.
-2. Pager in the prototype: resume the B1 Sol session (or a fresh Sol run) to add the receipt pager to BOTH `confirm-bottom-up-v4\index.html` and `final\` exactly as in section 4 (Table number card in on-site cart using `.cart-card`/`.cart-head`/`.cart-detail` patterns; input styled like `.cart-value`, `inputmode="numeric"`, digits only, 1-4 chars; empty table blocks Confirm and focuses the field with the existing Wi-Fi error pattern; receipt gets a `Table` row in `.cf-sums`; on-site stamp text "Sent"; on-site thanks "Request sent. Staff will be with you soon."; keep "Show this to your waiter" as the fallback text). No other visual change.
-3. Slice B2, images: the 24 MB `assets` folder. Make AVIF/WebP derivatives at the displayed sizes with `sharp` from the repo's `node_modules` (load it with `require('F:/projects/NextapCloudflareRebuild/node_modules/sharp')`), `<picture>`/`srcset`, explicit width/height, lazy-load offscreen images, keep the first-viewport image eager with `fetchpriority="high"`. Pixel look must stay the same.
-4. Before any browser test or benchmark: follow the `web-perf-optimise` skill (`C:\Users\elseh\.claude\skills\web-perf-optimise\SKILL.md`): dry-run the plan, show it, ask the user with the listed options, run only with `--confirmed`. A Haiku visual check of v4/final versus the original at 360-430px is also a browser test: ask first.
-5. Then port to the repo's public page following `docs/designs/PUBLIC_PAGE_PROTOTYPE_REBUILD.md` (prototype copied verbatim, pixel-diff checked), in bounded slices.
+1. Finish P4 (owner catalog option editor): gates, review, commit.
+2. Browser checks need the user's yes first: follow the `web-perf-optimise` skill (`C:\Users\elseh\.claude\skills\web-perf-optimise\SKILL.md`): dry-run the plan, ask with its options, run only with `--confirmed`. This covers the visual and motion comparison of `final` and the repo public page against the original at 360-430px, then 3G and slow-CPU runs.
+3. Phase 3 (staging, Cloudflare) when the user opens it.
 
 ## 7. Never commit
 
