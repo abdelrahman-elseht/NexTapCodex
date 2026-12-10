@@ -13,8 +13,8 @@
 - **Symptom:** Miniflare-backed Vitest files hit 90 s hook/test timeouts (often in the per-statement migration `beforeEach`), with follow-on `fetch failed` errors and near-idle CPU. Runs that passed earlier in the day fail later.
 - **Cause:** Miniflare stores D1/KV/R2 state under `os.tmpdir()`. On this host `TEMP`/`TMP` point to a SATA SMR hard disk (`F:`), and every migration statement commits to disk. Under parallel workers and other disk activity, each Miniflare startup took 35 s and each test file several minutes.
 - **Evidence:** Same eight integration files with unchanged code: temp on SSD passed 44/44 in 27 s; temp on the hard disk failed 37/44 in 827 s. The full suite on SSD temp finishes in under a minute.
-- **Workaround:** Point temp at a fast disk for test runs, for example `$env:TEMP=$env:TMP='C:\path\on\ssd'; npx vitest run`, or move the user `TEMP`/`TMP` off the hard disk. Record the temp location with suite results.
-- **E2E state:** Playwright's local Worker persists D1/R2 under the repo `.wrangler/e2e` (same slow disk). Set `NEXTAP_E2E_STATE_DIR` to an SSD folder (for example `C:\nextap-tmpe2e`) before `npm run test:e2e`; read by `tests/e2e/start-local-worker.mjs`.
+- **Workaround:** Point temp at a fast disk for test runs, for example `$env:TEMP=$env:TMP='E:\nextap-tmp'; npx vitest run`, or move the user `TEMP`/`TMP` off the hard disk. On this host use `E:` (SSD); `C:` is the Windows drive and must stay free. Record the temp location with suite results.
+- **E2E state:** Playwright's local Worker persists D1/R2 under the repo `.wrangler/e2e` (same slow disk). Set `NEXTAP_E2E_STATE_DIR` to an SSD folder (for example `E:\nextap-tmp\e2e`) before `npm run test:e2e`; read by `tests/e2e/start-local-worker.mjs`.
 
 ## Mojibake in localized strings
 

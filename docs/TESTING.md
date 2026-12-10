@@ -56,7 +56,7 @@ These commands operate on local state. Inspect the relevant script before runnin
 npm run dev
 ```
 
-For the staff and owner apps, run `npm run dev:staff` (Worker on 8789 and staff app on 5173) and `npm run dev:owner` (owner app on 5174). On Windows, if Vite fails with `EPERM ... node_modules/.vite`, set `NEXTAP_VITE_CACHE_DIR` to a folder outside the repo (for example `C:\nextap-tmp\vite`) before starting them.
+For the staff and owner apps, run `npm run dev:staff` (Worker on 8789 and staff app on 5173) and `npm run dev:owner` (owner app on 5174). On Windows, if Vite fails with `EPERM ... node_modules/.vite`, set `NEXTAP_VITE_CACHE_DIR` to a folder outside the repo (for example `E:\nextap-tmp\vite`) before starting them.
 
 There is no package script that runs the Phase 2 screenshot/viewport matrix, keyboard or accessibility audit, or performance budget measurements. Browser acceptance is a manual local or hosted exercise documented below and in the phase specifications/checklist. The current automated Chrome-backed tests cover focused public profile actions and public catalog UI behavior; they are not the full staff/owner/public browser journey suite.
 

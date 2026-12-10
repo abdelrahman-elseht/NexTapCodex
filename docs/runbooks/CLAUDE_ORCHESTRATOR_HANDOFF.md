@@ -52,7 +52,7 @@ Every brief must state: exact files, what not to touch, acceptance tests, allowe
 Known sandbox limit: Codex runs cannot execute Vitest here (EPERM on temp dirs). Tell them not to try; the orchestrator runs the tests itself:
 
 ```powershell
-New-Item -ItemType Directory -Force C:\nextap-tmp | Out-Null; $env:TEMP='C:\nextap-tmp'; $env:TMP='C:\nextap-tmp'; npx.cmd vitest run <files>
+New-Item -ItemType Directory -Force E:\nextap-tmp | Out-Null; $env:TEMP='E:\nextap-tmp'; $env:TMP='E:\nextap-tmp'; npx.cmd vitest run <files>
 ```
 
 TEMP must be on C: (the F: drive is a slow hard disk; Miniflare tests time out there). Full suite: `npm.cmd run check:all` with the same TEMP. Only one Playwright E2E run at a time (ports 4193/4194).

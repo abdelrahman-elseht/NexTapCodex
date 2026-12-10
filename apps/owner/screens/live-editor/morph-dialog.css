@@ -1,4 +1,4 @@
-/* Owns the morph dialog motion, ported from the owner prototype's morphing dialog (C:/nextap-tmp/profile-proto/v3, "Morphing dialog: pure CSS motion").
+/* Owns the morph dialog motion, ported from the owner prototype's morphing dialog (E:/nextap-tmp/profile-proto/v3, "Morphing dialog: pure CSS motion").
    JS measures once per open or close and writes four numbers (--tx, --ty, --sx, --sy) on the surface; every frame is a CSS transition.
    Excludes the card content: the bridge sends only the section rect, so only the surface (the window box) morphs. */
 :root { --md-ease: cubic-bezier(0.23, 1, 0.32, 1); --md-open: 380ms; --md-close: 300ms; }
