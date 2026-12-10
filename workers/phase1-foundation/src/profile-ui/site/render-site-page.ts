@@ -20,6 +20,7 @@ import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
 
 const siteAssetBase = "/profile-assets/site";
+const firstPaintGate = '<style>:where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }</style>';
 
 // Same order and placement as the prototype: head scripts run before the body is parsed, body scripts run at the end of the body.
 // Classic scripts without defer keep the prototype's synchronous execution order.
@@ -70,15 +71,16 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, l
     '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${title}</title>`,
+    firstPaintGate,
     ...fontLinks,
-    `<link rel="stylesheet" href="${siteAssetBase}/site.css">`,
+    `<link rel="preload" href="${siteAssetBase}/site.css" as="style">`,
     ...(rtl ? [`<link rel="stylesheet" href="${arabicStylesheet}">`] : []),
     ...(editor ? ['<link rel="stylesheet" href="/profile-assets/editor/editor-bridge.css">'] : []),
     ...(editor ? ['<script src="/profile-assets/editor/editor-bridge.js" defer></script>'] : []),
     ...headScripts.map(scriptTag),
     "</head>",
     `<body${bodyClass}>`,
-    body,
+    body.replace('<!-- site stylesheet -->', `<link rel="stylesheet" href="${siteAssetBase}/site.css">`),
     renderSiteDataScript(siteData),
     ...scripts.map(scriptTag),
     "</body>",
@@ -148,7 +150,7 @@ export function renderSitePageRaw(): string {
   return documentShell({
     title: "Northside Coffee – Profile",
     bodyClass: ' class="raw-abs"',
-    body: sitePreloaderMarkup + siteBodyProfileRawMarkup + siteBodyOverlaysMarkup,
+    body: sitePreloaderMarkup + '<!-- site stylesheet -->' + siteBodyProfileRawMarkup + siteBodyOverlaysMarkup,
     siteData: siteDataFixture,
     fontLinks: selfHostedFontLinks,
     scripts: bodyScripts,

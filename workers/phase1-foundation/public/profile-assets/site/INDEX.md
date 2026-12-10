@@ -5,7 +5,7 @@ Purpose: Static CSS, scripts, and images of the owner prototype public page, ser
 Source: copied verbatim from `F:/projects/Components/receipt-printer/confirm-bottom-up/` (`index.html`, `assets/`). Each script is one `<script>` block of the prototype, named by role.
 
 Files:
-- `site.css`: prototype `<style>` content, plus the slice 2a flow rules for the bound profile (sections in normal flow with the prototype heights as minimums, `.site-hero*`, `.contacts-band`, `.update`, `.quick`) and the `.raw-abs` block that restores the absolute layout for `/local/preview/site-raw`.
+- `site.css`: prototype `<style>` content, plus the slice 2a flow rules for the bound profile (sections in normal flow with the prototype heights as minimums, `.site-hero*`, `.contacts-band`, `.update`, `.quick`) and the `.raw-abs` block that restores the absolute layout for `/local/preview/site-raw`. Its sentinel releases page content only after the body stylesheet applies; the renderer preloads it in the head and places the stylesheet after the preloader markup.
 - `select-pill.js`, `flow-number.js`: head scripts (run before body parse).
 - `catalog-data.js`: adapter (not from the prototype). Maps the embedded `#nextap-site-data` block (built by `src/profile-ui/site/site-data.ts`) to the prototype's DATA constants. Pure mapping in `SiteCatalogData.map`; runs before `catalog.js`.
 - `catalog.js` (DATA and catalog), `shell.js` (fit to 390px and bottom navigation), `cart.js`, `scroll-thumb.js`, `morph-dialog.js`, `windows.js` (payment and Wi-Fi), `faq.js`, `services.js`, `decode.js`: body scripts, in prototype order.

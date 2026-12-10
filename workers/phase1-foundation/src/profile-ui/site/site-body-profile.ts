@@ -16,6 +16,7 @@ export function renderSiteProfileBody(model: BusinessProfileViewModel, options: 
   const analyticsPage = model.analyticsPageId ? ` data-analytics-page-id="${escapeHtml(model.analyticsPageId)}"` : "";
   return [
     options.preloader === false ? "" : sitePreloaderGatedMarkup,
+    '<!-- site stylesheet -->',
     renderSiteFrame(model.brandName, model.language),
     '<div class="app">',
     '<div class="stage">',
@@ -27,4 +28,3 @@ export function renderSiteProfileBody(model: BusinessProfileViewModel, options: 
     "",
   ].join("\n");
 }
-

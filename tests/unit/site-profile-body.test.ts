@@ -3,6 +3,8 @@ import { renderSiteProfileBody } from "../../workers/phase1-foundation/src/profi
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
+import { readFileSync } from "node:fs";
+import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 
 const sparse: BusinessProfileViewModel = {
   language: "en",
@@ -32,6 +34,22 @@ const sparse: BusinessProfileViewModel = {
 const sectionHeadings = ["Services", "Top picks", "Reviews", "Gallery", "Social links", "Opening hours", "Locations", "FAQs", "Payment options"];
 
 describe("bound site profile body", () => {
+  it("puts the first-paint gate in the head before stylesheets", () => {
+    const html = renderSitePage(northsideDemoProfile);
+    const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
+    const gate = head.indexOf(":where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }");
+    const stylesheet = head.indexOf('<link rel="stylesheet"');
+    expect(gate).toBeGreaterThan(-1);
+    expect(gate).toBeLessThan(stylesheet);
+    expect(readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8")).not.toContain(":where(body");
+  });
+
+  it("places the stylesheet after the preloader and before the page content", () => {
+    const html = renderSiteProfileBody(northsideDemoProfile);
+    expect(html.indexOf('id="preloader"')).toBeLessThan(html.indexOf('<!-- site stylesheet -->'));
+    expect(html.indexOf('<!-- site stylesheet -->')).toBeLessThan(html.indexOf('<div class="app">'));
+  });
+
   it("renders the prototype profile sections from the northside fixture", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
     expect(html).toContain('<p class="abs os-sb body-lg site-brand-name" style="left:20px; top:20.5px; width:350px; color:var(--white); text-align:left;">Northside Coffee</p>');
