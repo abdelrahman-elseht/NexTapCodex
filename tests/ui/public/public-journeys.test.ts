@@ -13,11 +13,18 @@ describe("prototype public order journey", () => {
   let page: Page;
   let origin: string;
   let whatsappUrl = "";
+  let pagerBody: Record<string, unknown> | null = null;
 
   beforeAll(async () => {
-    const html = renderSitePage(northsideDemoProfile, { siteData: siteDataFixture });
+    const html = renderSitePage(northsideDemoProfile, { siteData: { ...siteDataFixture, publicPageSlug: "northside" } });
     server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
       const path = new URL(request.url || "/", "http://localhost").pathname;
+      if (path === "/api/pager/northside" && request.method === "POST") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(Buffer.from(chunk));
+        pagerBody = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+        return void response.writeHead(202, { "content-type": "application/json" }).end('{"accepted":true}');
+      }
       if (path.startsWith("/profile-assets/")) {
         try {
           const file = await readFile(join("workers/phase1-foundation/public", path.slice(1)));
@@ -59,6 +66,13 @@ describe("prototype public order journey", () => {
     await page.locator("#sheet-close").click();
     await page.getByRole("button", { name: "Cart", exact: true }).click();
     await expect.poll(() => page.locator("#cart-items").innerText()).toContain("House cappuccino");
+    await page.locator("#cart-summary .cart-confirm").click();
+    await expect.poll(() => page.locator("#table-number").getAttribute("aria-invalid")).toBe("true");
+    await page.locator("#table-number").fill("12");
+    await page.locator("#cart-summary .cart-confirm").click();
+    await expect.poll(() => page.locator(".cf-stamp").textContent()).toBe("Sent");
+    await expect.poll(() => pagerBody).toMatchObject({ tableNumber: "12", items: [{ name: "House cappuccino", quantity: 1 }] });
+    await page.locator(".cf-done").click();
     await page.locator("#cart-receive [data-mode='1']").click();
     await expect.poll(() => page.locator("#cart-details").innerText()).toContain("Delivery address");
     await page.locator("#cart-address").fill("12 Main Street");

@@ -1,18 +1,27 @@
 // Demo site data equal to the prototype's catalog.js and cart.js constants (same products, prices, photos, sections, offers, chips).
 // Used by the local preview (/local/preview/site) so the page diffs to ~0 against the prototype. Excludes real catalogs (slice 3).
-import type { SiteData, SiteOptionGroup } from "./site-data";
+import type { SiteData } from "./site-data";
 
-const milk: SiteOptionGroup = { id: "milk", title: { en: "Milk" }, values: [{ en: "Oat milk" }, { en: "Dairy" }, { en: "Almond" }] };
-const temperature: SiteOptionGroup = { id: "temp", title: { en: "Temperature" }, values: ["Hot", "Iced"], defaultValue: "Iced" };
-// the prototype opens every item window with the same two groups
-const options = [milk, temperature];
+const coffeeOptions = [
+  { id: "size", title: { en: "Size" }, values: [{ label: { en: "Small" }, priceMinorDelta: 0 }, { label: { en: "Medium" }, priceMinorDelta: 1000 }, { label: { en: "Large" }, priceMinorDelta: 1800 }], defaultValue: "Small", required: true },
+  { id: "milk", title: { en: "Milk" }, values: [{ label: { en: "Full cream" }, priceMinorDelta: 0 }, { label: { en: "Skimmed" }, priceMinorDelta: 0 }, { label: { en: "Oat" }, priceMinorDelta: 1500 }, { label: { en: "Almond" }, priceMinorDelta: 1500 }, { label: { en: "Lactose-free" }, priceMinorDelta: 1000 }], defaultValue: "Full cream", required: true },
+  { id: "temperature", title: { en: "Temperature" }, values: [{ label: { en: "Hot" }, priceMinorDelta: 0 }, { label: { en: "Iced" }, priceMinorDelta: 500 }], defaultValue: "Hot" },
+  { id: "extras", title: { en: "Extras" }, values: [{ label: { en: "Extra shot" }, priceMinorDelta: 1200 }, { label: { en: "Vanilla syrup" }, priceMinorDelta: 800 }, { label: { en: "Caramel syrup" }, priceMinorDelta: 800 }, { label: { en: "Hazelnut syrup" }, priceMinorDelta: 800, soldOut: true }, { label: { en: "Whipped cream" }, priceMinorDelta: 600 }], selection: "multi" as const, max: 3 },
+];
+const foodOptions = [
+  { id: "warm", title: { en: "Warm it up" }, values: ["No", "Yes"], defaultValue: "No" },
+  { id: "addons", title: { en: "Add-ons" }, values: [{ label: "Butter", priceMinorDelta: 500 }, { label: "Jam", priceMinorDelta: 500 }, { label: "Cheese", priceMinorDelta: 1200 }], selection: "multi" as const, max: 2 },
+];
 
 const product = (id: string, categoryId: string, position: number, name: string, priceMinor: number, summary: string, description: string, imageAssetId: string) => ({
-  id, productCode: id, title: { en: name }, description: { en: description }, summary, options, position,
-  imageAssetId, categoryIds: [categoryId], priceMinor,
+  id, productCode: id, title: { en: name }, description: { en: description }, summary,
+  options: categoryId === "coffee" || categoryId === "cold" ? coffeeOptions : foodOptions,
+  details: { tags: categoryId === "coffee" || categoryId === "cold" ? ["Contains caffeine"] : ["Made fresh daily"], facts: [{ label: "Ready in", value: categoryId === "coffee" || categoryId === "cold" ? "5 min" : "10 min" }, { label: "Serving", value: "1 person" }] },
+  position, imageAssetId, categoryIds: [categoryId], priceMinor,
 });
 
-export const siteDataFixture: SiteData = {
+export const siteDataFixture = {
+  publicPageSlug: null,
   currency: "EGP",
   catalog: {
     pageId: "demo",
@@ -76,4 +85,4 @@ export const siteDataFixture: SiteData = {
     whatsapp: "https://wa.me/201004060919",
     business: { name: "Northside Coffee", area: "Queen Street West, Cairo" },
   },
-};
+} as unknown as SiteData;

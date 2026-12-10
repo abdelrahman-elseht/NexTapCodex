@@ -27,7 +27,7 @@ const headScripts = ["select-pill", "flow-number"];
 // catalog-data.js maps the embedded site data (site-data.ts) for catalog.js, so it runs first.
 // The bound page adds the preloader gate and the service worker registration after the prototype scripts.
 // profile-cart-routing.js (shared with the old public cart: charge arithmetic and the WhatsApp URL) and cart-order.js run before cart.js.
-const bodyScripts = ["catalog-data", "catalog", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
+const bodyScripts = ["catalog-data", "catalog", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
 const boundScripts = [...bodyScripts, "preloader-gate", "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
 const editorScripts = ["catalog-data", "catalog", "editor-cart-sample", ...bodyScripts.slice(2), "editor-marks", "preloader-gate", "sw-register"];
@@ -93,14 +93,14 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, l
 }
 
 /** The bound page: profile sections and page values come from the view model. */
-export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: PublishedCatalog | null): SiteData {
+export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: PublishedCatalog | null, publicPageSlug: string | null = null): SiteData {
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
   const base = language === "ar" ? siteDataFixtureAr : siteDataFixture;
   const copy = language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
   const settings = siteCartSettings(model);
-  if (catalog === undefined) return { ...base, language, copy, settings, page };
-  return { ...base, ...siteCatalogData(catalog, model.liveOffers), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page };
+  if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug };
+  return { ...base, ...siteCatalogData(catalog, model.liveOffers), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug };
 }
 
 /** Editor markers on the static cart screens (their contents are rendered by cart.js). */
@@ -115,7 +115,7 @@ function editorOverlays(overlays: string): string {
     .replace('id="cart-summary"', 'id="cart-summary" data-edit-section="order-charges"');
 }
 
-export function renderSitePage(model: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null } = {}): string {
+export function renderSitePage(model: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null } = {}): string {
   const editor = options.editor === true;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
   const copy = siteCopy(language);
@@ -139,7 +139,7 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
     bodyClass: "",
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays,
-    siteData: options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel) : siteDataForProfile(pageModel, options.catalog)),
+    siteData: options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null)),
     fontLinks: language === "ar" ? arabicFontLinks : selfHostedFontLinks,
     scripts: editor ? editorScripts : boundScripts,
     language,

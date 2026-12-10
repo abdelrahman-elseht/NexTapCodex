@@ -21,16 +21,45 @@
   const photoUrl = (assetId, media) => (assetId ? media[assetId] ?? `/media/${encodeURIComponent(assetId)}.avif` : '');
   const isLive = (endsAtUtc, now) => Date.parse(endsAtUtc) > now;
 
-  // an option group becomes { id, label, choices, defaultId }; a choice's id is its label, which is unique within a group
+  // Option groups mirror the item-sheet contract; prices enter this UI in major currency units.
   function mapGroup(group) {
+    const rich = group.selection !== undefined || group.max !== undefined || group.required !== undefined
+      || (group.values || []).some((value) => typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label'));
     const choices = (group.values || []).map((value) => {
-      const label = text(value);
-      return { id: label, label };
+      const record = typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label');
+      const label = text(record ? value.label : value);
+      return {
+        id: label,
+        label,
+        price: record && Number.isSafeInteger(value.priceMinorDelta) ? value.priceMinorDelta / 100 : 0,
+        soldOut: record ? value.soldOut === true : false,
+      };
     });
     const wanted = group.defaultValue === undefined ? undefined : text(group.defaultValue);
-    const defaultId = choices.some((choice) => choice.id === wanted) ? wanted : choices[0]?.id;
-    return { id: group.id, label: text(group.title), choices, defaultId };
+    const selection = group.selection === 'multi' ? 'multi' : 'single';
+    const defaultIds = Array.isArray(group.defaultValue) ? group.defaultValue.map(text) : [wanted];
+    const defaults = choices.filter((choice) => defaultIds.includes(choice.id) && !choice.soldOut).map((choice) => choice.id);
+    const firstAvailable = choices.find((choice) => !choice.soldOut)?.id;
+    const fallback = selection === 'single' && (group.required === true || !rich) ? firstAvailable : undefined;
+    return {
+      id: group.id,
+      label: text(group.title),
+      choices,
+      defaultId: defaults[0] || fallback,
+      defaultIds: defaults.length ? defaults : (selection === 'multi' ? [] : undefined),
+      selection,
+      max: selection === 'multi' ? (group.max || 1) : undefined,
+      required: group.required === true,
+      rich,
+    };
   }
+
+  const mapLocalizedList = (values) => (values || []).map(text);
+  const mapDetails = (details) => details ? {
+    tags: mapLocalizedList(details.tags),
+    facts: (details.facts || []).map((fact) => ({ label: text(fact.label), value: text(fact.value) })),
+    includes: mapLocalizedList(details.includes),
+  } : undefined;
 
   function mapProduct(product, sectionId, currency, media) {
     return {
@@ -42,6 +71,8 @@
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
       options: (product.options || []).map(mapGroup),
+      details: mapDetails(product.details),
+      enhanced: product.details !== undefined || (product.options || []).some((group) => mapGroup(group).rich),
     };
   }
 

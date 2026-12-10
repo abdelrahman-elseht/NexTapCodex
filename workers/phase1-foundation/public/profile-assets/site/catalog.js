@@ -431,26 +431,51 @@
   const sheetPrice = document.getElementById('sheet-price');
   const qtyEl = document.getElementById('qty');
   const addCartBtn = document.getElementById('add-cart');
-  // The option groups are built per product. The markup's two fixed groups are removed here and rebuilt in their place.
   const optionsHost = document.getElementById('milk-group').parentNode;
   const priceRow = optionsHost.querySelector('.price-row');
+  const sheetDetails = el('div', 'sheet-details');
+  sheetDetails.id = 'sheet-details';
+  optionsHost.insertBefore(sheetDetails, optionsHost.querySelector('.option-group'));
   optionsHost.querySelectorAll('.option-group').forEach((group) => group.remove());
 
   let current = null;
-  let sheetState = { qty: 1, choices: {} };   // choices: option group id -> chosen choice id
+  let sheetState = { qty: 1, choices: {} };   // option group id -> selected choice ids
   let addTimer = null;
   const SLIDE_STEP = 334; // 326px slide + 8px gap
+
+  const selectedFor = (group) => sheetState.choices[group.id] || [];
+  const selectedOptions = () => current.options.flatMap((group) => group.choices.filter((choice) => selectedFor(group).includes(choice.id)).map((choice) => ({ ...choice, group: group.label })));
+  const optionDelta = () => selectedOptions().reduce((sum, choice) => sum + choice.price, 0);
 
   function paintChoices(row, group) {
     row.innerHTML = '';
     group.choices.forEach((choice) => {
-      const b = el('button', 'option', choice.label);
+      const selected = selectedFor(group).includes(choice.id);
+      const b = el('button', `option${selected ? ' is-jelly' : ''}`);
       b.type = 'button';
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(choice.id === sheetState.choices[group.id]));
+      b.dataset.choice = choice.id;
+      b.disabled = choice.soldOut || (group.selection === 'multi' && !selected && selectedFor(group).length >= group.max);
+      b.setAttribute('role', group.selection === 'multi' ? 'checkbox' : 'radio');
+      b.setAttribute('aria-checked', String(selected));
+      b.appendChild(document.createTextNode(choice.label));
+      if (choice.price) b.appendChild(el('span', '', ` +${choice.price} ${CURRENCY}`));
+      if (choice.soldOut) b.appendChild(el('span', '', ` ${SiteCopy.t('Sold out')}`));
       b.addEventListener('click', () => {
-        sheetState.choices[group.id] = choice.id;
+        const picked = selectedFor(group);
+        sheetState.choices[group.id] = group.selection === 'multi'
+          ? (picked.includes(choice.id) ? picked.filter((id) => id !== choice.id) : [...picked, choice.id])
+          : [choice.id];
         paintChoices(row, group);
+        updatePrice();
+        const active = [...row.querySelectorAll('.option')].find((button) => button.dataset.choice === choice.id);
+        if (active) { active.focus(); active.classList.add('is-jelly'); }
+      });
+      b.addEventListener('keydown', (event) => {
+        if (group.selection !== 'single' || !['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        const enabled = [...row.querySelectorAll('.option:not(:disabled)')];
+        const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+        enabled[(enabled.indexOf(b) + step + enabled.length) % enabled.length]?.focus();
       });
       row.appendChild(b);
     });
@@ -460,9 +485,14 @@
     optionsHost.querySelectorAll('.option-group').forEach((group) => group.remove());
     product.options.forEach((group) => {
       const wrap = el('div', 'option-group');
-      wrap.appendChild(el('p', 'group-label', group.label));
+      const heading = el('p', 'group-label', group.label);
+      if (group.rich) {
+        const instruction = group.selection === 'multi' ? SiteCopy.t('Choose up to {max}', { max: group.max }) : SiteCopy.t(group.required ? 'Required' : 'Optional');
+        heading.appendChild(el('span', '', instruction));
+      }
+      wrap.appendChild(heading);
       const row = el('div', 'options');
-      row.setAttribute('role', 'radiogroup');
+      row.setAttribute('role', group.selection === 'multi' ? 'group' : 'radiogroup');
       row.setAttribute('aria-label', group.label);
       wrap.appendChild(row);
       optionsHost.insertBefore(wrap, priceRow);
@@ -473,7 +503,7 @@
   // the unit price is fixed (set once when the window fills); the counter and the total animate
   function updatePrice() {
     qtyEl.setAttribute('value', String(sheetState.qty));
-    totalEl.setAttribute('value', String(Math.round(current.price * sheetState.qty * 100) / 100));
+    totalEl.setAttribute('value', String(Math.round((current.price + optionDelta()) * sheetState.qty * 100) / 100));
   }
 
   function updateDots() {
@@ -483,7 +513,7 @@
 
   function openSheet(p) {
     current = p;
-    sheetState = { qty: 1, choices: Object.fromEntries(p.options.map((group) => [group.id, group.defaultId])) };
+    sheetState = { qty: 1, choices: Object.fromEntries(p.options.map((group) => [group.id, group.defaultIds || (group.defaultId ? [group.defaultId] : [])])) };
 
     photoTrack.innerHTML = '';
     [p.photo, p.photo, p.photo].forEach((src) => {
@@ -498,6 +528,24 @@
 
     sheetName.textContent = p.name;
     sheetDesc.textContent = p.longDesc;
+    sheetDetails.replaceChildren();
+    if (p.details?.tags?.length) {
+      const tags = el('div', 'sheet-tags');
+      p.details.tags.forEach((tag) => tags.appendChild(el('span', 'sheet-tag', tag)));
+      sheetDetails.appendChild(tags);
+    }
+    (p.details?.facts || []).forEach((fact) => {
+      const line = el('div', 'sheet-fact');
+      line.appendChild(el('strong', '', fact.label));
+      line.appendChild(document.createTextNode(`: ${fact.value}`));
+      sheetDetails.appendChild(line);
+    });
+    if (p.details?.includes?.length) {
+      const includes = el('div', 'sheet-includes');
+      includes.appendChild(el('strong', '', SiteCopy.t('Includes')));
+      includes.appendChild(document.createTextNode(`: ${p.details.includes.join(', ')}`));
+      sheetDetails.appendChild(includes);
+    }
     renderGroups(p);
     sheetPrice.textContent = fmtPrice(p.price);
     updatePrice();
@@ -511,11 +559,13 @@
   document.getElementById('qty-plus').addEventListener('click', () => { sheetState.qty = Math.min(9, sheetState.qty + 1); updatePrice(); });
 
   addCartBtn.addEventListener('click', () => {
-    const chosen = current.options.map((group) => group.choices.find((choice) => choice.id === sheetState.choices[group.id])).filter(Boolean);
+    const chosen = selectedOptions();
     window.Cart.add({
       key: [current.id, ...chosen.map((choice) => choice.id)].join('|'),
       name: current.name,
-      desc: chosen.map((choice) => choice.label).join(' · '),
+      desc: current.enhanced ? (current.desc || current.longDesc) : chosen.map((choice) => choice.label).join(' · '),
+      options: chosen,
+      showOptions: current.enhanced,
       price: current.price,
       photo: current.photo,
     }, sheetState.qty);

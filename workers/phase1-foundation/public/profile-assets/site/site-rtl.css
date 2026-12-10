@@ -55,6 +55,7 @@ html[dir="rtl"] .chip { padding: 0 4px 0 0; }
 html[dir="rtl"] .chip-text { padding: 0 8px 0 16px; }
 html[dir="rtl"] .product-add { left: auto; right: 142px; }
 html[dir="rtl"] .sheet-close { left: auto; right: 302px; }
+html[dir="rtl"] .option-group .group-label span { margin-left: 0; margin-right: 6px; }
 html[dir="rtl"] .scroll-thumb { right: auto; left: 2px; }
 html[dir="rtl"] .pay-head, html[dir="rtl"] .wifi-front .pay-title { padding-right: 0; padding-left: 44px; }
 html[dir="rtl"] .cart-item-info { padding: 8px 8px 8px 16px; }

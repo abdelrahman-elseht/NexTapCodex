@@ -7,7 +7,7 @@ import type { SiteData } from "../../workers/phase1-foundation/src/profile-ui/si
 interface Chip { label: string; image: string; size: number; category: string | null }
 interface Mapped {
   CURRENCY: string;
-  PRODUCTS: Array<{ id: string; section: string; name: string; price: number; desc: string; longDesc: string; photo: string; options: Array<{ id: string; label: string; choices: Array<{ id: string; label: string }>; defaultId: string }> }>;
+  PRODUCTS: Array<{ id: string; section: string; name: string; price: number; desc: string; longDesc: string; photo: string; options: Array<{ id: string; label: string; choices: Array<{ id: string; label: string; price: number; soldOut: boolean }>; defaultId?: string; defaultIds?: string[]; selection: string; max?: number; required: boolean }>; details?: { tags: string[]; facts: Array<{ label: string; value: string }>; includes: string[] } }>;
   SECTIONS: Array<{ id: string; title: string }>;
   OFFERS: Array<{ variant: string; title: string; price: string; detail: string; image: string; cta: string; cartProductId?: string; priceMinor?: number }>;
   CHIPS: Chip[];
@@ -52,9 +52,6 @@ const PROTOTYPE_OFFERS = [
   { variant: "glass", title: "A better morning", price: "8.00 EGP", detail: "Coffe and pastry", image: "/profile-assets/site/assets/offer-2.png", cta: "GET OFFER" },
 ];
 
-const milkChoices = [{ id: "Oat milk", label: "Oat milk" }, { id: "Dairy", label: "Dairy" }, { id: "Almond", label: "Almond" }];
-const tempChoices = [{ id: "Hot", label: "Hot" }, { id: "Iced", label: "Iced" }];
-
 describe("site catalog adapter", () => {
   it("maps the demo fixture to the prototype constants", () => {
     const mapped = adapter.map(siteDataFixture, NOW);
@@ -65,15 +62,30 @@ describe("site catalog adapter", () => {
     expect(mapped.PRODUCTS.map((p) => [p.id, p.section, p.name, p.price, p.desc, p.photo])).toEqual(PROTOTYPE_PRODUCTS);
   });
 
-  it("gives every product the prototype's milk and temperature groups, with Iced as the default temperature", () => {
+  it("maps prototype option prices, limits, sold out state, and details", () => {
     const mapped = adapter.map(siteDataFixture, NOW);
-    for (const product of mapped.PRODUCTS) {
-      expect(product.options).toEqual([
-        { id: "milk", label: "Milk", choices: milkChoices, defaultId: "Oat milk" },
-        { id: "temp", label: "Temperature", choices: tempChoices, defaultId: "Iced" },
-      ]);
-    }
+    const coffee = mapped.PRODUCTS[0]!;
+    expect(coffee.options[0]).toMatchObject({ id: "size", defaultId: "Small", selection: "single", required: true });
+    expect(coffee.options[0]?.choices[1]).toMatchObject({ label: "Medium", price: 10, soldOut: false });
+    expect(coffee.options[3]).toMatchObject({ id: "extras", selection: "multi", max: 3, defaultIds: [], required: false });
+    expect(coffee.options[3]?.choices.find((choice) => choice.label === "Hazelnut syrup")).toMatchObject({ price: 8, soldOut: true });
+    expect(coffee.details).toEqual({ tags: ["Contains caffeine"], facts: [{ label: "Ready in", value: "5 min" }, { label: "Serving", value: "1 person" }], includes: [] });
     expect(mapped.PRODUCTS[0]?.longDesc).toBe("Double espresso with silky steamed milk and a soft layer of foam.");
+  });
+
+  it("maps priced single and multi choices, falls back from sold out defaults, and keeps legacy string values free", () => {
+    const data = structuredClone(siteDataFixture) as unknown as SiteData;
+    (data.catalog.products[0] as unknown as { options: unknown[] }).options = [
+        { id: "size", title: { en: "Size" }, values: [{ label: { en: "Regular" }, priceMinorDelta: 0 }, { label: { en: "Large" }, priceMinorDelta: 250 }, { label: "Sold out", priceMinorDelta: 100, soldOut: true }], defaultValue: "Sold out", required: true },
+        { id: "extras", title: { en: "Extras" }, values: [{ label: "Shot", priceMinorDelta: 125 }, "Cinnamon"], selection: "multi", max: 2 },
+      ];
+    const product = adapter.map(data, NOW).PRODUCTS[0]!;
+    expect(product.options[0]).toMatchObject({ defaultId: "Regular", required: true });
+    expect(product.options[0]?.choices.map(({ label, price, soldOut }) => ({ label, price, soldOut }))).toEqual([
+      { label: "Regular", price: 0, soldOut: false }, { label: "Large", price: 2.5, soldOut: false }, { label: "Sold out", price: 1, soldOut: true },
+    ]);
+    expect(product.options[1]).toMatchObject({ selection: "multi", max: 2, defaultIds: [] });
+    expect(product.options[1]?.choices).toEqual([{ id: "Shot", label: "Shot", price: 1.25, soldOut: false }, { id: "Cinnamon", label: "Cinnamon", price: 0, soldOut: false }]);
   });
 
   it("drops offers that have ended and keeps live ones", () => {
@@ -99,6 +111,7 @@ describe("site catalog adapter", () => {
 
   it("maps a different catalog: 3 categories, 7 products, no photo, no options, 3 option groups, no offers", () => {
     const data: SiteData = {
+      publicPageSlug: null,
       currency: "EGP",
       catalog: {
         pageId: "alt",

@@ -63,6 +63,8 @@ export interface SiteCatalog {
 }
 
 export interface SiteData {
+  /** Public pager target; null for previews, demos, editors, and pages that cannot page staff. */
+  publicPageSlug: string | null;
   /** Page language: "ar" makes the scripts pick Arabic text and read the copy map below (default "en"). */
   language?: "en" | "ar";
   /** English prototype text to Arabic for the scripts' fixed copy (site-copy.ts); empty on English pages. */
