@@ -31,7 +31,8 @@
     "db:reset": "node scripts/reset-local-state.mjs",
     "db:backup": "node scripts/local-backup.mjs",
     "db:restore": "node scripts/local-restore.mjs",
-    "build:browser-media": "node scripts/build-browser-media.mjs"
+    "build:browser-media": "node scripts/build-browser-media.mjs",
+    "build:site-assets": "node scripts/build-site-assets.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",

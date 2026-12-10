@@ -1,26 +1,25 @@
 {
   "_comment": "Budgets, known violations and protected hashes for scripts/check-customer-view.mjs. Raise a budget only with the owner's OK; knownViolations may shrink, never grow.",
   "brotliBudget": {
-    "cart-order.js": 2851,
-    "cart.js": 9035,
-    "catalog-data.js": 2749,
-    "catalog.js": 7262,
-    "decode.js": 185,
-    "editor-cart-sample.js": 481,
-    "editor-marks.js": 1215,
-    "faq.js": 1990,
-    "flow-number.js": 2423,
-    "morph-dialog.js": 2909,
-    "pager-request.js": 448,
-    "preloader-gate.js": 692,
-    "scroll-thumb.js": 480,
-    "select-pill.js": 1528,
-    "services.js": 346,
-    "shell.js": 3726,
-    "site-rtl.css": 1257,
-    "site.css": 14148,
-    "sw-register.js": 261,
-    "windows.js": 2777
+    "cart-order.js": 1787,
+    "cart.js": 6407,
+    "catalog-data.js": 1785,
+    "catalog.js": 5259,
+    "decode.js": 89,
+    "editor-cart-sample.js": 275,
+    "editor-marks.js": 727,
+    "faq.js": 1366,
+    "flow-number.js": 1566,
+    "morph-dialog.js": 1782,
+    "pager-request.js": 350,
+    "scroll-thumb.js": 296,
+    "select-pill.js": 824,
+    "services.js": 227,
+    "shell.js": 1826,
+    "site-rtl.css": 708,
+    "site.css": 9375,
+    "sw-register.js": 181,
+    "windows.js": 1831
   },
   "imageCap": {
     "bytes": 16384,
@@ -36,8 +35,7 @@
     "Consolas"
   ],
   "knownViolations": {
-    "images": [
-    ],
+    "images": [],
     "fontFamilies": [
       "Instrument Sans"
     ]

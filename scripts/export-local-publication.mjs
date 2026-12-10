@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -7,18 +8,18 @@ import { transform } from "esbuild";
 import { contactFileResponse } from "../workers/phase1-foundation/src/domain/contact.ts";
 import { renderSitePage } from "../workers/phase1-foundation/src/profile-ui/site/render-site-page.ts";
 import { locateD1File, readR2Object, requireIntegrity, sha256, withLocalBindings } from "./local-backup.mjs";
+import { buildSiteAssets } from "./build-site-assets.mjs";
 import { generateHeadersFile } from "./public-cache-policy.mjs";
 
 const hashPattern = /^[a-f0-9]{64}$/;
-const profileAssetsSource = fileURLToPath(new URL("../workers/phase1-foundation/public/profile-assets/", import.meta.url));
 
 // Every asset the profile HTML loads is fingerprinted so the public service worker can cache it for offline use.
 const fingerprintedProfileAssets = ["profile-cart-routing.js"];
 
-async function profileAssetNames() {
+async function profileAssetNames(assetsRoot) {
   const names = [];
   const sources = [...fingerprintedProfileAssets];
-  const site = join(profileAssetsSource, "site");
+  const site = join(assetsRoot, "site");
   async function collectSite(directory, prefix = "site/") {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
@@ -27,7 +28,7 @@ async function profileAssetNames() {
     }
   }
   await collectSite(site).catch((error) => error.code === "ENOENT" ? undefined : Promise.reject(error));
-  const contents = new Map(await Promise.all(sources.map(async (source) => [source, await readFile(join(profileAssetsSource, source))])));
+  const contents = new Map(await Promise.all(sources.map(async (source) => [source, await readFile(join(assetsRoot, source))])));
   const namesBySource = new Map();
   for (const source of sources) {
     const extension = source.split(".").at(-1);
@@ -70,7 +71,7 @@ function replaceFirstOnly(html, pattern, replacement) {
   });
 }
 
-async function bundleProfileAssets(html, bundles) {
+async function bundleProfileAssets(html, bundles, assetsRoot) {
   // The prototype renderer loads its individual scripts in strict document order; static export fingerprints them separately.
   if (html.includes('href="/profile-assets/site/site.css"')) return html;
   const stylesheets = [...html.matchAll(profileStylesheetPattern)].map((match) => match[1]);
@@ -78,7 +79,7 @@ async function bundleProfileAssets(html, bundles) {
   if (stylesheets.length === 0) fail("Profile HTML has no stylesheet to bundle");
   const cssSources = [];
   for (const source of stylesheets) {
-    cssSources.push(absoluteCssUrls(await readFile(join(profileAssetsSource, source), "utf8"), source));
+    cssSources.push(absoluteCssUrls(await readFile(join(assetsRoot, source), "utf8"), source));
   }
   const css = (await transform(cssSources.join("\n"), { loader: "css", minify: true })).code;
   const cssName = `bundles/${sha256(Buffer.from(css)).slice(0, 16)}.css`;
@@ -87,7 +88,7 @@ async function bundleProfileAssets(html, bundles) {
   if (scripts.length > 0) {
     const jsSources = [];
     for (const source of scripts) {
-      jsSources.push(`;(()=>{\n${await readFile(join(profileAssetsSource, source), "utf8")}\n})();`);
+      jsSources.push(`;(()=>{\n${await readFile(join(assetsRoot, source), "utf8")}\n})();`);
     }
     const js = (await transform(jsSources.join("\n"), { loader: "js", minify: true, target: "es2019" })).code;
     const jsName = `bundles/${sha256(Buffer.from(js)).slice(0, 16)}.js`;
@@ -97,9 +98,9 @@ async function bundleProfileAssets(html, bundles) {
   return bundled;
 }
 
-async function copyProfileAssets(output, fingerprinted, bundles) {
+async function copyProfileAssets(output, fingerprinted, bundles, assetsRoot) {
   const destination = join(output, "profile-assets");
-  await cp(profileAssetsSource, destination, { recursive: true });
+  await cp(assetsRoot, destination, { recursive: true });
   for (const { source, name, bytes: fingerprintedBytes } of fingerprinted) {
     const sourcePath = join(destination, source);
     const bytes = fingerprintedBytes ?? await readFile(sourcePath);
@@ -191,7 +192,7 @@ function pageSlugs(db, page) {
   return { canonical: cleanSlug(canonical[0].slug), slugs };
 }
 
-async function exportPage(db, env, page, output, fingerprintedAssets, bundles) {
+async function exportPage(db, env, page, output, fingerprintedAssets, bundles, assetsRoot) {
   if (page.publication_page_id !== page.page_id || page.publication_business_id !== page.business_id) {
     fail(`Active publication ${page.id} does not match its page pointer`);
   }
@@ -232,7 +233,7 @@ async function exportPage(db, env, page, output, fingerprintedAssets, bundles) {
   if (!expectedHtml.equals(Buffer.from(html.bytes))) {
     fail(`Active profile artifact differs from the shared renderer for ${page.id}`);
   }
-  const bundledHtml = await bundleProfileAssets(Buffer.from(html.bytes).toString("utf8"), bundles);
+  const bundledHtml = await bundleProfileAssets(Buffer.from(html.bytes).toString("utf8"), bundles, assetsRoot);
   const exportedHtml = Buffer.from(fingerprintProfileReferences(bundledHtml, fingerprintedAssets));
   for (const slug of slugs) {
     const pageDirectory = join(output, "b", slug);
@@ -353,18 +354,21 @@ function unavailableCardHtml() {
 
 export async function buildPublicationExport({ databasePath, outputDirectory, withBindings }) {
   const db = new DatabaseSync(databasePath, { readOnly: true });
+  const assetsParent = await mkdtemp(join(tmpdir(), "nextap-site-assets-"));
+  const assetsRoot = join(assetsParent, "profile-assets");
   try {
-    const fingerprintedAssets = await profileAssetNames();
+    await buildSiteAssets({ outputRoot: assetsRoot });
+    const fingerprintedAssets = await profileAssetNames(assetsRoot);
     const bundles = new Map();
     const pages = activePages(db);
     const pageReports = [];
     const pagesById = new Map();
     for (const page of pages) {
-      const report = await exportPage(db, withBindings, page, outputDirectory, fingerprintedAssets, bundles);
+      const report = await exportPage(db, withBindings, page, outputDirectory, fingerprintedAssets, bundles, assetsRoot);
       pageReports.push(report);
       pagesById.set(page.page_id, report);
     }
-    await copyProfileAssets(outputDirectory, fingerprintedAssets, bundles);
+    await copyProfileAssets(outputDirectory, fingerprintedAssets, bundles, assetsRoot);
     const redirects = await exportCards(db, outputDirectory, pagesById);
     await writeFileOnce(join(outputDirectory, "_headers"), Buffer.from(generateHeadersFile(
       fingerprintedAssets.map(({ name }) => name),
@@ -375,6 +379,7 @@ export async function buildPublicationExport({ databasePath, outputDirectory, wi
     return { pages: pageReports, activePages: pageReports.length, activeCardRoutes: Object.keys(redirects).length };
   } finally {
     db.close();
+    await rm(assetsParent, { recursive: true, force: true });
   }
 }
 

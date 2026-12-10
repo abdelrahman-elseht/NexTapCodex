@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { brotliCompressSync } from "node:zlib";
 import { scanHtmlValues } from "./site-escape-scan.mjs";
 import { checkCssVars } from "./css-vars-scan.mjs";
+import { minifySiteFile } from "./build-site-assets.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baseline = JSON.parse(readFileSync(join(root, "scripts/customer-view-baseline.json"), "utf8"));
@@ -37,13 +38,16 @@ rule("no-inline-images", "Images embedded as base64 doubled app.js (22 kB to 76 
   allCode.flatMap((file) => [...text(file).matchAll(/data:image\/(?:avif|webp|png|jpe?g|gif);base64,[A-Za-z0-9+/=]{200,}/g)]
     .map((match) => `${rel(file)}: inline ${match[0].length}-char base64 image`)));
 
-rule("size-budget", "The page got heavy: every site script and stylesheet has a Brotli budget (today's size + 5%). Raise a budget only with the owner's OK.", () => {
+rule("size-budget", "The page got heavy: every site script and stylesheet has a minified Brotli budget (minified size + 2%). The minified bytes are what customers download (scripts/build-site-assets.mjs). Raise a budget only with the owner's OK.", () => {
   const budgets = baseline.brotliBudget;
   const problems = siteCode.flatMap((file) => {
     const name = rel(file);
+    const source = readFileSync(file);
+    const minified = minifySiteFile(name, source);
+    const size = brotliCompressSync(minified).length;
+    notes.push(`size-budget: ${name} source ${brotliCompressSync(source).length} B Brotli, minified ${size} B Brotli (${minified.length} B raw)`);
     if (!(name in budgets)) return [`${name}: no Brotli budget in customer-view-baseline.json`];
-    const size = brotliCompressSync(readFileSync(file)).length;
-    return size > budgets[name] ? [`${name}: ${size} B Brotli, budget ${budgets[name]} B`] : [];
+    return size > budgets[name] ? [`${name}: ${size} B minified Brotli, budget ${budgets[name]} B`] : [];
   });
   for (const name of Object.keys(budgets)) if (!siteCode.some((file) => rel(file) === name)) problems.push(`${name}: budgeted file is missing`);
   return problems;
@@ -130,13 +134,6 @@ rule("prototype-unchanged", "The owner's prototype index.html is the design and 
   return now === sha256 ? [] : [`${path} changed (sha256 ${now.slice(0, 12)})`];
 });
 
-// Temporary: catalog.js and windows.js are being edited by another slice, so their current unescaped values are listed by file:line.
-// Remove after the slice 5 / gold QR changes land and escape these values (SiteEscape.html).
-const ESCAPE_ALLOW_LINES = new Set([
-  "catalog.js:32", "catalog.js:36", "catalog.js:37", "catalog.js:40", "catalog.js:41", "catalog.js:57", "catalog.js:61",
-  "catalog.js:62", "catalog.js:64", "catalog.js:66", "catalog.js:82", "catalog.js:251",
-]);
-
 rule("escaped-innerhtml", "Owner data written into innerHTML without escaping lets a product name like <img onerror> run script on every customer's phone. Wrap each value in SiteEscape.html(); fixed copy and numbers may stay bare.", () => {
   const problems = [];
   let values = 0;
@@ -144,11 +141,10 @@ rule("escaped-innerhtml", "Owner data written into innerHTML without escaping le
     for (const value of scanHtmlValues(text(file))) {
       values++;
       if (value.status !== "unescaped") continue;
-      if (ESCAPE_ALLOW_LINES.has(`${rel(file)}:${value.line}`)) continue;
       problems.push(`${rel(file)}:${value.line}: \${${value.expr}} is written into HTML without SiteEscape.html()`);
     }
   }
-  notes.push(`escaped-innerhtml: ${values} HTML values checked, ${ESCAPE_ALLOW_LINES.size} allow-listed lines`);
+  notes.push(`escaped-innerhtml: ${values} HTML values checked`);
   return problems;
 });
 

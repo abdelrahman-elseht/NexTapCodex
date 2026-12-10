@@ -1,0 +1,60 @@
+// Owns the minified build of the customer-page assets: copies workers/phase1-foundation/public/profile-assets into an
+// output folder and minifies its site JS and CSS there, so the source stays readable. Scripts stay classic (no bundling,
+// no module format change). Vendor files under site/assets/vendor are already minified and copied as-is.
+// Excludes fingerprinting and page HTML (export-local-publication.mjs) and Brotli budgeting (check-customer-view.mjs).
+// Run via `npm run build:site-assets`; the static export calls buildSiteAssets into a temporary folder.
+import { cp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
+import { transform as transformCss } from "lightningcss";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const profileAssetsRoot = join(root, "workers/phase1-foundation/public/profile-assets");
+const defaultOutputRoot = join(root, "dist/profile-assets");
+const vendorPrefix = "site/assets/vendor/";
+
+// Synchronous so the budget check can measure minified bytes in memory.
+export function minifySiteFile(source, bytes) {
+  if (source.endsWith(".js")) {
+    return Buffer.from(transformSync(bytes.toString("utf8"), { loader: "js", minify: true, target: "es2019" }).code, "utf8");
+  }
+  return Buffer.from(transformCss({ filename: source, code: bytes, minify: true }).code);
+}
+
+async function siteCodeSources(sourceRoot, directory = "site") {
+  const sources = [];
+  for (const entry of await readdir(join(sourceRoot, directory), { withFileTypes: true })) {
+    const source = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) {
+      if (`${source}/` !== vendorPrefix) sources.push(...await siteCodeSources(sourceRoot, source));
+    } else if (/\.(?:css|js)$/.test(entry.name)) {
+      sources.push(source);
+    }
+  }
+  return sources;
+}
+
+// Returns one entry per minified file with its source and output sizes.
+export async function buildSiteAssets({ sourceRoot = profileAssetsRoot, outputRoot = defaultOutputRoot } = {}) {
+  await rm(outputRoot, { recursive: true, force: true });
+  await cp(sourceRoot, outputRoot, { recursive: true });
+  const report = [];
+  for (const source of await siteCodeSources(sourceRoot)) {
+    const original = await readFile(join(sourceRoot, source));
+    const minified = minifySiteFile(source, original);
+    await writeFile(join(outputRoot, source), minified);
+    report.push({ source, sourceBytes: original.length, minifiedBytes: minified.length });
+  }
+  return report;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const outputRoot = resolve(process.argv[2] ?? defaultOutputRoot);
+  const report = await buildSiteAssets({ outputRoot });
+  for (const { source, sourceBytes, minifiedBytes } of report) {
+    process.stdout.write(`${source}\t${sourceBytes}\t${minifiedBytes}\n`);
+  }
+  process.stdout.write(`output: ${outputRoot}\n`);
+}
