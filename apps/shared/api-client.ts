@@ -46,7 +46,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
   const request = async <T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> => {
       const headers = new globalThis.Headers(options.headers);
       new globalThis.Headers(init.headers).forEach((value, key) => headers.set(key, value));
-      if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+      if (init.body && !headers.has("Content-Type") && !(typeof FormData !== "undefined" && init.body instanceof FormData)) {
+        headers.set("Content-Type", "application/json");
+      }
 
       const response = await fetcher(new globalThis.URL(path, options.baseUrl ?? globalThis.location?.origin ?? "http://localhost"), {
         ...init,

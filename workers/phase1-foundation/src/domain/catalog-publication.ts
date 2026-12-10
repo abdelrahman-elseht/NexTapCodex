@@ -22,8 +22,12 @@ export async function publishCatalogArtifact(env: CatalogPublicationEnvironment,
   const candidate = await prepareCatalogPublication(env.DB, input);
   // Product photos are published as public derivatives exactly as page publication makes them. The stored snapshot keeps
   // private ids (page publication transforms it); only the public artifact references public ids.
+  const sourceRows = await loadPublicationMedia(env.DB, input.pageId, input.businessId, []);
   const imageIds = new Set(candidate.products.flatMap((product) => product.imageAssetId ? [product.imageAssetId] : []));
-  const sources = (await loadPublicationMedia(env.DB, input.pageId, input.businessId, [])).filter((asset) => imageIds.has(asset.id));
+  for (const asset of sourceRows) {
+    if (imageIds.has(asset.id) && asset.rendition2xId) imageIds.add(asset.rendition2xId);
+  }
+  const sources = sourceRows.filter((asset) => imageIds.has(asset.id));
   const publicCatalog = transformCatalogMedia(candidate, new Map(sources.map((asset) => [asset.id, asset])));
   const bytes = new TextEncoder().encode(JSON.stringify(publicCatalog));
   if (bytes.byteLength > 262144) throw new DomainError("catalog_snapshot_too_large", 400);

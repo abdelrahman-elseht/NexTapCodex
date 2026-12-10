@@ -14,11 +14,12 @@ import { EditorFooter } from "./editor-footer";
 import { OfferFields, choiceFrom, draftFromChoice, NO_OFFER, type OfferChoice } from "./offer-fields";
 import { PhotoPicker, type EditorContext } from "./photo-picker";
 import { endOffer, listOffers, saveOffer, type OfferDraft, type OfferSchedule } from "./offers-api";
+import { suggestCatalogTranslation } from "./catalog-translation";
 
 type Props = { ctx: EditorContext; item: string | null; context: SelectContext | null; onSaved: () => void; onCancel: () => void };
 type Loaded = { catalog: CatalogState; offers: OfferSchedule[] };
 /** An option group as the form edits it: page-language text only. */
-type OptionDraft = { id: string; name: string; values: string[] };
+type OptionDraft = { id: string; name: string; otherName: string; values: Array<{ value: string; other: string }> };
 
 const DESCRIPTION_MAX = 2000;
 
@@ -38,8 +39,8 @@ export function blankProduct(id: string, category: string | undefined, known: Re
 function optionDraftsFrom(options: CatalogOption[], locale: Locale): OptionDraft[] {
   return options.map((option) => ({
     id: option.id,
-    name: option.title[locale] ?? "",
-    values: option.values.map((value) => choiceLabel(value, locale)).filter(Boolean),
+    name: option.title[locale] ?? "", otherName: option.title[locale === "en" ? "ar" : "en"] ?? "",
+    values: option.values.map((value) => ({ value: choiceLabel(value, locale), other: choiceLabel(value, locale === "en" ? "ar" : "en") })).filter((value) => value.value),
   }));
 }
 
@@ -50,7 +51,8 @@ function optionsFrom(drafts: OptionDraft[], locale: Locale): CatalogOption[] | n
     const name = draft.name.trim();
     if (!name && draft.values.length === 0) continue;
     if (!name || draft.values.length === 0) return null;
-    options.push({ id: draft.id, title: { [locale]: name }, values: draft.values.map((value) => ({ [locale]: value })) });
+    const other = locale === "en" ? "ar" : "en";
+    options.push({ id: draft.id, title: { [locale]: name, ...(draft.otherName.trim() ? { [other]: draft.otherName.trim() } : {}) }, values: draft.values.map(({ value, other: translated }) => ({ [locale]: value, ...(translated.trim() ? { [other]: translated.trim() } : {}) })) });
   }
   return options;
 }
@@ -61,6 +63,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
   const [loadError, setLoadError] = useState<string | null>(null);
   const [productId] = useState(() => item ?? crypto.randomUUID());
   const [title, setTitle] = useState("");
+  const [otherTitle, setOtherTitle] = useState("");
   const [priceText, setPriceText] = useState("");
   const [imageAssetId, setImageAssetId] = useState<string | null>(null);
   const [imageType, setImageType] = useState<"image/avif" | "image/webp" | null>(null);
@@ -83,6 +86,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         const choice = choiceFrom(existingOffer, product.priceMinor);
         setLoaded({ catalog, offers });
         setTitle(product.title[locale]);
+        setOtherTitle(product.title[locale === "en" ? "ar" : "en"] ?? "");
         setDescription(product.description?.[locale] ?? "");
         setPriceText(product.priceMinor === null ? "" : String(product.priceMinor / 100));
         setImageAssetId(product.imageAssetId ?? null);
@@ -115,7 +119,11 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     const value = event.currentTarget.value.trim();
     const group = options[index];
     if (!group || !value) return;
-    if (!group.values.includes(value) && group.values.length < 100) updateOption(index, { ...group, values: [...group.values, value] });
+    if (!group.values.some((entry) => entry.value === value) && group.values.length < 100) {
+      const next = [...group.values, { value, other: "" }];
+      updateOption(index, { ...group, values: next });
+      void suggestCatalogTranslation(value, locale).then((other) => { if (!other) return; setOptions((current) => current.map((entry, position) => position === index ? { ...entry, values: entry.values.map((item, i) => i === next.length - 1 && !item.other ? { ...item, other } : item) } : entry)); });
+    }
     event.currentTarget.value = "";
   }
 
@@ -137,7 +145,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     const base = existing ?? blankProduct(productId, context?.category, catalog.categories);
     const text = description.trim();
     const product: CatalogProduct = {
-      ...base, title: { ...base.title, [locale]: name }, description: { ...base.description, [locale]: text }, priceMinor, visible, categoryIds, options: productOptions, imageAssetId,
+      ...base, title: { ...base.title, [locale]: name, [locale === "en" ? "ar" : "en"]: otherTitle.trim() }, description: { ...base.description, [locale]: text }, priceMinor, visible, categoryIds, options: productOptions, imageAssetId,
     };
     const products = isNew ? [...catalog.products, product] : catalog.products.map((entry) => (entry.id === productId ? product : entry));
     setError(null);
@@ -184,13 +192,15 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
       <div className="min-h-0 flex-1 overflow-y-auto grid gap-4 px-4 py-4">
         <PhotoPicker
           ctx={ctx}
+          slot="catalog"
           label={pick(locale, "Photo", "الصورة")}
           alt={title}
           image={imageAssetId ? { src: "", alt: title, mediaAssetId: imageAssetId, ...(imageType ? { mediaContentType: imageType } : {}) } : null}
           onChange={(next) => { setImageAssetId(next.mediaAssetId ?? null); setImageType(next.mediaContentType ?? null); }}
         />
         <Field id="product-name" label={pick(locale, "Name", "الاسم")}>
-          <Input id="product-name" value={title} onChange={(event) => setTitle(event.target.value)} className="min-h-11" />
+          <Input id="product-name" value={title} onChange={(event) => { const value = event.target.value; setTitle(value); if (!otherTitle.trim()) void suggestCatalogTranslation(value, locale).then((translation) => { if (translation) setOtherTitle((current) => current.trim() ? current : translation); }); }} className="min-h-11" />
+          <Input aria-label={pick(locale, "Arabic name", "الاسم بالإنجليزية")} value={otherTitle} placeholder={pick(locale, "Arabic suggestion", "اقتراح بالإنجليزية")} onChange={(event) => setOtherTitle(event.target.value)} className="min-h-11" />
         </Field>
         <Field id="product-description" label={pick(locale, "Description", "الوصف")} hint={pick(locale, "Optional. Shown when a customer opens the product.", "اختياري. يظهر عندما يفتح العميل المنتج.")}>
           <AutoTextarea id="product-description" rows={3} maxLength={DESCRIPTION_MAX} value={description} onChange={(event) => setDescription(event.target.value)} />
@@ -210,20 +220,21 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
           {options.map((group, index) => (
             <div key={group.id} className="grid gap-3 rounded-lg border p-3">
               <Field id={`option-name-${index}`} label={pick(locale, "Option name", "اسم الخيار")}>
-                <Input id={`option-name-${index}`} value={group.name} placeholder={pick(locale, "e.g. Milk", "مثال: الحليب")} onChange={(event) => updateOption(index, { ...group, name: event.target.value })} className="min-h-11" />
+                <Input id={`option-name-${index}`} value={group.name} placeholder={pick(locale, "e.g. Milk", "مثال: الحليب")} onChange={(event) => { const value = event.target.value; updateOption(index, { ...group, name: value }); if (!group.otherName.trim()) void suggestCatalogTranslation(value, locale).then((otherName) => { if (otherName) setOptions((current) => current.map((entry, position) => position === index && !entry.otherName.trim() ? { ...entry, otherName } : entry)); }); }} className="min-h-11" />
+                <Input aria-label={pick(locale, "Other language option name", "اسم الخيار باللغة الأخرى")} value={group.otherName} onChange={(event) => updateOption(index, { ...group, otherName: event.target.value })} className="mt-2 min-h-11" />
               </Field>
               <Field id={`option-choice-${index}`} label={pick(locale, "Choices", "الاختيارات")} hint={pick(locale, "Type a choice and press Enter. Tap a choice to remove it.", "اكتب اختيارًا واضغط Enter. اضغط على الاختيار لحذفه.")}>
                 <Input id={`option-choice-${index}`} placeholder={pick(locale, "e.g. Oat", "مثال: شوفان")} onKeyDown={(event) => addChoice(index, event)} className="min-h-11" />
               </Field>
               {group.values.length > 0 && (
-                <Chips label={pick(locale, "Choices", "الاختيارات")} selected={group.values} options={group.values.map((value) => ({ value, label: value }))} onToggle={(value) => updateOption(index, { ...group, values: group.values.filter((entry) => entry !== value) })} />
+                <div className="grid gap-2">{group.values.map((value, valueIndex) => <div key={`${value.value}-${valueIndex}`} className="grid gap-2"><Input aria-label={pick(locale, "Choice", "الخيار")} value={value.value} onChange={(event) => updateOption(index, { ...group, values: group.values.map((entry, i) => i === valueIndex ? { ...entry, value: event.target.value } : entry) })} /><Input aria-label={pick(locale, "Choice in other language", "الخيار باللغة الأخرى")} value={value.other} onChange={(event) => updateOption(index, { ...group, values: group.values.map((entry, i) => i === valueIndex ? { ...entry, other: event.target.value } : entry) })} /></div>)}<Chips label={pick(locale, "Remove choices", "حذف الاختيارات")} selected={group.values.map((entry) => entry.value)} options={group.values.map((entry) => ({ value: entry.value, label: entry.value }))} onToggle={(value) => updateOption(index, { ...group, values: group.values.filter((entry) => entry.value !== value) })} /></div>
               )}
               <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setOptions(options.filter((_, position) => position !== index))}>
                 {pick(locale, "Remove option", "حذف الخيار")}
               </Button>
             </div>
           ))}
-          <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => setOptions([...options, { id: crypto.randomUUID(), name: "", values: [] }])}>
+          <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => setOptions([...options, { id: crypto.randomUUID(), name: "", otherName: "", values: [] }])}>
             {pick(locale, "+ Add option", "+ إضافة خيار")}
           </Button>
         </div>

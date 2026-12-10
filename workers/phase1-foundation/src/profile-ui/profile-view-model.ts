@@ -8,6 +8,7 @@ export interface ProfileImage {
   src: string;
   alt: string;
   mediaAssetId?: string;
+  mediaAsset2xId?: string;
   mediaContentType?: "image/avif" | "image/webp";
   /** Optional high-density source for local demo photos. */
   src2x?: string;
@@ -81,7 +82,6 @@ export interface WifiVisitorViewModel {
   skipEnabled: boolean;
   ssid: string;
   password?: string;
-  qrSvg?: string;
   fields: Array<{ name: string; type: "text" | "email" | "phone" | "number"; required: boolean; label: string }>;
   formEnabled?: boolean;
 }

@@ -10,6 +10,7 @@ export function FooterLogoEditor({ ctx, model, onChange }: EditorProps) {
   return (
     <PhotoPicker
       ctx={ctx}
+      slot="logo"
       label={pick(locale, "Footer logo", "شعار التذييل")}
       alt={model.businessName}
       image={logo?.src || logo?.mediaAssetId ? logo : null}

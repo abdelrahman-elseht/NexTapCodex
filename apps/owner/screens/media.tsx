@@ -66,7 +66,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
     } catch (e) {
       if (e instanceof OwnerMediaUploadError) {
         setNotice(e.reason === "too_large"
-          ? locale === "en" ? "This image cannot be reduced below 16,000 bytes. Try a simpler or smaller image." : "تعذّر تقليل حجم هذه الصورة إلى أقل من ١٦٬٠٠٠ بايت. جرّب صورة أبسط أو أصغر."
+          ? locale === "en" ? "This photo couldn't be used. Choose another photo." : "تعذّر استخدام هذه الصورة. اختر صورة أخرى."
           : e.reason === "unsupported"
             ? locale === "en" ? "This browser cannot process the image. Try a supported browser or another image." : "هذا المتصفح لا يدعم معالجة الصورة. جرّب متصفحًا مدعومًا أو صورة أخرى."
             : locale === "en" ? "Image processing failed. Your image was not uploaded; try another image." : "تعذّرت معالجة الصورة. لم يتم رفعها؛ جرّب صورة أخرى.");
@@ -153,8 +153,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {asset.contentType} · {Math.ceil(asset.byteLength / 1024)} KB
-                  · {asset.referencesCount} uses
+                  {asset.referencesCount} uses
                 </p>
               </div>
             ))}

@@ -3,7 +3,7 @@
 // Excludes the section bands (site-profile-bands.ts) and the footer (site-profile-frame.ts).
 import { escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel } from "../profile-view-model";
-import { analyticsAttr, inlineStart, openStatusParts, siteAssetBase, siteImageSrc } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusParts, siteAssetBase, siteImageSources } from "./site-profile-helpers";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy, type SiteCopyLanguage } from "./site-copy";
 
@@ -40,8 +40,8 @@ function heroRows(model: BusinessProfileViewModel): string {
 function hero(model: BusinessProfileViewModel, ed: EditorMarks): string {
   return [
     `<section class="site-hero"${sectionAttrs(ed, "profile-hero")}>`,
-    `<div class="site-hero-cover"><img src="${escapeHtml(siteImageSrc(model.mediaBasePath, model.cover))}" alt=""><div class="site-hero-tint"></div></div>`,
-    model.logo.src || model.logo.mediaAssetId ? `<img class="site-hero-logo" src="${escapeHtml(siteImageSrc(model.mediaBasePath, model.logo))}" alt="${escapeHtml(model.logo.alt)}">` : "",
+    `<div class="site-hero-cover"><img${siteImageSources(model.mediaBasePath, model.cover)} alt=""><div class="site-hero-tint"></div></div>`,
+    model.logo.src || model.logo.mediaAssetId ? `<img class="site-hero-logo"${siteImageSources(model.mediaBasePath, model.logo)} alt="${escapeHtml(model.logo.alt)}">` : "",
     `<h1 class="site-hero-name pop-sb">${heroName(model.businessName)}</h1>`,
     heroRows(model),
     "</section>",

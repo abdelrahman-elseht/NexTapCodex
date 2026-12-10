@@ -16,6 +16,7 @@ export interface PublicationMediaRow {
   width: number | null;
   height: number | null;
   publicId: string;
+  rendition2xId?: string | null;
 }
 
 export async function loadPublicationMedia(
@@ -24,15 +25,23 @@ export async function loadPublicationMedia(
   businessId: string,
   brandAssetIds: string[],
 ): Promise<PublicationMediaRow[]> {
-  const result = await db.prepare(`SELECT DISTINCT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height FROM page_media_references r
+  const result = await db.prepare(`SELECT DISTINCT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height,
+      (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id AND density=2) AS rendition2xId FROM page_media_references r
     JOIN media_assets m ON m.id = r.media_asset_id AND m.page_id = r.page_id
     WHERE r.page_id = ? AND m.privacy = 'private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     UNION
-    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height FROM media_assets m
+    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height,
+      (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id AND density=2) AS rendition2xId FROM media_assets m
     WHERE m.id IN (?, ?) AND m.business_id = ? AND m.privacy = 'private'
       AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
+    UNION
+    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, NULL AS rendition2xId
+    FROM media_assets m JOIN media_asset_renditions r ON r.rendition_asset_id=m.id
+    WHERE r.media_asset_id IN (SELECT media_asset_id FROM page_media_references WHERE page_id = ? UNION SELECT ? UNION SELECT ?)
+      AND m.business_id = ? AND m.privacy='private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     ORDER BY id`)
-    .bind(pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId).all<Omit<PublicationMediaRow, "publicId">>();
+    .bind(pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId,
+      pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId).all<Omit<PublicationMediaRow, "publicId">>();
   if (brandAssetIds.some((id) => !(result.results ?? []).some((asset) => asset.id === id))) {
     throw new DomainError("publication_media_reference_missing", 409);
   }
@@ -65,7 +74,10 @@ export function transformProfileMedia(
     if (typeof record.mediaAssetId === "string") {
       const asset = assets.get(record.mediaAssetId);
       if (!asset) throw new DomainError("publication_media_reference_missing", 409);
-      return { ...record, mediaAssetId: asset.publicId, mediaContentType: asset.content_type };
+      const rendition2x = asset.rendition2xId ? assets.get(asset.rendition2xId) : undefined;
+      const publicImage: Record<string, unknown> = { ...record, mediaAssetId: asset.publicId, mediaContentType: asset.content_type };
+      delete publicImage.mediaAsset2xId;
+      return rendition2x ? { ...publicImage, mediaAsset2xId: rendition2x.publicId } : publicImage;
     }
     return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
   }
@@ -115,7 +127,8 @@ export function transformCatalogMedia(
       if (!product.imageAssetId) return product;
       const asset = assets.get(product.imageAssetId);
       if (!asset) throw new DomainError("publication_catalog_media_missing", 409);
-      return { ...product, imageAssetId: asset.publicId };
+      const rendition2x = asset.rendition2xId ? assets.get(asset.rendition2xId) : undefined;
+      return { ...product, imageAssetId: asset.publicId, imageContentType: asset.content_type as "image/avif" | "image/webp", ...(rendition2x ? { imageAsset2xId: rendition2x.publicId } : {}) };
     }),
   };
 }

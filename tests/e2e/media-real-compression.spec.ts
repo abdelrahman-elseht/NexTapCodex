@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { proxyLocalWorker } from "./local-worker";
+import { photoSlotByteCap } from "../../workers/phase1-foundation/src/domain/media-slots";
 
 const workerOrigin = "http://127.0.0.1:8787";
 const businessId = "biz-test-001";
@@ -47,7 +48,7 @@ test("owner and staff compress a real 4000x3000 JPEG before upload", {
     expect(ownerResponse.status()).toBe(201);
     const ownerAsset = await ownerResponse.json() as { id: string; contentType: string; byteLength: number };
     expect(["image/avif", "image/webp"]).toContain(ownerAsset.contentType);
-    expect(ownerAsset.byteLength).toBeLessThanOrEqual(16_000);
+    expect(ownerAsset.byteLength).toBeLessThanOrEqual(photoSlotByteCap("gallery", "1x"));
     uploaded.push({ path: `/owner/businesses/${businessId}/pages/${pageId}/media/${encodeURIComponent(ownerAsset.id)}`, headers: ownerHeaders });
 
     await proxyLocalWorker(page, staffHeaders);
@@ -64,7 +65,7 @@ test("owner and staff compress a real 4000x3000 JPEG before upload", {
     expect(staffResponse.status()).toBe(201);
     const staffAsset = await staffResponse.json() as { id: string; contentType: string; byteLength: number };
     expect(["image/avif", "image/webp"]).toContain(staffAsset.contentType);
-    expect(staffAsset.byteLength).toBeLessThanOrEqual(16_000);
+    expect(staffAsset.byteLength).toBeLessThanOrEqual(photoSlotByteCap("gallery", "1x"));
     uploaded.push({ path: `/admin/businesses/${businessId}/pages/${pageId}/media/${encodeURIComponent(staffAsset.id)}`, headers: staffHeaders });
   } finally {
     for (const asset of uploaded.reverse()) {

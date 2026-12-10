@@ -51,6 +51,7 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
     <div className="grid gap-5">
       <PhotoPicker
         ctx={ctx}
+        slot={isService ? "service" : "top-pick"}
         label={pick(locale, "Photo", "الصورة")}
         image={item.image}
         alt={photoAlt}

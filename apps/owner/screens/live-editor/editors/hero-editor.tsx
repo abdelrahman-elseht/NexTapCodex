@@ -37,8 +37,8 @@ export function HeroEditor({ ctx, model, onChange }: EditorProps) {
         <span className="text-sm font-medium">{pick(locale, "Rating", "التقييم")}</span>
         <RatingPicker locale={locale} value={model.rating} onChange={(rating) => onChange({ ...model, rating })} />
       </div>
-      <PhotoPicker ctx={ctx} label={pick(locale, "Logo", "الشعار")} image={model.logo} alt={model.businessName || "Logo"} onChange={(logo) => onChange({ ...model, logo })} />
-      <PhotoPicker ctx={ctx} label={pick(locale, "Cover photo", "صورة الغلاف")} image={model.cover} alt={model.businessName || "Cover"} onChange={(cover) => onChange({ ...model, cover })} />
+      <PhotoPicker ctx={ctx} slot="logo" label={pick(locale, "Logo", "الشعار")} image={model.logo} alt={model.businessName || "Logo"} onChange={(logo) => onChange({ ...model, logo })} />
+      <PhotoPicker ctx={ctx} slot="cover" label={pick(locale, "Cover photo", "صورة الغلاف")} image={model.cover} alt={model.businessName || "Cover"} onChange={(cover) => onChange({ ...model, cover })} />
     </div>
   );
 }

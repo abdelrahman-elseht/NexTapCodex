@@ -5,18 +5,15 @@
 import { escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel, ProfileImage, ProfileProduct, ProfileService } from "../profile-view-model";
 import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
-import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteAssetBase, siteImageSrc, splitLineBreak, starCount } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteAssetBase, siteImageSources, splitLineBreak, starCount } from "./site-profile-helpers";
 import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy } from "./site-copy";
 
 type Model = BusinessProfileViewModel;
 
 const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const photo = (image: ProfileImage, style: string, model?: Model) => {
-  const src = escapeHtml(model ? siteImageSrc(model.mediaBasePath, image) : image.src);
-  const srcSet = !image.mediaAssetId && image.src2x ? ` srcset="${src} 1x, ${escapeHtml(image.src2x)} 2x"` : "";
-  return `<img class="photo"${srcSet} src="${src}" alt="${escapeHtml(image.alt)}"${style}>`;
-};
+const photo = (image: ProfileImage, model: Model) =>
+  `<img class="photo"${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}">`;
 
 function serviceCard(service: ProfileService, index: number, bookingAction: string, model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
@@ -37,7 +34,7 @@ function serviceCard(service: ProfileService, index: number, bookingAction: stri
     `<a class="flip-cta" href="#" data-book="${escapeHtml(bookLabel)}" target="_blank" rel="noopener" style="--i:${points.length + 2}"${analyticsAttr(model.analyticsActions, bookingAction)}><span>${copy("Book now")}</span>${arrow}</a>`,
     '<div class="flip-card">',
     '<div class="flip-face flip-front">',
-    `<img class="flip-img"${!service.image.mediaAssetId && service.image.src2x ? ` srcset="${escapeHtml(service.image.src)} 1x, ${escapeHtml(service.image.src2x)} 2x"` : ""} src="${escapeHtml(siteImageSrc(model.mediaBasePath, service.image))}" alt="${escapeHtml(service.image.alt)}">`,
+    `<img class="flip-img"${siteImageSources(model.mediaBasePath, service.image)} alt="${escapeHtml(service.image.alt)}">`,
     '<div class="tint"></div>',
     `<div class="flip-ptxt"><p class="os-sb body-lg text-1">${title}</p>${description}</div>`,
     "</div>",
@@ -65,7 +62,7 @@ function pickCard(pick: ProfileProduct, index: number, model: Model, ed: EditorM
   const description = pick.description ? `<p class="os-rg caption text-2" style="width:100%;">${escapeHtml(pick.description)}</p>` : "";
   return [
     `<article class="photo-card"${itemAttr(ed, index)} style="width:251px; height:212px;">`,
-    photo(pick.image, "", model),
+    photo(pick.image, model),
     '<div class="tint"></div>',
     `<div class="ptxt" style="${inlineStart(model.language)}:12px; top:137px; width:227px;">`,
     '<div class="pick-head">',
@@ -131,7 +128,7 @@ function aboutBand(model: Model, ed: EditorMarks): string {
 function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   if (!model.gallery.length && !ed.on) return "";
-  const cards = model.gallery.map((image, index) => `<div class="gallery-card"${itemAttr(ed, index)}><img src="${escapeHtml(siteImageSrc(model.mediaBasePath, image))}" alt="${escapeHtml(image.alt)}"></div>`).join("");
+  const cards = model.gallery.map((image, index) => `<div class="gallery-card"${itemAttr(ed, index)}><img${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}"></div>`).join("");
   return `<section class="band"${sectionAttrs(ed, "gallery", true)} style="height:216px; padding-bottom:24px; background:var(--accent);"><h2 class="h2 pop-sb" style="color:var(--primary);">${copy("Gallery")}</h2><div class="carousel" aria-label="${copy("Gallery")}">${cards}${addCard(ed, "")}</div></section>`;
 }
 
@@ -171,7 +168,7 @@ function locationsBand(model: Model, ed: EditorMarks): string {
   if (!model.branches.length && !ed.on) return "";
   const cards = model.branches.map((branch, index) => [
     `<article class="photo-card"${itemAttr(ed, index)} style="width:323px; height:226px;"${analyticsAttr(model.analyticsActions, `branch:${index}`)}>`,
-    branch.image ? photo(branch.image, "", model) : "",
+    branch.image ? photo(branch.image, model) : "",
     '<div class="tint"></div>',
     `<div class="ptxt" style="${inlineStart(model.language)}:12px; top:171px;">`,
     `<p class="os-sb body-lg text-1">${escapeHtml(branch.name)}</p>`,

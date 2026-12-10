@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { siteDataFixture } from "../../workers/phase1-foundation/src/profile-ui/site/site-data-fixture";
-import type { SiteData } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
+import { siteCatalogData, type SiteData } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
 
 interface Chip { label: string; image: string; size: number; category: string | null }
 interface Mapped {
@@ -73,6 +73,36 @@ describe("site catalog adapter", () => {
     expect(mapped.PRODUCTS[0]?.longDesc).toBe("Double espresso with silky steamed milk and a soft layer of foam.");
   });
 
+  it("keeps item facts, defaults, prices and limits from a published catalog", () => {
+    const data = siteCatalogData({
+      pageId: "menu", revision: 1,
+      categories: [{ id: "food", title: { en: "Food" }, position: 0 }],
+      products: [{
+        id: "soup", productCode: "SOUP", title: { en: "Soup" }, priceMinor: 1200,
+        imageAssetId: null, categoryIds: ["food"], statusLabels: {}, position: 0,
+        details: { tags: [{ en: "Vegan" }], facts: [{ label: { en: "Serving" }, value: { en: "300 ml" } }] },
+        options: [
+          { id: "size", title: { en: "Size" }, required: true, defaultValue: "Large", values: ["Regular", { label: "Large", priceMinorDelta: 250 }] },
+          { id: "extras", title: { en: "Extras" }, selection: "multi", max: 2, values: ["Lemon", { label: "Bread", soldOut: true }] },
+        ],
+      }],
+    }, undefined);
+    const [soup] = adapter.map({ ...siteDataFixture, ...data }, NOW).PRODUCTS;
+    expect(soup?.details).toMatchObject({ tags: ["Vegan"], facts: [{ label: "Serving", value: "300 ml" }] });
+    expect(soup?.options).toMatchObject([
+      { defaultId: "Large", required: true, choices: [{ id: "Regular", price: 0 }, { id: "Large", price: 2.5 }] },
+      { selection: "multi", max: 2, choices: [{ id: "Lemon", soldOut: false }, { id: "Bread", soldOut: true }] },
+    ]);
+  });
+
+  it("falls back to English when an Arabic catalog label is empty", () => {
+    const data = structuredClone(siteDataFixture) as unknown as SiteData;
+    data.language = "ar";
+    data.catalog.products[0]!.title = { en: "Soup", ar: "" };
+    const product = adapter.map(data, NOW).PRODUCTS[0];
+    expect(product?.name).toBe("Soup");
+  });
+
   it("maps priced single and multi choices, falls back from sold out defaults, and keeps legacy string values free", () => {
     const data = structuredClone(siteDataFixture) as unknown as SiteData;
     (data.catalog.products[0] as unknown as { options: unknown[] }).options = [
@@ -121,8 +151,8 @@ describe("site catalog adapter", () => {
           { id: "empty", title: { en: "Empty" }, position: 2 },
         ],
         products: [
-          { id: "p1", productCode: "p1", title: { en: "Soup" }, description: { en: "Warm" }, options: [], position: 0, imageAssetId: "img-1", categoryIds: ["food"], priceMinor: 1200 },
-          { id: "p2", productCode: "p2", title: { en: "Tea" }, description: { en: "Black" }, options: [], position: 1, imageAssetId: null, categoryIds: ["hot"], priceMinor: 300 },
+          { id: "p1", productCode: "p1", title: { en: "Soup" }, description: { en: "Warm" }, options: [], position: 0, imageAssetId: "img-1", imageSrcset: "/media/img-1.avif 1x, /media/img-1-2x.avif 2x", categoryIds: ["food"], priceMinor: 1200 },
+          { id: "p2", productCode: "p2", title: { en: "Tea" }, description: { en: "Black" }, options: [], position: 1, imageAssetId: "img-legacy", categoryIds: ["hot"], priceMinor: 300 },
           { id: "p3", productCode: "p3", title: { en: "Latte" }, description: { en: "Milk" }, position: 2, imageAssetId: null, categoryIds: ["hot"], priceMinor: 500,
             options: [
               { id: "size", title: { en: "Size" }, values: ["S", "M", "L"] },
@@ -143,8 +173,11 @@ describe("site catalog adapter", () => {
     const mapped = adapter.map(data, NOW);
     expect(mapped.SECTIONS.map((s) => s.id)).toEqual(["food", "hot"]);
     expect(mapped.PRODUCTS.map((p) => `${p.section}:${p.id}`)).toEqual(["food:p1", "food:p6", "food:p7", "hot:p2", "hot:p3", "hot:p7"]);
-    expect(mapped.PRODUCTS.find((p) => p.id === "p2")?.photo).toBe("");
-    expect(mapped.PRODUCTS.find((p) => p.id === "p1")?.photo).toBe("/media/img-1.avif");
+    expect(mapped.PRODUCTS.find((p) => p.id === "p2")).toMatchObject({ photo: "/media/img-legacy.avif" });
+    expect(mapped.PRODUCTS.find((p) => p.id === "p2")).toHaveProperty("photoSrcset", undefined);
+    expect(mapped.PRODUCTS.find((p) => p.id === "p1")).toMatchObject({
+      photo: "/media/img-1.avif", photoSrcset: "/media/img-1.avif 1x, /media/img-1-2x.avif 2x",
+    });
     expect(mapped.PRODUCTS.find((p) => p.id === "p2")?.options).toEqual([]);
     expect(mapped.PRODUCTS.find((p) => p.id === "p3")?.options.map((g) => [g.label, g.defaultId])).toEqual([["Size", "S"], ["Milk", "Oat"], ["Shots", "2"]]);
     expect(mapped.OFFERS).toEqual([]);

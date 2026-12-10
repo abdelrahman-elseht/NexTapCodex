@@ -3,16 +3,17 @@
 import { useEffect, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { ownerGet, ownerPath, ownerRequest } from "@/apps/owner/api";
-import { OwnerMediaUploadError, prepareOwnerMediaUpload } from "@/apps/owner/media-upload";
+import { OwnerMediaUploadError, prepareOwnerMediaRenditions, type PhotoSlot } from "@/apps/owner/media-upload";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
+import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
 import { pick, type Locale } from "../copy";
 import type { ProfileImage } from "../profile-model";
 
 export type EditorContext = { businessId: string; pageId: string; locale: Locale };
 
-type LibraryAsset = { id: string; contentType: string };
+type LibraryAsset = { id: string; contentType: string; rendition2xId?: string | null };
 
 const ALLOWED_TYPES = ["image/avif", "image/webp"] as const;
 /** Raster formats the browser can decode and compress; SVG and others are refused before processing. */
@@ -34,11 +35,12 @@ export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string
   return `/profile-assets/${image.src.replace(/^\/+/, "").replace(/^profile-assets\//, "")}`;
 }
 
-export function PhotoPicker({ ctx, label, image, alt, onChange }: {
+export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
   ctx: EditorContext;
   label: string;
   image: ProfileImage | null;
   alt: string;
+  slot: PhotoSlot;
   onChange: (next: ProfileImage) => void;
 }) {
   const { locale } = ctx;
@@ -46,6 +48,7 @@ export function PhotoPicker({ ctx, label, image, alt, onChange }: {
   const [assets, setAssets] = useState<LibraryAsset[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [cropFile, setCropFile] = useState<File | null>(null);
   // A saved photo id carries no content type, which sets the preview extension; the library supplies it.
   const needsType = Boolean(image?.mediaAssetId && !image.mediaContentType);
   const knownType = needsType ? assets?.find((asset) => asset.id === image?.mediaAssetId)?.contentType : undefined;
@@ -65,12 +68,12 @@ export function PhotoPicker({ ctx, label, image, alt, onChange }: {
       setMessage(pick(locale, "This photo format cannot be shown. Choose another photo.", "لا يمكن عرض صيغة هذه الصورة. اختر صورة أخرى."));
       return;
     }
-    onChange({ src: "", alt, mediaAssetId: asset.id, mediaContentType: asset.contentType });
+    onChange({ src: "", alt, mediaAssetId: asset.id, ...(asset.rendition2xId ? { mediaAsset2xId: asset.rendition2xId } : {}), mediaContentType: asset.contentType });
     setMessage("");
     setOpen(false);
   }
 
-  async function upload(file: File) {
+  async function upload(file: File, crop: CropRect) {
     if (!(UPLOAD_TYPES as readonly string[]).includes(file.type)) {
       setMessage(pick(locale, "Use a PNG, JPG or WebP photo.", "استخدم صورة بصيغة PNG أو JPG أو WebP."));
       return;
@@ -78,12 +81,15 @@ export function PhotoPicker({ ctx, label, image, alt, onChange }: {
     setBusy(true);
     setMessage(pick(locale, "Preparing photo…", "جارٍ تجهيز الصورة…"));
     try {
-      const prepared = await prepareOwnerMediaUpload(file);
+      const prepared = await prepareOwnerMediaRenditions(file, slot, crop);
       setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
+      const payload = new FormData();
+      payload.set("slot", prepared.slot);
+      payload.set("oneX", prepared.oneX.blob, prepared.oneX.fileName);
+      if (prepared.twoX) payload.set("twoX", prepared.twoX.blob, prepared.twoX.fileName);
       const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
         method: "POST",
-        headers: { "Content-Type": prepared.type },
-        body: prepared,
+        body: payload,
       });
       setAssets(null);
       choose(created);
@@ -114,7 +120,7 @@ export function PhotoPicker({ ctx, label, image, alt, onChange }: {
             <Input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" disabled={busy} onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
-              if (file) void upload(file);
+              if (file) setCropFile(file);
             }} />
           </label>
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
@@ -149,6 +155,7 @@ export function PhotoPicker({ ctx, label, image, alt, onChange }: {
         </div>
       )}
       {!open && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+      {cropFile && <PhotoCropScreen file={cropFile} slot={slot} locale={locale} onCancel={() => setCropFile(null)} onConfirm={(crop) => { setCropFile(null); void upload(cropFile, crop); }} />}
     </div>
   );
 }

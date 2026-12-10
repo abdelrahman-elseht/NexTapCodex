@@ -1,7 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
-import { deletePrivateMedia, uploadPrivateMedia } from "../../workers/phase1-foundation/src/domain/media";
+import { Hono } from "hono";
+import { deletePrivateMedia, uploadPrivateMedia, uploadPrivateMediaPair } from "../../workers/phase1-foundation/src/domain/media";
+import { DomainError } from "../../workers/phase1-foundation/src/domain/errors";
+import { OWNER_PHOTO_MAX_BYTES } from "../../workers/phase1-foundation/src/domain/media-slots";
+import ownerRoutes from "../../workers/phase1-foundation/src/routes/owner";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
+
+vi.mock(import("../../workers/phase1-foundation/src/security/identity"), async (load) => ({
+  ...await load(),
+  authenticateOwner: async (context, next) => {
+    context.set("ownerActor", { identityId: "staff-1", subject: "owner", issuer: "test", email: "owner@example.test" });
+    await next();
+  },
+}));
+vi.mock(import("../../workers/phase1-foundation/src/routes/owner-route-helpers"), async (load) => ({
+  ...await load(),
+  authorizeOwnerRoute: async () => null,
+}));
 
 const validAvif = Uint8Array.from(atob(opaqueAvif), (character) => character.charCodeAt(0));
 const validWebp = Uint8Array.from([..."RIFF"].map((char) => char.charCodeAt(0)).concat([18,0,0,0,...[..."WEBP"].map((char)=>char.charCodeAt(0)),...[..."VP8L"].map((char)=>char.charCodeAt(0)),5,0,0,0,0x2f,2,0x40,0,0,0]));
@@ -52,6 +68,28 @@ const scope = { actorId: "staff-1", businessId: "biz-1", pageId: "page-1" };
 const imageInput = { bytes: validAvif, contentType: "image/avif" };
 
 describe("private AVIF media service", () => {
+  it.each([
+    { type: "image/avif", size: OWNER_PHOTO_MAX_BYTES + 1, status: 413, error: "invalid_media_size" },
+    { type: "image/png", size: 100, status: 415, error: "unsupported_or_mismatched_media_type" },
+    { type: "image/avif", size: validAvif.byteLength, status: 400, error: "media_dimensions_mismatch" },
+  ])("rejects bad multipart photo uploads with HTTP $status", async ({ type, size, status, error }) => {
+    const { env, bucket } = mediaEnv();
+    const app = new Hono();
+    app.onError((err, context) => {
+      if (!(err instanceof DomainError)) throw err;
+      return context.json({ error: err.code }, err.status === 413 ? 413 : err.status === 415 ? 415 : 400);
+    });
+    app.route("/", ownerRoutes);
+    const body = new FormData();
+    body.set("slot", "logo");
+    body.set("oneX", new Blob([validAvif], { type: "image/avif" }), "one.avif");
+    body.set("twoX", new Blob([size === validAvif.byteLength ? validAvif : new Uint8Array(size)], { type }), "two.avif");
+    const response = await app.request("/owner/businesses/biz-1/pages/page-1/media", { method: "POST", body }, env);
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toEqual({ error });
+    expect(bucket.put).not.toHaveBeenCalled();
+  });
+
   it("persists verified WebP bytes under a WebP key with WebP MIME metadata", async () => {
     const fixture = mediaEnv();
     const image = await uploadPrivateMedia(fixture.env, scope, { bytes: validWebp, contentType: "image/webp" });
@@ -85,6 +123,22 @@ describe("private AVIF media service", () => {
       .rejects.toMatchObject({ code: "invalid_media_size" });
     await expect(uploadPrivateMedia(fixture.env, scope, { bytes: new Uint8Array(64), contentType: "image/avif" }))
       .rejects.toMatchObject({ code: "invalid_avif_image" });
+    await expect(uploadPrivateMedia(fixture.env, scope, { bytes: new Uint8Array(OWNER_PHOTO_MAX_BYTES + 1), contentType: "image/avif" }))
+      .rejects.toMatchObject({ code: "invalid_media_size" });
+    expect(fixture.bucket.put).not.toHaveBeenCalled();
+  });
+
+  it("validates paired rendition MIME, byte cap, and exact slot dimensions at the server boundary", async () => {
+    const fixture = mediaEnv();
+    await expect(uploadPrivateMediaPair(fixture.env, scope, {
+      slot: "logo", oneX: { bytes: validAvif, contentType: "image/png" }, twoX: { bytes: validAvif, contentType: "image/png" },
+    })).rejects.toMatchObject({ code: "unsupported_or_mismatched_media_type" });
+    await expect(uploadPrivateMediaPair(fixture.env, scope, {
+      slot: "logo", oneX: { bytes: new Uint8Array(OWNER_PHOTO_MAX_BYTES + 1), contentType: "image/avif" }, twoX: imageInput,
+    })).rejects.toMatchObject({ code: "invalid_media_size" });
+    await expect(uploadPrivateMediaPair(fixture.env, scope, {
+      slot: "logo", oneX: imageInput, twoX: imageInput,
+    })).rejects.toMatchObject({ code: "media_dimensions_mismatch" });
     expect(fixture.bucket.put).not.toHaveBeenCalled();
   });
 

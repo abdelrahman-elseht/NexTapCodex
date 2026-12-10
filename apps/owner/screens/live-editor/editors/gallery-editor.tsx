@@ -13,6 +13,7 @@ export function GalleryEditor({ ctx, model, index, onChange }: EditorProps) {
   return (
     <PhotoPicker
       ctx={ctx}
+      slot="gallery"
       label={pick(locale, "Photo", "الصورة")}
       image={image}
       alt={pick(locale, `Gallery photo ${index + 1}`, `صورة ${index + 1} من المعرض`)}

@@ -3,19 +3,14 @@
 // Owns the input shape and the script-safe encoding. Excludes loading from D1/R2 (slice 3) and demo content (site-data-fixture.ts).
 import type { OrderCharges } from "../../domain/order-charges";
 import type { SitePageData } from "./site-page-data";
-import type { PublishedCatalog } from "../../domain/catalog";
+import type { CatalogOptionGroup, CatalogOptionValue, PublishedCatalog } from "../../domain/catalog";
 import type { LiveOffers } from "../profile-view-model";
 
 export type LocalizedText = Partial<Record<"en" | "ar", string>>;
 export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | null;
 
-export interface SiteOptionGroup {
-  id: string;
-  title: LocalizedText;
-  values: Array<string | LocalizedText>;
-  /** Presentation default for the item window; absent means the first value. Not in the published catalog yet. */
-  defaultValue?: string;
-}
+type SiteOptionValue = string | (Exclude<CatalogOptionValue, string> & LocalizedText);
+export type SiteOptionGroup = Omit<CatalogOptionGroup, "values"> & { values: SiteOptionValue[] };
 
 export interface SiteProductOffer {
   title?: string;
@@ -44,9 +39,11 @@ export interface SiteCatalogProduct {
   description?: LocalizedText;
   /** Short line on the product card. Not in the published catalog yet; the card falls back to the description. */
   summary?: string;
+  details?: PublishedCatalog["products"][number]["details"];
   options: SiteOptionGroup[];
   position: number;
   imageAssetId: string | null;
+  imageSrcset?: string;
   categoryIds: string[];
   priceMinor: number | null;
   visible?: boolean;
@@ -103,7 +100,7 @@ export function renderSiteDataScript(data: SiteData): string {
 }
 
 /** Maps the publication catalog and its live schedule effects to the prototype data contract. */
-export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation"> {
+export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation"> {
   const source: PublishedCatalog = catalog ?? { pageId: "", revision: 0, categories: [], products: [] };
   return {
     catalog: {
@@ -112,7 +109,11 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
       products: source.products.map((product) => ({
         id: product.id, productCode: product.productCode, title: product.title,
         ...(product.description ? { description: product.description } : {}),
+        ...(product.details ? { details: product.details } : {}),
         options: optionGroups(product.options), position: product.position, imageAssetId: product.imageAssetId,
+        ...(product.imageAssetId && product.imageAsset2xId ? {
+          imageSrcset: `${mediaBasePath}/${encodeURIComponent(product.imageAssetId)}.${product.imageContentType === "image/webp" ? "webp" : "avif"} 1x, ${mediaBasePath}/${encodeURIComponent(product.imageAsset2xId)}.${product.imageContentType === "image/webp" ? "webp" : "avif"} 2x`,
+        } : {}),
         categoryIds: product.categoryIds, priceMinor: product.priceMinor ?? null,
         ...(product.visible !== undefined ? { visible: product.visible } : {}),
         priceVisible: product.priceMinor !== undefined,
@@ -130,9 +131,8 @@ function optionGroups(options: unknown): SiteOptionGroup[] {
   if (!Array.isArray(options)) return [];
   return options.flatMap((item, index) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];
-    const group = item as { id?: unknown; name?: unknown; title?: unknown; values?: unknown; options?: unknown; required?: unknown };
-    const values = Array.isArray(group.values) ? group.values : Array.isArray(group.options) ? group.options : [];
-    const normalized = values.flatMap((value) => {
+    const group = item as Partial<CatalogOptionGroup> & { name?: unknown; options?: unknown[] };
+    const normalized = Array.isArray(group.values) ? group.values : (Array.isArray(group.options) ? group.options : []).flatMap((value): CatalogOptionValue[] => {
       if (typeof value === "string") return [value];
       if (value && typeof value === "object" && !Array.isArray(value)) {
         const option = value as { value?: unknown; label?: unknown };
@@ -140,6 +140,16 @@ function optionGroups(options: unknown): SiteOptionGroup[] {
       }
       return [];
     });
-    return normalized.length ? [{ id: String(group.id ?? index), title: typeof group.title === "object" && group.title ? group.title as LocalizedText : { en: String(group.name ?? "Options") }, values: normalized }] : [];
+    return normalized.length ? [{
+      id: String(group.id ?? index),
+      title: typeof group.title === "object" && group.title !== null
+        ? group.title as LocalizedText
+        : { en: String(group.name ?? group.title ?? "Options") },
+      values: normalized,
+      ...(group.defaultValue !== undefined ? { defaultValue: group.defaultValue } : {}),
+      ...(group.selection !== undefined ? { selection: group.selection } : {}),
+      ...(group.max !== undefined ? { max: group.max } : {}),
+      ...(group.required !== undefined ? { required: group.required } : {}),
+    }] : [];
   });
 }

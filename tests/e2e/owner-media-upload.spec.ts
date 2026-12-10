@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { proxyLocalWorker } from "./local-worker";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
+import { photoSlotByteCap } from "../../workers/phase1-foundation/src/domain/media-slots";
 
 test("owner media upload sends a bounded AVIF", {
   tag: "@domain:owner-media @risk:normal @env:local @mutation:write",
@@ -27,7 +28,7 @@ test("owner media upload sends a bounded AVIF", {
   expect(response.status()).toBe(201);
   expect(response.request().headers()["content-type"]).toBe("image/avif");
   expect(response.request().postDataBuffer()?.byteLength).toBeGreaterThan(0);
-  expect(response.request().postDataBuffer()?.byteLength).toBeLessThanOrEqual(16_000);
+  expect(response.request().postDataBuffer()?.byteLength).toBeLessThanOrEqual(photoSlotByteCap("gallery", "1x"));
   await expect(page.getByText("Upload complete.", { exact: true })).toHaveText("Upload complete.");
 });
 

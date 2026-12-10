@@ -6,6 +6,7 @@ export type ProfileImage = {
   src: string;
   alt: string;
   mediaAssetId?: string | undefined;
+  mediaAsset2xId?: string | undefined;
   mediaContentType?: "image/avif" | "image/webp" | undefined;
 };
 

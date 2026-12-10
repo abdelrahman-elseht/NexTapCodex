@@ -278,9 +278,9 @@ export async function rollbackPublication(
       .bind(prior.id, now, input.pageId, input.businessId, current.published_publication_id, prior.id, input.pageId),
     ...manifestMedia.map((asset) => env.DB.prepare(`INSERT OR IGNORE INTO publication_media
       (publication_id, media_asset_id, object_key, sha256, byte_length)
-      SELECT ?, m.id, ?, ?, ? FROM media_assets m WHERE m.page_id = ? AND m.object_key = ? AND m.deleted_at IS NULL`)
-      .bind(prior.id, asset.key, asset.sha256, asset.byteLength, input.pageId,
-        `private/${input.businessId}/${input.pageId}/${asset.sha256}.${asset.contentType === "image/webp" ? "webp" : "avif"}`)),
+      SELECT ?, m.id, ?, ?, ? FROM media_assets m WHERE m.page_id = ? AND m.deleted_at IS NULL
+        AND m.id = (SELECT source_asset_id FROM media_assets WHERE object_key = ? AND privacy = 'public')`)
+      .bind(prior.id, asset.key, asset.sha256, asset.byteLength, input.pageId, asset.key)),
     env.DB.prepare(`INSERT INTO audit_events
       (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
       SELECT ?, ?, 'publication.rollback', ?, 'publication', ?, 'succeeded', ?, ? WHERE EXISTS

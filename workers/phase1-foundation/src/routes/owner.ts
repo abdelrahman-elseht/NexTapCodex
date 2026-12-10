@@ -12,7 +12,8 @@ import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
 import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwnerSectionEnabled } from "../domain/owner-pages";
 import { publishPage } from "../domain/publication";
-import { deletePrivateMedia, uploadPrivateMedia } from "../domain/media";
+import { deletePrivateMedia, uploadPrivateMedia, uploadPrivateMediaPair } from "../domain/media";
+import { OWNER_PHOTO_MAX_BYTES } from "../domain/media-slots";
 import { quoteCsvCell } from "./csv";
 import { getBusinessPlanUsage } from "../domain/entitlements";
 import collaboratorsRoutes from "./owner-collaborators";
@@ -254,8 +255,10 @@ router.get(owner + "/media", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:read");
   if (denied) return denied;
   const rows = await context.env.DB.prepare(`SELECT m.id,m.content_type AS contentType,m.byte_length AS byteLength,m.sha256,
+    (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id AND density=2) AS rendition2xId,
     m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id) AS referencesCount
-    FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 500`)
+    FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id) ORDER BY m.created_at DESC LIMIT 500`)
     .bind(context.req.param("businessId"), context.req.param("pageId")).all();
   return context.json({ assets: rows.results ?? [] });
 });
@@ -263,13 +266,59 @@ router.get(owner + "/media", async (context) => {
 router.post(owner + "/media", async (context) => {
   const denied = await authorizeOwnerRoute(context, "media:upload");
   if (denied) return denied;
-  const contentType = context.req.header("content-type");
+  const contentType = context.req.header("content-type") ?? "";
+  if (contentType.toLowerCase().startsWith("multipart/form-data")) {
+    const maxBodyBytes = OWNER_PHOTO_MAX_BYTES * 2 + 8_192;
+    const declaredLength = Number(context.req.header("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes) throw new DomainError("invalid_media_size", 413);
+    const body = await readBodyWithLimit(context.req.raw, maxBodyBytes);
+    const form = await new Request(context.req.raw.url, { method: "POST", headers: context.req.raw.headers,
+      body: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer }).formData().catch(() => {
+      throw new DomainError("media_renditions_required", 400);
+    });
+    const oneX = form.get("oneX");
+    const twoX = form.get("twoX");
+    const slot = form.get("slot");
+    if (!(oneX instanceof File) || typeof slot !== "string" || (twoX !== null && !(twoX instanceof File))) {
+      throw new DomainError("media_renditions_required", 400);
+    }
+    if (oneX.size > OWNER_PHOTO_MAX_BYTES || (twoX instanceof File && twoX.size > OWNER_PHOTO_MAX_BYTES)) throw new DomainError("invalid_media_size", 413);
+    const pair = await uploadPrivateMediaPair(context.env, { actorId: context.get("ownerActor")!.identityId,
+      businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, {
+      slot,
+      oneX: { bytes: new Uint8Array(await oneX.arrayBuffer()), contentType: oneX.type },
+      ...(twoX instanceof File ? { twoX: { bytes: new Uint8Array(await twoX.arrayBuffer()), contentType: twoX.type } } : {}),
+    });
+    return context.json({ id: pair.oneX.id, rendition2xId: pair.twoX?.id ?? null, contentType: pair.oneX.contentType,
+      byteLength: pair.oneX.byteLength, sha256: pair.oneX.sha256 }, 201);
+  }
   if (!contentType) throw new DomainError("media_type_required", 415);
   const bytes = new Uint8Array(await context.req.arrayBuffer());
   const asset = await uploadPrivateMedia(context.env, { actorId: context.get("ownerActor")!.identityId,
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, { bytes, contentType });
   return context.json({ id: asset.id, contentType: asset.contentType, byteLength: asset.byteLength, sha256: asset.sha256 }, 201);
 });
+
+async function readBodyWithLimit(request: Request, maxBytes: number): Promise<Uint8Array> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new DomainError("invalid_media_size", 413);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
 
 router.delete(owner + "/media/:assetId", async (context) => {
   const denied = await authorizeOwnerRoute(context, "media:upload");

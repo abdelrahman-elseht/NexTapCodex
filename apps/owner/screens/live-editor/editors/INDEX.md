@@ -8,6 +8,7 @@ Parent: [live editor](../INDEX.md). This folder owns the dialog bodies for each 
 - `list-overview.tsx`: list of cards for a list section tapped outside a card; arrow reordering and add.
 - `controls.tsx`: switch, segmented, chips, star picker, labelled field, auto-growing textarea.
 - `photo-picker.tsx`: private media library and upload via `apps/owner/api.ts` and `apps/owner/media-upload.ts`; `imageUrl` builds preview and bundled asset URLs.
+- `photo-crop-screen.tsx`: owner photo crop interaction and normalized rectangle math for slot aspect ratios.
 - Profile editors per group: `card-item-editor.tsx` (services, top picks), `review-editor.tsx`, `faq-editor.tsx`, `social-editor.tsx`, `branch-editor.tsx`, `gallery-editor.tsx`, `hero-editor.tsx` (rating via `RatingPicker` in `controls.tsx`), `about-editor.tsx`, `contact-editor.tsx` (phone, WhatsApp, directions), `hours-editor.tsx`, `payments-editor.tsx`, `update-editor.tsx`, `order-charges-editor.tsx` (on-site, delivery, pickup tabs; live 100 EGP example), `footer-logo-editor.tsx` (footer photo), `list-overview.tsx` (list window: sample notice, Add, arrow reorder).
 - Self-saving editors (own APIs, not the profile draft); routed by `external-editor.tsx`:
   - `catalog-products-editor.tsx`: product photo, name, price, categories, options, offer, visibility, delete. Saves PUT `/catalog` (`catalog-api.ts`) and offers (`offers-api.ts`).
@@ -17,3 +18,4 @@ Parent: [live editor](../INDEX.md). This folder owns the dialog bodies for each 
   - `order-modes-editor.tsx`: order type toggles limited to the preset (PUT `/order-modes`).
 - `contact-editor.tsx`: phone, WhatsApp (own number or same as phone), and for contact buttons the directions link. Egypt numbers (`isEgyptianMobile` in `../validation.ts`).
 - Shared: `offer-fields.tsx` (None, % off, new price, badge; form-to-draft conversion), `catalog-api.ts`, `offers-api.ts`, `external-editor.tsx`, `editor-footer.tsx`.
+- `catalog-translation.ts`: browser-local EN/AR menu glossary and feature-detected on-device translation suggestions for catalog names.

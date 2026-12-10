@@ -1,6 +1,6 @@
 // Small text and path helpers for the bound site profile: name splitting, paragraphs, icon paths, and status text.
-// Owns no markup and no business rules. Escaping is done by the callers with escapeHtml from profile-view-model.
-import type { ProfileImage } from "../profile-view-model";
+// Owns shared image source attributes and small presentation helpers.
+import { escapeHtml, type ProfileImage } from "../profile-view-model";
 import type { SiteCopyLanguage } from "./site-copy";
 
 export const siteAssetBase = "/profile-assets/site/assets";
@@ -15,6 +15,14 @@ export function siteImageSrc(mediaBasePath: string | undefined, image: ProfileIm
   if (!image.mediaAssetId) return image.src;
   const extension = image.mediaContentType === "image/webp" ? "webp" : "avif";
   return `${mediaBasePath ?? "/media"}/${encodeURIComponent(image.mediaAssetId)}.${extension}`;
+}
+
+export function siteImageSources(mediaBasePath: string | undefined, image: ProfileImage): string {
+  const src = escapeHtml(siteImageSrc(mediaBasePath, image));
+  const source2x = image.mediaAssetId
+    ? image.mediaAsset2xId && siteImageSrc(mediaBasePath, { ...image, mediaAssetId: image.mediaAsset2xId })
+    : image.src2x;
+  return ` src="${src}"${source2x ? ` srcset="${src} 1x, ${escapeHtml(source2x)} 2x"` : ""}`;
 }
 
 const iconFile = /^[\w.-]+\.svg$/;
