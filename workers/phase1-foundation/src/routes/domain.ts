@@ -6,7 +6,7 @@ import { authenticateStaff, requireCapability } from "../security/identity";
 import type { AppVariables, Env } from "../env";
 import { assignCard, changeCardState, resolveCard } from "../domain/cards";
 import { configureBranchCatalog } from "../domain/branch-catalogs";
-import { getCatalog, getPublishedCatalog, saveCatalog } from "../domain/catalog";
+import { getCatalog, getPublishedCatalog, saveCatalog, type CatalogProductInput } from "../domain/catalog";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
 import {
   cancelSchedule, createScheduleJob, listSchedules, publishSchedule, saveScheduleDraft,
@@ -118,6 +118,7 @@ app.put(page + "/catalog", async (context) => {
     products: z.array(z.object({
       id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
       options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(),
+      details: z.unknown().optional(),
       visible: z.boolean(), priceVisible: z.boolean(), statusLabels: z.record(z.string(), z.string().max(100)).optional(),
       imageAssetId: identifier.nullable().optional(), categoryIds: z.array(identifier).max(100).optional(),
       customFields: z.record(z.string(), z.unknown()).optional(),
@@ -126,8 +127,9 @@ app.put(page + "/catalog", async (context) => {
   const result = await saveCatalog(context.env.DB, {
     expectedRevision: body.expectedRevision,
     ...(body.categories ? { categories: body.categories } : {}),
-    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, ...product }) => ({
+    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, details, ...product }) => ({
       ...product,
+      ...(details !== undefined ? { details: details as NonNullable<CatalogProductInput["details"]> } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}),

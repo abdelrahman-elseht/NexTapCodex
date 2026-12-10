@@ -4,10 +4,11 @@ Purpose: Stores the ordered SQL migration series that creates and evolves the lo
 
 Boundary: Migrations are append-only schema changes; application queries, seed fixtures, and runtime recovery scripts live elsewhere.
 
-Important files: `0001_local_phase1_foundation.sql` through `0009_wifi_leads_entitlements.sql`, `0010_invitation_delivery_outbox.sql`, `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, and `0015_pager_push_subscriptions.sql`.
+Important files: `0001_local_phase1_foundation.sql` through `0009_wifi_leads_entitlements.sql`, `0010_invitation_delivery_outbox.sql`, `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, `0015_pager_push_subscriptions.sql`, and `0016_catalog_product_details.sql`.
 
 - `0013_catalog_product_descriptions.sql`: adds bounded bilingual `catalog_products.description_json` (default `'{}'`, 32 KiB SQL cap).
 - `0014_staff_lifecycle.sql`: adds `businesses.archived_at`, and `business_pages.revision`, `archived_at`, `archived_availability_state`, and `business_archive_availability_state` for reversible staff archive/restore.
 - `0015_pager_push_subscriptions.sql`: stores branch page push subscriptions with endpoint uniqueness per page.
+- `0016_catalog_product_details.sql`: adds bounded bilingual product details JSON, defaulting to `{}`.
 
 Navigation: Parent [D1 index](../INDEX.md).

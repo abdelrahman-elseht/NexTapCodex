@@ -10,6 +10,7 @@ export interface CatalogProductInput {
   productCode: string;
   title: Record<string, string>;
   description?: Partial<Record<"en" | "ar", string>>;
+  details?: CatalogProductDetails;
   options: unknown[];
   priceMinor: number | null;
   visible: boolean;
@@ -18,6 +19,14 @@ export interface CatalogProductInput {
   imageAssetId?: string | null;
   categoryIds?: string[];
   customFields?: Record<string, unknown>;
+}
+
+export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
+export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[] }
+export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean };
+export interface CatalogOptionGroup {
+  id: string; title: CatalogLocalizedText; values: CatalogOptionValue[]; defaultValue?: string;
+  selection?: "single" | "multi"; max?: number; required?: boolean;
 }
 
 export interface CatalogCategoryInput { id: string; title: Record<string, string> }
@@ -73,10 +82,10 @@ export interface CatalogInput {
 export interface CatalogProduct extends CatalogProductInput { position: number; statusLabels: Record<string, string>; imageAssetId: string | null; categoryIds: string[] }
 export interface CatalogCategory extends CatalogCategoryInput { position: number }
 export interface Catalog { pageId: string; revision: number; publishedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] }
-export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | null; endsAtUtc: string }; visible?: false };
+export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "details" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | null; endsAtUtc: string }; visible?: false };
 
 type ProductRow = {
-  id: string; product_code: string; title_json: string; description_json: string; options_json: string;
+  id: string; product_code: string; title_json: string; description_json: string; details_json: string; options_json: string;
   price_minor: number | null; visible: number; price_visible: number; position: number;
   status_labels_json: string; image_asset_id: string | null; custom_fields_json: string;
 };
@@ -204,6 +213,7 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
       const publicProduct: PublicCatalogProduct = {
         id: product.id, productCode: product.productCode, title: product.title,
         ...(product.description ? { description: product.description } : {}),
+        ...(product.details ? { details: product.details } : {}),
         options: product.options, position: product.position, statusLabels: product.statusLabels,
         imageAssetId: product.imageAssetId, categoryIds: product.categoryIds.filter(categoryKept),
       };
@@ -315,10 +325,10 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
       .bind(category.id, input.pageId, JSON.stringify(category.title), position, input.pageId, nextRevision)),
     ...input.products.map((product, position) => db.prepare(`INSERT INTO catalog_products
-      (id, page_id, product_code, title_json, description_json, options_json, price_minor, visible, price_visible, position, status_labels_json, image_asset_id, custom_fields_json)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
+      (id, page_id, product_code, title_json, description_json, details_json, options_json, price_minor, visible, price_visible, position, status_labels_json, image_asset_id, custom_fields_json)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
       (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
-      .bind(product.id, input.pageId, product.productCode, JSON.stringify(product.title), JSON.stringify(product.description ?? {}), JSON.stringify(product.options),
+      .bind(product.id, input.pageId, product.productCode, JSON.stringify(product.title), JSON.stringify(product.description ?? {}), JSON.stringify(product.details ?? {}), JSON.stringify(product.options),
         product.priceMinor, Number(product.visible), Number(product.priceVisible), position,
         JSON.stringify(product.statusLabels ?? {}), product.imageAssetId ?? null, JSON.stringify(product.customFields ?? {}),
         input.pageId, nextRevision)),
@@ -359,6 +369,7 @@ export async function getEffectiveCatalogPageId(db: D1Database, businessId: stri
 function mapProduct(row: ProductRow): CatalogProduct {
   const title = parseLocalizedText(row.title_json);
   const description = parseLocalizedText(row.description_json);
+  const details: unknown = JSON.parse(row.details_json ?? "{}");
   const statusLabels = parseLocalizedText(row.status_labels_json);
   const options: unknown = JSON.parse(row.options_json);
   if (!row.id.trim() || !row.product_code.trim() || !Array.isArray(options) || !Number.isInteger(row.position) || row.position < 0 ||
@@ -366,6 +377,7 @@ function mapProduct(row: ProductRow): CatalogProduct {
     throw new DomainError("invalid_catalog_record", 500);
   }
   validateLocalizedRecord(title);
+  if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_record", 500);
   if (Object.keys(description).some((language) => language !== "en" && language !== "ar") || Object.values(description).some((value) => value.length > 2000)) {
     throw new DomainError("invalid_catalog_record", 500);
   }
@@ -373,7 +385,7 @@ function mapProduct(row: ProductRow): CatalogProduct {
     throw new DomainError("invalid_catalog_record", 500);
   }
   validateStoredOptions(options);
-  return { id: row.id, productCode: row.product_code, title, ...(Object.keys(description).length ? { description } : {}),
+  return { id: row.id, productCode: row.product_code, title, ...(Object.keys(description).length ? { description } : {}), ...(Object.keys(details).length ? { details: details as NonNullable<CatalogProductInput["details"]> } : {}),
     options, priceMinor: row.price_minor, visible: row.visible === 1,
     priceVisible: row.price_visible === 1, position: row.position,
     statusLabels, imageAssetId: row.image_asset_id, categoryIds: [], customFields: parseCustomFieldValues(row.custom_fields_json) };

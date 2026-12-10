@@ -1,5 +1,7 @@
 # Implementation traceability and evidence
 
+Catalog option pricing, sold-out option values, single/multi selection rules, and bounded product details are implemented by `workers/phase1-foundation/src/domain/catalog-validation.ts` and `catalog.ts`. Migration `0016_catalog_product_details.sql` persists details JSON; catalog publication snapshots carry option and details fields unchanged. Focused unit and D1/R2 publication coverage is in `tests/unit/phase1-catalog.test.ts` and `tests/integration/phase1-catalog-artifact-publication.test.ts` (test execution delegated to the orchestrator for this change).
+
 This index connects the rebuild plan and accepted stories to local implementation and dated evidence. It records local candidate evidence separately from Cloudflare staging, isolated production, and production-traffic acceptance. The PRD owns product contracts, the stories own user outcomes, the current three-phase rebuild plan owns sequencing, and dated records apply only to the environment and date they identify.
 
 ## Candidate check evidence

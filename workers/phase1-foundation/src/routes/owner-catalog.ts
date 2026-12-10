@@ -5,7 +5,7 @@ import type { AppVariables, Env } from "../env";
 import { configureBranchCatalog } from "../domain/branch-catalogs";
 import { mediaContentTypes } from "../domain/publication-media";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
-import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup } from "../domain/catalog";
+import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
@@ -136,6 +136,7 @@ router.put(owner + "/catalog", async (context) => {
     products: z.array(z.object({ id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
       // Either language may be absent: the page language is filled, the other is optional.
       description: z.partialRecord(z.enum(["en", "ar"]), z.string().max(2000)).optional(),
+      details: z.unknown().optional(),
       options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(), visible: z.boolean(), priceVisible: z.boolean(),
       statusLabels: z.record(z.string(), z.string().max(100)).optional(), imageAssetId: identifier.nullable().optional(),
       categoryIds: z.array(identifier).max(100).optional(), customFields: z.record(z.string(), z.unknown()).optional(),
@@ -143,8 +144,9 @@ router.put(owner + "/catalog", async (context) => {
   }).strict());
   const result = await saveCatalog(context.env.DB, { expectedRevision: body.expectedRevision,
     ...(body.categories === undefined ? {} : { categories: body.categories }),
-    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, description, ...product }) => ({ ...product,
+    products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, description, details, ...product }) => ({ ...product,
       ...(description ? { description } : {}),
+      ...(details !== undefined ? { details: details as NonNullable<CatalogProductInput["details"]> } : {}),
       ...(statusLabels ? { statusLabels } : {}), ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}), ...(customFields ? { customFields } : {}),
     })), businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", updatedAt: new Date().toISOString() });

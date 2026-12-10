@@ -73,13 +73,22 @@ describe("selective catalog artifact publication", () => {
     const save = async (expectedRevision: number, priceMinor: number) => app.request(
       "/admin/businesses/catalog-business/pages/catalog-page/catalog", { method: "PUT", headers,
         body: JSON.stringify({ expectedRevision, products: [{ id: "drink", productCode: "drink", title: { en: "Drink", ar: "مشروب" },
-          options: [], priceMinor, visible: true, priceVisible: true }] }) }, env);
+          options: [{ id: "size", title: { en: "Size" }, values: ["Small", { label: { en: "Large" }, priceMinorDelta: 125, soldOut: true }], defaultValue: "Small" },
+            { id: "extras", title: { en: "Extras" }, selection: "multi", max: 1, values: [{ label: "Milk", priceMinorDelta: 50 }] }],
+          details: { tags: [{ en: "House favorite" }], facts: [{ label: { en: "Origin" }, value: { en: "Cairo" } }], includes: [{ en: "Freshly made" }] },
+          priceMinor, visible: true, priceVisible: true }] }) }, env);
     expect((await save(1, 100)).status).toBe(200);
     const firstPublish = await app.request("/admin/businesses/catalog-business/pages/catalog-page/catalog/publish", { method: "POST", headers,
       body: JSON.stringify({ expectedRevision: 2 }) }, env);
     expect(firstPublish.status).toBe(200);
     const first = await firstPublish.json() as { revision: number; artifactKey: string; sha256: string; referenceKey: string; referenceStatus: string };
     expect(first).toMatchObject({ revision: 2, referenceStatus: "active", referenceKey: "catalogs/catalog-page/current.json" });
+    const firstArtifact = await env.PUBLIC_OUTPUT.get(first.artifactKey);
+    expect(JSON.parse(await firstArtifact!.text()).products[0]).toMatchObject({
+      options: [{ values: ["Small", { label: { en: "Large" }, priceMinorDelta: 125, soldOut: true }], defaultValue: "Small" },
+        { selection: "multi", max: 1 }],
+      details: { tags: [{ en: "House favorite" }], facts: [{ label: { en: "Origin" }, value: { en: "Cairo" } }], includes: [{ en: "Freshly made" }] },
+    });
 
     const fullPublish = await app.request("/admin/businesses/catalog-business/pages/catalog-page/publish", { method: "POST", headers,
       body: JSON.stringify({ expectedDraftRevision: 1, operationId: "profile-op", idempotencyKey: "profile-publish" }) }, env);

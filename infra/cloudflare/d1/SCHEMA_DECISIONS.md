@@ -8,7 +8,7 @@ Topic tags: cloudflare, d1, schema, migration, publication, owner-service
 
 # D1 Schema Decisions
 
-This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0015_pager_push_subscriptions.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
+This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0016_catalog_product_details.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
 
 ## Local schema and migration provenance
 
@@ -31,6 +31,7 @@ Apply the numbered files in order to reproduce the local schema. Migrations are 
 | [0013_catalog_product_descriptions.sql](migrations/0013_catalog_product_descriptions.sql) | Bounded bilingual `catalog_products.description_json`. |
 | [0014_staff_lifecycle.sql](migrations/0014_staff_lifecycle.sql) | Business `archived_at`, page revision and archive columns, and saved pre-archive availability for reversible staff archive. |
 | [0015_pager_push_subscriptions.sql](migrations/0015_pager_push_subscriptions.sql) | Branch page scoped Web Push endpoint and key configuration. |
+| [0016_catalog_product_details.sql](migrations/0016_catalog_product_details.sql) | Bounded bilingual product details JSON on catalog products. |
 
 For exact table definitions and constraints, the SQL files are authoritative. The schema includes `business_feature_entitlements`, `page_tracking_settings`, `page_feature_assignments`, `wifi_forms`, `wifi_leads`, `slug_change_requests`, `staff_slug_capabilities`, `invitation_delivery_outbox`, and `pager_push_subscriptions`; these are part of the checked-in chain, not proposed additions.
 
@@ -61,6 +62,8 @@ The branch screen contract requires new branches to default to `Africa/Cairo` an
 Profile layout templates remain code-owned; the registry still contains only `profile-default`. Palette CRUD is a separate approved contract and does not make layouts mutable. Business-type presets are also code-owned, versioned presentation metadata, while palettes are staff-managed D1 records.
 
 Migration 0013 adds optional bilingual descriptions to catalog products as bounded `description_json`. Owner catalog writes validate English/Arabic keys and a 2,000-character per-language limit, while existing rows read as an empty description. Catalog draft and published product representations carry the field without changing revision or publication boundaries.
+
+Migration 0016 adds `catalog_products.details_json`, defaulting to `{}` and capped at 16 KiB. Product details support bounded localized tags, facts, and included items. Option choices retain legacy strings and localized labels, with optional price deltas and sold-out state. Single-selection defaults must identify an existing value; multi-selection maxima cannot exceed available values. Draft reads and immutable publication snapshots carry these fields through the existing catalog path.
 
 ## Behavioral and target invariants
 

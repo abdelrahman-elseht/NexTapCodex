@@ -24,7 +24,7 @@ The implementation status in the current checkout is local source status. Any hi
 
 ## Implemented local D1 schema
 
-The authoritative physical schema is the ordered local D1 chain. Migration filenames are `0001_local_phase1_foundation.sql` through `0010_invitation_delivery_outbox.sql`, followed by `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, and `0015_pager_push_subscriptions.sql`. Read the SQL for exact columns, checks, indexes, and foreign keys; this inventory is intentionally grouped by responsibility.
+The authoritative physical schema is the ordered local D1 chain. Migration filenames are `0001_local_phase1_foundation.sql` through `0010_invitation_delivery_outbox.sql`, followed by `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, `0015_pager_push_subscriptions.sql`, and `0016_catalog_product_details.sql`. Read the SQL for exact columns, checks, indexes, and foreign keys; this inventory is intentionally grouped by responsibility.
 
 | Responsibility | Local tables and key relationships |
 | --- | --- |
@@ -33,7 +33,7 @@ The authoritative physical schema is the ordered local D1 chain. Migration filen
 | Publication | `publication_candidates`, `page_publications`, `page_publication_pointer_guard`, `publication_media`; publications bind immutable page output and verified manifest metadata to D1 references. `catalog_publications` stores catalog artifact revisions and `catalog_reference_reconciliation` supports repairing catalog references. |
 | Media | `media_assets`, `page_media_references`; D1 metadata is separate from object bytes. |
 | Inventory and staff | `card_batches`, `cards`, `card_assignment_history`, `staff_identities`, `staff_business_grants`; `takedown_events` records takedown actions. |
-| Schedules and catalogs | `page_schedule_jobs`, `page_schedules`, `page_schedule_work`, `page_catalogs`, `catalog_categories`, `catalog_products` (including optional bilingual `description_json`, migration 0013: default `'{}'`, 32 KiB SQL cap; owner writes limit each language to 2,000 characters), `catalog_product_categories`, `catalog_custom_fields`, `catalog_option_groups`, `branch_catalog_links`. |
+| Schedules and catalogs | `page_schedule_jobs`, `page_schedules`, `page_schedule_work`, `page_catalogs`, `catalog_categories`, `catalog_products` (including optional bilingual `description_json`, migration 0013: default `'{}'`, 32 KiB SQL cap; owner writes limit each language to 2,000 characters; `details_json`, migration 0016: default `'{}'`, 16 KiB cap), `catalog_product_categories`, `catalog_custom_fields`, `catalog_option_groups`, `branch_catalog_links`. |
 | Tracking, leads, and entitlements | `page_tracking_settings`, `page_feature_assignments`, `business_feature_entitlements`, `wifi_forms`, `wifi_leads`, `image_plan_limits`; `profile_analytics_daily` is a legacy local business/day aggregate and is not branch-attributed analytics. |
 | Pager device configuration | `pager_push_subscriptions`; each row is a branch page's Web Push device configuration, unique by page and endpoint. |
 | Owner access and invitation delivery | `owner_identities`, `owner_invitations`, `owner_memberships`, `owner_business_grant_state`, `owner_service_settings`, `owner_page_assignment_state`, `owner_page_module_assignments`, `owner_page_grants`, `invitation_delivery_outbox`. |

@@ -70,4 +70,34 @@ describe("catalog domain", () => {
     expect(payload.products[0]!.options).toEqual([{ id: "milk", title: { en: "Milk" }, values: [{ en: "Oat" }] }]);
     expect(() => validateCatalogInputForLanguage({ products: payload.products as unknown as CatalogProductInput[] }, "en")).not.toThrow();
   });
+
+  it("accepts priced and sold-out choices with single and multi selection", () => {
+    const options = [
+      { id: "size", title: { en: "Size" }, values: ["Small", { label: { en: "Large" }, priceMinorDelta: 125, soldOut: true }], defaultValue: "Small" },
+      { id: "extras", title: { en: "Extras" }, selection: "multi", max: 2, required: false,
+        values: [{ label: "Milk", priceMinorDelta: 50 }, "Sugar"] },
+    ];
+    expect(() => validateCatalogInputForLanguage({ products: [product({ options })] }, "en")).not.toThrow();
+  });
+
+  it("rejects invalid option bounds and defaults with the existing error code", () => {
+    for (const options of [
+      [{ id: "g", title: { en: "Group" }, values: ["A"], defaultValue: "B" }],
+      [{ id: "g", title: { en: "Group" }, selection: "multi", max: 2, values: ["A"] }],
+      [{ id: "g", title: { en: "Group" }, values: [{ label: "A", priceMinorDelta: 100000001 }] }],
+    ]) expect(() => validateCatalogInputForLanguage({ products: [product({ options })] }, "en"))
+      .toThrow(expect.objectContaining({ code: "invalid_catalog_options", status: 400 }));
+  });
+
+  it("validates bounded bilingual product details and allows legacy products", () => {
+    expect(() => validateCatalogInputForLanguage({ products: [product(), product({ id: "legacy", productCode: "legacy" })] }, "en"))
+      .not.toThrow();
+    expect(() => validateCatalogInputForLanguage({ products: [product({ details: {
+      tags: [{ en: "Popular", ar: "رائج" }], facts: [{ label: { en: "Origin" }, value: { en: "Cairo" } }], includes: [{ en: "Delivery" }],
+    } })] }, "en")).not.toThrow();
+    expect(() => validateCatalogInputForLanguage({ products: [product({ details: { tags: Array.from({ length: 7 }, () => ({ en: "tag" })) } })] }, "en"))
+      .toThrow(expect.objectContaining({ code: "invalid_catalog_details", status: 400 }));
+    expect(() => validateCatalogInputForLanguage({ products: [product({ details: { tags: [{ en: "English only" }] } })] }, "ar"))
+      .toThrow(expect.objectContaining({ code: "invalid_catalog_details", status: 400 }));
+  });
 });

@@ -30,6 +30,7 @@ export function validateCatalogInputForLanguage(
       throw new DomainError("invalid_catalog_description", 400);
     }
     validateOptions(product.options, language);
+    validateDetails(product.details, language);
     validateStatusLabels(product.statusLabels ?? {});
     if (product.imageAssetId !== undefined && product.imageAssetId !== null && !product.imageAssetId.trim()) {
       throw new DomainError("invalid_catalog_media", 400);
@@ -68,18 +69,72 @@ function validateOptions(options: unknown[], language: "en" | "ar"): void {
       throw new DomainError("invalid_catalog_options", 400);
     }
     validateLocalized(record.title as Record<string, string>, language, "invalid_catalog_options", 200);
-    if (record.values !== undefined && (!Array.isArray(record.values) || record.values.length > 100)) {
+    const selection = record.selection ?? "single";
+    if (selection !== "single" && selection !== "multi") throw new DomainError("invalid_catalog_options", 400);
+    const values = record.values ?? [];
+    if (selection === "multi" && record.defaultValue !== undefined) throw new DomainError("invalid_catalog_options", 400);
+    if (!Array.isArray(values) || values.length > 100 || values.length === 0 ||
+      (record.defaultValue !== undefined && (typeof record.defaultValue !== "string" || !values.some((value) => optionValue(value, language) === record.defaultValue)))) {
       throw new DomainError("invalid_catalog_options", 400);
     }
-    for (const value of record.values ?? []) {
-      // A choice is a plain string or a localized label whose page-language text is required.
+    if (selection === "single" && record.max !== undefined) throw new DomainError("invalid_catalog_options", 400);
+    if (selection === "multi" && (!Number.isInteger(record.max) || (record.max as number) < 1 || (record.max as number) > 20 || (record.max as number) > values.length)) {
+      throw new DomainError("invalid_catalog_options", 400);
+    }
+    if (record.required !== undefined && typeof record.required !== "boolean") throw new DomainError("invalid_catalog_options", 400);
+    for (const value of values) {
       if (typeof value === "string") {
         if (!value.trim() || value.length > 200) throw new DomainError("invalid_catalog_options", 400);
       } else if (!value || typeof value !== "object" || Array.isArray(value)) {
         throw new DomainError("invalid_catalog_options", 400);
       } else {
-        validateLocalized(value as Record<string, string>, language, "invalid_catalog_options", 200);
+        const item = value as Record<string, unknown>;
+        if (Object.hasOwn(item, "label")) {
+          if (Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut"].includes(key)) ||
+            (item.priceMinorDelta !== undefined && (!Number.isInteger(item.priceMinorDelta) || (item.priceMinorDelta as number) < 0 || (item.priceMinorDelta as number) > 100000000)) ||
+            (item.soldOut !== undefined && typeof item.soldOut !== "boolean")) throw new DomainError("invalid_catalog_options", 400);
+          if (typeof item.label === "string") {
+            if (!item.label.trim() || item.label.length > 200) throw new DomainError("invalid_catalog_options", 400);
+          } else if (item.label && typeof item.label === "object" && !Array.isArray(item.label)) {
+            validateLocalized(item.label as Record<string, string>, language, "invalid_catalog_options", 200);
+          } else throw new DomainError("invalid_catalog_options", 400);
+        } else {
+          validateLocalized(value as Record<string, string>, language, "invalid_catalog_options", 200);
+        }
       }
     }
   }
+}
+
+function optionValue(value: unknown, language: "en" | "ar"): string | undefined {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    if (typeof record.label === "string") return record.label;
+    if (record.label && typeof record.label === "object" && !Array.isArray(record.label)) {
+      const localizedLabel = (record.label as Record<string, unknown>)[language];
+      if (typeof localizedLabel === "string") return localizedLabel;
+    }
+  }
+  return undefined;
+}
+
+function validateDetails(details: unknown, language: "en" | "ar"): void {
+  if (details === undefined) return;
+  if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_details", 400);
+  const record = details as Record<string, unknown>;
+  if (Object.keys(record).some((key) => !["tags", "facts", "includes"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  const localized = (value: unknown, max: number): boolean => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const item = value as Record<string, unknown>;
+    return Boolean(item[language] && typeof item[language] === "string" && (item[language] as string).trim() &&
+      Object.keys(item).every((key) => key === "en" || key === "ar") &&
+      Object.values(item).every((text) => typeof text === "string" && text.trim() && text.length <= max));
+  };
+  if (record.tags !== undefined && (!Array.isArray(record.tags) || record.tags.length > 6 || record.tags.some((tag) => !localized(tag, 40)))) throw new DomainError("invalid_catalog_details", 400);
+  if (record.facts !== undefined && (!Array.isArray(record.facts) || record.facts.length > 6 || record.facts.some((fact) =>
+    !fact || typeof fact !== "object" || Array.isArray(fact) || !localized((fact as Record<string, unknown>).label, 40) ||
+    !localized((fact as Record<string, unknown>).value, 40) || Object.keys(fact).some((key) => key !== "label" && key !== "value")))) throw new DomainError("invalid_catalog_details", 400);
+  if (record.includes !== undefined && (!Array.isArray(record.includes) || record.includes.length > 12 || record.includes.some((item) => !localized(item, 80)))) throw new DomainError("invalid_catalog_details", 400);
+  if (new TextEncoder().encode(JSON.stringify(details)).byteLength > 16384) throw new DomainError("invalid_catalog_details", 400);
 }
