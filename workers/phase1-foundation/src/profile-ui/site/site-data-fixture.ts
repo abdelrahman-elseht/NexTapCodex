@@ -1,5 +1,7 @@
-// Demo site data equal to the prototype's catalog.js and cart.js constants (same products, prices, photos, sections, offers, chips).
-// Used by the local preview (/local/preview/site) so the page diffs to ~0 against the prototype. Excludes real catalogs (slice 3).
+// Demo site data equal to the final-next prototype's DATA block (src/app.js: PRODUCTS, SECTIONS, OFFERS, CHIPS, option groups).
+// Used by the local preview (/local/preview/site) so the page diffs to ~0 against final-next. Excludes real catalogs (slice 3).
+// Final-next fields with no matching SiteData field (offer and item badges, item was-prices, offer images) are listed in
+// E:/nextap-tmp/rebase/step0b-missing-fields.md, not invented here.
 import type { SiteData } from "./site-data";
 
 const coffeeOptions = [
@@ -12,13 +14,28 @@ const foodOptions = [
   { id: "warm", title: { en: "Warm it up" }, values: ["No", "Yes"], defaultValue: "No" },
   { id: "addons", title: { en: "Add-ons" }, values: [{ label: "Butter", priceMinorDelta: 500 }, { label: "Jam", priceMinorDelta: 500 }, { label: "Cheese", priceMinorDelta: 1200 }], selection: "multi" as const, max: 2 },
 ];
+const option = (label: string, priceMinorDelta: number) => ({ label: { en: label }, priceMinorDelta });
+// combo items: one drink, one pastry, and an optional upgrade; no milk or temperature
+const comboOptions = [
+  { id: "drink", title: { en: "Choose your drink" }, values: [option("Latte", 0), option("Cappuccino", 0), option("Iced latte", 500), option("Spanish latte", 1000)], defaultValue: "Latte", required: true },
+  { id: "pastry", title: { en: "Choose your pastry" }, values: [option("Butter croissant", 0), option("Pain au chocolat", 600), option("Almond croissant", 1200)], defaultValue: "Butter croissant", required: true },
+  { id: "large", title: { en: "Make it large" }, values: [option("No", 0), option("Yes", 1500)], defaultValue: "No" },
+];
 
-const product = (id: string, categoryId: string, position: number, name: string, priceMinor: number, summary: string, description: string, imageAssetId: string) => ({
-  id, productCode: id, title: { en: name }, description: { en: description }, summary,
-  options: categoryId === "coffee" || categoryId === "cold" ? coffeeOptions : foodOptions,
-  details: { tags: categoryId === "coffee" || categoryId === "cold" ? ["Contains caffeine"] : ["Made fresh daily"], facts: [{ label: "Ready in", value: categoryId === "coffee" || categoryId === "cold" ? "5 min" : "10 min" }, { label: "Serving", value: "1 person" }] },
-  position, imageAssetId, categoryIds: [categoryId], priceMinor,
-});
+const product = (id: string, categoryId: string, position: number, name: string, priceMinor: number, summary: string, description: string, imageAssetId: string) => {
+  const drink = categoryId === "coffee" || categoryId === "cold";
+  const tags = drink ? ["Contains caffeine"] : categoryId === "bakery" || categoryId === "breakfast" ? ["Made fresh daily"] : ["Small batch"];
+  return {
+    id, productCode: id, title: { en: name }, description: { en: description }, summary,
+    options: drink ? coffeeOptions : foodOptions,
+    details: { tags, facts: [{ label: "Ready in", value: drink ? "5 min" : "10 min" }, { label: "Serving", value: "1 person" }] },
+    position, imageAssetId, categoryIds: [categoryId], priceMinor,
+  };
+};
+const combo = (id: string, position: number, name: string, priceMinor: number, summary: string, description: string, includes: string[], imageAssetId: string) => {
+  const base = product(id, "combos", position, name, priceMinor, summary, description, imageAssetId);
+  return { ...base, options: comboOptions, details: { ...base.details, includes } };
+};
 
 export const siteDataFixture = {
   publicPageSlug: null,
@@ -31,6 +48,7 @@ export const siteDataFixture = {
       { id: "bakery", title: { en: "Bakery" }, position: 2 },
       { id: "breakfast", title: { en: "Breakfast" }, position: 3 },
       { id: "beans", title: { en: "Beans" }, position: 4 },
+      { id: "combos", title: { en: "Combos" }, position: 5 },
     ],
     products: [
       product("cappuccino", "coffee", 0, "House cappuccino", 475, "Double espresso · silky milk", "Double espresso with silky steamed milk and a soft layer of foam.", "cat-coffee"),
@@ -39,20 +57,33 @@ export const siteDataFixture = {
       product("pour-over", "coffee", 3, "Single-Origin Pour-over", 600, "Rotating beans, brewed to order", "Rotating single-origin beans, brewed to order.", "pour-over"),
       product("iced-caramel-latte", "cold", 4, "Iced caramel latte", 540, "Espresso · milk · caramel", "Espresso over milk and caramel, poured over ice.", "offer-1"),
       product("pistachio-cloud", "cold", 5, "Pistachio cloud", 590, "Pistachio · rose · cold milk", "Pistachio and rose over cold milk, finished with a light cloud of foam.", "cat-cold"),
-      // PLACEHOLDER items from the prototype, not in the Figma file yet
+      // PLACEHOLDER items from final-next, not in the Figma file yet
       product("cold-brew", "cold", 6, "Cold brew", 450, "Placeholder item", "Placeholder description. Replace with the real item.", "cat-cold"),
       product("iced-matcha", "cold", 7, "Iced matcha", 520, "Placeholder item", "Placeholder description. Replace with the real item.", "offer-1"),
       product("butter-croissant", "bakery", 8, "Butter croissant", 360, "Baked in small batches", "Laminated in-house and baked in small batches every morning.", "offer-2"),
       product("market-focaccia", "bakery", 9, "Market focaccia", 850, "Vegetables · mozzarella", "Warm focaccia with seasonal vegetables and fresh mozzarella.", "cat-breakfast"),
       product("cardamom-bun", "bakery", 10, "Cardamom Morning Bun", 425, "Laminated in-house, every morning", "Laminated in-house, every morning.", "cover"),
+      product("avocado-toast", "breakfast", 11, "Avocado toast", 900, "Sourdough · avocado · chili", "Toasted sourdough, smashed avocado, lime, and a little chili flake.", "cat-breakfast"),
+      product("halloumi-eggs", "breakfast", 12, "Eggs and halloumi", 1200, "Two eggs · grilled halloumi", "Two soft eggs with grilled halloumi and warm bread. Made for sharing.", "cover"),
+      product("ethiopia-beans", "beans", 13, "Ethiopia Yirgacheffe", 1800, "Whole bean · floral · citrus", "250 g of whole beans. Floral and citrus, roasted in small batches.", "coffee"),
+      product("house-blend", "beans", 14, "House blend 500 g", 2200, "Whole bean · chocolate · nut", "500 g of our house blend. Chocolate and nut, good as espresso or as filter.", "coffee"),
+      combo("combo-breakfast-duo", 15, "Breakfast duo", 1100, "Avocado toast · cappuccino", "Avocado toast and a cappuccino, together for less.", ["Avocado toast", "House cappuccino"], "offer-1"),
+      combo("combo-family-box", 16, "Family box", 1750, "Four items to share", "Four items to share.", ["Market focaccia", "Butter croissant", "Cardamom Morning Bun", "Northside Flat White"], "cover"),
+      combo("combo-beans-brew", 17, "Beans and brew", 1920, "Pour-over · Ethiopia beans", "A pour-over brew and 250 g of Ethiopia Yirgacheffe.", ["Single-Origin Pour-over", "Ethiopia Yirgacheffe"], "pour-over"),
     ],
   },
   liveOffers: {
     products: {},
     offers: [
-      // the first product's photo is the offer image (offer-1, offer-2)
+      // productIds: final-next lists no items for this offer; kept from the earlier demo so the offer still shows (flagged)
       { productIds: ["iced-caramel-latte", "butter-croissant"], title: "A little extra", description: "Add a pastry to any latte, save 2.00 EGP", priceMinor: 2000, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["butter-croissant", "cappuccino"], title: "A better morning", description: "Coffe and pastry", priceMinor: 800, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["butter-croissant", "flat-white"], title: "A better morning", description: "Coffee and pastry", priceMinor: 800, priceMinorBefore: 910, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
+      // The bundle image is its first product photo: the item order is chosen so it matches final-next where it can (offer-2, cover); Breakfast duo and Sweet pair differ (flagged).
+      // final-next badge "combo" and "family" are not OfferBadge values, so they are null here (flagged)
+      { productIds: ["avocado-toast", "cappuccino"], title: "Breakfast duo", description: "Avocado toast and a cappuccino", priceMinor: 1100, priceMinorBefore: 1375, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["iced-caramel-latte", "cardamom-bun"], title: "Sweet pair", description: "Iced caramel latte and a cardamom bun", priceMinor: 800, priceMinorBefore: 965, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["cardamom-bun", "market-focaccia", "butter-croissant", "flat-white"], title: "Family box", description: "Four items to share", priceMinor: 1750, priceMinorBefore: 2185, badge: null, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["pour-over", "ethiopia-beans"], title: "Beans and brew", description: "Pour-over and Ethiopia beans", priceMinor: 1920, priceMinorBefore: 2400, badge: "limited", endsAtUtc: "2027-12-31T00:00:00Z" },
     ],
   },
   media: {
@@ -63,6 +94,7 @@ export const siteDataFixture = {
     "pour-over": "/profile-assets/site/assets/pour-over.avif",
     "offer-1": "/profile-assets/site/assets/offer-1.avif",
     "offer-2": "/profile-assets/site/assets/offer-2.avif",
+    coffee: "/profile-assets/site/assets/coffee.avif",
     cover: "/profile-assets/site/assets/cover.avif",
   },
   presentation: {
@@ -72,6 +104,7 @@ export const siteDataFixture = {
       { label: "Pastries", imageAssetId: "offer-2", category: "bakery" },
       { label: "Breakfast", imageAssetId: "cat-breakfast", category: "breakfast" },
       { label: "Beans", imageAssetId: "offer-1", category: "beans" },
+      { label: "Combos", imageAssetId: "offer-2", category: "combos" },
     ],
   },
   settings: {
@@ -80,8 +113,8 @@ export const siteDataFixture = {
       { id: "delivery", label: { en: "Delivery", ar: "توصيل" } },
       { id: "pickup", label: { en: "Pickup", ar: "استلام" } },
     ],
-    // the prototype's flat TAX and FEE (1.14 each) become percent and fee charges; the delivery fee matches the prototype's FEE
-    charges: { onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, pickup: { taxPercent: 14 } },
+    // final-next: tax 14% of the subtotal; delivery and on-site add a flat 1.14 EGP (pickup none). The on-site flat fee has no field (flagged).
+    charges: { onsite: { taxPercent: 14 }, delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, pickup: { taxPercent: 14 } },
     whatsapp: "https://wa.me/201004060919",
     business: { name: "Northside Coffee", area: "Queen Street West, Cairo" },
   },
