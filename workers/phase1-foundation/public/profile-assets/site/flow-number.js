@@ -4,9 +4,11 @@
 // Unchanged digits never move. format (property): Intl options, set once after the element is in the page.
 // One element per digit: a reel whose text is 0..9 twice, one digit per line.
 // Numbers that are off-screen only record the new value; they draw when they scroll in.
-const FLOW_CSS = ':host{display:inline-flex;align-items:center;font-variant-numeric:tabular-nums;white-space:nowrap;contain:layout style;position:relative;top:var(--flow-drop,.11em)}'
-  + '.slot{display:inline-block;height:1em;overflow:hidden}'
-  + '.reel{display:block;white-space:pre;line-height:1em;transition:transform .65s cubic-bezier(.16,1,.3,1)}'
+const FLOW_CSS = ':host{display:inline-flex;align-items:center;font-variant-numeric:proportional-nums;white-space:nowrap;contain:layout style;position:relative;top:var(--flow-drop,.11em)}'
+  // each slot is as wide as its own digit (an invisible sizer), so "1" never leaves a gap; the reel is centred over it
+  + '.slot{display:inline-block;position:relative;height:1em;overflow:hidden;overflow-x:visible;overflow-y:clip;transition:width .65s}'
+  + '.sz{visibility:hidden;line-height:1em}'
+  + '.reel{position:absolute;left:50%;top:0;text-align:center;white-space:pre;line-height:1em;transition:transform .65s cubic-bezier(.16,1,.3,1)}'
   + '.snap .reel{transition:none}'
   + '.w{display:inline-flex;align-items:flex-start}'
   + '.sym{display:inline-block;height:1em;line-height:1em}'
@@ -116,6 +118,7 @@ class FlowNumber extends HTMLElement {
           reel.textContent = FLOW_REEL;
           reel._p = oldIdx >= 0 ? oldPos[oldIdx] : 0;
           slot.appendChild(reel);
+          slot.appendChild(document.createElement('span')).className = 'sz';
           frag.appendChild(slot);
           fresh.add(reel);
           seen++;
@@ -142,6 +145,7 @@ class FlowNumber extends HTMLElement {
         continue;
       }
       const reel = el.firstChild;
+      if (el.lastChild.textContent !== ch) el.lastChild.textContent = ch;
       const b = ch.charCodeAt(0) - 48;
       const pos = reel._p;
       if (!animate) { snaps.push(reel, b); continue; }
@@ -169,14 +173,14 @@ class FlowNumber extends HTMLElement {
     if (snaps.length) {
       w.classList.add('snap');
       for (let k = 0; k < snaps.length; k += 2) {
-        snaps[k].style.transform = 'translateY(' + (-snaps[k + 1]) + 'em)';
+        snaps[k].style.transform = 'translate(-50%,' + (-snaps[k + 1]) + 'em)';
         snaps[k]._p = snaps[k + 1];
       }
       void w.offsetHeight;
       w.classList.remove('snap');
     }
     for (let k = 0; k < moves.length; k += 2) {
-      moves[k].style.transform = 'translateY(' + (-moves[k + 1]) + 'em)';
+      moves[k].style.transform = 'translate(-50%,' + (-moves[k + 1]) + 'em)';
       moves[k]._p = moves[k + 1];
     }
   }
