@@ -87,9 +87,9 @@ Repo branch `NextapCloudflareRebuild` (main branch `beta01`). Not pushed. Commit
 | `81fba2f` | Owner app: `pager-devices.ts`, notification-only `public/pager-sw.js` (one notification per request), Pager devices screen for branch pages |
 | `f32f512` | Branch publications embed `publicPageSlug`; previews and editors embed null and fall back to Not sent without a request |
 
-Full suite 463/463 after `f32f512`.
+| `3794c26` | Owner catalog editor: option selection/max/required/default, price add-on and sold out per choice, product tags/facts/includes |
 
-Pager slices 2 and 3 are done. In flight at the last update: Sol slice P4, the owner catalog editor for option prices, selection type, sold out and product details (`apps/owner/screens/catalog*`). If uncommitted changes exist there, run the gates and review before committing. Phase 3 items (need the user and Cloudflare): R2 domain/cache/purge, VAPID secrets, rate-limit binding billing, CPU per call, real iPhone/Android push tests.
+Full suite 465/465 after `3794c26`. Pager slices 2 and 3 and the catalog option work are done. Phase 3 items (need the user and Cloudflare): R2 domain/cache/purge, VAPID secrets, rate-limit binding billing, CPU per call, real iPhone/Android push tests.
 
 Prototype work in `F:\projects\Components\receipt-printer\` (outside the repo, not in git):
 
@@ -101,9 +101,8 @@ Prototype work in `F:\projects\Components\receipt-printer\` (outside the repo, n
 
 ## 6. Next steps
 
-1. Finish P4 (owner catalog option editor): gates, review, commit.
-2. Browser checks need the user's yes first: follow the `web-perf-optimise` skill (`C:\Users\elseh\.claude\skills\web-perf-optimise\SKILL.md`): dry-run the plan, ask with its options, run only with `--confirmed`. This covers the visual and motion comparison of `final` and the repo public page against the original at 360-430px, then 3G and slow-CPU runs.
-3. Phase 3 (staging, Cloudflare) when the user opens it.
+1. Browser checks need the user's yes first: follow the `web-perf-optimise` skill (`C:\Users\elseh\.claude\skills\web-perf-optimise\SKILL.md`): dry-run the plan, ask with its options, run only with `--confirmed`. This covers the visual and motion comparison of `final` and the repo public page against the original at 360-430px, then 3G and slow-CPU runs.
+2. Phase 3 (staging, Cloudflare) when the user opens it.
 
 ## 7. Never commit
 
