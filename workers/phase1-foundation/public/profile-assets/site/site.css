@@ -940,22 +940,18 @@
     width: 32px;
     height: 32px;
     border-radius: 105px;
-    background: var(--white);
+    background: var(--primary);   /* the one close button: burgundy with a white X on light surfaces */
+    color: var(--white);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 2;
   }
-  .sheet-close { color: var(--primary); }
   .step-mark, .close-mark { position: relative; display: block; width: 10px; height: 10px; color: var(--white); pointer-events: none; }
   .step-mark::before, .step-mark.plus::after, .close-mark::before, .close-mark::after { content: ""; position: absolute; inset: 4px 0; border-radius: 1px; background: currentColor; }
   .step-mark.plus::after, .close-mark::after { transform: rotate(90deg); }
   .close-mark { color: inherit; transform: rotate(45deg); }
-  .sheet-dialog .sheet-close {
-    inset: 8px 8px auto auto;
-    background: var(--primary);
-  }
-  .sheet-dialog .sheet-close { color: var(--white); }
+  .sheet-dialog .sheet-close { inset: 8px 8px auto auto; }
   .sheet-close-copy { pointer-events: none; }
   .sheet-dialog:has(.sheet-close-copy) #sheet-close { opacity: 0; }
   .sheet-close:focus-visible, .sel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

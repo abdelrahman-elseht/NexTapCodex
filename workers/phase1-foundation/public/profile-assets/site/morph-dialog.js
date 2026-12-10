@@ -173,7 +173,8 @@
     if (!d.open || d.classList.contains("md-closing")) return
     if (d.classList.contains("md-opening")) { d._closeQueued = true; return }
     const t = triggerFor(d)
-    if (!t || reduced()) { d.close(); return }
+    // no live card to fly back to (reduced motion, or a cart line re-rendered by Save): close without a flight to a detached node
+    if (!t || !t.isConnected || reduced()) { d.close(); return }
     liftClose(d)
     place(d, t, zoomOf())                         // at rest, so these are the true boxes
     flyPhoto(d, t, false, msOf("--md-close"))

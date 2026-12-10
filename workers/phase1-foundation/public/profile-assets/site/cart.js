@@ -418,7 +418,7 @@
                 <p class="cf-steps-title">${esc(CF.onsite.title)}</p>
                 <p class="cf-hint">${esc(CF.onsite.text)}</p>
               </section>`}
-              <p class="cf-thanks">${viaWA ? esc(CF.whatsapp.thanks) : esc(pagerSent ? CF.onsite.thanks : SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'))}</p>
+              ${viaWA || pagerSent ? `<p class="cf-thanks">${esc(viaWA ? CF.whatsapp.thanks : CF.onsite.thanks)}</p>` : ''}
             </div>
           </article>
           <div class="cf-slot" aria-hidden="true"></div>
