@@ -1,6 +1,5 @@
 // Prototype body markup from the end of the profile screen onward (the footer host is in the profile body): catalog screen, sheet and window overlays, cart screen, and bottom navigation.
-// Verbatim copy of the owner prototype <body> markup (only asset URLs rewritten to /profile-assets/site/assets/).
-// Do not restyle or reformat here; data binding happens in a later slice.
+// Verbatim copy of the owner prototype <body> structure (asset URLs rewritten); catalog.js binds item content.
 
 export const siteBodyOverlaysMarkup = String.raw`</main>
 </div>
@@ -48,6 +47,8 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 </main>
 </div>
 
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:none"><symbol id="sc-radio" viewBox="0 0 100 100"><path pathLength="1" d="M15.8,24.3c2.1-0.4,4.7-3.9,6.5-5.3c1.7-1.3,4.1-3.7,6.2-4.3c-3.9,3.8-6.5,9.5-10.0,13.8c-2.3,2.8-5.3,6.1-6.0,9.8c2.0-0.4,4.4-2.5,6.4-3.4c5.7-2.8,11.3-6.8,16.6-10.4c4.8-3.2,11.1-7.5,13.9-12.9c-0.7,3.0-3.3,6.4-4.9,9.2c-2.7,4.8-6.0,8.4-9.7,12.4c-6.8,7.4-15.1,14.1-20.7,22.6c3.5-0.7,7.1-2.9,10.2-4.6c6.4-3.3,12.2-8.3,17.6-13.1c5.4-4.8,10.8-9.6,15.8-14.9c1.9-2.0,4.1-4.4,5.5-6.8c0.0,1.2-0.6,2.5-1.0,3.6c-1.4,3.7-3.0,7.4-4.7,11.0c-2.7,5.9-6.3,11.3-9.9,16.7c-3.1,4.7-7.0,8.9-10.8,13.2c-2.4,2.7-4.8,5.9-7.6,8.4c9.3-7.5,18.9-14.6,27.9-22.6c4.9-4.4,9.5-9.0,13.5-14.4c1.4-1.9,2.4-4.9,3.7-6.5c-0.4,3.3-2.1,6.8-3.3,10.0c-2.2,6.3-5.3,12.5-8.4,18.4c-3.4,6.7-8.1,12.6-11.9,19.2c-0.7,1.2-1.8,2.4-2.2,3.7c2.3-0.4,4.8-3.1,7.0-4.2c4.1-2.0,7.7-4.9,11.1-8.0c3.1-2.9,5.3-6.7,7.9-10.1c1.4-1.9,3.3-4.0,4.3-6.2c0.0,1.1-0.5,2.3-0.8,3.3c-1.4,4.1-3.3,8.1-5.0,12.2c-1.5,3.5-3.4,7.0-5.2,10.4c-0.9,1.7-2.4,3.5-3.2,5.2c2.4-1.1,5.2-3.9,7.2-5.8c2.0-2.0,5.0-4.7,6.3-7.3c-0.2,1.4-2.0,3.5-3.0,4.8"/></symbol><symbol id="sc-box" viewBox="0 0 100 100"><path pathLength="1" d="M6.9,4.7c15.3,2.2,30.7,1.3,46.1,1.3c9.7,0,19.4,0.0,29.2,0.0c2.1-0.0,4.3-0.6,6.2,1.2c-5.4,1.2-10.8,2.5-16.3,2.5c-9.5-0.0-18.9,2.3-28.5,2.3c-7.4-0.0-14.9-0.4-22.3,1.0c-4.0,0.8-7.2,3.9-10.7,6.8c8.9-0.1,17.9,1.9,26.9,1.9c8.3-0.0,16.5-1.1,24.8-1.8c2.4-0.2,24.2-4.8,24.6,2.2c-14.2,5.3-29.4,0.9-43.8,0.5c-12.1-0.3-24.8,2.7-36.6,6.8c14.9,4.2,30.2,2.0,45.3,2.4c7.8,0.1,15.4,1.9,23.3,1.9c2.6-0.0,6.6-0.9,9,0.4c-2.5,1.7-8.1,0.9-10.8,1.1c-13.3,0.8-26.6,2.3-39.9,3.9c-6.7,0.8-13.4,0.9-20.2,0.9c-1.4-0.0-2.9-0.1-4.1,0.4c5.0,4.6,15.1,2.8,20.7,2.9c11.3,0.1,22.6-0.0,34.0-0.0c9.0,0,20.1-2.4,29.0,0.6c-4.0,4.2-12.3,3.3-17.0,4.2c-11.0,2.1-21.5,5.0-32.7,5.2c-5.5,0.1-11.2,1.0-16.8,2.0c-4.5,0.8-9.4,0.8-13.8,2.3c2.3,3.1,7.3,2.5,10.1,2.6c15.7,0.5,31.4-0.2,47.0-2.1c7.9-0.9,15.0,1.7,22.5,4.8c-12.2,4.9-25.9,4.7-38.5,5.9c-8.4,0.8-16.7,1.0-25.2,0.9c-4.7-0.0-10.2-0.8-14.7,1.5c12.1,4.9,26.2,2.2,38.7,2.1c7.1-0.0,14.3,1.1,21.3,3.0c-2.3,2.9-7.5,3.3-10.3,4.1c-8.2,2.1-16.4,3.6-24.7,5.7c-6.8,1.6-13.6,3.6-20.5,4.7c-1.7,0.2-3.3,0.4-4.9,1.3c2.0,0.7,3.7,0.5,5.9,0.5c9.7,0.1,19.5,0.3,29.3-0.0c15.3-0.5,30.4-4.7,45.7-4.6"/></symbol></svg>
+
 <!-- Item window: opens when a product card is tapped -->
 <dialog class="md-dialog sheet-dialog" id="item-sheet" aria-labelledby="sheet-name">
   <div class="md-overlay"></div>
@@ -56,27 +57,21 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
       <img src="/profile-assets/site/assets/icon-close.svg" alt="">
     </button>
 
-    <div class="sheet-photos">
-      <div class="photo-track" id="photo-track" data-part="image"></div>
-      <div class="photo-dots" id="photo-dots"></div>
-    </div>
-
-    <div class="sheet-info">
-      <div class="sheet-head">
-        <p class="sheet-name" id="sheet-name" data-part="title"></p>
-        <p class="sheet-price" id="sheet-price"></p>
+    <div class="sheet-scroll">
+      <div class="sheet-photos">
+        <div class="photo-track" id="photo-track" data-part="image"></div>
+        <div class="photo-dots" id="photo-dots"></div>
       </div>
-      <p class="sheet-desc" id="sheet-desc"></p>
-    </div>
 
-    <div class="option-group" id="milk-group">
-      <p class="group-label">Milk</p>
-      <div class="options" role="radiogroup" aria-label="Milk"></div>
-    </div>
-
-    <div class="option-group" id="temp-group">
-      <p class="group-label">Temperature</p>
-      <div class="options" role="radiogroup" aria-label="Temperature"></div>
+      <div class="sheet-info">
+        <div class="sheet-head">
+          <p class="sheet-name" id="sheet-name" data-part="title"></p>
+          <p class="sheet-price" id="sheet-price"></p>
+        </div>
+        <p class="sheet-desc" id="sheet-desc"></p>
+        <div class="sheet-details" id="sheet-details"></div>
+      </div>
+      <div class="option-groups" id="sheet-options"></div>
     </div>
 
     <div class="price-row">

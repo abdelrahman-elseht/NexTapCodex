@@ -29,16 +29,16 @@
   function offerCard(o) {
     const card = el('article', 'offer');
     card.innerHTML = `
-      <img class="offer-img" src="${o.image}" alt="" loading="lazy" decoding="async">
+      <img class="offer-img" src="${SiteEscape.html(o.image)}" alt="" loading="lazy" decoding="async">
       <div class="glass"></div>
       <div class="offer-body glass-variant">
         <div class="offer-title-row">
-          <p class="offer-title type-sb">${o.title}</p>
-          <p class="offer-price">${o.price}</p>
+          <p class="offer-title type-sb">${SiteEscape.html(o.title)}</p>
+          <p class="offer-price">${SiteEscape.html(o.price)}</p>
         </div>
         <div class="offer-detail-row">
-          <p class="offer-detail">${o.detail}</p>
-          <button class="offer-cta" type="button">${o.cta}</button>
+          <p class="offer-detail">${SiteEscape.html(o.detail)}</p>
+          <button class="offer-cta" type="button">${SiteEscape.html(o.cta)}</button>
         </div>
       </div>`;
     return card;
@@ -49,24 +49,24 @@
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
     card.setAttribute('aria-label', `${p.name}, ${fmtPrice(p.price)}`);
-    // morphing dialog: this card is the trigger; its photo, name and box map onto the item window
+    // The morphing dialog maps this trigger's photo, name and box onto the item window.
     card.setAttribute('data-md-trigger', '');
     card.setAttribute('aria-controls', 'item-sheet');
     card.dataset.part = 'surface';
     card.innerHTML = `
-      ${p.photo ? `<img class="product-photo" data-part="image" src="${p.photo}" alt="" loading="lazy" decoding="async">` : '<div class="product-photo" data-part="image"></div>'}
+      ${p.photo ? `<img class="product-photo" data-part="image" src="${SiteEscape.html(p.photo)}"${p.photoSrcset ? ` srcset="${SiteEscape.html(p.photoSrcset)}"` : ''} width="326" height="220" alt="" loading="lazy" decoding="async">` : '<div class="product-photo" data-part="image"></div>'}
       <div class="glass"></div>
       <div class="product-info">
         <div class="product-head">
-          <p class="product-name" data-part="title">${p.name}</p>
-          <p class="product-price">${fmtPrice(p.price)}</p>
+          <p class="product-name" data-part="title">${SiteEscape.html(p.name)}</p>
+          <p class="product-price">${SiteEscape.html(fmtPrice(p.price))}</p>
         </div>
-        <p class="product-desc">${p.desc}</p>
+        <p class="product-desc">${SiteEscape.html(p.desc)}</p>
       </div>
-      <button class="product-add" type="button" aria-label="${SiteCopy.t('Add {name}', { name: p.name })}">
+      <button class="product-add" type="button" aria-label="${SiteEscape.html(SiteCopy.t('Add {name}', { name: p.name }))}">
         <img src="/profile-assets/site/assets/icon-plus.svg" alt="">
       </button>`;
-    // the click fills the item window first; the morphing dialog then opens it from this card
+    // The click fills the item window before the morphing dialog opens from this card.
     card.addEventListener('click', () => openSheet(p));
     card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); } });
     return card;
@@ -79,7 +79,7 @@
     block.innerHTML = `
       <div class="section-inner">
         <div class="section-head">
-          <h2>${section.title}</h2>
+          <h2>${SiteEscape.html(section.title)}</h2>
           <button class="see-more" type="button" aria-expanded="false">${SiteCopy.t('SEE MORE')}</button>
         </div>
       </div>`;
@@ -248,7 +248,7 @@
     const chip = el('button', 'chip');
     chip.type = 'button';
     chip.setAttribute('aria-pressed', String(c.category === null));
-    chip.innerHTML = `<img class="chip-photo" src="${c.image}" alt="" style="width:${c.size}px;height:${c.size}px"><span class="chip-label"><span class="chip-text">${c.label}</span></span>`;
+    chip.innerHTML = `<img class="chip-photo" src="${SiteEscape.html(c.image)}" alt="" style="width:${c.size}px;height:${c.size}px"><span class="chip-label"><span class="chip-text">${SiteEscape.html(c.label)}</span></span>`;
     chip.addEventListener('click', () => chooseChip(i));
     chipsEl.appendChild(chip);
     return chip;
@@ -431,58 +431,70 @@
   const sheetPrice = document.getElementById('sheet-price');
   const qtyEl = document.getElementById('qty');
   const addCartBtn = document.getElementById('add-cart');
-  const optionsHost = document.getElementById('milk-group').parentNode;
-  const priceRow = optionsHost.querySelector('.price-row');
-  const sheetDetails = el('div', 'sheet-details');
-  sheetDetails.id = 'sheet-details';
-  optionsHost.insertBefore(sheetDetails, optionsHost.querySelector('.option-group'));
-  optionsHost.querySelectorAll('.option-group').forEach((group) => group.remove());
+  const sheetClose = document.getElementById('sheet-close');
+  const itemSheet = sheetClose.closest('dialog');
+  const optionsHost = document.getElementById('sheet-options');
+  const sheetDetails = document.getElementById('sheet-details');
+  const cartPhotoWarm = el('div', 'cart-photo-warm');
+  document.body.appendChild(cartPhotoWarm);
 
   let current = null;
   let sheetState = { qty: 1, choices: {} };   // option group id -> selected choice ids
-  let addTimer = null;
+  let editing = null;   // { item, commit } while the window edits a cart line; null when adding
   const SLIDE_STEP = 334; // 326px slide + 8px gap
 
   const selectedFor = (group) => sheetState.choices[group.id] || [];
   const selectedOptions = () => current.options.flatMap((group) => group.choices.filter((choice) => selectedFor(group).includes(choice.id)).map((choice) => ({ ...choice, group: group.label })));
   const optionDelta = () => selectedOptions().reduce((sum, choice) => sum + choice.price, 0);
 
-  function paintChoices(row, group) {
-    row.innerHTML = '';
-    group.choices.forEach((choice) => {
-      const selected = selectedFor(group).includes(choice.id);
-      const b = el('button', `option${selected ? ' is-jelly' : ''}`);
-      b.type = 'button';
-      b.dataset.choice = choice.id;
-      b.disabled = choice.soldOut || (group.selection === 'multi' && !selected && selectedFor(group).length >= group.max);
-      b.setAttribute('role', group.selection === 'multi' ? 'checkbox' : 'radio');
-      b.setAttribute('aria-checked', String(selected));
-      b.appendChild(document.createTextNode(choice.label));
-      if (choice.price) b.appendChild(el('span', '', ` +${choice.price} ${CURRENCY}`));
-      if (choice.soldOut) b.appendChild(el('span', '', ` ${SiteCopy.t('Sold out')}`));
-      b.addEventListener('click', () => {
-        const picked = selectedFor(group);
-        sheetState.choices[group.id] = group.selection === 'multi'
-          ? (picked.includes(choice.id) ? picked.filter((id) => id !== choice.id) : [...picked, choice.id])
-          : [choice.id];
-        paintChoices(row, group);
-        updatePrice();
-        const active = [...row.querySelectorAll('.option')].find((button) => button.dataset.choice === choice.id);
-        if (active) { active.focus(); active.classList.add('is-jelly'); }
+  function syncOptionGroups() {
+    // Update checked and disabled state in place so picking an option preserves its focused row node.
+    current.options.forEach((group, i) => {
+      const selected = selectedFor(group);
+      const maxed = group.selection === 'multi' && selected.length >= group.max;
+      const rows = optionsHost.children[i].querySelector('.options').children;
+      group.choices.forEach((choice, j) => {
+        const checked = selected.includes(choice.id);
+        const row = rows[j];
+        row.setAttribute('aria-checked', String(checked));
+        row.disabled = choice.soldOut || (maxed && !checked);
       });
-      b.addEventListener('keydown', (event) => {
-        if (group.selection !== 'single' || !['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) return;
-        event.preventDefault();
-        const enabled = [...row.querySelectorAll('.option:not(:disabled)')];
-        const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-        enabled[(enabled.indexOf(b) + step + enabled.length) % enabled.length]?.focus();
-      });
-      row.appendChild(b);
     });
+    addCartBtn.disabled = current.options.some((group) => group.required && !selectedFor(group).length);
+  }
+
+  function renderChoice(choice, group, row) {
+    const multi = group.selection === 'multi';
+    const button = el('button', 'option sel-row');
+    button.type = 'button';
+    button.setAttribute('role', multi ? 'checkbox' : 'radio');
+    button.innerHTML = `<span class="sel-ctl" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#${multi ? 'sc-box' : 'sc-radio'}"/></svg></span>`;
+    const name = el('span', 'sel-name', choice.label);
+    name.dir = 'auto';
+    button.appendChild(name);
+    const price = choice.soldOut ? SiteCopy.t('Sold out') : `${choice.price > 0 ? '+' : ''}${choice.price} ${CURRENCY}`;
+    button.appendChild(el('span', 'sel-price', price));
+    button.addEventListener('click', () => {
+      const selected = selectedFor(group).includes(choice.id);
+      const picked = selectedFor(group);
+      sheetState.choices[group.id] = !multi ? [choice.id]
+        : selected ? picked.filter((id) => id !== choice.id) : [...picked, choice.id];
+      syncOptionGroups();
+      updatePrice();
+    });
+    if (!multi) button.addEventListener('keydown', (event) => {
+      const step = event.key === 'ArrowDown' || event.key === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 1
+        : event.key === 'ArrowUp' || event.key === (rtl ? 'ArrowRight' : 'ArrowLeft') ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const enabled = [...row.querySelectorAll('.option:not(:disabled)')];
+      enabled[(enabled.indexOf(button) + step + enabled.length) % enabled.length]?.focus();
+    });
+    row.appendChild(button);
   }
 
   function renderGroups(product) {
-    optionsHost.querySelectorAll('.option-group').forEach((group) => group.remove());
+    optionsHost.replaceChildren();
     product.options.forEach((group) => {
       const wrap = el('div', 'option-group');
       const heading = el('p', 'group-label', group.label);
@@ -495,32 +507,56 @@
       row.setAttribute('role', group.selection === 'multi' ? 'group' : 'radiogroup');
       row.setAttribute('aria-label', group.label);
       wrap.appendChild(row);
-      optionsHost.insertBefore(wrap, priceRow);
-      paintChoices(row, group);
+      optionsHost.appendChild(wrap);
+      group.choices.forEach((choice) => renderChoice(choice, group, row));
     });
+    syncOptionGroups();
   }
 
-  // the unit price is fixed (set once when the window fills); the counter and the total animate
+  // The unit price is fixed when the window fills; only the counter and total update below.
   function updatePrice() {
     qtyEl.setAttribute('value', String(sheetState.qty));
     totalEl.setAttribute('value', String(Math.round((current.price + optionDelta()) * sheetState.qty * 100) / 100));
   }
 
+  const slideIndex = () => Math.round(Math.abs(photoTrack.scrollLeft) / SLIDE_STEP);
   function updateDots() {
-    const index = Math.round(Math.abs(photoTrack.scrollLeft) / SLIDE_STEP);   // RTL scrollLeft is negative
+    const index = slideIndex();
     [...photoDots.children].forEach((d, i) => d.classList.toggle('is-active', i === index));
   }
 
-  function openSheet(p) {
-    current = p;
-    sheetState = { qty: 1, choices: Object.fromEntries(p.options.map((group) => [group.id, group.defaultIds || (group.defaultId ? [group.defaultId] : [])])) };
+  function renderDetails(details) {
+    const facts = (details?.facts || []).map(({ label, value }) => [label, value].filter(Boolean).join(': '));
+    const chips = [...(details?.tags || []), ...facts];
+    if (details?.includes?.length) chips.push(`${SiteCopy.t('Includes')}: ${details.includes.join(', ')}`);
+    sheetDetails.replaceChildren(...chips.filter(Boolean).map((label) => el('span', 'sheet-tag', label)));
+  }
 
-    photoTrack.innerHTML = '';
-    [p.photo, p.photo, p.photo].forEach((src) => {
+  // Edit mode (cart line): the window opens on the line's saved choices and quantity; Save hands the line back to the cart.
+  function openSheet(p, edit = null) {
+    current = p;
+    editing = edit;
+    cartPhotoWarm.style.backgroundImage = p.photo ? `url("${p.photo}")` : '';
+    sheetState = { qty: edit ? edit.item.qty : 1, choices: Object.fromEntries(p.options.map((group) => {
+      const limit = group.selection === 'multi' ? group.max : 1;
+      const ids = edit
+        ? group.choices.filter((choice) => edit.item.options.some((option) => option.name === group.label && option.value === choice.label)).map((choice) => choice.id)
+        : group.defaultIds || (group.defaultId ? [group.defaultId] : []);
+      return [group.id, ids.slice(0, limit)];
+    })) };
+    addCartBtn.textContent = SiteCopy.t(edit ? 'Save' : 'Add to cart');
+
+    photoTrack.replaceChildren();
+    for (let i = 0; i < 3; i++) {
       const slide = el('div', 'photo-slide');
-      if (src) slide.innerHTML = `<img src="${src}" alt="">`;   // a product without a photo leaves its slide empty
+      if (p.photo) {
+        const image = new Image();
+        image.alt = '';
+        image.src = p.photo;
+        slide.appendChild(image);
+      }
       photoTrack.appendChild(slide);
-    });
+    }
     photoTrack.scrollLeft = 0;
 
     photoDots.innerHTML = '';
@@ -528,39 +564,58 @@
 
     sheetName.textContent = p.name;
     sheetDesc.textContent = p.longDesc;
-    sheetDetails.replaceChildren();
-    if (p.details?.tags?.length) {
-      const tags = el('div', 'sheet-tags');
-      p.details.tags.forEach((tag) => tags.appendChild(el('span', 'sheet-tag', tag)));
-      sheetDetails.appendChild(tags);
-    }
-    (p.details?.facts || []).forEach((fact) => {
-      const line = el('div', 'sheet-fact');
-      line.appendChild(el('strong', '', fact.label));
-      line.appendChild(document.createTextNode(`: ${fact.value}`));
-      sheetDetails.appendChild(line);
-    });
-    if (p.details?.includes?.length) {
-      const includes = el('div', 'sheet-includes');
-      includes.appendChild(el('strong', '', SiteCopy.t('Includes')));
-      includes.appendChild(document.createTextNode(`: ${p.details.includes.join(', ')}`));
-      sheetDetails.appendChild(includes);
-    }
+    renderDetails(p.details);
     renderGroups(p);
     sheetPrice.textContent = fmtPrice(p.price);
     updatePrice();
 
-    addCartBtn.textContent = SiteCopy.t('Add to cart');
-    // the morphing dialog (below) shows the window; closing it is its job too (close button, Escape, backdrop)
+    sheetClose.setAttribute('aria-label', SiteCopy.t('Close'));
   }
 
   photoTrack.addEventListener('scroll', updateDots, { passive: true });
   document.getElementById('qty-minus').addEventListener('click', () => { sheetState.qty = Math.max(1, sheetState.qty - 1); updatePrice(); });
   document.getElementById('qty-plus').addEventListener('click', () => { sheetState.qty = Math.min(9, sheetState.qty + 1); updatePrice(); });
 
+  function visiblePhotoUrl() {
+    const image = photoTrack.children[slideIndex()]?.querySelector('img');
+    return image?.complete && image.naturalWidth ? image.currentSrc : '';
+  }
+
+  function flyToCart(photoUrl, onLand) {
+    const to = document.querySelector('.tab[data-index="2"]')?.getBoundingClientRect();
+    if (!photoUrl || !to?.width || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onLand();
+      return;
+    }
+    const from = addCartBtn.getBoundingClientRect();
+    const zoom = Number(document.querySelector('.app').dataset.scale) || 1;
+    const frame = itemSheet.getBoundingClientRect();
+    const ghost = el('div', 'cart-fly');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.backgroundImage = `url("${photoUrl}")`;
+    const x = from.left + from.width / 2;
+    const y = from.top + from.height / 2;
+    ghost.style.left = `${(x - frame.left) / zoom}px`;
+    ghost.style.top = `${(y - frame.top) / zoom}px`;
+    ghost.style.setProperty('--fly-dx', `${(to.left + to.width / 2 - x) / zoom}px`);
+    ghost.style.setProperty('--fly-dy', `${(to.top + to.height / 2 - y) / zoom}px`);
+    itemSheet.appendChild(ghost);
+    const land = () => { ghost.remove(); onLand(); };
+    const animation = ghost.getAnimations()[0];
+    if (animation) animation.finished.then(land, land);
+    else land();
+  }
+
+  // Cart Edit (cart.js): opens the item window for a cart line; the line's product must still be in the catalog.
+  window.editCartItem = (item, commit) => {
+    const product = PRODUCTS.find((candidate) => candidate.id === item.productId);
+    if (product) openSheet(product, { item, commit });
+  };
+
   addCartBtn.addEventListener('click', () => {
     const chosen = selectedOptions();
-    window.Cart.add({
+    const qty = sheetState.qty;
+    const line = {
       key: [current.id, ...chosen.map((choice) => choice.id)].join('|'),
       name: current.name,
       desc: current.enhanced ? (current.desc || current.longDesc) : chosen.map((choice) => choice.label).join(' · '),
@@ -568,8 +623,19 @@
       showOptions: current.enhanced,
       price: current.price,
       photo: current.photo,
-    }, sheetState.qty);
-    addCartBtn.textContent = SiteCopy.t('Added {qty} to cart', { qty: sheetState.qty });
-    clearTimeout(addTimer);
-    addTimer = setTimeout(() => { addCartBtn.textContent = SiteCopy.t('Add to cart'); }, 1400);
+    };
+    if (editing) {
+      const { item, commit } = editing;
+      editing = null;
+      commit(item, line, qty);
+      sheetClose.click();
+      return;
+    }
+    // Snapshot the visible decoded photo before the sheet starts closing.
+    const photoUrl = visiblePhotoUrl();
+    addCartBtn.disabled = true;
+    flyToCart(photoUrl, () => {
+      window.Cart.add(line, qty);
+      sheetClose.click();
+    });
   });

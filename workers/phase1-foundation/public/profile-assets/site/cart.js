@@ -22,6 +22,8 @@
     const STORAGE_KEY = `nextap:cart:${SITE_RAW.catalog.pageId}`;
     const money = n => `${n.toFixed(2)} ${CURRENCY}`;
     const esc = SiteEscape.html;
+    const MAX_QTY = 9;   // a line never holds more; a merge or change past it keeps 9 and shows a note on that line
+    let capNoteKey = null;   // key of the line whose row shows the "Max 9 per item" note (set by the last add, merge or edit)
     // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
     const details = { address: '', building: '', instructions: '', pickup: '', name: '', tableNumber: '' };
     const DETAIL_TEXT = {
@@ -76,6 +78,7 @@
             </div>
             <p class="cart-desc is-one-line">${it.options?.length ? esc(it.options.map(option => option.value).join(', ')) : esc(it.desc)}</p>
           </div>
+          ${capNoteKey === it.key ? `<p class="cart-desc cart-cap-note" role="status">${SiteCopy.t('Max 9 per item')}</p>` : ''}
           <div class="cart-item-bottom">
             <div class="cart-qty">
               <button class="cart-qty-btn" type="button" data-step="-1" aria-label="${SiteCopy.t('Decrease quantity')}"${it.qty <= 1 ? ' disabled' : ''}><i class="ico ico-minus"></i></button>
@@ -83,7 +86,7 @@
               <button class="cart-qty-btn" type="button" data-step="1" aria-label="${SiteCopy.t('Increase quantity')}"><i class="ico ico-plus"></i></button>
             </div>
             <div class="cart-actions">
-              <button class="cart-act" type="button"><i class="ico ico-edit"></i>${SiteCopy.t('Edit')}</button>
+              <button class="cart-act" type="button" data-edit data-md-trigger aria-controls="item-sheet"><i class="ico ico-edit"></i>${SiteCopy.t('Edit')}</button>
               <button class="cart-act" type="button" data-remove><i class="ico ico-delete"></i>${SiteCopy.t('Remove')}</button>
             </div>
           </div>
@@ -195,7 +198,7 @@
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
     const paintOrder = () => {
-      const names = ITEMS.map(it => it.key).join('|');
+      const names = `${ITEMS.map(it => it.key).join('|')}#${capNoteKey}`;   // a change of the note rebuilds the list too
       if (names !== builtFor) {
         itemsEl.innerHTML = itemsHTML();
         mountFlows(itemsEl);
@@ -216,6 +219,12 @@
         setFlow(row.querySelector('.cart-price'), lineOf(it));
         setFlow(row.querySelector('.cart-qty-num'), it.qty);
         row.querySelector('[data-step="-1"]').disabled = it.qty <= 1;
+        // at the cap the + stays focusable but reports aria-disabled (its tap shows the cap note instead of adding)
+        const up = row.querySelector('[data-step="1"]');
+        if (it.qty >= MAX_QTY) up.setAttribute('aria-disabled', 'true');
+        else up.removeAttribute('aria-disabled');
+        // a line whose product left the catalog cannot be edited (a disabled button does not open the item window)
+        row.querySelector('[data-edit]').disabled = !SiteCartOrder.isValidLine(it, PRODUCTS);
         const srow = summaryEl.querySelector(`[data-sum="${i}"]`);
         setFlow(srow.querySelector('small'), it.qty);
         setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));
@@ -238,15 +247,31 @@
       setFlow(summaryEl.querySelector('.cart-sum-total'), totalOf(mode));
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
     };
+    // The cart line for an item window's choice set (the same shape for a new line and an edited one)
+    const lineFrom = ({ key, name, desc, price, photo, options: selected = [], showOptions = false }) => {
+      const { productId, options: keyedOptions } = SiteCartOrder.optionsFromKey(key, PRODUCTS);
+      const options = selected.length ? selected.map(option => ({ name: option.group || option.name, value: option.label || option.value, priceMinorDelta: Math.round((option.price || 0) * 100) })) : keyedOptions;
+      return { key, productId, name, desc, price, photo, options, showOptions, priceMinor: Math.round(price * 100) };
+    };
     // Add to cart (item window): the same product with the same options adds to its quantity
-    const addItem = ({ key, name, desc, price, photo, options: selected = [], showOptions = false }, n) => {
-      const found = ITEMS.find(it => it.key === key);
-      if (found) found.qty = Math.min(9, found.qty + n);
-      else {
-        const { productId, options: keyedOptions } = SiteCartOrder.optionsFromKey(key, PRODUCTS);
-        const options = selected.length ? selected.map(option => ({ name: option.group || option.name, value: option.label || option.value, priceMinorDelta: Math.round((option.price || 0) * 100) })) : keyedOptions;
-        ITEMS.push({ key, productId, name, desc, price, photo, options, showOptions, priceMinor: Math.round(price * 100), qty: n });
-      }
+    const addItem = (line, n) => {
+      const found = ITEMS.find(it => it.key === line.key);
+      capNoteKey = found && found.qty + n > MAX_QTY ? line.key : null;
+      if (found) found.qty = Math.min(MAX_QTY, found.qty + n);
+      else ITEMS.push({ ...lineFrom(line), qty: n });
+      saveCart();
+      paintOrder();
+    };
+    // Edit (item window, saved back to the same line): the line takes the new choices and quantity. If another line already
+    // has those choices, the two lines merge into that one. Returns nothing; the list repaints.
+    const updateItem = (item, line, qty) => {
+      const next = lineFrom(line);
+      const sameLine = ITEMS.find(it => it !== item && it.key === next.key);
+      capNoteKey = (sameLine ? sameLine.qty + qty : qty) > MAX_QTY ? next.key : null;
+      if (sameLine) {
+        sameLine.qty = Math.min(MAX_QTY, sameLine.qty + qty);
+        ITEMS.splice(ITEMS.indexOf(item), 1);
+      } else Object.assign(item, next, { qty: Math.min(MAX_QTY, qty) });
       saveCart();
       paintOrder();
     };
@@ -264,7 +289,7 @@
       return item;
     }));
     else { try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage is optional */ } }
-    window.Cart = { add: addItem };
+    window.Cart = { add: addItem, edit: updateItem };
 
     paintOrder();
 
@@ -504,11 +529,20 @@
       if (!row) return;
       const item = ITEMS[Number(row.dataset.index)];
       const step = e.target.closest('[data-step]');
+      if (e.target.closest('[data-edit]')) {
+        window.editCartItem(item, window.Cart.edit);   // the item window opens from this button (data-md-trigger)
+        return;
+      }
       if (step && !step.disabled) {
-        item.qty = Math.max(1, item.qty + Number(step.dataset.step));
-        saveCart();
+        if (Number(step.dataset.step) > 0 && item.qty >= MAX_QTY) capNoteKey = item.key;   // + at the cap keeps 9 and shows the note
+        else {
+          capNoteKey = null;
+          item.qty = Math.max(1, item.qty + Number(step.dataset.step));
+          saveCart();
+        }
         paintOrder();
       } else if (e.target.closest('[data-remove]')) {
+        capNoteKey = null;
         ITEMS.splice(ITEMS.indexOf(item), 1);
         saveCart();
         paintOrder();

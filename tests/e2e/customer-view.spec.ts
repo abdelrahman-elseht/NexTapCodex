@@ -102,9 +102,9 @@ test.describe("customer view (repo page)", () => {
     await tapOption(page);
     await page.waitForTimeout(1_200);
     await page.locator('.sheet .add-cart').tap();
-    await page.waitForTimeout(1_500);
-    await page.locator(".sheet > .sheet-close").tap();
-    await page.waitForTimeout(1_200);
+    // Add flies the photo to the cart and closes the window by itself (catalog.js), so the test waits for that close.
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
+    await page.waitForTimeout(800);
     await page.locator('.tabbar .tab[data-index="2"]').tap();
     await page.waitForTimeout(1_200);
   }
@@ -165,7 +165,6 @@ test.describe("customer view (repo page)", () => {
   });
 
   test("item window: tall, above the tab bar, X in the top-end corner", async ({ page }) => {
-    test.fixme(true, "item window size and X: fails until port slice 5");
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await openItemWindow(page);
@@ -179,7 +178,6 @@ test.describe("customer view (repo page)", () => {
   });
 
   test("option tap: row checked in place and scribble drawn", async ({ page }) => {
-    test.fixme(true, "option scribble: fails until port slice 5");
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await openItemWindow(page);
@@ -212,7 +210,6 @@ test.describe("customer view (repo page)", () => {
   });
 
   test("add to cart: flying photo uses the loaded window photo", async ({ page }) => {
-    test.fixme(true, "flight photo: fails until port slice 5");
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await openItemWindow(page);
@@ -305,5 +302,169 @@ test.describe("customer view (repo page)", () => {
     await page.locator(".cf-overlay [data-cf-cancel]").tap();
     await page.waitForTimeout(800);
     expect({ errors: watch.errors.slice(0, 3), failed: watch.failed.slice(0, 3) }).toEqual({ errors: [], failed: [] });
+  });
+
+  // Cart edit. A line is added from the first product: with its default choices, or with the first unpicked choice changed.
+  // Returns the checked choice names of the window before any change.
+  async function addLine(page: Page, options: { change: boolean; extraQuantity?: number }): Promise<string[]> {
+    await openItemWindow(page);
+    const before = await checkedChoices(page);
+    for (let i = 0; i < (options.extraQuantity ?? 0); i++) await page.locator("#qty-plus").tap();
+    if (options.change) await tapOption(page);
+    await page.waitForTimeout(1_200);
+    await page.locator(".sheet .add-cart").tap();
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
+    await page.waitForTimeout(800);
+    await page.locator('.tabbar .tab[data-index="2"]').tap();
+    await page.waitForTimeout(1_200);
+    return before;
+  }
+
+  async function checkedChoices(page: Page): Promise<string[]> {
+    return page.locator('.sheet .option[role="radio"][aria-checked="true"] .sel-name').allTextContents();
+  }
+
+  // Opens the item window from a cart line's Edit button; the window shows the line's own choices and quantity.
+  async function openEdit(page: Page, index: number) {
+    await page.locator(".cart-item").nth(index).locator("[data-edit]").tap();
+    await page.locator("dialog.sheet-dialog[open]").waitFor({ timeout: 5_000 });
+    await page.waitForTimeout(1_500);
+  }
+
+  async function saveEdit(page: Page) {
+    await page.locator(".sheet .add-cart").tap();
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
+    await page.waitForTimeout(800);
+  }
+
+  // Selects each named choice that is not checked yet (the window's radio rows, matched by exact name).
+  async function selectChoices(page: Page, names: string[]) {
+    for (const name of names) {
+      const pattern = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+      const row = page.locator('.sheet .option[role="radio"]', { has: page.locator(".sel-name", { hasText: pattern }) });
+      if ((await row.getAttribute("aria-checked")) === "false") await row.tap();
+    }
+  }
+
+  // The cart line's description (its choices), quantity and line price, from the cart rows.
+  async function cartLine(page: Page, index: number) {
+    const row = page.locator(".cart-item").nth(index);
+    return {
+      desc: (await row.locator(".cart-desc").first().textContent())?.trim() ?? "",
+      qty: Number(await row.locator(".cart-qty-num flow-number").getAttribute("value")),
+      price: Number(await row.locator(".cart-price flow-number").getAttribute("value")),
+    };
+  }
+
+  async function cartState(page: Page) {
+    return {
+      lines: await page.locator(".cart-item").count(),
+      badge: Number(await page.locator("#cart-badge flow-number").getAttribute("value")),
+    };
+  }
+
+  test("cart edit: round trip keeps the line and updates its choices, price and badge", async ({ page }) => {
+    await prepare(page, { cpu: 4 });
+    await loadHome(page);
+    const saved = await addLine(page, { change: false });
+    const savedLine = await cartLine(page, 0);
+    await openEdit(page, 0);
+    expect(await checkedChoices(page), "checked rows at Edit").toEqual(saved);
+    expect(await page.locator(".sheet .add-cart").textContent(), "button label").toBe("Save");
+    expect(await page.locator("#qty").getAttribute("value"), "quantity at Edit").toBe(String(savedLine.qty));
+    await tapOption(page);
+    await page.waitForTimeout(800);
+    const changed = await checkedChoices(page);
+    const newTotal = Number(await page.locator("#sheet-total").getAttribute("value"));
+    await saveEdit(page);
+    const after = await cartLine(page, 0);
+    expect(await cartState(page), "line count and badge").toEqual({ lines: 1, badge: savedLine.qty });
+    expect(changed.every((name) => after.desc.includes(name)), `desc=${after.desc}`).toBe(true);
+    expect(after.price, "line price").toBe(newTotal);
+  });
+
+  test("cart edit: a line edited to equal another line merges with summed quantity", async ({ page }) => {
+    await prepare(page, { cpu: 4 });
+    await loadHome(page);
+    const defaults = await addLine(page, { change: false });
+    await addLine(page, { change: true });
+    expect((await cartState(page)).lines, "two lines before edit").toBe(2);
+    await openEdit(page, 1);
+    await selectChoices(page, defaults);
+    await saveEdit(page);
+    expect(await cartState(page), "lines and badge after merge").toEqual({ lines: 1, badge: 2 });
+    expect((await cartLine(page, 0)).qty, "merged quantity").toBe(2);
+  });
+
+  test("cart edit: a merge past 9 keeps 9 and shows Max 9 per item", async ({ page }) => {
+    await prepare(page, { cpu: 4 });
+    await loadHome(page);
+    const defaults = await addLine(page, { change: false, extraQuantity: 8 });
+    await addLine(page, { change: true, extraQuantity: 1 });
+    await openEdit(page, 1);
+    await selectChoices(page, defaults);
+    await saveEdit(page);
+    expect(await cartState(page), "lines and badge at the cap").toEqual({ lines: 1, badge: 9 });
+    expect((await cartLine(page, 0)).qty, "capped quantity").toBe(9);
+    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 9 per item");
+    await expect(page.locator(".cart-item .cart-cap-note")).toBeVisible();
+  });
+
+  test("cart edit: Cancel leaves the line unchanged", async ({ page }) => {
+    await prepare(page, { cpu: 4 });
+    await loadHome(page);
+    await addLine(page, { change: false });
+    const before = await cartLine(page, 0);
+    await openEdit(page, 0);
+    await tapOption(page);
+    await page.waitForTimeout(800);
+    await page.locator(".sheet > .sheet-close").tap();
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 5_000 });
+    await page.waitForTimeout(800);
+    expect({ line: await cartLine(page, 0), state: await cartState(page) }, "after Cancel").toEqual({ line: before, state: { lines: 1, badge: before.qty } });
+  });
+
+  test("cart edit: the edited line is restored after a reload", async ({ page }) => {
+    await prepare(page, { cpu: 4 });
+    await loadHome(page);
+    await addLine(page, { change: false });
+    await openEdit(page, 0);
+    await tapOption(page);
+    await page.waitForTimeout(800);
+    await saveEdit(page);
+    const edited = await cartLine(page, 0);
+    await page.reload();
+    await loadHome(page);
+    await page.locator('.tabbar .tab[data-index="2"]').tap();
+    await page.waitForTimeout(1_200);
+    expect({ lines: await page.locator(".cart-item").count(), line: await cartLine(page, 0) }, "after reload").toEqual({ lines: 1, line: edited });
+  });
+
+  test("cart stepper stops at 9", async ({ page }) => {
+    await prepare(page, { cpu: 4 });
+    await loadHome(page);
+    await addLine(page, { change: false });
+    const unit = (await cartLine(page, 0)).price;
+    const plus = page.locator(".cart-item [data-step=\"1\"]").first();
+    const minus = page.locator(".cart-item [data-step=\"-1\"]").first();
+    for (let i = 0; i < 8; i++) await plus.tap();
+    expect((await cartLine(page, 0)).qty, "quantity at 9").toBe(9);
+    await expect(plus, "+ at the cap").toHaveAttribute("aria-disabled", "true");
+    // force: Playwright's tap treats aria-disabled as disabled; the + must still take the tap and show the note
+    await plus.tap({ force: true });
+    await plus.tap({ force: true });
+    const capped = await cartLine(page, 0);
+    expect({ qty: capped.qty, badge: (await cartState(page)).badge }, "quantity and badge after two more taps").toEqual({ qty: 9, badge: 9 });
+    expect(capped.price, "line price at 9").toBeCloseTo(9 * unit, 2);
+    expect(Number(await page.locator(".cart-sum-row[data-sum=\"0\"] .cart-sum-price flow-number").getAttribute("value")), "summary line at 9").toBeCloseTo(9 * unit, 2);
+    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 9 per item");
+    await expect(page.locator(".cart-item .cart-cap-note")).toBeVisible();
+    await plus.focus();
+    await expect(plus, "+ stays focusable at the cap").toBeFocused();
+    await minus.tap();
+    expect((await cartLine(page, 0)).qty, "quantity after −").toBe(8);
+    await expect(plus, "+ back to normal below 9").not.toHaveAttribute("aria-disabled", "true");
+    await plus.tap();
+    expect((await cartLine(page, 0)).qty, "quantity after + again").toBe(9);
   });
 });

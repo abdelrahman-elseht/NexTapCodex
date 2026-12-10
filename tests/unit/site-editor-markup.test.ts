@@ -46,6 +46,24 @@ describe("owner preview markup", () => {
     expect(html).not.toContain("editor-bridge");
   });
 
+  it("renders 1x/2x srcset for paired owner photos and keeps legacy media single-source", () => {
+    const paired = {
+      ...northsideDemoProfile,
+      mediaBasePath: "/media",
+      logo: { src: "", alt: "", mediaAssetId: "logo-1x", mediaAsset2xId: "logo-2x", mediaContentType: "image/avif" as const },
+      cover: { src: "", alt: "", mediaAssetId: "cover-1x", mediaAsset2xId: "cover-2x", mediaContentType: "image/avif" as const },
+      gallery: [{ src: "", alt: "Paired", mediaAssetId: "gallery-1x", mediaAsset2xId: "gallery-2x", mediaContentType: "image/avif" as const }],
+    };
+    const html = renderSitePage(paired);
+    expect(html).toContain('srcset="/media/logo-1x.avif 1x, /media/logo-2x.avif 2x"');
+    expect(html).toContain('srcset="/media/cover-1x.avif 1x, /media/cover-2x.avif 2x"');
+    expect(html).toContain('srcset="/media/gallery-1x.avif 1x, /media/gallery-2x.avif 2x"');
+    const legacy = renderSitePage({ ...paired, logo: { src: "", alt: "", mediaAssetId: "old-logo", mediaContentType: "image/avif" },
+      cover: { src: "", alt: "", mediaAssetId: "old-cover", mediaContentType: "image/avif" } });
+    expect(legacy).toContain('src="/media/old-logo.avif"');
+    expect(legacy).not.toContain('srcset="/media/old-logo.avif');
+  });
+
   it("shows sample content for empty sections, flagged as samples", () => {
     const { model, sections } = withEditorSamples(emptyBusiness);
     expect(sections).toContain("services");

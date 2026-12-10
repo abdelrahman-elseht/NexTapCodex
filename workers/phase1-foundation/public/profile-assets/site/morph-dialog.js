@@ -120,8 +120,26 @@
     if (real) real.style.visibility = ""
   }
 
+  const liftClose = (d) => {
+    const close = d.querySelector("#sheet-close")
+    if (!close) return
+    // Copy the close control during the morph so it remains fixed to the sheet corner.
+    const surface = surfaceOf(d)
+    const copy = document.createElement("span")
+    copy.className = "sheet-close sheet-close-copy"
+    copy.setAttribute("aria-hidden", "true")
+    copy.style.inset = `${surface.offsetTop + close.offsetTop}px auto auto ${surface.offsetLeft + close.offsetLeft}px`
+    copy.appendChild(close.firstElementChild.cloneNode())
+    d.appendChild(copy)
+  }
+
+  const unliftClose = (d) => {
+    d.querySelector(".sheet-close-copy")?.remove()
+  }
+
   const reset = (d) => {
     dropPhoto(d)
+    unliftClose(d)
     d.classList.remove("md-snap", "md-flying", "md-opening", "md-closing")
     d._closeQueued = false
   }
@@ -130,8 +148,10 @@
     if (d.open) return
     d._trigger = t
     d.showModal()
-    surfaceOf(d).scrollTop = 0
+    const scroll = d.querySelector(".sheet-scroll") || surfaceOf(d)
+    scroll.scrollTop = 0
     if (reduced()) return
+    liftClose(d)
     place(d, t, zoomOf())                         // measured at rest, before any transform
     flyPhoto(d, t, true, msOf("--md-open"))       // also measured at rest
     d.classList.add("md-snap", "md-flying")       // the card's place, drawn with no transition
@@ -143,6 +163,7 @@
     flight(d, msOf("--md-open"), () => {
       d.classList.remove("md-opening")
       dropPhoto(d)
+      unliftClose(d)
       t.style.visibility = "hidden"
       if (d._closeQueued) { d._closeQueued = false; beginClose(d) }
     })
@@ -153,6 +174,7 @@
     if (d.classList.contains("md-opening")) { d._closeQueued = true; return }
     const t = triggerFor(d)
     if (!t || reduced()) { d.close(); return }
+    liftClose(d)
     place(d, t, zoomOf())                         // at rest, so these are the true boxes
     flyPhoto(d, t, false, msOf("--md-close"))
     d.classList.add("md-closing", "md-flying")    // the parts fly back onto the card
@@ -169,6 +191,7 @@
     reset(d)
     const t = triggerFor(d)
     if (t) { t.style.visibility = ""; t.style.opacity = ""; t.style.transition = "" }
+    if (d.id === "item-sheet") t?.focus({ preventScroll: true })
   }, true)
 
   let pressed = null

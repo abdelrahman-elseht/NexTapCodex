@@ -63,7 +63,8 @@
     includes: mapLocalizedList(details.includes),
   } : undefined;
 
-  function mapProduct(product, sectionId, currency, media) {
+  function mapProduct(product, sectionId, media) {
+    const options = (product.options || []).map(mapGroup);
     return {
       id: product.id,
       section: sectionId,
@@ -72,10 +73,10 @@
       desc: product.summary || text(product.description),
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
-      photo2x: product.imageSrc2x || '',
-      options: (product.options || []).map(mapGroup),
+      photoSrcset: product.imageSrcset,
+      options,
       details: mapDetails(product.details),
-      enhanced: product.details !== undefined || (product.options || []).some((group) => mapGroup(group).rich),
+      enhanced: product.details !== undefined || options.some((group) => group.rich),
     };
   }
 
@@ -99,13 +100,13 @@
       const members = shown.filter((p) => (p.categoryIds || []).includes(category.id));
       if (members.length === 0 && !editorMode) continue;
       sections.push({ id: category.id, title: SiteCopy.t('Recommended in {category}', { category: text(category.title) }) });
-      for (const member of members) products.push(mapProduct(member, category.id, currency, media));
+      for (const member of members) products.push(mapProduct(member, category.id, media));
     }
     if (editorMode) {
       const uncategorised = shown.filter((p) => !(p.categoryIds || []).length);
       if (uncategorised.length) {
         sections.push({ id: '__uncategorised__', title: SiteCopy.t('Uncategorised') });
-        for (const member of uncategorised) products.push(mapProduct(member, '__uncategorised__', currency, media));
+        for (const member of uncategorised) products.push(mapProduct(member, '__uncategorised__', media));
       }
     }
 

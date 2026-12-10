@@ -29,6 +29,8 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Add to cart": "أضف إلى السلة",
   "Edit": "تعديل",
   "Remove": "إزالة",
+  "Save": "حفظ",
+  "Max 9 per item": "الحد الأقصى ٩ لكل صنف",
   "No items in {category} yet.": "لا توجد عناصر في {category} حتى الآن.",
   "Vodafone Cash": "فودافون كاش",
   "Enter the amount in EGP, then check the number before you send.": "أدخل المبلغ بالجنيه المصري، ثم تحقق من الرقم قبل الإرسال.",
