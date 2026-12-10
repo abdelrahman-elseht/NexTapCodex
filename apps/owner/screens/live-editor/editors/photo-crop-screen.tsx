@@ -52,15 +52,21 @@ export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
 }) {
   const dims = PHOTO_SLOT_PIXELS[slot];
   const aspect = dims.width / dims.height;
-  const [url] = useState(() => URL.createObjectURL(file));
+  const [url, setUrl] = useState<string | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const drag = useRef(new Map<number, Point>());
   const pinchDistance = useRef<number | null>(null);
-  const dialog = useRef<HTMLDivElement>(null);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  useEffect(() => { dialog.current?.focus(); }, []);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+  useEffect(() => {
+    if (dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
+  }, []);
 
   const rect = size.width ? cropRectangle(size.width, size.height, aspect, zoom, pan.x, pan.y) : null;
   function setZoomAround(factor: number, cx = 0.5, cy = 0.5) {
@@ -76,7 +82,6 @@ export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
     });
   }
   function key(event: React.KeyboardEvent) {
-    if (event.key === "Escape") { onCancel(); return; }
     if (event.key.startsWith("Arrow") && rect) {
       event.preventDefault();
       const step = 12;
@@ -88,16 +93,15 @@ export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
     else if (event.key === "-") setZoomAround(1 / 1.1);
   }
 
-  return <div
-    ref={dialog}
-    role="dialog"
-    aria-modal="true"
+  // The owner editor is a native modal <dialog> (morph-dialog.tsx), which sits in the browser's top layer. A z-index
+  // cannot beat it, so the crop is a native modal too: opened later, it stacks above the editor. Escape ("cancel") closes only the crop.
+  return <dialog
+    ref={dialogRef}
     aria-label={pick(locale, "Crop photo", "اقتصاص الصورة")}
-    className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"
     onKeyDown={key}
-    tabIndex={-1}
+    onCancel={(event) => { event.preventDefault(); onCancel(); }}
+    className="m-auto grid w-full max-w-lg gap-4 rounded-xl bg-background p-4 text-foreground shadow-xl backdrop:bg-black/70"
   >
-    <div className="grid w-full max-w-lg gap-4 rounded-xl bg-background p-4 shadow-xl">
       <h2 className="text-lg font-semibold">{pick(locale, "Crop photo", "اقتصاص الصورة")}</h2>
       <div className="relative mx-auto w-full max-w-md touch-none overflow-hidden bg-black" style={{ aspectRatio: `${dims.width}/${dims.height}` }}
         onWheel={(event) => { event.preventDefault(); setZoomAround(event.deltaY < 0 ? 1.08 : 1 / 1.08); }}
@@ -138,7 +142,7 @@ export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
         }}
         onPointerUp={(event) => { drag.current.delete(event.pointerId); pinchDistance.current = null; }}
         onPointerCancel={(event) => { drag.current.delete(event.pointerId); pinchDistance.current = null; }}>
-        {rect && <img
+        {rect && url && <img
           src={url}
           alt=""
           onLoad={(event) => setSize({
@@ -153,7 +157,7 @@ export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
             left: `${placement.left}%`, top: `${placement.top}%`,
           };
         })()} />}
-        {!rect && <img
+        {!rect && url && <img
           src={url}
           alt=""
           onLoad={(event) => setSize({
@@ -173,6 +177,5 @@ export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
         <Button type="button" variant="outline" onClick={onCancel}>{pick(locale, "Cancel", "إلغاء")}</Button>
         <Button type="button" disabled={!size.width || !rect} onClick={() => rect && onConfirm(rect)}>{pick(locale, "Confirm", "تأكيد")}</Button>
       </div>
-    </div>
-  </div>;
+  </dialog>;
 }
