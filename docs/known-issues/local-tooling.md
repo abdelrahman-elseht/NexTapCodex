@@ -29,3 +29,9 @@
 - **Symptom:** owner and staff screens show plain black text on white, primary buttons look like text links, cards have dark borders, and the sidebar has no background.
 - **Cause:** `components/styles.css` held only the ReUI status tokens (success, info, warning, invert). The shadcn base tokens (`--background`, `--primary`, `--border`, `--radius` and the rest) and the `@theme inline` mapping that Tailwind utilities such as `bg-primary` read were missing, most likely overwritten when a registry component was added.
 - **Fix (2026-12-07):** restored the shadcn neutral base tokens, the `@theme inline` mapping, and the base `border-border` / `bg-background` rules, keeping the ReUI tokens. When adding registry components, merge their CSS into this file instead of replacing it.
+
+## Vite dependency cache under `apps/*/node_modules/.vite` cannot be deleted (E2E web server fails with EPERM)
+
+- **Symptom:** `npx playwright test` stops with `Process from config.webServer was not able to start` and `EPERM: operation not permitted, unlink '...apps\staff\node_modules\.vite\deps\...js'`. Deleting the folder by hand is also denied.
+- **Cause:** a delegated Codex run created the cache inside its Windows sandbox; the files' ACL gives the normal user read/write but not delete, so Vite cannot re-optimise when its config changes.
+- **Workaround:** run E2E with `NEXTAP_VITE_CACHE_DIR=E:\nextap-tmp\vite` (both app Vite configs honour it), which moves the cache off the repo. To remove the stale folder, an administrator runs `takeown /f <repo>\apps\staff\node_modules\.vite /r /d y` then deletes it.

@@ -32,15 +32,10 @@ const boundScripts = [...bodyScripts, "preloader-gate", "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
 const editorScripts = ["catalog-data", "catalog", "editor-cart-sample", ...bodyScripts.slice(2), "editor-marks", "preloader-gate", "sw-register"];
 
-// The prototype's Google Fonts files, self-hosted in site/fonts (fonts.css is Google's CSS with local URLs). Only the first-screen Latin faces are preloaded.
+// Self-hosted prototype Poppins and Open Sans faces are in site/fonts. Only first-view Latin faces are preloaded.
 const selfHostedFontsCss = `${siteAssetBase}/fonts/fonts.css`;
-const preloadedFonts = [`${siteAssetBase}/fonts/open-sans-latin-400.woff2`, `${siteAssetBase}/fonts/poppins-latin-600.woff2`, `${siteAssetBase}/fonts/instrument-sans-latin-500.woff2`];
-// The raw comparison page keeps the prototype's own Google Fonts request, so its pixels stay comparable with the prototype.
-const googleFontLinks = [
-  '<link rel="preconnect" href="https://fonts.googleapis.com">',
-  '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
-  '<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600&family=Open+Sans:wght@400;600&family=Poppins:wght@500;600&display=swap" rel="stylesheet">',
-];
+const preloadedFonts = [`${siteAssetBase}/fonts/open-sans-latin-400.woff2`, `${siteAssetBase}/fonts/open-sans-latin-600.woff2`, `${siteAssetBase}/fonts/poppins-latin-500.woff2`, `${siteAssetBase}/fonts/poppins-latin-600.woff2`];
+// The prototype uses Open Sans 400/600 and Poppins 500/600; both bound and raw pages use the local font sheet.
 const selfHostedFontLinks = [
   ...preloadedFonts.map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`),
   `<link rel="stylesheet" href="${selfHostedFontsCss}">`,
@@ -155,7 +150,7 @@ export function renderSitePageRaw(): string {
     bodyClass: ' class="raw-abs"',
     body: sitePreloaderMarkup + siteBodyProfileRawMarkup + siteBodyOverlaysMarkup,
     siteData: siteDataFixture,
-    fontLinks: googleFontLinks,
+    fontLinks: selfHostedFontLinks,
     scripts: bodyScripts,
   });
 }

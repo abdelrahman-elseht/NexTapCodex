@@ -8,14 +8,14 @@ export function cacheControlForPath(pathname) {
   if (/^\/profile-assets\/profile-cart-routing\.[a-f0-9]{16}\.js$/.test(pathname)) return IMMUTABLE;
   if (/^\/profile-assets\/bundles\/[a-f0-9]{16}\.(?:css|js)$/.test(pathname)) return IMMUTABLE;
   if (/^\/profile-assets\/fonts\/[A-Za-z0-9-]+\.[a-f0-9]{16}\.woff2$/.test(pathname)) return IMMUTABLE;
-  if (/^\/profile-assets\/site\/(?:[A-Za-z0-9._/-]+)\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|svg)$/.test(pathname)) return IMMUTABLE;
+  if (/^\/profile-assets\/site\/(?:[A-Za-z0-9._/-]+)\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(pathname)) return IMMUTABLE;
   return SHORT;
 }
 
 export function generateHeadersFile(assetNames = [], bundleNames = []) {
   const fingerprintRules = assetNames.filter((name) => /^profile-cart-routing\.[a-f0-9]{16}\.js$/.test(name))
     .map((name) => `/profile-assets/${name}\n  Cache-Control: ${IMMUTABLE}`);
-  fingerprintRules.push(...assetNames.filter((name) => /^site\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|svg)$/.test(name))
+  fingerprintRules.push(...assetNames.filter((name) => /^site\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(name))
     .map((name) => `/profile-assets/${name}\n  Cache-Control: ${IMMUTABLE}`));
   fingerprintRules.push(...bundleNames.filter((name) => /^bundles\/[a-f0-9]{16}\.(?:css|js)$/.test(name))
     .map((name) => `/profile-assets/${name}\n  Cache-Control: ${IMMUTABLE}`));

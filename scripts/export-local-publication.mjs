@@ -23,7 +23,7 @@ async function profileAssetNames() {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) await collectSite(path, `${prefix}${entry.name}/`);
-      else if (entry.isFile() && /\.(?:css|js|woff2|png|jpe?g|webp|svg)$/.test(entry.name)) sources.push(`${prefix}${entry.name}`);
+      else if (entry.isFile() && /\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(entry.name)) sources.push(`${prefix}${entry.name}`);
     }
   }
   await collectSite(site).catch((error) => error.code === "ENOENT" ? undefined : Promise.reject(error));

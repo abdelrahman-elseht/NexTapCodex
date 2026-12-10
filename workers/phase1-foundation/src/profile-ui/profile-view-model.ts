@@ -9,6 +9,8 @@ export interface ProfileImage {
   alt: string;
   mediaAssetId?: string;
   mediaContentType?: "image/avif" | "image/webp";
+  /** Optional high-density source for local demo photos. */
+  src2x?: string;
 }
 
 export interface ProfileLink {

@@ -28,7 +28,7 @@
   .pop-md { font-family: 'Poppins', sans-serif; font-weight: 500; }
   .os-rg  { font-family: 'Open Sans', sans-serif; font-weight: 400; }
   .os-sb  { font-family: 'Open Sans', sans-serif; font-weight: 600; }
-  .ti-sb  { font-family: 'Instrument Sans', sans-serif; font-weight: 600; font-size: 14px; }
+  .ti-sb  { font-family: 'Open Sans', sans-serif; font-weight: 600; font-size: 14px; }
   .h2 { font-size: 24px; line-height: normal; white-space: normal; }
   .body-lg { font-size: 18px; line-height: normal; }
   .body { font-size: 14px; line-height: normal; }
@@ -1136,8 +1136,6 @@
 
   .cart-item { display: flex; height: 101px; background: var(--white); border-radius: 13px; box-shadow: 0 2px 2.5px #d4c7b2; overflow: hidden; }
   .cart-photo { flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; }
-  .cart-photo-honey { background-image: url(/profile-assets/site/assets/cart-honey-oat-latte.png); }
-  .cart-photo-croissant { background-image: url(/profile-assets/site/assets/cart-butter-croissant.png); }
   .cart-item-info { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 16px 8px 8px; }
   .cart-item-top { display: flex; flex-direction: column; gap: 4px; }
   .cart-line { display: flex; justify-content: space-between; align-items: flex-start; white-space: nowrap; }

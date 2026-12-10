@@ -2,7 +2,7 @@
    Owns the Arabic font faces and the mirroring of the prototype layout. English pages never load this file.
    Rules: logical or [dir=rtl] overrides only, so site.css stays verbatim. Positions mirror around the 390px canvas. */
 
-/* Tajawal (profile font, Arabic and Latin ranges) for all text. The site.css families (Poppins, Open Sans, Instrument Sans) are not used on Arabic pages. */
+/* Tajawal (profile font, Arabic and Latin ranges) for all text. The site.css Poppins and Open Sans faces are not used on Arabic pages. */
 @font-face {
   font-family: "Tajawal";
   font-style: normal;

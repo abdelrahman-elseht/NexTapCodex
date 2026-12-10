@@ -12,7 +12,11 @@ import { siteCopy } from "./site-copy";
 type Model = BusinessProfileViewModel;
 
 const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const photo = (image: ProfileImage, style: string, model?: Model) => `<img class="photo" src="${escapeHtml(model ? siteImageSrc(model.mediaBasePath, image) : image.src)}" alt="${escapeHtml(image.alt)}"${style}>`;
+const photo = (image: ProfileImage, style: string, model?: Model) => {
+  const src = escapeHtml(model ? siteImageSrc(model.mediaBasePath, image) : image.src);
+  const srcSet = !image.mediaAssetId && image.src2x ? ` srcset="${src} 1x, ${escapeHtml(image.src2x)} 2x"` : "";
+  return `<img class="photo"${srcSet} src="${src}" alt="${escapeHtml(image.alt)}"${style}>`;
+};
 
 function serviceCard(service: ProfileService, index: number, bookingAction: string, model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
@@ -33,7 +37,7 @@ function serviceCard(service: ProfileService, index: number, bookingAction: stri
     `<a class="flip-cta" href="#" data-book="${escapeHtml(bookLabel)}" target="_blank" rel="noopener" style="--i:${points.length + 2}"${analyticsAttr(model.analyticsActions, bookingAction)}><span>${copy("Book now")}</span>${arrow}</a>`,
     '<div class="flip-card">',
     '<div class="flip-face flip-front">',
-    `<img class="flip-img" src="${escapeHtml(siteImageSrc(model.mediaBasePath, service.image))}" alt="${escapeHtml(service.image.alt)}">`,
+    `<img class="flip-img"${!service.image.mediaAssetId && service.image.src2x ? ` srcset="${escapeHtml(service.image.src)} 1x, ${escapeHtml(service.image.src2x)} 2x"` : ""} src="${escapeHtml(siteImageSrc(model.mediaBasePath, service.image))}" alt="${escapeHtml(service.image.alt)}">`,
     '<div class="tint"></div>',
     `<div class="flip-ptxt"><p class="os-sb body-lg text-1">${title}</p>${description}</div>`,
     "</div>",

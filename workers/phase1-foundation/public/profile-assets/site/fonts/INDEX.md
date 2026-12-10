@@ -1,13 +1,13 @@
-# Prototype site fonts
+# Site fonts
 
-Purpose: Self-hosted copies of the prototype's Google Fonts (Instrument Sans, Open Sans, Poppins), served at `/profile-assets/site/fonts/`, so the bound public page makes no third-party font requests.
+Purpose: self-host the prototype's Poppins and Open Sans faces for the bound English profile page.
 
-Boundary: Font files and their rules only. The page links `fonts.css` and preloads the first-screen Latin faces in `src/profile-ui/site/render-site-page.ts`.
+Boundary: `fonts.css` defines only page-used weights and available Latin, Latin Extended, Cyrillic, Greek, and Vietnamese subsets. The Arabic page uses the shared Tajawal files through `site-rtl.css`. The raw comparison page keeps its Google Fonts links.
 
 Important files:
-- `fonts.css`: Google's @font-face rules for the prototype's weights, with local URLs. Same unicode-range and font-display as Google's CSS. Generated from `https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600&family=Open+Sans:wght@400;600&family=Poppins:wght@500;600&display=swap`.
-- `<family>-<subset>-<weight>.woff2`: one file per subset that Google lists. Instrument Sans and Open Sans are variable files that serve both 500/600 and 400/600, so their 600 faces point at the same file.
+- `fonts.css`: local `@font-face` rules for Open Sans 400/600 and Poppins 500/600, with matching subset files for each face.
+- `open-sans-*.woff2`, `poppins-*.woff2`: prototype supplied files. Poppins has Latin and Latin Extended subsets only.
 
-Licence: SIL Open Font License 1.1 (Google Fonts). Keep the licence with any copy of these files.
+Licence: SIL Open Font License 1.1 (Google Fonts).
 
-Navigation: Parent [profile-assets/site](../INDEX.md).
+Navigation: Parent [profile-assets/site](../INDEX.md); renderer [profile-ui/site](../../../../src/profile-ui/site/INDEX.md).

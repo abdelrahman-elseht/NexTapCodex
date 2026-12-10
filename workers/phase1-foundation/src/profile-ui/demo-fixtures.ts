@@ -17,7 +17,7 @@ export const northsideProfile: BusinessProfileViewModel = {
   brandName: "Northside Coffee",
   businessName: "Northside Coffee",
   logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Northside Coffee logo" },
-  cover: { src: "/profile-assets/site/assets/cover.png", alt: "" },
+  cover: { src: "/profile-assets/site/assets/cover.avif", alt: "" },
   location: "Queen Street West",
   openStatus: "Open now · until 5:00 PM",
   rating: "4.9",
@@ -43,7 +43,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       description: "Espresso, batch brew and rotating single origins.",
       points: ["Espresso and batch brew", "Rotating single origins", "Brewed to order"],
       price: "60.00 EGP",
-      image: { src: "/profile-assets/site/assets/coffee.png", alt: "" },
+      image: { src: "/profile-assets/site/assets/coffee.avif", alt: "" },
     },
     {
       id: "bring-the-bar",
@@ -51,7 +51,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       description: "Coffee and pastry service for your next gathering.",
       points: ["Barista and espresso bar", "Pastries from our bakery", "Set up for up to 50 guests"],
       price: "2500.00 EGP",
-      image: { src: "/profile-assets/site/assets/catering.png", alt: "" },
+      image: { src: "/profile-assets/site/assets/catering.avif", alt: "", src2x: "/profile-assets/site/assets/catering-2x.avif" },
     },
     {
       id: "make-it-a-moment",
@@ -59,7 +59,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       description: "Book our sunny back room for a small event.",
       points: ["Seats up to 20 guests", "Coffee and pastry package", "Booked in advance"],
       price: "1200.00 EGP",
-      image: { src: "/profile-assets/site/assets/events.png", alt: "" },
+      image: { src: "/profile-assets/site/assets/events.avif", alt: "", src2x: "/profile-assets/site/assets/events-2x.avif" },
     },
   ],
   topPicks: [
@@ -68,7 +68,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       name: "Northside\nFlat White",
       description: "Double espresso, silky oat milk",
       price: "5.50 EGP",
-      image: { src: "/profile-assets/site/assets/flat-white.png", alt: "Northside Flat White" },
+      image: { src: "/profile-assets/site/assets/flat-white.avif", alt: "Northside Flat White" },
       featured: true,
     },
     {
@@ -76,7 +76,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       name: "Cardamom\nMorning Bun",
       description: "Laminated in-house, every morning",
       price: "4.25 EGP",
-      image: { src: "/profile-assets/site/assets/cover.png", alt: "Cardamom Morning Bun" },
+      image: { src: "/profile-assets/site/assets/cover.avif", alt: "Cardamom Morning Bun" },
       featured: true,
     },
     {
@@ -84,7 +84,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       name: "Single-Origin\nPour-over",
       description: "Rotating beans, brewed to order",
       price: "6.00 EGP",
-      image: { src: "/profile-assets/site/assets/pour-over.png", alt: "Single-Origin Pour-over" },
+      image: { src: "/profile-assets/site/assets/pour-over.avif", alt: "Single-Origin Pour-over" },
       featured: true,
     },
   ],
@@ -98,9 +98,9 @@ export const northsideProfile: BusinessProfileViewModel = {
     body: "Northside is a neighbourhood cafe and bakery on Queen Street West.\n\nWe serve coffee from local roasters and bake pastries in-house.",
   },
   gallery: [
-    { src: "/profile-assets/site/assets/the-bar.png", alt: "The Bar" },
-    { src: "/profile-assets/site/assets/the-bar.png", alt: "The Bar" },
-    { src: "/profile-assets/site/assets/the-bar.png", alt: "The Bar" },
+    { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar" },
+    { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar" },
+    { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar" },
   ],
   socialLinks: [
     { label: "Instagram", href: "https://www.instagram.com/northside/", icon: "/profile-assets/site/assets/icon-instagram.svg", handle: "@northside" },
@@ -125,9 +125,9 @@ export const northsideProfile: BusinessProfileViewModel = {
     { day: "SUNDAY", hours: "8:00 AM — 4:00 PM" },
   ],
   branches: [
-    { name: "Queen Street West", address: "1148 Queen St W", directionsHref: "https://maps.google.com/?q=1148+Queen+Street+West+Toronto", image: { src: "/profile-assets/site/assets/coffee.png", alt: "" } },
-    { name: "Kensington Market", address: "31 Baldwin Street", directionsHref: "https://maps.google.com/?q=31+Baldwin+Street+Toronto", image: { src: "/profile-assets/site/assets/catering.png", alt: "" } },
-    { name: "The Junction", address: "2705 Dundas St W", directionsHref: "https://maps.google.com/?q=2705+Dundas+Street+West+Toronto", image: { src: "/profile-assets/site/assets/events.png", alt: "" } },
+    { name: "Queen Street West", address: "1148 Queen St W", directionsHref: "https://maps.google.com/?q=1148+Queen+Street+West+Toronto", image: { src: "/profile-assets/site/assets/coffee.avif", alt: "" } },
+    { name: "Kensington Market", address: "31 Baldwin Street", directionsHref: "https://maps.google.com/?q=31+Baldwin+Street+Toronto", image: { src: "/profile-assets/site/assets/catering.avif", alt: "" } },
+    { name: "The Junction", address: "2705 Dundas St W", directionsHref: "https://maps.google.com/?q=2705+Dundas+Street+West+Toronto", image: { src: "/profile-assets/site/assets/events.avif", alt: "" } },
   ],
   faqs: [
     { question: "Do you have plant-based milk?", answer: "Yes. Oat and almond milk are always available." },

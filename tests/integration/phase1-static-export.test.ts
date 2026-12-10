@@ -50,7 +50,7 @@ async function createFixtureDatabase(path: string, objectBytes: Map<string, Buff
   const profile: BusinessProfileViewModel = {
     language: "en", direction: "ltr", brandName: "Synthetic brand", businessName: "Synthetic business",
     logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Synthetic business" },
-    cover: { src: "/profile-assets/site/assets/cover.png", alt: "Synthetic cover" },
+    cover: { src: "/profile-assets/site/assets/cover.avif", alt: "Synthetic cover" },
     location: "Synthetic location", openStatus: "Open", rating: "5.0", contact: { phone: "+15551234567" },
     actions: { directions: "https://example.invalid/directions" }, services: [], topPicks: [], testimonials: [],
     about: { heading: "About", body: "Synthetic profile" },
@@ -155,9 +155,14 @@ describe("local static publication export", () => {
     expect(canonical).toMatch(/\/profile-assets\/site\/assets\/nav-icon-home\.[a-f0-9]{16}\.svg/);
     expect(canonical).toMatch(/\/profile-assets\/site\/fonts\/fonts\.[a-f0-9]{16}\.css/);
     const stylesheet = /href="(\/profile-assets\/site\/site\.[a-f0-9]{16}\.css)"/.exec(canonical)?.[1] ?? "";
-    expect((await readFile(join(outputDirectory, stylesheet))).byteLength).toBeGreaterThan(0);
+    const stylesheetBytes = await readFile(join(outputDirectory, stylesheet));
+    expect(stylesheetBytes.byteLength).toBeGreaterThan(0);
+    const coverPhoto = /("\/profile-assets\/site\/assets\/cover\.[a-f0-9]{16}\.avif")/.exec(canonical)?.[1]?.slice(1, -1) ?? "";
+    expect(coverPhoto).toMatch(/^\/profile-assets\/site\/assets\/cover\.[a-f0-9]{16}\.avif$/);
+    expect((await readFile(join(outputDirectory, coverPhoto))).byteLength).toBeGreaterThan(0);
     const headers = await readFile(join(outputDirectory, "_headers"), "utf8");
     expect(headers).toContain(`${stylesheet}\n  Cache-Control: public, max-age=31536000, immutable`);
+    expect(headers).toContain(`${coverPhoto}\n  Cache-Control: public, max-age=31536000, immutable`);
     expect(canonical).not.toContain("prior version");
     expect(await readFile(join(outputDirectory, "b", "old-profile", "index.html"), "utf8")).toBe(canonical);
     expect(JSON.parse(await readFile(join(outputDirectory, "b", "current-profile", "catalog.json"), "utf8"))).toMatchObject({ revision: 2 });
@@ -180,6 +185,9 @@ describe("local static publication export", () => {
       expect(profile.status).toBe(200);
       expect(await profile.text()).toContain("Synthetic business");
       expect(profile.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=60");
+      const coverPhotoResponse = await fetch(`${baseUrl}${coverPhoto}`);
+      expect(coverPhotoResponse.status).toBe(200);
+      expect(coverPhotoResponse.headers.get("content-type")).toBe("image/avif");
       const card = await fetch(`${baseUrl}/c/active-token`, { redirect: "manual" });
       expect(card.status).toBe(302);
       expect(card.headers.get("location")).toBe("/b/current-profile/");

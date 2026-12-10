@@ -23,11 +23,11 @@ const NOW = Date.parse("2026-12-08T18:35:00Z");
 
 // The prototype's catalog.js constants, written out: the demo fixture must map to exactly these.
 const PROTOTYPE_CHIPS: Chip[] = [
-  { label: "All", image: "/profile-assets/site/assets/cat-coffee.png", size: 44, category: null },
-  { label: "Cold drinks", image: "/profile-assets/site/assets/cat-cold.png", size: 44, category: "cold" },
-  { label: "Pastries", image: "/profile-assets/site/assets/offer-2.png", size: 44, category: "bakery" },
-  { label: "Breakfast", image: "/profile-assets/site/assets/cat-breakfast.png", size: 44, category: "breakfast" },
-  { label: "Beans", image: "/profile-assets/site/assets/offer-1.png", size: 44, category: "beans" },
+  { label: "All", image: "/profile-assets/site/assets/cat-coffee.avif", size: 44, category: null },
+  { label: "Cold drinks", image: "/profile-assets/site/assets/cat-cold.avif", size: 44, category: "cold" },
+  { label: "Pastries", image: "/profile-assets/site/assets/offer-2.avif", size: 44, category: "bakery" },
+  { label: "Breakfast", image: "/profile-assets/site/assets/cat-breakfast.avif", size: 44, category: "breakfast" },
+  { label: "Beans", image: "/profile-assets/site/assets/offer-1.avif", size: 44, category: "beans" },
 ];
 const PROTOTYPE_SECTIONS = [
   { id: "coffee", title: "Recommended in Coffee" },
@@ -35,21 +35,21 @@ const PROTOTYPE_SECTIONS = [
   { id: "bakery", title: "Recommended in Bakery" },
 ];
 const PROTOTYPE_PRODUCTS: Array<[string, string, string, number, string, string]> = [
-  ["cappuccino", "coffee", "House cappuccino", 4.75, "Double espresso · silky milk", "/profile-assets/site/assets/cat-coffee.png"],
-  ["honey-oat-latte", "coffee", "Honey oat latte", 5.8, "Oat milk · wildflower honey", "/profile-assets/site/assets/cat-cold.png"],
-  ["flat-white", "coffee", "Northside Flat White", 5.5, "Double espresso, silky oat milk", "/profile-assets/site/assets/flat-white.png"],
-  ["pour-over", "coffee", "Single-Origin Pour-over", 6, "Rotating beans, brewed to order", "/profile-assets/site/assets/pour-over.png"],
-  ["iced-caramel-latte", "cold", "Iced caramel latte", 5.4, "Espresso · milk · caramel", "/profile-assets/site/assets/offer-1.png"],
-  ["pistachio-cloud", "cold", "Pistachio cloud", 5.9, "Pistachio · rose · cold milk", "/profile-assets/site/assets/cat-cold.png"],
-  ["cold-brew", "cold", "Cold brew", 4.5, "Placeholder item", "/profile-assets/site/assets/cat-cold.png"],
-  ["iced-matcha", "cold", "Iced matcha", 5.2, "Placeholder item", "/profile-assets/site/assets/offer-1.png"],
-  ["butter-croissant", "bakery", "Butter croissant", 3.6, "Baked in small batches", "/profile-assets/site/assets/offer-2.png"],
-  ["market-focaccia", "bakery", "Market focaccia", 8.5, "Vegetables · mozzarella", "/profile-assets/site/assets/cat-breakfast.png"],
-  ["cardamom-bun", "bakery", "Cardamom Morning Bun", 4.25, "Laminated in-house, every morning", "/profile-assets/site/assets/cover.png"],
+  ["cappuccino", "coffee", "House cappuccino", 4.75, "Double espresso · silky milk", "/profile-assets/site/assets/cat-coffee.avif"],
+  ["honey-oat-latte", "coffee", "Honey oat latte", 5.8, "Oat milk · wildflower honey", "/profile-assets/site/assets/cat-cold.avif"],
+  ["flat-white", "coffee", "Northside Flat White", 5.5, "Double espresso, silky oat milk", "/profile-assets/site/assets/flat-white.avif"],
+  ["pour-over", "coffee", "Single-Origin Pour-over", 6, "Rotating beans, brewed to order", "/profile-assets/site/assets/pour-over.avif"],
+  ["iced-caramel-latte", "cold", "Iced caramel latte", 5.4, "Espresso · milk · caramel", "/profile-assets/site/assets/offer-1.avif"],
+  ["pistachio-cloud", "cold", "Pistachio cloud", 5.9, "Pistachio · rose · cold milk", "/profile-assets/site/assets/cat-cold.avif"],
+  ["cold-brew", "cold", "Cold brew", 4.5, "Placeholder item", "/profile-assets/site/assets/cat-cold.avif"],
+  ["iced-matcha", "cold", "Iced matcha", 5.2, "Placeholder item", "/profile-assets/site/assets/offer-1.avif"],
+  ["butter-croissant", "bakery", "Butter croissant", 3.6, "Baked in small batches", "/profile-assets/site/assets/offer-2.avif"],
+  ["market-focaccia", "bakery", "Market focaccia", 8.5, "Vegetables · mozzarella", "/profile-assets/site/assets/cat-breakfast.avif"],
+  ["cardamom-bun", "bakery", "Cardamom Morning Bun", 4.25, "Laminated in-house, every morning", "/profile-assets/site/assets/cover.avif"],
 ];
 const PROTOTYPE_OFFERS = [
-  { variant: "glass", title: "A little extra", price: "20.00 EGP", detail: "Add a pastry to any latte, save 2.00 EGP", image: "/profile-assets/site/assets/offer-1.png", cta: "GET OFFER" },
-  { variant: "glass", title: "A better morning", price: "8.00 EGP", detail: "Coffe and pastry", image: "/profile-assets/site/assets/offer-2.png", cta: "GET OFFER" },
+  { variant: "glass", title: "A little extra", price: "20.00 EGP", detail: "Add a pastry to any latte, save 2.00 EGP", image: "/profile-assets/site/assets/offer-1.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "A better morning", price: "8.00 EGP", detail: "Coffe and pastry", image: "/profile-assets/site/assets/offer-2.avif", cta: "GET OFFER" },
 ];
 
 describe("site catalog adapter", () => {
@@ -100,7 +100,7 @@ describe("site catalog adapter", () => {
       offers: [],
     };
     const mapped = adapter.map(data, NOW);
-    expect(mapped.OFFERS[0]).toEqual({ variant: "glass", title: "Cappuccino day", price: "3.99 EGP", detail: "Any size", image: "/profile-assets/site/assets/cat-coffee.png", cta: "GET OFFER" });
+    expect(mapped.OFFERS[0]).toEqual({ variant: "glass", title: "Cappuccino day", price: "3.99 EGP", detail: "Any size", image: "/profile-assets/site/assets/cat-coffee.avif", cta: "GET OFFER" });
   });
 
   it("keeps bundle identity and fixed price on the offer card for cart ordering", () => {

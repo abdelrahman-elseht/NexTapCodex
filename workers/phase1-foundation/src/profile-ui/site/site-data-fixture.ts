@@ -56,14 +56,14 @@ export const siteDataFixture = {
     ],
   },
   media: {
-    "cat-coffee": "/profile-assets/site/assets/cat-coffee.png",
-    "cat-cold": "/profile-assets/site/assets/cat-cold.png",
-    "cat-breakfast": "/profile-assets/site/assets/cat-breakfast.png",
-    "flat-white": "/profile-assets/site/assets/flat-white.png",
-    "pour-over": "/profile-assets/site/assets/pour-over.png",
-    "offer-1": "/profile-assets/site/assets/offer-1.png",
-    "offer-2": "/profile-assets/site/assets/offer-2.png",
-    cover: "/profile-assets/site/assets/cover.png",
+    "cat-coffee": "/profile-assets/site/assets/cat-coffee.avif",
+    "cat-cold": "/profile-assets/site/assets/cat-cold.avif",
+    "cat-breakfast": "/profile-assets/site/assets/cat-breakfast.avif",
+    "flat-white": "/profile-assets/site/assets/flat-white.avif",
+    "pour-over": "/profile-assets/site/assets/pour-over.avif",
+    "offer-1": "/profile-assets/site/assets/offer-1.avif",
+    "offer-2": "/profile-assets/site/assets/offer-2.avif",
+    cover: "/profile-assets/site/assets/cover.avif",
   },
   presentation: {
     chips: [
