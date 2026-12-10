@@ -1,7 +1,7 @@
 // Owns owner workspace navigation and route composition.
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Building2, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, Plus, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
+import { BellRing, Building2, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, Plus, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
 import { LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
@@ -22,6 +22,7 @@ const Media = lazy(() => import("./screens/media"));
 const Analytics = lazy(() => import("./screens/analytics"));
 const Leads = lazy(() => import("./screens/leads"));
 const WifiSettings = lazy(() => import("./screens/wifi"));
+const PagerDevices = lazy(() => import("./screens/pager-devices"));
 const UrlRequests = lazy(() => import("./screens/url-requests"));
 const Collaborators = lazy(() => import("./screens/collaborators"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
@@ -31,6 +32,7 @@ function navGroups(
   businessId: string,
   pageId: string,
   locale: "en" | "ar",
+  showPagerDevices: boolean,
 ): NavigationGroup[] {
   const text = labels[locale];
   const groups: Array<[string, Array<[string, string, LucideIcon]>]> = [
@@ -50,6 +52,9 @@ function navGroups(
         ["analytics", text.analytics, ChartNoAxesCombined],
         ["leads", text.leads, Users],
         ["wifi", text.wifi, Wifi],
+        ...(showPagerDevices
+          ? [["pager-devices", locale === "en" ? "Pager devices" : "أجهزة الاستدعاء", BellRing] as [string, string, LucideIcon]]
+          : []),
       ],
     ],
     [
@@ -142,9 +147,12 @@ function OwnerWorkspace({
   useEffect(() => {
     void loadContextOptions();
   }, []);
+  // Pager devices are offered only for branch pages; the screen still reports the backend's refusal if opened directly.
+  const isBranchPage =
+    activeBusiness?.pages.find((page) => page.pageId === pageId)?.pageKind === "branch";
   const navigation = useMemo(
-    () => navGroups(businessId, pageId, locale),
-    [businessId, pageId, locale],
+    () => navGroups(businessId, pageId, locale, isBranchPage),
+    [businessId, pageId, locale, isBranchPage],
   );
   const paletteActions: PaletteAction[] = [
     {
@@ -401,6 +409,16 @@ function OwnerWorkspace({
           path="wifi"
           element={
             <Suspense fallback={<LoadingState />}><WifiSettings
+              businessId={businessId}
+              pageId={pageId}
+              locale={locale}
+            /></Suspense>
+          }
+        />
+        <Route
+          path="pager-devices"
+          element={
+            <Suspense fallback={<LoadingState />}><PagerDevices
               businessId={businessId}
               pageId={pageId}
               locale={locale}
