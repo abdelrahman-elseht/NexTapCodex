@@ -5,6 +5,11 @@ import type { SiteCopyLanguage } from "./site-copy";
 
 export const siteAssetBase = "/profile-assets/site/assets";
 
+/** Decorative glyphs defined once in the shared body overlays. */
+export function siteGlyph(name: "arrow" | "call" | "contacts" | "directions" | "location" | "star" | "time" | "wifi", className = ""): string {
+  return `<svg class="${className}" aria-hidden="true"><use href="#site-icon-${name}"/></svg>`;
+}
+
 /** The inline offset property for an absolutely positioned element. Arabic pages (RTL) use right with the same value:
  * an element in the same container keeps its distance from the start edge, and site-rtl.css mirrors the class-based rules. */
 export function inlineStart(language: SiteCopyLanguage): "left" | "right" {

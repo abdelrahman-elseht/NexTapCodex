@@ -34,8 +34,8 @@ test.describe("customer view (repo page)", () => {
     return watch;
   }
 
-  async function loadHome(page: Page) {
-    await page.goto(siteUrl);
+  async function loadHome(page: Page, url = siteUrl) {
+    await page.goto(url);
     await page.waitForFunction(() => {
       const preloader = document.getElementById("preloader");
       return !preloader || getComputedStyle(preloader).visibility === "hidden";
@@ -81,7 +81,7 @@ test.describe("customer view (repo page)", () => {
   async function openItemWindow(page: Page) {
     await page.locator('.tabbar .tab[data-index="1"]').tap();
     await page.waitForTimeout(900);
-    const photo = page.locator('main[aria-label$="catalog"] .product-photo').first();
+    const photo = page.locator('#page-catalog .product-photo').first();
     await photo.scrollIntoViewIfNeeded();
     await photo.tap();
     await page.locator("dialog.sheet-dialog[open]").waitFor({ timeout: 5_000 });
@@ -112,12 +112,16 @@ test.describe("customer view (repo page)", () => {
   // Pickup order confirmed; the receipt overlay is open.
   async function openReceipt(page: Page) {
     await addOneToCart(page);
+    await confirmPickup(page);
+    await page.waitForTimeout(2_500);
+  }
+
+  async function confirmPickup(page: Page) {
     await page.locator('.cart-seg[data-mode="2"]').tap();
     await page.waitForTimeout(700);
     await page.locator(".cart-confirm").scrollIntoViewIfNeeded();
     await page.locator(".cart-confirm").tap();
     await page.locator(".cf-overlay").waitFor({ timeout: 5_000 });
-    await page.waitForTimeout(2_500);
   }
 
   // 1. Slow stylesheet: the page must never show unstyled, and the tab bar must be drawn once CSS arrives.
@@ -282,6 +286,124 @@ test.describe("customer view (repo page)", () => {
       return { lastRowBottom: Math.round(last), buttonsTop: actions ? Math.round(actions.getBoundingClientRect().top) : null };
     });
     expect(receipt.buttonsTop !== null && receipt.lastRowBottom <= receipt.buttonsTop + 1, JSON.stringify(receipt)).toBe(true);
+  });
+
+  test("cart options and controls fit inside the 101px card", async ({ page }) => {
+    await prepare(page);
+    await loadHome(page);
+    await addOneToCart(page);
+    const card = page.locator(".cart-item").first();
+    await expect(card.locator(".is-one-line")).not.toBeEmpty();
+    await expect(card.locator(".cart-act")).toHaveCount(2);
+    const layout = await card.evaluate((row) => {
+      const bounds = row.getBoundingClientRect();
+      const options = row.querySelector<HTMLElement>(".is-one-line")!;
+      const photo = row.querySelector(".cart-photo")!;
+      const controls = [...row.querySelectorAll(".cart-qty-btn, .cart-act")];
+      const inside = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.top >= bounds.top && box.bottom <= bounds.bottom &&
+          box.left >= bounds.left && box.right <= bounds.right;
+      };
+      return {
+        height: bounds.height,
+        photo: inside(photo) && getComputedStyle(photo).backgroundImage.startsWith("url("),
+        options: inside(options) && getComputedStyle(options).whiteSpace === "nowrap" &&
+          getComputedStyle(options).textOverflow === "ellipsis",
+        controls: controls.every(inside) && controls.every((control) =>
+          control.getBoundingClientRect().top >= options.getBoundingClientRect().bottom),
+      };
+    });
+    expect(layout).toEqual({ height: 101, photo: true, options: true, controls: true });
+  });
+
+  for (const language of ["en", "ar"]) {
+    for (const long of [false, true]) {
+      test(`receipt ${language}: ${long ? "long paper scrolls to the total" : "short paper fits and Pending takes no space"}`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 720 });
+        await prepare(page);
+        const url = `${siteUrl}?lang=${language}`;
+        await loadHome(page, url);
+        if (long) {
+          // Restore a long cart using real catalog products and up to two valid option sets per product.
+          await page.evaluate(() => {
+            type Product = {
+              id: string; name: string; price: number;
+              options: { label: string; choices: { label: string }[] }[];
+            };
+            const catalog = Reflect.get(window, "SiteCatalogData") as { embedded(): { PRODUCTS: Product[] } };
+            const { catalog: { pageId } } = JSON.parse(document.getElementById("nextap-site-data")!.textContent!);
+            const lines = catalog.embedded().PRODUCTS.flatMap((product) => {
+              const variants = product.options[0]?.choices.slice(0, 2).map((choice) => choice.label) ?? [""];
+              return variants.map((firstChoice) => ({
+                productId: product.id, name: product.name, quantity: 1, priceMinor: Math.round(product.price * 100),
+                options: product.options.flatMap((group, index) => {
+                  const value = index === 0 ? firstChoice : group.choices[0]?.label;
+                  return value ? [{ name: group.label, value }] : [];
+                }),
+              }));
+            });
+            localStorage.setItem(`nextap:cart:${pageId}`, JSON.stringify({ updatedAt: Date.now(), lines }));
+          });
+          await loadHome(page, url);
+          await page.locator('.tabbar .tab[data-index="2"]').tap();
+        } else {
+          await addOneToCart(page);
+        }
+        await confirmPickup(page);
+        const content = page.locator(".cf-content");
+        const stamp = page.locator(".cf-paper .cf-stamp-row");
+        await expect(stamp).toHaveText(language === "ar" ? "قيد الانتظار" : "Pending");
+        await stamp.locator(".cf-stamp").evaluate(async (element) => {
+          await Promise.all(element.getAnimations().map((animation) => animation.finished));
+        });
+
+        const layout = await content.evaluate((body) => {
+          const actions = document.querySelector(".cf-actions")!.getBoundingClientRect();
+          const overlay = body.parentElement!.querySelector<HTMLElement>(".cf-stamp-row")!;
+          const before = { height: body.scrollHeight, total: body.querySelector(".cf-total")!.getBoundingClientRect().top };
+          overlay.style.display = "none";
+          const withoutStamp = body.scrollHeight === before.height &&
+            body.querySelector(".cf-total")!.getBoundingClientRect().top === before.total;
+          overlay.style.display = "";
+          return {
+            room: actions.top - body.getBoundingClientRect().bottom,
+            actionsBottom: actions.bottom,
+            overflow: body.scrollHeight - body.clientHeight,
+            overlay: withoutStamp && getComputedStyle(overlay).pointerEvents === "none",
+          };
+        });
+        expect(layout.room).toBeGreaterThanOrEqual(0);
+        expect(layout.actionsBottom).toBeLessThanOrEqual(720);
+        expect(layout.overlay).toBe(true);
+        if (long) {
+          expect(layout.overflow).toBeGreaterThan(0);
+          const scrolled = await content.evaluate((body) => {
+            const total = body.querySelector(".cf-total")!;
+            total.scrollIntoView({ block: "nearest" });
+            const bounds = body.getBoundingClientRect();
+            const totalBox = total.getBoundingClientRect();
+            return body.scrollTop > 0 && totalBox.top >= bounds.top - 1 && totalBox.bottom <= bounds.bottom + 1;
+          });
+          expect(scrolled).toBe(true);
+        } else {
+          expect(layout.overflow).toBeLessThanOrEqual(1);
+        }
+        await page.locator("[data-cf-cancel]").tap();
+      });
+    }
+  }
+
+  test("Home and Catalog tabs stay drawn at their footers", async ({ page }) => {
+    await prepare(page);
+    await loadHome(page);
+    for (const [index, name] of ["home", "catalog"].entries()) {
+      const tab = page.locator(`.tabbar .tab[data-index="${index}"]`);
+      if (index !== 0) await tab.tap();
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      await page.locator(`#page-${name} footer`).scrollIntoViewIfNeeded();
+      await expect.poll(async () => (await tabBarState(page)).filter((state) => state.ok)).toHaveLength(3);
+    }
   });
 
   test("receipt Cancel: closes and keeps the cart", async ({ page }) => {

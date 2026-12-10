@@ -81,13 +81,13 @@
           ${capNoteKey === it.key ? `<p class="cart-desc cart-cap-note" role="status">${SiteCopy.t('Max 9 per item')}</p>` : ''}
           <div class="cart-item-bottom">
             <div class="cart-qty">
-              <button class="cart-qty-btn" type="button" data-step="-1" aria-label="${SiteCopy.t('Decrease quantity')}"${it.qty <= 1 ? ' disabled' : ''}><i class="ico ico-minus"></i></button>
+              <button class="cart-qty-btn" type="button" data-step="-1" aria-label="${SiteCopy.t('Decrease quantity')}"${it.qty <= 1 ? ' disabled' : ''}><span class="step-mark minus" aria-hidden="true"></span></button>
               <span class="cart-qty-num"><flow-number value="${it.qty}"></flow-number></span>
-              <button class="cart-qty-btn" type="button" data-step="1" aria-label="${SiteCopy.t('Increase quantity')}"><i class="ico ico-plus"></i></button>
+              <button class="cart-qty-btn" type="button" data-step="1" aria-label="${SiteCopy.t('Increase quantity')}"><span class="step-mark plus" aria-hidden="true"></span></button>
             </div>
             <div class="cart-actions">
-              <button class="cart-act" type="button" data-edit data-md-trigger aria-controls="item-sheet"><i class="ico ico-edit"></i>${SiteCopy.t('Edit')}</button>
-              <button class="cart-act" type="button" data-remove><i class="ico ico-delete"></i>${SiteCopy.t('Remove')}</button>
+              <button class="cart-act" type="button" data-edit data-md-trigger aria-controls="item-sheet"><svg class="ico ico-edit" aria-hidden="true"><use href="#site-icon-edit"/></svg>${SiteCopy.t('Edit')}</button>
+              <button class="cart-act" type="button" data-remove><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Remove')}</button>
             </div>
           </div>
         </div>
@@ -103,7 +103,7 @@
     const receiveHTML = mode => `
         <p class="cart-card-title">${SiteCopy.t('How would you like to receive your order?')}</p>
         <div class="cart-seg-row">
-          ${SEGMENTS.map((s, i) => `<button class="cart-seg${i === mode ? ' active' : ''}" type="button" data-mode="${i}" aria-pressed="${i === mode}"><span class="slot"><i class="ico ico-${s.icon}"></i></span>${esc(s.label)}</button>`).join('')}
+          ${SEGMENTS.map((s, i) => `<button class="cart-seg${i === mode ? ' active' : ''}" type="button" data-mode="${i}" aria-pressed="${i === mode}"><span class="slot"><svg class="ico ico-${s.icon}" aria-hidden="true"><use href="#site-icon-${s.icon}"/></svg></span>${esc(s.label)}</button>`).join('')}
         </div>`;
 
     // the details section: table number for on-site, a card for delivery and for pickup
@@ -111,28 +111,28 @@
       const id = SEGMENTS[mode].id;
       if (id === 'dine_in') return `
       <section class="cart-card">
-        <div class="cart-head"><span class="slot"><i class="ico ico-knife"></i></span><p class="cart-card-title">${SiteCopy.t('Table')}</p></div>
+        <div class="cart-head"><span class="slot"><svg class="ico ico-knife" aria-hidden="true"><use href="#site-icon-knife"/></svg></span><p class="cart-card-title">${SiteCopy.t('Table')}</p></div>
         <div class="cart-detail">
-          <i class="ico ico-location"></i>
+          <svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg>
           <div class="cart-detail-text"><label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${esc(details.tableNumber)}" placeholder="e.g. 12" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p></div>
         </div>
       </section>`;
       // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
       const field = (key, icon) => `
         <div class="cart-detail">
-          <i class="ico ico-${icon}"></i>
+          ${icon === "location" ? '<svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg>' : `<i class="ico ico-${icon}"></i>`}
           <div class="cart-detail-text"><label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${esc(details[key])}" placeholder="${esc(T[key][1])}"></div>
         </div>`;
       if (id === 'delivery') return `
       <section class="cart-card">
-        <div class="cart-head"><span class="slot"><i class="ico ico-moped"></i></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
+        <div class="cart-head"><span class="slot"><svg class="ico ico-moped" aria-hidden="true"><use href="#site-icon-moped"/></svg></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
         ${field('address', 'location')}
         ${field('building', 'building')}
         ${field('instructions', 'note')}
       </section>`;
       return `
       <section class="cart-card">
-        <div class="cart-head"><span class="slot"><i class="ico ico-location"></i></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
+        <div class="cart-head"><span class="slot"><svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
         <div class="cart-box cart-box-soft">
           <div class="cart-box-left">
             <i class="ico ico-calendar"></i>
@@ -363,8 +363,9 @@
       const subtotal = r2(lines.reduce((s, v) => s + v, 0));
       const items = ITEMS.map((it, i) => `
           <div class="cf-item">
-            <div><p class="cf-name">${esc(it.name)}</p><p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p></div>
-            ${it.showOptions && it.options?.length ? `<p class="cf-sub">${it.options.map(option => `${esc(option.name)}: ${esc(option.value)}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${esc(CURRENCY)})` : ''}`).join(' · ')}</p>` : ''}
+            <div><p class="cf-name">${esc(it.name)}</p><p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p>
+              ${it.showOptions && it.options?.length ? `<p class="cf-sub">${it.options.map(option => `${esc(option.name)}: ${esc(option.value)}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${esc(CURRENCY)})` : ''}`).join(' · ')}</p>` : ''}
+            </div>
             <p class="cf-amt">${lines[i].toFixed(2)} ${esc(CURRENCY)}</p>
           </div>`).join('');
       const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} (${rows.tax.percent}%)</dt><dd>${esc(money(rows.tax.minor / 100))}</dd></div>` : '';
@@ -382,41 +383,43 @@
         ${viaWA ? `<div class="cf-banner" role="status" aria-live="polite"><p data-cf-hint>${esc(CF.whatsapp.countdownBefore)} <flow-number class="cf-count" data-cf-count trend="-1" value="${CF.redirectSeconds}"></flow-number> ${esc(CF.whatsapp.countdownAfter)}</p></div>` : ''}
         <div class="cf-window">
           <article class="cf-paper">
-            <header>
-              <p class="cf-merchant">${esc(CF.shopName)}</p>
-              <p class="cf-meta">${esc(CF.shopArea)}</p>
-              <p class="cf-meta">${when} · #${orderNo}</p>
-            </header>
-            <hr class="cf-rule">
-            <div class="cf-items">${items}</div>
-            <hr class="cf-rule">
-            <dl class="cf-sums">
-              <div><dt>${SiteCopy.t('Subtotal')}</dt><dd>${esc(money(subtotal))}</dd></div>
-              ${taxHTML}
-              ${feeHTML}
-            </dl>
-            <hr class="cf-rule">
             <div class="cf-stamp-row"><span class="cf-stamp">${viaWA ? esc(CF.stamps.pending) : esc(pagerSent ? CF.stamps.sent : CF.stamps.notSent)}</span></div>
-            <div class="cf-total">
-              <span>${SiteCopy.t('Total')}</span>
-              <strong>${esc(money(total))}</strong>
+            <div class="cf-content" tabindex="0">
+              <header>
+                <p class="cf-merchant">${esc(CF.shopName)}</p>
+                <p class="cf-meta">${esc(CF.shopArea)}</p>
+                <p class="cf-meta">${when} · #${orderNo}</p>
+              </header>
+              <hr class="cf-rule">
+              <div class="cf-items">${items}</div>
+              <hr class="cf-rule">
+              <dl class="cf-sums">
+                <div><dt>${SiteCopy.t('Subtotal')}</dt><dd>${esc(money(subtotal))}</dd></div>
+                ${taxHTML}
+                ${feeHTML}
+              </dl>
+              <hr class="cf-rule">
+              <div class="cf-total">
+                <span>${SiteCopy.t('Total')}</span>
+                <strong>${esc(money(total))}</strong>
+              </div>
+              <hr class="cf-rule">
+              <dl class="cf-sums">
+                ${modeId === 'dine_in' ? `<div><dt>${SiteCopy.t('Table')}</dt><dd>${esc(details.tableNumber.trim())}</dd></div>` : ''}
+                <div><dt>${SiteCopy.t('Order type')}</dt><dd>${esc(SEGMENTS[mode].label)}</dd></div>
+                <div><dt>${SiteCopy.t('Details')}</dt><dd>${esc(detail)}</dd></div>
+              </dl>
+              ${viaWA ? `
+              <section class="cf-steps">
+                <p class="cf-steps-title">${esc(CF.whatsapp.title)}</p>
+                <ol>${CF.whatsapp.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+              </section>` : `
+              <section class="cf-steps">
+                <p class="cf-steps-title">${esc(CF.onsite.title)}</p>
+                <p class="cf-hint">${esc(CF.onsite.text)}</p>
+              </section>`}
+              <p class="cf-thanks">${viaWA ? esc(CF.whatsapp.thanks) : esc(pagerSent ? CF.onsite.thanks : SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'))}</p>
             </div>
-            <hr class="cf-rule">
-            <dl class="cf-sums">
-              ${modeId === 'dine_in' ? `<div><dt>${SiteCopy.t('Table')}</dt><dd>${esc(details.tableNumber.trim())}</dd></div>` : ''}
-              <div><dt>${SiteCopy.t('Order type')}</dt><dd>${esc(SEGMENTS[mode].label)}</dd></div>
-              <div><dt>${SiteCopy.t('Details')}</dt><dd>${esc(detail)}</dd></div>
-            </dl>
-            ${viaWA ? `
-            <section class="cf-steps">
-              <p class="cf-steps-title">${esc(CF.whatsapp.title)}</p>
-              <ol>${CF.whatsapp.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-            </section>` : `
-            <section class="cf-steps">
-              <p class="cf-steps-title">${esc(CF.onsite.title)}</p>
-              <p class="cf-hint">${esc(CF.onsite.text)}</p>
-            </section>`}
-            <p class="cf-thanks">${viaWA ? esc(CF.whatsapp.thanks) : esc(pagerSent ? CF.onsite.thanks : SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'))}</p>
           </article>
           <div class="cf-slot" aria-hidden="true"></div>
         </div>

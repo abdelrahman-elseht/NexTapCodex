@@ -3,7 +3,7 @@
 // Excludes the section bands (site-profile-bands.ts) and the footer (site-profile-frame.ts).
 import { escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel } from "../profile-view-model";
-import { analyticsAttr, inlineStart, openStatusParts, siteAssetBase, siteImageSources } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusParts, siteAssetBase, siteGlyph, siteImageSources } from "./site-profile-helpers";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy, type SiteCopyLanguage } from "./site-copy";
 
@@ -24,15 +24,15 @@ function heroName(businessName: string): string {
 function heroRows(model: BusinessProfileViewModel): string {
   const rows: string[] = [];
   if (model.location) {
-    rows.push(`<div class="site-hero-row"><img class="site-hero-icon" src="${siteAssetBase}/icon-location.svg" alt=""><p class="os-rg body site-hero-text">${escapeHtml(model.location)}</p></div>`);
+    rows.push(`<div class="site-hero-row">${siteGlyph("location", "site-hero-icon")}<p class="os-rg body site-hero-text">${escapeHtml(model.location)}</p></div>`);
   }
   if (model.openStatus) {
     const { status, detail } = openStatusParts(model.openStatus);
     const detailHtml = detail ? ` <span class="os-rg caption">${escapeHtml(detail)}</span>` : "";
-    rows.push(`<div class="site-hero-row"><img class="site-hero-icon" src="${siteAssetBase}/icon-time.svg" alt=""><p class="site-hero-text body"><span class="os-sb body">${escapeHtml(status)}</span>${detailHtml}</p></div>`);
+    rows.push(`<div class="site-hero-row">${siteGlyph("time", "site-hero-icon")}<p class="site-hero-text body"><span class="os-sb body">${escapeHtml(status)}</span>${detailHtml}</p></div>`);
   }
   if (model.rating) {
-    rows.push(`<div class="site-hero-row site-hero-rating"><img class="site-hero-icon" src="${siteAssetBase}/icon-star.svg" alt=""><p class="os-rg body site-hero-text" style="white-space:pre"> ${escapeHtml(model.rating)}</p></div>`);
+    rows.push(`<div class="site-hero-row site-hero-rating">${siteGlyph("star", "site-hero-icon")}<p class="os-rg body site-hero-text" style="white-space:pre"> ${escapeHtml(model.rating)}</p></div>`);
   }
   return rows.length ? `<div class="site-hero-meta">${rows.join("")}</div>` : "";
 }
@@ -56,7 +56,7 @@ function contactsBand(model: BusinessProfileViewModel, ed: EditorMarks): string 
   const href = vcard || (phone ? `tel:${phone}` : "");
   if (!href) return "";
   const tracking = vcard ? analyticsAttr(model.analyticsActions, "vcard") : "";
-  return `<div class="contacts-band"${sectionAttrs(ed, "add-contact", true)}><a class="contacts-btn" href="${escapeHtml(safeHref(href))}" aria-label="${escapeHtml(copy("Add {name} to contacts", { name: model.businessName }))}"${tracking}><img src="${siteAssetBase}/icon-contacts.svg" alt=""><span>${copy("Add to contacts")}</span></a></div>`;
+  return `<div class="contacts-band"${sectionAttrs(ed, "add-contact", true)}><a class="contacts-btn" href="${escapeHtml(safeHref(href))}" aria-label="${escapeHtml(copy("Add {name} to contacts", { name: model.businessName }))}"${tracking}>${siteGlyph("contacts")}<span>${copy("Add to contacts")}</span></a></div>`;
 }
 
 function updateBanner(model: BusinessProfileViewModel, ed: EditorMarks): string {
@@ -81,15 +81,15 @@ function quickTiles(model: BusinessProfileViewModel, ed: EditorMarks): string[] 
   const edge = inlineStart(model.language);
   const phone = model.contact.phone.trim();
   const tiles: QuickTile[] = [];
-  if (phone) tiles.push({ action: "phone", label: "CALL", href: `tel:${phone}`, icon: "icon-call.svg", aria: "Call" });
+  if (phone) tiles.push({ action: "phone", label: "CALL", href: `tel:${phone}`, icon: "", aria: "Call" });
   if (model.contact.whatsapp) tiles.push({ action: "whatsapp", label: "WHATSAPP", href: model.contact.whatsapp, icon: "icon-whatsapp.svg", aria: "WhatsApp" });
   tiles.push({ action: "directions", label: "DIRECTIONS", href: model.actions.directions, icon: "", aria: "Directions" });
   if (model.actions.reviews) tiles.push({ action: "reviews", label: "REVIEWS", href: model.actions.reviews, icon: "icon-google.svg", aria: "Reviews" });
   return tiles.map((tile, index): string => {
     const left = `${edge}:${index * quickSlot}px;`;
     const body = tile.label === "DIRECTIONS"
-      ? `<span class="abs" style="${edge}:22px; top:7.5px; width:24px; height:24px; overflow:hidden;"><span class="abs" style="${edge}:4px; top:2px; width:16px; height:20px;"><img class="abs" src="${siteAssetBase}/icon-directions.svg" alt="" style="${edge}:-1px; top:-1px; width:18px; height:22px;"></span></span>`
-      : `<img class="qa-icon" src="${siteAssetBase}/${tile.icon}" alt="">`;
+      ? `<span class="abs" style="${edge}:22px; top:7.5px; width:24px; height:24px; overflow:hidden;"><span class="abs" style="${edge}:4px; top:2px; width:16px; height:20px;"><span class="abs" style="${edge}:-1px; top:-1px; width:18px; height:22px;">${siteGlyph("directions", "qa-directions")}</span></span></span>`
+      : tile.action === "phone" ? siteGlyph("call", "qa-icon") : `<img class="qa-icon" src="${siteAssetBase}/${tile.icon}" alt="">`;
     return `<a class="qa" href="${escapeHtml(safeHref(tile.href))}" style="${left}" aria-label="${copy(tile.aria)}"${analyticsAttr(model.analyticsActions, tile.action)}>${body}<span class="qa-label">${copy(tile.label)}</span></a>`;
   }).concat(model.wifi ? [wifiTile(model, tiles.length, ed)] : []);
 }
@@ -97,7 +97,7 @@ function quickTiles(model: BusinessProfileViewModel, ed: EditorMarks): string[] 
 function wifiTile(model: BusinessProfileViewModel, index: number, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   const edge = inlineStart(model.language);
-  return `<a class="qa" id="wifi-qa" href="#wifi" data-md-trigger aria-controls="wifi-sheet" aria-haspopup="dialog" aria-label="${copy("Wi-Fi")}" style="${edge}:${index * quickSlot}px;"${sectionAttrs(ed, "wifi", true)}${analyticsAttr(model.analyticsActions, "wifi")}><img class="qa-icon" src="${siteAssetBase}/icon-wifi.svg" alt=""><span class="qa-label">${copy("WI-FI")}</span></a>`;
+  return `<a class="qa" id="wifi-qa" href="#wifi" data-md-trigger aria-controls="wifi-sheet" aria-haspopup="dialog" aria-label="${copy("Wi-Fi")}" style="${edge}:${index * quickSlot}px;"${sectionAttrs(ed, "wifi", true)}${analyticsAttr(model.analyticsActions, "wifi")}>${siteGlyph("wifi", "qa-icon")}<span class="qa-label">${copy("WI-FI")}</span></a>`;
 }
 
 function quickActions(model: BusinessProfileViewModel, ed: EditorMarks): string {

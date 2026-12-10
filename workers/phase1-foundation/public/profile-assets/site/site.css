@@ -155,6 +155,7 @@
     color: var(--primary);
     white-space: nowrap;
   }
+  .qa-directions { display: block; width: 100%; height: 100%; }
   .qa .qa-icon { position: absolute; left: 22px; top: 7.5px; width: 24px; height: 24px; }
 
   /* pick cards */
@@ -377,7 +378,7 @@
     justify-content: center;
     gap: 8px;
   }
-  .contacts-btn img { width: 24px; height: 24px; flex: 0 0 auto; }
+  .contacts-btn :is(img,svg) { width: 24px; height: 24px; flex: 0 0 auto; }
   .contacts-btn span { color: var(--white); font-size: 18px; font-weight: 600; line-height: normal; white-space: nowrap; }
 
   .contacts-btn:focus-visible,
@@ -515,7 +516,7 @@
     justify-content: space-between;
   }
   .search-field { display: flex; align-items: center; gap: 8px; width: 272px; overflow: hidden; }
-  .search-field img { width: 24px; height: 24px; flex: 0 0 auto; }
+  .search-field :is(img,svg) { width: 24px; height: 24px; flex: 0 0 auto; }
   .search-field input {
     width: 240px;
     border: 0;
@@ -536,7 +537,7 @@
     justify-content: center;
     flex: 0 0 auto;
   }
-  .filter-btn img { width: 24px; height: 24px; }
+  .filter-btn :is(img,svg) { width: 24px; height: 24px; }
 
   .offers-section { margin-top: 16px; display: flex; flex-direction: column; gap: 23px; }
   .offers-head {
@@ -945,12 +946,16 @@
     justify-content: center;
     z-index: 2;
   }
-  .sheet-close img { width: 16px; height: 16px; }
+  .sheet-close { color: var(--primary); }
+  .step-mark, .close-mark { position: relative; display: block; width: 10px; height: 10px; color: var(--white); pointer-events: none; }
+  .step-mark::before, .step-mark.plus::after, .close-mark::before, .close-mark::after { content: ""; position: absolute; inset: 4px 0; border-radius: 1px; background: currentColor; }
+  .step-mark.plus::after, .close-mark::after { transform: rotate(90deg); }
+  .close-mark { color: inherit; transform: rotate(45deg); }
   .sheet-dialog .sheet-close {
     inset: 8px 8px auto auto;
     background: var(--primary);
   }
-  .sheet-dialog .sheet-close img { filter: brightness(0) invert(1); }
+  .sheet-dialog .sheet-close { color: var(--white); }
   .sheet-close-copy { pointer-events: none; }
   .sheet-dialog:has(.sheet-close-copy) #sheet-close { opacity: 0; }
   .sheet-close:focus-visible, .sel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1095,7 +1100,6 @@
     align-items: center;
     justify-content: center;
   }
-  .step-btn img { width: 16px; height: 16px; }
   .qty { display: flex; justify-content: center; width: 25px; color: var(--primary); font: 600 14px/normal 'Open Sans', sans-serif; }
 
   .add-cart {
@@ -1164,7 +1168,6 @@
   .wifi-form { display: flex; flex-direction: column; gap: 16px; }
   .wifi-fields { display: flex; flex-direction: column; gap: 12px; }
   .wifi-qr { width: 200px; height: 200px; padding: 12px; border-radius: 16px; background: var(--white); }
-  .wifi-qr svg { display: block; width: 176px; height: 176px; }
   .wifi-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .wifi-value { color: var(--white); font: 600 16px/normal 'Poppins', sans-serif; }
   .wifi-copy { flex: none; height: 36px; padding: 0 14px; border-radius: 39px; border: 1px solid rgba(248, 244, 236, 0.5); color: var(--white); font: 600 13px/normal 'Open Sans', sans-serif; }
@@ -1218,20 +1221,21 @@
   .cart-items { display: flex; flex-direction: column; gap: 8px; }
 
   .cart-item { display: flex; height: 101px; background: var(--white); border-radius: 13px; box-shadow: 0 2px 2.5px #d4c7b2; overflow: hidden; }
-  .cart-photo { flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; }
-  .cart-item-info { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 16px 8px 8px; }
+  .cart-photo { flex: 0 0 31%; background-size: cover; background-position: center; }
+  .cart-item-info { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px; }
   .cart-item-top { display: flex; flex-direction: column; gap: 4px; }
-  .cart-line { display: flex; justify-content: space-between; align-items: flex-start; white-space: nowrap; }
-  .cart-name { font: 600 14px/normal 'Open Sans', sans-serif; color: var(--black); }
+  .cart-line { display: flex; gap: 4px; justify-content: space-between; align-items: flex-start; white-space: nowrap; }
+  .cart-name, .cart-desc.is-one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cart-name { font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--black); }
   .cart-price { font: 400 14px/normal 'Open Sans', sans-serif; color: var(--primary); }
   .cart-desc { font: 400 10px/normal 'Open Sans', sans-serif; color: var(--small-txt); }
   .cart-item-bottom { display: flex; align-items: center; justify-content: space-between; }
-  .cart-qty { display: flex; align-items: center; justify-content: center; width: 82px; height: 27px; }
+  .cart-qty { display: flex; align-items: center; justify-content: center; min-width: 69px; height: 27px; }
   .cart-qty-btn { width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; }
   .cart-qty-btn:disabled { opacity: 0.4; }
   .cart-qty-num { display: flex; justify-content: center; width: 25px; font: 600 14px/normal 'Open Sans', sans-serif; color: var(--primary); }
-  .cart-actions { display: flex; align-items: center; gap: 12px; }
-  .cart-act { display: flex; align-items: center; gap: 2px; font: 400 10px/normal 'Open Sans', sans-serif; color: var(--primary); }
+  .cart-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .cart-act { display: flex; align-items: center; gap: 2px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); }
 
   .cart-card { background: var(--white); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
   .cart-card-title { font: 600 14px/normal 'Open Sans', sans-serif; color: var(--primary); }
@@ -1265,22 +1269,17 @@
   .cart-sum-total { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-radius: 12px; background: #f7f0e2; font: 600 14px/normal 'Open Sans', sans-serif; color: var(--primary); }
   .cart-confirm { height: 58px; width: 100%; border-radius: 12px; background: var(--primary); color: var(--white); font: 600 18px/normal 'Open Sans', sans-serif; }
 
-  /* icons are the Figma SVG files as background images; the active segment swaps in the white variant */
+  /* The segment sprite follows the text color of each layer. */
   .slot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }
   .ico { display: block; flex: none; width: 16px; height: 16px; background: no-repeat center / contain; }
-  .ico-minus { width: 16px; height: 16px; background-image: url(/profile-assets/site/assets/ic-minus.svg); }
-  .ico-plus { width: 16px; height: 16px; background-image: url(/profile-assets/site/assets/ic-plus.svg); }
-  .ico-edit { width: 14px; height: 14px; background-image: url(/profile-assets/site/assets/ic-edit.svg); }
-  .ico-delete { width: 14px; height: 14px; background-image: url(/profile-assets/site/assets/ic-delete.svg); }
-  .ico-knife { width: 14px; height: 22px; background-image: url(/profile-assets/site/assets/ic-knife-primary.svg); }
-  .ico-moped { width: 20px; height: 20px; background-image: url(/profile-assets/site/assets/ic-moped-primary.svg); }
-  .ico-bag { width: 24px; height: 24px; background-image: url(/profile-assets/site/assets/ic-bag-primary.svg); }
-  .cart-seg-ink .ico-knife { background-image: url(/profile-assets/site/assets/ic-knife-white.svg); }
-  .cart-seg-ink .ico-moped { background-image: url(/profile-assets/site/assets/ic-moped-white.svg); }
-  .cart-seg-ink .ico-bag { background-image: url(/profile-assets/site/assets/ic-bag-white.svg); }
+  .cart-head .ico, .cart-detail .ico { color: var(--primary); }
+  .ico-edit, .ico-delete { width: 14px; height: 14px; }
+  .ico-knife { width: 14px; height: 22px; }
+  .ico-moped { width: 20px; height: 20px; }
+  .ico-bag { width: 24px; height: 24px; }
   .ico-comment { width: 20px; height: 22px; background-image: url(/profile-assets/site/assets/ic-comment.svg); }
   .ico-note { width: 20px; height: 20px; background-image: url(/profile-assets/site/assets/ic-note.svg); }
-  .ico-location { width: 20px; height: 20px; background-image: url(/profile-assets/site/assets/ic-location.svg); }
+  .ico-location { width: 20px; height: 20px; }
   .ico-building { width: 20px; height: 20px; background-image: url(/profile-assets/site/assets/ic-building.svg); }
   .ico-calendar { width: 24px; height: 24px; background-image: url(/profile-assets/site/assets/ic-calendar.svg); }
   .ico-chevron { width: 24px; height: 24px; transform: rotate(90deg); background-image: url(/profile-assets/site/assets/ic-chevron.svg); }
@@ -1446,7 +1445,7 @@
     animation: cf-fade 200ms ease-out both;
   }
   @keyframes cf-fade { from { opacity: 0; } to { opacity: 1; } }
-  .cf-window { position: relative; width: 358px; overflow: hidden; padding-bottom: 6px; }
+  .cf-window { position: relative; display: flex; flex-direction: column; width: min(100%, 358px); min-height: 0; overflow: hidden; padding-bottom: 6px; }
   .cf-slot {
     position: absolute;
     left: -8px;
@@ -1461,8 +1460,8 @@
   }
   .cf-paper {
     position: relative;
-    width: 358px;
-    padding: 24px 20px 30px;
+    display: flex;
+    min-height: 0;
     box-sizing: border-box;
     background: var(--white);
     color: var(--primary);
@@ -1472,6 +1471,7 @@
     will-change: transform;
     animation: cf-feed-up 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
+  .cf-content { width: 100%; overflow: auto; overscroll-behavior: contain; padding: 14px 16px 20px; }
   /* zig-zag tear at the paper's bottom edge, in the paper colour */
   .cf-paper::after {
     content: "";
@@ -1501,9 +1501,10 @@
   }
   .cf-merchant { margin: 0; text-align: center; font: 600 20px/1.2 'Poppins', sans-serif; }
   .cf-meta { margin: 4px 0 0; text-align: center; font: 400 12px/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cf-rule { border: 0; border-top: 1px dashed #cbbda0; margin: 14px 0; }
+  .cf-rule { border: 0; border-top: 1px dashed var(--secondary); margin: 8px 0; }
   .cf-items { display: grid; gap: 12px; }
-  .cf-item { display: flex; justify-content: space-between; gap: 12px; }
+  .cf-item, .cf-sums dd { overflow-wrap: anywhere; }
+  .cf-item { display: flex; justify-content: space-between; gap: 8px; }
   .cf-name { margin: 0; font: 600 14px/1.3 'Open Sans', sans-serif; }
   .cf-sub { margin: 2px 0 0; font: 400 12px/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
   .cf-amt { margin: 0; font: 600 14px/1.3 'Open Sans', sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1514,7 +1515,7 @@
   .cf-total { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .cf-total > span:first-child { font: 600 16px/normal 'Poppins', sans-serif; }
   .cf-total strong { font: 600 18px/normal 'Poppins', sans-serif; font-variant-numeric: tabular-nums; }
-  .cf-stamp-row { display: flex; justify-content: center; padding: 6px 0 4px; }
+  .cf-stamp-row { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; opacity: 0.32; pointer-events: none; }
   .cf-stamp {
     position: relative;
     display: inline-block;
@@ -1540,9 +1541,10 @@
     from { opacity: 0; transform: translateY(-30px) rotate(-10deg) scale(1.2); }
     to   { opacity: 1; transform: rotate(-10deg); }
   }
-  .cf-thanks { margin: 14px 0 0; text-align: center; font: 400 12px/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
+  .cf-thanks { margin: 8px 0 0; text-align: center; font: 400 12px/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
   .cf-done {
-    width: 358px;
+    flex-shrink: 0;
+    width: min(100%, 358px);
     height: 52px;
     border-radius: 12px;
     background: var(--primary);
@@ -1552,15 +1554,15 @@
     animation: cf-fade 300ms ease-out 2.2s both;
   }
   .cf-done:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .cf-actions { display: flex; gap: 10px; width: 358px; opacity: 0; animation: cf-fade 300ms ease-out 2.2s both; }
+  .cf-actions { flex-shrink: 0; display: flex; gap: 10px; width: min(100%, 358px); opacity: 0; animation: cf-fade 300ms ease-out 2.2s both; }
   .cf-actions .cf-done { flex: 1; width: auto; opacity: 1; animation: none; display: flex; align-items: center; justify-content: center; text-decoration: none; }
   .cf-ghost { flex: 0 0 110px; height: 52px; border-radius: 12px; border: 1px solid var(--white); background: #2a1520; color: var(--white); font: 600 16px/normal 'Open Sans', sans-serif; }
-  .cf-steps { display: grid; gap: 6px; padding: 14px 14px 12px; border-radius: 12px; background: rgba(73, 15, 36, 0.06); }
+  .cf-steps { display: grid; gap: 4px; margin-top: 8px; padding: 8px; border-radius: 12px; background: var(--item-tag-bg); }
   .cf-steps-title { margin: 0; font: 600 13px/1.3 'Poppins', sans-serif; }
-  .cf-steps ol { margin: 0; padding-left: 18px; font: 400 12px/1.5 'Open Sans', sans-serif; color: var(--primary); }
+  .cf-steps ol { margin: 0; padding-inline-start: 18px; font: 400 12px/1.5 'Open Sans', sans-serif; color: var(--primary); }
   .cf-hint { margin: 4px 0 0; font: 400 12px/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
   /* countdown banner: pinned to the top of the screen so it is the first thing the customer sees */
-  .cf-banner { position: absolute; top: 14px; left: 16px; right: 16px; z-index: 70; padding: 12px 16px; border-radius: 12px; background: var(--primary); color: var(--white); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); text-align: center; }
+  .cf-banner { flex-shrink: 0; width: min(100%, 358px); margin-bottom: auto; padding: 8px 12px; border-radius: 12px; background: var(--primary); color: var(--white); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); text-align: center; }
   .cf-banner p { margin: 0; font: 600 16px/1.4 'Poppins', sans-serif; color: var(--white); }
   .cf-banner .cf-count { color: var(--white); font-size: 26px; vertical-align: middle; }
   .cf-count { display: inline-flex; font: inherit; font-size: 20px; font-weight: 600; color: var(--primary); vertical-align: middle; }

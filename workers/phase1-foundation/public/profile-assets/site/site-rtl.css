@@ -58,7 +58,6 @@ html[dir="rtl"] .sheet-close { left: auto; right: 302px; }
 html[dir="rtl"] .sheet-dialog .sheet-close { inset: 8px auto auto 8px; }
 html[dir="rtl"] .scroll-thumb { right: auto; left: 2px; }
 html[dir="rtl"] .pay-head, html[dir="rtl"] .wifi-front .pay-title { padding-right: 0; padding-left: 44px; }
-html[dir="rtl"] .cart-item-info { padding: 8px 8px 8px 16px; }
 html[dir="rtl"] .cart-sum-row small { margin-left: 0; margin-right: 2px; }
 html[dir="rtl"] .hours-row .time { text-align: left; }
 

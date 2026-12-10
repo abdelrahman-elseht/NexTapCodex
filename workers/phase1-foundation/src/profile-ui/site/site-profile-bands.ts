@@ -5,13 +5,13 @@
 import { escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel, ProfileImage, ProfileProduct, ProfileService } from "../profile-view-model";
 import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
-import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteAssetBase, siteImageSources, splitLineBreak, starCount } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteAssetBase, siteGlyph, siteImageSources, splitLineBreak, starCount } from "./site-profile-helpers";
 import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy } from "./site-copy";
 
 type Model = BusinessProfileViewModel;
 
-const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const arrow = siteGlyph("arrow");
 const photo = (image: ProfileImage, model: Model) =>
   `<img class="photo"${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}">`;
 
