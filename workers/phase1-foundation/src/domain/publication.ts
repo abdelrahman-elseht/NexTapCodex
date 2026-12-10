@@ -52,6 +52,7 @@ interface PageRow {
   id: string;
   business_id: string;
   slug: string;
+  page_kind: string;
   template_id: string;
   plan_tier: string;
   draft_revision: number;
@@ -168,7 +169,10 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   if (effective.catalog) effective.profile.liveOffers = liveOffersOf(effective.catalog);
   let html: string;
   try {
-    html = template.renderProfile(effective.profile, { catalog: effective.catalog });
+    html = template.renderProfile(effective.profile, {
+      catalog: effective.catalog,
+      publicPageSlug: page.page_kind === "branch" ? page.slug : null,
+    });
   } catch {
     // loadProfile only checks the stored shape; a profile the template cannot render is invalid input, not a server fault.
     throw new DomainError("profile_view_invalid", 422);
@@ -297,7 +301,7 @@ export async function rollbackPublication(
 }
 
 async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRow> {
-  const page = await db.prepare(`SELECT p.id, p.business_id, p.slug, p.template_id, p.draft_revision, p.publication_version,
+  const page = await db.prepare(`SELECT p.id, p.business_id, p.slug, p.page_kind, p.template_id, p.draft_revision, p.publication_version,
     p.published_publication_id, p.has_menu, p.business_type_preset_id, b.plan_tier
     FROM business_pages p JOIN businesses b ON b.id = p.business_id
     WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL AND p.availability_state != 'takedown' AND b.status = 'active'`)

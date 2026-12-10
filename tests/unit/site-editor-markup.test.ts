@@ -116,4 +116,11 @@ describe("owner preview markup", () => {
     expect(siteDataForProfile({ ...northsideDemoProfile, catalogMedia: media }, catalog).media).toEqual(media);
     expect(siteDataForProfile(northsideDemoProfile, catalog).media).toEqual({});
   });
+
+  it("embeds the public slug only when the publisher supplies a branch slug", () => {
+    expect(siteDataForProfile(northsideDemoProfile).publicPageSlug).toBeNull();
+    const html = renderSitePage(northsideDemoProfile, { publicPageSlug: "branch-one" });
+    expect(html).toContain('"publicPageSlug":"branch-one"');
+    expect(renderSitePage(northsideDemoProfile, { editor: true })).toContain('"publicPageSlug":null');
+  });
 });
