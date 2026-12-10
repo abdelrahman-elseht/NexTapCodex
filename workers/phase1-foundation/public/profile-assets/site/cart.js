@@ -71,11 +71,10 @@
         <div class="cart-item-info">
           <div class="cart-item-top">
             <div class="cart-line">
-              <p class="cart-name">${it.name}</p>
+              <p class="cart-name">${escHTML(it.name)}</p>
               <p class="cart-price">${flowMoney(lineOf(it))}</p>
             </div>
-            <p class="cart-desc">${it.desc}</p>
-            ${it.showOptions && it.options?.length ? `<p class="cart-desc">${it.options.map(option => `${option.name}: ${option.value}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${CURRENCY})` : ''}`).join(' · ')}</p>` : ''}
+            <p class="cart-desc is-one-line">${it.options?.length ? it.options.map(option => escHTML(option.value)).join(', ') : escHTML(it.desc)}</p>
           </div>
           <div class="cart-item-bottom">
             <div class="cart-qty">
@@ -290,7 +289,6 @@
         ],
         countdownBefore: SiteCopy.t('Opening WhatsApp in'),
         countdownAfter: SiteCopy.t('seconds. Press Cancel if you are still not sure.'),
-        cancelledHint: SiteCopy.t('Automatic redirect cancelled. Press Open WhatsApp when you are ready.'),
         thanks: SiteCopy.t('Thank you, your order is pending until the shop confirms it.'),
         cancelLabel: SiteCopy.t('Cancel'),
         openLabel: SiteCopy.t('Open WhatsApp'),
@@ -421,14 +419,10 @@
           else { hint.textContent = CF.whatsapp.blockedHint; cancel.hidden = true; host.querySelector('.cf-done').focus(); }
         };
         let stopped = false;   // set by Cancel or Open WhatsApp: the countdown must not start (or continue) after that
-        // Cancel stops the automatic redirect only: the receipt stays and Open WhatsApp still works
+        // Cancel closes the receipt and returns to the cart; nothing is sent and the cart is unchanged
         cancel.addEventListener('click', () => {
           stopped = true;
-          clearInterval(cfTimer);
-          cfTimer = null;
-          closeTab();
-          cancel.hidden = true;
-          hint.textContent = CF.whatsapp.cancelledHint;
+          closeConfirmReceipt();
         });
         // Open WhatsApp: the link opens its own tab, so the tab from the tap is closed rather than left blank
         host.querySelector('.cf-done').addEventListener('click', () => { stopped = true; clearInterval(cfTimer); cfTimer = null; closeTab(); });
