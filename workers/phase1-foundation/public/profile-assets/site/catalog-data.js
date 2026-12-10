@@ -1,6 +1,6 @@
 /* Catalog adapter: maps the embedded site data (<script type="application/json" id="nextap-site-data">, built by
    src/profile-ui/site/site-data.ts) to the constants the prototype engine reads: catalog.js DATA (CURRENCY, PRODUCTS,
-   SECTIONS, OFFERS, CHIPS). Owns the mapping only; the engine code stays in catalog.js and cart.js.
+   SECTIONS, OFFERS, CHIPS). Owns the mapping and the SiteEscape helper; the engine code stays in catalog.js and cart.js.
    Excludes rendering, the demo content (site-data-fixture.ts) and fetching. Runs as a plain script before catalog.js. */
 (() => {
   const CHIP_SIZE = 44;
@@ -10,6 +10,8 @@
   const SITE_COPY = SITE_BLOCK ? JSON.parse(SITE_BLOCK.textContent).copy || {} : {};
   const fillCopy = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => (values && values[name] != null ? values[name] : ''));
   globalThis.SiteCopy = { t: (key, values) => fillCopy(SITE_COPY[key] || key, values) };
+  // SiteEscape.html: escapes page values for innerHTML text and quoted attributes
+  globalThis.SiteEscape = { html: (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) };
 
   // the page language's text first, then the other language (English pages keep English first)
   let lang = 'en';
@@ -70,6 +72,7 @@
       desc: product.summary || text(product.description),
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
+      photo2x: product.imageSrc2x || '',
       options: (product.options || []).map(mapGroup),
       details: mapDetails(product.details),
       enhanced: product.details !== undefined || (product.options || []).some((group) => mapGroup(group).rich),

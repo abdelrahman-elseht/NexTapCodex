@@ -8,6 +8,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync } from "node:zlib";
+import { scanHtmlValues } from "./site-escape-scan.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baseline = JSON.parse(readFileSync(join(root, "scripts/customer-view-baseline.json"), "utf8"));
@@ -126,6 +127,28 @@ rule("prototype-unchanged", "The owner's prototype index.html is the design and 
   if (!existsSync(path)) { notes.push(`prototype hash skipped: ${path} is absent (CI)`); return []; }
   const now = createHash("sha256").update(readFileSync(path)).digest("hex");
   return now === sha256 ? [] : [`${path} changed (sha256 ${now.slice(0, 12)})`];
+});
+
+// Temporary: catalog.js and windows.js are being edited by another slice, so their current unescaped values are listed by file:line.
+// Remove after the slice 5 / gold QR changes land and escape these values (SiteEscape.html).
+const ESCAPE_ALLOW_LINES = new Set([
+  "catalog.js:32", "catalog.js:36", "catalog.js:37", "catalog.js:40", "catalog.js:41", "catalog.js:57", "catalog.js:61",
+  "catalog.js:62", "catalog.js:64", "catalog.js:66", "catalog.js:82", "catalog.js:251",
+]);
+
+rule("escaped-innerhtml", "Owner data written into innerHTML without escaping lets a product name like <img onerror> run script on every customer's phone. Wrap each value in SiteEscape.html(); fixed copy and numbers may stay bare.", () => {
+  const problems = [];
+  let values = 0;
+  for (const file of siteCode.filter((name) => name.endsWith(".js"))) {
+    for (const value of scanHtmlValues(text(file))) {
+      values++;
+      if (value.status !== "unescaped") continue;
+      if (ESCAPE_ALLOW_LINES.has(`${rel(file)}:${value.line}`)) continue;
+      problems.push(`${rel(file)}:${value.line}: \${${value.expr}} is written into HTML without SiteEscape.html()`);
+    }
+  }
+  notes.push(`escaped-innerhtml: ${values} HTML values checked, ${ESCAPE_ALLOW_LINES.size} allow-listed lines`);
+  return problems;
 });
 
 let failed = 0;

@@ -21,7 +21,7 @@
     const CHARGES = SITE_RAW.settings.charges;
     const STORAGE_KEY = `nextap:cart:${SITE_RAW.catalog.pageId}`;
     const money = n => `${n.toFixed(2)} ${CURRENCY}`;
-    const escHTML = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const esc = SiteEscape.html;
     // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
     const details = { address: '', building: '', instructions: '', pickup: '', name: '', tableNumber: '' };
     const DETAIL_TEXT = {
@@ -61,20 +61,20 @@
     const saveCart = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
     };
-    const flowMoney = v => `<flow-number data-money value="${r2(v)}"></flow-number> ${CURRENCY}`;
+    const flowMoney = v => `<flow-number data-money value="${r2(v)}"></flow-number> ${esc(CURRENCY)}`;
     const mountFlows = root => root.querySelectorAll('flow-number[data-money]').forEach(f => { f.format = NF_MONEY; });
     const setFlow = (root, v) => { const f = root && root.querySelector('flow-number'); if (f) f.setAttribute('value', String(v)); };
 
     const itemsHTML = () => ITEMS.length ? ITEMS.map((it, i) => `
       <article class="cart-item" data-index="${i}">
-        <div class="cart-photo" style="background-image: url('${it.photo}')"></div>
+        <div class="cart-photo" style="background-image: url('${esc(it.photo)}')"></div>
         <div class="cart-item-info">
           <div class="cart-item-top">
             <div class="cart-line">
-              <p class="cart-name">${escHTML(it.name)}</p>
+              <p class="cart-name">${esc(it.name)}</p>
               <p class="cart-price">${flowMoney(lineOf(it))}</p>
             </div>
-            <p class="cart-desc is-one-line">${it.options?.length ? it.options.map(option => escHTML(option.value)).join(', ') : escHTML(it.desc)}</p>
+            <p class="cart-desc is-one-line">${it.options?.length ? esc(it.options.map(option => option.value).join(', ')) : esc(it.desc)}</p>
           </div>
           <div class="cart-item-bottom">
             <div class="cart-qty">
@@ -92,7 +92,7 @@
       <section class="cart-card cart-empty">
         <p class="cart-card-title">${SiteCopy.t('Your cart is empty')}</p>
         <p class="cart-desc">${SiteCopy.t('Add something from the menu and it will show up here.')}</p>
-        ${SITE_RAW.page?.aboutText ? `<p class="cart-desc">${escHTML(SITE_RAW.page.aboutText)}</p>` : ''}
+        ${SITE_RAW.page?.aboutText ? `<p class="cart-desc">${esc(SITE_RAW.page.aboutText)}</p>` : ''}
         <button class="cart-confirm cart-browse" type="button" data-browse>${SiteCopy.t('Browse the menu')}</button>
       </section>`;
 
@@ -100,7 +100,7 @@
     const receiveHTML = mode => `
         <p class="cart-card-title">${SiteCopy.t('How would you like to receive your order?')}</p>
         <div class="cart-seg-row">
-          ${SEGMENTS.map((s, i) => `<button class="cart-seg${i === mode ? ' active' : ''}" type="button" data-mode="${i}" aria-pressed="${i === mode}"><span class="slot"><i class="ico ico-${s.icon}"></i></span>${s.label}</button>`).join('')}
+          ${SEGMENTS.map((s, i) => `<button class="cart-seg${i === mode ? ' active' : ''}" type="button" data-mode="${i}" aria-pressed="${i === mode}"><span class="slot"><i class="ico ico-${s.icon}"></i></span>${esc(s.label)}</button>`).join('')}
         </div>`;
 
     // the details section: table number for on-site, a card for delivery and for pickup
@@ -111,36 +111,36 @@
         <div class="cart-head"><span class="slot"><i class="ico ico-knife"></i></span><p class="cart-card-title">${SiteCopy.t('Table')}</p></div>
         <div class="cart-detail">
           <i class="ico ico-location"></i>
-          <div class="cart-detail-text"><label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${escHTML(details.tableNumber)}" placeholder="e.g. 12" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p></div>
+          <div class="cart-detail-text"><label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${esc(details.tableNumber)}" placeholder="e.g. 12" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p></div>
         </div>
       </section>`;
       // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
       const field = (key, icon) => `
         <div class="cart-detail">
           <i class="ico ico-${icon}"></i>
-          <div class="cart-detail-text"><label class="cart-label" for="cart-${key}">${escHTML(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${escHTML(details[key])}" placeholder="${escHTML(T[key][1])}"></div>
+          <div class="cart-detail-text"><label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${esc(details[key])}" placeholder="${esc(T[key][1])}"></div>
         </div>`;
       if (id === 'delivery') return `
       <section class="cart-card">
-        <div class="cart-head"><span class="slot"><i class="ico ico-moped"></i></span><p class="cart-card-title">${escHTML(T.deliveryTitle)}</p></div>
+        <div class="cart-head"><span class="slot"><i class="ico ico-moped"></i></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
         ${field('address', 'location')}
         ${field('building', 'building')}
         ${field('instructions', 'note')}
       </section>`;
       return `
       <section class="cart-card">
-        <div class="cart-head"><span class="slot"><i class="ico ico-location"></i></span><p class="cart-card-title">${escHTML(T.pickupTitle)}</p></div>
+        <div class="cart-head"><span class="slot"><i class="ico ico-location"></i></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
         <div class="cart-box cart-box-soft">
           <div class="cart-box-left">
             <i class="ico ico-calendar"></i>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${escHTML(T.pickup[0])}</label><input class="cart-value cart-input" id="cart-pickup" data-field="pickup" type="text" autocomplete="off" value="${escHTML(details.pickup)}" placeholder="${escHTML(T.pickup[1])}"></div>
+            <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><input class="cart-value cart-input" id="cart-pickup" data-field="pickup" type="text" autocomplete="off" value="${esc(details.pickup)}" placeholder="${esc(T.pickup[1])}"></div>
           </div>
           <i class="ico ico-chevron"></i>
         </div>
         <div class="cart-box">
           <div class="cart-box-left">
             <i class="ico ico-user"></i>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-name">${escHTML(T.name[0])}</label><input class="cart-value cart-input" id="cart-name" data-field="name" type="text" autocomplete="off" value="${escHTML(details.name)}" placeholder="${escHTML(T.name[1])}"></div>
+            <div class="cart-detail-text"><label class="cart-label" for="cart-name">${esc(T.name[0])}</label><input class="cart-value cart-input" id="cart-name" data-field="name" type="text" autocomplete="off" value="${esc(details.name)}" placeholder="${esc(T.name[1])}"></div>
           </div>
         </div>
       </section>`;
@@ -155,7 +155,7 @@
         <p class="cart-card-title">${SiteCopy.t('Order Summary')}</p>
         <div class="cart-sum-lines">
           <div class="cart-sum-group">
-            ${ITEMS.map((it, i) => `<div class="cart-sum-row" data-sum="${i}"><span>${it.name} <small>x<flow-number value="${it.qty}"></flow-number></small></span><span class="cart-sum-price">${flowMoney(lineOf(it))}</span></div>`).join('')}
+            ${ITEMS.map((it, i) => `<div class="cart-sum-row" data-sum="${i}"><span>${esc(it.name)} <small>x<flow-number value="${it.qty}"></flow-number></small></span><span class="cart-sum-price">${flowMoney(lineOf(it))}</span></div>`).join('')}
           </div>
           <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount></span></div>
           <div class="cart-sum-row" data-fee><span data-fee-label></span><span class="cart-sum-price" data-fee-amount></span></div>
@@ -297,7 +297,6 @@
         noDestination: SiteCopy.t('This business has no WhatsApp number yet.'),
       },
     };
-    const cfEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     let cfKey = null;
     let cfTimer = null;
     let cfHost = null;
@@ -339,13 +338,13 @@
       const subtotal = r2(lines.reduce((s, v) => s + v, 0));
       const items = ITEMS.map((it, i) => `
           <div class="cf-item">
-            <div><p class="cf-name">${cfEsc(it.name)}</p><p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${CURRENCY}</p></div>
-            ${it.showOptions && it.options?.length ? `<p class="cf-sub">${it.options.map(option => `${cfEsc(option.name)}: ${cfEsc(option.value)}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${CURRENCY})` : ''}`).join(' · ')}</p>` : ''}
-            <p class="cf-amt">${lines[i].toFixed(2)} ${CURRENCY}</p>
+            <div><p class="cf-name">${esc(it.name)}</p><p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p></div>
+            ${it.showOptions && it.options?.length ? `<p class="cf-sub">${it.options.map(option => `${esc(option.name)}: ${esc(option.value)}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${esc(CURRENCY)})` : ''}`).join(' · ')}</p>` : ''}
+            <p class="cf-amt">${lines[i].toFixed(2)} ${esc(CURRENCY)}</p>
           </div>`).join('');
-      const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} (${rows.tax.percent}%)</dt><dd>${money(rows.tax.minor / 100)}</dd></div>` : '';
-      const feeHTML = rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${money(rows.service.minor / 100)}</dd></div>`
-        : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery fees')}</dt><dd>${money(rows.deliveryFee.minor / 100)}</dd></div>` : '';
+      const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} (${rows.tax.percent}%)</dt><dd>${esc(money(rows.tax.minor / 100))}</dd></div>` : '';
+      const feeHTML = rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${esc(money(rows.service.minor / 100))}</dd></div>`
+        : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '';
       // The customer still presses Send in WhatsApp; nothing is sent from here. The text is the old public cart's order message.
       const waText = SiteCartOrder.orderMessage({ language, modeId, details: waDetail, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY });
       const waUrl = SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, waText);
@@ -355,50 +354,50 @@
       host.setAttribute('aria-modal', 'true');
       host.setAttribute('aria-label', SiteCopy.t('Order receipt'));
       host.innerHTML = `
-        ${viaWA ? `<div class="cf-banner" role="status" aria-live="polite"><p data-cf-hint>${cfEsc(CF.whatsapp.countdownBefore)} <flow-number class="cf-count" data-cf-count trend="-1" value="${CF.redirectSeconds}"></flow-number> ${cfEsc(CF.whatsapp.countdownAfter)}</p></div>` : ''}
+        ${viaWA ? `<div class="cf-banner" role="status" aria-live="polite"><p data-cf-hint>${esc(CF.whatsapp.countdownBefore)} <flow-number class="cf-count" data-cf-count trend="-1" value="${CF.redirectSeconds}"></flow-number> ${esc(CF.whatsapp.countdownAfter)}</p></div>` : ''}
         <div class="cf-window">
           <article class="cf-paper">
             <header>
-              <p class="cf-merchant">${cfEsc(CF.shopName)}</p>
-              <p class="cf-meta">${cfEsc(CF.shopArea)}</p>
+              <p class="cf-merchant">${esc(CF.shopName)}</p>
+              <p class="cf-meta">${esc(CF.shopArea)}</p>
               <p class="cf-meta">${when} · #${orderNo}</p>
             </header>
             <hr class="cf-rule">
             <div class="cf-items">${items}</div>
             <hr class="cf-rule">
             <dl class="cf-sums">
-              <div><dt>${SiteCopy.t('Subtotal')}</dt><dd>${money(subtotal)}</dd></div>
+              <div><dt>${SiteCopy.t('Subtotal')}</dt><dd>${esc(money(subtotal))}</dd></div>
               ${taxHTML}
               ${feeHTML}
             </dl>
             <hr class="cf-rule">
-            <div class="cf-stamp-row"><span class="cf-stamp">${viaWA ? cfEsc(CF.stamps.pending) : cfEsc(pagerSent ? CF.stamps.sent : CF.stamps.notSent)}</span></div>
+            <div class="cf-stamp-row"><span class="cf-stamp">${viaWA ? esc(CF.stamps.pending) : esc(pagerSent ? CF.stamps.sent : CF.stamps.notSent)}</span></div>
             <div class="cf-total">
               <span>${SiteCopy.t('Total')}</span>
-              <strong>${money(total)}</strong>
+              <strong>${esc(money(total))}</strong>
             </div>
             <hr class="cf-rule">
             <dl class="cf-sums">
-              ${modeId === 'dine_in' ? `<div><dt>${SiteCopy.t('Table')}</dt><dd>${cfEsc(details.tableNumber.trim())}</dd></div>` : ''}
-              <div><dt>${SiteCopy.t('Order type')}</dt><dd>${SEGMENTS[mode].label}</dd></div>
-              <div><dt>${SiteCopy.t('Details')}</dt><dd>${cfEsc(detail)}</dd></div>
+              ${modeId === 'dine_in' ? `<div><dt>${SiteCopy.t('Table')}</dt><dd>${esc(details.tableNumber.trim())}</dd></div>` : ''}
+              <div><dt>${SiteCopy.t('Order type')}</dt><dd>${esc(SEGMENTS[mode].label)}</dd></div>
+              <div><dt>${SiteCopy.t('Details')}</dt><dd>${esc(detail)}</dd></div>
             </dl>
             ${viaWA ? `
             <section class="cf-steps">
-              <p class="cf-steps-title">${cfEsc(CF.whatsapp.title)}</p>
-              <ol>${CF.whatsapp.steps.map(s => `<li>${cfEsc(s)}</li>`).join('')}</ol>
+              <p class="cf-steps-title">${esc(CF.whatsapp.title)}</p>
+              <ol>${CF.whatsapp.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
             </section>` : `
             <section class="cf-steps">
-              <p class="cf-steps-title">${cfEsc(CF.onsite.title)}</p>
-              <p class="cf-hint">${cfEsc(CF.onsite.text)}</p>
+              <p class="cf-steps-title">${esc(CF.onsite.title)}</p>
+              <p class="cf-hint">${esc(CF.onsite.text)}</p>
             </section>`}
-            <p class="cf-thanks">${viaWA ? cfEsc(CF.whatsapp.thanks) : cfEsc(pagerSent ? CF.onsite.thanks : SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'))}</p>
+            <p class="cf-thanks">${viaWA ? esc(CF.whatsapp.thanks) : esc(pagerSent ? CF.onsite.thanks : SiteCopy.t('This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.'))}</p>
           </article>
           <div class="cf-slot" aria-hidden="true"></div>
         </div>
         ${viaWA
-          ? `<div class="cf-actions"><button class="cf-ghost" type="button" data-cf-cancel>${cfEsc(CF.whatsapp.cancelLabel)}</button><a class="cf-done" href="${waUrl}" target="_blank" rel="noopener">${cfEsc(CF.whatsapp.openLabel)}</a></div>`
-          : `<button class="cf-done" type="button">${cfEsc(CF.doneLabel)}</button>`}`;
+          ? `<div class="cf-actions"><button class="cf-ghost" type="button" data-cf-cancel>${esc(CF.whatsapp.cancelLabel)}</button><a class="cf-done" href="${esc(waUrl)}" target="_blank" rel="noopener">${esc(CF.whatsapp.openLabel)}</a></div>`
+          : `<button class="cf-done" type="button">${esc(CF.doneLabel)}</button>`}`;
       cfHost = host;
       document.querySelector('.app').appendChild(host);
       cfKey = e => { if (e.key === 'Escape') closeConfirmReceipt(); };
