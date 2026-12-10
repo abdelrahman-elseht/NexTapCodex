@@ -1,7 +1,8 @@
 import { readFile, readdir } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import app, { scheduled, SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "../../workers/phase1-foundation/src/index";
+import app, { scheduled } from "../../workers/phase1-foundation/src/index";
+import { SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "../../workers/phase1-foundation/src/cron-schedules";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
 

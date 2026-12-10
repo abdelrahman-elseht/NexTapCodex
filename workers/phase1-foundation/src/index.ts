@@ -26,11 +26,10 @@ import { getDraftCatalogPreview } from "./domain/catalog";
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "./domain/schedule-effects";
 import { claimDueScheduleWork, finishScheduleTransition } from "./domain/schedules";
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
+import { SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "./cron-schedules";
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
-export const SCHEDULE_CATALOG_CRON = "*/5 * * * *";
-export const WIFI_LEAD_EXPIRY_CRON = "0 * * * *";
 
 app.use("*", async (context, next) => {
   const startedAt = Date.now();
