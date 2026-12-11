@@ -50,13 +50,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   /* Let the image retain its existing position and flex behavior inside <picture>. */
   .responsive-photo { display: contents; }
-  .photo-card img.photo {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
+  /* Shared: an image that fills its frame. */
+  .photo-card img.photo, .flip-img, .photo-slide img, .site-hero-cover img, .gallery-card img, .product-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .tint {
     position: absolute;
     inset: 0;
@@ -82,7 +77,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .flip-back { display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-3); padding: 20px 20px 72px; transform: rotateY(180deg); visibility: hidden; transition: visibility 0s linear 600ms; background: var(--primary); color: var(--white); }
   .flip:has(.flip-toggle:checked) .flip-front { visibility: hidden; transition: visibility 0s linear 600ms; }
   .flip:has(.flip-toggle:checked) .flip-back { visibility: visible; transition: visibility 0s linear 0s; }
-  .flip-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .flip-ptxt { position: absolute; left: 12px; top: 159px; display: flex; flex-direction: column; gap: var(--space-3); width: 299px; color: var(--white); }
   .flip-list { display: flex; flex-direction: column; gap: var(--space-15); margin: 0; padding: 0; list-style: none; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; }
   .flip-list li { display: flex; align-items: center; gap: var(--space-2); }
@@ -175,7 +169,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     overflow: hidden;
     flex: 0 0 auto;
   }
-  .gallery-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-card); }
+  .gallery-card img { border-radius: var(--radius-card); }
 
   /* social */
   .social .s-label { text-transform: uppercase; }
@@ -876,14 +870,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     color: var(--white);
     cursor: pointer;
   }
-  .product-photo {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: var(--radius-card);
-  }
+  .product-photo { border-radius: var(--radius-card); }
   .product .glass { top: 38px; }
   /* anchored to the card's bottom: a name that wraps to more lines grows upward, and the description always stays inside the card */
   .product-info {
@@ -932,7 +919,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
        slides or a category is swapped. The plus is inline SVG, so a newly built card has nothing left to decode. */
     will-change: transform;
   }
-  .product-add :is(svg, img) { width: var(--icon-sm); height: var(--icon-sm); }
+  /* Shared: the 16px icon inside small round buttons. */
+  .product-add :is(svg, img), .md-close-lift svg, .sheet-close svg, .step-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
 
   /* ---------- Discount: round gold sticker, struck old price, gold new price, savings line ---------- */
   .deal-badge {
@@ -1115,7 +1103,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-photo-fly .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
   /* the window's X while a morph flight runs: a copy above the flying photo (see liftClose in app.js) */
   .md-close-lift { position: absolute; left: 0; top: 0; width: var(--control-close); height: var(--control-close); margin: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; transform-origin: 0 0; pointer-events: none; z-index: 3; }
-  .md-close-lift svg { width: var(--icon-sm); height: var(--icon-sm); }
   .md-photo-tint { position: absolute; inset: 0; background: rgba(31, 15, 20, 0.14); }
   @media (prefers-reduced-motion: reduce) {
     .md-dialog [data-part], .md-dialog [data-part="surface"], .md-overlay { transition: none !important; }
@@ -1165,7 +1152,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     justify-content: center;
     z-index: 2;
   }
-  .sheet-close svg { width: var(--icon-sm); height: var(--icon-sm); }
 
   .sheet-photos { display: flex; flex-direction: column; gap: var(--space-4); height: 189px; }
   .photo-track {
@@ -1186,7 +1172,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     scroll-snap-align: start;
     scroll-snap-stop: always;
   }
-  .photo-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .photo-slide::after { content: ''; position: absolute; inset: 0; background: rgba(31, 15, 20, 0.14); }
   .photo-dots { display: flex; justify-content: center; align-items: center; gap: var(--space-2); height: 10px; }
   /* the active dot is a wide pill; it stretches into place and shrinks back to a dot when left */
@@ -1201,18 +1186,17 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     padding-bottom: var(--space-4);
     border-bottom: 1px solid var(--secondary);
   }
-  .sheet-name { color: var(--black); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
-  .sheet-desc { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; }
+  .sheet-name, .pay-title { color: var(--black); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
+  .sheet-desc, .pay-desc { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; }
 
   /* ---------- Option groups: a compact block. Header (name, Required/Optional pill, helper line), then the choices.
      Owner rule: every group is a fixed grid of three equal columns, LTR and RTL. Long names wrap inside their cell;
      the price sits under the name. ---------- */
-  .option-group { display: flex; flex-direction: column; gap: var(--space-05); }
+  .option-group, .og-head { display: flex; flex-direction: column; gap: var(--space-05); }
   .option-group .group-label { display: flex; align-items: center; gap: var(--space-2); color: var(--black); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; text-transform: none; }
   .og-req { padding: var(--space-05) var(--space-2); border: 1px solid var(--secondary); border-radius: var(--radius-pill); color: var(--small-txt); font: 400 var(--fs-caption)/1.4 'Open Sans', sans-serif; }
   .og-req.is-required { border-color: var(--primary); background: var(--primary); color: var(--white); }
   .og-help { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; }
-  .og-head { display: flex; flex-direction: column; gap: var(--space-05); }
   .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-3); }
   .options > * { min-width: 0; width: 100%; }
 
@@ -1274,7 +1258,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-tag { white-space: nowrap; }
   .sheet-tag + .sheet-tag::before { content: "\00B7"; margin-inline: var(--space-15); }
   .sheet-includes { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
-  .option-groups { display: flex; flex-direction: column; gap: var(--space-3); }
+  .option-groups, .wifi-fields { display: flex; flex-direction: column; gap: var(--space-3); }
   /* the bottom bar: the stepper, price and Add to cart stay pinned to the window's bottom edge while the content scrolls */
   .sheet-foot { position: sticky; bottom: -16px; z-index: 1; flex: none; display: flex; flex-direction: column; gap: var(--space-4); margin: 0 -16px -16px; padding: var(--space-3) var(--space-4) var(--space-4); background: var(--white); border-top: 1px solid var(--secondary); }
   .price-row { display: flex; justify-content: space-between; align-items: center; height: 30px; }
@@ -1289,7 +1273,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     align-items: center;
     justify-content: center;
   }
-  .step-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
   .step-btn:disabled { opacity: 0.4; }   /* same disabled look as the cart's minus at 1 */
   .qty { display: flex; justify-content: center; width: 25px; color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
 
@@ -1355,13 +1338,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .pay-sheet::-webkit-scrollbar { display: none; }
   .pay-head { display: flex; align-items: center; gap: var(--space-3); padding-right: 44px; }
   .pay-head :is(svg, img) { width: var(--icon-xl); height: var(--icon-xl); flex: none; }
-  .pay-title { color: var(--black); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
-  .pay-desc { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; }
-  .pay-field { display: flex; flex-direction: column; gap: var(--space-2); }
   /* fields: one box (48 tall, 12 corners, 1px edge); the typed text and the code both start 16px in */
   .pay-input, .pay-code { border: 1px solid var(--secondary); border-radius: var(--radius-card); padding-inline: 15px; }
   .pay-input { width: 100%; height: var(--control-lg); background: var(--white); color: var(--black); font: 600 var(--fs-title)/normal 'Poppins', sans-serif; }
-  .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
   .pay-input:focus, .table-number-input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
   .pay-code { min-height: var(--control-lg); padding-block: 13px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; letter-spacing: .04em; overflow-wrap: anywhere; }
   .pay-code.is-empty { color: var(--small-txt); font-weight: 400; }
@@ -1393,7 +1372,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-back .pay-desc { color: var(--on-dark-muted); text-align: center; }
   .wifi-back .group-label { color: var(--on-dark-muted); }
   .wifi-form { display: flex; flex-direction: column; gap: var(--space-4); }
-  .wifi-fields { display: flex; flex-direction: column; gap: var(--space-3); }
   .wifi-qr { width: 200px; height: 200px; padding: var(--space-3); }   /* the gold code on the card's burgundy; the 12px and the space around it are the quiet zone */
   .wifi-qr svg { display: block; width: 176px; height: 176px; }
   .wifi-qr img { display: block; width: 176px; height: 176px; }
@@ -1450,9 +1428,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-slot { display: flow-root; overflow: hidden; }
   .cart-slot > .cart-card { margin-top: var(--space-4); }
   .cart-screen p, .cart-screen h2 { margin: 0; }
-  .cart-block { display: flex; flex-direction: column; gap: var(--space-2); }
+  /* Shared: a vertical stack of rows, 8px apart. */
+  .pay-field, .cart-block, .cart-items, .cart-sum-lines { display: flex; flex-direction: column; gap: var(--space-2); }
   .cart-heading { font: 600 var(--fs-price)/normal 'Poppins', sans-serif; color: var(--primary); }
-  .cart-items { display: flex; flex-direction: column; gap: var(--space-2); }
 
   .cart-item { display: flex; height: 101px; background: var(--white); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; }
   .cart-photo { flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; }
@@ -1467,7 +1445,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-line { display: flex; justify-content: space-between; align-items: flex-start; white-space: nowrap; }
   .cart-name { font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--black); }
   .cart-price { font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
-  .cart-desc { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); }
+  .cart-desc, .cart-label { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); }
   .cart-cap-note { color: var(--announcement); }
   .cart-desc.is-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cart-item-bottom { display: flex; align-items: center; justify-content: space-between; }
@@ -1495,7 +1473,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-detail > .ico, .cart-box-left > .ico { justify-self: center; }
   .cart-detail + .cart-detail { border-top: 1px solid var(--secondary); padding-top: var(--space-2); }
   .cart-detail-text { display: flex; flex-direction: column; min-width: 0; }
-  .cart-label { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); }
   .cart-value { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
   .table-number-input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; }
   .cart-box { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-radius: var(--radius-card); }
@@ -1504,7 +1481,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-box-soft, .cart-note { background: var(--surface-soft); border-radius: var(--radius-card); padding: var(--space-2) var(--space-4); }
   .cart-note { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); white-space: nowrap; }
 
-  .cart-sum-lines { display: flex; flex-direction: column; gap: var(--space-2); }
   .cart-sum-group { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--secondary); }
   .cart-sum-row { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--space-1); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
   .cart-sum-row small { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; margin-left: var(--space-05); }
@@ -2023,7 +1999,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   overflow: hidden;
 }
 .site-hero-cover { position: absolute; left: 0; right: 0; top: 205px; bottom: 0; }
-.site-hero-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .site-hero-tint { position: absolute; inset: 0; background: rgba(32, 7, 19, 0.48); }
 .site-hero-logo { position: relative; width: 99px; height: 99px; }
 .site-hero-name {
@@ -2069,6 +2044,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .pickup-text.is-empty { color: var(--small-txt); font-weight: 400; opacity: .55; }
 .cart-box:has(.pickup-input) { position: relative; cursor: pointer; }
 .pickup-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-.cart-input::placeholder, .table-number-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
+.cart-input::placeholder, .table-number-input::placeholder, .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
 .wifi-error { margin: 0; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; color: var(--announcement); }
 #preloader[hidden] { display: none; }
