@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { Hono } from "hono";
-import { deletePrivateMedia, uploadPrivateMedia, uploadPrivateMediaPair } from "../../workers/phase1-foundation/src/domain/media";
+import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../../workers/phase1-foundation/src/domain/media";
 import { DomainError } from "../../workers/phase1-foundation/src/domain/errors";
 import { OWNER_PHOTO_MAX_BYTES } from "../../workers/phase1-foundation/src/domain/media-slots";
 import ownerRoutes from "../../workers/phase1-foundation/src/routes/owner";
@@ -82,8 +82,7 @@ describe("private AVIF media service", () => {
     app.route("/", ownerRoutes);
     const body = new FormData();
     body.set("slot", "logo");
-    body.set("oneX", new Blob([validAvif], { type: "image/avif" }), "one.avif");
-    body.set("twoX", new Blob([size === validAvif.byteLength ? validAvif : new Uint8Array(size)], { type }), "two.avif");
+    body.set("photo", new Blob([size === validAvif.byteLength ? validAvif : new Uint8Array(size)], { type }), "logo.avif");
     const response = await app.request("/owner/businesses/biz-1/pages/page-1/media", { method: "POST", body }, env);
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toEqual({ error });
@@ -128,17 +127,24 @@ describe("private AVIF media service", () => {
     expect(fixture.bucket.put).not.toHaveBeenCalled();
   });
 
-  it("validates paired rendition MIME, byte cap, and exact slot dimensions at the server boundary", async () => {
+  it("validates slot photo MIME, per-slot byte cap, exact slot size and companion rules at the server boundary", async () => {
     const fixture = mediaEnv();
-    await expect(uploadPrivateMediaPair(fixture.env, scope, {
-      slot: "logo", oneX: { bytes: validAvif, contentType: "image/png" }, twoX: { bytes: validAvif, contentType: "image/png" },
-    })).rejects.toMatchObject({ code: "unsupported_or_mismatched_media_type" });
-    await expect(uploadPrivateMediaPair(fixture.env, scope, {
-      slot: "logo", oneX: { bytes: new Uint8Array(OWNER_PHOTO_MAX_BYTES + 1), contentType: "image/avif" }, twoX: imageInput,
-    })).rejects.toMatchObject({ code: "invalid_media_size" });
-    await expect(uploadPrivateMediaPair(fixture.env, scope, {
-      slot: "logo", oneX: imageInput, twoX: imageInput,
-    })).rejects.toMatchObject({ code: "media_dimensions_mismatch" });
+    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "logo", photo: { bytes: validAvif, contentType: "image/png" } }))
+      .rejects.toMatchObject({ code: "unsupported_or_mismatched_media_type" });
+    // The logo cap (12 KiB) is below the server max, so a file between the two is still refused for the logo slot.
+    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "logo", photo: { bytes: new Uint8Array(13 * 1024), contentType: "image/avif" } }))
+      .rejects.toMatchObject({ code: "invalid_media_size" });
+    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "logo", photo: imageInput }))
+      .rejects.toMatchObject({ code: "media_dimensions_mismatch" });
+    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "logo", photo: imageInput, companion: { bytes: validAvif, contentType: "image/png" } }))
+      .rejects.toMatchObject({ code: "unsupported_or_mismatched_media_type" });
+    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "gallery", photo: imageInput, companion: imageInput }))
+      .rejects.toMatchObject({ code: "unexpected_media_companion" });
+    // A companion slot is never uploaded on its own.
+    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "item-window", photo: imageInput }))
+      .rejects.toMatchObject({ code: "unsupported_media_slot" });
+    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "top-pick", photo: imageInput }))
+      .rejects.toMatchObject({ code: "unsupported_media_slot" });
     expect(fixture.bucket.put).not.toHaveBeenCalled();
   });
 

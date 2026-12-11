@@ -9,54 +9,61 @@ type CompressedImage = {
 
 export type CompressionResponse =
   | { type: "complete"; buffer: ArrayBuffer; width: number; height: number; quality: number; format?: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim?: number }
-  | { type: "photo-pair-complete"; renditions: Array<{ buffer: ArrayBuffer; width: number; height: number; quality: number; format: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim: number }> }
-  | { type: "error"; message: string; code?: "no_fit" | "no_2x" };
+  | { type: "error"; message: string; code?: "no_fit" };
 
-import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../domain/media-slots";
-export { PHOTO_SLOT_PIXELS, type PhotoSlot } from "../domain/media-slots";
+import { PHOTO_SLOT_PIXELS, companionSlotOf, photoSlotByteCap, type PhotoSlot } from "../domain/media-slots";
+export { COMPANION_SLOTS, PHOTO_SLOT_PIXELS, type PhotoSlot } from "../domain/media-slots";
 
+type Crop = { x: number; y: number; w: number; h: number };
 export type PhotoRendition = { blob: Blob; fileName: string; width: number; height: number; quality: number; contentType: "image/avif" | "image/webp" | "image/jpeg" | "image/png" };
-// twoX is absent when the source is too small for a 2x rendition; the 1x is then uploaded alone.
-export type PhotoRenditionPair = { oneX: PhotoRendition; twoX?: PhotoRendition; slot: PhotoSlot };
+// companion is the second file cut from the same source: a product photo's item-window file (slot "catalog") and a logo's
+// larger logo-view file (slot "logo"). Other slots have none.
+export type PreparedPhoto = { photo: PhotoRendition; companion?: PhotoRendition; slot: PhotoSlot };
 
-export async function compressPhotoPair(file: File, slot: PhotoSlot, crop?: { x: number; y: number; w: number; h: number }): Promise<PhotoRenditionPair> {
+/** One stored file for a slot from the owner's crop, plus the companion file for a product photo or a logo.
+ * The logo-view file uses the logo's own crop. Without a window crop, a product's item window is centred on the card crop
+ * (or on the photo when there is no crop). */
+export async function preparePhoto(file: File, slot: PhotoSlot, crop?: Crop, windowCrop?: Crop): Promise<PreparedPhoto> {
+  const photo = await slotRendition(file, slot, crop);
+  const companionSlot = companionSlotOf(slot);
+  if (!companionSlot) return { photo, slot };
+  const companion = companionSlot === "logo-view"
+    ? await slotRendition(file, companionSlot, crop)
+    : await slotRendition(file, companionSlot, windowCrop, crop ? { x: crop.x + crop.w / 2, y: crop.y + crop.h / 2 } : undefined);
+  return { photo, companion, slot };
+}
+
+async function slotRendition(file: File, slot: PhotoSlot, crop?: Crop, focus?: { x: number; y: number }): Promise<PhotoRendition> {
   const size = PHOTO_SLOT_PIXELS[slot];
   const worker = new Worker(new URL("./automatic-compression-worker.js", import.meta.url), { type: "module" });
   try {
-    const widths: [number, number] = [size.width, size.width * 2];
-    const { renditions } = await new Promise<Extract<CompressionResponse, { type: "photo-pair-complete" }>>((resolve, reject) => {
+    const value = await new Promise<Extract<CompressionResponse, { type: "complete" }>>((resolve, reject) => {
       worker.onmessage = (event: MessageEvent<CompressionResponse>) => {
         if (event.data?.type === "error") reject(Object.assign(new Error(event.data.message), { code: event.data.code }));
-        else if (event.data?.type === "photo-pair-complete" && event.data.renditions.length) resolve(event.data);
+        else if (event.data?.type === "complete" && event.data.buffer instanceof ArrayBuffer && event.data.buffer.byteLength > 0) resolve(event.data);
         else reject(new Error("Photo preparation returned an invalid response."));
       };
       worker.onerror = (event) => reject(new Error("Photo preparation could not run. Reload the page and try again.", { cause: event.message }));
       worker.onmessageerror = () => reject(new Error("Prepared photo data could not be read."));
-      worker.postMessage({ type: "photo-pair", file, slot, crop });
+      worker.postMessage({ type: "photo", file, slot, crop, focus });
     });
-    if (!renditions[0]) throw new Error("Photo preparation returned no 1x rendition.");
-    const rendition = (value: (typeof renditions)[number], density: "1x" | "2x"): PhotoRendition => ({
-      blob: new Blob([value.buffer], { type: value.format }),
-      fileName: `${file.name.replace(/(?<=.)\.[^.]+$/, "")}-${slot}-${density}.${value.format.split("/")[1]}`,
-      width: value.width, height: value.height, quality: value.quality, contentType: value.format,
-    });
-    const oneX = rendition(renditions[0], "1x");
-    const twoX = renditions[1] ? rendition(renditions[1], "2x") : undefined;
-    if ([oneX, twoX].filter((item): item is PhotoRendition => Boolean(item)).some((item, index) => {
-      const density = index + 1;
-      const cap = photoSlotByteCap(slot, density === 1 ? "1x" : "2x");
-      return item.blob.size === 0 || item.blob.size > cap || item.width !== widths[index] || item.height !== size.height * density;
-    })) {
+    const format = value.format ?? "image/avif";
+    const rendition: PhotoRendition = {
+      blob: new Blob([value.buffer], { type: format }),
+      fileName: `${file.name.replace(/(?<=.)\.[^.]+$/, "")}-${slot}.${format.split("/")[1]}`,
+      width: value.width, height: value.height, quality: value.quality, contentType: format,
+    };
+    if (rendition.blob.size === 0 || rendition.blob.size > photoSlotByteCap(slot) || rendition.width !== size.width || rendition.height !== size.height) {
       throw new Error("Photo rendition failed its size or dimensions check.");
     }
-    return twoX ? { oneX, twoX, slot } : { oneX, slot };
+    return rendition;
   } finally { worker.terminate(); }
 }
 
-export async function compressForUpload(file: File, slot: PhotoSlot = "gallery", density: "1x" | "2x" = "1x", kind: "photo" | "logo" = "photo", focus?: { x: number; y: number }): Promise<CompressedImage> {
+export async function compressForUpload(file: File, slot: PhotoSlot = "gallery", kind: "photo" | "logo" = "photo", focus?: { x: number; y: number }): Promise<CompressedImage> {
   const worker = new Worker(new URL("./automatic-compression-worker.js", import.meta.url), { type: "module" });
   try {
-    const { buffer, width, height, quality, format = "image/avif" } = await encodeInWorker(worker, file, slot, density, kind, focus);
+    const { buffer, width, height, quality, format = "image/avif" } = await encodeInWorker(worker, file, slot, kind, focus);
     return {
       blob: new Blob([buffer], { type: format }),
       fileName: `${file.name.replace(/(?<=.)\.[^.]+$/, "")}.${format.split("/")[1]}`,
@@ -70,7 +77,7 @@ export async function compressForUpload(file: File, slot: PhotoSlot = "gallery",
   }
 }
 
-function encodeInWorker(worker: Worker, file: File, slot: PhotoSlot, density: "1x" | "2x", kind: "photo" | "logo", focus?: { x: number; y: number }): Promise<Extract<CompressionResponse, { type: "complete" }>> {
+function encodeInWorker(worker: Worker, file: File, slot: PhotoSlot, kind: "photo" | "logo", focus?: { x: number; y: number }): Promise<Extract<CompressionResponse, { type: "complete" }>> {
   return new Promise((resolve, reject) => {
     worker.onmessage = (event: MessageEvent<CompressionResponse>) => {
       const response = event.data;
@@ -86,7 +93,7 @@ function encodeInWorker(worker: Worker, file: File, slot: PhotoSlot, density: "1
       reject(new Error("Image compression could not run. Reload the page and try again.", { cause: event.message }));
     };
     worker.onmessageerror = () => reject(new Error("The compressed image could not be read. Try again."));
-      worker.postMessage({ type: "single", file, slot, density, kind, focus });
+    worker.postMessage({ type: "single", file, slot, kind, focus });
   });
 }
 

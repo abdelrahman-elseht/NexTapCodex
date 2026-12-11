@@ -20,7 +20,6 @@ export function withProfileDraftDefaults(draft: Partial<BusinessProfileViewModel
     contact: { phone: "", ...draft.contact },
     actions: { directions: "", ...draft.actions },
     services: draft.services ?? [],
-    topPicks: draft.topPicks ?? [],
     testimonials: draft.testimonials ?? [],
     about: draft.about ?? { heading: "", body: "" },
     gallery: draft.gallery ?? [],

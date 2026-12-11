@@ -28,7 +28,7 @@ test("owner media upload sends a bounded AVIF", {
   expect(response.status()).toBe(201);
   expect(response.request().headers()["content-type"]).toBe("image/avif");
   expect(response.request().postDataBuffer()?.byteLength).toBeGreaterThan(0);
-  expect(response.request().postDataBuffer()?.byteLength).toBeLessThanOrEqual(photoSlotByteCap("gallery", "1x"));
+  expect(response.request().postDataBuffer()?.byteLength).toBeLessThanOrEqual(photoSlotByteCap("gallery"));
   await expect(page.getByText("Upload complete.", { exact: true })).toHaveText("Upload complete.");
 });
 

@@ -12,8 +12,8 @@ import { AsyncRegion as Region, failed, useRequest } from "../../staff-state";
 import { PageSelector, ContractNotice } from "../shared";
 import { photoSlotByteCap } from "@/workers/phase1-foundation/src/domain/media-slots";
 
-// Staff uploads are compressed to the gallery 1x slot cap, which is the limit the error text reports.
-const photoLimit = `${Math.round(photoSlotByteCap("gallery", "1x") / 1024)} KB`;
+// Staff uploads are compressed to the gallery slot cap, which is the limit the error text reports.
+const photoLimit = `${Math.round(photoSlotByteCap("gallery") / 1024)} KB`;
 
 export function MediaManager({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
   const [pageId, setPageId] = useState(""); const [uploadPageId, setUploadPageId] = useState(""); const [search, setSearch] = useState(""); const [file, setFile] = useState<File | null>(null); const [status, setStatus] = useState(""); const [pending, setPending] = useState(false); const [compressing, setCompressing] = useState(false); const [deleteTarget, setDeleteTarget] = useState<{ id: string; pageId: string } | null>(null); const ar = locale === "ar";

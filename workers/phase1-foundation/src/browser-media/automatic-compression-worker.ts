@@ -1,64 +1,52 @@
 import type { CompressionResponse } from "./compress-for-upload.js";
 import type encodeAvif from "@jsquash/avif/encode.js";
-import { PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, OWNER_PHOTO_MAX_BYTES, type PhotoSlot } from "../domain/media-slots.js";
+import { PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotByteCap, type PhotoSlot } from "../domain/media-slots.js";
 import { structuralSimilarity } from "./compress-for-upload.js";
 
 type Kind = "photo" | "logo";
-type Density = "1x" | "2x";
 type Focus = { x: number; y: number };
 type CropRect = { x: number; y: number; w: number; h: number };
 type Rendition = { buffer: ArrayBuffer; width: number; height: number; quality: number; format: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim: number; degraded?: boolean };
-type Request = { type: "single" | "photo-pair"; file: File; slot: PhotoSlot; density?: Density; kind?: Kind; focus?: Focus; crop?: CropRect };
+// "photo": one slot file from the owner's crop. "single": the shared upload path (no crop, optional focus point).
+type Request = { type: "single" | "photo"; file: File; slot: PhotoSlot; kind?: Kind; focus?: Focus; crop?: CropRect };
 type Candidate = Rendition;
 let encoderPromise: Promise<typeof encodeAvif> | undefined;
 const worker = self as DedicatedWorkerGlobalScope;
 
 worker.onmessage = async (event: MessageEvent<Request | File>) => {
   try {
-    const request: Request = event.data instanceof File ? { type: "single", file: event.data, slot: "gallery", density: "1x", kind: "photo" } : event.data;
+    const request: Request = event.data instanceof File ? { type: "single", file: event.data, slot: "gallery", kind: "photo" } : event.data;
     const bitmap = await createImageBitmap(request.file, { imageOrientation: "from-image" });
     try {
       const policy = PHOTO_SLOT_POLICY[request.slot];
-      const densities: Density[] = request.type === "single" ? [request.density ?? "1x"] : policy.densities.map((value) => value === 1 ? "1x" : "2x");
-      const results: Rendition[] = [];
-      for (const density of densities) {
-        const scale = density === "2x" ? 2 : 1;
-        const { width, height } = PHOTO_SLOT_PIXELS[request.slot];
-        if (density === "2x" && (bitmap.width < width * 2 || bitmap.height < height * 2)) continue;
-        const reference = cropAndResize(bitmap, width * scale, height * scale, request.focus, request.crop);
-        const kind = request.kind ?? policy.kind;
-        const soft = 1024 * policy.softKiB[scale - 1]!;
-        const cap = Math.min(OWNER_PHOTO_MAX_BYTES, 1024 * policy.capKiB[scale - 1]!);
-        let selected: Candidate | undefined;
-        try { selected = await search(reference, kind, density, soft, cap, 10, false, request.slot); } catch { /* Codec failure is eligible for WebP fallback. */ }
-        if (!selected && (density === "1x" || kind === "logo")) {
-          selected = await search(reference, kind, density, soft, cap, 6, true, request.slot).catch(() => undefined);
-        }
-        if (!selected && density === "1x") selected = await searchWebp(reference, cap).catch(() => undefined);
-        // Never block the owner on size: if nothing passed the SSIM gate, take the first AVIF under the cap.
-        if (!selected && density === "1x") selected = await searchDegraded(reference, kind, cap).catch(() => undefined);
-        const original = await keepOriginal(request.file, bitmap, reference, density, cap, selected, request.focus, request.crop);
-        if (original) selected = original;
-        if (selected) results.push(selected);
-        else if (density === "1x") throw Object.assign(new Error("No eligible rendition. Crop or replace this image."), { code: "no_fit" });
-      }
-      if (request.type === "single") {
-        const selected = results[0];
-        if (!selected) throw Object.assign(new Error("No 2x rendition is available."), { code: "no_2x" });
-        worker.postMessage({ type: "complete", ...selected }, [selected.buffer]);
-      } else worker.postMessage({ type: "photo-pair-complete", renditions: results }, results.map((result) => result.buffer));
+      const { width, height } = PHOTO_SLOT_PIXELS[request.slot];
+      // A source smaller than the slot is scaled up: the slot file always has the slot's exact size.
+      const reference = cropAndResize(bitmap, width, height, request.focus, request.crop);
+      const kind = request.kind ?? policy.kind;
+      const soft = 1024 * policy.softKiB;
+      const cap = photoSlotByteCap(request.slot);
+      let selected: Candidate | undefined;
+      try { selected = await search(reference, kind, soft, cap, 10, false, request.slot); } catch { /* Codec failure is eligible for WebP fallback. */ }
+      if (!selected) selected = await search(reference, kind, soft, cap, 6, true, request.slot).catch(() => undefined);
+      if (!selected) selected = await searchWebp(reference, cap).catch(() => undefined);
+      // Never block the owner on size: if nothing passed the SSIM gate, take the first AVIF under the cap.
+      if (!selected) selected = await searchDegraded(reference, kind, cap).catch(() => undefined);
+      const original = await keepOriginal(request.file, bitmap, reference, cap, selected, request.focus, request.crop);
+      if (original) selected = original;
+      if (!selected) throw Object.assign(new Error("No eligible rendition. Crop or replace this image."), { code: "no_fit" });
+      worker.postMessage({ type: "complete", ...selected }, [selected.buffer]);
     } finally { bitmap.close(); }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Image compression failed. Try a different image.";
-    const code = (error as { code?: "no_fit" | "no_2x" })?.code;
+    const code = (error as { code?: "no_fit" })?.code;
     const response: CompressionResponse = code ? { type: "error", message, code } : { type: "error", message };
     worker.postMessage(response);
   }
 };
 
-async function search(reference: ImageData, kind: Kind, density: Density, soft: number, cap: number, speed: number, rescue: boolean, slot: PhotoSlot): Promise<Candidate | undefined> {
+async function search(reference: ImageData, kind: Kind, soft: number, cap: number, speed: number, rescue: boolean, slot: PhotoSlot): Promise<Candidate | undefined> {
   const logo = kind === "logo";
-  const start = rescue ? logo ? 30 : 45 : logo ? 40 : density === "2x" && slot === "cover" ? 45 : 50;
+  const start = rescue ? logo ? 30 : 45 : logo ? 40 : slot === "cover" ? 45 : 50;
   const floor = rescue ? logo ? 20 : 30 : logo ? 20 : 35;
   const ceiling = rescue ? start : logo ? 70 : 70;
   const encode = await getEncoder();
@@ -88,7 +76,8 @@ async function search(reference: ImageData, kind: Kind, density: Density, soft: 
 // Last resort: ignores the SSIM gate and steps quality down from the floor until an AVIF fits the cap.
 async function searchDegraded(reference: ImageData, kind: Kind, cap: number): Promise<Candidate | undefined> {
   const encode = await getEncoder();
-  for (const quality of [30, 25, 20, 15, 10]) {
+  // Down to quality 0, so even a pure-noise photo at the largest slot (cover 780x378) fits its cap.
+  for (const quality of [30, 25, 20, 15, 10, 5, 0]) {
     const buffer = await encode(reference, { quality, speed: 6, qualityAlpha: -1, bitDepth: 8, subsample: kind === "logo" ? 3 : 1, enableSharpYUV: true, tune: 2 });
     if (buffer.byteLength <= cap) {
       const ssim = structuralSimilarity(reference, await decodePixels(buffer));
@@ -126,9 +115,9 @@ export function cropAndResize(bitmap: ImageBitmap, width: number, height: number
   return context.getImageData(0, 0, width, height);
 }
 
-async function keepOriginal(file: File, bitmap: ImageBitmap, reference: ImageData, density: Density, cap: number, selected?: Candidate, focus?: Focus, rect?: CropRect): Promise<Candidate | undefined> {
+async function keepOriginal(file: File, bitmap: ImageBitmap, reference: ImageData, cap: number, selected?: Candidate, focus?: Focus, rect?: CropRect): Promise<Candidate | undefined> {
   const supported = ["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type);
-  if (!supported || file.size > cap || bitmap.width !== reference.width || bitmap.height !== reference.height || density !== "1x") return undefined;
+  if (!supported || file.size > cap || bitmap.width !== reference.width || bitmap.height !== reference.height) return undefined;
   const pixels = cropAndResize(bitmap, reference.width, reference.height, focus, rect);
   const buffer = await file.arrayBuffer();
   const ssim = structuralSimilarity(reference, pixels);

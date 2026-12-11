@@ -43,10 +43,21 @@ export function pinchZoom(rect: CropRect, factor: number, centerX: number, cente
   return { x: Math.max(0, Math.min(1 - w, x)), y: Math.max(0, Math.min(1 - h, y)), w, h };
 }
 
-export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
+/** The pan (-1..1 each way) that centres a zoom-1 crop on a point of the source, as near as the source edges allow. */
+export function panToward(rect: CropRect, center: { x: number; y: number }): { x: number; y: number } {
+  const axis = (size: number, point: number) => size >= 1 ? 0 : Math.max(-1, Math.min(1, (2 * point - 1) / (1 - size)));
+  return { x: axis(rect.w, center.x), y: axis(rect.h, center.y) };
+}
+
+export function PhotoCropScreen({ file, slot, locale, title, hint, initialCenter, onCancel, onConfirm }: {
   file: File;
   slot: PhotoSlot;
   locale: Locale;
+  /** Heading for a second crop of the same file (the product's item window). */
+  title?: string;
+  hint?: string;
+  /** Source point (0..1) the frame starts centred on, such as the centre of the product card crop. */
+  initialCenter?: { x: number; y: number };
   onCancel: () => void;
   onConfirm: (rect: CropRect) => void;
 }) {
@@ -67,6 +78,13 @@ export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
   useEffect(() => {
     if (dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
   }, []);
+
+  const startedCentred = useRef(false);
+  useEffect(() => {
+    if (!initialCenter || !size.width || startedCentred.current) return;
+    startedCentred.current = true;
+    setPan(panToward(cropRectangle(size.width, size.height, aspect, 1, 0, 0), initialCenter));
+  }, [initialCenter, size.width, size.height, aspect]);
 
   const rect = size.width ? cropRectangle(size.width, size.height, aspect, zoom, pan.x, pan.y) : null;
   function setZoomAround(factor: number, cx = 0.5, cy = 0.5) {
@@ -97,12 +115,13 @@ export function PhotoCropScreen({ file, slot, locale, onCancel, onConfirm }: {
   // cannot beat it, so the crop is a native modal too: opened later, it stacks above the editor. Escape ("cancel") closes only the crop.
   return <dialog
     ref={dialogRef}
-    aria-label={pick(locale, "Crop photo", "اقتصاص الصورة")}
+    aria-label={title ?? pick(locale, "Crop photo", "اقتصاص الصورة")}
     onKeyDown={key}
     onCancel={(event) => { event.preventDefault(); onCancel(); }}
     className="m-auto grid w-full max-w-lg gap-4 rounded-xl bg-background p-4 text-foreground shadow-xl backdrop:bg-black/70"
   >
-      <h2 className="text-lg font-semibold">{pick(locale, "Crop photo", "اقتصاص الصورة")}</h2>
+      <h2 className="text-lg font-semibold">{title ?? pick(locale, "Crop photo", "اقتصاص الصورة")}</h2>
+      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       <div className="relative mx-auto w-full max-w-md touch-none overflow-hidden bg-black" style={{ aspectRatio: `${dims.width}/${dims.height}` }}
         onWheel={(event) => { event.preventDefault(); setZoomAround(event.deltaY < 0 ? 1.08 : 1 / 1.08); }}
         onPointerDown={(event) => {

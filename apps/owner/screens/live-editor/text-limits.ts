@@ -10,8 +10,6 @@ export const TEXT_LIMITS = {
   serviceDescription: { max: 125, en: "Service description", ar: "وصف الخدمة" },
   serviceBackTitle: { max: 31, en: "Back of the card title", ar: "عنوان خلف البطاقة" },
   serviceBullet: { max: 45, en: "Bullet point", ar: "النقطة" },
-  topPickLine: { max: 18, en: "Name line", ar: "سطر الاسم" },
-  topPickDescription: { max: 95, en: "Top pick description", ar: "وصف الاختيار المميز" },
   locationName: { max: 24, en: "Branch name", ar: "اسم الفرع" },
   locationAddress: { max: 95, en: "Address", ar: "العنوان" },
   reviewNote: { max: 60, en: "Note under the name", ar: "الملاحظة تحت الاسم" },
@@ -27,8 +25,6 @@ export function offerDescriptionMax(title: string): number {
 
 /** Service bullets on the card back: at most three, the prototype has room for three short lines. */
 export const MAX_SERVICE_BULLETS = 3;
-/** A top pick name may use two lines; the second line is typed in its own field. */
-export const MAX_TOP_PICK_NAME_LINES = 2;
 
 export function isOverLimit(value: string, limit: TextLimit): boolean {
   return value.length > limit.max;

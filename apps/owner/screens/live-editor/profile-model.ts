@@ -6,7 +6,6 @@ export type ProfileImage = {
   src: string;
   alt: string;
   mediaAssetId?: string | undefined;
-  mediaAsset2xId?: string | undefined;
   mediaContentType?: "image/avif" | "image/webp" | undefined;
 };
 
@@ -24,15 +23,6 @@ export type ProfileService = {
   price?: string;
   /** Site page: up to three short lines on the card back. */
   points?: string[];
-};
-
-export type ProfileProduct = {
-  id: string;
-  name: string;
-  description: string;
-  price: string;
-  image: ProfileImage;
-  [extra: string]: unknown;
 };
 
 export type ProfileBranch = {
@@ -62,7 +52,6 @@ export type ProfileModel = {
   actions: { directions: string; reviews?: string; catalogHref?: string };
   update?: { label: string; age: string; message: string } | undefined;
   services: ProfileService[];
-  topPicks: ProfileProduct[];
   testimonials: ProfileReview[];
   /** Heading is optional: when empty the page shows "About <business name>". */
   about: { heading?: string; body: string };
@@ -87,7 +76,7 @@ export const MOVABLE_SECTION_IDS = [
 
 /** Sections whose cards are list items addressed by index in the model array. */
 export const LIST_SECTION_IDS = [
-  "services", "top-picks", "reviews", "gallery", "social-links", "branches", "faq",
+  "services", "reviews", "gallery", "social-links", "branches", "faq",
 ] as const;
 
 export function isMovableSection(id: string): boolean {

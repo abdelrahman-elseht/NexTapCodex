@@ -3,7 +3,7 @@
 // Excludes the section bands (site-profile-bands.ts) and the footer (site-profile-frame.ts).
 import { escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel } from "../profile-view-model";
-import { analyticsAttr, inlineStart, openStatusText, siteAssetBase, siteGlyph, siteImageSources } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusText, siteAssetBase, siteGlyph, siteImageSources, siteLargeImageSrc } from "./site-profile-helpers";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy, type SiteCopyLanguage } from "./site-copy";
 
@@ -38,14 +38,41 @@ function heroRows(model: BusinessProfileViewModel): string {
   return rows.length ? `<div class="site-hero-meta">${rows.join("")}</div>` : "";
 }
 
+// A tap on the logo grows it into a window (morph-dialog.js) that shows the logo's larger file. The logo stays a plain
+// image in the owner preview, where a tap opens the business details editor instead.
+function heroLogo(model: BusinessProfileViewModel, ed: EditorMarks): string {
+  if (!model.logo.src && !model.logo.mediaAssetId) return "";
+  const logo = `<img class="site-hero-logo"${siteImageSources(model.mediaBasePath, model.logo)} alt="${escapeHtml(model.logo.alt)}">`;
+  if (ed.on) return logo;
+  const copy = siteCopy(model.language);
+  return `<button class="site-hero-logo-btn" type="button" data-md-trigger aria-controls="logo-view" aria-haspopup="dialog" aria-label="${escapeHtml(copy("Show the logo larger"))}">${logo}</button>`;
+}
+
+/** The enlarged logo window. The small logo sits under the larger file, so the window shows a picture before the larger file loads. */
+function logoWindow(model: BusinessProfileViewModel, ed: EditorMarks): string {
+  if (ed.on || (!model.logo.src && !model.logo.mediaAssetId)) return "";
+  const copy = siteCopy(model.language);
+  return [
+    `<dialog class="md-dialog is-center" id="logo-view" aria-label="${escapeHtml(model.logo.alt || copy("Logo"))}">`,
+    '<div class="md-overlay"></div>',
+    '<div class="md-surface logo-view" data-part="surface">',
+    `<img class="logo-view-small"${siteImageSources(model.mediaBasePath, model.logo)} alt="">`,
+    `<img class="logo-view-large" src="${escapeHtml(siteLargeImageSrc(model.mediaBasePath, model.logo))}" alt="" loading="lazy" decoding="async">`,
+    `<button class="sheet-close" type="button" aria-label="${copy("Close")}" data-md-close><span class="close-mark" aria-hidden="true"></span></button>`,
+    "</div>",
+    "</dialog>",
+  ].join("");
+}
+
 function hero(model: BusinessProfileViewModel, ed: EditorMarks): string {
   return [
     `<section class="site-hero"${sectionAttrs(ed, "profile-hero")}>`,
     `<div class="site-hero-cover"><img${siteImageSources(model.mediaBasePath, model.cover)} alt=""><div class="site-hero-tint"></div></div>`,
-    model.logo.src || model.logo.mediaAssetId ? `<img class="site-hero-logo"${siteImageSources(model.mediaBasePath, model.logo)} alt="${escapeHtml(model.logo.alt)}">` : "",
+    heroLogo(model, ed),
     `<h1 class="site-hero-name pop-sb">${heroName(model.businessName)}</h1>`,
     heroRows(model),
     "</section>",
+    logoWindow(model, ed),
   ].join("");
 }
 

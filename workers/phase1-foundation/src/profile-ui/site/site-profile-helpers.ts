@@ -22,12 +22,18 @@ export function siteImageSrc(mediaBasePath: string | undefined, image: ProfileIm
   return `${mediaBasePath ?? "/media"}/${encodeURIComponent(image.mediaAssetId)}.${extension}`;
 }
 
+/** The src attribute of a page photo: one stored file per slot (sized for phone screens; desktops scale it down). */
 export function siteImageSources(mediaBasePath: string | undefined, image: ProfileImage): string {
-  const src = escapeHtml(siteImageSrc(mediaBasePath, image));
-  const source2x = image.mediaAssetId
-    ? image.mediaAsset2xId && siteImageSrc(mediaBasePath, { ...image, mediaAssetId: image.mediaAsset2xId })
-    : image.src2x;
-  return ` src="${src}"${source2x ? ` srcset="${src} 1x, ${escapeHtml(source2x)} 2x"` : ""}`;
+  return ` src="${escapeHtml(siteImageSrc(mediaBasePath, image))}"`;
+}
+
+/** The larger file of an image (the logo's enlarged view); the image's own file when it has none. */
+export function siteLargeImageSrc(mediaBasePath: string | undefined, image: ProfileImage): string {
+  if (image.mediaLargeAssetId) {
+    const extension = image.mediaLargeContentType === "image/webp" ? "webp" : "avif";
+    return `${mediaBasePath ?? "/media"}/${encodeURIComponent(image.mediaLargeAssetId)}.${extension}`;
+  }
+  return image.mediaAssetId ? siteImageSrc(mediaBasePath, image) : image.srcLarge || image.src;
 }
 
 const iconFile = /^[\w.-]+\.svg$/;
@@ -43,12 +49,6 @@ export function siteIconSrc(file: string | undefined): string | undefined {
 /** Blank-line separated paragraphs, trimmed; empty paragraphs are dropped. */
 export function paragraphsOf(body: string): string[] {
   return body.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
-}
-
-/** Splits a name at its first line break ("Northside\nFlat White"); without one the head is empty. */
-export function splitLineBreak(name: string): { head: string; tail: string } {
-  const index = name.indexOf("\n");
-  return index < 0 ? { head: "", tail: name.trim() } : { head: name.slice(0, index).trim(), tail: name.slice(index + 1).trim() };
 }
 
 /** Splits "<status> · <detail>" (the open-status text); a missing detail is an empty string. */

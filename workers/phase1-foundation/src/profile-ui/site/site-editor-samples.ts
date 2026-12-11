@@ -32,7 +32,6 @@ export function withEditorSamples(view: BusinessProfileViewModel): EditorSamples
   use("contact-actions", noContact, { contact: samples.contact });
   use("update", !view.update?.message, { update: samples.update! });
   use("services", !view.services?.length, { services: samples.services });
-  use("top-picks", !view.topPicks?.length, { topPicks: samples.topPicks });
   use("reviews", !view.testimonials?.length, { testimonials: samples.testimonials });
   use("about", !view.about?.body, { about: samples.about });
   use("gallery", !view.gallery?.length, { gallery: samples.gallery });

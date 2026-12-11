@@ -5,7 +5,7 @@ import { photoSlotByteCap, type PhotoSlot } from "@/workers/phase1-foundation/sr
 const MAX_NATIVE_FALLBACK_PIXELS = 12_000_000;
 
 type NativeWebpEncoder = (file: File, maxBytes: number) => Promise<Blob | null>;
-type UploadRendition = { slot?: PhotoSlot; density?: "1x" | "2x"; kind?: "photo" | "logo"; focus?: { x: number; y: number } };
+type UploadRendition = { slot?: PhotoSlot; kind?: "photo" | "logo"; focus?: { x: number; y: number } };
 type UploadType = "image/avif" | "image/webp";
 
 export class MediaUploadError extends Error {
@@ -22,13 +22,12 @@ export async function prepareMediaUpload(
   rendition: UploadRendition = {},
 ): Promise<File> {
   const slot = rendition.slot ?? "gallery";
-  const density = rendition.density ?? "1x";
-  const maxBytes = photoSlotByteCap(slot, density);
+  const maxBytes = photoSlotByteCap(slot);
   if (isUploadType(file.type) && file.size <= maxBytes) return file;
 
   let compressed: Awaited<ReturnType<typeof compressForUpload>> | undefined;
   try {
-    compressed = await compress(file, slot, density, rendition.kind ?? "photo", rendition.focus);
+    compressed = await compress(file, slot, rendition.kind ?? "photo", rendition.focus);
   } catch {
     // The browser-native encoder is a bounded fallback for worker/WASM failures.
   }

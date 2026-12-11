@@ -31,7 +31,6 @@ export function normalizeProfileModel(raw: unknown, pageDirection: "ltr" | "rtl"
     contact: { ...contact, phone: text(contact.phone) },
     actions: { ...actions, directions: text(actions.directions), reviews: text(actions.reviews) },
     services: list(source.services),
-    topPicks: list(source.topPicks),
     testimonials: list(source.testimonials),
     about: { ...about, heading: text(about.heading), body: text(about.body) },
     gallery: list(source.gallery),

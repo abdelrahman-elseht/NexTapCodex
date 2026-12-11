@@ -35,7 +35,7 @@ async function fixture(): Promise<{ databasePath: string; outputDirectory: strin
     analyticsPageId: "page", language: "en", direction: "ltr", brandName: "Catalog business", businessName: "Catalog business",
     logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Catalog business" },
     cover: { src: "/profile-assets/site/assets/cover.png", alt: "Cover" }, location: "Cairo", openStatus: "Open", rating: "5.0",
-    contact: { phone: "+201000000000" }, actions: { directions: "https://example.invalid/map" }, services: [], topPicks: [],
+    contact: { phone: "+201000000000" }, actions: { directions: "https://example.invalid/map" }, services: [],
     testimonials: [], about: { heading: "About", body: "Synthetic" }, gallery: [], socialLinks: [], openingHours: [],
     branches: [], faqs: [], payments: [], footerLogo: { src: "/profile-assets/site/assets/logo.svg", alt: "NexTap" },
   };

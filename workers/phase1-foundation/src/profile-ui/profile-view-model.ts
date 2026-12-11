@@ -9,10 +9,11 @@ export interface ProfileImage {
   src: string;
   alt: string;
   mediaAssetId?: string;
-  mediaAsset2xId?: string;
   mediaContentType?: "image/avif" | "image/webp";
-  /** Optional high-density source for local demo photos. */
-  src2x?: string;
+  /** The logo's larger file for the tap-to-enlarge view: srcLarge for a bundled asset, or the private companion media file. */
+  srcLarge?: string;
+  mediaLargeAssetId?: string;
+  mediaLargeContentType?: "image/avif" | "image/webp";
 }
 
 export interface ProfileLink {
@@ -49,23 +50,6 @@ export interface ProfileOffer {
   priceBefore?: string;
   priceAfter?: string;
   endsAtUtc: string;
-}
-
-export interface ProfileProduct {
-  id: string;
-  name: string;
-  description: string;
-  /** Longer copy for the item window; the card shows description. */
-  details?: string;
-  price: string;
-  image: ProfileImage;
-  category?: string;
-  featured?: boolean;
-  customizable?: boolean;
-  /** defaultValue: the option value chosen when the window opens (the first value when omitted). */
-  options?: Array<{ name: string; values: string[]; defaultValue?: string }>;
-  analyticsTracked?: boolean;
-  offer?: ProfileOffer;
 }
 
 export interface ProfileBranch {
@@ -127,7 +111,6 @@ export interface BusinessProfileViewModel {
   catalogSearchLabel?: string;
   update?: { label: string; age: string; message: string };
   services: ProfileService[];
-  topPicks: ProfileProduct[];
   testimonials: Array<{ quote: string; author: string; rating?: string; /** Second line under the author, e.g. "Regular since 2022"; max 60 characters. */ note?: string }>;
   /** Heading is optional: when empty the page shows "About <business name>". */
   about: { heading?: string; body: string };

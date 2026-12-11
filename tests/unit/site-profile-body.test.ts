@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 
-// The demo with its live offers removed, so the server renders the top pick cards.
+// The demo with its live offers removed: a page with no catalog has no Top picks band.
 const withoutLiveOffers = (): BusinessProfileViewModel => {
   const model: BusinessProfileViewModel = { ...northsideDemoProfile };
   delete model.liveOffers;
@@ -29,7 +29,6 @@ const sparse: BusinessProfileViewModel = {
   contact: { phone: "+14165550148" },
   actions: { directions: "https://maps.google.com/?q=Kiosk" },
   services: [],
-  topPicks: [],
   testimonials: [],
   about: { body: "" },
   gallery: [],
@@ -97,10 +96,10 @@ describe("bound site profile body", () => {
     expect(runGate(false, false).el.hidden).toBe(false);
     const cached = runGate(true, true);
     expect(cached.el.hidden).toBe(true);
-    cached.timers[0]();
+    cached.timers[0]!();
     expect(cached.el.removed).toBe(true);
     const slow = runGate(true, false);
-    slow.timers[0]();
+    slow.timers[0]!();
     expect(slow.el.hidden).toBe(false);
   });
 
@@ -160,14 +159,22 @@ describe("bound site profile body", () => {
     expect(renderSiteProfileBody(northsideDemoProfile)).toContain(">About Northside</h2>");
   });
 
-  it("renders one optional line break in a top pick name as a second line, and no raw newline", () => {
-    // Without live offers the server renders the top pick cards (the fallback).
-    const html = renderSiteProfileBody(withoutLiveOffers());
-    expect(html).toContain('<span dir="auto" class="os-sb body-lg text-1">Northside</span>');
-    expect(html).toContain('<p dir="auto" class="os-sb body-lg text-1">Flat White</p>');
-    expect(html).not.toContain("Northside\nFlat White");
-    const plain = renderSiteProfileBody({ ...withoutLiveOffers(), topPicks: [{ id: "x", name: "Filter", description: "d", price: "3.00 EGP", image: { src: "/a.png", alt: "" } }] });
-    expect(plain).toContain('<p dir="auto" class="os-sb body-lg text-1">Filter</p>');
+  it("shows Top picks only on a page with a catalog, as the catalog's offer cards", () => {
+    const withCatalog = renderSiteProfileBody(northsideDemoProfile);
+    expect(withCatalog).toContain(">Top picks</h2>");
+    expect(withCatalog).toContain('id="home-offers"');
+    const withoutCatalog = renderSiteProfileBody(withoutLiveOffers());
+    expect(withoutCatalog).not.toContain(">Top picks</h2>");
+    expect(withoutCatalog).not.toContain('id="home-offers"');
+  });
+
+  it("makes the logo a button that opens the larger logo in a morph window", () => {
+    const html = renderSiteProfileBody(northsideDemoProfile);
+    expect(html).toContain('class="site-hero-logo-btn" type="button" data-md-trigger aria-controls="logo-view" aria-haspopup="dialog" aria-label="Show the logo larger"');
+    expect(html).toContain('<dialog class="md-dialog is-center" id="logo-view"');
+    expect(html).toContain('/profile-assets/site/assets/logo-photo-view.avif');
+    // Arabic copy for the button label.
+    expect(renderSiteProfileBody(northsideDemoProfileAr)).toContain('aria-label="عرض الشعار بحجم أكبر"');
   });
 
   it("adds the Wi-Fi tile only when Wi-Fi is published", () => {
@@ -180,12 +187,11 @@ describe("bound site profile body", () => {
 
 describe("profile content validation", () => {
   it("keeps drafts without the new fields valid", () => {
-    expect(() => validateProfileContentFields({ testimonials: [{ quote: "q", author: "a" }], topPicks: [{ name: "Plain" }], about: { body: "x" } })).not.toThrow();
+    expect(() => validateProfileContentFields({ testimonials: [{ quote: "q", author: "a" }], about: { body: "x" } })).not.toThrow();
   });
 
-  it("rejects a review note over 60 characters and a top pick name with two line breaks", () => {
+  it("rejects a review note over 60 characters", () => {
     expect(() => validateProfileContentFields({ testimonials: [{ quote: "q", author: "a", note: "x".repeat(61) }] })).toThrow();
-    expect(() => validateProfileContentFields({ topPicks: [{ name: "a\nb\nc" }] })).toThrow();
-    expect(() => validateProfileContentFields({ topPicks: [{ name: "a\nb" }], testimonials: [{ quote: "q", author: "a", note: "x".repeat(60) }] })).not.toThrow();
+    expect(() => validateProfileContentFields({ testimonials: [{ quote: "q", author: "a", note: "x".repeat(60) }] })).not.toThrow();
   });
 });

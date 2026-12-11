@@ -25,7 +25,7 @@ export async function publishCatalogArtifact(env: CatalogPublicationEnvironment,
   const sourceRows = await loadPublicationMedia(env.DB, input.pageId, input.businessId, []);
   const imageIds = new Set(candidate.products.flatMap((product) => product.imageAssetId ? [product.imageAssetId] : []));
   for (const asset of sourceRows) {
-    if (imageIds.has(asset.id) && asset.rendition2xId) imageIds.add(asset.rendition2xId);
+    if (imageIds.has(asset.id) && asset.companionAssetId) imageIds.add(asset.companionAssetId);
   }
   const sources = sourceRows.filter((asset) => imageIds.has(asset.id));
   const publicCatalog = transformCatalogMedia(candidate, new Map(sources.map((asset) => [asset.id, asset])));

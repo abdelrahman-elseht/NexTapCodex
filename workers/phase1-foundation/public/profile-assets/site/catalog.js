@@ -93,7 +93,7 @@
     const pct = p.was ? Math.round((1 - p.price / p.was) * 100) : 0;
     const sticker = p.was ? stickerHTML(p, pct) : '';
     card.innerHTML = `
-      ${p.photo ? `<img class="product-photo" data-part="image" src="${SiteEscape.html(p.photo)}"${p.photoSrcset ? ` srcset="${SiteEscape.html(p.photoSrcset)}"` : ''} width="326" height="220" alt="" loading="lazy" decoding="async">` : '<div class="product-photo" data-part="image"></div>'}
+      ${p.photo ? `<img class="product-photo" data-part="image" src="${SiteEscape.html(p.photo)}" width="350" height="440" alt="" loading="lazy" decoding="async">` : '<div class="product-photo" data-part="image"></div>'}
       <div class="glass"></div>
       <div class="product-info">
         <div class="product-head">
@@ -561,11 +561,24 @@
   // Nothing a visitor can reach should still be loading when they tap it: once the first cards are in, the photos
   // behind SEE MORE and the other categories follow at low priority while the browser is idle.
   (window.requestIdleCallback || ((done) => setTimeout(done, 1500)))(() => views.forEach((v) => v.products.forEach((p) => {
+    warmWindow(p);
     const img = p.node.querySelector('img.product-photo');
     if (!img || img.loading === 'eager') return;
     img.fetchPriority = 'low';
     img.loading = 'eager';
   })));
+  // The item window has its own wide photo (cut from the same upload as the card photo). It loads in the background
+  // with the card photos, so the window opens on it; one not loaded yet takes over from the card photo once decoded.
+  const windowImages = new Map();
+  function warmWindow(p) {
+    if (!p.windowPhoto || windowImages.has(p.windowPhoto)) return;
+    const image = new Image();
+    image.fetchPriority = 'low';
+    image.decoding = 'async';
+    image.src = p.windowPhoto;
+    windowImages.set(p.windowPhoto, image);
+  }
+  const windowReady = (p) => { const image = p.windowPhoto && windowImages.get(p.windowPhoto); return Boolean(image && image.complete && image.naturalWidth); };
 
   /* =========================================================
      ITEM WINDOW
@@ -727,8 +740,8 @@
     if (details) builtDetails.set(details, [...row, ...includes]);
   }
 
-  // The file the item's card (or offer card) already shows. The card's srcset picks the 2x file on a phone, while
-  // p.photo is the 1x file, so the window used to download a second file on open: the photo that came late.
+  // The file the item's card (or offer card) already shows, so the window can show it at once while its own window file
+  // is still loading, instead of an empty frame.
   function loadedPhoto(p) {
     const cards = p.node ? [p.node.querySelector('img.product-photo')] : [...document.querySelectorAll('img.offer-img')].filter((img) => img.getAttribute('src') === p.photo);
     const ready = cards.find((img) => img && img.complete && img.naturalWidth);
@@ -752,8 +765,10 @@
 
     // The slides are rebuilt only for a different photo: reopening the same item keeps its decoded photos instead of
     // making new images that paint blank while the window grows.
-    if (photoTrack.dataset.photo !== (p.photo || '')) {
-      photoTrack.dataset.photo = p.photo || '';
+    const windowSrc = p.windowPhoto || p.photo || '';
+    if (photoTrack.dataset.photo !== windowSrc) {
+      photoTrack.dataset.photo = windowSrc;
+      const late = p.windowPhoto && !windowReady(p);
       photoTrack.replaceChildren();
       for (let i = 0; i < 3; i++) {
         const slide = el('div', 'photo-slide');
@@ -761,15 +776,19 @@
           const image = new Image();
           image.alt = '';
           image.decoding = 'sync';   // drawn in the window's first frame, not a moment later
-          const ready = loadedPhoto(p);
-          if (ready) image.src = ready;
-          else {
-            if (p.photoSrcset) image.srcset = p.photoSrcset;
-            image.src = p.photo;
-          }
+          if (p.windowPhoto && !late) image.src = p.windowPhoto;
+          else image.src = loadedPhoto(p) || p.photo;
           slide.appendChild(image);
         }
         photoTrack.appendChild(slide);
+      }
+      if (late) {
+        warmWindow(p);
+        const next = windowImages.get(p.windowPhoto);
+        next.decode().then(() => {
+          if (photoTrack.dataset.photo !== windowSrc) return;
+          photoTrack.querySelectorAll('img').forEach((image) => { image.src = p.windowPhoto; });
+        }, () => {});
       }
     }
     // back to the first photo; the dots are made for the slides (carousel.js)

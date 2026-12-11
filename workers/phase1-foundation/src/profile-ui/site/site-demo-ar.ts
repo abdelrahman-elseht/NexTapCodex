@@ -107,7 +107,7 @@ export const northsideDemoProfileAr: BusinessProfileViewModel = {
   catalogSearchLabel: "ابحث عن القهوة والمعجنات والمزيد",
   brandName: "مقهى نورثسايد",
   businessName: "مقهى نورثسايد",
-  logo: { src: northsideDemoProfile.logo.src, alt: "شعار مقهى نورثسايد" },
+  logo: { ...northsideDemoProfile.logo, alt: "شعار مقهى نورثسايد" },
   location: "شارع كوين ويست، تورنتو",
   openStatus: "مفتوح الآن · حتى 5:00 م",
   rating: "4.9",
@@ -116,11 +116,6 @@ export const northsideDemoProfileAr: BusinessProfileViewModel = {
     { ...northsideDemoProfile.services[0]!, title: "قهوة مختارة", description: "إسبريسو وتحضير بالدفعات ومصادر أحادية متغيرة.", points: ["إسبريسو وتحضير بالدفعات", "مصادر أحادية متغيرة", "يُحضَّر عند الطلب"], price: "60.00 ج.م" },
     { ...northsideDemoProfile.services[1]!, title: "خدمة البار", description: "خدمة قهوة ومعجنات لمناسبتك القادمة.", points: ["بار باريستا وإسبريسو", "معجنات من مخبزنا", "تجهيز حتى 50 ضيفًا"], price: "2500.00 ج.م" },
     { ...northsideDemoProfile.services[2]!, title: "لحظة مميزة", description: "احجز غرفتنا المشمسة الخلفية لمناسبة صغيرة.", points: ["تتسع لـ 20 ضيفًا", "باقة قهوة ومعجنات", "حجز مسبق"], price: "1200.00 ج.م" },
-  ],
-  topPicks: [
-    { ...northsideDemoProfile.topPicks[0]!, name: "نورثسايد\nفلات وايت", description: "إسبريسو مزدوج، حليب شوفان ناعم", price: "5.50 ج.م", image: { ...northsideDemoProfile.topPicks[0]!.image, alt: "فلات وايت نورثسايد" } },
-    { ...northsideDemoProfile.topPicks[1]!, name: "بن الهال\nالصباحي", description: "معجون في المكان كل صباح", price: "4.25 ج.م", image: { ...northsideDemoProfile.topPicks[1]!.image, alt: "بن الهال الصباحي" } },
-    { ...northsideDemoProfile.topPicks[2]!, name: "أحادي المصدر\nبور أوفر", description: "حبوب متغيرة، تُحضَّر عند الطلب", price: "6.00 ج.م", image: { ...northsideDemoProfile.topPicks[2]!.image, alt: "بور أوفر أحادي المصدر" } },
   ],
   testimonials: [
     { quote: "أفضل فلات وايت في الجهة الغربية، وبن الهال لا يُقاوَم.", author: "مايا ر.", rating: "5.0", note: "زبونة دائمة منذ 2022" },

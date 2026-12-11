@@ -25,7 +25,6 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
     "contact-actions": ["Contact buttons", "أزرار التواصل"],
     update: ["Update banner", "شريط التحديث"],
     services: ["Service", "الخدمة"],
-    "top-picks": ["Top pick", "الاختيار المميز"],
     reviews: ["Customer review", "تقييم العميل"],
     about: ["About", "نبذة عنا"],
     gallery: ["Gallery photo", "صورة المعرض"],
@@ -50,7 +49,7 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
 
 /** Every profile section id that has an editor here, plus the self-saving catalog, offers, order type and Wi-Fi editors. */
 const PROFILE_EDITOR_IDS = [
-  "profile-hero", "profile-footer", "add-contact", "contact-actions", "update", "services", "top-picks", "reviews", "about",
+  "profile-hero", "profile-footer", "add-contact", "contact-actions", "update", "services", "reviews", "about",
   "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "order-charges",
 ];
 
@@ -63,7 +62,6 @@ export function isEditableSection(section: string): boolean {
 export function listTitle(section: string, locale: Locale): string {
   const names: Record<string, [string, string]> = {
     services: ["Services", "الخدمات"],
-    "top-picks": ["Top picks", "الاختيارات المميزة"],
     reviews: ["Reviews", "التقييمات"],
     gallery: ["Gallery", "معرض الصور"],
     "social-links": ["Social links", "روابط التواصل"],
@@ -82,7 +80,6 @@ export function SectionEditor({ section, ...props }: EditorProps & { section: st
     case "contact-actions": return <ContactEditor {...props} section="contact-actions" />;
     case "update": return <UpdateEditor {...props} />;
     case "services": return <CardItemEditor {...props} section="services" />;
-    case "top-picks": return <CardItemEditor {...props} section="top-picks" />;
     case "reviews": return <ReviewEditor {...props} />;
     case "about": return <AboutEditor {...props} />;
     case "gallery": return <GalleryEditor {...props} />;

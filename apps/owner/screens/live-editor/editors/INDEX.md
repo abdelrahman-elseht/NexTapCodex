@@ -7,8 +7,8 @@ Parent: [live editor](../INDEX.md). This folder owns the dialog bodies for each 
 - `editor-footer.tsx`: Cancel, Done (gated by validation), and delete with an inline confirm.
 - `list-overview.tsx`: list of cards for a list section tapped outside a card; arrow reordering and add.
 - `controls.tsx`: switch, segmented, chips, star picker, labelled field, auto-growing textarea.
-- `photo-picker.tsx`: private media library and upload via `apps/owner/api.ts` and `apps/owner/media-upload.ts`; `imageUrl` builds preview and bundled asset URLs.
-- `photo-crop-screen.tsx`: owner photo crop interaction and normalized rectangle math for slot aspect ratios.
+- `photo-picker.tsx`: private media library and upload via `apps/owner/api.ts` and `apps/owner/media-upload.ts`; `imageUrl` builds preview and bundled asset URLs. The library shows only photos made for the slot; a product photo gets a second crop for the item window before upload.
+- `photo-crop-screen.tsx`: owner photo crop interaction and normalized rectangle math for slot aspect ratios; optional `title`, `hint` and `initialCenter` for the item-window crop.
 - Profile editors per group: `card-item-editor.tsx` (services, top picks), `review-editor.tsx`, `faq-editor.tsx`, `social-editor.tsx`, `branch-editor.tsx`, `gallery-editor.tsx`, `hero-editor.tsx` (rating via `RatingPicker` in `controls.tsx`), `about-editor.tsx`, `contact-editor.tsx` (phone, WhatsApp, directions), `hours-editor.tsx`, `payments-editor.tsx`, `update-editor.tsx`, `order-charges-editor.tsx` (on-site, delivery, pickup tabs; live 100 EGP example), `footer-logo-editor.tsx` (footer photo), `list-overview.tsx` (list window: sample notice, Add, arrow reorder).
 - Self-saving editors (own APIs, not the profile draft); routed by `external-editor.tsx`:
   - `option-groups-editor.tsx`: the option-group form shared by products and bundle offers (group names, choices typed with Enter, page-language text) and the option model helpers `optionDraftsFrom` / `optionsFrom`.

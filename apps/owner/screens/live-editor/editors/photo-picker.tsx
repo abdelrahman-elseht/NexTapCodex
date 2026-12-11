@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { ownerGet, ownerPath, ownerRequest } from "@/apps/owner/api";
-import { OwnerMediaUploadError, prepareOwnerMediaRenditions, type PhotoSlot } from "@/apps/owner/media-upload";
+import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
@@ -13,7 +13,18 @@ import type { ProfileImage } from "../profile-model";
 
 export type EditorContext = { businessId: string; pageId: string; locale: Locale };
 
-type LibraryAsset = { id: string; contentType: string; rendition2xId?: string | null };
+/** A library photo. Each upload is made for one spot, so the library shows only photos of the spot's exact size. */
+type LibraryAsset = { id: string; contentType: string; companionAssetId?: string | null; width?: number | null; height?: number | null };
+
+function fitsSlot(asset: LibraryAsset, slot: PhotoSlot): boolean {
+  const size = PHOTO_SLOT_PIXELS[slot];
+  if (typeof asset.width !== "number" || typeof asset.height !== "number") return false;
+  // A product photo needs its item-window file and a logo its larger file, so a library photo without one is left out.
+  return asset.width === size.width && asset.height === size.height && (!(slot in COMPANION_SLOTS) || Boolean(asset.companionAssetId));
+}
+
+/** One upload in progress: the card crop first, then for a product the item-window crop of the same file. */
+type CropStep = { file: File; card?: CropRect };
 
 const ALLOWED_TYPES = ["image/avif", "image/webp"] as const;
 /** Raster formats the browser can decode and compress; SVG and others are refused before processing. */
@@ -48,7 +59,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
   const [assets, setAssets] = useState<LibraryAsset[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [cropStep, setCropStep] = useState<CropStep | null>(null);
+  const cropFile = cropStep?.file ?? null;
   const chooseButton = useRef<HTMLButtonElement>(null);
   const wasCropping = useRef(false);
   // A saved photo id carries no content type, which sets the preview extension; the library supplies it.
@@ -78,12 +90,12 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       setMessage(pick(locale, "This photo format cannot be shown. Choose another photo.", "لا يمكن عرض صيغة هذه الصورة. اختر صورة أخرى."));
       return;
     }
-    onChange({ src: "", alt, mediaAssetId: asset.id, ...(asset.rendition2xId ? { mediaAsset2xId: asset.rendition2xId } : {}), mediaContentType: asset.contentType });
+    onChange({ src: "", alt, mediaAssetId: asset.id, mediaContentType: asset.contentType });
     setMessage("");
     setOpen(false);
   }
 
-  async function upload(file: File, crop: CropRect) {
+  async function upload(file: File, crop: CropRect, windowCrop?: CropRect) {
     if (!(UPLOAD_TYPES as readonly string[]).includes(file.type)) {
       setMessage(pick(locale, "Use a PNG, JPG or WebP photo.", "استخدم صورة بصيغة PNG أو JPG أو WebP."));
       return;
@@ -91,12 +103,12 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
     setBusy(true);
     setMessage(pick(locale, "Preparing photo…", "جارٍ تجهيز الصورة…"));
     try {
-      const prepared = await prepareOwnerMediaRenditions(file, slot, crop);
+      const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
       setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
       const payload = new FormData();
       payload.set("slot", prepared.slot);
-      payload.set("oneX", prepared.oneX.blob, prepared.oneX.fileName);
-      if (prepared.twoX) payload.set("twoX", prepared.twoX.blob, prepared.twoX.fileName);
+      payload.set("photo", prepared.photo.blob, prepared.photo.fileName);
+      if (prepared.companion) payload.set("companion", prepared.companion.blob, prepared.companion.fileName);
       const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
         method: "POST",
         body: payload,
@@ -130,17 +142,19 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
             <Input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" disabled={busy} onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
-              if (file) setCropFile(file);
+              if (file) setCropStep({ file });
             }} />
           </label>
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
-          {assets === null ? (
+          {(() => {
+            const fitting = assets?.filter((asset) => fitsSlot(asset, slot)) ?? null;
+            return fitting === null ? (
             <p className="text-sm text-muted-foreground">{pick(locale, "Loading your photos…", "جارٍ تحميل صورك…")}</p>
-          ) : assets.length === 0 ? (
+          ) : fitting.length === 0 ? (
             <p className="text-sm text-muted-foreground">{pick(locale, "No photos yet. Upload one above.", "لا توجد صور بعد. ارفع صورة من الأعلى.")}</p>
           ) : (
             <ul className="grid grid-cols-3 gap-2">
-              {assets.map((asset) => {
+              {fitting.map((asset) => {
                 const selected = image?.mediaAssetId === asset.id;
                 return (
                   <li key={asset.id}>
@@ -161,11 +175,31 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
                 );
               })}
             </ul>
-          )}
+          );
+          })()}
         </div>
       )}
       {!open && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
-      {cropFile && <PhotoCropScreen file={cropFile} slot={slot} locale={locale} onCancel={() => setCropFile(null)} onConfirm={(crop) => { setCropFile(null); void upload(cropFile, crop); }} />}
+      {cropStep && !cropStep.card && <PhotoCropScreen key="card" file={cropStep.file} slot={slot} locale={locale} onCancel={() => setCropStep(null)} onConfirm={(crop) => {
+        if (slot === "catalog") { setCropStep({ file: cropStep.file, card: crop }); return; }
+        setCropStep(null);
+        void upload(cropStep.file, crop);
+      }} />}
+      {cropStep?.card && <PhotoCropScreen
+        key="window"
+        file={cropStep.file}
+        slot={COMPANION_SLOTS.catalog}
+        locale={locale}
+        title={pick(locale, "Crop for the item window", "اقتصاص نافذة المنتج")}
+        hint={pick(locale, "This wide crop shows when a customer opens the product.", "يظهر هذا الاقتصاص العريض عندما يفتح العميل المنتج.")}
+        initialCenter={{ x: cropStep.card.x + cropStep.card.w / 2, y: cropStep.card.y + cropStep.card.h / 2 }}
+        onCancel={() => setCropStep(null)}
+        onConfirm={(windowCrop) => {
+          const { file, card } = cropStep;
+          setCropStep(null);
+          void upload(file, card!, windowCrop);
+        }}
+      />}
     </div>
   );
 }

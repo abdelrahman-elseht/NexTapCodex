@@ -9,7 +9,7 @@ import { pick, type Locale } from "./copy";
 const sectionByField: Record<string, string> = {
   "profile-hero": "profile-hero", "contact-actions": "contact-actions", businessName: "profile-hero", logo: "profile-hero", cover: "profile-hero", location: "profile-hero", openStatus: "profile-hero", rating: "profile-hero",
   contact: "add-contact", "contact.phone": "add-contact", actions: "contact-actions", "actions.directions": "contact-actions", "actions.reviews": "contact-actions",
-  services: "services", topPicks: "top-picks", testimonials: "reviews", about: "about", gallery: "gallery",
+  services: "services", testimonials: "reviews", about: "about", gallery: "gallery",
   socialLinks: "social-links", openingHours: "opening-hours", branches: "branches", faqs: "faq",
   payments: "payment-options", vodafoneCash: "payment-options",
 };

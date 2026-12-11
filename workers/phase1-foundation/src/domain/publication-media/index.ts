@@ -16,7 +16,8 @@ export interface PublicationMediaRow {
   width: number | null;
   height: number | null;
   publicId: string;
-  rendition2xId?: string | null;
+  /** The photo's companion file (media_asset_renditions): a product's item-window file or a logo's logo-view file. */
+  companionAssetId?: string | null;
 }
 
 export async function loadPublicationMedia(
@@ -26,16 +27,16 @@ export async function loadPublicationMedia(
   brandAssetIds: string[],
 ): Promise<PublicationMediaRow[]> {
   const result = await db.prepare(`SELECT DISTINCT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height,
-      (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id AND density=2) AS rendition2xId FROM page_media_references r
+      (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId FROM page_media_references r
     JOIN media_assets m ON m.id = r.media_asset_id AND m.page_id = r.page_id
     WHERE r.page_id = ? AND m.privacy = 'private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     UNION
     SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height,
-      (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id AND density=2) AS rendition2xId FROM media_assets m
+      (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId FROM media_assets m
     WHERE m.id IN (?, ?) AND m.business_id = ? AND m.privacy = 'private'
       AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     UNION
-    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, NULL AS rendition2xId
+    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, NULL AS companionAssetId
     FROM media_assets m JOIN media_asset_renditions r ON r.rendition_asset_id=m.id
     WHERE r.media_asset_id IN (SELECT media_asset_id FROM page_media_references WHERE page_id = ? UNION SELECT ? UNION SELECT ?)
       AND m.business_id = ? AND m.privacy='private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
@@ -74,10 +75,9 @@ export function transformProfileMedia(
     if (typeof record.mediaAssetId === "string") {
       const asset = assets.get(record.mediaAssetId);
       if (!asset) throw new DomainError("publication_media_reference_missing", 409);
-      const rendition2x = asset.rendition2xId ? assets.get(asset.rendition2xId) : undefined;
-      const publicImage: Record<string, unknown> = { ...record, mediaAssetId: asset.publicId, mediaContentType: asset.content_type };
-      delete publicImage.mediaAsset2xId;
-      return rendition2x ? { ...publicImage, mediaAsset2xId: rendition2x.publicId } : publicImage;
+      const large = asset.companionAssetId ? assets.get(asset.companionAssetId) : undefined;
+      return { ...record, mediaAssetId: asset.publicId, mediaContentType: asset.content_type,
+        ...(large ? { mediaLargeAssetId: large.publicId, mediaLargeContentType: large.content_type } : {}) };
     }
     return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
   }
@@ -99,18 +99,45 @@ export async function previewCatalogMedia(db: D1Database, businessId: string, im
   return Object.fromEntries([...types].map(([id, type]) => [id, `${basePath}/${encodeURIComponent(id)}.${type === "image/webp" ? "webp" : "avif"}`]));
 }
 
+/** The owner preview's draft catalog with each product photo's item-window file attached, as publication attaches it. */
+export async function attachPreviewWindows<T extends { products: Array<{ imageAssetId: string | null }> }>(db: D1Database, businessId: string, catalog: T): Promise<T> {
+  const ids = [...new Set(catalog.products.flatMap((product) => product.imageAssetId ? [product.imageAssetId] : []))];
+  if (!ids.length) return catalog;
+  const rows = await db.prepare(`SELECT r.media_asset_id AS cardId, m.id AS windowId, m.content_type AS contentType FROM media_asset_renditions r
+    JOIN media_assets m ON m.id = r.rendition_asset_id WHERE r.role = 'item-window' AND m.business_id = ? AND m.deleted_at IS NULL
+      AND r.media_asset_id IN (${ids.map(() => "?").join(",")})`)
+    .bind(businessId, ...ids).all<{ cardId: string; windowId: string; contentType: "image/avif" | "image/webp" }>();
+  const windows = new Map((rows.results ?? []).map((row) => [row.cardId, row]));
+  return { ...catalog, products: catalog.products.map((product) => {
+    const window = product.imageAssetId ? windows.get(product.imageAssetId) : undefined;
+    return window ? { ...product, imageWindowAssetId: window.windowId, imageWindowContentType: window.contentType } : product;
+  }) };
+}
+
+/** The logo-view file of each logo among the ids, for the owner preview's enlarged logo (publication links it the same way). */
+async function logoViewFiles(db: D1Database, businessId: string, ids: string[]): Promise<Map<string, { id: string; contentType: "image/avif" | "image/webp" }>> {
+  const rows = await db.prepare(`SELECT r.media_asset_id AS logoId, m.id, m.content_type AS contentType FROM media_asset_renditions r
+    JOIN media_assets m ON m.id = r.rendition_asset_id WHERE r.role = 'logo-view' AND m.business_id = ? AND m.deleted_at IS NULL
+      AND r.media_asset_id IN (${ids.map(() => "?").join(",")})`)
+    .bind(businessId, ...ids).all<{ logoId: string; id: string; contentType: "image/avif" | "image/webp" }>();
+  return new Map((rows.results ?? []).map((row) => [row.logoId, { id: row.id, contentType: row.contentType }]));
+}
+
 export async function applyMediaContentTypes(
   db: D1Database, profile: BusinessProfileViewModel, businessId: string,
 ): Promise<BusinessProfileViewModel> {
   const ids = [...new Set(collectMediaIds(profile))];
   if (!ids.length) return profile;
   const types = await mediaContentTypes(db, businessId, ids);
+  const larges = await logoViewFiles(db, businessId, ids);
   function mapValue(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(mapValue);
     if (!value || typeof value !== "object") return value;
     const record = value as Record<string, unknown>;
     if (typeof record.mediaAssetId === "string" && types.has(record.mediaAssetId)) {
-      return { ...record, mediaContentType: types.get(record.mediaAssetId) };
+      const large = larges.get(record.mediaAssetId);
+      return { ...record, mediaContentType: types.get(record.mediaAssetId),
+        ...(large ? { mediaLargeAssetId: large.id, mediaLargeContentType: large.contentType } : {}) };
     }
     return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
   }
@@ -127,8 +154,9 @@ export function transformCatalogMedia(
       if (!product.imageAssetId) return product;
       const asset = assets.get(product.imageAssetId);
       if (!asset) throw new DomainError("publication_catalog_media_missing", 409);
-      const rendition2x = asset.rendition2xId ? assets.get(asset.rendition2xId) : undefined;
-      return { ...product, imageAssetId: asset.publicId, imageContentType: asset.content_type as "image/avif" | "image/webp", ...(rendition2x ? { imageAsset2xId: rendition2x.publicId } : {}) };
+      const window = asset.companionAssetId ? assets.get(asset.companionAssetId) : undefined;
+      return { ...product, imageAssetId: asset.publicId, imageContentType: asset.content_type as "image/avif" | "image/webp",
+        ...(window ? { imageWindowAssetId: window.publicId, imageWindowContentType: window.content_type as "image/avif" | "image/webp" } : {}) };
     }),
   };
 }

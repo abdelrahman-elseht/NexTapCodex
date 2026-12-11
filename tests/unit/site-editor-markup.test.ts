@@ -14,7 +14,6 @@ const { update: _update, wifi: _wifi, ...withoutOptional } = northsideDemoProfil
 const emptyBusiness: BusinessProfileViewModel = {
   ...withoutOptional,
   services: [],
-  topPicks: [],
   testimonials: [],
   gallery: [],
   socialLinks: [],
@@ -46,22 +45,25 @@ describe("owner preview markup", () => {
     expect(html).not.toContain("editor-bridge");
   });
 
-  it("renders 1x/2x srcset for paired owner photos and keeps legacy media single-source", () => {
-    const paired = {
+  it("renders one file per owner photo, and the logo window's larger file only when the logo has one", () => {
+    const owned = {
       ...northsideDemoProfile,
       mediaBasePath: "/media",
-      logo: { src: "", alt: "", mediaAssetId: "logo-1x", mediaAsset2xId: "logo-2x", mediaContentType: "image/avif" as const },
-      cover: { src: "", alt: "", mediaAssetId: "cover-1x", mediaAsset2xId: "cover-2x", mediaContentType: "image/avif" as const },
-      gallery: [{ src: "", alt: "Paired", mediaAssetId: "gallery-1x", mediaAsset2xId: "gallery-2x", mediaContentType: "image/avif" as const }],
+      logo: { src: "", alt: "", mediaAssetId: "logo-1", mediaLargeAssetId: "logo-view-1", mediaContentType: "image/avif" as const, mediaLargeContentType: "image/avif" as const },
+      cover: { src: "", alt: "", mediaAssetId: "cover-1", mediaContentType: "image/avif" as const },
+      gallery: [{ src: "", alt: "Owned", mediaAssetId: "gallery-1", mediaContentType: "image/avif" as const }],
     };
-    const html = renderSitePage(paired);
-    expect(html).toContain('srcset="/media/logo-1x.avif 1x, /media/logo-2x.avif 2x"');
-    expect(html).toContain('srcset="/media/cover-1x.avif 1x, /media/cover-2x.avif 2x"');
-    expect(html).toContain('srcset="/media/gallery-1x.avif 1x, /media/gallery-2x.avif 2x"');
-    const legacy = renderSitePage({ ...paired, logo: { src: "", alt: "", mediaAssetId: "old-logo", mediaContentType: "image/avif" },
-      cover: { src: "", alt: "", mediaAssetId: "old-cover", mediaContentType: "image/avif" } });
-    expect(legacy).toContain('src="/media/old-logo.avif"');
-    expect(legacy).not.toContain('srcset="/media/old-logo.avif');
+    const html = renderSitePage(owned);
+    expect(html).not.toContain("srcset=");
+    expect(html).toContain('src="/media/cover-1.avif"');
+    expect(html).toContain('<img class="logo-view-large" src="/media/logo-view-1.avif"');
+    // An older logo without a larger file shows its own file in the window.
+    const older = renderSitePage({ ...owned, logo: { src: "", alt: "", mediaAssetId: "old-logo", mediaContentType: "image/avif" } });
+    expect(older).toContain('<img class="logo-view-large" src="/media/old-logo.avif"');
+    // The editor preview keeps the logo a plain photo, with no window.
+    const editor = renderSitePage(owned, { editor: true });
+    expect(editor).not.toContain('id="logo-view"');
+    expect(editor).not.toContain("site-hero-logo-btn");
   });
 
   it("shows sample content for empty sections, flagged as samples", () => {

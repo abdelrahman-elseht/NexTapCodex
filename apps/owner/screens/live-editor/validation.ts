@@ -2,8 +2,8 @@
 // Excludes whole-profile validation on save (profile-section-editor.tsx ownerProfileSectionValidation runs at save time).
 import { pick, type Locale } from "./copy";
 import { isListSection } from "./model-updates";
-import type { ProfileImage, ProfileModel, ProfileProduct, ProfileService } from "./profile-model";
-import { MAX_TOP_PICK_NAME_LINES, TEXT_LIMITS, firstOverLimit } from "./text-limits";
+import type { ProfileImage, ProfileModel, ProfileService } from "./profile-model";
+import { TEXT_LIMITS, firstOverLimit } from "./text-limits";
 
 export function isHttpUrl(value: string): boolean {
   try {
@@ -24,22 +24,6 @@ const HOURS_PATTERN = /^(\d{2}):(\d{2})–(\d{2}):(\d{2})$/;
 /** Egyptian mobile: 01 then 0, 1, 2 or 5, then 8 digits; also with +20 or 20 in front. Spaces and dashes are ignored. */
 export function isEgyptianMobile(value: string): boolean {
   return /^(?:\+?20|0)?1[0125]\d{8}$/.test(value.replace(/[\s-]/g, ""));
-}
-
-/** Top pick name lines: at most two, each within the card's line limit. The editor joins them with a line break. */
-export function topPickNameLines(name: string): string[] {
-  return name.split("\n");
-}
-
-function topPickLimitProblem(item: ProfileProduct, locale: Locale): string | null {
-  const lines = topPickNameLines(item.name);
-  if (lines.length > MAX_TOP_PICK_NAME_LINES) {
-    return pick(locale, "The top pick name can use two lines at most.", "يمكن أن يستخدم اسم الاختيار المميز سطرين كحد أقصى.");
-  }
-  return firstOverLimit([
-    ...lines.map((line): [typeof TEXT_LIMITS.topPickLine, string] => [TEXT_LIMITS.topPickLine, line]),
-    [TEXT_LIMITS.topPickDescription, item.description],
-  ], locale);
 }
 
 function serviceLimitProblem(item: ProfileService, locale: Locale): string | null {
@@ -77,15 +61,13 @@ export function editValidation(section: string, model: ProfileModel, index: numb
       }
       return null;
     }
-    case "services":
-    case "top-picks": {
-      const item: ProfileService | ProfileProduct | undefined = section === "services" ? model.services[index!] : model.topPicks[index!];
+    case "services": {
+      const item: ProfileService | undefined = model.services[index!];
       if (!item) return null;
-      const name = section === "services" ? (item as ProfileService).title : (item as ProfileProduct).name;
-      if (!name.trim()) {
+      if (!item.title.trim()) {
         return pick(locale, "Enter a name for this card.", "أدخل اسماً لهذه البطاقة.");
       }
-      const limitProblem = section === "services" ? serviceLimitProblem(item as ProfileService, locale) : topPickLimitProblem(item as ProfileProduct, locale);
+      const limitProblem = serviceLimitProblem(item, locale);
       if (limitProblem) return limitProblem;
       return hasPhoto(item.image) ? null : pick(locale, "Choose a photo for this card.", "اختر صورة لهذه البطاقة.");
     }

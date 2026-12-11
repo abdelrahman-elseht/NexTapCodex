@@ -17,6 +17,8 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Uncategorised": "غير مصنفة",
   "Categories": "الفئات",
   "Close": "إغلاق",
+  "Show the logo larger": "عرض الشعار بحجم أكبر",
+  "Logo": "الشعار",
   "Milk": "الحليب",
   "Temperature": "الحرارة",
   "Decrease quantity": "تقليل الكمية",

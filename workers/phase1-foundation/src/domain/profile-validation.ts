@@ -28,22 +28,15 @@ export function validateProfileSocialHandles(value: unknown): void {
 export const MAX_TESTIMONIAL_NOTE_LENGTH = 60;
 
 // Site page text fields: all optional, so drafts saved before they existed stay valid.
-// A top pick name may hold one line break ("Northside\nFlat White"); more than one is rejected.
 export function validateProfileContentFields(value: unknown): void {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
-  const profile = value as { testimonials?: unknown; topPicks?: unknown };
+  const profile = value as { testimonials?: unknown };
   const testimonials = Array.isArray(profile.testimonials) ? profile.testimonials : [];
   const noteInvalid = testimonials.some((entry) => {
     const note = entry && typeof entry === "object" ? (entry as { note?: unknown }).note : undefined;
     return note !== undefined && note !== null && (typeof note !== "string" || note.length > MAX_TESTIMONIAL_NOTE_LENGTH);
   });
   if (noteInvalid) throw new DomainError("invalid_profile_review_note", 422);
-  const picks = Array.isArray(profile.topPicks) ? profile.topPicks : [];
-  const pickNameInvalid = picks.some((entry) => {
-    const name = entry && typeof entry === "object" ? (entry as { name?: unknown }).name : undefined;
-    return typeof name === "string" && name.split("\n").length > 2;
-  });
-  if (pickNameInvalid) throw new DomainError("invalid_profile_top_pick_name", 422);
 }
 
 export function validatePublishableProfile(value: unknown): void {

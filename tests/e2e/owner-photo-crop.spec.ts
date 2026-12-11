@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe("owner cover photo crop and upload", () => {
-  test("crop confirm uploads oneX and the customer preview shows it", { tag: "@domain:owner-media @risk:normal @env:local @mutation:write" }, async ({ page }, info) => {
+  test("crop confirm uploads the cover file and the customer preview shows it", { tag: "@domain:owner-media @risk:normal @env:local @mutation:write" }, async ({ page }, info) => {
     test.slow();
     const mobile = info.project.name === "mobile-chromium";
     const posts: Request[] = [];
@@ -119,17 +119,17 @@ test.describe("owner cover photo crop and upload", () => {
     await second.getByRole("button", { name: "Confirm" }).click();
     const response = await uploaded;
     expect(response.status()).toBe(201);
-    const asset = (await response.json()) as { id: string; rendition2xId?: string | null };
+    const asset = (await response.json()) as { id: string; companionAssetId?: string | null };
     expect(posts.length, "one POST per confirm").toBe(1);
     const parts = multipartParts(posts[0]!);
     const names = parts.map((part) => part.name);
-    expect(names).toContain("oneX");
+    expect(names).toContain("photo");
     expect(names).toContain("slot");
-    const oneX = parts.find((part) => part.name === "oneX")!;
-    expect(oneX.bytes, "oneX within the cover 1x cap").toBeLessThanOrEqual(photoSlotByteCap("cover", "1x"));
-    const twoX = parts.find((part) => part.name === "twoX");
-    if (twoX) expect(twoX.bytes, "twoX within the cover 2x cap").toBeLessThanOrEqual(photoSlotByteCap("cover", "2x"));
-    expect(Boolean(asset.rendition2xId), "2x id present only when twoX uploaded").toBe(Boolean(twoX));
+    const photo = parts.find((part) => part.name === "photo")!;
+    expect(photo.bytes, "photo within the cover cap").toBeLessThanOrEqual(photoSlotByteCap("cover"));
+    // A cover is one file; only product photos and logos carry a companion file.
+    expect(names).not.toContain("companion");
+    expect(asset.companionAssetId ?? null, "no companion for a cover").toBeNull();
     await info.attach("multipart-parts", { body: JSON.stringify(parts), contentType: "application/json" });
 
     await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -137,12 +137,11 @@ test.describe("owner cover photo crop and upload", () => {
     await collectText(page, seenText);
     for (const text of seenText) expect(text, "owner-visible text").not.toMatch(forbiddenOwnerText);
 
-    // Customer preview: the saved photo is served, and srcset appears only with a 2x rendition.
+    // Customer preview: the saved photo is served as its one file, with no srcset.
     const html = await (await page.request.get(customerPreviewUrl, { headers: staffHeaders })).text();
     const imgTag = html.match(new RegExp(`<img[^>]*${escapeRegExp(asset.id)}[^>]*>`))?.[0] ?? "";
     expect(imgTag, "customer preview renders the uploaded cover").not.toBe("");
-    if (twoX) expect(imgTag, "srcset with 2x").toMatch(/srcset=/);
-    else expect(imgTag, "no srcset without 2x").not.toMatch(/srcset=/);
+    expect(imgTag, "one file per slot, no srcset").not.toMatch(/srcset=/);
     const src = /src="([^"]+)"/.exec(imgTag)?.[1] ?? "";
     expect((await page.request.get(new URL(src, workerOrigin).href, { headers: staffHeaders })).status()).toBe(200);
 
@@ -153,7 +152,7 @@ test.describe("owner cover photo crop and upload", () => {
     }
   });
 
-  test("catalog product photo crop keeps the 2x rendition only when uploaded",{ tag: "@domain:owner-media @risk:normal @env:local @mutation:write" }, async ({ page }, info) => {
+  test("catalog product photo uploads a card file and an item-window file from two crops",{ tag: "@domain:owner-media @risk:normal @env:local @mutation:write" }, async ({ page }, info) => {
     test.slow();
     const mobile = info.project.name === "mobile-chromium";
     const posts: Request[] = [];
@@ -172,16 +171,21 @@ test.describe("owner cover photo crop and upload", () => {
     await expectCropFrame(crop, "catalog", mobile);
     await crop.getByRole("button", { name: "Zoom in" }).click();
     await expectCovered(crop);
-    const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"));
     await crop.getByRole("button", { name: "Confirm" }).click();
+    // The second crop sets the item window's part of the same photo.
+    const windowCrop = page.getByRole("dialog", { name: "Crop for the item window" });
+    await expect(windowCrop).toBeVisible();
+    await expectCropFrame(windowCrop, "item-window", mobile);
+    expect(posts.length, "no upload before the window crop is confirmed").toBe(0);
+    const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"));
+    await windowCrop.getByRole("button", { name: "Confirm" }).click();
     expect((await uploaded).status()).toBe(201);
     expect(posts.length).toBe(1);
     const parts = multipartParts(posts[0]!);
-    const catalogCap = (density: "1x" | "2x") => photoSlotByteCap("catalog" as PhotoSlot, density);
-    for (const part of parts) {
-      if (part.name === "oneX") expect(part.bytes).toBeLessThanOrEqual(catalogCap("1x"));
-      if (part.name === "twoX") expect(part.bytes).toBeLessThanOrEqual(catalogCap("2x"));
-    }
+    const photo = parts.find((part) => part.name === "photo");
+    const companion = parts.find((part) => part.name === "companion");
+    expect(photo?.bytes).toBeLessThanOrEqual(photoSlotByteCap("catalog" as PhotoSlot));
+    expect(companion?.bytes).toBeLessThanOrEqual(photoSlotByteCap("item-window" as PhotoSlot));
     await info.attach("catalog-multipart-parts", { body: JSON.stringify(parts), contentType: "application/json" });
     await collectText(page, seenText);
     for (const text of seenText) expect(text, "owner-visible text").not.toMatch(forbiddenOwnerText);

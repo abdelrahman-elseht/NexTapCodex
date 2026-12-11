@@ -12,7 +12,7 @@ import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
 import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwnerSectionEnabled } from "../domain/owner-pages";
 import { publishPage } from "../domain/publication";
-import { deletePrivateMedia, uploadPrivateMedia, uploadPrivateMediaPair } from "../domain/media";
+import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
 import { OWNER_PHOTO_MAX_BYTES } from "../domain/media-slots";
 import { quoteCsvCell } from "./csv";
 import { getBusinessPlanUsage } from "../domain/entitlements";
@@ -25,7 +25,7 @@ import { getBusinessEntitlements } from "../domain/entitlements";
 import { assignBusinessPalette, listProfilePalettes } from "../domain/palettes";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
 import { getBusinessBrandSettings } from "../domain/staff-brand";
-import { applyBusinessBrandSettings, applyMediaContentTypes, previewCatalogMedia } from "../domain/publication-media";
+import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows, previewCatalogMedia } from "../domain/publication-media";
 import { resolveProfilePresentation } from "../domain/profile-presentation";
 import { getEntitlements } from "../domain/entitlements";
 import { getProfileTemplate } from "../profile-templates";
@@ -200,8 +200,9 @@ router.get(owner + "/preview", async (context) => {
     model.analyticsPageId = pageId;
     model.editorCatalogReference = `${owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId))}/preview/catalog.json`;
     model.analyticsActions = tracking.actions;
-    const catalog = getEntitlements(row.plan_tier).catalog
+    const draftCatalog = getEntitlements(row.plan_tier).catalog
       ? await getDraftCatalogPreview(context.env.DB, { businessId, pageId }) : null;
+    const catalog = draftCatalog ? await attachPreviewWindows(context.env.DB, businessId, draftCatalog) : null;
     if (catalog) model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
     if (catalog) model.catalogMedia = await previewCatalogMedia(context.env.DB, businessId, catalog.products.map((product) => product.imageAssetId), model.mediaBasePath);
     return context.html(template.renderProfile(model, { editor: true, catalog }), 200, { "cache-control": "private, no-store" });
@@ -255,7 +256,7 @@ router.get(owner + "/media", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:read");
   if (denied) return denied;
   const rows = await context.env.DB.prepare(`SELECT m.id,m.content_type AS contentType,m.byte_length AS byteLength,m.sha256,
-    (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id AND density=2) AS rendition2xId,
+    (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId,
     m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id) AS referencesCount
     FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id) ORDER BY m.created_at DESC LIMIT 500`)
@@ -274,23 +275,23 @@ router.post(owner + "/media", async (context) => {
     const body = await readBodyWithLimit(context.req.raw, maxBodyBytes);
     const form = await new Request(context.req.raw.url, { method: "POST", headers: context.req.raw.headers,
       body: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer }).formData().catch(() => {
-      throw new DomainError("media_renditions_required", 400);
+      throw new DomainError("media_photo_required", 400);
     });
-    const oneX = form.get("oneX");
-    const twoX = form.get("twoX");
+    const photo = form.get("photo");
+    const companion = form.get("companion");
     const slot = form.get("slot");
-    if (!(oneX instanceof File) || typeof slot !== "string" || (twoX !== null && !(twoX instanceof File))) {
-      throw new DomainError("media_renditions_required", 400);
+    if (!(photo instanceof File) || typeof slot !== "string" || (companion !== null && !(companion instanceof File))) {
+      throw new DomainError("media_photo_required", 400);
     }
-    if (oneX.size > OWNER_PHOTO_MAX_BYTES || (twoX instanceof File && twoX.size > OWNER_PHOTO_MAX_BYTES)) throw new DomainError("invalid_media_size", 413);
-    const pair = await uploadPrivateMediaPair(context.env, { actorId: context.get("ownerActor")!.identityId,
+    if (photo.size > OWNER_PHOTO_MAX_BYTES || (companion instanceof File && companion.size > OWNER_PHOTO_MAX_BYTES)) throw new DomainError("invalid_media_size", 413);
+    const stored = await uploadOwnerPhoto(context.env, { actorId: context.get("ownerActor")!.identityId,
       businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, {
       slot,
-      oneX: { bytes: new Uint8Array(await oneX.arrayBuffer()), contentType: oneX.type },
-      ...(twoX instanceof File ? { twoX: { bytes: new Uint8Array(await twoX.arrayBuffer()), contentType: twoX.type } } : {}),
+      photo: { bytes: new Uint8Array(await photo.arrayBuffer()), contentType: photo.type },
+      ...(companion instanceof File ? { companion: { bytes: new Uint8Array(await companion.arrayBuffer()), contentType: companion.type } } : {}),
     });
-    return context.json({ id: pair.oneX.id, rendition2xId: pair.twoX?.id ?? null, contentType: pair.oneX.contentType,
-      byteLength: pair.oneX.byteLength, sha256: pair.oneX.sha256 }, 201);
+    return context.json({ id: stored.photo.id, companionAssetId: stored.companion?.id ?? null, contentType: stored.photo.contentType,
+      byteLength: stored.photo.byteLength, sha256: stored.photo.sha256, width: stored.photo.width, height: stored.photo.height }, 201);
   }
   if (!contentType) throw new DomainError("media_type_required", 415);
   const bytes = new Uint8Array(await context.req.arrayBuffer());

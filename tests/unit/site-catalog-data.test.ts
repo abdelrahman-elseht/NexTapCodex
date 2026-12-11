@@ -194,7 +194,7 @@ describe("site catalog adapter", () => {
           { id: "empty", title: { en: "Empty" }, position: 2 },
         ],
         products: [
-          { id: "p1", productCode: "p1", title: { en: "Soup" }, description: { en: "Warm" }, options: [], position: 0, imageAssetId: "img-1", imageSrcset: "/media/img-1.avif 1x, /media/img-1-2x.avif 2x", categoryIds: ["food"], priceMinor: 1200 },
+          { id: "p1", productCode: "p1", title: { en: "Soup" }, description: { en: "Warm" }, options: [], position: 0, imageAssetId: "img-1", imageWindowSrc: "/media/img-1-window.avif", categoryIds: ["food"], priceMinor: 1200 },
           { id: "p2", productCode: "p2", title: { en: "Tea" }, description: { en: "Black" }, options: [], position: 1, imageAssetId: "img-legacy", categoryIds: ["hot"], priceMinor: 300 },
           { id: "p3", productCode: "p3", title: { en: "Latte" }, description: { en: "Milk" }, position: 2, imageAssetId: null, categoryIds: ["hot"], priceMinor: 500,
             options: [
@@ -217,10 +217,8 @@ describe("site catalog adapter", () => {
     expect(mapped.SECTIONS.map((s) => s.id)).toEqual(["food", "hot"]);
     expect(mapped.PRODUCTS.map((p) => `${p.section}:${p.id}`)).toEqual(["food:p1", "food:p6", "food:p7", "hot:p2", "hot:p3", "hot:p7"]);
     expect(mapped.PRODUCTS.find((p) => p.id === "p2")).toMatchObject({ photo: "/media/img-legacy.avif" });
-    expect(mapped.PRODUCTS.find((p) => p.id === "p2")).toHaveProperty("photoSrcset", undefined);
-    expect(mapped.PRODUCTS.find((p) => p.id === "p1")).toMatchObject({
-      photo: "/media/img-1.avif", photoSrcset: "/media/img-1.avif 1x, /media/img-1-2x.avif 2x",
-    });
+    expect(mapped.PRODUCTS.find((p) => p.id === "p2")).toHaveProperty("windowPhoto", undefined);
+    expect(mapped.PRODUCTS.find((p) => p.id === "p1")).toMatchObject({ photo: "/media/img-1.avif", windowPhoto: "/media/img-1-window.avif" });
     expect(mapped.PRODUCTS.find((p) => p.id === "p2")?.options).toEqual([]);
     expect(mapped.PRODUCTS.find((p) => p.id === "p3")?.options.map((g) => [g.label, g.defaultId])).toEqual([["Size", "S"], ["Milk", "Oat"], ["Shots", "2"]]);
     expect(mapped.OFFERS).toEqual([]);

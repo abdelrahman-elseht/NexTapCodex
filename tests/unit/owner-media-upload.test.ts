@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { prepareOwnerMediaUpload } from "../../apps/owner/media-upload";
 import type { OwnerMediaUploadError } from "../../apps/owner/media-upload";
-import { prepareOwnerMediaRenditions, PHOTO_SLOT_PIXELS } from "../../apps/owner/media-upload";
+import { prepareOwnerPhoto, PHOTO_SLOT_PIXELS } from "../../apps/owner/media-upload";
 import decodeAvif, { init as initDecodeAvif } from "@jsquash/avif/decode.js";
 import encodeAvif, { init as initEncodeAvif } from "@jsquash/avif/encode.js";
 import { validateCompressedImage } from "../../workers/phase1-foundation/src/domain/image-processing";
@@ -52,11 +52,11 @@ describe("owner media upload preprocessing", () => {
       const source = await decodeFixture(readBinary(path));
       const largeSource = resizePixels(source, 4000, 3000);
       const started = performance.now();
-      for (const density of [1, 2]) {
-        const width = PHOTO_SLOT_PIXELS[slot].width * density;
-        const height = PHOTO_SLOT_PIXELS[slot].height * density;
+      {
+        // One stored file per slot, at the slot's exact size.
+        const { width, height } = PHOTO_SLOT_PIXELS[slot];
         const reference = resizePixels(largeSource, width, height);
-        const cap = photoSlotByteCap(slot, density === 1 ? "1x" : "2x");
+        const cap = photoSlotByteCap(slot);
         let low = 25; let high = 85; let best: { buffer: ArrayBuffer; quality: number } | undefined;
         while (low <= high) {
           const quality = Math.ceil((low + high) / 2);
@@ -74,104 +74,105 @@ describe("owner media upload preprocessing", () => {
         expect(buffer.byteLength).toBeLessThanOrEqual(cap);
         const ssim = structuralSimilarity(reference, decoded);
         expect(ssim).toBeGreaterThanOrEqual(0.95);
-        console.info(`[photo-quality] ${fixture} ${slot} ${density}x ${width}x${height} ${buffer.byteLength} bytes SSIM=${ssim.toFixed(5)} quality=${best?.quality}`);
+        console.info(`[photo-quality] ${fixture} ${slot} ${width}x${height} ${buffer.byteLength} bytes SSIM=${ssim.toFixed(5)} quality=${best?.quality}`);
       }
       console.info(`[photo-quality] ${fixture} 4000x3000 Node resize + encode + verify ${Math.round(performance.now() - started)} ms`);
     }
   }, 30_000);
 
-  it("prepares exact slot widths in a Worker with capped, quality-checked 1x and 2x outputs", async () => {
-    const input = jpeg();
-    let message: unknown;
-    class MockWorker {
+  // Each worker run answers for the slot it was asked about, so a product photo gets its card file and its item-window file.
+  function slotWorker(sent: unknown[], override?: (slot: string) => { bytes: number; width: number; height: number }) {
+    return class MockWorker {
       onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
       onerror: ((event: ErrorEvent) => void) | null = null;
       onmessageerror: (() => void) | null = null;
       constructor(_url: URL, options: unknown) { expect(options).toEqual({ type: "module" }); }
-      postMessage(value: unknown) {
-        message = value;
-        const size = PHOTO_SLOT_PIXELS.catalog;
-        queueMicrotask(() => this.onmessage?.({ data: { type: "photo-pair-complete", renditions: [
-          { buffer: new Uint8Array(15_500).buffer, width: size.width, height: size.height, quality: 72, format: "image/avif" },
-          { buffer: new Uint8Array(15_999).buffer, width: size.width * 2, height: size.height * 2, quality: 54, format: "image/avif" },
-        ] } } as MessageEvent<unknown>));
+      postMessage(value: { slot: keyof typeof PHOTO_SLOT_PIXELS }) {
+        sent.push(value);
+        const size = PHOTO_SLOT_PIXELS[value.slot];
+        const out = override?.(value.slot) ?? { bytes: 9_000, width: size.width, height: size.height };
+        queueMicrotask(() => this.onmessage?.({ data: { type: "complete", buffer: new Uint8Array(out.bytes).buffer, width: out.width, height: out.height, quality: 60, format: "image/avif" } } as MessageEvent<unknown>));
       }
       terminate() {}
-    }
-    vi.stubGlobal("Worker", MockWorker);
+    };
+  }
+
+  it("prepares a product photo as one card file plus an item-window file centred on the card crop", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("Worker", slotWorker(sent));
     try {
-      const pair = await prepareOwnerMediaRenditions(input, "catalog");
-      expect(message).toMatchObject({ type: "photo-pair", file: input, slot: "catalog" });
-      expect(pair.oneX).toMatchObject({ width: 175, height: 220, quality: 72, contentType: "image/avif" });
-      expect(pair.twoX).toMatchObject({ width: 350, height: 440, quality: 54, contentType: "image/avif" });
-      expect(pair.oneX.blob.size).toBeLessThanOrEqual(photoSlotByteCap("catalog", "1x"));
-      expect(pair.twoX?.blob.size).toBeLessThanOrEqual(photoSlotByteCap("catalog", "2x"));
+      const crop = { x: 100, y: 50, w: 350, h: 440 };
+      const prepared = await prepareOwnerPhoto(jpeg(), "catalog", crop);
+      expect(sent).toEqual([
+        expect.objectContaining({ type: "photo", slot: "catalog", crop }),
+        expect.objectContaining({ type: "photo", slot: "item-window", focus: { x: 275, y: 270 } }),
+      ]);
+      expect(prepared.photo).toMatchObject({ width: 350, height: 440, contentType: "image/avif" });
+      expect(prepared.companion).toMatchObject({ width: 604, height: 302, contentType: "image/avif" });
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it("returns a 1x-only pair with no twoX when the worker supplies one rendition", async () => {
-    class MockWorker {
-      onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
-      onerror: ((event: ErrorEvent) => void) | null = null;
-      onmessageerror: (() => void) | null = null;
-      postMessage() {
-        const size = PHOTO_SLOT_PIXELS.catalog;
-        queueMicrotask(() => this.onmessage?.({ data: { type: "photo-pair-complete", renditions: [
-          { buffer: new Uint8Array(15_500).buffer, width: size.width, height: size.height, quality: 72, format: "image/avif" },
-        ] } } as MessageEvent<unknown>));
-      }
-      terminate() {}
-    }
-    vi.stubGlobal("Worker", MockWorker);
+  it("prepares a logo with a larger logo-view file cut from the same crop", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("Worker", slotWorker(sent));
     try {
-      const pair = await prepareOwnerMediaRenditions(jpeg(), "catalog");
-      expect(pair.oneX).toMatchObject({ width: 175, height: 220, contentType: "image/avif" });
-      expect(pair).not.toHaveProperty("twoX");
+      const crop = { x: 0, y: 0, w: 960, h: 960 };
+      const prepared = await prepareOwnerPhoto(jpeg(), "logo", crop);
+      expect(sent).toEqual([
+        expect.objectContaining({ slot: "logo", crop }),
+        expect.objectContaining({ slot: "logo-view", crop }),
+      ]);
+      expect(prepared.photo).toMatchObject({ width: 198, height: 198 });
+      expect(prepared.companion).toMatchObject({ width: 480, height: 480 });
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it("rejects a rendition pair when an output exceeds the byte cap or misses slot dimensions", async () => {
-    class MockWorker {
-      onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
-      onerror: ((event: ErrorEvent) => void) | null = null;
-      onmessageerror: (() => void) | null = null;
-      postMessage() { queueMicrotask(() => this.onmessage?.({ data: { type: "photo-pair-complete", renditions: [
-        { buffer: new Uint8Array(16_001).buffer, width: 99, height: 99, quality: 15, format: "image/avif" },
-        { buffer: new Uint8Array(100).buffer, width: 198, height: 198, quality: 50, format: "image/avif" },
-      ] } } as MessageEvent<unknown>)); }
-      terminate() {}
-    }
-    vi.stubGlobal("Worker", MockWorker);
-    try { await expect(prepareOwnerMediaRenditions(jpeg(), "logo")).rejects.toThrow("size or dimensions"); }
+  it("prepares a single file with no companion for other slots", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("Worker", slotWorker(sent));
+    try {
+      const prepared = await prepareOwnerPhoto(jpeg(), "gallery");
+      expect(sent).toHaveLength(1);
+      expect(prepared.photo).toMatchObject({ width: 460, height: 264 });
+      expect(prepared).not.toHaveProperty("companion");
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("rejects a prepared file over its slot cap or off the slot size", async () => {
+    vi.stubGlobal("Worker", slotWorker([], () => ({ bytes: photoSlotByteCap("logo") + 1, width: 198, height: 198 })));
+    try { await expect(prepareOwnerPhoto(jpeg(), "logo")).rejects.toThrow("size or dimensions"); }
+    finally { vi.unstubAllGlobals(); }
+    vi.stubGlobal("Worker", slotWorker([], () => ({ bytes: 100, width: 99, height: 99 })));
+    try { await expect(prepareOwnerPhoto(jpeg(), "sticker")).rejects.toThrow("size or dimensions"); }
     finally { vi.unstubAllGlobals(); }
   });
 
-  it("uploads the highest-fit AVIF response within the gallery 1x slot cap", async () => {
-    const compress = vi.fn().mockResolvedValue(encoded(15_999));
+  it("uploads the highest-fit AVIF response within the gallery slot cap", async () => {
+    const compress = vi.fn().mockResolvedValue(encoded(12_000));
     const result = await prepareOwnerMediaUpload(jpeg(), compress);
     expect(compress).toHaveBeenCalledOnce();
     expect(result.name).toBe("portrait.avif");
     expect(result.type).toBe("image/avif");
-    expect(result.size).toBeLessThanOrEqual(photoSlotByteCap("gallery", "1x"));
+    expect(result.size).toBeLessThanOrEqual(photoSlotByteCap("gallery"));
   });
 
-  it("rejects an 18,000-byte AVIF result above the gallery 1x cap, and a 20,481-byte result above the server max", async () => {
-    // The 1x slot cap is 16 KiB (16,384 B); the server max is 20,480 B. The owner path never accepts above the slot cap.
-    expect(photoSlotByteCap("gallery", "1x")).toBe(16_384);
-    expect(OWNER_PHOTO_MAX_BYTES).toBe(20_480);
-    await expect(prepareOwnerMediaUpload(jpeg(), async () => encoded(18_000), async () => null))
+  it("rejects a 14,000-byte AVIF result above the gallery cap, and a result above the server max", async () => {
+    // The gallery cap is 12 KiB (12,288 B); the server max is 25 KiB (25,600 B). The owner path never accepts above the slot cap.
+    expect(photoSlotByteCap("gallery")).toBe(12_288);
+    expect(OWNER_PHOTO_MAX_BYTES).toBe(25_600);
+    await expect(prepareOwnerMediaUpload(jpeg(), async () => encoded(14_000), async () => null))
       .rejects.toMatchObject({ reason: "too_large" });
     await expect(prepareOwnerMediaUpload(jpeg(), async () => encoded(OWNER_PHOTO_MAX_BYTES + 1), async () => null))
       .rejects.toMatchObject({ reason: "too_large" });
   });
 
   it("accepts the largest AVIF result within the slot cap and never sends bytes above it", async () => {
-    const result = await prepareOwnerMediaUpload(jpeg(), async () => encoded(photoSlotByteCap("gallery", "1x")), async () => null);
-    expect(result.size).toBe(photoSlotByteCap("gallery", "1x"));
+    const result = await prepareOwnerMediaUpload(jpeg(), async () => encoded(photoSlotByteCap("gallery")), async () => null);
+    expect(result.size).toBe(photoSlotByteCap("gallery"));
   });
 
   it("accepts a WebP compressor result, not only AVIF", async () => {
-    const webp = { blob: new Blob([new Uint8Array(12_000)], { type: "image/webp" }), fileName: "portrait.webp", width: 32, height: 24, quality: 50, format: "image/webp" as const };
+    const webp = { blob: new Blob([new Uint8Array(11_000)], { type: "image/webp" }), fileName: "portrait.webp", width: 32, height: 24, quality: 50, format: "image/webp" as const };
     const result = await prepareOwnerMediaUpload(jpeg(), async () => webp, async () => null);
     expect(result.name).toBe("portrait.webp");
     expect(result.type).toBe("image/webp");
@@ -197,18 +198,18 @@ describe("owner media upload preprocessing", () => {
   });
 
   it("rejects output over the slot cap and mismatched MIME output", async () => {
-    await expect(prepareOwnerMediaUpload(jpeg(), async () => encoded(photoSlotByteCap("gallery", "1x") + 1), async () => null))
+    await expect(prepareOwnerMediaUpload(jpeg(), async () => encoded(photoSlotByteCap("gallery") + 1), async () => null))
       .rejects.toMatchObject<Partial<OwnerMediaUploadError>>({ reason: "too_large" });
     await expect(prepareOwnerMediaUpload(jpeg(), async () => ({ ...encoded(100), format: "image/png" as "image/avif" }), async () => null))
       .rejects.toMatchObject<Partial<OwnerMediaUploadError>>({ reason: "compression_failed" });
   });
 
   it("falls back to bounded native WebP only when AVIF is unusable", async () => {
-    const webp = new Blob([new Uint8Array(15_000)], { type: "image/webp" });
+    const webp = new Blob([new Uint8Array(11_000)], { type: "image/webp" });
     const result = await prepareOwnerMediaUpload(jpeg(), async () => { throw new Error("worker failed"); }, async () => webp);
     expect(result.name).toBe("portrait.webp");
     expect(result.type).toBe("image/webp");
-    expect(result.size).toBeLessThanOrEqual(photoSlotByteCap("gallery", "1x"));
+    expect(result.size).toBeLessThanOrEqual(photoSlotByteCap("gallery"));
   });
 
   it("rejects a browser canvas MIME fallback or WebP over the upload cap", async () => {
@@ -239,7 +240,7 @@ describe("owner media upload preprocessing", () => {
       const result = await prepareOwnerMediaUpload(jpeg(), async () => { throw new Error("AVIF unavailable"); });
       expect(result.type).toBe("image/webp");
       expect(workerOptions).toEqual({ type: "module" });
-      expect(message).toMatchObject({ maxBytes: photoSlotByteCap("gallery", "1x"), maxPixels: 12_000_000 });
+      expect(message).toMatchObject({ maxBytes: photoSlotByteCap("gallery"), maxPixels: 12_000_000 });
     } finally {
       vi.unstubAllGlobals();
     }

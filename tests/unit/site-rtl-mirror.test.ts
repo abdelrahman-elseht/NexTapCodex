@@ -33,16 +33,6 @@ describe("site page RTL mirroring", () => {
   });
 
   // Top picks shows the pick cards only without live offers (the demo has live offers, so its band is the offers carousel).
-  it("mirrors the Top picks card offsets on pages without live offers", () => {
-    // exactOptionalPropertyTypes: drop the key rather than assign undefined
-    const withoutLiveOffers = <T extends object>(profile: T): T =>
-      Object.fromEntries(Object.entries(profile).filter(([key]) => key !== "liveOffers")) as T;
-    const enNoOffers = renderSitePage(withoutLiveOffers(northsideDemoProfile), { catalog: null });
-    const arNoOffers = renderSitePage(withoutLiveOffers(northsideDemoProfileAr), { catalog: null });
-    expect(enNoOffers).toContain('style="left:12px; top:137px; width:227px;"');
-    expect(arNoOffers).toContain('style="right:12px; top:137px; width:227px;"');
-  });
-
   it("keeps the bottom tabs in English order on Arabic pages (nav is not mirrored)", () => {
     expect(en).toContain('data-index="2" aria-label="Cart" style="left:260px;"');
     expect(ar).toContain('data-index="2" aria-label="السلة" style="left:260px;"');

@@ -4,7 +4,7 @@ import { sha256Hex } from "./digests";
 import { getEntitlements } from "./entitlements";
 import { validateCompressedImage } from "./image-processing";
 import { verifyR2Object } from "./operations";
-import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, isPhotoSlot } from "./media-slots";
+import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, companionSlotOf, isCompanionSlot, isPhotoSlot, photoSlotByteCap } from "./media-slots";
 
 export interface MediaScope {
   actorId: string;
@@ -129,34 +129,40 @@ async function storePrivateMedia(
   };
 }
 
-export async function uploadPrivateMediaPair(
+/** Stores one owner photo for a slot, checked against the slot's exact size and byte cap. A product photo (slot "catalog")
+ * or a logo may bring its companion file (item-window or logo-view), which is stored too and linked to the slot file
+ * (media_asset_renditions, the role is the companion slot). */
+export async function uploadOwnerPhoto(
   env: MediaEnvironment,
   scope: MediaScope,
-  input: { oneX: { bytes: Uint8Array; contentType: string }; twoX?: { bytes: Uint8Array; contentType: string }; slot: string },
-): Promise<{ oneX: MediaAsset; twoX?: MediaAsset }> {
+  input: { photo: { bytes: Uint8Array; contentType: string }; companion?: { bytes: Uint8Array; contentType: string }; slot: string },
+): Promise<{ photo: MediaAsset; companion?: MediaAsset }> {
   assertScope(scope);
-  if (!isPhotoSlot(input.slot)) throw new DomainError("unsupported_media_slot", 400);
-  const twoXInput = input.twoX;
-  if (!(input.oneX.contentType === "image/avif" || input.oneX.contentType === "image/webp") ||
-    (twoXInput && !(twoXInput.contentType === "image/avif" || twoXInput.contentType === "image/webp"))) {
+  if (!isPhotoSlot(input.slot) || isCompanionSlot(input.slot)) throw new DomainError("unsupported_media_slot", 400);
+  const slot = input.slot;
+  const companionSlot = companionSlotOf(slot);
+  if (input.companion && !companionSlot) throw new DomainError("unexpected_media_companion", 400);
+  const files = [{ file: input.photo, slot }, ...(input.companion && companionSlot ? [{ file: input.companion, slot: companionSlot }] : [])];
+  if (files.some(({ file }) => !(file.contentType === "image/avif" || file.contentType === "image/webp"))) {
     throw new DomainError("unsupported_or_mismatched_media_type", 415);
   }
-  const size = PHOTO_SLOT_PIXELS[input.slot];
-  const [first, second] = await Promise.all([validatePrivatePhoto(input.oneX), twoXInput ? validatePrivatePhoto(twoXInput) : undefined]);
-  if (first.width !== size.width || first.height !== size.height ||
-    (second && (second.width !== size.width * 2 || second.height !== size.height * 2))) {
-    throw new DomainError("media_dimensions_mismatch", 400);
-  }
-  // A 1x-only upload is stored alone: no 2x row and no rendition link, so the page never gets a fake srcset.
-  const pairKey = await sha256Hex(new TextEncoder().encode(first.sha256 + (second?.sha256 ?? "")));
-  const oneX = await storePrivateMedia(env, scope, first, pairKey);
-  if (!second) return { oneX };
-  const twoX = await storePrivateMedia(env, scope, second, pairKey);
-  const linked = await env.DB.prepare(`INSERT INTO media_asset_renditions (media_asset_id, density, rendition_asset_id)
-    VALUES (?, 2, ?) ON CONFLICT(media_asset_id) DO UPDATE SET rendition_asset_id = excluded.rendition_asset_id`)
-    .bind(oneX.id, twoX.id).run();
+  if (files.some(({ file, slot: fileSlot }) => file.bytes.byteLength > photoSlotByteCap(fileSlot))) throw new DomainError("invalid_media_size", 413);
+  const images = await Promise.all(files.map(({ file }) => validatePrivatePhoto(file)));
+  if (images.some((image, index) => {
+    const size = PHOTO_SLOT_PIXELS[files[index]!.slot];
+    return image.width !== size.width || image.height !== size.height;
+  })) throw new DomainError("media_dimensions_mismatch", 400);
+  const [first, second] = images;
+  // The pair key keeps a slot file with a different companion a separate asset from the same slot file alone.
+  const pairKey = second ? await sha256Hex(new TextEncoder().encode(first!.sha256 + second.sha256)) : undefined;
+  const photo = await storePrivateMedia(env, scope, first!, pairKey);
+  if (!second || !companionSlot) return { photo };
+  const companion = await storePrivateMedia(env, scope, second, pairKey);
+  const linked = await env.DB.prepare(`INSERT INTO media_asset_renditions (media_asset_id, role, rendition_asset_id)
+    VALUES (?, ?, ?) ON CONFLICT(media_asset_id) DO UPDATE SET role = excluded.role, rendition_asset_id = excluded.rendition_asset_id`)
+    .bind(photo.id, companionSlot, companion.id).run();
   if (!linked.success) throw new DomainError("media_rendition_link_failed", 503);
-  return { oneX, twoX };
+  return { photo, companion };
 }
 
 export async function addPageMediaReference(

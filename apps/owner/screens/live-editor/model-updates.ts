@@ -8,16 +8,14 @@ import {
   type ProfileImage,
   type ProfileLink,
   type ProfileModel,
-  type ProfileProduct,
   type ProfileReview,
   type ProfileService,
 } from "./profile-model";
 
-type ListKey = "services" | "topPicks" | "testimonials" | "gallery" | "socialLinks" | "branches" | "faqs" | "payments";
+type ListKey = "services" | "testimonials" | "gallery" | "socialLinks" | "branches" | "faqs" | "payments";
 
 const listKeyBySection: Record<string, ListKey> = {
   services: "services",
-  "top-picks": "topPicks",
   reviews: "testimonials",
   gallery: "gallery",
   "social-links": "socialLinks",
@@ -45,7 +43,6 @@ function newId(prefix: string): string {
 
 export const blankImage = (): ProfileImage => ({ src: "", alt: "" });
 export const blankService = (): ProfileService => ({ id: newId("service"), title: "", description: "", image: blankImage() });
-export const blankProduct = (): ProfileProduct => ({ id: newId("product"), name: "", description: "", price: "", image: blankImage() });
 export const blankReview = (): ProfileReview => ({ quote: "", author: "", rating: "5" });
 export const blankLink = (): ProfileLink => ({ label: "", href: "" });
 export const blankBranch = (): ProfileBranch => ({ name: "", address: "", directionsHref: "" });
@@ -53,7 +50,6 @@ export const blankFaq = (): ProfileFaq => ({ question: "", answer: "" });
 
 const blankBySection: Record<string, () => unknown> = {
   services: blankService,
-  "top-picks": blankProduct,
   reviews: blankReview,
   gallery: blankImage,
   "social-links": blankLink,

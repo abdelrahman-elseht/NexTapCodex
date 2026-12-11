@@ -176,7 +176,7 @@ function meanLuma(raster: Raster): number {
   return total / (raster.data.length / 4);
 }
 
-// Reference pixels come from the worker's own cropAndResize at the requested density scale.
+// Reference pixels come from the worker's own cropAndResize at the slot size (scale stays 1: one file per slot).
 async function referenceFor(file: File, slot: PhotoSlot, scale = 1, focus?: { x: number; y: number }): Promise<Raster> {
   const bitmap = await (globalThis as unknown as { createImageBitmap: (b: Blob) => Promise<Raster> }).createImageBitmap(file);
   const size = PHOTO_SLOT_PIXELS[slot];
@@ -185,8 +185,8 @@ async function referenceFor(file: File, slot: PhotoSlot, scale = 1, focus?: { x:
 
 describe("owner photo pipeline through the real worker", () => {
   it("keeps the alpha channel for a transparent PNG in the logo slot and encodes the logo at 4:4:4", async () => {
-    const png = await solidOrPatternPng(198, 198, (x) => (x < 99 ? [20, 20, 20, 0] : [240, 40, 40, 255]));
-    const reply = await runWorker({ type: "single", file: asFile(png, "logo.png", "image/png"), slot: "logo", density: "1x" });
+    const png = await solidOrPatternPng(396, 396, (x) => (x < 198 ? [20, 20, 20, 0] : [240, 40, 40, 255]));
+    const reply = await runWorker({ type: "single", file: asFile(png, "logo.png", "image/png"), slot: "logo" });
 
     expect(reply.type).toBe("complete");
     expect(reply.format).toBe("image/avif");
@@ -194,20 +194,20 @@ describe("owner photo pipeline through the real worker", () => {
     expect(hooks.encodeOptions.every((options) => options.subsample === 3)).toBe(true);
 
     const decoded = await decodedOf(reply.buffer!);
-    expect(decoded.width).toBe(99);
-    expect(decoded.height).toBe(99);
+    expect(decoded.width).toBe(PHOTO_SLOT_PIXELS.logo.width);
+    expect(decoded.height).toBe(PHOTO_SLOT_PIXELS.logo.height);
     const alphaAt = (xFrom: number, xTo: number) => {
       let total = 0; let count = 0;
       for (let y = 0; y < decoded.height; y += 1) for (let x = xFrom; x < xTo; x += 1) { total += decoded.data[(y * decoded.width + x) * 4 + 3]!; count += 1; }
       return total / count;
     };
-    expect(alphaAt(0, 30)).toBeLessThan(32);
-    expect(alphaAt(70, 99)).toBeGreaterThan(223);
+    expect(alphaAt(0, 60)).toBeLessThan(32);
+    expect(alphaAt(140, 198)).toBeGreaterThan(223);
   });
 
   it("keeps the alpha channel for a transparent sticker and encodes it with the logo rules", async () => {
-    const png = await solidOrPatternPng(192, 192, (x) => (x < 96 ? [20, 20, 20, 0] : [240, 40, 40, 255]));
-    const reply = await runWorker({ type: "single", file: asFile(png, "sticker.png", "image/png"), slot: "sticker", density: "1x" });
+    const png = await solidOrPatternPng(224, 224, (x) => (x < 112 ? [20, 20, 20, 0] : [240, 40, 40, 255]));
+    const reply = await runWorker({ type: "single", file: asFile(png, "sticker.png", "image/png"), slot: "sticker" });
 
     expect(reply.type).toBe("complete");
     expect(reply.format).toBe("image/avif");
@@ -215,26 +215,26 @@ describe("owner photo pipeline through the real worker", () => {
     expect(hooks.encodeOptions.every((options) => options.subsample === 3)).toBe(true);
 
     const decoded = await decodedOf(reply.buffer!);
-    expect(decoded.width).toBe(96);
-    expect(decoded.height).toBe(96);
+    expect(decoded.width).toBe(PHOTO_SLOT_PIXELS.sticker.width);
+    expect(decoded.height).toBe(PHOTO_SLOT_PIXELS.sticker.height);
     const alphaAt = (xFrom: number, xTo: number) => {
       let total = 0; let count = 0;
       for (let y = 0; y < decoded.height; y += 1) for (let x = xFrom; x < xTo; x += 1) { total += decoded.data[(y * decoded.width + x) * 4 + 3]!; count += 1; }
       return total / count;
     };
-    expect(alphaAt(0, 28)).toBeLessThan(32);
-    expect(alphaAt(68, 96)).toBeGreaterThan(223);
+    expect(alphaAt(0, 32)).toBeLessThan(32);
+    expect(alphaAt(80, 112)).toBeGreaterThan(223);
   });
 
   it("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
     const photo = new Uint8Array(await readFile(join(assetFolder, "coffee.png")));
     const file = asFile(photo, "coffee.png", "image/png");
     hooks.failEncode = true;
-    const reply = await runWorker({ type: "single", file, slot: "gallery", density: "1x" });
+    const reply = await runWorker({ type: "single", file, slot: "gallery" });
 
     expect(reply.type).toBe("complete");
     expect(reply.format).toBe("image/webp");
-    const cap = Math.min(OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_POLICY.gallery.capKiB[0] * 1024);
+    const cap = Math.min(OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_POLICY.gallery.capKiB * 1024);
     expect(reply.buffer!.byteLength).toBeLessThanOrEqual(cap);
     expect(reply.buffer!.byteLength).toBeGreaterThan(0);
 
@@ -249,11 +249,11 @@ describe("owner photo pipeline through the real worker", () => {
     const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed & 0xff; };
     const png = await solidOrPatternPng(900, 600, () => [random(), random(), random(), 255]);
     const file = asFile(png, "noise.png", "image/png");
-    const reply = await runWorker({ type: "single", file, slot: "cover", density: "1x" });
+    const reply = await runWorker({ type: "single", file, slot: "cover" });
 
     expect(reply.type).toBe("complete");
     expect(reply.degraded).toBe(true);
-    const cap = Math.min(OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_POLICY.cover.capKiB[0] * 1024);
+    const cap = Math.min(OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_POLICY.cover.capKiB * 1024);
     expect(reply.buffer!.byteLength).toBeLessThanOrEqual(cap);
     expect(reply.buffer!.byteLength).toBeGreaterThan(0);
     expect(reply.width).toBe(PHOTO_SLOT_PIXELS.cover.width);
@@ -262,116 +262,110 @@ describe("owner photo pipeline through the real worker", () => {
 
   it("crops to the slot aspect ratio from the chosen focus, so left and right focus give different outputs", async () => {
     // Dark on the left, bright on the right, on a wider-than-slot source.
-    const png = await solidOrPatternPng(400, 200, (x) => { const v = Math.round((x / 399) * 255); return [v, v, v, 255]; });
+    const png = await solidOrPatternPng(800, 400, (x) => { const v = Math.round((x / 799) * 255); return [v, v, v, 255]; });
     const file = asFile(png, "gradient.png", "image/png");
-    const left = await runWorker({ type: "single", file, slot: "gallery", density: "1x", focus: { x: 0.1, y: 0.5 } });
-    const right = await runWorker({ type: "single", file, slot: "gallery", density: "1x", focus: { x: 0.9, y: 0.5 } });
+    const left = await runWorker({ type: "single", file, slot: "gallery", focus: { x: 0.1, y: 0.5 } });
+    const right = await runWorker({ type: "single", file, slot: "gallery", focus: { x: 0.9, y: 0.5 } });
 
     expect(left.type).toBe("complete");
     expect(right.type).toBe("complete");
     for (const reply of [left, right]) {
-      expect(reply.width).toBe(230);
-      expect(reply.height).toBe(132);
-      expect(reply.width! / reply.height!).toBe(230 / 132);
+      expect(reply.width).toBe(PHOTO_SLOT_PIXELS.gallery.width);
+      expect(reply.height).toBe(PHOTO_SLOT_PIXELS.gallery.height);
     }
     expect(Buffer.compare(Buffer.from(left.buffer!), Buffer.from(right.buffer!))).not.toBe(0);
     expect(meanLuma(await decodedOf(left.buffer!))).toBeLessThan(meanLuma(await decodedOf(right.buffer!)));
   });
 
   it("returns the original bytes unchanged when a slot-sized supported file is smaller than the AVIF encode", async () => {
+    const { width: W, height: H } = PHOTO_SLOT_PIXELS.gallery;
     // A one-colour palette PNG at slot size is smaller than the AVIF encode of the same pixels (RGBA PNG is not).
-    const rgb = Buffer.alloc(230 * 132 * 3);
+    const rgb = Buffer.alloc(W * H * 3);
     for (let index = 0; index < rgb.length; index += 3) rgb.set([120, 80, 200], index);
-    const flat = await sharp(rgb, { raw: { width: 230, height: 132, channels: 3 } }).png({ palette: true, colours: 2 }).toBuffer();
+    const flat = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).png({ palette: true, colours: 2 }).toBuffer();
     const png = new Uint8Array(flat);
     const file = asFile(png, "flat.png", "image/png");
     const encode = (await import("@jsquash/avif/encode.js")).default;
-    const solid = new Uint8ClampedArray(230 * 132 * 4);
+    const solid = new Uint8ClampedArray(W * H * 4);
     for (let index = 0; index < solid.length; index += 4) solid.set([120, 80, 200, 255], index);
-    const probe = await encode({ width: 230, height: 132, data: solid, colorSpace: "srgb" } as ImageData,{ quality: 50, speed: 10, bitDepth: 8, qualityAlpha: -1, enableSharpYUV: true, tune: 2, subsample: 1 });
+    const probe = await encode({ width: W, height: H, data: solid, colorSpace: "srgb" } as ImageData,{ quality: 50, speed: 10, bitDepth: 8, qualityAlpha: -1, enableSharpYUV: true, tune: 2, subsample: 1 });
     expect(png.byteLength).toBeLessThan(probe.byteLength);
 
-    const reply = await runWorker({ type: "single", file, slot: "gallery", density: "1x" });
+    const reply = await runWorker({ type: "single", file, slot: "gallery" });
     expect(reply.type).toBe("complete");
     expect(reply.format).toBe("image/png");
     expect(Buffer.compare(Buffer.from(reply.buffer!), Buffer.from(png))).toBe(0);
-    expect(reply.width).toBe(230);
-    expect(reply.height).toBe(132);
+    expect(reply.width).toBe(W);
+    expect(reply.height).toBe(H);
   });
 
   it("does not keep a slot-sized original that is larger than the encode", async () => {
     // A smooth gradient with light dither stays under the 16 KiB gallery cap as PNG but encodes much smaller as AVIF.
-    const png = await solidOrPatternPng(230, 132, (x, y) => { const v = Math.round((x / 229) * 200) + ((x * 7 + y * 13) % 5); return [v, v, v, 255]; });
+    const png = await solidOrPatternPng(460, 264, (x, y) => { const v = Math.round((x / 459) * 200) + ((x * 7 + y * 13) % 5); return [v, v, v, 255]; });
     expect(png.byteLength).toBeLessThanOrEqual(16 * 1024);
-    const reply = await runWorker({ type: "single", file: asFile(png, "dither.png", "image/png"), slot: "gallery", density: "1x" });
+    const reply = await runWorker({ type: "single", file: asFile(png, "dither.png", "image/png"), slot: "gallery" });
     expect(reply.type).toBe("complete");
     expect(reply.format).toBe("image/avif");
     expect(reply.buffer!.byteLength).toBeLessThan(png.byteLength);
   });
 
-  // automatic-compression-worker.ts skips a 2x density the source cannot supply, so the reply carries only the 1x rendition.
-  // compress-for-upload.ts keeps that as a 1x-only pair (no twoX) instead of reusing the 1x bytes as 2x.
-  it("photo-pair with a source too small for 2x replies with the 1x rendition only", async () => {
-    // Gallery 2x needs 460x264; a 400x300 source cannot supply it.
+  // Each slot stores one file at the slot's exact size, so a source smaller than the slot is scaled up rather than refused.
+  it("a photo smaller than its slot is scaled up to the slot size", async () => {
+    // Gallery is 460x264; a 400x300 source is narrower than the slot.
     const png = await solidOrPatternPng(400, 300, (x, y) => [x % 256, y % 256, 90, 255]);
-    const reply = await runWorker({ type: "photo-pair", file: asFile(png, "small.png", "image/png"), slot: "gallery" });
-    expect(reply.type).toBe("photo-pair-complete");
-    expect(reply.renditions).toHaveLength(1);
-    expect(reply.renditions?.[0]).toMatchObject(PHOTO_SLOT_PIXELS.gallery);
+    const reply = await runWorker({ type: "photo", file: asFile(png, "small.png", "image/png"), slot: "gallery" });
+    expect(reply.type).toBe("complete");
+    expect(reply.width).toBe(PHOTO_SLOT_PIXELS.gallery.width);
+    expect(reply.height).toBe(PHOTO_SLOT_PIXELS.gallery.height);
   });
 });
 
 describe("owner photo slot measurement through the real worker", () => {
-  it("runs every slot, default density and bundled PNG, and writes quality evidence", async () => {
+  it("runs every slot and bundled PNG, and writes quality evidence", async () => {
     const pngNames = (await readdir(assetFolder)).filter((name) => name.endsWith(".png")).sort();
     expect(pngNames).toHaveLength(14);
     const photos = await Promise.all(pngNames.map(async (name) => ({ name, bytes: new Uint8Array(await readFile(join(assetFolder, name))) })));
 
-    const rows: string[] = ["slot\tdensity\tphoto\tbytes\ttier\tq\tSSIM\tms"];
-    const totals = { low: 0, mid: 0, high: 0, noFit: 0, no2x: 0 };
+    const rows: string[] = ["slot\tphoto\tbytes\ttier\tq\tSSIM\tms"];
+    const totals = { low: 0, mid: 0, high: 0, noFit: 0 };
     const violations: string[] = [];
 
     for (const [slot, policy] of Object.entries(PHOTO_SLOT_POLICY) as Array<[PhotoSlot, (typeof PHOTO_SLOT_POLICY)[PhotoSlot]]>) {
-      for (const densityValue of policy.densities) {
-        const density = densityValue === 1 ? "1x" : "2x";
-        const cap = Math.min(OWNER_PHOTO_MAX_BYTES, policy.capKiB[densityValue - 1]! * 1024);
-        const size = PHOTO_SLOT_PIXELS[slot];
-        for (const photo of photos) {
-          const file = asFile(photo.bytes, photo.name, "image/png");
-          const started = performance.now();
-          const reply = await runWorker({ type: "single", file, slot, density });
-          const ms = Math.round(performance.now() - started);
+      const cap = Math.min(OWNER_PHOTO_MAX_BYTES, policy.capKiB * 1024);
+      const size = PHOTO_SLOT_PIXELS[slot];
+      for (const photo of photos) {
+        const file = asFile(photo.bytes, photo.name, "image/png");
+        const started = performance.now();
+        const reply = await runWorker({ type: "single", file, slot });
+        const ms = Math.round(performance.now() - started);
 
-          if (reply.type === "error") {
-            const code = reply.code ?? "untyped";
-            if (code === "no_fit") totals.noFit += 1;
-            else if (code === "no_2x") totals.no2x += 1;
-            else violations.push(`${slot} ${density} ${photo.name}: untyped error "${reply.message}"`);
-            rows.push(`${slot}\t${density}\t${photo.name}\t${code}\t${code}\t-\t-\t${ms}`);
-            continue;
-          }
-
-          const bytes = reply.buffer!.byteLength;
-          const reference = await referenceFor(file, slot, densityValue);
-          const decoded = await decodedOf(reply.buffer!);
-          const ssim = structuralSimilarity(reference as unknown as ImageData, decoded as unknown as ImageData);
-          const tier = bytes <= 8192 ? "<=8" : bytes <= 16384 ? "8-16" : "16-20";
-          if (tier === "<=8") totals.low += 1; else if (tier === "8-16") totals.mid += 1; else totals.high += 1;
-          rows.push(`${slot}\t${density}\t${photo.name}\t${bytes}\t${tier}\t${reply.quality}\t${ssim.toFixed(5)}\t${ms}`);
-          if (reply.width !== size.width * densityValue || reply.height !== size.height * densityValue) violations.push(`${slot} ${density} ${photo.name}: dimensions ${reply.width}x${reply.height}`);
-          if (bytes > cap) violations.push(`${slot} ${density} ${photo.name}: ${bytes} bytes over cap ${cap}`);
-          if (ssim < 0.95) violations.push(`${slot} ${density} ${photo.name}: SSIM ${ssim.toFixed(5)} below 0.95`);
+        if (reply.type === "error") {
+          const code = reply.code ?? "untyped";
+          if (code === "no_fit") totals.noFit += 1;
+          else violations.push(`${slot} ${photo.name}: untyped error "${reply.message}"`);
+          rows.push(`${slot}\t${photo.name}\t${code}\t${code}\t-\t-\t${ms}`);
+          continue;
         }
+
+        const bytes = reply.buffer!.byteLength;
+        const reference = await referenceFor(file, slot);
+        const decoded = await decodedOf(reply.buffer!);
+        const ssim = structuralSimilarity(reference as unknown as ImageData, decoded as unknown as ImageData);
+        const tier = bytes <= 8192 ? "<=8" : bytes <= 16384 ? "8-16" : "16-25";
+        if (tier === "<=8") totals.low += 1; else if (tier === "8-16") totals.mid += 1; else totals.high += 1;
+        rows.push(`${slot}\t${photo.name}\t${bytes}\t${tier}\t${reply.quality}\t${ssim.toFixed(5)}\t${ms}`);
+        if (reply.width !== size.width || reply.height !== size.height) violations.push(`${slot} ${photo.name}: dimensions ${reply.width}x${reply.height}`);
+        if (bytes > cap) violations.push(`${slot} ${photo.name}: ${bytes} bytes over cap ${cap}`);
+        if (ssim < 0.95) violations.push(`${slot} ${photo.name}: SSIM ${ssim.toFixed(5)} below 0.95`);
       }
     }
 
-    const total = totals.low + totals.mid + totals.high + totals.noFit + totals.no2x;
-    rows.push(`counts\t<=8 ${totals.low}\t8-16 ${totals.mid}\t16-20 ${totals.high}\tno-fit ${totals.noFit}\tno-2x ${totals.no2x}\ttotal ${total}`);
+    const total = totals.low + totals.mid + totals.high + totals.noFit;
+    rows.push(`counts\t<=8 ${totals.low}\t8-16 ${totals.mid}\t16-25 ${totals.high}\tno-fit ${totals.noFit}\ttotal ${total}`);
     await mkdir(evidenceFolder, { recursive: true });
     await writeFile(join(evidenceFolder, "quality.txt"), `${rows.join("\n")}\n`, "utf8");
     expect(violations).toEqual([]);
-    // Every slot/density pair runs once per photo, so the expected count follows the policy (sticker adds one pair).
-    const pairsPerPhoto = Object.values(PHOTO_SLOT_POLICY).reduce((sum, policy) => sum + policy.densities.length, 0);
-    expect(total).toBe(photos.length * pairsPerPhoto);
+    // Every slot runs once per photo.
+    expect(total).toBe(photos.length * Object.keys(PHOTO_SLOT_POLICY).length);
   }, 900_000);
 });

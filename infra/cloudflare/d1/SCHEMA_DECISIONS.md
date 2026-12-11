@@ -8,7 +8,7 @@ Topic tags: cloudflare, d1, schema, migration, publication, owner-service
 
 # D1 Schema Decisions
 
-This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0017_media_asset_renditions.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
+This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0018_media_companion_renditions.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
 
 ## Local schema and migration provenance
 
@@ -32,7 +32,8 @@ Apply the numbered files in order to reproduce the local schema. Migrations are 
 | [0014_staff_lifecycle.sql](migrations/0014_staff_lifecycle.sql) | Business `archived_at`, page revision and archive columns, and saved pre-archive availability for reversible staff archive. |
 | [0015_pager_push_subscriptions.sql](migrations/0015_pager_push_subscriptions.sql) | Branch page scoped Web Push endpoint and key configuration. |
 | [0016_catalog_product_details.sql](migrations/0016_catalog_product_details.sql) | Bounded bilingual product details JSON on catalog products. |
-| [0017_media_asset_renditions.sql](migrations/0017_media_asset_renditions.sql) | Links one private photo asset to its 2x rendition. |
+| [0017_media_asset_renditions.sql](migrations/0017_media_asset_renditions.sql) | Links one private photo asset to its 2x rendition (superseded by 0018). |
+| [0018_media_companion_renditions.sql](migrations/0018_media_companion_renditions.sql) | One stored file per slot; links a slot photo to its companion file by role. |
 
 For exact table definitions and constraints, the SQL files are authoritative. The schema includes `business_feature_entitlements`, `page_tracking_settings`, `page_feature_assignments`, `wifi_forms`, `wifi_leads`, `slug_change_requests`, `staff_slug_capabilities`, `invitation_delivery_outbox`, and `pager_push_subscriptions`; these are part of the checked-in chain, not proposed additions.
 
@@ -115,3 +116,5 @@ Decision recorded 2026-12-07.
 - Archived businesses and pages are omitted from static export. The export query requires `p.archived_at IS NULL` and business `status='active'`; archive also sets `availability_state='unavailable'`.
 
 Migration 0017 adds `media_asset_renditions` to associate a private photo's 1x media asset with its 2x asset. Both renditions must be valid AVIF files at the exact slot dimensions and each may use up to 16,000 bytes. The upload boundary validates both files before storing either. The pair digest keeps independent uploads from changing an existing pair when one rendition happens to have identical bytes. Publication preserves both renditions for customer `srcset`. Older assets without a relation remain valid.
+
+Migration 0018 replaces the 1x/2x pair with one stored file per slot, at the slot's exact size and under that slot's byte cap (`media-slots.ts`, at most 25 KiB). Former 2x assets are soft-deleted (development data only). `media_asset_renditions` is recreated with `role` in (`item-window`, `logo-view`): a product card photo (slot `catalog`, 350×440) links to its item-window file (604×302, the owner's second crop), and a logo (198×198) links to its logo-view file (480×480) for the customer page's tap-to-enlarge window. Both files of an upload are validated before either is stored; the pair digest keeps a slot file with a different companion a separate asset. A companion slot is never uploaded on its own.

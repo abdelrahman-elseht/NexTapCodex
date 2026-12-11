@@ -3,9 +3,9 @@
 // Section order and hidden sections come from the view model (sectionOrder, hiddenSections). Editor markers (site-editor-marks.ts) are added only in the owner preview.
 // Excludes the hero and quick actions (site-profile-top.ts) and the footer (site-profile-frame.ts).
 import { escapeHtml, safeHref } from "../profile-view-model";
-import type { BusinessProfileViewModel, ProfileImage, ProfileProduct, ProfileService } from "../profile-view-model";
+import type { BusinessProfileViewModel, ProfileImage, ProfileService } from "../profile-view-model";
 import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
-import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, splitLineBreak, starCount } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, starCount } from "./site-profile-helpers";
 import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy } from "./site-copy";
 
@@ -65,38 +65,12 @@ function servicesBand(model: Model, ed: EditorMarks): string {
   return `<section class="band"${sectionAttrs(ed, "services", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb">${copy("Services")}</h2><div class="carousel" data-carousel data-dots="services-dots" aria-label="${copy("Services")}">${cards}${addCard(ed, "")}</div><div class="photo-dots services-dots" id="services-dots" aria-hidden="true"></div></section>`;
 }
 
-function pickCard(pick: ProfileProduct, index: number, model: Model, ed: EditorMarks): string {
-  const { head, tail } = splitLineBreak(pick.name);
-  const description = pick.description ? `<p dir="auto" class="os-rg caption text-2" style="width:100%;">${escapeHtml(pick.description)}</p>` : "";
-  return [
-    `<article class="photo-card"${itemAttr(ed, index)} style="width:251px; height:212px;">`,
-    photo(pick.image, model),
-    '<div class="tint"></div>',
-    `<div class="ptxt" style="${inlineStart(model.language)}:12px; top:137px; width:227px;">`,
-    '<div class="pick-head">',
-    '<div class="pick-row">',
-    `<span dir="auto" class="os-sb body-lg text-1">${escapeHtml(head)}</span>`,
-    `<span dir="auto" class="os-rg body" style="color:var(--white); white-space:nowrap;">${escapeHtml(pick.price)}</span>`,
-    "</div>",
-    `<p dir="auto" class="os-sb body-lg text-1">${escapeHtml(tail)}</p>`,
-    "</div>",
-    description,
-    "</div>",
-    "</article>",
-  ].join("");
-}
-
+// Top picks is the catalog's offers carousel (the same 344 x 215 offer cards): catalog.js fills it, and hides the band when no offer is live.
+// A page without a catalog has no Top picks band.
 function topPicksBand(model: Model, ed: EditorMarks): string {
+  if (!model.liveOffers) return "";
   const copy = siteCopy(model.language);
-  if (!model.liveOffers && !model.topPicks.length && !ed.on) return "";
-  // With a published catalog, Top picks is the offers carousel: catalog.js fills it, and carousel.js hides the band when no offer is live.
-  if (model.liveOffers) return `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:325px; background:var(--secondary);"><div style="position:relative; width:100%; height:35px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:0; color:var(--primary);">${copy("Top picks")}</h2></div><div class="carousel scroll-row" id="home-offers" data-carousel data-filled-later data-autoplay data-dots="home-offers-dots" style="width:358px; height:226px;"></div><div class="photo-dots home-dots" id="home-offers-dots" aria-hidden="true"></div></section>`;
-  return [
-    `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:286px; background:var(--secondary);">`,
-    `<div style="position:relative; width:100%; height:35px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:0; color:var(--primary);">${copy("Top picks")}</h2></div>`,
-    `<div class="carousel" aria-label="${copy("Top picks")}">${model.topPicks.map((pick, index) => pickCard(pick, index, model, ed)).join("")}${addCard(ed, "")}</div>`,
-    "</section>",
-  ].join("");
+  return `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:314px; background:var(--secondary);"><div style="position:relative; width:100%; height:35px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:0; color:var(--primary);">${copy("Top picks")}</h2></div><div class="carousel scroll-row" id="home-offers" data-carousel data-filled-later data-autoplay data-dots="home-offers-dots" style="width:358px; height:215px;"></div><div class="photo-dots home-dots" id="home-offers-dots" aria-hidden="true"></div></section>`;
 }
 
 // Review cards cycle through the prototype's three tones: white, accent, then announcement with the star row in the card colour.

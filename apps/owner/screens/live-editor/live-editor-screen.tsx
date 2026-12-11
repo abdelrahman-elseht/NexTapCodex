@@ -80,9 +80,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
       return;
     }
     const origin = viewportRect(message.rect);
-    if (isExternalSection(message.section)) {
+    // Top picks on the home page are the catalog offers, so a tap there opens the offers editor.
+    const external = message.section === "top-picks" ? "catalog-offers" : message.section;
+    if (isExternalSection(external)) {
       const item = typeof message.item === "string" ? message.item : null;
-      setDialog({ open: true, section: message.section, index: null, isNew: message.action === "add", origin, working: model, item, context: message.context, saved: false, validationVisible: false });
+      setDialog({ open: true, section: external, index: null, isNew: message.action === "add", origin, working: model, item, context: message.context, saved: false, validationVisible: false });
       return;
     }
     if (!isEditableSection(message.section)) return;

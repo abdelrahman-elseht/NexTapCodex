@@ -17,7 +17,7 @@ import { createBusiness, createPage, renamePage } from "./domain/pages";
 import { updateSection } from "./domain/drafts";
 import { getEntitlements } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
-import { applyBusinessBrandSettings, applyMediaContentTypes } from "./domain/publication-media";
+import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows } from "./domain/publication-media";
 import { resolveProfilePresentation } from "./domain/profile-presentation";
 import { resolveQuickActionsPerRow } from "./domain/profile-quick-actions";
 import { getBusinessBrandSettings } from "./domain/staff-brand";
@@ -205,8 +205,9 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
     });
     model.analyticsPageId = row.id;
     model.analyticsActions = tracking.actions;
-    const catalog = getEntitlements(row.plan_tier).catalog
+    const draftCatalog = getEntitlements(row.plan_tier).catalog
       ? await getDraftCatalogPreview(context.env.DB, { businessId: row.business_id, pageId }) : null;
+    const catalog = draftCatalog ? await attachPreviewWindows(context.env.DB, row.business_id, draftCatalog) : null;
     if (catalog) {
       model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
     }
@@ -425,7 +426,7 @@ async function processScheduledWork(env: Env, scheduledAt: number, cron: string)
 function validateProfileModel(value: BusinessProfileViewModel): void {
   if (!value || typeof value !== "object" || !["en", "ar"].includes(value.language) ||
     !["ltr", "rtl"].includes(value.direction) || !value.businessName || !Array.isArray(value.services) ||
-    !Array.isArray(value.topPicks) || !value.contact || typeof value.contact.phone !== "string") {
+    !value.contact || typeof value.contact.phone !== "string") {
     throw new DomainError("invalid_profile_view", 422);
   }
 }

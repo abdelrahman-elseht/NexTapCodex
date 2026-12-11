@@ -81,7 +81,7 @@
       desc: product.summary || text(product.description),
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
-      photoSrcset: product.imageSrcset,
+      windowPhoto: product.imageWindowSrc,
       options,
       details: mapDetails(product.details),
       enhanced: product.details !== undefined || options.some((group) => group.rich),

@@ -52,7 +52,7 @@ async function createFixtureDatabase(path: string, objectBytes: Map<string, Buff
     logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Synthetic business" },
     cover: { src: "/profile-assets/site/assets/cover.avif", alt: "Synthetic cover" },
     location: "Synthetic location", openStatus: "Open", rating: "5.0", contact: { phone: "+15551234567" },
-    actions: { directions: "https://example.invalid/directions" }, services: [], topPicks: [], testimonials: [],
+    actions: { directions: "https://example.invalid/directions" }, services: [], testimonials: [],
     about: { heading: "About", body: "Synthetic profile" },
     gallery: [
       { src: "", alt: "Synthetic media", mediaAssetId: mediaId, mediaContentType: "image/avif" },

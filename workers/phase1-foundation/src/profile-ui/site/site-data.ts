@@ -51,7 +51,8 @@ export interface SiteCatalogProduct {
   options: SiteOptionGroup[];
   position: number;
   imageAssetId: string | null;
-  imageSrcset?: string;
+  /** The item window's own wide photo (cut from the same upload as the card photo); absent for older photos. */
+  imageWindowSrc?: string;
   categoryIds: string[];
   priceMinor: number | null;
   visible?: boolean;
@@ -121,8 +122,8 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
         ...(product.description ? { description: product.description } : {}),
         ...(product.details ? { details: product.details } : {}),
         options: optionGroups(product.options), position: product.position, imageAssetId: product.imageAssetId,
-        ...(product.imageAssetId && product.imageAsset2xId ? {
-          imageSrcset: `${mediaBasePath}/${encodeURIComponent(product.imageAssetId)}.${product.imageContentType === "image/webp" ? "webp" : "avif"} 1x, ${mediaBasePath}/${encodeURIComponent(product.imageAsset2xId)}.${product.imageContentType === "image/webp" ? "webp" : "avif"} 2x`,
+        ...(product.imageAssetId && product.imageWindowAssetId ? {
+          imageWindowSrc: `${mediaBasePath}/${encodeURIComponent(product.imageWindowAssetId)}.${product.imageWindowContentType === "image/webp" ? "webp" : "avif"}`,
         } : {}),
         categoryIds: product.categoryIds, priceMinor: product.priceMinor ?? null,
         ...(product.visible !== undefined ? { visible: product.visible } : {}),

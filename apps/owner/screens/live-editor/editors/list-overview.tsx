@@ -13,7 +13,6 @@ function rowsFor(ctx: EditorContext, model: ProfileModel, section: string): Row[
   const locale = ctx.locale;
   switch (section) {
     case "services": return model.services.map((item) => ({ title: item.title, thumb: imageUrl(ctx, item.image) }));
-    case "top-picks": return model.topPicks.map((item) => ({ title: item.name, thumb: imageUrl(ctx, item.image) }));
     case "reviews": return model.testimonials.map((item) => ({ title: item.author || item.quote, thumb: "" }));
     case "gallery": return model.gallery.map((item, index) => ({ title: pick(locale, `Photo ${index + 1}`, `صورة ${index + 1}`), thumb: imageUrl(ctx, item) }));
     case "social-links": return model.socialLinks.map((item) => ({ title: item.label || item.href, thumb: "" }));
