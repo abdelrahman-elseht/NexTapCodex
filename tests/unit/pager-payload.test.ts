@@ -11,6 +11,14 @@ describe("pager push payload", () => {
     const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", customerName: "أحمد", items: [{ name: "Tea", quantity: 1 }] }))) as { table: string; name?: string };
     expect(value).toMatchObject({ table: "4", name: "أحمد" });
   });
+  it("carries the page ids that let a tap open the order in the owner app, still within the allowance", () => {
+    const ids = { businessId: "b".repeat(36), pageId: "p".repeat(36) };
+    const plain = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", items: [] }))) as Record<string, unknown>;
+    expect(plain).not.toHaveProperty("b");
+    const payload = formatPagerPayload({ ...ids, tableNumber: "12", customerName: "ع".repeat(40), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
+    expect(JSON.parse(new TextDecoder().decode(payload))).toMatchObject({ b: ids.businessId, p: ids.pageId });
+    expect(payload.byteLength + 103).toBeLessThanOrEqual(4096);
+  });
   it("truncates whole lines and counts omitted items", () => {
     const payload = formatPagerPayload({ tableNumber: "12", customerName: "ع".repeat(40), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
     const value = JSON.parse(new TextDecoder().decode(payload)) as { items: Array<{ n: string }>; truncated?: number };

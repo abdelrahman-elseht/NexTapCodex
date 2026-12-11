@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { ownerRequest } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
+import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
@@ -80,6 +81,7 @@ function navGroups(
 
 export function OwnerApplication() {
   const [locale, setLocale] = useState<"en" | "ar">("en");
+  usePagerOpenMessages();
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
@@ -350,6 +352,8 @@ function OwnerWorkspace({
         </div>
       </div>
       )}
+      {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
+      {activePage && <PagerOrderCard locale={locale} />}
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />
         <Route

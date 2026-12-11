@@ -2,11 +2,13 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { encryptPush, vapidAuthorization } from "./pager-crypto";
 export type PagerItem = { name: string; quantity: number; options?: string[] };
-export type PagerMessage = { kind?: "pager" | "test"; tableNumber?: string; customerName?: string; note?: string; items?: PagerItem[] };
+// businessId/pageId (sent as `b`/`p`) let a notification tap open the owner app on that page; the app checks the owner's access.
+export type PagerMessage = { kind?: "pager" | "test"; businessId?: string; pageId?: string; tableNumber?: string; customerName?: string; note?: string; items?: PagerItem[] };
+const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};
 export function formatPagerPayload(message: PagerMessage): Uint8Array {
   const items = [...(message.items ?? [])];
-  const base = { v: 1, kind: message.kind ?? "pager", ...(message.kind === "test" ? {} : { table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[] }> }), ...(message.note ? { note: message.note } : {}) };
-  if (message.kind === "test") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "test", note: "Test ring / اختبار الرنين" }));
+  const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...(message.kind === "test" ? {} : { table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[] }> }), ...(message.note ? { note: message.note } : {}) };
+  if (message.kind === "test") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "test", ...pageRef(message), note: "Test ring / اختبار الرنين" }));
   for (let count = items.length; count >= 0; count--) {
     const visible = items.slice(0, count).map((i) => ({ n: i.name, q: i.quantity, ...(i.options?.length ? { o: i.options } : {}) }));
     const remain = items.length - count;
@@ -15,7 +17,7 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
     const encoded = new TextEncoder().encode(JSON.stringify(candidate));
     if (encoded.length <= 3993) return encoded;
   }
-  return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
+  return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
 }
 type Subscription = { id: string; endpoint: string; p256dh: string; auth: string };
 const cache = new Map<string, { expires: number; rows: Subscription[] }>();

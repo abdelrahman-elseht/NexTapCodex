@@ -30,15 +30,15 @@ router.post("/api/pager/:slug", async (c) => {
   if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
   const limiterResults = await Promise.all([c.env.PAGER_IP_LIMITER.limit({ key: `${ip}:${slug}` }), c.env.PAGER_PAGE_LIMITER.limit({ key: slug }), c.env.PAGER_DEDUPE_LIMITER.limit({ key: parsed.data.idempotencyKey })]);
   if (limiterResults.some((r) => !r.success)) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
-  const page = await c.env.DB.prepare(`SELECT p.id AS pageId FROM slug_registry s
+  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId FROM slug_registry s
     JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id
     WHERE s.slug=? AND ${operatingPageCondition("p")} AND p.published_publication_id IS NOT NULL AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug).first<{ pageId: string }>();
+      AND p.availability_state='available' AND b.status='active'`).bind(slug).first<{ pageId: string; businessId: string }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
     console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
   }
-  const result = await sendPager(c.env.DB, page.pageId, { tableNumber: parsed.data.tableNumber, customerName: parsed.data.customerName, ...(parsed.data.note ? { note: parsed.data.note } : {}),
+  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, tableNumber: parsed.data.tableNumber, customerName: parsed.data.customerName, ...(parsed.data.note ? { note: parsed.data.note } : {}),
     items: parsed.data.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT });
   return result.delivered ? c.json({ accepted: true }, 202) : c.json({ error: "staff_unavailable" }, 503);
