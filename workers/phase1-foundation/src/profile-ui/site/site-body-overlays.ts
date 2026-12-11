@@ -89,10 +89,10 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
         <p class="sheet-name" id="sheet-name" data-part="title"></p>
         <p class="sheet-price" id="sheet-price"></p>
       </div>
+      <div class="sheet-details" id="sheet-details"></div>
       <p class="sheet-desc" id="sheet-desc"></p>
     </div>
 
-    <div class="sheet-details" id="sheet-details"></div>
     <div class="option-groups" id="option-groups"></div>
 
     <div class="sheet-foot">

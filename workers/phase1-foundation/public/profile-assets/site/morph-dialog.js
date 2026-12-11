@@ -265,6 +265,7 @@
     if (box && document.activeElement !== box) box.focus({ preventScroll: true })   // browsers without dialog autofocus
     reset(d)                                      // clear anything a previous close left behind before this open
     surfaceOf(d).scrollTop = 0                    // the window's surface is its scroll box (final-next .sheet)
+    d._fit?.()                                    // the window's own last layout change (catalog.js), before the boxes are read
     if (reduced()) return
     const m = measure(d, t)                       // every box, read once at rest, before any transform or copy
     liftClose(d, t, true, msOf("--md-open"), m)

@@ -1229,9 +1229,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding-bottom: var(--space-4);
-    border-bottom: 1px solid var(--secondary);
   }
+  /* the keywords sit right under the name and price, at the start side, with no rule under the description (owner) */
+  .sheet-info .sheet-details { margin-top: calc(-1 * var(--space-1)); }
   .sheet-name, .pay-title { color: var(--black); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
   .sheet-desc, .pay-desc { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; }
 
@@ -1416,7 +1416,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-back { transform: rotateY(180deg); background: var(--primary); color: var(--white); align-items: center; visibility: hidden; }
   .wifi-sheet.is-flipped .wifi-back { visibility: visible; }
   .wifi-sheet.is-flipped .wifi-front { visibility: hidden; }
-  .wifi-card { cursor: pointer; }   /* a tap on the card flips it either way (windows.js); its fields and buttons keep their own taps */
+  .wifi-sheet.is-flipped .wifi-card { cursor: pointer; }   /* only the code's side turns back on a tap (windows.js); the form turns with Get Wi-Fi */
   .wifi-front input, .wifi-front label { cursor: auto; }
   /* the code's face: Copy name, Copy password and the X are filled in the cream, with burgundy text and mark */
   /* each face has its own X, inside the face that turns, so it turns with the window and never shows on its own */

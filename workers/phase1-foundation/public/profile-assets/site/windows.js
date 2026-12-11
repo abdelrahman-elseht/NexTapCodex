@@ -254,23 +254,15 @@
   });
   // closing the window shows the form again
   wifiDlg.addEventListener("close", () => wifiSheet.classList.remove("is-flipped"));
-  // A tap on the card flips it, like a real card: the code's side back to the form, and the form back to the
-  // code once the visitor has got it. Taps on the fields, Get Wi-Fi, the copy buttons and the X keep their own jobs.
-  // On the code's side only the part down to the QR code's bottom edge flips it: the network name, the password and the
-  // copy buttons below never do, so copying cannot flip the card by accident (owner). One box read, at the tap.
-  let shownOnce = false;
-  wifiForm.addEventListener("submit", () => { shownOnce = wifiSheet.classList.contains("is-flipped"); });
+  // Only the code's side turns on a tap, back to the form, and only above the QR code's bottom edge: the network name,
+  // the password and the copy buttons below never do, so copying cannot flip it by accident. The form's side turns only
+  // with Get Wi-Fi, every time, even with the details already filled in (owner). One box read, at the tap.
   wifiSheet.querySelector(".wifi-card").addEventListener("click", (e) => {
-    if (e.target.closest("button, input, select, textarea, label, a")) return;
-    // a tap that just misses the X never flips the card: within 40px of its centre it is taken as a missed close (owner)
-    const flipped = wifiSheet.classList.contains("is-flipped");
-    const x = e.currentTarget.querySelector(flipped ? ".wifi-back .sheet-close" : ".wifi-front .sheet-close")?.getBoundingClientRect();
-    if (x && Math.hypot(e.clientX - x.left - x.width / 2, e.clientY - x.top - x.height / 2) < x.width * 1.25) return;
-    if (flipped) {
-      if (e.clientY >= wifiQr.getBoundingClientRect().bottom) return;
-      shownOnce = true;
-      wifiSheet.classList.remove("is-flipped");
-    } else if (shownOnce || WIFI_FIELDS.length === 0) showDetails();
+    if (!wifiSheet.classList.contains("is-flipped") || e.target.closest("button, a")) return;
+    // a tap that just misses the X is taken as a missed close and never flips the card (within 40px of its centre)
+    const x = wifiSheet.querySelector(".wifi-back .sheet-close").getBoundingClientRect();
+    if (Math.hypot(e.clientX - x.left - x.width / 2, e.clientY - x.top - x.height / 2) < x.width * 1.25) return;
+    if (e.clientY < wifiQr.getBoundingClientRect().bottom) wifiSheet.classList.remove("is-flipped");
   });
   document.getElementById("wifi-ssid").textContent = WIFI.ssid;
   document.getElementById("wifi-copy-name").addEventListener("click", (e) => copyText(WIFI.ssid, e.currentTarget));

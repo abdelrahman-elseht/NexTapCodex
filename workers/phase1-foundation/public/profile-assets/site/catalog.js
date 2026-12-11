@@ -780,6 +780,22 @@
     return ready ? ready.currentSrc : '';
   }
 
+  // When the window scrolls, a row is always cut at the price bar's edge, so it is plain that there is more below (owner).
+  // Run once as the window opens (morph-dialog.js), before its boxes are read: if the edge falls in a gap between rows,
+  // the window is made that much shorter (a few dozen px at most) so the row above the gap is cut instead.
+  const sheetBox = itemSheet.querySelector('.sheet');
+  itemSheet._fit = () => {
+    sheetBox.style.maxHeight = '';
+    if (sheetBox.scrollHeight <= sheetBox.clientHeight + 1) return;
+    const z = Number(document.querySelector('.app').dataset.scale) || 1;
+    const edge = sheetBox.querySelector('.sheet-foot').getBoundingClientRect().top;
+    const rows = [...sheetBox.querySelectorAll('.sheet-head, .sheet-tags, .sheet-includes, .sheet-desc, .og-head, .sel-row')].map((node) => node.getBoundingClientRect());
+    if (rows.some((r) => r.top < edge - 10 * z && r.bottom > edge + 6 * z)) return;
+    const above = rows.filter((r) => r.height && r.bottom <= edge + 6 * z).pop();
+    const shorter = above ? (edge - above.bottom) / z + Math.min(14, above.height / z / 2) : 0;
+    if (shorter > 0 && shorter < 64) sheetBox.style.maxHeight = `calc(var(--sheet-base) * 1.32 - ${Math.ceil(shorter)}px)`;
+  };
+
   // Edit mode (cart line): the window opens on the line's saved choices and quantity; Save hands the line back to the cart.
   function openSheet(p, edit = null) {
     current = p;
