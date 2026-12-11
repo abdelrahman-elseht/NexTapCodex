@@ -18,6 +18,7 @@ import { updateSection } from "./domain/drafts";
 import { getEntitlements } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
 import { hashedSiteAsset, siteAssetContentType } from "./domain/publication-site-assets";
+import { refreshQueuedStaticPages, refreshStaticPage } from "./domain/public-static-host";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows } from "./domain/publication-media";
 import { resolveProfilePresentation } from "./domain/profile-presentation";
 import { resolveQuickActionsPerRow } from "./domain/profile-quick-actions";
@@ -324,6 +325,7 @@ app.post("/admin/businesses/:businessId/pages/:pageId/slug", authenticateStaff, 
       pageId: context.req.param("pageId"), businessId: context.req.param("businessId"),
       slug: body.slug, expectedRevision: body.expectedRevision, actorId: context.get("actor").subject,
     });
+    await refreshStaticPage(context.env, context.req.param("pageId"));
     return context.json({ ok: true });
   } catch (error) {
     return domainErrorResponse(context, error);
@@ -399,13 +401,16 @@ async function processScheduledWork(env: Env, scheduledAt: number, cron: string)
   }
   const due = await db.prepare(`SELECT EXISTS(SELECT 1 FROM page_schedule_work
       WHERE state IN ('pending','failed') AND due_at_utc <= ?) OR
-    EXISTS(SELECT 1 FROM catalog_reference_reconciliation) AS due`).bind(now).first<{ due: number }>();
+    EXISTS(SELECT 1 FROM catalog_reference_reconciliation) OR
+    EXISTS(SELECT 1 FROM static_page_sync) AS due`).bind(now).first<{ due: number }>();
   if (!due?.due) return;
   const catalogRepairs = await db.prepare(`SELECT page_id AS pageId FROM catalog_reference_reconciliation
     ORDER BY updated_at LIMIT 50`).all<{ pageId: string }>();
   for (const repair of catalogRepairs.results ?? []) {
     await repairCatalogReference(env, repair.pageId, now);
   }
+  // Static copies a publish or other change could not refresh at the time (its own request refreshes them at once).
+  await refreshQueuedStaticPages(env, 20, staleBefore(scheduledAt));
   const work = await claimDueScheduleWork(db, { nowUtc: now, limit: 50 });
   for (const item of work) {
     try {
@@ -434,6 +439,11 @@ async function processScheduledWork(env: Env, scheduledAt: number, cron: string)
   }
 }
 
+
+// A queue row younger than a minute belongs to a request that is still refreshing it.
+function staleBefore(scheduledAt: number): string {
+  return new Date(scheduledAt - 60_000).toISOString();
+}
 
 function validateProfileModel(value: BusinessProfileViewModel): void {
   if (!value || typeof value !== "object" || !["en", "ar"].includes(value.language) ||

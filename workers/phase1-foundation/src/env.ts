@@ -31,6 +31,10 @@ export interface Env {
   OWNER_INVITATION_URL_TEMPLATE?: string;
   // https origin that serves published profiles at /b/{slug}; when unset, owners get no live-page link (domain/public-page-url.ts).
   PUBLIC_PROFILE_ORIGIN?: string;
+  // Cloudflare zone of PUBLIC_PROFILE_ORIGIN and a token limited to purging its cache; publish purges only the page's own
+  // URLs (domain/public-static-host.ts). Unset locally, so nothing is purged there.
+  CACHE_PURGE_ZONE_ID?: string;
+  CACHE_PURGE_API_TOKEN?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;

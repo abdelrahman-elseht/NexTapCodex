@@ -10,6 +10,7 @@ import { listStaffCards, listStaffManufacturingBatches } from "../domain/staff-i
 import { listStaffBusinessMedia, listStaffPageMedia } from "../domain/staff-media";
 import { assertSupportedIanaTimezone, getBusinessBrandSettings, updateBusinessBrandSettings } from "../domain/staff-brand";
 import { input, identifier, revision, scope } from "./owner";
+import { refreshBusinessStaticPages, refreshStaticPage } from "../domain/public-static-host";
 import { roleCapabilities } from "../security/capabilities";
 import { updateBusinessDetails, setBusinessArchived } from "../domain/staff-lifecycle";
 import presentationRoutes from "./staff-presentation";
@@ -105,8 +106,10 @@ for (const [action, archive] of [["archive", true], ["restore", false]] as const
     const administrator = await requireActiveAdministrator(context);
     if (administrator) return administrator;
     const body = await input(context, z.object({ expectedRevision: revision, reason: z.string().trim().min(1).max(500) }).strict());
-    return context.json(await setBusinessArchived(context.env.DB, { ...body, archive, businessId: context.req.param("businessId") ?? "",
-      actorId: context.get("actor").subject }));
+    const result = await setBusinessArchived(context.env.DB, { ...body, archive, businessId: context.req.param("businessId") ?? "",
+      actorId: context.get("actor").subject });
+    await refreshBusinessStaticPages(context.env, result.businessId);
+    return context.json(result);
   });
 }
 
@@ -276,6 +279,8 @@ router.post(business + "/slug-change-requests/:requestId/decision", async (conte
   const requestId = context.req.param("requestId") ?? "";
   await decideSlugChangeRequest(context.env.DB, { requestId, businessId: context.req.param("businessId") ?? "",
     actorId: context.get("actor").subject, ...body });
+  const decided = await context.env.DB.prepare("SELECT page_id AS pageId FROM slug_change_requests WHERE id = ?").bind(requestId).first<{ pageId: string }>();
+  if (decided && body.decision === "approved") await refreshStaticPage(context.env, decided.pageId);
   return context.json({ id: requestId, status: body.decision });
 });
 

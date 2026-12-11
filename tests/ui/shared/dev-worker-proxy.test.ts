@@ -90,6 +90,10 @@ describe("local Vite Worker proxy", () => {
       "/owner/discovery",
       "/api/status",
       "/local/preview/demo",
+      "/b/demo",
+      "/media/media_a_b.avif",
+      "/catalogs/page/current.json",
+      "/sw.js",
     ]) {
       const response = await fetch(
         `http://127.0.0.1:${viteAddress.port}${path}`,
@@ -122,7 +126,14 @@ describe("local Vite Worker proxy", () => {
       "/owner/discovery",
       "/api/status",
       "/local/preview/demo",
+      "/b/demo",
+      "/media/media_a_b.avif",
+      "/catalogs/page/current.json",
+      "/sw.js",
     ]);
+    // A Vite path that only starts like a static-host path stays with Vite.
+    await fetch(`http://127.0.0.1:${viteAddress.port}/sw.jsx`);
+    expect(forwarded).not.toContain("/sw.jsx");
   });
 
   it("answers a page load in the site colour while the Worker is not answering, and leaves other requests to Vite", async () => {

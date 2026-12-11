@@ -6,6 +6,7 @@ import { sha256Hex } from "../digests";
 import { DomainError } from "../errors";
 import { verifyR2Object } from "../operations";
 import type { PublicationMediaRow } from "./index";
+import { putStaticOnce, staticMediaKey } from "../public-static-host";
 
 export function derivativeObjectKey(asset: Pick<PublicationMediaRow, "business_id" | "page_id" | "sha256" | "content_type"> & { object_key?: string }): string {
   const extension = asset.content_type === "image/webp" ? "webp" : "avif";
@@ -27,6 +28,8 @@ export async function writePublicDerivatives(
       throw new DomainError("publication_media_source_invalid", 409);
     }
     await writeAndVerify(env.PUBLIC_OUTPUT, derivativeObjectKey(asset), sourceBytes, asset.sha256, asset.content_type);
+    // The static host serves the page's /media/<publicId>.<ext> address straight from this key (public-static-host.ts).
+    await putStaticOnce(env.PUBLIC_OUTPUT, staticMediaKey(asset.publicId, asset.content_type), sourceBytes, asset.sha256, asset.content_type);
   }));
 }
 

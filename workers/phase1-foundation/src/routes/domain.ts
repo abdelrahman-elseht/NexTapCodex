@@ -31,6 +31,7 @@ import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../profile-ui/site/render-site-page";
 import { assetsSource, fingerprintSitePage, storeSiteAssets } from "../domain/publication-site-assets";
+import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticPageKey, storeSharedStaticFiles } from "../domain/public-static-host";
 
 type App = { Bindings: Env; Variables: AppVariables };
 
@@ -188,6 +189,7 @@ app.post(page + "/availability", async (context) => {
     operationId: identifier, idempotencyKey,
   }));
   await setPageAvailability(context.env.DB, { ...scope(context), ...body });
+  await refreshStaticPage(context.env, scope(context).pageId);
   return context.body(null, 204);
 });
 
@@ -196,8 +198,10 @@ for (const [action, archive] of [["archive", true], ["restore", false]] as const
     const denied = requireCapability(context, "publish");
     if (denied) return denied;
     const body = await input(context, z.object({ expectedRevision: revision, reason: z.string().trim().min(1).max(500) }).strict());
-    return context.json(await setPageArchived(context.env.DB, { ...scope(context), ...body, archive,
-      actorId: context.get("actor").subject }));
+    const result = await setPageArchived(context.env.DB, { ...scope(context), ...body, archive,
+      actorId: context.get("actor").subject });
+    await refreshStaticPage(context.env, scope(context).pageId);
+    return context.json(result);
   });
 }
 
@@ -364,8 +368,14 @@ app.get("/local/live/b/:slug/contact.vcf", async (context) => {
 });
 
 // Local only: production serves published media and catalog files from the static host; the local live view needs them too.
+// A photo published since the static host exists is read from its static key, as the host would; older ones by their record.
 app.get("/media/:file", async (context) => {
   if (context.env.APP_ENV !== "local") return context.notFound();
+  const file = context.req.param("file");
+  if (/^[A-Za-z0-9_%.-]+\.(?:avif|webp)$/.test(file)) {
+    const stored = await serveStaticObject(context.env.PUBLIC_OUTPUT, `media/${file}`, context.req.header("if-none-match"));
+    if (stored) return stored;
+  }
   const id = context.req.param("file").replace(/.(avif|webp)$/, "");
   const asset = await context.env.DB.prepare("SELECT object_key AS key, content_type AS type FROM media_assets WHERE id = ? AND privacy = 'public'")
     .bind(id).first<{ key: string; type: string }>();
@@ -388,6 +398,24 @@ app.get("/catalogs/:pageId/:file", async (context) => {
   return object ? new Response(await object.arrayBuffer(), { headers: { "content-type": "application/json", "cache-control": "no-store" } }) : context.notFound();
 });
 
+// Local stand-in for the static host's /b/<slug>: the R2 object written at publish, with the headers the host would send.
+// Production never reaches this Worker for /b/ (docs/ARCHITECTURE.md); it serves the same key straight from R2.
+app.get("/b/:slug", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  const slug = context.req.param("slug");
+  if (context.env.LOCAL_DEMO_PAGE_SLUG && context.env.LOCAL_DEMO_PAGE_SLUG === slug) {
+    const live = await context.env.DB.prepare(`SELECT 1 AS found FROM slug_registry s JOIN business_pages p ON p.id = s.page_id
+      JOIN businesses b ON b.id = p.business_id WHERE s.slug = ? AND b.status = 'active'
+      AND p.published_publication_id IS NOT NULL AND p.availability_state = 'available' AND p.deleted_at IS NULL`)
+      .bind(slug).first<{ found: number }>();
+    if (!live) return context.notFound();
+    return context.html(await localDemoPage(context.env, slug, context.req.query("lang") === "ar"), 200,
+      { "cache-control": STATIC_PAGE_CACHE_CONTROL });
+  }
+  return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticPageKey(slug), context.req.header("if-none-match"))
+    ?? context.notFound();
+});
+
 app.get("/local/live/b/:slug", async (context) => {
   const row = await context.env.DB.prepare(`SELECT pub.html_key AS key FROM slug_registry s
     JOIN business_pages p ON p.id = s.page_id
@@ -400,15 +428,30 @@ app.get("/local/live/b/:slug", async (context) => {
   // real published page (pager orders, offline). Its saved content is kept and comes back when the variable is unset.
   const slug = context.req.param("slug");
   if (context.env.LOCAL_DEMO_PAGE_SLUG && context.env.LOCAL_DEMO_PAGE_SLUG === slug) {
-    // Named by content hash like a published page, so the files are the ones a publish would store.
-    const page = await fingerprintSitePage(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile,
-      { publicPageSlug: slug, scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true" }), assetsSource(context.env.ASSETS));
-    await storeSiteAssets(context.env.PUBLIC_OUTPUT, page.files);
-    return context.html(page.html, 200, { "cache-control": "no-store" });
+    return context.html(await localDemoPage(context.env, slug, context.req.query("lang") === "ar"), 200, { "cache-control": "no-store" });
   }
   const artifact = await context.env.PUBLIC_OUTPUT.get(row.key);
   return artifact ? new Response(await artifact.arrayBuffer(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }) : context.notFound();
 });
+
+// The demo page named by content hash like a published page, so the files are the ones a publish would store.
+async function localDemoPage(env: Env, slug: string, arabic: boolean): Promise<string> {
+  const page = await fingerprintSitePage(renderSitePage(arabic ? northsideDemoProfileAr : northsideDemoProfile,
+    { publicPageSlug: slug, scriptBundle: env.SITE_SCRIPT_BUNDLE === "true" }), assetsSource(env.ASSETS));
+  await storeSiteAssets(env.PUBLIC_OUTPUT, page.files);
+  await storeSharedStaticFiles(env, assetsSource(env.ASSETS));
+  return page.html;
+}
+
+async function serveStaticObject(bucket: Env["PUBLIC_OUTPUT"], key: string, ifNoneMatch: string | undefined): Promise<Response | null> {
+  const object = await bucket.get(key);
+  if (!object) return null;
+  const headers = new Headers({ etag: object.httpEtag, "x-content-type-options": "nosniff" });
+  if (object.httpMetadata?.contentType) headers.set("content-type", object.httpMetadata.contentType);
+  if (object.httpMetadata?.cacheControl) headers.set("cache-control", object.httpMetadata.cacheControl);
+  if (ifNoneMatch && ifNoneMatch === object.httpEtag) return new Response(null, { status: 304, headers });
+  return new Response(await object.arrayBuffer(), { headers });
+}
 
 app.put(page + "/media", async (context) => {
   const denied = requireCapability(context, "media");

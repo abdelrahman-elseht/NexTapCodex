@@ -4,7 +4,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ProxyOptions } from "vite";
 import { sitePageColor } from "../../workers/phase1-foundation/src/profile-ui/site/site-page-color";
 
-const WORKER_ROUTES = ["/admin", "/owner", "/api", "/local", "/profile-assets"] as const;
+// /b, /media, /catalogs, /publications and /sw.js are the static host's paths: the local Worker stands in for it, so a phone
+// can open a published page at /b/<slug> (where the offline service worker registers) through the demo port.
+const WORKER_ROUTES = ["/admin", "/owner", "/api", "/local", "/profile-assets", "/b", "/media", "/catalogs", "/publications", "/sw.js"] as const;
 const DEFAULT_WORKER_ORIGIN = "http://127.0.0.1:8787";
 
 export function resolveLocalWorkerOrigin(
@@ -87,7 +89,7 @@ export function createLocalWorkerProxy(
           }
         };
       }
-      return [`^${route}(?:/|$)`, options];
+      return [`^${route.replaceAll(".", "\\.")}(?:/|$)`, options];
     }),
   );
 }

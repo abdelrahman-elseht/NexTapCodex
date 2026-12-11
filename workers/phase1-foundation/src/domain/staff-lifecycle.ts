@@ -1,4 +1,5 @@
 // Owns reversible staff lifecycle mutations for businesses, pages, and replacement cards.
+import { queueBusinessStaticPagesStatement, queueStaticPageStatement } from "./public-static-host";
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 
@@ -54,6 +55,7 @@ export async function setBusinessArchived(db: D1Database, input: {
       SELECT ?,?,?,?,?,?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM businesses WHERE id=? AND status=? AND revision=?)`)
       .bind(id(), input.actorId, `business.${input.archive ? "archive" : "restore"}`, input.businessId, "business", input.businessId,
         JSON.stringify({ reason: why, revision: input.expectedRevision + 1 }), now, input.businessId, to, input.expectedRevision + 1),
+    queueBusinessStaticPagesStatement(db, input.businessId, now),
   ]);
   if (writes[0]?.meta.changes !== 1) await businessConflict(db, input.businessId, input.expectedRevision, from);
   if (writes[2]?.meta.changes !== 1) throw new DomainError("audit_write_failed", 503);
@@ -100,6 +102,7 @@ export async function setPageArchived(db: D1Database, input: {
       SELECT ?,?,?,?,'page',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=? AND revision=?)`)
       .bind(id(), input.actorId, `page.${input.archive ? "archive" : "restore"}`, input.businessId, input.pageId,
         JSON.stringify({ reason: why, revision: input.expectedRevision + 1 }), now, input.pageId, input.businessId, input.expectedRevision + 1),
+    queueStaticPageStatement(db, input.pageId, now),
   ];
   const writes = await db.batch(statements);
   if (writes[0]?.meta.changes !== 1) throw new DomainError("revision_conflict", 409);

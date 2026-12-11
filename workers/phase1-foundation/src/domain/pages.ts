@@ -1,3 +1,4 @@
+import { queueStaticPageStatement } from "./public-static-host";
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { parseBusinessTypePresetId } from "./profile-presentation";
@@ -202,6 +203,7 @@ export async function setPageAvailability(db: D1Database, input: {
       (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND availability_state = ?)`)
       .bind(crypto.randomUUID(), input.actorId, input.operationId, input.businessId, input.pageId,
         JSON.stringify({ state: input.state, reason: input.reason }), now, input.pageId, input.businessId, input.state),
+    queueStaticPageStatement(db, input.pageId, now),
   ]);
   if (result.some((entry) => !entry.success) || result.every((entry) => entry.meta.changes === 0) ||
       result[0]?.meta.changes !== 1 || result[1]?.meta.changes !== 1 || result[2]?.meta.changes !== 1 || result[3]?.meta.changes !== 1) {
@@ -263,6 +265,7 @@ export async function renamePage(db: D1Database, input: RenamePageInput): Promis
       )`)
       .bind(crypto.randomUUID(), input.actorId, input.businessId, input.pageId, JSON.stringify({ oldSlug: page.slug, newSlug: nextSlug }), now,
         input.pageId, input.businessId, nextSlug, input.expectedRevision + 1),
+    queueStaticPageStatement(db, input.pageId, now),
   ]);
   if (writes.some((write) => !write.success) || writes[0]?.meta.changes !== 1 || writes[1]?.meta.changes !== 1 || writes[2]?.meta.changes !== 1) {
     throw new DomainError("rename_conflict", 409);
@@ -332,7 +335,8 @@ export async function decideSlugChangeRequest(db: D1Database, input: {
       input.requestId, input.decision, input.actorId);
   let writes;
   try {
-    writes = await db.batch([...renameStatements, decision, audit]);
+    writes = await db.batch([...renameStatements, decision, audit,
+      ...(renameStatements.length > 0 ? [queueStaticPageStatement(db, request.pageId, now)] : [])]);
   } catch (error) {
     if (proposedSlug && proposedSlug !== request.currentSlug) {
       const reserved = await db.prepare("SELECT 1 AS found FROM slug_registry WHERE slug=?")

@@ -16,12 +16,13 @@ import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
 import { resolveProfilePresentation } from "./profile-presentation";
 import { resolveQuickActionsPerRow } from "./profile-quick-actions";
 import { assetsSource, fingerprintSitePage, storeSiteAssets } from "./publication-site-assets";
+import { queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
 import {
   applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia, transformProfileMedia,
   type PublicationMediaRow,
 } from "./publication-media";
 
-interface PublicationEnvironment {
+interface PublicationEnvironment extends StaticHostEnvironment {
   DB: D1Database;
   PUBLIC_OUTPUT: R2Bucket;
   PRIVATE_MEDIA: R2Bucket;
@@ -232,6 +233,9 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     media: mediaEntries,
   };
   await storeSiteAssets(env.PUBLIC_OUTPUT, siteAssets.files);
+  // The service worker and the other plain files the page loads from the static host. Not fatal: the page works without them online.
+  await storeSharedStaticFiles(env, assetsSource(env.ASSETS)).catch((error: unknown) =>
+    console.error(JSON.stringify({ code: "static_shared_files_failed", reason: error instanceof Error ? error.message : "unknown" })));
   await writeAndVerify(env.PUBLIC_OUTPUT, htmlKey, bytes, sha256, "text/html; charset=utf-8");
   if (wifiQrArtifact) await writeAndVerify(env.PUBLIC_OUTPUT, wifiQrArtifact.key, wifiQrArtifact.bytes, wifiQrArtifact.sha256, "image/svg+xml");
   if (catalogBytes && catalogKey && catalogSha) {
@@ -248,6 +252,9 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     manifestKey, manifestSha256: manifestSha, manifestBytes: manifestBytes.byteLength,
   };
   await activatePublication(env.DB, input, request, response, snapshot, manifest, storedAt, page, catalogRevision, media);
+  // The static host's b/<slug> copies follow the new pointer, and only this page's URLs are purged. A failure here leaves the
+  // queue row that activation wrote, and the cron finishes it; the publication itself is already live in D1.
+  await refreshStaticPage(env, page.id, { sha256, bytes });
   return { ...response, replayed: false };
 }
 
@@ -303,6 +310,7 @@ export async function rollbackPublication(
       WHERE id = ? AND business_id = ? AND published_publication_id = ? AND availability_state != 'takedown' AND EXISTS
         (SELECT 1 FROM page_publications WHERE id = ? AND page_id = ? AND verified_at IS NOT NULL)`)
       .bind(prior.id, now, input.pageId, input.businessId, current.published_publication_id, prior.id, input.pageId),
+    queueStaticPageStatement(env.DB, input.pageId, now),
     ...manifestMedia.map((asset) => env.DB.prepare(`INSERT OR IGNORE INTO publication_media
       (publication_id, media_asset_id, object_key, sha256, byte_length)
       SELECT ?, m.id, ?, ?, ? FROM media_assets m WHERE m.page_id = ? AND m.deleted_at IS NULL
@@ -324,6 +332,7 @@ export async function rollbackPublication(
       results.at(-1)?.meta.changes !== 1) {
     throw new DomainError("revision_conflict", 409);
   }
+  await refreshStaticPage(env, input.pageId);
   return { publicationId: prior.id, version: prior.version };
 }
 
@@ -445,6 +454,7 @@ async function activatePublication(
       WHERE m.id = ? AND m.business_id = ? AND m.deleted_at IS NULL AND m.privacy = 'public' AND m.media_role = 'derivative'
         AND EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND published_publication_id = ?)`)
       .bind(response.publicationId, asset.publicId, input.businessId, input.pageId, input.businessId, response.publicationId)),
+    queueStaticPageStatement(db, input.pageId, createdAt),
   ];
   let results: D1Result[];
   try {

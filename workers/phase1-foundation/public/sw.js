@@ -60,12 +60,19 @@ async function purgeProfile(cache, pathname) {
   await Promise.all(cachedRequests.filter((request) => pagePaths.has(new URL(request.url).pathname)).map((request) => cache.delete(request)));
 }
 
+// A hashed file or a published photo never changes under its name, so the browser's own cache may answer: the page has
+// usually just loaded it, and a second download on a slow line is wasted. Anything else (the catalog pointer, the QR
+// script) is read fresh.
+function httpCacheMode(type, pathname) {
+  return type === "immutable" || pathname.startsWith("/media/") ? "default" : "no-store";
+}
+
 async function cacheSharedResource(cache, url) {
   const pathname = new URL(url).pathname;
   const type = profileSwRouting.classify("GET", pathname);
   if (type === "pass") return;
   const request = new Request(url);
-  const response = await fetch(new Request(request, { cache: "no-store" }));
+  const response = await fetch(new Request(request, { cache: httpCacheMode(type, pathname) }));
   if (!response.ok) return;
   await cache.put(request, response.clone());
   if (pathname.endsWith("/current.json")) {
@@ -157,7 +164,7 @@ async function handleResource(request, cache, type) {
   if (type === "immutable" && cached) return cached;
   let response;
   try {
-    response = await fetch(new Request(request, { cache: "no-store" }));
+    response = await fetch(new Request(request, { cache: httpCacheMode(type, new URL(request.url).pathname) }));
   } catch {
     return cached || Response.error();
   }
@@ -189,7 +196,8 @@ self.addEventListener("message", (event) => {
   const pathname = new URL(request.url).pathname;
   if (profileSwRouting.classify("GET", pathname) !== "profile") return;
   event.waitUntil((async () => {
-    const response = await fetch(new Request(request, { cache: "no-store" }));
+    // "no-cache" asks the host whether the page changed (a small 304 when it has not) instead of downloading it again.
+    const response = await fetch(new Request(request, { cache: "no-cache" }));
     if (!response.ok) return;
     const cache = await caches.open(cacheName);
     const html = await response.clone().text();
