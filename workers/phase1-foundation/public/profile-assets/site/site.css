@@ -661,6 +661,18 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     mask-image: linear-gradient(#000, #000);
     color: var(--white);
   }
+  /* iOS Safari leaves the card's last pixel row out of the blurred glass, so a thin line of the sharp photo showed along
+     the bottom edge. A 2px band in the glass's own base tone covers that row: above the glass, under the text, no blur. */
+  .offer::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgb(var(--g-base));
+    pointer-events: none;
+  }
   .offer-img {
     position: absolute;
     top: 0;

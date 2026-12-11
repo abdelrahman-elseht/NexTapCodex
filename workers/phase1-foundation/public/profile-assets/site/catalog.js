@@ -516,6 +516,27 @@
     chevron.classList.add('is-play');
     chevron.addEventListener('animationend', () => chevron.classList.remove('is-play'), { once: true });
   }
+  // Scrolls `page` down by `by` px over SEE_MORE_GLIDE ms with the height's own ease. Start position is read once.
+  const SEE_MORE_GLIDE = 750;
+  let glide = null;
+  function glideBy(page, by) {
+    if (reduceMotion.matches) { page.scrollTop += by; return; }
+    const from = page.scrollTop, token = {};
+    glide = token;
+    const stop = () => { if (glide === token) glide = null; };
+    page.addEventListener('touchstart', stop, { passive: true, once: true });
+    page.addEventListener('wheel', stop, { passive: true, once: true });
+    let start = 0;
+    const step = (now) => {
+      if (glide !== token) return;
+      if (!start) start = now;
+      const t = Math.min(1, (now - start) / SEE_MORE_GLIDE);
+      page.scrollTop = from + by * (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+      if (t < 1) requestAnimationFrame(step);
+      else { stop(); page.removeEventListener('touchstart', stop); page.removeEventListener('wheel', stop); }
+    };
+    requestAnimationFrame(step);
+  }
   views.forEach((v) => {
     v.seeMore.addEventListener('click', () => {
       // Read before anything is written, so this costs no extra layout: the heading does not move when the list below it
@@ -528,13 +549,14 @@
       expandSection(v);
       // the chevron moves the way the list goes (down for SEE MORE, up for SEE LESS), then flips to point back
       playChevron(v.seeMore.querySelector('.see-chev'));
-      // SEE MORE moves the page down a little, so the section's heading sits about 30% from the top and the cards that
-      // just opened come into view (owner). A heading already at or above that point is left where it is. One native
-      // smooth scroll; no script runs per frame.
+      // SEE MORE moves the page down, so the section's heading sits about 15% from the top and its first two rows of cards
+      // show (owner). A heading already at or above that point is left where it is. The move is a short eased tween, about
+      // 20% slower than the browser's own smooth scroll: each frame writes scrollTop once and reads nothing, so the only
+      // layout it costs is the one the opening list needs that frame anyway. A touch or wheel on the page stops it.
       if (state.expanded[v.id]) {
         if (!page) return;
-        const by = (top - box.height * 0.3) * scale;
-        if (by > 1) page.scrollBy({ top: by, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+        const by = (top - box.height * 0.15) * scale;
+        if (by > 1) glideBy(page, by);
       }
       // after SEE LESS has closed, bring the section into view only if it ended up above the screen
       else {
