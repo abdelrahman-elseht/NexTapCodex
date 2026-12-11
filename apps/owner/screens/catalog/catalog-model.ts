@@ -3,7 +3,7 @@ export type Locale = "en" | "ar";
 export type Localized = { en: string; ar: string };
 export type CatalogCategory = { id: string; title: Localized; position?: number };
 /** A customer choice group such as Milk with Oat, Dairy, and Almond. A choice with productId is another catalog item (an add-on, or a pick in a combo): the page shows that item's name and photo, and its price unless priceMinorDelta sets one (0 means included). */
-export type OptionChoice = string | Partial<Localized> | { label: string | Partial<Localized>; priceMinorDelta?: number; soldOut?: boolean; productId?: string };
+export type OptionChoice = string | Partial<Localized> | { label: string | Partial<Localized>; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string };
 export function choiceLabel(choice: OptionChoice, locale: Locale): string {
   if (typeof choice === "string") return choice;
   const label = "label" in choice ? choice.label : choice;

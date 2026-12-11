@@ -42,10 +42,13 @@ function bookNowHref(data: Record<string, unknown>, service: string): string {
 }
 
 describe("item window photos", () => {
-  it("gives an item with one photo no further photos, and an item with a list the photos after its own", () => {
+  it("gives an item with one photo no further photos, and an item with a list the photos after its own, then its choices' photos", () => {
     const products = loadAdapter().map(siteDataFixture, NOW).PRODUCTS;
-    expect(products.find((p) => p.id === "cappuccino")?.morePhotos).toEqual(["/profile-assets/site/assets/espresso-bar-window.avif", "/profile-assets/site/assets/flat-white-window.avif"]);
-    expect(products.find((p) => p.id === "flat-white")?.morePhotos).toEqual([]);
+    // the demo's coffees offer Iced with its own photo, the iced caramel photo
+    const iced = "/profile-assets/site/assets/iced-caramel-window.avif";
+    expect(products.find((p) => p.id === "cappuccino")?.morePhotos).toEqual(["/profile-assets/site/assets/espresso-bar-window.avif", "/profile-assets/site/assets/flat-white-window.avif", iced]);
+    expect(products.find((p) => p.id === "flat-white")?.morePhotos).toEqual([iced]);
+    expect(products.find((p) => p.id === "avocado-toast")?.morePhotos).toEqual([]);
   });
 });
 

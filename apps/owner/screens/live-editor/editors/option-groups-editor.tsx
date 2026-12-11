@@ -1,5 +1,6 @@
 // Owns the option-group form shared by the product and bundle editors: group names, choices typed and removed by tap, the page-language text of each choice,
-// and choices that are other catalog items (an add-on on a product, or a pick inside a combo): the page shows that item's live name, photo and price.
+// choices that are other catalog items (an add-on on a product, or a pick inside a combo): the page shows that item's live name, photo and price,
+// and a product choice's own photo (Cheesy fries), which the item window turns to when the customer picks that choice.
 // Excludes saving (catalog-api.ts, offers-api.ts) and the rest of each form; the stored option shape is the catalog's (catalog-model.ts).
 import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -8,10 +9,11 @@ import { choiceLabel, isPricedChoice, type CatalogOption, type CatalogProduct, t
 import { pick, type Locale } from "../copy";
 import { suggestCatalogTranslation } from "./catalog-translation";
 import { Chips, Field } from "./controls";
+import { PhotoPicker, type EditorContext } from "./photo-picker";
 
 /** A choice as the form edits it. price (minor units) and soldOut come from the stored choice and are kept as they were;
  * productId makes it another catalog item, where no price means the item's own price and 0 means included. */
-export type OptionDraftValue = { value: string; other: string; price?: number; soldOut?: boolean; productId?: string };
+export type OptionDraftValue = { value: string; other: string; price?: number; soldOut?: boolean; productId?: string; imageAssetId?: string; imageType?: "image/avif" | "image/webp" };
 /** An option group as the form edits it: page-language text only; rest keeps the group's stored rules (single or multi, required, default, max). */
 export type OptionDraft = { id: string; name: string; otherName: string; values: OptionDraftValue[]; rest?: Pick<CatalogOption, "selection" | "max" | "required" | "defaultValue"> };
 
@@ -25,6 +27,7 @@ export function optionDraftsFrom(options: CatalogOption[], locale: Locale): Opti
       ...(isPricedChoice(value) && value.priceMinorDelta !== undefined ? { price: value.priceMinorDelta } : {}),
       ...(isPricedChoice(value) && value.soldOut ? { soldOut: true } : {}),
       ...(isPricedChoice(value) && value.productId ? { productId: value.productId } : {}),
+      ...(isPricedChoice(value) && value.imageAssetId ? { imageAssetId: value.imageAssetId } : {}),
     })).filter((value) => value.value),
     rest,
   }));
@@ -38,9 +41,9 @@ export function optionsFrom(drafts: OptionDraft[], locale: Locale): CatalogOptio
     const name = draft.name.trim();
     if (!name && draft.values.length === 0) continue;
     if (!name || draft.values.length === 0) return null;
-    const values = draft.values.map(({ value, other: translated, price, soldOut, productId }): OptionChoice => {
+    const values = draft.values.map(({ value, other: translated, price, soldOut, productId, imageAssetId }): OptionChoice => {
       const label = { [locale]: value, ...(translated.trim() ? { [other]: translated.trim() } : {}) };
-      return price === undefined && !soldOut && !productId ? label : { label, ...(price !== undefined ? { priceMinorDelta: price } : {}), ...(soldOut ? { soldOut: true } : {}), ...(productId ? { productId } : {}) };
+      return price === undefined && !soldOut && !productId && !imageAssetId ? label : { label, ...(price !== undefined ? { priceMinorDelta: price } : {}), ...(soldOut ? { soldOut: true } : {}), ...(productId ? { productId } : {}), ...(imageAssetId ? { imageAssetId } : {}) };
     });
     // The stored rules stay, fitted to the choices left: a removed default is dropped and a multi group picks at most all its choices.
     const { selection, required, defaultValue, max } = draft.rest ?? {};
@@ -61,9 +64,14 @@ type Props = {
   items?: CatalogProduct[]; excludeId?: string;
   /** A combo includes a picked item in its price; a product adds the item's price. */
   includedByDefault?: boolean;
+  /** Given for a product: each typed choice can have its own photo. */
+  photoCtx?: EditorContext;
 };
 
-export function OptionGroupsEditor({ locale, groups, setGroups, items = [], excludeId, includedByDefault = false }: Props) {
+export function OptionGroupsEditor({ locale, groups, setGroups, items = [], excludeId, includedByDefault = false, photoCtx }: Props) {
+  function setChoice(index: number, valueIndex: number, change: (entry: OptionDraftValue) => OptionDraftValue) {
+    setGroups((current) => current.map((group, position) => position === index ? { ...group, values: group.values.map((entry, i) => i === valueIndex ? change(entry) : entry) } : group));
+  }
   const other = locale === "en" ? "ar" : "en";
   function addItem(index: number, productId: string) {
     const group = groups[index];
@@ -120,7 +128,17 @@ export function OptionGroupsEditor({ locale, groups, setGroups, items = [], excl
                   {value.price !== undefined && value.price > 0 && <option value="set">{pick(locale, `Adds ${(value.price / 100).toFixed(2)}`, `يضيف ${(value.price / 100).toFixed(2)}`)}</option>}
                 </select>
               </div>
-            ) : <div key={`${value.value}-${valueIndex}`} className="grid gap-2"><Input aria-label={pick(locale, "Choice", "الخيار")} value={value.value} onChange={(event) => updateOption(index, { ...group, values: group.values.map((entry, i) => i === valueIndex ? { ...entry, value: event.target.value } : entry) })} /><Input aria-label={pick(locale, "Choice in other language", "الخيار باللغة الأخرى")} value={value.other} onChange={(event) => updateOption(index, { ...group, values: group.values.map((entry, i) => i === valueIndex ? { ...entry, other: event.target.value } : entry) })} /></div>)}<Chips label={pick(locale, "Remove choices", "حذف الاختيارات")} selected={group.values.map((entry) => entry.value)} options={group.values.map((entry) => ({ value: entry.value, label: entry.value }))} onToggle={(value) => updateOption(index, { ...group, values: group.values.filter((entry) => entry.value !== value) })} /></div>
+            ) : <div key={`${value.value}-${valueIndex}`} className="grid gap-2"><Input aria-label={pick(locale, "Choice", "الخيار")} value={value.value} onChange={(event) => updateOption(index, { ...group, values: group.values.map((entry, i) => i === valueIndex ? { ...entry, value: event.target.value } : entry) })} /><Input aria-label={pick(locale, "Choice in other language", "الخيار باللغة الأخرى")} value={value.other} onChange={(event) => updateOption(index, { ...group, values: group.values.map((entry, i) => i === valueIndex ? { ...entry, other: event.target.value } : entry) })} />
+              {photoCtx && (
+                <div className="grid gap-2">
+                  <PhotoPicker ctx={photoCtx} slot="catalog" label={pick(locale, `Photo for ${value.value} (optional)`, `صورة ${value.value} (اختياري)`)} alt={value.value}
+                    image={value.imageAssetId ? { src: "", alt: value.value, mediaAssetId: value.imageAssetId, ...(value.imageType ? { mediaContentType: value.imageType } : {}) } : null}
+                    onChange={(next) => setChoice(index, valueIndex, (entry) => { const { imageAssetId: _id, imageType: _type, ...base } = entry; return next.mediaAssetId ? { ...base, imageAssetId: next.mediaAssetId, ...(next.mediaContentType ? { imageType: next.mediaContentType } : {}) } : base; })} />
+                  {value.imageAssetId && <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setChoice(index, valueIndex, (entry) => { const { imageAssetId: _id, imageType: _type, ...base } = entry; return base; })}>{pick(locale, "Remove this photo", "حذف هذه الصورة")}</Button>}
+                  <p className="text-xs text-muted-foreground">{pick(locale, "When a customer picks this choice, the item window turns to this photo.", "عندما يختار العميل هذا الاختيار، تنتقل نافذة الصنف إلى هذه الصورة.")}</p>
+                </div>
+              )}
+            </div>)}<Chips label={pick(locale, "Remove choices", "حذف الاختيارات")} selected={group.values.map((entry) => entry.value)} options={group.values.map((entry) => ({ value: entry.value, label: entry.value }))} onToggle={(value) => updateOption(index, { ...group, values: group.values.filter((entry) => entry.value !== value) })} /></div>
           )}
           <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setGroups((current) => current.filter((_, position) => position !== index))}>
             {pick(locale, "Remove option", "حذف الخيار")}

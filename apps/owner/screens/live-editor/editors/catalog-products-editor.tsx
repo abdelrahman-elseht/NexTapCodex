@@ -179,7 +179,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         />
         {categorySelectionError(categoryIds, locale) && <p role="status" className="text-sm text-destructive">{pick(locale, "Choose at least one category before saving.", "اختر فئة واحدة على الأقل قبل الحفظ.")}</p>}
         <ProductTagsPicker locale={locale} tags={tags} onChange={setTags} />
-        <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} items={catalog.products} excludeId={productId} />
+        <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} items={catalog.products} excludeId={productId} photoCtx={ctx} />
         <OfferFields locale={locale} value={offer} onChange={setOffer} />
         <SwitchRow checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

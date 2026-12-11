@@ -32,6 +32,7 @@
   // find it. The choice shows that item's current name and photo, its price unless the choice sets one (0: included), and
   // reads as sold out while that item is hidden, unpriced or gone.
   let linkedItem = () => null;
+  let mediaMap = {};   // the page's media map, for a choice's own photo (mapSiteData sets it)
   // Option groups mirror the item-sheet contract; prices enter this UI in major currency units.
   function mapGroup(group) {
     const rich = group.selection !== undefined || group.max !== undefined || group.required !== undefined
@@ -50,6 +51,8 @@
         price: set ? value.priceMinorDelta / 100 : item?.price || 0,
         soldOut: record ? value.soldOut === true || (typeof value.productId === 'string' && !item?.orderable) : false,
         ...(item?.photo ? { photo: item.photo } : {}),
+        // a choice's own photo (Cheesy fries): the item window shows it among its photos and turns to it when picked
+        ...(record && typeof value.imageAssetId === 'string' && value.imageAssetId ? { view: photoUrl(value.imageAssetId, mediaMap) } : {}),
       };
     });
     const wanted = group.defaultValue === undefined ? undefined : text(group.defaultValue);
@@ -94,7 +97,7 @@
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
       windowPhoto: product.imageWindowSrc,
-      morePhotos: morePhotos(product.photos),
+      morePhotos: [...new Set([...morePhotos(product.photos), ...options.flatMap((group) => group.choices.map((choice) => choice.view).filter((view) => view && view !== product.imageWindowSrc))])],
       options,
       details: mapDetails(product.details),
       enhanced: product.details !== undefined || options.some((group) => group.rich),
@@ -108,6 +111,7 @@
     const currency = data.currency;
     const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
     const media = data.media || {};
+    mediaMap = media;
     const categories = [...(data.catalog.categories || [])].sort((a, b) => a.position - b.position);
     const allProducts = [...(data.catalog.products || [])].sort((a, b) => a.position - b.position);
     const shown = allProducts.filter((p) => p.visible !== false && p.priceVisible !== false && Number.isSafeInteger(p.priceMinor));

@@ -146,9 +146,23 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
       ...(source.offers ? { offers: source.offers.map(siteBundleOffer) } : {}),
     },
     liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map(siteBundleOffer) } : null,
-    media: {},
+    media: choicePhotoMedia(source.products, mediaBasePath),
     presentation: {},
   };
+}
+
+/** A choice's own photo by public id, with its file type (a WebP photo would not load from the page's default .avif address). */
+function choicePhotoMedia(products: PublishedCatalog["products"], mediaBasePath: string): Record<string, string> {
+  const media: Record<string, string> = {};
+  for (const group of products.flatMap((product) => product.options as Array<{ values?: unknown }>)) {
+    for (const value of Array.isArray(group?.values) ? group.values : []) {
+      const photo = value as { imageAssetId?: unknown; imageContentType?: unknown };
+      if (typeof photo?.imageAssetId === "string" && photo.imageAssetId) {
+        media[photo.imageAssetId] = `${mediaBasePath}/${encodeURIComponent(photo.imageAssetId)}.${photo.imageContentType === "image/webp" ? "webp" : "avif"}`;
+      }
+    }
+  }
+  return media;
 }
 
 /** A bundle offer as the page reads it: its saved option groups become site option groups. */

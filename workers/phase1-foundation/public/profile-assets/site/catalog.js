@@ -880,6 +880,7 @@
   const sheetPrice = document.getElementById('sheet-price');
   const qtyEl = document.getElementById('qty');
   const addCartBtn = document.getElementById('add-cart');
+  const addNote = document.getElementById('add-note');   // after an add: the item is in the cart, other choices add another kind
   const sheetClose = document.getElementById('sheet-close');
   const itemSheet = sheetClose.closest('dialog');
   const optionsHost = document.getElementById('option-groups');
@@ -937,6 +938,12 @@
       const picked = selectedFor(group);
       sheetState.choices[group.id] = !multi ? [choice.id]
         : selected ? picked.filter((id) => id !== choice.id) : [...picked, choice.id];
+      // a picked choice with its own photo turns the window's photos to it, and they stay there until swiped (owner)
+      // (the first slide when the choice's photo is the item's own)
+      if (choice.view && !selected && window.sheetCarousel) {
+        const at = choice.view === current.windowPhoto ? 0 : (current.morePhotos || []).indexOf(choice.view) + 1;
+        if (at >= 0) { window.sheetCarousel.go(at); window.sheetCarousel.hooks.hold(); }
+      }
       syncOptionGroups();
       updatePrice();
     });
@@ -1119,6 +1126,7 @@
     })) };
     clearTimeout(addLabelTimer);
     addCartBtn.textContent = SiteCopy.t(edit ? 'Update item' : 'Add to cart');
+    addNote.hidden = true;
 
     // The slides are rebuilt only for a different photo: reopening the same item keeps its decoded photos instead of
     // making new images that paint blank while the window grows. One photo is shown alone (no dots, no auto-advance);
@@ -1154,6 +1162,7 @@
     sheetBox.classList.toggle('has-options', p.options.length > 0);
     // back to the first photo; the dots are made for the slides (carousel.js)
     window.sheetCarousel?.reset();
+    window.sheetCarousel?.hooks.resume();   // a photo held by a picked choice in the last window plays on again
 
     sheetName.dir = 'auto';
     if (sheetName.textContent !== p.name) sheetName.textContent = p.name;
@@ -1267,7 +1276,11 @@
     // the button confirms the add for 1.4 s (final-next: "Added 1 to cart"), then reads Add to cart again
     addCartBtn.textContent = SiteCopy.t('Added {count} to cart', { count: qty });
     clearTimeout(addLabelTimer);
-    addLabelTimer = setTimeout(() => { addCartBtn.textContent = SiteCopy.t('Add to cart'); }, 1400);
+    // The window stays open so another kind can be added (owner): the button then reads Add another, and an item with
+    // choices says under its total that other choices add another kind, until the window shows another item.
+    addLabelTimer = setTimeout(() => { addCartBtn.textContent = SiteCopy.t('Add another'); }, 1400);
+    addNote.textContent = SiteCopy.t('In your cart. Change the choices to add another kind.');
+    addNote.hidden = !current.options.length;
     flyToCart(photoUrl, () => {
       window.Cart.add(line, qty);
       addCartBtn.disabled = missingChoice();   // the window may show another item by now, with a required choice still open

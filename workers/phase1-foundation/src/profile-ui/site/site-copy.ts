@@ -51,6 +51,8 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Save": "حفظ",
   "Choose 1": "اختر 1",
   "Added {count} to cart": "تمت إضافة {count} إلى السلة",
+  "Add another": "أضف واحدًا آخر",
+  "In your cart. Change the choices to add another kind.": "أُضيف إلى سلتك. غيّر الاختيارات لإضافة نوع آخر.",
   ", ": "، ",
   "You save {amount}": "وفّرت {amount}",
   "{pct}% OFF": "خصم {pct}%",
