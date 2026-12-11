@@ -255,10 +255,12 @@
     document.addEventListener('visibilitychange', sync);
     if ('IntersectionObserver' in window) {
       new IntersectionObserver((entries) => {
+        // held while the pages slide (shell.js afterSlide): measuring the row mid slide laid the arriving page out
+        const apply = (on) => { inView = on; if (inView) carousel.measure(); sync(); };
         for (const entry of entries) {
-          inView = entry.isIntersecting;
-          if (inView) carousel.measure();
-          sync();
+          const on = entry.isIntersecting;
+          if (window.afterSlide) window.afterSlide(carousel.row, () => apply(on));
+          else apply(on);
         }
       }).observe(carousel.row);
     } else {

@@ -254,13 +254,16 @@
   });
   // closing the window shows the form again
   wifiDlg.addEventListener("close", () => wifiSheet.classList.remove("is-flipped"));
-  // A tap anywhere on the card flips it, like a real card: the code's side back to the form, and the form back to the
+  // A tap on the card flips it, like a real card: the code's side back to the form, and the form back to the
   // code once the visitor has got it. Taps on the fields, Get Wi-Fi, the copy buttons and the X keep their own jobs.
+  // On the code's side only the part down to the QR code's bottom edge flips it: the network name, the password and the
+  // copy buttons below never do, so copying cannot flip the card by accident (owner). One box read, at the tap.
   let shownOnce = false;
   wifiForm.addEventListener("submit", () => { shownOnce = wifiSheet.classList.contains("is-flipped"); });
   wifiSheet.querySelector(".wifi-card").addEventListener("click", (e) => {
     if (e.target.closest("button, input, select, textarea, label, a")) return;
     if (wifiSheet.classList.contains("is-flipped")) {
+      if (e.clientY >= wifiQr.getBoundingClientRect().bottom) return;
       shownOnce = true;
       wifiSheet.classList.remove("is-flipped");
     } else if (shownOnce || WIFI_FIELDS.length === 0) showDetails();

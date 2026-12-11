@@ -1,4 +1,14 @@
 
+  // Work that a page coming into or out of view starts (the footer reveal, the Top picks auto-advance, the message tape)
+  // waits while the pages slide and runs once they land: started mid slide, it restyled and re-laid layers in the
+  // arriving page, and a Home to Cart jump, where three pages come and go, dropped a frame. The slide code below sets
+  // window.__pageSlide and fires nextap:slide-end. afterSlide(key, fn) runs fn now, or keeps the latest fn per key.
+  (() => {
+    const held = new Map();
+    window.afterSlide = (key, fn) => { if (window.__pageSlide) held.set(key, fn); else fn(); };
+    document.addEventListener('nextap:slide-end', () => { const fns = [...held.values()]; held.clear(); fns.forEach(fn => fn()); });
+  })();
+
   // Fit the 390px design to the screen: phones get their full width; wider screens keep a 390px column.
   (() => {
     const app = document.querySelector('.app');
@@ -27,7 +37,7 @@
     fill('[data-brandbar]', 'brandbar-tpl');
     // the footer reveal: one observer for every copy. It replays each time a footer scrolls into view; reduced motion shows it at once.
     if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const footerIo = new IntersectionObserver(es => es.forEach(e => e.target.toggleAttribute('data-in', e.isIntersecting)), { threshold: 0 });
+      const footerIo = new IntersectionObserver(es => es.forEach(e => afterSlide(e.target, () => e.target.toggleAttribute('data-in', e.isIntersecting))), { threshold: 0 });
       document.querySelectorAll('.footer').forEach(f => {
         f.setAttribute('data-fwr-js', '');
         footerIo.observe(f);   // the whole footer reveals together, when any part of it is on screen
@@ -177,8 +187,14 @@
       });
     };
 
+    const slideEnd = () => {
+      if (!window.__pageSlide) return;
+      window.__pageSlide = false;
+      document.dispatchEvent(new Event('nextap:slide-end'));
+    };
     const slideTo = (target, mode, span) => {
       if (slideAnim) cancelAnimationFrame(slideAnim);
+      window.__pageSlide = true;
       k = 1;   // taps and swipes move the pages the same way
       const from = pos;
       const t0 = performance.now();
@@ -190,6 +206,7 @@
         const running = p < 1;
         slideAnim = running ? requestAnimationFrame(step) : null;
         renderPages(running);
+        if (!running) slideEnd();
       };
       slideAnim = requestAnimationFrame(step);
     };
@@ -202,6 +219,7 @@
       k = 1;
       setTabState(index);
       renderPages(false);
+      slideEnd();
       drawn = restState(index);
       draw(drawn);
     };
@@ -296,6 +314,7 @@
         drag.pos = pos;
         stage.setPointerCapture(e.pointerId);
         if (slideAnim) { cancelAnimationFrame(slideAnim); slideAnim = null; }
+        window.__pageSlide = true;   // a finger moving the pages holds the same work; the slide that follows releases it
         k = 1;
       }
       const scale = Number(app.dataset.scale) || 1;
@@ -363,7 +382,7 @@
 
     if ('IntersectionObserver' in window) {
       const io = new IntersectionObserver((entries) => {
-        for (const entry of entries) entry.target.classList.toggle('is-offscreen', !entry.isIntersecting);
+        for (const entry of entries) afterSlide(entry.target, () => entry.target.classList.toggle('is-offscreen', !entry.isIntersecting));
       });
       tapes.forEach((t) => io.observe(t));
     }
