@@ -1328,6 +1328,7 @@
   // vibrate, but iOS 18 to 26.4 ticks when a switch toggles, only within the tap's user activation, which still holds
   // at the landing (620 ms after the tap), so a hidden switch toggles then. iOS 26.5 stopped that tick for script, and
   // there it does nothing. The switch is out of the tab order and screen readers, and its click stops at its label.
+  // window.siteTap is the same tap for the cart's order confirmation and the Copy buttons (cart.js, windows.js).
   let tapSwitch;
   function landTap() {
     if (navigator.vibrate) return navigator.vibrate(10);
@@ -1343,6 +1344,7 @@
     tapSwitch.click();
     focused?.focus({ preventScroll: true });
   }
+  window.siteTap = landTap;
 
   // Cart Edit (cart.js): opens the item window for a cart line; the line's product must still be in the catalog.
   window.editCartItem = (item, commit) => {

@@ -12,6 +12,7 @@
     }
     if (!btn.dataset.label) btn.dataset.label = btn.textContent;
     btn.textContent = SiteCopy.t("Copied");
+    window.siteTap?.();   // one light tap (catalog.js)
     clearTimeout(btn._timer);
     btn._timer = setTimeout(() => { btn.textContent = btn.dataset.label; }, 1600);
   };

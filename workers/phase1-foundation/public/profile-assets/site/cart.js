@@ -481,6 +481,7 @@
       statusEl.textContent = problem;
       statusEl.hidden = !problem;
       if (problem) return;
+      if (viaWA || pagerSent) window.siteTap?.();   // one light tap for a confirmed order (catalog.js); none for the waiter fallback
       const now = new Date();
       const when = cfWhen.format(now);
       const orderNo = 'NS-' + String(now.getTime()).slice(-5);
