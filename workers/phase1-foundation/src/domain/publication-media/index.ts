@@ -76,7 +76,7 @@ export function transformProfileMedia(
       const asset = assets.get(record.mediaAssetId);
       if (!asset) throw new DomainError("publication_media_reference_missing", 409);
       const large = asset.companionAssetId ? assets.get(asset.companionAssetId) : undefined;
-      return { ...record, mediaAssetId: asset.publicId, mediaContentType: asset.content_type,
+      return { ...(Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]))), mediaAssetId: asset.publicId, mediaContentType: asset.content_type,
         ...(large ? { mediaLargeAssetId: large.publicId, mediaLargeContentType: large.content_type } : {}) };
     }
     return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
@@ -136,7 +136,7 @@ export async function applyMediaContentTypes(
     const record = value as Record<string, unknown>;
     if (typeof record.mediaAssetId === "string" && types.has(record.mediaAssetId)) {
       const large = larges.get(record.mediaAssetId);
-      return { ...record, mediaContentType: types.get(record.mediaAssetId),
+      return { ...(Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]))), mediaContentType: types.get(record.mediaAssetId),
         ...(large ? { mediaLargeAssetId: large.id, mediaLargeContentType: large.contentType } : {}) };
     }
     return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));

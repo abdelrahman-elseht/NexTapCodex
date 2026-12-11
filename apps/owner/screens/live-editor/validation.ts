@@ -14,6 +14,19 @@ export function isHttpUrl(value: string): boolean {
   }
 }
 
+// The gallery's limits, the same as the server's (workers/phase1-foundation/src/domain/profile-gallery.ts): each photo
+// has at most 14 more photos, and the gallery holds at most 30 different photos, a photo used twice counting once.
+export const MAX_GALLERY_EXTRAS = 14;
+export const MAX_GALLERY_PHOTOS = 30;
+export function galleryPhotoCount(gallery: ReadonlyArray<ProfileImage & { extras?: ProfileImage[] | undefined }>): number {
+  const keys = new Set<string>();
+  for (const photo of gallery.flatMap((item) => [item, ...(item.extras ?? [])])) {
+    const key = photo.mediaAssetId ? `m:${photo.mediaAssetId}` : photo.src ? `s:${photo.src}` : "";
+    if (key) keys.add(key);
+  }
+  return keys.size;
+}
+
 export function hasPhoto(image: ProfileImage | undefined): boolean {
   return Boolean(image && (image.mediaAssetId || image.src));
 }
@@ -80,7 +93,13 @@ export function editValidation(section: string, model: ProfileModel, index: numb
     case "gallery": {
       const item = model.gallery[index!];
       if (!item) return null;
-      return hasPhoto(item) ? null : pick(locale, "Choose a photo for the gallery.", "اختر صورة للمعرض.");
+      if (!hasPhoto(item)) return pick(locale, "Choose a photo for the gallery.", "اختر صورة للمعرض.");
+      const extras = item.extras ?? [];
+      if (extras.length > MAX_GALLERY_EXTRAS) return pick(locale, `A photo can have up to ${MAX_GALLERY_EXTRAS} more photos.`, `يمكن أن يكون للصورة حتى ${MAX_GALLERY_EXTRAS} صورة إضافية.`);
+      if (extras.some((extra) => !hasPhoto(extra))) return pick(locale, "Choose a photo for each added photo, or remove it.", "اختر صورة لكل صورة مضافة، أو أزلها.");
+      return galleryPhotoCount(model.gallery) > MAX_GALLERY_PHOTOS
+        ? pick(locale, `The gallery holds up to ${MAX_GALLERY_PHOTOS} different photos. A photo used twice counts once.`, `يتسع المعرض لـ ${MAX_GALLERY_PHOTOS} صورة مختلفة كحد أقصى. الصورة المكررة تُحسب مرة واحدة.`)
+        : null;
     }
     case "social-links": {
       const item = model.socialLinks[index!];

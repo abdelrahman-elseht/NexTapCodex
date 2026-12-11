@@ -58,6 +58,13 @@ const detailText = (value: CatalogLocalizedText | string): LocalizedText => loca
 const maybe = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } => (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
 
 /** The Northside demo catalog in Arabic: the same products, prices, photos and sections as the English fixture. */
+const GALLERY_AR: Record<string, string> = {
+  "The Bar": "البار", "Coffee at the bar": "قهوة على البار", "Pour over": "قهوة مقطرة", "Flat white": "فلات وايت",
+  "An evening at Northside": "أمسية في نورثسايد", "Queen Street West": "شارع كوين الغربي", "Catering": "تجهيز الضيافة",
+  "Events": "الفعاليات", "Seasonal offer": "عرض الموسم",
+};
+const galleryAlt = (alt: string) => GALLERY_AR[alt] ?? alt;
+
 export const siteDataFixtureAr: SiteData = {
   ...siteDataFixture,
   currency: "ج.م",
@@ -126,7 +133,8 @@ export const northsideDemoProfileAr: BusinessProfileViewModel = {
     heading: "عن نورثسايد",
     body: "نورثسايد مقهى ومخبز في الحي، في شارع كوين ويست.\n\nنقدم قهوة من محامص محلية، ونخبز المعجنات في المكان.",
   },
-  gallery: northsideDemoProfile.gallery.map((image) => ({ ...image, alt: "البار" })),
+  gallery: northsideDemoProfile.gallery.map((image) => ({ ...image, alt: galleryAlt(image.alt),
+    ...(image.extras ? { extras: image.extras.map((extra) => ({ ...extra, alt: galleryAlt(extra.alt) })) } : {}) })),
   socialLinks: [
     { ...northsideDemoProfile.socialLinks[0]!, label: "إنستغرام", handle: "@northside" },
     { ...northsideDemoProfile.socialLinks[1]!, label: "تيك توك", handle: "@northsidecoffee" },

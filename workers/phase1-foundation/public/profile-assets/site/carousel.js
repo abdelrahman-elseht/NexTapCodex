@@ -313,4 +313,17 @@
     }
     mount(row);
   });
+
+  // Gallery: a tap on a photo fills the photo window before it opens (morph-dialog.js grows it out of the photo): the
+  // photo across the top, already on screen, and the card's extra photos copied from its template, two to a row.
+  const view = document.getElementById('gallery-view');
+  if (view) document.addEventListener('click', (e) => {
+    const card = e.target.closest?.('.gallery-card[aria-controls="gallery-view"]');
+    if (!card || view.open) return;
+    const photo = card.querySelector('img'), main = view.querySelector('.gallery-main');
+    main.src = photo.currentSrc || photo.src;
+    main.alt = photo.alt;
+    view.setAttribute('aria-label', photo.alt || view.getAttribute('aria-label'));
+    view.querySelector('.gallery-grid').replaceChildren(card.querySelector('template').content.cloneNode(true));
+  }, true);
 })();

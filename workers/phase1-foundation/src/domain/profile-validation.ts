@@ -1,5 +1,6 @@
 // Owns publish-time profile completeness and accepted rating formats; draft edits stay partial.
 import { DomainError } from "./errors";
+import { validateProfileGallery } from "./profile-gallery";
 
 export function validateProfileRatings(value: unknown): void {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
@@ -37,6 +38,7 @@ export function validateProfileContentFields(value: unknown): void {
     return note !== undefined && note !== null && (typeof note !== "string" || note.length > MAX_TESTIMONIAL_NOTE_LENGTH);
   });
   if (noteInvalid) throw new DomainError("invalid_profile_review_note", 422);
+  validateProfileGallery(value);
 }
 
 export function validatePublishableProfile(value: unknown): void {

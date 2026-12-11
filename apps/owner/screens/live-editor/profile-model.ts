@@ -9,6 +9,9 @@ export type ProfileImage = {
   mediaContentType?: "image/avif" | "image/webp" | undefined;
 };
 
+/** A gallery photo and its extra photos (at most 14), shown under it in the customer's photo window. */
+export type GalleryImage = ProfileImage & { extras?: ProfileImage[] | undefined };
+
 export type ProfileLink = { label: string; href: string; icon?: string | undefined; handle?: string | undefined };
 
 export type ProfileService = {
@@ -55,7 +58,7 @@ export type ProfileModel = {
   testimonials: ProfileReview[];
   /** Heading is optional: when empty the page shows "About <business name>". */
   about: { heading?: string; body: string };
-  gallery: ProfileImage[];
+  gallery: GalleryImage[];
   socialLinks: ProfileLink[];
   openingHours: ProfileHours[];
   branches: ProfileBranch[];

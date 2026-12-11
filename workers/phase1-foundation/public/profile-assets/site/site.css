@@ -2177,6 +2177,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .filter-price { width: 100%; margin: 0; accent-color: var(--primary); }
 .filter-actions { display: flex; gap: var(--space-3); }
 .filter-actions .pay-btn { flex: 1; }
+/* Gallery: each photo is a button that opens the photo window (#gallery-view): the photo across the top, its extra
+   photos under it two to a row, the window scrolling. Photos keep the gallery's 460 by 264 shape. */
+button.gallery-card { padding: 0; border: 0; background: var(--secondary); cursor: pointer; }
+.gallery-view { gap: var(--space-3); }
+.gallery-main, .gallery-extra { display: block; width: 100%; height: auto; aspect-ratio: 460 / 264; object-fit: cover; border-radius: var(--radius-card); background: var(--secondary); }
+.gallery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.gallery-grid:empty { display: none; }
+#gallery-view .md-photo-tint { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .search-field svg, .filter-btn .knob, .search-suggest { animation: none !important; transition: none !important; }
   .page { transition-duration: .01ms !important; }

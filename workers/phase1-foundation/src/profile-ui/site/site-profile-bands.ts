@@ -110,11 +110,21 @@ function aboutBand(model: Model, ed: EditorMarks): string {
   return `<section class="band"${sectionAttrs(ed, "about", true)} style="min-height:264px; padding-bottom:0; overflow:visible; background:var(--secondary); color:var(--primary);"><h2 dir="auto" class="h2 pop-sb">${escapeHtml(heading)}</h2>${body}</section>`;
 }
 
+// A tap on a gallery photo opens the photo window (#gallery-view), which grows out of the photo: the photo across the
+// top and its extra photos (at most 14) under it, two to a row. Each card keeps its extras in an inert <template>, so
+// none of them downloads until that window opens (carousel.js copies them in; loading=lazy fetches them as they scroll
+// into view). The owner preview keeps plain cards.
 function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   if (!model.gallery.length && !ed.on) return "";
-  const cards = model.gallery.map((image, index) => `<div class="gallery-card"${itemAttr(ed, index)}><img${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}"></div>`).join("");
-  return `<section class="band"${sectionAttrs(ed, "gallery", true)} style="height:216px; padding-bottom:24px; background:var(--accent);"><h2 class="h2 pop-sb" style="color:var(--primary);">${copy("Gallery")}</h2><div class="carousel" data-carousel aria-label="${copy("Gallery")}">${cards}${addCard(ed, "")}</div></section>`;
+  const cards = model.gallery.map((image, index) => {
+    const picture = `<img class="product-photo"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}">`;
+    if (ed.on) return `<div class="gallery-card"${itemAttr(ed, index)}>${picture}</div>`;
+    const extras = (image.extras ?? []).slice(0, 14).map((extra) => `<img class="gallery-extra"${siteImageSources(model.mediaBasePath, extra)} alt="${escapeHtml(extra.alt)}" width="460" height="264" loading="lazy" decoding="async">`).join("");
+    return `<button class="gallery-card" type="button" data-md-trigger aria-controls="gallery-view" aria-haspopup="dialog">${picture}<template>${extras}</template></button>`;
+  }).join("");
+  const view = ed.on ? "" : `<dialog class="md-dialog sheet-dialog" id="gallery-view" aria-label="${copy("Gallery")}"><div class="md-overlay"></div><div class="md-surface sheet gallery-view" data-part="surface"><button class="sheet-close" type="button" aria-label="${copy("Close")}" data-md-close><span class="close-mark" aria-hidden="true"></span></button><img class="gallery-main" data-part="image" alt=""><div class="gallery-grid"></div></div></dialog>`;
+  return `<section class="band"${sectionAttrs(ed, "gallery", true)} style="height:216px; padding-bottom:24px; background:var(--accent);"><h2 class="h2 pop-sb" style="color:var(--primary);">${copy("Gallery")}</h2><div class="carousel" data-carousel aria-label="${copy("Gallery")}">${cards}${addCard(ed, "")}</div>${view}</section>`;
 }
 
 function socialBand(model: Model, ed: EditorMarks): string {

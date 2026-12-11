@@ -73,10 +73,19 @@ export const northsideProfile: BusinessProfileViewModel = {
     heading: "About Northside",
     body: "Northside is a neighbourhood cafe and bakery on Queen Street West.\n\nWe serve coffee from local roasters and bake pastries in-house.",
   },
+  // Three main photos with their extra photos (the photo window shows them two to a row); 8 different photos in all.
   gallery: [
-    { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar" },
-    { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar" },
-    { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar" },
+    { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar", extras: [
+      { src: "/profile-assets/site/assets/coffee.avif", alt: "Coffee at the bar" }, { src: "/profile-assets/site/assets/pour-over.avif", alt: "Pour over" },
+      { src: "/profile-assets/site/assets/flat-white.avif", alt: "Flat white" }, { src: "/profile-assets/site/assets/events.avif", alt: "An evening at Northside" },
+    ] },
+    { src: "/profile-assets/site/assets/cover.avif", alt: "Queen Street West", extras: [
+      { src: "/profile-assets/site/assets/catering.avif", alt: "Catering" }, { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar" },
+    ] },
+    { src: "/profile-assets/site/assets/events.avif", alt: "Events", extras: [
+      { src: "/profile-assets/site/assets/flat-white.avif", alt: "Flat white" }, { src: "/profile-assets/site/assets/pour-over.avif", alt: "Pour over" },
+      { src: "/profile-assets/site/assets/offer-1.avif", alt: "Seasonal offer" }, { src: "/profile-assets/site/assets/catering.avif", alt: "Catering" },
+    ] },
   ],
   socialLinks: [
     { label: "Instagram", href: "https://www.instagram.com/northside/", icon: "/profile-assets/site/assets/icon-instagram.svg", handle: "@northside" },

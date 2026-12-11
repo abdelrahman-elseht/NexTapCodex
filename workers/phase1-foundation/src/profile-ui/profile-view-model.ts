@@ -17,6 +17,11 @@ export interface ProfileImage {
   mediaLargeContentType?: "image/avif" | "image/webp";
 }
 
+/** A gallery photo; its extra photos (at most 14) show under it in the photo window (domain/profile-gallery.ts). */
+export interface ProfileGalleryImage extends ProfileImage {
+  extras?: ProfileImage[];
+}
+
 export interface ProfileLink {
   label: string;
   href: string;
@@ -115,7 +120,7 @@ export interface BusinessProfileViewModel {
   testimonials: Array<{ quote: string; author: string; rating?: string; /** Second line under the author, e.g. "Regular since 2022"; max 60 characters. */ note?: string }>;
   /** Heading is optional: when empty the page shows "About <business name>". */
   about: { heading?: string; body: string };
-  gallery: ProfileImage[];
+  gallery: ProfileGalleryImage[];
   socialLinks: ProfileLink[];
   openingHours: Array<{ day: string; hours: string }>;
   // Structured weekly intervals in the page timezone, set by the weekly-hours schedule; the browser uses them for the "Open until" line.
