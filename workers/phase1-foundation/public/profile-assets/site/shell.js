@@ -467,3 +467,53 @@
       setTimeout(() => { s.textContent = t; }, 1600);
     }
   });
+
+  // Pull to refresh (owner, Dec 11). The pages turn off Safari's own bounce (overscroll-behavior: none), so a pull at
+  // the top of a page moves nothing; this drops a small ring from under the top edge instead. The pull is damped like
+  // a rubber band (Apple's 0.55 curve), the ring fills as it goes and pops once it is far enough; letting go there
+  // springs it to rest, spins it and reloads. Each touch move writes one transform and one variable on one 36px ring,
+  // with no layout read; the springs are CSS transitions.
+  (() => {
+    const app = document.querySelector('.app');
+    if (!app) return;
+    const ring = document.createElement('div');
+    ring.className = 'ptr';
+    ring.setAttribute('aria-hidden', 'true');
+    ring.innerHTML = '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="11" pathLength="1"/></svg>';
+    app.append(ring);
+    const MAX = 150, AT = 72;
+    let pull = null;
+    const set = (y) => {
+      ring.style.transform = `translate(-50%, ${y - 48}px) rotate(${y * 3}deg)`;
+      ring.style.setProperty('--p', Math.min(1, y / AT));
+    };
+    app.addEventListener('touchstart', (e) => {
+      const page = e.target.closest('.page');
+      pull = !ring.classList.contains('is-loading') && e.touches.length === 1 && page && page.scrollTop <= 0 && !e.target.closest('dialog, [role=dialog], .cf-overlay, .scroll-row, .carousel, .chips')
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, z: Number(app.dataset.scale) || 1, on: false, y1: 0 } : null;
+    }, { passive: true });
+    app.addEventListener('touchmove', (e) => {
+      if (!pull) return;
+      const dx = e.touches[0].clientX - pull.x, dy = (e.touches[0].clientY - pull.y) / pull.z;
+      if (!pull.on) {
+        if (Math.abs(dx) > Math.abs(dy) || dy < 0) { pull = null; return; }
+        if (dy < 8) return;
+        pull.on = true;
+        ring.classList.add('is-drag');
+      }
+      const y = MAX * (1 - 1 / (Math.max(0, dy) * 0.55 / MAX + 1));
+      if ((y >= AT) !== (pull.y1 >= AT)) ring.classList.toggle('is-ready', y >= AT);
+      pull.y1 = y;
+      set(y);
+    }, { passive: true });
+    const end = () => {
+      if (!pull || !pull.on) { pull = null; return; }
+      const go = pull.y1 >= AT;
+      pull = null;
+      ring.classList.remove('is-drag', 'is-ready');
+      set(go ? AT : 0);
+      if (go) { ring.classList.add('is-loading'); setTimeout(() => location.reload(), 520); }
+    };
+    app.addEventListener('touchend', end);
+    app.addEventListener('touchcancel', end);
+  })();

@@ -15,11 +15,12 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
     <div class="search">
       <label class="search-field">
         <svg aria-hidden="true"><use href="#site-icon-search"/></svg>
-        <input id="search" type="search" placeholder="Search coffee, pastries, and more" aria-label="Search">
+        <input id="search" type="search" placeholder="Search coffee, pastries, and more" aria-label="Search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" autocomplete="off">
       </label>
       <button class="filter-btn" type="button" aria-label="Filters">
-        <svg aria-hidden="true"><use href="#site-icon-filter"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#490F24" stroke-width="1.35" stroke-linecap="round"><path d="M4 6H20M7 12H17M10 18H14"/><circle class="knob" cx="9" cy="6" r="1.4" fill="#490F24"/><circle class="knob" cx="14" cy="12" r="1.4" fill="#490F24"/></svg>
       </button>
+      <ul class="search-suggest" id="search-suggest" role="listbox" aria-label="Suggestions" hidden></ul>
     </div>
 
     <div class="offers-section">

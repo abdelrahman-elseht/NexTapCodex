@@ -12,6 +12,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Search coffee, pastries, and more": "ابحث عن القهوة والمعجنات والمزيد",
   "Search": "بحث",
   "Filters": "التصفية",
+  "Suggestions": "اقتراحات",
   "Offers worth a pause": "عروض تستحق التوقف",
   "Browse categories": "تصفح الفئات",
   "Uncategorised": "غير مصنفة",

@@ -563,10 +563,68 @@
   });
 
   /* ---------- Search ---------- */
-  document.getElementById('search').addEventListener('input', (e) => {
+  // Suggestions under the field while typing (owner, Dec 11): up to 4 item names, names that start with the text
+  // first, the typed part in bold. A tap fills the field and filters the list. Built in one write per key press.
+  const searchInput = document.getElementById('search');
+  const suggestEl = document.getElementById('search-suggest');
+  let picks = [];
+  let at = -1;
+  const showSuggest = (open) => {
+    suggestEl.hidden = !open;
+    searchInput.setAttribute('aria-expanded', String(open));
+    at = -1;
+    searchInput.removeAttribute('aria-activedescendant');
+  };
+  const pick = (p) => {
+    searchInput.value = p.name;
+    state.query = p.name.toLowerCase();
+    render(false);
+    showSuggest(false);
+    searchInput.blur();
+  };
+  function suggest() {
+    const q = state.query;
+    const names = new Set();
+    picks = q ? views.flatMap((v) => v.products).filter((p) => p.name.toLowerCase().includes(q) && !names.has(p.name) && names.add(p.name))
+      .sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)).slice(0, 4) : [];
+    if (!picks.length || (picks.length === 1 && picks[0].name.toLowerCase() === q)) return showSuggest(false);
+    suggestEl.replaceChildren(...picks.map((p, i) => {
+      const row = el('li', 'sg');
+      row.id = `sg-${i}`;
+      row.setAttribute('role', 'option');
+      const k = p.name.toLowerCase().indexOf(q);
+      const name = el('span', 'sg-name');
+      name.dir = 'auto';
+      name.append(p.name.slice(0, k), el('b', '', p.name.slice(k, k + q.length)), p.name.slice(k + q.length));
+      row.append(name, el('span', 'sg-price', fmtPrice(p.price)));
+      row.addEventListener('mousedown', (e) => e.preventDefault());   // the field keeps focus until the tap lands
+      row.addEventListener('click', () => pick(p));
+      return row;
+    }));
+    if (suggestEl.hidden) showSuggest(true);
+  }
+  searchInput.addEventListener('input', (e) => {
     state.query = e.target.value.trim().toLowerCase();
     render(false);
+    suggest();
   });
+  searchInput.addEventListener('blur', () => showSuggest(false));
+  searchInput.addEventListener('keydown', (e) => {
+    if (suggestEl.hidden) return;
+    if (e.key === 'Escape') return showSuggest(false);
+    if (e.key === 'Enter' && at >= 0) { e.preventDefault(); return pick(picks[at]); }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    suggestEl.children[at]?.classList.remove('is-active');
+    at = (at + step + picks.length) % picks.length;
+    suggestEl.children[at].classList.add('is-active');
+    searchInput.setAttribute('aria-activedescendant', `sg-${at}`);
+  });
+  // The filter button's sliders slide across and back when it is pressed (the button keeps its usual press look).
+  const filterBtn = document.querySelector('.filter-btn');
+  filterBtn?.addEventListener('click', () => filterBtn.classList.add('is-tuning'));
+  filterBtn?.addEventListener('animationend', () => filterBtn.classList.remove('is-tuning'));
 
   render(false);
   firstRender = false;
