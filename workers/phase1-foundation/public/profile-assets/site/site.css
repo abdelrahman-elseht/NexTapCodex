@@ -1372,7 +1372,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-qr img { display: block; width: 176px; height: 176px; }
   /* the drawn code's own margin is clipped off, so the modules reach the box's 12px padding (windows.js) */
   .wifi-qr-fit { width: 176px; height: 176px; overflow: hidden; }
-  .wifi-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  /* label on its own line; the value and its copy button share the next line, centred on each other */
+  .wifi-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+  .wifi-row > div { display: contents; }
+  .wifi-row .group-label { grid-column: 1 / -1; }
   .wifi-value { color: var(--white); font: 600 var(--fs-body-lg)/normal 'Poppins', sans-serif; }
   .wifi-copy { flex: none; height: 36px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; }
   .wifi-copy:hover { background: var(--secondary); }
