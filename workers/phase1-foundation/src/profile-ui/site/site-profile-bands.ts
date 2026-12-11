@@ -12,7 +12,9 @@ import { siteCopy } from "./site-copy";
 type Model = BusinessProfileViewModel;
 
 const arrow = siteGlyph("arrow");
-const photo = (image: ProfileImage, model: Model) =>
+// An image with no file draws nothing: an empty src shows a broken-image mark on iOS Safari.
+const hasImage = (image: ProfileImage | undefined) => Boolean(image && (image.src || image.mediaAssetId));
+const photo = (image: ProfileImage, model: Model) => !hasImage(image) ? "" :
   `<img class="photo"${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}" loading="lazy" decoding="async">`;
 
 // The price reads "60.00 EGP" in the owner's data; the back face sets the currency smaller, as the prototype does.
@@ -43,7 +45,7 @@ function serviceCard(service: ProfileService, index: number, bookingAction: stri
     `<a class="flip-cta" href="#" data-book="${escapeHtml(bookLabel)}" target="_blank" rel="noopener" style="--i:${points.length + 2}"${analyticsAttr(model.analyticsActions, bookingAction)}><span>${copy("Book now")}</span></a>`,
     '<div class="flip-card">',
     '<div class="flip-face flip-front">',
-    `<img class="flip-img"${siteImageSources(model.mediaBasePath, service.image)} alt="${escapeHtml(service.image.alt)}" loading="lazy" decoding="async">`,
+    hasImage(service.image) ? `<img class="flip-img"${siteImageSources(model.mediaBasePath, service.image)} alt="${escapeHtml(service.image.alt)}" loading="lazy" decoding="async">` : "",
     '<div class="tint"></div>',
     `<div class="flip-ptxt"><p dir="auto" class="os-sb body-lg text-1">${title}</p>${description}</div>`,
     "</div>",

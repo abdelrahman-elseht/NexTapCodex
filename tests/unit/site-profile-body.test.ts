@@ -294,3 +294,11 @@ describe("profile content validation", () => {
     expect(() => validateProfileContentFields({ testimonials: [{ quote: "q", author: "a", note: "x".repeat(60) }] })).not.toThrow();
   });
 });
+
+describe("site profile body without photos", () => {
+  it("draws no cover box and no empty image when the business has no cover photo", () => {
+    const html = renderSiteProfileBody({ ...sparse, cover: { src: "", alt: "" } });
+    expect(html).not.toContain('class="site-hero-cover"');
+    expect(html).not.toContain('src=""');
+  });
+});

@@ -20,6 +20,13 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Fix: `scripts/build-site-assets.mjs` minifies CSS with esbuild, which keeps both. The customer-view check `minify-keeps-ios-fixes` fails when the minified CSS has fewer 3D transforms or `-webkit-` properties than the source.
 - Keep: check the served (minified) CSS, not only the source, when an iOS paint fix depends on a 3D transform or a prefixed property. Do not switch the CSS minifier without that check passing.
 
+## Published test page looked unlike the demo
+
+- Symptom: the published page at `/local/live/b/synthetic-profile` showed "Synthetic Studio", a large "Synthetic Profile" title, no cover photo, a broken-image mark and a darker band across the lower hero, while `/local/preview/site` showed Northside Coffee.
+- Cause: both pages use the same template and files. The preview renders the built-in Northside demo content (`demo-fixtures.ts`, `site-data-fixture.ts`); a published page renders what is saved for that page (its profile section, brand settings and published catalog). The local seed (`tests/fixtures/phase1-d1/seed.sql`) creates the synthetic test business with no profile, so what it shows is whatever was saved for it. With no cover photo, the hero still drew the cover image with an empty `src` (a broken-image mark on iOS Safari) and its tint (the darker band).
+- Fix: a page without a cover photo gets no cover box, and section photos with no file draw no image (`site-profile-top.ts`, `site-profile-bands.ts`).
+- Keep: a published page looks like the demo only when the same content is saved for it. Test every band with missing photos and text, since real businesses start sparse.
+
 ## Lag when switching categories or tabs
 
 - Symptom: the category push and the tab slide stuttered on iPhone.
