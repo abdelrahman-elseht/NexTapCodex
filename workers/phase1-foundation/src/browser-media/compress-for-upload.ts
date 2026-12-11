@@ -24,12 +24,15 @@ export type PreparedPhoto = { photo: PhotoRendition; companion?: PhotoRendition;
  * The logo-view file uses the logo's own crop. Without a window crop, a product's item window is centred on the card crop
  * (or on the photo when there is no crop). */
 export async function preparePhoto(file: File, slot: PhotoSlot, crop?: Crop, windowCrop?: Crop): Promise<PreparedPhoto> {
-  const photo = await slotRendition(file, slot, crop);
   const companionSlot = companionSlotOf(slot);
-  if (!companionSlot) return { photo, slot };
-  const companion = companionSlot === "logo-view"
-    ? await slotRendition(file, companionSlot, crop)
-    : await slotRendition(file, companionSlot, windowCrop, crop ? { x: crop.x + crop.w / 2, y: crop.y + crop.h / 2 } : undefined);
+  if (!companionSlot) return { photo: await slotRendition(file, slot, crop), slot };
+  // The two files come from separate workers, so they are made at the same time instead of one after the other.
+  const [photo, companion] = await Promise.all([
+    slotRendition(file, slot, crop),
+    companionSlot === "logo-view"
+      ? slotRendition(file, companionSlot, crop)
+      : slotRendition(file, companionSlot, windowCrop, crop ? { x: crop.x + crop.w / 2, y: crop.y + crop.h / 2 } : undefined),
+  ]);
   return { photo, companion, slot };
 }
 

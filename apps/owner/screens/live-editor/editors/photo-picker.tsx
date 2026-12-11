@@ -30,6 +30,21 @@ const ALLOWED_TYPES = ["image/avif", "image/webp"] as const;
 /** Raster formats the browser can decode and compress; SVG and others are refused before processing. */
 const UPLOAD_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"] as const;
 
+/** A small picture of the owner's crop, drawn at once so the photo shows while the slot files are still being made. */
+async function cropPreview(file: File, crop: CropRect): Promise<string> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const width = crop.w * bitmap.width; const height = crop.h * bitmap.height;
+    const scale = Math.min(1, 240 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext("2d")?.drawImage(bitmap, crop.x * bitmap.width, crop.y * bitmap.height, width, height, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    if (!blob) throw new Error("No preview.");
+    return URL.createObjectURL(blob);
+  } finally { bitmap.close(); }
+}
+
 function isAllowedType(value: string): value is "image/avif" | "image/webp" {
   return (ALLOWED_TYPES as readonly string[]).includes(value);
 }
@@ -60,6 +75,10 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [cropStep, setCropStep] = useState<CropStep | null>(null);
+  // The owner's crop, shown in the thumbnail while the photo is prepared and uploaded in the background.
+  const [pendingUrl, setPendingUrl] = useState("");
+  const uploadRun = useRef(0);
+  useEffect(() => () => { if (pendingUrl) URL.revokeObjectURL(pendingUrl); }, [pendingUrl]);
   const cropFile = cropStep?.file ?? null;
   const chooseButton = useRef<HTMLButtonElement>(null);
   const wasCropping = useRef(false);
@@ -102,6 +121,12 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
     }
     setBusy(true);
     setMessage(pick(locale, "Preparing photo…", "جارٍ تجهيز الصورة…"));
+    // Show the new photo at once and close the panel; preparing and uploading go on in the background.
+    const run = ++uploadRun.current;
+    void cropPreview(file, crop).then((preview) => {
+      if (uploadRun.current !== run) { URL.revokeObjectURL(preview); return; }
+      setPendingUrl(preview); setOpen(false);
+    }).catch(() => undefined);
     try {
       const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
       setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
@@ -120,7 +145,9 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
         ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
         : pick(locale, "The photo did not upload. Try a smaller photo.", "لم تُرفع الصورة. جرّب صورة أصغر."));
     } finally {
+      if (uploadRun.current === run) uploadRun.current += 1;
       setBusy(false);
+      setPendingUrl("");
     }
   }
 
@@ -129,7 +156,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       <span className="text-sm font-medium">{label}</span>
       <div className="flex items-center gap-3">
         <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted">
-          {url ? <img src={url} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />}
+          {pendingUrl ? <img src={pendingUrl} alt="" aria-busy="true" className="size-full animate-pulse object-cover" />
+            : url ? <img src={url} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-muted-foreground" />}
         </div>
         <Button ref={chooseButton} type="button" variant="outline" className="min-h-11" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           {url ? pick(locale, "Change photo", "تغيير الصورة") : pick(locale, "Choose photo", "اختيار صورة")}
