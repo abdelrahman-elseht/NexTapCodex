@@ -1074,8 +1074,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-dialog.md-closing [data-part="surface"] { transition: transform var(--md-close) var(--md-ease), opacity calc(var(--md-close) * 0.55) ease-out calc(var(--md-close) * 0.1); }
   /* Window content fades independently of its geometry, so the Wi-Fi flip and photo morph keep their transforms. */
   @keyframes md-content-in { from { opacity: 0; } to { opacity: 1; } }
-  .md-dialog.md-opening [data-part="surface"] > :not(.sheet-photos), .md-dialog.md-opening [data-part="surface"] .photo-dots { animation: md-content-in calc(var(--md-open) * 0.4) ease-out calc(var(--md-open) * 0.35) both; }
-  .md-dialog.md-closing [data-part="surface"] > :not(.sheet-photos), .md-dialog.md-closing [data-part="surface"] .photo-dots { opacity: 0 !important; }
+  /* The X is left out (a copy of it rides the window's corner) and the pinned footer keeps its solid background: only
+     its controls fade. A footer fading as a whole let the option rows under it show through mid-morph. */
+  .md-dialog.md-opening [data-part="surface"] > :not(.sheet-photos, .sheet-close, .sheet-foot), .md-dialog.md-opening [data-part="surface"] > .sheet-foot > *, .md-dialog.md-opening [data-part="surface"] .photo-dots { animation: md-content-in calc(var(--md-open) * 0.4) ease-out calc(var(--md-open) * 0.35) both; }
+  .md-dialog.md-closing [data-part="surface"] > :not(.sheet-photos, .sheet-close, .sheet-foot), .md-dialog.md-closing [data-part="surface"] > .sheet-foot > *, .md-dialog.md-closing [data-part="surface"] .photo-dots { opacity: 0 !important; }
   .md-dialog.md-closing [data-part], .md-dialog.md-closing .md-overlay { transition-duration: var(--md-close); }
   .md-dialog.md-snap [data-part], .md-dialog.md-snap .md-overlay { transition: none !important; }
   .md-photo-fly { position: absolute; margin: 0; pointer-events: none; contain: layout paint; }
@@ -1088,7 +1090,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-photo-tint { position: absolute; inset: 0; background: rgba(31, 15, 20, 0.14); }
   @media (prefers-reduced-motion: reduce) {
     .md-dialog [data-part], .md-dialog [data-part="surface"], .md-overlay { transition: none !important; }
-    .md-dialog [data-part="surface"] > :not(.sheet-photos), .md-dialog [data-part="surface"] .photo-dots { animation: none !important; }
+    .md-dialog [data-part="surface"] > :not(.sheet-photos), .md-dialog [data-part="surface"] > .sheet-foot > *, .md-dialog [data-part="surface"] .photo-dots { animation: none !important; }
   }
   .sheet {
     width: 358px;
@@ -1819,7 +1821,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .step-mark.plus::after, .close-mark::after { transform: rotate(90deg); }
   .close-mark { color: inherit; transform: rotate(45deg); }
   .sheet-close-copy { pointer-events: none; }
-  .sheet-dialog:has(.sheet-close-copy) #sheet-close { opacity: 0; }
+  .sheet-dialog:has(.sheet-close-copy) #sheet-close { opacity: 0 !important; }
+  /* A window opens with focus on its box, not on the X, so a tap never shows the X's focus ring; the ring shows only
+     for keyboard focus (:focus-visible), after a Tab. */
+  .md-surface:focus { outline: none; }
   .sheet-close:focus-visible, .sel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .group-label { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; text-transform: uppercase; }
   /* Field labels keep the uppercase look but take the prototype's 18px label line, so fields are 74px tall and the windows match. */

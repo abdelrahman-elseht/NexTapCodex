@@ -149,21 +149,21 @@
     if (!close) return
     unliftClose(d)
     const surface = surfaceOf(d)
+    const z = zoomOf()
     const copy = document.createElement("span")
     copy.className = "sheet-close sheet-close-copy"
     copy.setAttribute("aria-hidden", "true")
-    const left = surface.offsetLeft + close.offsetLeft
-    const top = surface.offsetTop + close.offsetTop
-    copy.style.inset = `${top}px auto auto ${left}px`
-    copy.appendChild(close.firstElementChild.cloneNode())
+    // placed from the X's box on screen, so a pinned X in a scrolled window starts exactly where it is drawn
+    const D = d.getBoundingClientRect()
+    const X = close.getBoundingClientRect()
+    copy.style.inset = `${(X.top - D.top) / z}px auto auto ${(X.left - D.left) / z}px`
+    copy.appendChild(close.firstElementChild.cloneNode(true))   // with its mark (a shallow copy left an empty circle)
     d.appendChild(copy)
     if (!t) return
     // where the X's corner lands on the card when the surface is scaled onto it (screen pixels, then the dialog's own)
-    const z = zoomOf()
     const SL = surface.getBoundingClientRect()
     const CS = t.getBoundingClientRect()
     const sx = CS.width / SL.width, sy = CS.height / SL.height
-    const X = close.getBoundingClientRect()
     const dx = (CS.left + (X.left - SL.left) * sx - X.left) / z
     const dy = (CS.top + (X.top - SL.top) * sy - X.top) / z
     const atCard = { transform: `translate(${dx}px, ${dy}px) scale(${Math.min(1, Math.min(sx, sy))})` }
@@ -171,8 +171,9 @@
     const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
     copy.style.transformOrigin = "0 0"
     copy.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
-    copy.animate(opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }]
-                         : [{ opacity: 1 }, { opacity: 0, offset: 0.35 }, { opacity: 0 }], { duration: ms, fill: "both" })
+    // it fades exactly like the window's box (site.css: in over the first 45% of an open; out from 10% to 65% of a close)
+    copy.animate(opening ? [{ opacity: 0, easing: "ease-out" }, { opacity: 1, offset: 0.45 }, { opacity: 1 }]
+                         : [{ opacity: 1 }, { opacity: 1, offset: 0.1, easing: "ease-out" }, { opacity: 0, offset: 0.65 }, { opacity: 0 }], { duration: ms, fill: "both" })
   }
 
   const unliftClose = (d) => clear(d, ".sheet-close-copy")
@@ -189,7 +190,11 @@
   function open(d, t) {
     if (d.open) return
     d._trigger = t
+    // focus starts on the window's box (no ring), not on the X, which would show its keyboard ring after a tap
+    const box = surfaceOf(d)
+    if (box && !box.hasAttribute("tabindex")) { box.tabIndex = -1; box.autofocus = true }
     d.showModal()
+    if (box && document.activeElement !== box) box.focus({ preventScroll: true })   // browsers without dialog autofocus
     reset(d)                                      // clear anything a previous close left behind before this open
     surfaceOf(d).scrollTop = 0                    // the window's surface is its scroll box (final-next .sheet)
     if (reduced()) return

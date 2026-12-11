@@ -10,6 +10,11 @@ import { renderSiteBands } from "./site-profile-bands";
 import { renderSiteTop } from "./site-profile-top";
 import { siteCopy } from "./site-copy";
 
+// Sizes the 390px app to the screen as soon as it opens, before the first paint. shell.js does the same (and keeps it
+// on resize), but it is deferred, so a reload painted the page at the wrong size and height first and then snapped.
+const appFitScript = "<script>(() => { const a = document.currentScript.parentElement, w = innerWidth, z = w <= 500 ? w / 390 : 1;"
+  + " a.dataset.scale = z; a.style.zoom = z; a.style.height = innerHeight / z + 'px'; a.style.left = w / (2 * z) - 195 + 'px'; })();</script>";
+
 export function renderSiteProfileBody(model: BusinessProfileViewModel, options: { preloader?: boolean; marks?: EditorMarks } = {}): string {
   const marks = options.marks ?? publicMarks;
   const copy = siteCopy(model.language);
@@ -19,6 +24,7 @@ export function renderSiteProfileBody(model: BusinessProfileViewModel, options: 
     '<!-- site stylesheet -->',
     renderSiteFrame(model),
     '<div class="app">',
+    appFitScript,
     '<div class="stage">',
     '<div class="page" id="page-home">',
     `<main class="screen" aria-label="${escapeHtml(copy("{name} profile", { name: model.businessName }))}"${analyticsPage}>`,

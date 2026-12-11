@@ -15,6 +15,26 @@
     window.addEventListener('resize', fit);
   })();
 
+  // The footer and the brand bar are one component each: every [data-footer] and [data-brandbar] slot gets a copy.
+  // Filled here, with the first view, rather than by the lazily loaded cart script: that left the home page without its
+  // footer until the cart code arrived (and for good on a page with the catalog switched off).
+  (() => {
+    const fill = (selector, id) => {
+      const tpl = document.getElementById(id);
+      if (tpl) document.querySelectorAll(selector).forEach(slot => slot.appendChild(tpl.content.cloneNode(true)));
+    };
+    fill('[data-footer]', 'footer-tpl');
+    fill('[data-brandbar]', 'brandbar-tpl');
+    // the footer reveal: one observer for every copy. It replays each time a footer scrolls into view; reduced motion shows it at once.
+    if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const footerIo = new IntersectionObserver(es => es.forEach(e => e.target.toggleAttribute('data-in', e.isIntersecting)), { threshold: 0 });
+      document.querySelectorAll('.footer').forEach(f => {
+        f.setAttribute('data-fwr-js', '');
+        footerIo.observe(f);   // the whole footer reveals together, when any part of it is on screen
+      });
+    }
+  })();
+
   // No zoom when a field is tapped (iPhone and iPad). Safari zooms into any field whose text is under 16px, and this
   // design's fields are smaller. maximum-scale=1 stops that zoom, while iOS still lets people pinch to zoom (it ignores
   // the limit for gestures). Other phones never zoom into fields and do honour the limit, so their viewport is unchanged.

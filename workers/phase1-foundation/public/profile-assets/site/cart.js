@@ -5,19 +5,6 @@
      Figma: 838:994 (on-site), 844:1144 (delivery), 835:498 (pickup)
      ========================================================= */
   (() => {
-    // the footer is one component: every [data-footer] slot gets a copy of the template
-    const footerTpl = document.getElementById('footer-tpl');
-    document.querySelectorAll('[data-footer]').forEach(slot => slot.appendChild(footerTpl.content.cloneNode(true)));
-    // the footer reveal: one observer for every copy. It replays each time a footer scrolls into view; reduced motion shows it at once.
-    if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const footerIo = new IntersectionObserver(es => es.forEach(e => e.target.toggleAttribute('data-in', e.isIntersecting)), { threshold: 0 });
-      document.querySelectorAll('.footer').forEach(f => {
-        f.setAttribute('data-fwr-js', '');
-        footerIo.observe(f);   // the whole footer reveals together, when any part of it is on screen
-      });
-    }
-    const brandbarTpl = document.getElementById('brandbar-tpl');
-    document.querySelectorAll('[data-brandbar]').forEach(slot => slot.appendChild(brandbarTpl.content.cloneNode(true)));
 
     // Order types, charges and the WhatsApp destination come from the page's settings (site-cart-settings.ts).
     // Items come only from the item window's Add to cart; the saved cart (the old public cart's key and format) is restored at start.

@@ -21,7 +21,8 @@ import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } f
 
 const siteAssetBase = "/profile-assets/site";
 // Before site.css arrives the intro's cover is drawn inline, so the page cannot show under it. The letters wait for --app-css like the page does.
-const firstPaintGate = '<style>:where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
+// html has the bar colour from the start (site.css sets the same), so a reload shows that colour, never a white page, until the page is styled.
+const firstPaintGate = '<style>html { background: #490F24; } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
   + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: #490F24; }'
   + '#preloader[hidden] { display: none; } #preloader p, #preloader .pl-rule { visibility: var(--app-css, hidden); }</style>';
 

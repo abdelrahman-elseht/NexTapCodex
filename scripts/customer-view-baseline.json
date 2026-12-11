@@ -3,7 +3,7 @@
   "brotliBudget": {
     "cart-order.js": 1940,
     "carousel.js": 1864,
-    "cart.js": 7821,
+    "cart.js": 7660,
     "catalog-data.js": 1953,
     "catalog.js": 6700,
     "decode.js": 89,
@@ -17,7 +17,7 @@
     "scroll-thumb.js": 296,
     "select-pill.js": 824,
     "services.js": 227,
-    "shell.js": 2829,
+    "shell.js": 2977,
     "site-overlay.css": 67,
     "site-rtl.css": 726,
     "site.css": 12908,

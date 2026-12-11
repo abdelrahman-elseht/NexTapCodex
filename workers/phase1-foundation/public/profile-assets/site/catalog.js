@@ -660,16 +660,21 @@
     clearTimeout(addLabelTimer);
     addCartBtn.textContent = SiteCopy.t(edit ? 'Update item' : 'Add to cart');
 
-    photoTrack.replaceChildren();
-    for (let i = 0; i < 3; i++) {
-      const slide = el('div', 'photo-slide');
-      if (p.photo) {
-        const image = new Image();
-        image.alt = '';
-        image.src = p.photo;
-        slide.appendChild(image);
+    // The slides are rebuilt only for a different photo: reopening the same item keeps its decoded photos instead of
+    // making new images that paint blank while the window grows.
+    if (photoTrack.dataset.photo !== (p.photo || '')) {
+      photoTrack.dataset.photo = p.photo || '';
+      photoTrack.replaceChildren();
+      for (let i = 0; i < 3; i++) {
+        const slide = el('div', 'photo-slide');
+        if (p.photo) {
+          const image = new Image();
+          image.alt = '';
+          image.src = p.photo;
+          slide.appendChild(image);
+        }
+        photoTrack.appendChild(slide);
       }
-      photoTrack.appendChild(slide);
     }
     // back to the first photo; the dots are made for the slides (carousel.js)
     window.sheetCarousel?.reset();
