@@ -6,6 +6,7 @@ import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/prof
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 
 // The demo with its live offers removed, so the server renders the top pick cards.
@@ -75,6 +76,32 @@ describe("bound site profile body", () => {
     expect(css).toContain("animation-duration: 1.04s;");
     const fallback = Number(/setTimeout\(remove, (\d+)\)/.exec(sitePreloaderGateScript)?.[1]);
     expect(fallback).toBeGreaterThan(6000);
+  });
+
+  // Runs the gate with a stored first-visit flag and a stylesheet that has or has not applied after the wait.
+  const runGate = (seen: boolean, styled: boolean) => {
+    const el = { hidden: true, removed: false, remove() { this.removed = true; }, addEventListener() {} };
+    const timers: Array<() => void> = [];
+    vm.runInNewContext(sitePreloaderGateScript, {
+      document: { getElementById: () => el, documentElement: { dataset: {} } },
+      localStorage: { getItem: () => (seen ? "1" : null), setItem() {} },
+      location: { host: "example.test", pathname: "/b/demo" },
+      matchMedia: () => ({ matches: false }),
+      getComputedStyle: () => ({ getPropertyValue: () => (styled ? " visible" : "") }),
+      setTimeout: (fn: () => void) => { timers.push(fn); },
+    });
+    return { el, timers };
+  };
+
+  it("plays the intro on a first visit, and on a later visit only when the page's files are still loading", () => {
+    expect(runGate(false, false).el.hidden).toBe(false);
+    const cached = runGate(true, true);
+    expect(cached.el.hidden).toBe(true);
+    cached.timers[0]();
+    expect(cached.el.removed).toBe(true);
+    const slow = runGate(true, false);
+    slow.timers[0]();
+    expect(slow.el.hidden).toBe(false);
   });
 
   it("renders the prototype profile sections from the northside fixture", () => {

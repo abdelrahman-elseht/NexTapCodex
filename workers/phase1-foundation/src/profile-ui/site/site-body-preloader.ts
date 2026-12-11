@@ -23,22 +23,35 @@ export const sitePreloaderMarkup = String.raw`
 
 // Preloader gate: decides whether the intro (the #preloader markup, hidden by default) plays on this load.
 // The timeline is CSS (site.css, final-next's timing): the whole timeline is final-next's x 0.8: the four panels open from 4.48 s for 1.04 s, and #preloader hides at 6 s.
-// It plays in full on the visitor's first visit to the site (a per-site localStorage flag), then never again on later visits; with storage blocked it plays on each load.
+// It plays in full on the visitor's first visit to the site (a per-site localStorage flag; with storage blocked every load is a first visit).
+// On a later visit it plays only when the visitor would otherwise wait (owner, 2026-12-11: files missing): the page stays
+// covered in the bar colour (the first-paint gate) until site.css applies, and if that has not happened within REPLAY_AFTER ms
+// the files are being downloaded (a cleared cache, a site update or a slow connection), so the intro plays over the wait.
+// A load whose files are on hand shows the page with no intro. The check reads the stylesheet's --app-css, so it works with
+// or without the service worker.
 // It never plays with reduced motion, and never in the owner's editor preview (the editor renders no #preloader markup, so the gate exits there).
 // The intro is always left-to-right (dir="ltr" on the markup), so the welcome letters and the counter read the same in Arabic.
 // The markup is removed only after the hide animation ends (animationend of pl-hide on #preloader), with a timer as a fallback.
 export const sitePreloaderGateScript = String.raw`(() => {
   const el = document.getElementById("preloader");
   if (!el) return;
+  const REPLAY_AFTER = 500;
   const key = "nextap:intro-seen:" + location.host + location.pathname;
   let seen = false;
   try { seen = localStorage.getItem(key) === "1"; } catch (_) { /* storage blocked: the intro plays on each load */ }
-  if (document.documentElement.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches || seen) { el.remove(); return; }
-  try { localStorage.setItem(key, "1"); } catch (_) { /* see above */ }
-  el.hidden = false;
-  const remove = () => el.remove();
-  el.addEventListener("animationend", (event) => { if (event.target === el && event.animationName === "pl-hide") remove(); });
-  setTimeout(remove, 6500); // fallback only: the hide ends at 6 s
+  if (document.documentElement.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
+  const play = () => {
+    try { localStorage.setItem(key, "1"); } catch (_) { /* see above */ }
+    el.hidden = false;
+    const remove = () => el.remove();
+    el.addEventListener("animationend", (event) => { if (event.target === el && event.animationName === "pl-hide") remove(); });
+    setTimeout(remove, 6500); // fallback only: the hide ends at 6 s
+  };
+  if (!seen) { play(); return; }
+  setTimeout(() => {
+    if (getComputedStyle(document.documentElement).getPropertyValue("--app-css").trim()) el.remove();
+    else play();
+  }, REPLAY_AFTER);
 })();`;
 
 /** The gate runs inline after the markup, before deferred page scripts and content paint. */
