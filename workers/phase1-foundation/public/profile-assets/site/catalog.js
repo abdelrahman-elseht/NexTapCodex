@@ -120,7 +120,7 @@
       <div class="section-inner">
         <div class="section-head">
           <h2></h2>
-          <button class="see-more" type="button" aria-expanded="false"><span class="see-more-label">${SiteCopy.t('SEE MORE')}</span><svg class="see-chev see-chev-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><svg class="see-chev see-chev-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+          <button class="see-more" type="button" aria-expanded="false"><span class="see-more-label">${SiteCopy.t('SEE MORE')}</span><svg class="see-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         </div>
       </div>`;
     // "Recommended in" on SEE MORE's line, the category name on the line under it (owner); an owner heading is one block
@@ -521,8 +521,8 @@
       state.expanded[v.id] = !state.expanded[v.id];
       clearTimeout(v.scrollTimer);
       expandSection(v);
-      // the chevron that now points the way bounces once (final-next's see-chev is-play)
-      playChevron(v.seeMore.querySelector(state.expanded[v.id] ? '.see-chev-up' : '.see-chev-down'));
+      // the chevron moves the way the list goes (down for SEE MORE, up for SEE LESS), then flips to point back
+      playChevron(v.seeMore.querySelector('.see-chev'));
       // after SEE LESS has closed, bring the section into view only if it ended up above the screen
       if (!state.expanded[v.id]) {
         v.scrollTimer = setTimeout(() => {

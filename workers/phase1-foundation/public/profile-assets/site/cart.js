@@ -190,7 +190,7 @@
             <i class="ico ico-calendar"></i>
             <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span>${errorLine('pickupAt')}</div>
           </div>
-          <i class="ico ico-chevron"></i>
+          <i class="ico ico-chevron pick-chev"></i>
           <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">
         </div>
         <div class="cart-box">
@@ -261,8 +261,22 @@
       if (!input) return;
       input.min = pickupMin();
       if (e.target === input) return;
-      try { input.showPicker(); } catch { input.focus(); }
+      input.focus({ preventScroll: true });   // so closing the picker blurs it and the chevron flips back
+      try { input.showPicker(); } catch { /* the focus opens it */ }
     });
+    // the pickup chevron nudges down and flips up as the picker opens, and nudges up and flips down as it closes
+    const flipChevron = (e, open) => {
+      const chev = e.target.classList?.contains('pickup-input') && e.target.parentElement.querySelector('.pick-chev');
+      if (!chev || chev.classList.contains('is-open') === open) return;
+      chev.classList.toggle('is-open', open);
+      if (reduceMotion.matches) return;
+      chev.classList.remove('is-play');
+      void chev.offsetWidth;
+      chev.classList.add('is-play');
+    };
+    detailsEl.addEventListener('focusin', e => flipChevron(e, true));
+    detailsEl.addEventListener('focusout', e => flipChevron(e, false));
+    detailsEl.addEventListener('animationend', e => { if (e.target.classList.contains('pick-chev')) e.target.classList.remove('is-play'); });
     let mode = 0;
 
     document.getElementById('cart-note').innerHTML = noteHTML;

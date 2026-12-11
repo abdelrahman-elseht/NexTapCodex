@@ -834,15 +834,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .see-more { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; }
   .see-more[hidden] { display: none; }
-  /* SEE MORE shows the down chevron, SEE LESS the up one. Pure SVG + CSS; the tap plays the one now shown. */
+  /* One chevron: down for SEE MORE, flipped up for SEE LESS. The tap moves it the way the list goes and then flips it
+     over to point back (owner): SEE MORE nudges down, then flips up; SEE LESS nudges up, then flips down. */
   .see-more .see-chev { width: var(--icon-sm); height: var(--icon-sm); flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .see-more .see-chev-up, .see-more[aria-expanded="true"] .see-chev-down { display: none; }
-  .see-more[aria-expanded="true"] .see-chev-up { display: block; }
-  /* the nudge follows the list (owner): SEE MORE opens the list downwards so the chevron it leaves nudges down; SEE LESS closes it upwards */
-  .see-chev.is-play { animation: see-up-move 450ms ease-out 1; }
-  .see-chev-up.is-play { animation-name: see-down-move; }
-  @keyframes see-down-move { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(4px); } }
-  @keyframes see-up-move { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-4px); } }
+  .see-more[aria-expanded="true"] .see-chev { transform: rotateX(180deg); }
+  .see-more[aria-expanded="true"] .see-chev.is-play { animation: chev-open 600ms ease-in-out 1; }
+  .see-more[aria-expanded="false"] .see-chev.is-play { animation: chev-close 600ms ease-in-out 1; }
+  @keyframes chev-open { 0% { transform: translateY(0) rotateX(0deg); } 35% { transform: translateY(4px) rotateX(0deg); } 100% { transform: translateY(0) rotateX(180deg); } }
+  @keyframes chev-close { 0% { transform: translateY(0) rotateX(180deg); } 35% { transform: translateY(-4px) rotateX(180deg); } 100% { transform: translateY(0) rotateX(0deg); } }
   .section-row { display: flex; gap: var(--space-2); width: 358px; height: 220px; }
   .section.is-expanded .section-row { height: auto; flex-wrap: wrap; row-gap: var(--space-2); }
   .section.is-expanded .product { flex: 0 0 175px; }
@@ -1502,7 +1501,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .ico-edit.is-play { animation: ico-edit-wiggle 600ms ease-out 1; }
   @keyframes ico-edit-wiggle { 0% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 55% { transform: rotate(8deg); } 80% { transform: rotate(-3deg); } 100% { transform: rotate(0); } }
   @media (prefers-reduced-motion: reduce) {
-    .see-chev.is-play, .ico-edit.is-play, .contacts-btn .ico-plain { animation: none !important; }
+    .see-chev.is-play, .pick-chev.is-play, .ico-edit.is-play, .contacts-btn .ico-plain { animation: none !important; }
   }
   .ico-delete { width: 14px; height: 14px; background-image: url("./assets/ic-delete.svg"); }
   .ico-knife { width: 14px; height: 22px; background-image: url("./assets/ic-knife-primary.svg"); }
@@ -1517,6 +1516,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .ico-building { width: 20px; height: 20px; background-image: url("./assets/ic-building.svg"); }
   .ico-calendar { width: 24px; height: 24px; background-image: url("./assets/ic-calendar.svg"); }
   .ico-chevron { width: 24px; height: 24px; transform: rotate(90deg); background-image: url("./assets/ic-chevron.svg"); }
+  /* the pickup picker's chevron does the same as SEE MORE's: down, then flipped up while the picker is open, and back when it closes */
+  .pick-chev.is-open { transform: rotateX(180deg) rotate(90deg); }
+  .pick-chev.is-play.is-open { animation: pick-open 600ms ease-in-out 1; }
+  .pick-chev.is-play:not(.is-open) { animation: pick-close 600ms ease-in-out 1; }
+  @keyframes pick-open { 0% { transform: translateY(0) rotateX(0deg) rotate(90deg); } 35% { transform: translateY(4px) rotateX(0deg) rotate(90deg); } 100% { transform: translateY(0) rotateX(180deg) rotate(90deg); } }
+  @keyframes pick-close { 0% { transform: translateY(0) rotateX(180deg) rotate(90deg); } 35% { transform: translateY(-4px) rotateX(180deg) rotate(90deg); } 100% { transform: translateY(0) rotateX(0deg) rotate(90deg); } }
   .ico-user { width: 22px; height: 22px; background-image: url("./assets/ic-user.svg"); }
 
   /* ---------- Confirm receipt (test): the paper rises out of a slot at the bottom, top edge first ---------- */
