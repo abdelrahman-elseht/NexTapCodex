@@ -131,7 +131,7 @@ describe("owner photo upload and delete routes", () => {
   });
 
   it("stores a logo with its larger logo-view file, linked with the logo-view role", async () => {
-    const logo = await solidAvif(198, 198);
+    const logo = await solidAvif(222, 222);
     const view = await solidAvif(480, 480);
     const response = await postMedia("nb", "np", photoForm({ photo: avifBlob(logo), companion: avifBlob(view), slot: "logo" }));
     expect(response.status).toBe(201);

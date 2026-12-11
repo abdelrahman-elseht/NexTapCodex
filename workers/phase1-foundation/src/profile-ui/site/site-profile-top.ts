@@ -48,16 +48,18 @@ function heroLogo(model: BusinessProfileViewModel, ed: EditorMarks): string {
   return `<button class="site-hero-logo-btn" type="button" data-md-trigger aria-controls="logo-view" aria-haspopup="dialog" aria-label="${escapeHtml(copy("Show the logo larger"))}">${logo}</button>`;
 }
 
-/** The enlarged logo window. The small logo sits under the larger file, so the window shows a picture before the larger file loads. */
+/** The enlarged logo window. The surface is one picture (data-md-picture): morph-dialog.js flies the round logo into the
+ *  square and fetches the larger file in the background once the page has settled (data-md-src). The small logo, already
+ *  on the page, sits under the larger file, so the window shows a picture before the larger file is decoded. */
 function logoWindow(model: BusinessProfileViewModel, ed: EditorMarks): string {
   if (ed.on || (!model.logo.src && !model.logo.mediaAssetId)) return "";
   const copy = siteCopy(model.language);
   return [
     `<dialog class="md-dialog is-center" id="logo-view" aria-label="${escapeHtml(model.logo.alt || copy("Logo"))}">`,
     '<div class="md-overlay"></div>',
-    '<div class="md-surface logo-view" data-part="surface">',
+    '<div class="md-surface logo-view" data-part="surface" data-md-picture>',
     `<img class="logo-view-small"${siteImageSources(model.mediaBasePath, model.logo)} alt="">`,
-    `<img class="logo-view-large" src="${escapeHtml(siteLargeImageSrc(model.mediaBasePath, model.logo))}" alt="" loading="lazy" decoding="async">`,
+    `<img class="logo-view-large" data-md-src="${escapeHtml(siteLargeImageSrc(model.mediaBasePath, model.logo))}" alt="">`,
     `<button class="sheet-close" type="button" aria-label="${copy("Close")}" data-md-close><span class="close-mark" aria-hidden="true"></span></button>`,
     "</div>",
     "</dialog>",

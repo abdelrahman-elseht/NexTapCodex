@@ -3,7 +3,7 @@
 // get a sharp photo from it and desktops scale it down. A product photo and a logo also store a companion file cut from
 // the same upload (see COMPANION_SLOTS).
 export const PHOTO_SLOT_PIXELS = {
-  logo: { width: 198, height: 198 }, sticker: { width: 112, height: 112 }, cover: { width: 780, height: 378 },
+  logo: { width: 222, height: 222 }, sticker: { width: 112, height: 112 }, cover: { width: 780, height: 378 },
   service: { width: 646, height: 452 }, offer: { width: 688, height: 430 },
   gallery: { width: 460, height: 264 }, branch: { width: 646, height: 452 },
   catalog: { width: 350, height: 440 }, "item-window": { width: 604, height: 302 },

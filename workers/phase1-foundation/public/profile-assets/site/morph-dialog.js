@@ -38,6 +38,7 @@
     const close = d.querySelector("#sheet-close")
     const real = d.querySelector('[data-part="image"]')
     const bar = document.querySelector(".tabbar-bar")
+    const picture = s.hasAttribute("data-md-picture") ? t.querySelector("img") : null
     return {
       z: zoomOf(),
       D: d.getBoundingClientRect(),
@@ -46,6 +47,8 @@
       X: close ? close.getBoundingClientRect() : null,
       R: real ? real.getBoundingClientRect() : null,
       line: bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : null,
+      // a one-picture window: the trigger's picture and both corner radii (the round logo's 50%, the window's 28px)
+      pic: picture && { img: picture, from: getComputedStyle(picture).borderTopLeftRadius, to: getComputedStyle(s).borderTopLeftRadius },
       parts: [...d.querySelectorAll("[data-part]")].filter((el) => el !== s).map((el) => {
         const from = t.querySelector(`[data-part="${el.dataset.part}"]`)
         return { el, EL: from && el.getBoundingClientRect(), CC: from && from.getBoundingClientRect() }
@@ -89,6 +92,12 @@
     s.addEventListener("transitionend", onEnd)
   }
 
+  // A flying copy's box (left, top, width, height) for a screen rect, in the dialog's own pixels (divide by the zoom).
+  const boxOf = (m, r, borderRadius) => ({
+    left: `${(r.left - m.D.left) / m.z}px`, top: `${(r.top - m.D.top) / m.z}px`,
+    width: `${r.width / m.z}px`, height: `${r.height / m.z}px`, borderRadius,
+  })
+
   // Fades the trigger card's opacity. Inline styles; the close event clears them.
   const fadeCard = (t, to, ms, delay) => {
     t.style.transition = "none"
@@ -106,13 +115,8 @@
     const real = d.querySelector('[data-part="image"]')
     const img = t.querySelector('img[data-part="image"]')
     if (!real || !img) return
-    const { z, D } = m
-    const box = (r, radius) => ({
-      left: `${(r.left - D.left) / z}px`, top: `${(r.top - D.top) / z}px`,
-      width: `${r.width / z}px`, height: `${r.height / z}px`, borderRadius: radius,
-    })
-    const atCard = box(m.CS, "14px")
-    const atWindow = box(m.R, "12px")   // the window photo's box and radius
+    const atCard = boxOf(m, m.CS, "14px")
+    const atWindow = boxOf(m, m.R, "12px")   // the window photo's box and radius
     const fly = t.cloneNode(true)
     // A copied <img> is a new image element that Safari can draw blank until it decodes the photo again; the copy shows
     // the photo already on the card, drawn once into a canvas (it keeps the photo's class, so its object-fit crop too).
@@ -151,11 +155,38 @@
       el.animate(el === tint ? tinted : layers, { duration: ms, fill: "both" })
     }
   }
+  // A window that is one picture (the logo window, data-md-picture): the trigger's picture flies as a copy whose box and
+  // corner radius change, so the round logo opens into the square window and closes back into the circle in one piece.
+  // The copy is drawn into a canvas (Safari draws a copied <img> blank until it decodes it again), from the window's
+  // larger file when that is decoded, else from the small logo already on the page, scaled up. The window's own pictures
+  // and box colour (site.css) stay hidden under the copy until it lands, so the window never shows an empty box.
+  const flyPicture = (d, opening, ms, m) => {
+    if (!m.pic) return
+    const s = surfaceOf(d)
+    const own = [...s.querySelectorAll("img")]
+    const source = [...own, m.pic.img].filter((i) => i.complete && i.naturalWidth).sort((a, b) => b.naturalWidth - a.naturalWidth)[0]
+    if (!source) return
+    const copy = document.createElement("canvas")
+    copy.width = source.naturalWidth
+    copy.height = source.naturalHeight
+    try { copy.getContext("2d").drawImage(source, 0, 0) } catch (_) { return }
+    copy.className = "md-photo-fly"
+    copy.setAttribute("aria-hidden", "true")
+    s.before(copy)                                // under the surface, so the window's X stays on top
+    for (const img of own) img.style.visibility = "hidden"
+    const atCard = boxOf(m, m.CS, m.pic.from)
+    const atWindow = boxOf(m, m.SL, m.pic.to)
+    copy.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: easeOf(), fill: "both" })
+    // a close hands over to the real logo (faded in underneath) as the copy lands
+    if (!opening) copy.animate([{ opacity: 1 }, { opacity: 1, offset: 0.72 }, { opacity: 0 }], { duration: ms, fill: "both" })
+  }
+
   // Removes every flying copy in the window, not just the one tracked, so no stale photo can stay over the page.
   const dropPhoto = (d) => {
     clear(d, ":scope > .md-photo-fly")
     const real = d.querySelector('[data-part="image"]')
     if (real) real.style.visibility = ""
+    for (const img of d.querySelectorAll("[data-md-picture] img")) img.style.visibility = ""
   }
 
   // The window sits above the page's bottom bar, but a card partly under that bar should fly in and out from under it,
@@ -227,6 +258,7 @@
     liftClose(d, t, true, msOf("--md-open"), m)
     place(d, m)
     flyPhoto(d, t, true, msOf("--md-open"), m)
+    flyPicture(d, true, msOf("--md-open"), m)
     underBar(d, true, msOf("--md-open"), m)
     d.classList.add("md-snap", "md-flying")       // the card's place, drawn with no transition
     void getComputedStyle(surfaceOf(d)).opacity   // a style pass fixes the start (no layout: nothing is measured after this)
@@ -254,6 +286,7 @@
     liftClose(d, t, false, msOf("--md-close"), m)
     place(d, m)
     flyPhoto(d, t, false, msOf("--md-close"), m)
+    flyPicture(d, false, msOf("--md-close"), m)
     underBar(d, false, msOf("--md-close"), m)
     d.classList.add("md-closing", "md-flying")    // the parts fly back onto the card
     // the real card fades in under the window while the window shrinks onto it and fades out
@@ -287,6 +320,24 @@
   document.addEventListener("animationend", (e) => {
     if (e.target.classList?.contains("is-jelly")) e.target.classList.remove("is-jelly")
   })
+
+  // A window's larger picture (data-md-src) is fetched in the background once the page has settled, at low priority, and
+  // handed to the window only when decoded (it is shown with .is-ready), so an open finds it ready and never draws it
+  // half loaded. This script itself loads when the page is idle (lazy-loader.js), or at the first tap on a window.
+  const warm = (img) => {
+    const src = img.dataset.mdSrc
+    if (!src || img.dataset.mdWarm) return
+    img.dataset.mdWarm = "1"
+    const image = new Image()
+    image.fetchPriority = "low"
+    image.src = src
+    image.decode().then(() => {
+      img.src = src
+      return Promise.resolve(img.decode?.()).catch(() => {})
+    }).then(() => img.classList.add("is-ready"), () => {})
+  }
+  const warmAll = () => document.querySelectorAll("img[data-md-src]").forEach(warm)
+  if (document.readyState === "complete") warmAll(); else addEventListener("load", warmAll, { once: true })
 
   let pressed = null
   document.addEventListener("pointerdown", (e) => { pressed = e.target })

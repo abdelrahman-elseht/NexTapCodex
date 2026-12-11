@@ -122,7 +122,7 @@ describe("owner media upload preprocessing", () => {
         expect.objectContaining({ slot: "logo", crop }),
         expect.objectContaining({ slot: "logo-view", crop }),
       ]);
-      expect(prepared.photo).toMatchObject({ width: 198, height: 198 });
+      expect(prepared.photo).toMatchObject({ width: 222, height: 222 });
       expect(prepared.companion).toMatchObject({ width: 480, height: 480 });
     } finally { vi.unstubAllGlobals(); }
   });
@@ -139,7 +139,7 @@ describe("owner media upload preprocessing", () => {
   });
 
   it("rejects a prepared file over its slot cap or off the slot size", async () => {
-    vi.stubGlobal("Worker", slotWorker([], () => ({ bytes: photoSlotByteCap("logo") + 1, width: 198, height: 198 })));
+    vi.stubGlobal("Worker", slotWorker([], () => ({ bytes: photoSlotByteCap("logo") + 1, width: 222, height: 222 })));
     try { await expect(prepareOwnerPhoto(jpeg(), "logo")).rejects.toThrow("size or dimensions"); }
     finally { vi.unstubAllGlobals(); }
     vi.stubGlobal("Worker", slotWorker([], () => ({ bytes: 100, width: 99, height: 99 })));

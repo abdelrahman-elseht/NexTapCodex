@@ -56,10 +56,10 @@ describe("owner preview markup", () => {
     const html = renderSitePage(owned);
     expect(html).not.toContain("srcset=");
     expect(html).toContain('src="/media/cover-1.avif"');
-    expect(html).toContain('<img class="logo-view-large" src="/media/logo-view-1.avif"');
+    expect(html).toContain('<img class="logo-view-large" data-md-src="/media/logo-view-1.avif"');
     // An older logo without a larger file shows its own file in the window.
     const older = renderSitePage({ ...owned, logo: { src: "", alt: "", mediaAssetId: "old-logo", mediaContentType: "image/avif" } });
-    expect(older).toContain('<img class="logo-view-large" src="/media/old-logo.avif"');
+    expect(older).toContain('<img class="logo-view-large" data-md-src="/media/old-logo.avif"');
     // The editor preview keeps the logo a plain photo, with no window.
     const editor = renderSitePage(owned, { editor: true });
     expect(editor).not.toContain('id="logo-view"');

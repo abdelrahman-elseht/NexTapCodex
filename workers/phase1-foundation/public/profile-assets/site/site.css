@@ -1097,6 +1097,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-dialog.md-closing [data-part], .md-dialog.md-closing .md-overlay { transition-duration: var(--md-close); }
   .md-dialog.md-snap [data-part], .md-dialog.md-snap .md-overlay { transition: none !important; }
   .md-photo-fly { position: absolute; margin: 0; pointer-events: none; contain: layout paint; }
+  canvas.md-photo-fly { object-fit: cover; }
   /* The flying card's box changes size every frame; a live blur on it is redrawn each frame and made the flight
      stutter on iPhones. The copy shows the glass shade without the blur, and a close crossfades it to the real card. */
   .md-photo-fly .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -1986,7 +1987,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .site-hero {
   position: relative;
   min-height: 394px;
-  padding-top: 13px;
+  padding-top: 7px;
   background: var(--primary);
   display: flex;
   flex-direction: column;
@@ -1995,19 +1996,26 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 }
 .site-hero-cover { position: absolute; left: 0; right: 0; top: 205px; bottom: 0; }
 .site-hero-tint { position: absolute; inset: 0; background: rgba(32, 7, 19, 0.48); }
-.site-hero-logo { position: relative; width: 99px; height: 99px; }
-/* the logo opens the enlarged logo window (#logo-view); the button adds no box of its own around the 99px logo */
-.site-hero-logo-btn { position: relative; display: block; width: 99px; height: 99px; padding: 0; border: 0; background: none; cursor: zoom-in; }
+/* The logo is a 111px circle (its file is 222px). It grows about its own centre: the hero's top padding and the name's
+   margin each give 6px, so the name and everything under it stay where they were with the 99px logo. */
+.site-hero-logo { position: relative; width: 111px; height: 111px; border-radius: 50%; object-fit: cover; }
+/* the logo opens the enlarged logo window (#logo-view); the button adds no box of its own around the logo */
+.site-hero-logo-btn { position: relative; display: block; width: 111px; height: 111px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; }
 .site-hero-logo-btn .site-hero-logo { display: block; }
 .site-hero-logo-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-/* Enlarged logo window: the logo grows from its 99px box into a 302px square (its larger file is 480px, sharp at this size) */
+/* Enlarged logo window: the round logo opens into a 302px square (its larger file is 480px, sharp at this size).
+   morph-dialog.js flies a copy of the logo from the circle to the square, so the window never shows an empty box; the
+   small logo (already on the page) sits under the large file, which shows once it has loaded and decoded. */
 .md-surface.logo-view { position: relative; width: 302px; height: 302px; border-radius: 28px; background: var(--primary); }
 .logo-view-small, .logo-view-large { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.logo-view-large { transition: opacity 0.2s ease-out; }
+.logo-view-large:not(.is-ready) { opacity: 0; }
+.md-dialog:is(.md-flying, .md-opening, .md-closing) [data-md-picture] { background: transparent; }
 .md-surface.logo-view > .sheet-close { inset-inline: auto 12px; top: 12px; }
 .site-hero-name {
   position: relative;
   width: 358px;
-  margin-top: 41.5px;
+  margin-top: 35.5px;
   font-size: var(--fs-hero);
   line-height: 55px;
   font-weight: 600;

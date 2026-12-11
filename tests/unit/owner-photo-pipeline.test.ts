@@ -185,7 +185,7 @@ async function referenceFor(file: File, slot: PhotoSlot, scale = 1, focus?: { x:
 
 describe("owner photo pipeline through the real worker", () => {
   it("keeps the alpha channel for a transparent PNG in the logo slot and encodes the logo at 4:4:4", async () => {
-    const png = await solidOrPatternPng(396, 396, (x) => (x < 198 ? [20, 20, 20, 0] : [240, 40, 40, 255]));
+    const png = await solidOrPatternPng(444, 444, (x) => (x < 222 ? [20, 20, 20, 0] : [240, 40, 40, 255]));
     const reply = await runWorker({ type: "single", file: asFile(png, "logo.png", "image/png"), slot: "logo" });
 
     expect(reply.type).toBe("complete");
@@ -202,7 +202,7 @@ describe("owner photo pipeline through the real worker", () => {
       return total / count;
     };
     expect(alphaAt(0, 60)).toBeLessThan(32);
-    expect(alphaAt(140, 198)).toBeGreaterThan(223);
+    expect(alphaAt(150, 222)).toBeGreaterThan(223);
   });
 
   it("keeps the alpha channel for a transparent sticker and encodes it with the logo rules", async () => {

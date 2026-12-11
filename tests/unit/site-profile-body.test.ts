@@ -172,6 +172,7 @@ describe("bound site profile body", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
     expect(html).toContain('class="site-hero-logo-btn" type="button" data-md-trigger aria-controls="logo-view" aria-haspopup="dialog" aria-label="Show the logo larger"');
     expect(html).toContain('<dialog class="md-dialog is-center" id="logo-view"');
+    expect(html).toContain('<div class="md-surface logo-view" data-part="surface" data-md-picture>');
     expect(html).toContain('/profile-assets/site/assets/logo-photo-view.avif');
     // Arabic copy for the button label.
     expect(renderSiteProfileBody(northsideDemoProfileAr)).toContain('aria-label="عرض الشعار بحجم أكبر"');
