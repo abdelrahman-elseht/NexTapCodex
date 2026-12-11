@@ -343,7 +343,7 @@
 
     stage.addEventListener('pointerdown', e => {
       suppressClick = false;
-      if (e.button !== 0 || e.target.closest(SWIPE_SKIP)) return;
+      if (e.button !== 0 || e.catSwipe || e.target.closest(SWIPE_SKIP)) return;   // catSwipe: the category area (catalog.js)
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pos: pos, active: false };
     });
 

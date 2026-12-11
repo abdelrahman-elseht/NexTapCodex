@@ -613,24 +613,33 @@
   /* ---------- Swipe between categories ---------- */
   // Owner (Dec 11): a sideways drag on the item lists switches category; the chip tap's push follows the finger and the
   // chip pill moves with it. Let go past 30% of the width, or flick faster than 0.5 px/ms, to switch; otherwise it slides
-  // back. At the first and last category the list stretches like a rubber band (60px at most) and springs back; a
-  // deliberate pull past 45% of the width, or a flick faster than 0.9 px/ms, goes on to the next tab. The direction is
-  // decided in the first 10px, so a scroll never switches, and only the category it moves to is rendered. Swipes
-  // anywhere else on the page still change tabs (shell.js leaves this box alone).
+  // back. At the first and last category the list stretches like a stiff rubber band (40px at most) and springs back;
+  // only a pull past two thirds of the width, or a hard flick after a third, goes on to the next tab. The direction is
+  // decided in the first 10px, so a scroll never switches, and only the category it moves to is rendered.
+  // The whole category area swipes (owner, Dec 11): the "Browse categories" heading, the lists with their gaps and
+  // headings, and the empty space under a short category down to the footer. Only the chip row keeps its own sideways
+  // scroll. Swipes above it (offers) or on the footer still change tabs: shell.js reads e.catSwipe.
+  const screenEl = wrapEl.closest('.cat-screen') || wrapEl;
+  const EDGE = 40;   // the most the list stretches at the first and last category, in px
   let sw = null;
   let swiped = false;
-  wrapEl.addEventListener('pointerdown', (e) => {
+  screenEl.addEventListener('pointerdown', (e) => {
     swiped = false;
-    sw = e.button || wipeRef ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, t: e.timeStamp, v: 0, d: 0 };
+    sw = null;
+    const t = e.target;
+    if (e.button || t.closest('.chips, dialog')) return;
+    if (!t.closest('#sections-wrap, .categories') && !(t === screenEl && e.clientY > wrapEl.getBoundingClientRect().top)) return;
+    e.catSwipe = true;
+    if (!wipeRef) sw = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, t: e.timeStamp, v: 0, d: 0 };
   });
-  wrapEl.addEventListener('pointermove', (e) => {
+  screenEl.addEventListener('pointermove', (e) => {
     if (!sw || e.pointerId !== sw.id) return;
     const dx = e.clientX - sw.x;
     if (!sw.on) {
       if (Math.abs(e.clientY - sw.y) > Math.abs(dx) && Math.abs(e.clientY - sw.y) > 10) { sw = null; return; }
       if (Math.abs(dx) < 10) return;
       sw.on = swiped = true;
-      wrapEl.setPointerCapture(e.pointerId);
+      screenEl.setPointerCapture(e.pointerId);
       sw.z = Number(document.querySelector('.app').dataset.scale) || 1;
       sw.W = wrapEl.clientWidth;
       sw.dir = dx < 0 ? 1 : -1;   // 1: the next category, coming in from the right
@@ -645,7 +654,7 @@
     sw.d = dx / sw.z;
     if (reduceMotion.matches) return;
     if (sw.to !== null) paintWipe(wipeRef, wipeRef.e = Math.min(1, Math.max(0, -sw.d * sw.dir / sw.W)));   // the push keeps where it is
-    else sectionsEl.style.transform = `translate3d(${Math.sign(sw.d) * 60 * (1 - 1 / (Math.abs(sw.d) * 0.55 / 60 + 1))}px, 0, 0)`;
+    else sectionsEl.style.transform = `translate3d(${Math.sign(sw.d) * EDGE * (1 - 1 / (Math.abs(sw.d) * 0.35 / EDGE + 1))}px, 0, 0)`;
   });
   const endSwipe = (e) => {
     if (!sw || e.pointerId !== sw.id) return;
@@ -658,7 +667,9 @@
       sectionsEl.style.transition = 'transform 400ms var(--jelly-ease)';
       sectionsEl.style.transform = '';
       setTimeout(() => { sectionsEl.style.transition = ''; }, 400);
-      if (pull > 0.45 * s.W || flick > 0.9) document.querySelectorAll('.tab')[s.dir > 0 ? 2 : 0]?.click();
+      // only a long, deliberate pull leaves the category area (owner: it should take effort): two thirds of the width,
+      // or a hard flick (1.6 px/ms) that has already travelled a third of it
+      if (pull > 0.66 * s.W || (flick > 1.6 && pull > 0.33 * s.W)) document.querySelectorAll('.tab')[s.dir > 0 ? 2 : 0]?.click();
       return;
     }
     if (pull > 0.3 * s.W || flick > 0.5) {
@@ -672,10 +683,10 @@
       runWipe(0, 900, () => { render(); shownCat = state.category; finishWipe(); }, Math.max(0, -flick) / s.W);
     }
   };
-  wrapEl.addEventListener('pointerup', endSwipe);
-  wrapEl.addEventListener('pointercancel', endSwipe);
+  screenEl.addEventListener('pointerup', endSwipe);
+  screenEl.addEventListener('pointercancel', endSwipe);
   // a swipe that ends on a card or SEE MORE does not also open it
-  wrapEl.addEventListener('click', (e) => { if (swiped) { e.stopPropagation(); e.preventDefault(); swiped = false; } }, true);
+  screenEl.addEventListener('click', (e) => { if (swiped) { e.stopPropagation(); e.preventDefault(); swiped = false; } }, true);
 
   /* ---------- Search ---------- */
   // Suggestions under the field while typing (owner, Dec 11): matching categories, then item names, 4 rows at most,
