@@ -469,7 +469,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     --md-close: 300ms;
     --jelly-ms: 520ms;
     --jelly-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
-    --sel-fill-ms: 800ms;
+    --sel-fill-ms: 600ms;   /* 25% quicker than the first 800 ms (owner: the tick felt slow) */
     --sel-fill-ease-box: ease-in;
     --sel-fill-ease-radio: ease-in-out;
     --fs-micro: 8px;
@@ -1149,7 +1149,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-dialog .sheet { width: 334px; max-height: calc(var(--sheet-base) * 1.32); }
   .sheet-dialog .sheet-photos { height: 179px; }
   .sheet-dialog .photo-track { width: 302px; height: 153px; }
-  .sheet-dialog .photo-slide { flex: 0 0 302px; height: 153px; }
+  /* a photo is narrower than the track, so the edge of the next one shows and says there is more to swipe (owner); a lone
+     photo fills the track. The carousel stops the last photo at the track's end, where the previous one's edge shows. */
+  .sheet-dialog .photo-slide { flex: 0 0 282px; height: 153px; }
+  .sheet-dialog .photo-slide:only-child { flex-basis: 302px; }
   /* the items keep their size when the content is taller than the window, so Add to cart and the price row never shrink */
   .sheet > * { flex-shrink: 0; }
   /* the X stays pinned to the window's top end corner while the content scrolls; its box takes no room in the column */
@@ -1280,7 +1283,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-includes { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
   .option-groups, .wifi-fields { display: flex; flex-direction: column; gap: var(--space-3); }
   /* the bottom bar: the stepper, price and Add to cart stay pinned to the window's bottom edge while the content scrolls */
-  .sheet-foot { position: sticky; bottom: -16px; z-index: 1; flex: none; display: flex; flex-direction: column; gap: var(--space-4); margin: 0 -16px -16px; padding: var(--space-3) var(--space-4) var(--space-4); background: var(--white); border-top: 1px solid var(--secondary); }
+  .sheet-foot { position: sticky; bottom: -16px; z-index: 1; flex: none; display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-2) -16px -16px; padding: var(--space-3) var(--space-4) var(--space-4); background: var(--white); border-top: 1px solid var(--secondary); }
+  /* When the window's content is taller than the window, what runs under the price row fades into it, so the cut reads as
+     "more below, swipe up" (owner). The fade is exactly the empty room above the row at the end of the content (the
+     column's 16 px gap plus the row's 8 px margin), so at the end nothing is faded. One still gradient, no script. */
+  .sheet-foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 24px; background: linear-gradient(rgb(248 244 236 / 0), var(--white)); pointer-events: none; }
   .price-row { display: flex; justify-content: space-between; align-items: center; height: 30px; }
   .sheet-total-value { display: inline-flex; align-items: baseline; gap: var(--space-1); color: var(--primary); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; --flow-drop: 0.15em; }
   .stepper { display: flex; align-items: center; justify-content: space-between; width: 82px; height: var(--control-sm); }

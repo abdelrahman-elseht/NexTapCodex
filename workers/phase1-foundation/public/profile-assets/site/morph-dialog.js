@@ -33,6 +33,18 @@
 
   // Every box an open or close needs, read together at rest, before anything is written. Reading a box after a write
   // makes the browser lay the whole page out again first; the open used to do that about seven times in the tap's frame.
+  // The window photo's box: the item window's photos are narrower than their track (the next one's edge shows), so the
+  // photo on show is the slide nearest the track's start; any other window's photo is the part itself.
+  const photoBox = (real) => {
+    const track = real.getBoundingClientRect()
+    let best = track, off = Infinity
+    for (const slide of real.querySelectorAll(":scope > .photo-slide")) {
+      const r = slide.getBoundingClientRect()
+      if (Math.abs(r.left - track.left) < off) { off = Math.abs(r.left - track.left); best = r }
+    }
+    return best
+  }
+
   const measure = (d, t) => {
     const s = surfaceOf(d)
     const close = d.querySelector("#sheet-close")
@@ -45,7 +57,7 @@
       SL: s.getBoundingClientRect(),              // the window's box, at rest
       CS: t.getBoundingClientRect(),              // the card
       X: close ? close.getBoundingClientRect() : null,
-      R: real ? real.getBoundingClientRect() : null,
+      R: real ? photoBox(real) : null,
       line: bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : null,
       // a one-picture window: the trigger's picture and both corner radii (the round logo's 50%, the window's 28px)
       pic: picture && { img: picture, from: getComputedStyle(picture).borderTopLeftRadius, to: getComputedStyle(s).borderTopLeftRadius },

@@ -375,6 +375,11 @@
   if (document.fonts) document.fonts.ready.then(refreshChips);
 
   function chooseChip(i) {
+    // Read before anything is written (no extra layout): where the list starts on the page now. The list's top does not
+    // move when the category changes, so this is where it will be.
+    const page = wrapEl.closest('.page');
+    const box = page && page.getBoundingClientRect(), top = page && wrapEl.getBoundingClientRect().top - box.top;
+    const scale = page ? page.clientHeight / box.height : 1;   // screen px to the page's own px (zoom)
     motionDir = i >= chipIndex ? 1 : -1;   // the direction the lists slide in (or stagger in from)
     chipIndex = i;
     state.category = CHIPS[i].category;
@@ -383,6 +388,12 @@
     chipPill.move(i);
     keepChipVisible(chipButtons[i]);
     wipe();
+    // The page moves down the way SEE MORE does, so the chosen category's heading sits about 15% from the top and its
+    // first items show (owner: a tester tapped a category and asked where the photos were). Skipped when already there.
+    if (page) {
+      const by = (top - box.height * 0.15) * scale;
+      if (by > 1) glideBy(page, by);
+    }
   }
 
   // Category change: the new list slides in from the side and pushes the old one out, like tabs (final-next).
@@ -516,8 +527,9 @@
     chevron.classList.add('is-play');
     chevron.addEventListener('animationend', () => chevron.classList.remove('is-play'), { once: true });
   }
-  // Scrolls `page` down by `by` px over SEE_MORE_GLIDE ms with the height's own ease. Start position is read once.
-  const SEE_MORE_GLIDE = 750;
+  // Scrolls `page` down by `by` px over GLIDE_MS ms with the height's own ease (SEE MORE and the category chips). The start
+  // position is read once.
+  const GLIDE_MS = 750;
   let glide = null;
   function glideBy(page, by) {
     if (reduceMotion.matches) { page.scrollTop += by; return; }
@@ -530,7 +542,7 @@
     const step = (now) => {
       if (glide !== token) return;
       if (!start) start = now;
-      const t = Math.min(1, (now - start) / SEE_MORE_GLIDE);
+      const t = Math.min(1, (now - start) / GLIDE_MS);
       page.scrollTop = from + by * (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
       if (t < 1) requestAnimationFrame(step);
       else { stop(); page.removeEventListener('touchstart', stop); page.removeEventListener('wheel', stop); }
