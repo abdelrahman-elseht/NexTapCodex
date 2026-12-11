@@ -1999,9 +1999,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 /* The logo is a 111px circle (its file is 222px). It grows about its own centre: the hero's top padding and the name's
    margin each give 6px, so the name and everything under it stay where they were with the 99px logo. */
 .site-hero-logo { position: relative; width: 111px; height: 111px; border-radius: 50%; object-fit: cover; }
-/* the logo opens the enlarged logo window (#logo-view); the button adds no box of its own around the logo */
+/* the logo opens the enlarged logo window (#logo-view); the button adds no box of its own around the logo. It sits 2% of
+   the page (8px) right of centre, with a 2px gold ring outside its circle (the ring fades with the logo as it opens).
+   The owner preview shows the plain logo, so it gets the same place and ring. */
+.site-hero-logo, .site-hero-logo-btn { left: 8px; box-shadow: 0 0 0 2px var(--accent); }
 .site-hero-logo-btn { position: relative; display: block; width: 111px; height: 111px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; }
-.site-hero-logo-btn .site-hero-logo { display: block; }
+.site-hero-logo-btn .site-hero-logo { display: block; left: 0; box-shadow: none; }
 .site-hero-logo-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 /* Enlarged logo window: the round logo opens into a 302px square (its larger file is 480px, sharp at this size).
    morph-dialog.js flies a copy of the logo from the circle to the square, so the window never shows an empty box; the
