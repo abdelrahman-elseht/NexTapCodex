@@ -95,11 +95,10 @@
       const onCart = shown === 2;
       const bxLtr = 71.6667 + pxLtr + 17.63 * scale;
       const by = 43 + lift - 17.7 * scale;
-      navBadge.style.left = `${onCart ? bxLtr : REST_BADGE.x}px`;
-      navBadge.style.top = `${onCart ? by : REST_BADGE.y}px`;
-      navBadge.style.transform = `translate(-50%, -50%) scale(${onCart ? scale : 1})`;
+      // moved with transform only (left and top would lay the bar out again on every frame)
+      navBadge.style.transform = `translate3d(${onCart ? bxLtr : REST_BADGE.x}px, ${onCart ? by : REST_BADGE.y}px, 0) translate(-50%, -50%) scale(${onCart ? scale : 1})`;
       navBadge.style.opacity = onCart ? 1 : opacities[2];
-      navBadge.classList.toggle('on-cart', onCart);
+      if (navBadge.classList.contains('on-cart') !== onCart) navBadge.classList.toggle('on-cart', onCart);
       icons.forEach((icon, i) => { icon.style.opacity = opacities[i]; });
     };
 
@@ -122,16 +121,28 @@
       else t.removeAttribute('aria-current');
     });
 
-    // moving: during a tap or swipe, the neighbour stays visible at the edge
+    // Each page is its own GPU layer (will-change in site.css) and only its translate3d changes per frame, so a slide
+    // moves finished pictures instead of repainting both pages. The other styles are written only when they change.
+    const shown = pages.map(() => ({}));
+    const put = (page, i, key, value) => {
+      if (shown[i][key] === value) return;
+      shown[i][key] = value;
+      page.style[key] = value;
+    };
     const renderPages = moving => {
       pages.forEach((page, i) => {
+        if (!page) return;
         const d = i - pos;
         const ad = Math.abs(d);
-        page.style.transform = d ? `translateX(${d * W * k}px)` : '';
-        page.style.opacity = 1;
-        page.style.visibility = ad < 1 || (moving && ad <= 1) ? 'visible' : 'hidden';
-        page.style.pointerEvents = i === active ? 'auto' : 'none';
-        page.style.zIndex = ad < 0.5 ? 2 : 1;
+        page.style.transform = d ? `translate3d(${d * W * k}px, 0, 0)` : '';
+        // Every page stays visible, parked off screen beside the stage (which clips it), so a switch never has to
+        // build a page's layers again: that rebuild is what made the + buttons and photos blink for a frame.
+        // inert keeps the parked pages out of reach of taps, Tab and screen readers.
+        put(page, i, 'opacity', '1');
+        put(page, i, 'visibility', 'visible');
+        put(page, i, 'pointerEvents', i === active ? 'auto' : 'none');
+        if (page.inert !== (i !== active)) page.inert = i !== active;
+        put(page, i, 'zIndex', ad < 0.5 ? '2' : '1');
       });
     };
 
@@ -141,6 +152,7 @@
       const from = pos;
       const t0 = performance.now();
       const dur = reduceMotion.matches ? 1 : Math.max(200, span);
+      renderPages(true);   // the new page stops being inert at once, not a frame later
       const step = t => {
         const p = clamp01((t - t0) / dur);
         pos = from + (target - from) * easeInOut(p);

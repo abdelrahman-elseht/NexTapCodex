@@ -379,8 +379,8 @@
     const W = wrapEl.clientWidth;
     wrapEl.style.overflow = 'hidden';
     wrapEl.style.height = `${w.oldH + (w.newH - w.oldH) * e}px`;
-    sectionsEl.style.transform = `translateX(${(1 - e) * w.dir * W}px)`;   // the new list, coming in from the side
-    w.snap.style.transform = `translateX(${-e * w.dir * W}px)`;           // the old list, pushed out
+    sectionsEl.style.transform = `translate3d(${(1 - e) * w.dir * W}px, 0, 0)`;   // the new list, coming in from the side (on its own layer)
+    w.snap.style.transform = `translate3d(${-e * w.dir * W}px, 0, 0)`;           // the old list, pushed out
   }
 
   // ends the push where it is: the new list is shown in full, in the normal flow
@@ -397,6 +397,7 @@
   // moves the push from where it is to `to` (0 = old list, 1 = new list), taking `span` ms for a full move
   function runWipe(to, span, onEnd) {
     const w = wipeRef;
+    w.started = true;
     cancelAnimationFrame(w.raf);
     const from = w.e;
     const t0 = performance.now();
@@ -426,9 +427,21 @@
     render();
     shownCat = state.category;
     const newH = sectionsEl.offsetHeight;
-    wipeRef = { snap, oldH, newH, oldCat, e: 0, raf: null, dir: motionDir };
-    paintWipe(wipeRef, 0);
-    runWipe(1, 900, finishWipe);
+    const w = { snap, oldH, newH, oldCat, e: 0, raf: null, dir: motionDir, started: false };
+    wipeRef = w;
+    paintWipe(w, 0);
+    // The copy's photos are new <img> elements, and the incoming cards were hidden: both would paint blank for a
+    // frame or two while their photos decode, which reads as a blink. The push starts once those photos are decoded
+    // (from the memory cache, so usually within a frame or two; never more than 150 ms) and their layers exist off screen.
+    const near = (img) => !img.closest('[hidden]');
+    const photos = [...snap.querySelectorAll('img'), ...sectionsEl.querySelectorAll('img.product-photo')].filter(near);
+    photos.forEach((img) => { img.loading = 'eager'; });
+    const decoded = Promise.all(photos.map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
+    const twoFrames = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const cap = new Promise((done) => setTimeout(done, 150));
+    Promise.all([Promise.race([decoded, cap]), twoFrames]).then(() => {
+      if (wipeRef === w && !w.started) runWipe(1, 900, finishWipe);
+    });
   }
 
   // called after the chip has set state.category

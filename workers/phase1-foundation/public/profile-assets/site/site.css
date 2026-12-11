@@ -96,7 +96,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-browse { margin-top: 8px; }
   /* the item count rides on the cart bubble: it copies the bubble's transform, so it moves and lifts with it */
   /* the item count: sits on the cart icon while another tab is open, on the cart bubble once it is open, and moves between them */
-  .cart-badge { --flow-drop: 0; position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; pointer-events: none; }
+  .cart-badge { --flow-drop: 0; position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); will-change: transform; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; pointer-events: none; }
   /* with the cart open, the count's circle turns burgundy and its number white (the cart bubble itself stays gold) */
   .cart-badge.on-cart { background: var(--primary); color: var(--badge-ink); border: 2px solid var(--badge-ring); min-width: 20px; height: 20px; }   /* the same cream ring as the nav icons' circles */
   /* an empty cart centres its empty-state card between the heading and the footer */
@@ -401,6 +401,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     filter:
       drop-shadow(0 1px 2px rgba(73, 15, 36, 0.22))
       drop-shadow(0 14px 22px rgba(73, 15, 36, 0.3));
+    /* its own GPU layer: the notch moves every frame of a tab switch, and the shadow is then drawn by the GPU
+       instead of being blurred again in software each frame */
+    will-change: transform;
   }
   /* Safari 26 colours its bottom toolbar from a solid fixed element on the screen's bottom edge; the bar's SVG shape
      does not count, so this strip sits behind the bar's solid lower part (below the home notch) in the same colour.
@@ -434,6 +437,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     width: 24px;
     height: 24px;
     pointer-events: none;
+    will-change: opacity;   /* the icons fade during a switch; on their own layer that repaints nothing */
   }
   /* ---------- Tokens (change colours, glass and type here) ---------- */
 :root {
@@ -1385,6 +1389,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     visibility: hidden;
     opacity: 0;
     scrollbar-width: none;   /* the native bar stays hidden; a thin thumb shows only while scrolling */
+    will-change: transform;  /* a GPU layer ready before the first slide: a switch moves it, never repaints it */
   }
   .page::-webkit-scrollbar { display: none; }
   .scroll-thumb {
