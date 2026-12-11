@@ -613,14 +613,15 @@
   /* ---------- Swipe between categories ---------- */
   // Owner (Dec 11): a sideways drag on the item lists switches category; the chip tap's push follows the finger and the
   // chip pill moves with it. Let go past 30% of the width, or flick faster than 0.5 px/ms, to switch; otherwise it slides
-  // back. At the first and last category the list stretches like a stiff rubber band (40px at most) and springs back;
-  // only a pull past two thirds of the width, or a hard flick after a third, goes on to the next tab. The direction is
+  // back. At the first and last category the list stretches like a stiff rubber band (40px at most); past half the
+  // width the next tab starts coming in with the finger, and letting go there goes to it (otherwise it springs back). The direction is
   // decided in the first 10px, so a scroll never switches, and only the category it moves to is rendered.
   // The whole category area swipes (owner, Dec 11): the "Browse categories" heading, the lists with their gaps and
   // headings, and the empty space under a short category down to the footer. Only the chip row keeps its own sideways
   // scroll. Swipes above it (offers) or on the footer still change tabs: shell.js reads e.catSwipe.
   const screenEl = wrapEl.closest('.cat-screen') || wrapEl;
-  const EDGE = 40;   // the most the list stretches at the first and last category, in px
+  const EDGE = 40;      // the most the list stretches at the first and last category, in px
+  const EDGE_AT = 0.5;  // past this share of the width the pull there hands over to the next tab
   let sw = null;
   let swiped = false;
   screenEl.addEventListener('pointerdown', (e) => {
@@ -654,7 +655,14 @@
     sw.d = dx / sw.z;
     if (reduceMotion.matches) return;
     if (sw.to !== null) paintWipe(wipeRef, wipeRef.e = Math.min(1, Math.max(0, -sw.d * sw.dir / sw.W)));   // the push keeps where it is
-    else sectionsEl.style.transform = `translate3d(${Math.sign(sw.d) * EDGE * (1 - 1 / (Math.abs(sw.d) * 0.35 / EDGE + 1))}px, 0, 0)`;
+    else {
+      // the list stretches until the pull reaches half the width; past that point it stays stretched and the next tab
+      // comes in, following the finger, so the page shows that letting go now will switch (owner)
+      const pull = -sw.d * sw.dir, past = Math.max(0, pull - EDGE_AT * sw.W) / sw.W;
+      const band = Math.min(Math.max(0, pull), EDGE_AT * sw.W);
+      sectionsEl.style.transform = `translate3d(${-sw.dir * EDGE * (1 - 1 / (band * 0.35 / EDGE + 1))}px, 0, 0)`;
+      if (past || sw.peek) { sw.peek = past > 0; sw.peeked = true; window.__tabPeek?.(sw.dir, past); }
+    }
   });
   const endSwipe = (e) => {
     if (!sw || e.pointerId !== sw.id) return;
@@ -667,9 +675,11 @@
       sectionsEl.style.transition = 'transform 400ms var(--jelly-ease)';
       sectionsEl.style.transform = '';
       setTimeout(() => { sectionsEl.style.transition = ''; }, 400);
-      // only a long, deliberate pull leaves the category area (owner: it should take effort): two thirds of the width,
-      // or a hard flick (1.6 px/ms) that has already travelled a third of it
-      if (pull > 0.66 * s.W || (flick > 1.6 && pull > 0.33 * s.W)) document.querySelectorAll('.tab')[s.dir > 0 ? 2 : 0]?.click();
+      // the next tab comes only from a pull past half the width, where it has started to show; a shorter pull or a
+      // flick alone springs back (owner: leaving should take effort)
+      const go = pull > EDGE_AT * s.W;
+      if (s.peeked && window.__tabPeek) window.__tabPeek(s.dir, 0, go);
+      else if (go) document.querySelectorAll('.tab')[s.dir > 0 ? 2 : 0]?.click();
       return;
     }
     if (pull > 0.3 * s.W || flick > 0.5) {

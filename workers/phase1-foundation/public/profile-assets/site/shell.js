@@ -383,6 +383,23 @@
     stage.addEventListener('pointerup', endDrag);
     stage.addEventListener('pointercancel', endDrag);
 
+    // The category swipe (catalog.js) hands a hard pull at its first or last category over to the pages: f is how far
+    // the next tab has come in (a share of the width, following the finger); done says, on release, whether to go there.
+    window.__tabPeek = (dir, f, done) => {
+      if (done === undefined) {
+        if (slideAnim) { cancelAnimationFrame(slideAnim); slideAnim = null; }
+        window.__pageSlide = true;
+        k = 1;
+        pos = Math.min(2, Math.max(0, active + dir * f));
+        renderPages(true);
+        return;
+      }
+      const target = done ? Math.min(2, Math.max(0, active + dir)) : active;
+      const span = DURATION * Math.max(0.2, Math.abs(target - pos));
+      if (target === active) slideTo(active, 'swipe', span);
+      else animateTo(target, 'swipe', span);
+    };
+
     // a swipe that ends on a card or button should not also open it
     stage.addEventListener('click', e => {
       if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }
