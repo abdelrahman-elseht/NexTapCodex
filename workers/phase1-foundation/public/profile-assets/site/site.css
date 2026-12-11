@@ -739,6 +739,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     border-radius: 27px;
     object-fit: cover;
   }
+  span.chip-photo { display: block; background: var(--secondary); }
   .chip-label {
     position: relative;
     height: 44px;

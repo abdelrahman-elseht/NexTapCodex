@@ -292,7 +292,8 @@
     const chip = el('button', 'chip');
     chip.type = 'button';
     chip.setAttribute('aria-pressed', String(c.category === null));
-    chip.innerHTML = `<img class="chip-photo" src="${SiteEscape.html(c.image)}" alt="" style="width:${c.size}px;height:${c.size}px"><span class="chip-label"><span dir="auto" class="chip-text">${SiteEscape.html(c.label)}</span></span>`;
+    // a category with no photo keeps the round slot (no broken-image icon)
+    chip.innerHTML = `${c.image ? `<img class="chip-photo" src="${SiteEscape.html(c.image)}" alt="" style="width:${c.size}px;height:${c.size}px">` : `<span class="chip-photo" style="width:${c.size}px;height:${c.size}px"></span>`}<span class="chip-label"><span dir="auto" class="chip-text">${SiteEscape.html(c.label)}</span></span>`;
     chip.addEventListener('click', () => chooseChip(i));
     chipsEl.appendChild(chip);
     return chip;
