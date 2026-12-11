@@ -530,28 +530,8 @@
     chevron.classList.add('is-play');
     chevron.addEventListener('animationend', () => chevron.classList.remove('is-play'), { once: true });
   }
-  // Scrolls `page` down by `by` px over GLIDE_MS ms with the height's own ease (SEE MORE and the category chips). The start
-  // position is read once.
-  const GLIDE_MS = 750;
-  let glide = null;
-  function glideBy(page, by) {
-    if (reduceMotion.matches) { page.scrollTop += by; return; }
-    const from = page.scrollTop, token = {};
-    glide = token;
-    const stop = () => { if (glide === token) glide = null; };
-    page.addEventListener('touchstart', stop, { passive: true, once: true });
-    page.addEventListener('wheel', stop, { passive: true, once: true });
-    let start = 0;
-    const step = (now) => {
-      if (glide !== token) return;
-      if (!start) start = now;
-      const t = Math.min(1, (now - start) / GLIDE_MS);
-      page.scrollTop = from + by * (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-      if (t < 1) requestAnimationFrame(step);
-      else { stop(); page.removeEventListener('touchstart', stop); page.removeEventListener('wheel', stop); }
-    };
-    requestAnimationFrame(step);
-  }
+  // Scrolls `page` down by `by` px with the page's one scroller (shell.js, SiteGlide: 750 ms, eased, a touch stops it).
+  function glideBy(page, by) { window.SiteGlide?.by(page, by); }
   views.forEach((v) => {
     v.seeMore.addEventListener('click', () => {
       // Read before anything is written, so this costs no extra layout: the heading does not move when the list below it

@@ -267,6 +267,9 @@
       const input = e.target.closest('.cart-box')?.querySelector('.pickup-input');
       if (!input) return;
       input.min = pickupMin();
+      // a pickup row half under the navbar moves up into view as its picker opens
+      const row = input.parentElement;
+      window.SiteGlide?.reveal(detailsEl.closest('.page'), () => { const r = row.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
       if (e.target === input) return;
       input.focus({ preventScroll: true });   // so closing the picker blurs it and the chevron flips back
       try { input.showPicker(); } catch { /* the focus opens it */ }
@@ -759,6 +762,13 @@
 
     receiveEl.addEventListener('click', e => {
       const btn = e.target.closest('[data-mode]');
-      if (btn) setMode(Number(btn.dataset.mode));
+      if (!btn) return;
+      setMode(Number(btn.dataset.mode));
+      // the page moves down until the details card's title and first field sit above the navbar (also when the order
+      // type was already chosen: the customer taps it to get to its details)
+      window.SiteGlide?.reveal(detailsEl.closest('.page'), () => {
+        const card = detailsEl.querySelector('.cart-card'), first = card?.querySelector('.cart-box');
+        return card && first && { top: card.getBoundingClientRect().top, bottom: first.getBoundingClientRect().bottom };
+      });
     });
   })();

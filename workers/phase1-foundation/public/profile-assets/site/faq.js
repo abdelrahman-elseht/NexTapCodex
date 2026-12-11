@@ -70,6 +70,16 @@
       const wasOpen = item.querySelector(".faq-q").getAttribute("aria-expanded") === "true"
       items.forEach((other) => setOpen(other, other === item && !wasOpen))
       place()
+      // an opened answer below the fold: the page moves down until the question and its answer sit above the navbar.
+      // The answer is still opening, so its bottom is the question's bottom plus the answer row's laid-out height.
+      if (!wasOpen) {
+        const page = faq.closest(".page")
+        window.SiteGlide?.reveal(page, () => {
+          const q = item.querySelector(".faq-q").getBoundingClientRect()
+          const zoom = page.getBoundingClientRect().height / page.clientHeight   // page px to screen px
+          return { top: q.top, bottom: q.bottom + answerHeight(item) * zoom }
+        })
+      }
     })
   })
 

@@ -9,6 +9,50 @@
     document.addEventListener('nextap:slide-end', () => { const fns = [...held.values()]; held.clear(); fns.forEach(fn => fn()); });
   })();
 
+  // One page scroller for every tap that opens something (SEE MORE, a category chip, the cart's order type, the pickup
+  // picker, an FAQ answer): window.SiteGlide.by(page, px) scrolls `page` down over 750 ms with the height's own ease,
+  // reading the start once and writing scrollTop once a frame; a touch or wheel on the page stops it.
+  // SiteGlide.reveal(page, measure) runs measure() one frame later (after the content has opened) for the opened block's
+  // { top, bottom } in screen px, and scrolls down only as far as needed for that block to sit above the navbar with a
+  // 12px gap, never past its top and never up (owner, Dec 11: the customer should see what to fill in without scrolling).
+  (() => {
+    const GLIDE_MS = 750, GAP = 12;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let glide = null;
+    const by = (page, px) => {
+      if (reduce.matches) { page.scrollTop += px; return; }
+      const from = page.scrollTop, token = {};
+      glide = token;
+      const stop = () => { if (glide === token) glide = null; };
+      page.addEventListener('touchstart', stop, { passive: true, once: true });
+      page.addEventListener('wheel', stop, { passive: true, once: true });
+      let start = 0;
+      const step = (now) => {
+        if (glide !== token) return;
+        if (!start) start = now;
+        const t = Math.min(1, (now - start) / GLIDE_MS);
+        page.scrollTop = from + px * (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+        if (t < 1) requestAnimationFrame(step);
+        else { stop(); page.removeEventListener('touchstart', stop); page.removeEventListener('wheel', stop); }
+      };
+      requestAnimationFrame(step);
+    };
+    const reveal = (page, measure) => {
+      if (!page) return;
+      requestAnimationFrame(() => {
+        const block = measure();
+        if (!block) return;
+        const box = page.getBoundingClientRect();
+        const bar = document.querySelector('.tabbar-bar');
+        const limit = bar && bar.getClientRects().length ? Math.min(box.bottom, bar.getBoundingClientRect().top) : box.bottom;
+        const need = Math.min(block.bottom + GAP - limit, block.top - box.top - GAP);   // screen px
+        const px = need * (page.clientHeight / box.height);   // screen px to the page's own px (zoom)
+        if (px > 1) by(page, px);
+      });
+    };
+    window.SiteGlide = { by, reveal };
+  })();
+
   // Fit the 390px design to the screen: phones get their full width; wider screens keep a 390px column.
   (() => {
     const app = document.querySelector('.app');
