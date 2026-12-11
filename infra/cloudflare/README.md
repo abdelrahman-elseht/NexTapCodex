@@ -31,4 +31,6 @@ The [Landing Delivery and Supabase Exit PRD](../../docs/specs/NEXTAP_LANDING_DEL
 
 Production invitation delivery requires `OWNER_INVITATION_URL_TEMPLATE` (HTTPS with exactly one `{{token}}`), `INVITATION_TOKEN_ENCRYPTION_KEY`, `RESEND_API_KEY`, and `RESEND_FROM` in the deployment secret/configuration store. Local development uses dummy invitation preparation values; email delivery still requires a configured provider.
 
+Optional `PUBLIC_PROFILE_ORIGIN` (an `https://` origin such as the public profile host) lets the owner publish response include a link to the live page (`{origin}/b/{slug}`). Without it, hosted environments omit the link; local development links to `/local/live/b/{slug}`.
+
 Phase 3 pager runtime configuration requires Worker secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`, plus rate-limit bindings `PAGER_IP_LIMITER`, `PAGER_PAGE_LIMITER`, and `PAGER_DEDUPE_LIMITER`. These are required names only; values and deployed configuration are not recorded here.

@@ -20,8 +20,9 @@ export function sectionForMissingField(field: string): string | null {
   return sectionByField[field] ?? null;
 }
 
+/** publicUrl is where the published page opens, or null when this environment has no public address. */
 export function publishDraft(businessId: string, pageId: string, expectedDraftRevision: number) {
-  return ownerPost(businessId, pageId, "/publish", {
+  return ownerPost<{ publicUrl?: string | null }>(businessId, pageId, "/publish", {
     expectedDraftRevision,
     operationId: crypto.randomUUID(),
     idempotencyKey: crypto.randomUUID(),
@@ -49,7 +50,8 @@ async function catalogRevisionToPublish(businessId: string, pageId: string): Pro
 }
 
 /** One user action: publishes the catalog when its draft changed, then the page. Stops at the first failing step. */
-export async function publishEverything(businessId: string, pageId: string, expectedDraftRevision: number): Promise<void> {
+/** Publishes the catalog (when it has unpublished changes) and then the page; resolves to the live page address, if any. */
+export async function publishEverything(businessId: string, pageId: string, expectedDraftRevision: number): Promise<string | null> {
   let catalogRevision: number | null;
   try {
     catalogRevision = await catalogRevisionToPublish(businessId, pageId);
@@ -64,7 +66,8 @@ export async function publishEverything(businessId: string, pageId: string, expe
     }
   }
   try {
-    await publishDraft(businessId, pageId, expectedDraftRevision);
+    const published = await publishDraft(businessId, pageId, expectedDraftRevision);
+    return published?.publicUrl ?? null;
   } catch (error) {
     throw new PublishStepError("page", error, catalogRevision !== null);
   }
