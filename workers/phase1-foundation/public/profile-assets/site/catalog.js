@@ -391,14 +391,14 @@
   // A click on another category mid-way finishes the move quickly first, so nothing jumps.
   const wrapEl = document.getElementById('sections-wrap');
   let shownCat = null;     // the category the list currently shows
-  let wipeRef = null;      // the push in progress: { snap, oldH, newH, oldCat, e, raf }
+  let wipeRef = null;      // the push in progress: { snap, oldCat, e, raf, dir, W }
   const wipeEase = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);   // the navbar's ease
 
-  // e: 0 = the old list is in place, 1 = the new list is in place
+  // e: 0 = the old list is in place, 1 = the new list is in place. Each frame moves the two lists and nothing else: the
+  // page takes the new list's height once, at the swap. Growing or shrinking the list's frame every frame laid out the
+  // whole page (and moved the footer) on every frame of the 0.9 s push; that was the lag that was still left.
   function paintWipe(w, e) {
-    const W = w.W;   // measured once per push: reading it each frame after the height write forced a layout per frame
-    if (wrapEl.style.overflow !== 'hidden') wrapEl.style.overflow = 'hidden';
-    if (w.newH !== w.oldH || e === 0) wrapEl.style.height = `${w.oldH + (w.newH - w.oldH) * e}px`;
+    const W = w.W;   // measured once per push
     sectionsEl.style.transform = `translate3d(${(1 - e) * w.dir * W}px, 0, 0)`;   // the new list, coming in from the side (on its own layer)
     w.snap.style.transform = `translate3d(${-e * w.dir * W}px, 0, 0)`;           // the old list, pushed out
   }
@@ -409,8 +409,8 @@
     cancelAnimationFrame(wipeRef.raf);
     wipeRef.snap.remove();
     sectionsEl.style.transform = '';
-    wrapEl.style.height = '';
     wrapEl.style.overflow = '';
+    wrapEl.classList.remove('is-wiping');
     wipeRef = null;
   }
 
@@ -481,13 +481,16 @@
     const oldCat = shownCat;
     render();
     shownCat = state.category;
-    const newH = sectionsEl.offsetHeight;
     // The incoming photos on screen draw at once (steady) and are decoded before the push starts (a frame or two; never
     // more than 150 ms). Read here, before the push writes any style, so no layout is forced twice.
     const photos = [...snap.querySelectorAll('img'), ...[...sectionsEl.querySelectorAll('img.product-photo')].filter((img) => !img.closest('[hidden]') && onScreen(img))];
     photos.forEach((img) => { steady(img); img.loading = 'eager'; });
-    const w = { snap, oldH, newH, oldCat, e: 0, raf: null, dir: motionDir, started: false, W: wrapEl.clientWidth };
+    const w = { snap, oldCat, e: 0, raf: null, dir: motionDir, started: false, W: wrapEl.clientWidth };
     wipeRef = w;
+    // the frame keeps the new list's own height (the old copy is cut at its bottom), and the cards' glass drops its live
+    // blur while both lists move: each moving card re-blurred the photo under it on every frame
+    wrapEl.style.overflow = 'hidden';
+    wrapEl.classList.add('is-wiping');
     paintWipe(w, 0);
     const decoded = Promise.all(photos.map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
     const twoFrames = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -593,6 +596,7 @@
   const selectedOptions = () => current.options.flatMap((group) => group.choices.filter((choice) => selectedFor(group).includes(choice.id)).map((choice) => ({ ...choice, group: group.label })));
   const optionDelta = () => selectedOptions().reduce((sum, choice) => sum + choice.price, 0);
 
+  const missingChoice = () => current.options.some((group) => group.required && !selectedFor(group).length);
   function syncOptionGroups() {
     // Update checked and disabled state in place so picking an option preserves its focused row node.
     current.options.forEach((group, i) => {
@@ -608,7 +612,7 @@
         else row.removeAttribute('aria-disabled');
       });
     });
-    addCartBtn.disabled = current.options.some((group) => group.required && !selectedFor(group).length);
+    addCartBtn.disabled = missingChoice();
   }
 
   function renderChoice(choice, group, row) {
@@ -857,6 +861,6 @@
     addLabelTimer = setTimeout(() => { addCartBtn.textContent = SiteCopy.t('Add to cart'); }, 1400);
     flyToCart(photoUrl, () => {
       window.Cart.add(line, qty);
-      addCartBtn.disabled = false;
+      addCartBtn.disabled = missingChoice();   // the window may show another item by now, with a required choice still open
     });
   });

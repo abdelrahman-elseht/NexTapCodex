@@ -35,7 +35,7 @@
   globalThis.SiteWifiPayload = Object.freeze({ build: wifiPayload, modules: qrModules });
 
   const dataBlock = document.getElementById("nextap-site-data");
-  const page = (dataBlock && JSON.parse(dataBlock.textContent).page) || {};
+  const page = (dataBlock && (globalThis.__nextapSiteData ??= JSON.parse(dataBlock.textContent)).page) || {};   // parsed once per page
 
   // ---------- Vodafone Cash ----------
   const vfDlg = document.getElementById("vf-sheet");

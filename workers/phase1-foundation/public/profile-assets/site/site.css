@@ -851,6 +851,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sections-wrap { position: relative; }
   /* while a category wipe runs, the old list is a frozen copy laid over the new one */
   .wipe-old { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; }
+  /* while a category push moves both lists, the cards' glass keeps its shade without the live blur (re-blurred every frame, it dropped frames on phones) */
+  .sections-wrap.is-wiping .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .empty { flex: 0 0 auto; overflow: hidden; }   /* its height animates like a section */
   .empty p {
     padding: var(--space-4);

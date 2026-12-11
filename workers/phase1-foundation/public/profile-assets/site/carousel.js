@@ -178,7 +178,12 @@
       event.stopPropagation();
     }, true);
 
+    // Measured again only when the width changes: phones fire resize while scrolling (the browser bars show and hide),
+    // and each one measured every row (forcing a layout) and cut short any slide in progress.
+    let width = innerWidth;
     window.addEventListener('resize', () => {
+      if (innerWidth === width) return;
+      width = innerWidth;
       measure();
       x = target = stops[index] ?? 0;
       render();

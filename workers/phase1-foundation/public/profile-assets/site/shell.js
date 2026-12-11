@@ -25,9 +25,15 @@
     };
     fill('[data-footer]', 'footer-tpl');
     fill('[data-brandbar]', 'brandbar-tpl');
-    // the footer reveal: one observer for every copy. It replays each time a footer scrolls into view; reduced motion shows it at once.
+    // the footer reveal: one observer for every copy. It plays once, the first time a footer comes into view, and then
+    // the footer stays as it is: replaying it each time a category switch moved the footer in and out of view made the
+    // footer look as if it shrank and grew, and repainted its large wordmark for over a second. Reduced motion shows it at once.
     if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const footerIo = new IntersectionObserver(es => es.forEach(e => e.target.toggleAttribute('data-in', e.isIntersecting)), { threshold: 0 });
+      const footerIo = new IntersectionObserver(es => es.forEach(e => {
+        if (!e.isIntersecting) return;
+        e.target.setAttribute('data-in', '');
+        footerIo.unobserve(e.target);
+      }), { threshold: 0 });
       document.querySelectorAll('.footer').forEach(f => {
         f.setAttribute('data-fwr-js', '');
         footerIo.observe(f);   // the whole footer reveals together, when any part of it is on screen
@@ -361,17 +367,17 @@
       }, { passive: true });
     });
 
+    // Rebuilt only when the width changes: phones fire resize while scrolling (the browser bars show and hide),
+    // which rebuilt every tape mid-scroll for nothing.
     let timer;
+    let width = innerWidth;
     window.addEventListener('resize', () => {
+      if (innerWidth === width) return;
+      width = innerWidth;
       clearTimeout(timer);
       timer = setTimeout(buildAll, 150);
     }, { passive: true });
   })();
-
-  // Add to contacts: the link downloads the contact file; afterwards the person shows a tick and stops bobbing.
-  document.querySelectorAll('.contacts-btn').forEach((btn) => {
-    btn.addEventListener('click', () => btn.classList.add('is-added'));
-  });
 
   // Footer "Share profile": the share sheet with the page address; without one, the address is copied and the label says so.
   document.addEventListener('click', async (e) => {

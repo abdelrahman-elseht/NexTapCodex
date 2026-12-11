@@ -14,7 +14,7 @@
   // forced a style pass every time)
   const tokens = new Map()
   const cssVar = (name) => {
-    if (!tokens.has(name)) tokens.set(name, getComputedStyle(root).getPropertyValue(name).trim())
+    if (!tokens.get(name)) tokens.set(name, getComputedStyle(root).getPropertyValue(name).trim())   // an empty read (stylesheet not applied yet) is read again
     return tokens.get(name)
   }
   const msOf = (name) => {

@@ -58,7 +58,10 @@
 
   items.forEach((item) => setOpen(item, false))
   layout()
-  window.addEventListener("resize", layout)
+  // Measured again only when the width changes. Phones fire resize while scrolling (the browser bars show and hide),
+  // and each layout() restyled the whole document (the faq-ready class sits on <html>) in the middle of the scroll.
+  let width = innerWidth
+  window.addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; layout() } })
   // The first measure can run before the web fonts apply, which leaves the band at the fallback height. Measure again once they are ready.
   document.fonts.ready.then(layout)
 

@@ -176,7 +176,9 @@ class FlowNumber extends HTMLElement {
         snaps[k].style.transform = 'translate(-50%,' + (-snaps[k + 1]) + 'em)';
         snaps[k]._p = snaps[k + 1];
       }
-      void w.offsetHeight;
+      // The reflow commits the snaps with transitions off. Reels made in this draw have no earlier position to slide
+      // from, so a first draw (every number as a page or cart list is built) skips it instead of forcing a layout each.
+      if (moves.length || snaps.some((reel, k) => !(k & 1) && !fresh.has(reel))) void w.offsetHeight;
       w.classList.remove('snap');
     }
     for (let k = 0; k < moves.length; k += 2) {

@@ -6,8 +6,11 @@
   const CHIP_SIZE = 44;
   const OFFER_VARIANT = 'glass';
   // fixed UI copy: the prototype text as written; on an Arabic page the site data's copy map gives the Arabic (site-copy.ts)
+  // The embedded block is parsed once per page: every script that reads it (this file, cart.js, windows.js,
+  // services.js) shares globalThis.__nextapSiteData. Nothing changes the parsed object.
   const SITE_BLOCK = typeof document !== 'undefined' ? document.getElementById('nextap-site-data') : null;
-  const SITE_COPY = SITE_BLOCK ? JSON.parse(SITE_BLOCK.textContent).copy || {} : {};
+  const siteRaw = () => (globalThis.__nextapSiteData ??= JSON.parse(SITE_BLOCK.textContent));
+  const SITE_COPY = SITE_BLOCK ? siteRaw().copy || {} : {};
   const fillCopy = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => (values && values[name] != null ? values[name] : ''));
   globalThis.SiteCopy = { t: (key, values) => fillCopy(SITE_COPY[key] || key, values) };
   // SiteEscape.html: escapes page values for innerHTML text and quoted attributes
@@ -173,9 +176,8 @@
 
   // reads the embedded block; a page without one has no catalog to show
   function embedded() {
-    const node = document.getElementById('nextap-site-data');
-    if (!node) throw new Error('nextap-site-data block missing');
-    return mapSiteData(JSON.parse(node.textContent), Date.now());
+    if (!SITE_BLOCK) throw new Error('nextap-site-data block missing');
+    return mapSiteData(siteRaw(), Date.now());
   }
 
   globalThis.SiteCatalogData = { map: mapSiteData, embedded };

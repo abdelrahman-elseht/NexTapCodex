@@ -9,7 +9,7 @@
     // Order types, charges and the WhatsApp destination come from the page's settings (site-cart-settings.ts).
     // Items come only from the item window's Add to cart; the saved cart (the old public cart's key and format) is restored at start.
     // the raw embedded site data (catalog.js's SITE_DATA is the mapped engine data, without settings)
-    const SITE_RAW = JSON.parse(document.getElementById('nextap-site-data').textContent);
+    const SITE_RAW = globalThis.__nextapSiteData ??= JSON.parse(document.getElementById('nextap-site-data').textContent);   // parsed once per page
     const ITEMS = [];
     const language = document.documentElement.lang === 'ar' ? 'ar' : 'en';
     const SEGMENTS = SiteCartOrder.segments(SITE_RAW.settings.orderModes, language);
@@ -532,7 +532,7 @@
         status.textContent = '';
         const input = detailsEl.querySelector('#table-number');
         const error = detailsEl.querySelector('#table-number-error');
-        details.tableNumber = input.value;
+        details.tableNumber = input.value.trim();   // trimmed like the Confirm check above, so "12 " is accepted
         if (!/^\d{1,4}$/.test(details.tableNumber)) {
           error.hidden = false;
           input.setAttribute('aria-invalid', 'true');
