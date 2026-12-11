@@ -135,6 +135,11 @@
     let pos = 0;
     let k = 1;              // page travel per page unit: PEEK for taps, 1 for swipes
     let slideAnim = null;
+    // slot: where each page sits in the row while it moves. A jump from Home to Cart (or back) puts the target page right
+    // beside the one on screen and slides them like neighbours: dragging the Catalog page across the screen in between
+    // made the browser paint and decode the whole catalog mid slide, the stutter near the end of a two-page jump.
+    const ROW = [0, 1, 2];
+    let slot = ROW;
 
     const setTabState = index => tabs.forEach((t, i) => {
       if (i === index) t.setAttribute('aria-current', 'page');
@@ -152,7 +157,7 @@
     const renderPages = moving => {
       pages.forEach((page, i) => {
         if (!page) return;
-        const d = i - pos;
+        const d = slot[i] - pos;
         page.style.transform = d ? `translate3d(${d * W * k}px, 0, 0)` : '';
         // Every page stays visible, parked off screen beside the stage (which clips it), so a switch never has to
         // build a page's layers again: that rebuild is what made the + buttons and photos blink for a frame.
@@ -173,15 +178,22 @@
     const slideTo = (target, mode, span) => {
       if (slideAnim) cancelAnimationFrame(slideAnim);
       k = 1;   // taps and swipes move the pages the same way
-      const from = pos;
+      if (slot === ROW && Number.isInteger(pos) && Math.abs(target - pos) > 1) {
+        // a jump from rest: the page between stays parked on the far side and the target slides in beside this one
+        const dir = Math.sign(target - pos);
+        slot = ROW.map(i => (i === target ? pos + dir : i === pos ? pos : target));
+      }
+      const from = pos, to = slot[target];
       const t0 = performance.now();
       const dur = reduceMotion.matches ? 1 : Math.max(200, span);
       renderPages(true);   // the new page stops being inert at once, not a frame later
       const step = t => {
         const p = clamp01((t - t0) / dur);
-        pos = from + (target - from) * easeInOut(p);
+        pos = from + (to - from) * easeInOut(p);
         const running = p < 1;
         slideAnim = running ? requestAnimationFrame(step) : null;
+        // at rest the pages go back to their own places (the ones that move are off screen)
+        if (!running) { slot = ROW; pos = target; }
         renderPages(running);
       };
       slideAnim = requestAnimationFrame(step);
@@ -192,6 +204,7 @@
       if (slideAnim) cancelAnimationFrame(slideAnim);
       slideAnim = null;
       pos = index;
+      slot = ROW;
       k = 1;
       setTabState(index);
       renderPages(false);
@@ -252,7 +265,11 @@
       barAnim = requestAnimationFrame(frame);
     };
 
-    tabs.forEach((tab, i) => tab.addEventListener('click', () => animateTo(i)));
+    // A tap on the tab already open takes its page back to the top (it scrolls on its own, so it kept its place).
+    tabs.forEach((tab, i) => tab.addEventListener('click', () => {
+      if (i === active && !slideAnim) pages[i]?.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+      else animateTo(i);
+    }));
 
     // Swipe: drag sideways on a page to peek at its neighbour. Let go past the middle to change page,
     // or before it to snap back. Carousels and the item window keep their own horizontal gestures.
@@ -280,6 +297,7 @@
         stage.setPointerCapture(e.pointerId);
         if (slideAnim) { cancelAnimationFrame(slideAnim); slideAnim = null; }
         k = 1;
+        if (slot !== ROW) { slot = ROW; pos = active; drag.pos = pos; }   // a swipe during a jump starts from the page it was going to
       }
       const scale = Number(app.dataset.scale) || 1;
       pos = Math.min(2, Math.max(0, drag.pos - dx / scale / W));
