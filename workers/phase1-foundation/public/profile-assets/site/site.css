@@ -1088,8 +1088,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-dialog.md-flying [data-part="surface"] { opacity: 0; }
   /* closing: the empty box fades out early while the real card fades in under it (JS), so no blank box sits on the card */
   .md-dialog.md-closing [data-part="surface"] { transition: transform var(--md-close) var(--md-ease), opacity calc(var(--md-close) * 0.55) ease-out calc(var(--md-close) * 0.1); }
-  /* Window content fades independently of its geometry, so the Wi-Fi flip and photo morph keep their transforms. */
-  @keyframes md-content-in { from { opacity: 0; } to { opacity: 1; } }
+  /* Window content fades independently of its geometry, so the Wi-Fi flip and photo morph keep their transforms. It fades
+     in to each part's own opacity (no end value): ending at 1 showed a disabled button (Vodafone Cash's Open dialer and
+     Copy full code, at .4) fully drawn for the fade, then dimmed it once the fade ended. */
+  @keyframes md-content-in { from { opacity: 0; } }
   /* The X is left out (a copy of it rides the window's corner) and the pinned footer keeps its solid background: only
      its controls fade. A footer fading as a whole let the option rows under it show through mid-morph. */
   .md-dialog.md-opening [data-part="surface"] > :not(.sheet-photos, .sheet-close, .sheet-foot), .md-dialog.md-opening [data-part="surface"] > .sheet-foot > *, .md-dialog.md-opening [data-part="surface"] .photo-dots { animation: md-content-in calc(var(--md-open) * 0.4) ease-out calc(var(--md-open) * 0.35) both; }
