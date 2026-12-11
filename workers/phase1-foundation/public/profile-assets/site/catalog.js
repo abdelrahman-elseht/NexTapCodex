@@ -649,7 +649,16 @@
     row.appendChild(button);
   }
 
+  // Each item's option rows (and their listeners) are built the first time its window opens and kept: reopening an
+  // item, or opening it again from the cart, puts the same rows back instead of building them again on the tap.
+  const builtGroups = new WeakMap();
   function renderGroups(product) {
+    const built = builtGroups.get(product);
+    if (built) {
+      if (optionsHost.firstElementChild !== (built[0] || null) || optionsHost.childElementCount !== built.length) optionsHost.replaceChildren(...built);
+      syncOptionGroups();
+      return;
+    }
     optionsHost.replaceChildren();
     product.options.forEach((group, i) => {
       const wrap = el('section', 'option-group');
@@ -668,6 +677,7 @@
       optionsHost.appendChild(wrap);
       group.choices.forEach((choice) => renderChoice(choice, group, row));
     });
+    builtGroups.set(product, [...optionsHost.children]);
     syncOptionGroups();
   }
 
@@ -695,7 +705,13 @@
 
   // One row of keywords separated by dots (owner): the facts ("Ready in 5 minutes", "Serves 2") then the tags;
   // then the items it includes, when there are any, as a "Label: value" line.
+  const builtDetails = new WeakMap();
   function renderDetails(details) {
+    if (details && builtDetails.has(details)) {
+      const kept = builtDetails.get(details);
+      if (sheetDetails.firstElementChild !== (kept[0] || null) || sheetDetails.childElementCount !== kept.length) sheetDetails.replaceChildren(...kept);
+      return;
+    }
     const words = [
       ...(details?.facts || []).map(({ label, value }) => `${label} ${value}`),
       ...(details?.tags || []),
@@ -704,6 +720,7 @@
     row[0]?.append(...words);
     const includes = details?.includes?.length ? [factLine('sheet-includes', SiteCopy.t('Includes'), details.includes.join(SiteCopy.t(', ')))] : [];
     sheetDetails.replaceChildren(...row, ...includes);
+    if (details) builtDetails.set(details, [...row, ...includes]);
   }
 
   // The file the item's card (or offer card) already shows. The card's srcset picks the 2x file on a phone, while
@@ -755,9 +772,9 @@
     window.sheetCarousel?.reset();
 
     sheetName.dir = 'auto';
-    sheetName.textContent = p.name;
+    if (sheetName.textContent !== p.name) sheetName.textContent = p.name;
     sheetDesc.dir = 'auto';
-    sheetDesc.textContent = p.longDesc;
+    if (sheetDesc.textContent !== (p.longDesc ?? '')) sheetDesc.textContent = p.longDesc ?? '';
     renderDetails(p.details);
     renderGroups(p);
     // a deal shows its original price struck through before the price (final-next's sheet-was)

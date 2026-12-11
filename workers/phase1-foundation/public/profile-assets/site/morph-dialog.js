@@ -10,10 +10,18 @@
   const dialogFor = (t) => document.getElementById(t.getAttribute("aria-controls"))
   const triggerFor = (d) => d._trigger || document.querySelector(`[aria-controls="${d.id}"]`)
   const zoomOf = () => parseFloat(document.querySelector(".app")?.dataset.scale) || 1
+  // the timing tokens never change on a page, so each is read from the stylesheet once (a read after the open's writes
+  // forced a style pass every time)
+  const tokens = new Map()
+  const cssVar = (name) => {
+    if (!tokens.has(name)) tokens.set(name, getComputedStyle(root).getPropertyValue(name).trim())
+    return tokens.get(name)
+  }
   const msOf = (name) => {
-    const v = getComputedStyle(root).getPropertyValue(name).trim()
+    const v = cssVar(name)
     return v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000
   }
+  const easeOf = () => cssVar("--md-ease") || "ease-out"
   const surfaceOf = (d) => d.querySelector('[data-part="surface"]')
   const clear = (d, sel) => { for (const n of d.querySelectorAll(sel)) n.remove() }
   const setPart = (el, x, y, sx, sy) => {
@@ -23,21 +31,37 @@
     el.style.setProperty("--sy", String(sy))
   }
 
+  // Every box an open or close needs, read together at rest, before anything is written. Reading a box after a write
+  // makes the browser lay the whole page out again first; the open used to do that about seven times in the tap's frame.
+  const measure = (d, t) => {
+    const s = surfaceOf(d)
+    const close = d.querySelector("#sheet-close")
+    const real = d.querySelector('[data-part="image"]')
+    const bar = document.querySelector(".tabbar-bar")
+    return {
+      z: zoomOf(),
+      D: d.getBoundingClientRect(),
+      SL: s.getBoundingClientRect(),              // the window's box, at rest
+      CS: t.getBoundingClientRect(),              // the card
+      X: close ? close.getBoundingClientRect() : null,
+      R: real ? real.getBoundingClientRect() : null,
+      line: bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : null,
+      parts: [...d.querySelectorAll("[data-part]")].filter((el) => el !== s).map((el) => {
+        const from = t.querySelector(`[data-part="${el.dataset.part}"]`)
+        return { el, EL: from && el.getBoundingClientRect(), CC: from && from.getBoundingClientRect() }
+      }),
+    }
+  }
+
   // Places every part for the card (the start of an open, the end of a close). The surface maps its box onto the card.
   // A child part sits inside the surface, so its values also undo the surface's own move; without that it starts in the wrong place.
-  const place = (d, t, z) => {
-    const s = surfaceOf(d)
-    const SL = s.getBoundingClientRect()          // the window's box, at rest
-    const CS = t.getBoundingClientRect()          // the card
+  const place = (d, m) => {
+    const { z, SL, CS } = m
     const sx = CS.width / SL.width
     const sy = CS.height / SL.height
-    setPart(s, (CS.left - SL.left) / z, (CS.top - SL.top) / z, sx, sy)
-    for (const el of d.querySelectorAll("[data-part]")) {
-      if (el === s) continue
-      const from = t.querySelector(`[data-part="${el.dataset.part}"]`)
-      if (!from) { setPart(el, 0, 0, 1, 1); continue }
-      const EL = el.getBoundingClientRect()
-      const CC = from.getBoundingClientRect()
+    setPart(surfaceOf(d), (CS.left - SL.left) / z, (CS.top - SL.top) / z, sx, sy)
+    for (const { el, EL, CC } of m.parts) {
+      if (!CC) { setPart(el, 0, 0, 1, 1); continue }
       setPart(el,
         ((CC.left - CS.left) / sx + SL.left - EL.left) / z,
         ((CC.top - CS.top) / sy + SL.top - EL.top) / z,
@@ -69,7 +93,7 @@
   const fadeCard = (t, to, ms, delay) => {
     t.style.transition = "none"
     t.style.opacity = to ? "0" : "1"
-    void t.offsetWidth
+    void getComputedStyle(t).opacity               // a style pass only (offsetWidth also laid the page out)
     t.style.transition = `opacity ${ms}ms ease-out ${delay}ms`
     t.style.opacity = String(to)
   }
@@ -78,19 +102,28 @@
   // changes, not a scaled box: the photo keeps its object-fit cover crop every frame, and the blur layer and text fade
   // in on the way, so a close lands as the finished card in one piece (no photo first, then the blur on top).
   // Rects are screen pixels; the copy is placed in the dialog's own pixels (divide by the zoom).
-  const flyPhoto = (d, t, opening, ms) => {
+  const flyPhoto = (d, t, opening, ms, m) => {
     const real = d.querySelector('[data-part="image"]')
     const img = t.querySelector('img[data-part="image"]')
     if (!real || !img) return
-    const z = zoomOf()
-    const D = d.getBoundingClientRect()
+    const { z, D } = m
     const box = (r, radius) => ({
       left: `${(r.left - D.left) / z}px`, top: `${(r.top - D.top) / z}px`,
       width: `${r.width / z}px`, height: `${r.height / z}px`, borderRadius: radius,
     })
-    const atCard = box(t.getBoundingClientRect(), "14px")
-    const atWindow = box(real.getBoundingClientRect(), "12px")   // the window photo's box and radius
+    const atCard = box(m.CS, "14px")
+    const atWindow = box(m.R, "12px")   // the window photo's box and radius
     const fly = t.cloneNode(true)
+    // A copied <img> is a new image element that Safari can draw blank until it decodes the photo again; the copy shows
+    // the photo already on the card, drawn once into a canvas (it keeps the photo's class, so its object-fit crop too).
+    const photo = fly.querySelector("img.product-photo")
+    if (photo && img.complete && img.naturalWidth) {
+      const canvas = document.createElement("canvas")
+      canvas.className = photo.className
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      try { canvas.getContext("2d").drawImage(img, 0, 0); photo.replaceWith(canvas) } catch (_) { /* keep the copied img */ }
+    }
     fly.removeAttribute("style")
     for (const el of [fly, ...fly.querySelectorAll("*")]) {
       for (const a of ["data-part", "data-md-trigger", "aria-controls", "id", "tabindex", "role", "aria-label"]) el.removeAttribute(a)
@@ -103,7 +136,7 @@
     fly.querySelector(".product-photo")?.after(tint)
     d.appendChild(fly)
     real.style.visibility = "hidden"
-    const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
+    const ease = easeOf()
     fly.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
     // a close hands over to the real card (blurred glass and all, faded in underneath) as the copy lands
     if (!opening) fly.animate([{ opacity: 1 }, { opacity: 1, offset: 0.72 }, { opacity: 0 }], { duration: ms, fill: "both" })
@@ -128,15 +161,12 @@
   // The window sits above the page's bottom bar, but a card partly under that bar should fly in and out from under it,
   // not over it. The window's clip line moves between the screen's bottom and the bar's top with the same easing as the
   // flight, so the part of the card that the bar covers stays hidden, and nothing is cut while the window is at rest.
-  const underBar = (d, t, opening, ms) => {
-    const bar = document.querySelector(".tabbar-bar")
-    if (!bar || !bar.getClientRects().length) return
-    const line = bar.getBoundingClientRect().top
-    if (t.getBoundingClientRect().bottom <= line) return
-    const D = d.getBoundingClientRect()
-    const cut = `inset(0px 0px ${Math.max(0, D.bottom - line) / zoomOf()}px 0px)`
+  const underBar = (d, opening, ms, m) => {
+    const { line, D, z } = m
+    if (line == null || m.CS.bottom <= line) return
+    const cut = `inset(0px 0px ${Math.max(0, D.bottom - line) / z}px 0px)`
     const keys = [{ clipPath: "inset(0px 0px 0px 0px)" }, { clipPath: cut }]
-    const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
+    const ease = easeOf()
     d._clip = d.animate(opening ? keys.reverse() : keys, { duration: ms, easing: ease, fill: opening ? "none" : "forwards" })
   }
   const dropClip = (d) => { d._clip?.cancel(); d._clip = null }
@@ -144,31 +174,26 @@
   // The X is copied out of the window during the morph, so it is not stretched with the surface. The copy rides the
   // window's corner: it travels between the card's corner and the window's corner with the window's own easing, fades in
   // as an open lands and fades out early in a close, so it arrives and leaves with the window.
-  const liftClose = (d, t, opening, ms) => {
+  const liftClose = (d, t, opening, ms, m) => {
     const close = d.querySelector("#sheet-close")
-    if (!close) return
+    if (!close || !m.X) return
     unliftClose(d)
-    const surface = surfaceOf(d)
-    const z = zoomOf()
+    const { z, D, X, SL, CS } = m
     const copy = document.createElement("span")
     copy.className = "sheet-close sheet-close-copy"
     copy.setAttribute("aria-hidden", "true")
     // placed from the X's box on screen, so a pinned X in a scrolled window starts exactly where it is drawn
-    const D = d.getBoundingClientRect()
-    const X = close.getBoundingClientRect()
     copy.style.inset = `${(X.top - D.top) / z}px auto auto ${(X.left - D.left) / z}px`
     copy.appendChild(close.firstElementChild.cloneNode(true))   // with its mark (a shallow copy left an empty circle)
     d.appendChild(copy)
     if (!t) return
     // where the X's corner lands on the card when the surface is scaled onto it (screen pixels, then the dialog's own)
-    const SL = surface.getBoundingClientRect()
-    const CS = t.getBoundingClientRect()
     const sx = CS.width / SL.width, sy = CS.height / SL.height
     const dx = (CS.left + (X.left - SL.left) * sx - X.left) / z
     const dy = (CS.top + (X.top - SL.top) * sy - X.top) / z
     const atCard = { transform: `translate(${dx}px, ${dy}px) scale(${Math.min(1, Math.min(sx, sy))})` }
     const atWindow = { transform: "translate(0px, 0px) scale(1)" }
-    const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
+    const ease = easeOf()
     copy.style.transformOrigin = "0 0"
     copy.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
     // it fades exactly like the window's box (site.css: in over the first 45% of an open; out from 10% to 65% of a close)
@@ -198,12 +223,13 @@
     reset(d)                                      // clear anything a previous close left behind before this open
     surfaceOf(d).scrollTop = 0                    // the window's surface is its scroll box (final-next .sheet)
     if (reduced()) return
-    liftClose(d, t, true, msOf("--md-open"))      // measured at rest, like place()
-    place(d, t, zoomOf())                         // measured at rest, before any transform
-    flyPhoto(d, t, true, msOf("--md-open"))       // also measured at rest
-    underBar(d, t, true, msOf("--md-open"))
+    const m = measure(d, t)                       // every box, read once at rest, before any transform or copy
+    liftClose(d, t, true, msOf("--md-open"), m)
+    place(d, m)
+    flyPhoto(d, t, true, msOf("--md-open"), m)
+    underBar(d, true, msOf("--md-open"), m)
     d.classList.add("md-snap", "md-flying")       // the card's place, drawn with no transition
-    void d.offsetWidth
+    void getComputedStyle(surfaceOf(d)).opacity   // a style pass fixes the start (no layout: nothing is measured after this)
     d.classList.remove("md-snap", "md-flying")    // the parts now fly to their own places
     d.classList.add("md-opening")
     // the card fades out while the window fades in over it, so the card turns into the window
@@ -224,10 +250,11 @@
     // no live card to fly back to (reduced motion, or a cart line re-rendered by Save): close without a flight to a detached node
     if (!t || !t.isConnected || reduced()) { d.close(); return }
     // the X leaves with the window: it rides the corner back toward the card and fades out early
-    liftClose(d, t, false, msOf("--md-close"))
-    place(d, t, zoomOf())                         // at rest, so these are the true boxes
-    flyPhoto(d, t, false, msOf("--md-close"))
-    underBar(d, t, false, msOf("--md-close"))
+    const m = measure(d, t)                       // at rest, so these are the true boxes; read before any write
+    liftClose(d, t, false, msOf("--md-close"), m)
+    place(d, m)
+    flyPhoto(d, t, false, msOf("--md-close"), m)
+    underBar(d, false, msOf("--md-close"), m)
     d.classList.add("md-closing", "md-flying")    // the parts fly back onto the card
     // the real card fades in under the window while the window shrinks onto it and fades out
     t.style.visibility = ""
@@ -254,7 +281,7 @@
     const b = e.target.closest?.("button:not(.tab):not(.chip):not(.see-more):not(.cart-act):not(.cart-seg), a.flip-cta")
     if (!b || b.disabled) return
     b.classList.remove("is-jelly")
-    void b.offsetWidth                             // restart the wobble on a quick second tap
+    void getComputedStyle(b).animationName         // restart the wobble on a quick second tap (a style pass, no layout)
     b.classList.add("is-jelly")
   })
   document.addEventListener("animationend", (e) => {
