@@ -106,7 +106,7 @@ describe("bound site profile body", () => {
 
   it("renders the prototype profile sections from the northside fixture", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
-    expect(html).toContain('<p dir="auto" class="abs os-sb body-lg site-brand-name" style="left:20px; top:20.5px; width:350px; color:var(--white); text-align:left;">Northside Coffee</p>');
+    expect(html).toContain('<p dir="auto" class="abs os-sb body-lg site-brand-name" style="left:16px; top:20.5px; width:358px; color:var(--white); text-align:left;">Northside Coffee</p>');
     for (const heading of [...sectionHeadings, "About Northside"]) expect(html).toContain(`>${heading}</h2>`);
     expect(html.match(/class="flip"/g)).toHaveLength(3);
     // Top picks is filled by catalog.js from the live offers (the demo has six), so only the three locations are server-rendered cards.

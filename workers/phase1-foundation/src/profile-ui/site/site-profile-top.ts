@@ -11,7 +11,7 @@ const quickSlot = 72;   // the prototype's tile pitch: 68px tiles with 4px gaps
 
 function brandBar(name: string, language: SiteCopyLanguage): string {
   const align = language === "ar" ? "right" : "left";
-  return `<header class="site-head"><p dir="auto" class="abs os-sb body-lg site-brand-name" style="${inlineStart(language)}:20px; top:20.5px; width:350px; color:var(--white); text-align:${align};">${escapeHtml(name)}</p></header>`;
+  return `<header class="site-head"><p dir="auto" class="abs os-sb body-lg site-brand-name" style="${inlineStart(language)}:16px; top:20.5px; width:358px; color:var(--white); text-align:${align};">${escapeHtml(name)}</p></header>`;
 }
 
 // Two lines: the first word, then the rest. The second line keeps the prototype's "Coffee" box (left 18.79px, width 352.63px).

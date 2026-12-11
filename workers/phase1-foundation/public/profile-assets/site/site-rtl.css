@@ -46,9 +46,7 @@ html[dir="rtl"] .offers-count { text-align: left; }
 html[dir="rtl"] .offer-label { left: auto; right: 12px; }
 html[dir="rtl"] .offer-panel { left: auto; right: 0; }
 html[dir="rtl"] .glass { left: auto; right: -8px; }
-html[dir="rtl"] .product-add { left: auto; right: 142px; }
 html[dir="rtl"] .sheet-close { left: auto; right: 302px; }
-html[dir="rtl"] .sheet-dialog .sheet-close { inset: 8px auto auto 8px; }
 html[dir="rtl"] .scroll-thumb { right: auto; left: 2px; }
 html[dir="rtl"] .pay-head, html[dir="rtl"] .wifi-front .pay-title { padding-right: 0; padding-left: 44px; }
 html[dir="rtl"] .cart-sum-row small { margin-left: 0; margin-right: 2px; }

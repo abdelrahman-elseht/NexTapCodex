@@ -23,9 +23,9 @@ describe("site page RTL mirroring", () => {
   });
 
   it("mirrors the inline offsets on Arabic pages and keeps the English ones", () => {
-    const brandBar = 'dir="auto" class="abs os-sb body-lg site-brand-name" style="left:20px; top:20.5px; width:350px; color:var(--white); text-align:left;"';
+    const brandBar = 'dir="auto" class="abs os-sb body-lg site-brand-name" style="left:16px; top:20.5px; width:358px; color:var(--white); text-align:left;"';
     expect(en).toContain(brandBar);
-    expect(ar).toContain('dir="auto" class="abs os-sb body-lg site-brand-name" style="right:20px; top:20.5px; width:350px; color:var(--white); text-align:right;"');
+    expect(ar).toContain('dir="auto" class="abs os-sb body-lg site-brand-name" style="right:16px; top:20.5px; width:358px; color:var(--white); text-align:right;"');
     expect(en).toContain('<a class="qa" href="tel:');
     expect(en).toContain('style="left:0px;" aria-label="Call"');
     expect(ar).toContain('style="right:0px;" aria-label="اتصال"');

@@ -20,11 +20,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     position: relative;   /* in normal flow; the raw comparison page (.raw-abs) places each band at its prototype top */
     left: 0;
     width: 390px;
-    padding: 16px;
+    padding: var(--space-4);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--space-2);
     overflow: hidden;
   }
   .band > * { flex-shrink: 0; }
@@ -32,7 +32,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* horizontal carousels: scroll natively, hidden scrollbar */
   .carousel {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     width: 358px;
     overflow-x: auto;
     scrollbar-width: none;
@@ -72,31 +72,31 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   /* services: flip cards (flip-card component, pure CSS). Tap a card to flip it; the hidden checkbox holds the state. */
   .flip { position: relative; width: 323px; height: 226px; flex: 0 0 auto; perspective: 1000px; border-radius: var(--radius-card); }
-  .flip-hit { position: absolute; inset: 0; z-index: 1; cursor: pointer; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+  .flip-hit { position: absolute; inset: 0; z-index: 1; cursor: pointer; border-radius: var(--radius-card); -webkit-tap-highlight-color: transparent; }
   .flip-toggle { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; opacity: 0; pointer-events: none; }
   .flip:has(.flip-toggle:focus-visible) .flip-card { outline: 2px solid var(--accent); outline-offset: 3px; }
   .flip-card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 750ms cubic-bezier(0.33, 0, 0.2, 1); }
   .flip:has(.flip-toggle:checked) .flip-card { transform: rotateY(180deg); }
   .flip-face { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius-card); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .flip-front { transform: rotateY(0deg); visibility: visible; transition: visibility 0s linear 0s; }
-  .flip-back { display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; padding: 20px 20px 72px; transform: rotateY(180deg); visibility: hidden; transition: visibility 0s linear 600ms; background: var(--primary); color: var(--white); }
+  .flip-back { display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-3); padding: 20px 20px 72px; transform: rotateY(180deg); visibility: hidden; transition: visibility 0s linear 600ms; background: var(--primary); color: var(--white); }
   .flip:has(.flip-toggle:checked) .flip-front { visibility: hidden; transition: visibility 0s linear 600ms; }
   .flip:has(.flip-toggle:checked) .flip-back { visibility: visible; transition: visibility 0s linear 0s; }
   .flip-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .flip-ptxt { position: absolute; left: 12px; top: 159px; display: flex; flex-direction: column; gap: 12px; width: 299px; color: var(--white); }
-  .flip-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; }
-  .flip-list li { display: flex; align-items: center; gap: 8px; }
-  .flip-list svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; }
-  .flip-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .flip-ptxt { position: absolute; left: 12px; top: 159px; display: flex; flex-direction: column; gap: var(--space-3); width: 299px; color: var(--white); }
+  .flip-list { display: flex; flex-direction: column; gap: var(--space-15); margin: 0; padding: 0; list-style: none; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; }
+  .flip-list li { display: flex; align-items: center; gap: var(--space-2); }
+  .flip-list svg { width: var(--icon-xs); height: var(--icon-xs); flex: none; fill: none; stroke: currentColor; }
+  .flip-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
   .flip-price { font: 600 var(--fs-body)/normal 'Poppins', sans-serif; white-space: nowrap; }
   /* empty cart: a short note about the shop and a button to the menu */
   .cart-empty { align-items: stretch; animation: cart-empty-in 360ms ease-out 60ms both; }
   .cart-empty .cart-card-title { font-size: var(--fs-body-lg); }
   .cart-empty .cart-desc { font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cart-browse { margin-top: 8px; }
+  .cart-browse { margin-top: var(--space-2); }
   /* the item count rides on the cart bubble: it copies the bubble's transform, so it moves and lifts with it */
   /* the item count: sits on the cart icon while another tab is open, on the cart bubble once it is open, and moves between them */
-  .cart-badge { --flow-drop: 0; position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); will-change: transform; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; pointer-events: none; }
+  .cart-badge { --flow-drop: 0; position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); will-change: transform; min-width: 15px; height: 15px; padding: 0 var(--space-1); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); background: var(--secondary); color: var(--primary); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; pointer-events: none; }
   /* with the cart open, the count's circle turns burgundy and its number white (the cart bubble itself stays gold) */
   .cart-badge.on-cart { background: var(--primary); color: var(--badge-ink); border: 2px solid var(--badge-ring); min-width: 20px; height: 20px; }   /* the same cream ring as the nav icons' circles */
   /* an empty cart centres its empty-state card between the heading and the footer */
@@ -104,10 +104,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-page.cart-is-empty .cart-block { flex: 1; }
   .cart-page.cart-is-empty .cart-items { flex: 1; justify-content: center; }
   /* the CTA sits above the tap layer, so it can be pressed on the flipped card (same pattern as FlipCard's cta) */
-  .flip-cta { text-decoration: none; position: absolute; left: 0; right: 0; bottom: 12px; margin: 0 auto; width: 200px; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border: 0; border-radius: var(--radius-button); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
+  .flip-cta { text-decoration: none; position: absolute; left: 0; right: 0; bottom: 12px; margin: 0 auto; width: 200px; height: var(--control-lg); z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-button); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
   .flip-cta:hover { background: var(--white); }
-  .flip-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .flip-cta svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; transition: transform 300ms; }
+  .flip-cta svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; fill: none; stroke: currentColor; transition: transform 300ms; }
   .flip-cta:hover svg { transform: translateX(4px); }
   .flip:has(.flip-toggle:checked) .flip-cta { opacity: 1; visibility: visible; transition: opacity 450ms ease-out 260ms, visibility 0s linear 0s, transform 150ms var(--button-press-ease), filter 150ms ease; }
   .flip-item { opacity: 0; transform: translateX(-24px); transition: opacity 200ms ease-in calc(var(--i) * 30ms), transform 200ms ease-in calc(var(--i) * 30ms); }
@@ -157,11 +156,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .review {
     width: 208px;
     min-height: 168px;
-    border-radius: 14px;
+    border-radius: var(--radius-card);
     padding: 16px 40px 16px 16px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
     overflow: hidden;
     flex: 0 0 auto;
   }
@@ -172,11 +171,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     position: relative;
     width: 230px;
     height: 132px;
-    border-radius: 8px;
+    border-radius: var(--radius-card);
     overflow: hidden;
     flex: 0 0 auto;
   }
-  .gallery-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+  .gallery-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-card); }
 
   /* social */
   .social .s-label { text-transform: uppercase; }
@@ -188,7 +187,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     overflow: hidden;
     background: var(--primary);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-tile);
   }
   .social .s-label {
     position: absolute;
@@ -228,7 +227,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .hours-row {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     width: 344px;
     height: 34px;
     font-size: var(--fs-caption);
@@ -239,12 +238,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .hours-row .time { width: 210px; text-align: right; }
 
   /* FAQ: the CSS-only accordion (faq component). Closed answers stay in the page, hidden; one answer opens at a time. */
-  .faq { width: 358px; display: flex; flex-direction: column; gap: 12px; }
+  .faq { width: 358px; display: flex; flex-direction: column; gap: var(--space-3); }
   .faq-item { display: flex; flex-direction: column; }
   .faq-q {
     align-self: flex-start;
     max-width: 85%;
-    padding: 10px 16px;
+    padding: 10px var(--space-4);
     border: 0;
     border-radius: 18px 18px 18px 6px;
     background: var(--white);
@@ -256,7 +255,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .faq-q[aria-expanded="true"] { background: var(--accent); }
   .faq-q:active { transform: scale(0.97); box-shadow: var(--shadow-button-pressed); filter: none; }
-  .faq-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* the slot grows from 0 to the answer's height; bubbles below slide down */
   .faq-track {
     display: grid;
@@ -267,7 +265,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     grid-template-rows: 1fr;
     transition: grid-template-rows 0.42s linear(0 0%, 0.023 4.2%, 0.08 8.3%, 0.157 12.5%, 0.244 16.7%, 0.334 20.8%, 0.422 25%, 0.505 29.2%, 0.582 33.3%, 0.65 37.5%, 0.71 41.7%, 0.763 45.8%, 0.807 50%, 0.845 54.2%, 0.877 58.3%, 0.903 62.5%, 0.925 66.7%, 0.942 70.8%, 0.956 75%, 0.967 79.2%, 0.976 83.3%, 0.983 87.5%, 0.988 91.7%, 0.992 95.8%, 1 100%);
   }
-  .faq-clip { min-height: 0; overflow: hidden; padding-bottom: 24px; margin-bottom: -24px; visibility: hidden; transition: visibility 0s linear 0.58s; }
+  .faq-clip { min-height: 0; overflow: hidden; padding-bottom: var(--space-6); margin-bottom: -24px; visibility: hidden; transition: visibility 0s linear 0.58s; }
   /* The section moves with its answer track: same curve, same delays (0.16s when closing, none when opening),
      so the answer never runs past the section's bottom. The sections below move by --faq-shift. */
   /* raw page only: the bound page is in flow, so the sections below the FAQ move with its height */
@@ -284,8 +282,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     display: flex;
     align-items: flex-end;
     justify-content: flex-end;
-    gap: 8px;
-    padding-top: 12px;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
     transform-origin: right bottom;
     opacity: 0;
     transform: scale(0.9);
@@ -304,7 +302,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .faq-a {
     box-shadow: var(--shadow-button-elevated);
     max-width: 85%;
-    padding: 10px 16px;
+    padding: 10px var(--space-4);
     border-radius: 18px 18px 6px 18px;
     background: var(--primary);
     color: var(--white);
@@ -317,14 +315,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     justify-content: center;
     width: 32px;
     height: 32px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(255, 255, 255, 0.6);
     color: var(--primary);
     box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.15);
     backdrop-filter: blur(40px) saturate(1.5);
     overflow: hidden;
   }
-  .faq-avatar svg { width: 20px; height: 20px; }
+  .faq-avatar svg { width: var(--icon-md); height: var(--icon-md); }
   @media (prefers-reduced-motion: reduce) {
     .faq-q, .faq-q:active, .faq-track, .faq-track[data-open], .faq-clip, .faq-row, .faq-track[data-open] .faq-row { transition: none; animation: none; }
     .faq-q:active { transform: none; }
@@ -340,11 +338,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     height: 39px;
     background: var(--white);
     border-radius: var(--radius-tile);
-    padding: 0 8px;
+    padding: 0 var(--space-2);
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--space-15);
     overflow: hidden;
     color: var(--primary);
     font-size: var(--fs-caption);
@@ -355,24 +353,23 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .pay svg { width: clamp(14px, 14cqi, 24px); height: auto; flex: 0 0 auto; }
   .pay span { font-size: clamp(9px, 5.8cqi, 10px); }
   button.pay { border: 0; font-family: inherit; text-align: center; cursor: pointer; }
-  button.pay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .contacts-btn {
     position: absolute;
     left: 16px;
     top: 8px;
     width: 358px;
-    height: 58px;
+    height: var(--control-xl);
     background: var(--primary);
     border-radius: var(--radius-button);
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-2);
     color: var(--white);
   }
   /* Add to contacts: a person that bobs while it is not added; after the tap it is a person with a tick, still, no animation */
-  .contacts-ico { width: 24px; height: 24px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .contacts-ico { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .contacts-btn .ico-done, .contacts-btn.is-added .ico-plain { display: none; }
   .contacts-btn.is-added .ico-done { display: inline; }
   .contacts-btn:not(.is-added) .ico-plain { animation: person-bob 1.8s ease-in-out infinite; }
@@ -429,7 +426,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     border: 0;
     cursor: pointer;
   }
-  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: 12px; }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: var(--radius-card); }
   .tab-icon {
     position: absolute;
     left: 53px;
@@ -455,7 +452,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
     /* Product photo "Burgundy Smoky Glass Overlay" (Figma 899:205) */
     --glass-blur: 13px;
-    --glass-radius: 14px;
     --glass-mask: linear-gradient(180deg, transparent 0%, transparent 25%, rgba(0, 0, 0, 0.5) 48%, #000 65%, #000 100%);
     /* Glass tones as final-next draws them (exact RGB per stop). A burgundy template's glass is these literal tones: a
        mix of --primary (73 15 36) with black cannot reach them, so they are a token set, not derived from --primary. */
@@ -477,7 +473,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     --md-close: 300ms;
     --jelly-ms: 520ms;
     --jelly-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
-    --item-tag-bg: #f7f0e2;
     --sel-fill-ms: 800ms;
     --sel-fill-ease-box: ease-in;
     --sel-fill-ease-radio: ease-in-out;
@@ -493,12 +488,46 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     --fs-display: 28px;
     --fs-hero: 60px;
     --fs-wordmark: 170px;
+    /* One scale for every component (owner, 2026-12-11): a value off these steps is a bug, not a style.
+       Spacing (gaps and paddings), on a 4px grid with 2 and 6 for hairline and icon-to-label gaps. */
+    --space-05: 2px;
+    --space-1: 4px;
+    --space-15: 6px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;   /* the page gutter and the card padding */
+    --space-6: 24px;
+    --space-8: 32px;
+    /* corners: tags 4, small badges 6, a box inside a rounded box 8 (12 minus its 4px inset), tiles 10, cards and
+       buttons 12, windows 28, anything round */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-inner: 8px;
     --radius-tile: 10px;
     --radius-card: 12px;
+    --radius-button: 12px;
+    --radius-sheet: 28px;
     --radius-pill: 999px;
+    /* control heights: page buttons 58, fields and window buttons 48, small pills 36, round steppers 30, the X 32,
+       compact steppers 22 */
+    --control-xl: 58px;
+    --control-lg: 48px;
+    --control-md: 36px;
+    --control-sm: 30px;
+    --control-close: 32px;
+    --control-xs: 22px;
+    /* icons */
+    --icon-xs: 12px;
+    --icon-sm: 16px;
+    --icon-md: 20px;
+    --icon-lg: 24px;
+    --icon-xl: 32px;
+    --surface-soft: #f7f0e2;                     /* soft fields and the total row on the cream window */
+    --on-dark-muted: rgb(248 244 236 / 0.7);     /* secondary text on burgundy */
+    --scrim: rgba(14, 9, 9, 0.68);               /* behind every window */
+    --window-pad: 24px 16px 20px;                /* the centred windows (Vodafone Cash, Wi-Fi); their X sits on the 24px top line */
     --ink-dark: #2a1520;
     --shadow-card: 0 2px 2.5px #d4c7b2;
-    --radius-button: 12px;
     --shadow-button-elevated: inset 0 1px 0 0 rgba(255, 255, 255, 0.21),
       inset 0 0 0 1px rgba(255, 255, 255, 0.072),
       0 1px 2px 0 rgba(0, 0, 0, 0.108),
@@ -532,7 +561,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     background: var(--primary);
     display: flex;
     align-items: center;
-    padding: 0 20px;
+    padding: 0 var(--space-4);   /* the page gutter, like the title and search under it */
   }
   .brand-name {
     width: 100%;
@@ -547,30 +576,30 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     height: 414px;
     flex: 0 0 auto;
     background: var(--primary);
-    padding: 32px 0 16px;
+    padding: var(--space-8) 0 var(--space-4);
     display: flex;
     flex-direction: column;
   }
   .hero-title {
-    margin-left: 16px;
+    margin-left: var(--space-4);
     width: 357px;
     height: 51px;
     color: var(--white);
     font: 600 var(--fs-display)/normal 'Poppins', sans-serif;
   }
   .search {
-    margin-left: 16px;
+    margin-left: var(--space-4);
     width: 358px;
-    height: 48px;
+    height: var(--control-lg);
     background: var(--white);
-    border-radius: 39px;
-    padding-left: 16px;
+    border-radius: var(--radius-pill);
+    padding-left: var(--space-4);
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  .search-field { display: flex; align-items: center; gap: 8px; width: 272px; overflow: hidden; }
-  .search-field svg { width: 24px; height: 24px; flex: 0 0 auto; }
+  .search-field { display: flex; align-items: center; gap: var(--space-2); width: 272px; overflow: hidden; }
+  .search-field :is(svg, img) { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; }
   .search-field input {
     width: 240px;
     border: 0;
@@ -581,23 +610,23 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .search-field input::placeholder { color: var(--small-txt); opacity: 1; }
   .filter-btn {
-    width: 48px;
-    height: 48px;
-    border-radius: 38px;
+    width: var(--control-lg);
+    height: var(--control-lg);
+    border-radius: var(--radius-pill);
     background: var(--accent);
     display: flex;
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
   }
-  .filter-btn svg { width: 24px; height: 24px; }
+  .filter-btn :is(svg, img) { width: var(--icon-lg); height: var(--icon-lg); }
 
-  .offers-section { position: relative; margin-top: 16px; display: flex; flex-direction: column; gap: 23px; }
+  .offers-section { position: relative; margin-top: var(--space-4); display: flex; flex-direction: column; gap: 23px; }
   .offers-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0 16px;
+    padding: 0 var(--space-4);
     height: 36px;
   }
   .offers-head h2 {
@@ -610,13 +639,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* the spring carousel moves the items with transform; the row only clips and passes vertical swipes to the page */
   .scroll-row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     width: 390px;
     overflow: hidden;
     touch-action: pan-y;
   }
 
-  .offers { padding-left: 16px; height: 192px; }
+  .offers { padding-left: var(--space-4); height: 192px; }
   /* dots sit in the 3px gap under the row, inside the hero's bottom padding; absolute so the hero's fixed height holds */
   .offers-dots { position: absolute; left: 0; top: 258px; width: 390px; }
   .offers-dots .dot { background: rgba(248, 244, 236, 0.4); }
@@ -665,7 +694,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .offer-panel-variant .offer-detail { height: 30px; }
   .offer-cta {
     width: 122px;
-    height: 30px;
+    height: var(--control-sm);
     border-radius: var(--radius-button);
     background: var(--accent);
     color: var(--primary);
@@ -674,8 +703,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .offer-label {
     position: absolute;
-    left: 12px;
-    top: 10px;
+    left: var(--space-3);
+    top: var(--space-3);
     color: var(--accent);
     font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif;
   }
@@ -711,10 +740,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .categories {
     height: 114px;
     flex: 0 0 auto;
-    padding: 16px;
+    padding: var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .section-title {
     height: 30px;
@@ -726,10 +755,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     isolation: isolate;
     width: 390px;
     margin-left: -16px;
-    padding-left: 16px;
+    padding-left: var(--space-4);
     height: 44px;
     display: flex;
-    gap: 16px;
+    gap: var(--space-4);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -742,7 +771,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     height: 44px;
     display: flex;
     align-items: center;
-    padding: 0 0 0 4px;
+    padding: 0 0 0 var(--space-1);
     background: none;
     border: 0;
   }
@@ -751,7 +780,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     z-index: 2;          /* the photo stays above the pill as it passes */
     flex: 0 0 auto;
     border: 1px solid var(--secondary);
-    border-radius: 27px;
+    border-radius: var(--radius-pill);
     object-fit: cover;
   }
   span.chip-photo { display: block; background: var(--secondary); }
@@ -766,7 +795,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .chip-text {
     display: inline-block;
-    padding: 0 16px 0 8px;
+    padding: 0 var(--space-4) 0 var(--space-2);
     font: 600 var(--fs-caption)/44px 'Open Sans', sans-serif;
   }
   /* the white copy of the label, clipped by the script to the part of the pill that covers it */
@@ -794,12 +823,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .section.is-expanded { height: auto; }
   .section-inner {
-    padding: 16px;
+    padding: var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
-  .section.is-expanded .section-inner { padding-bottom: 24px; }
+  .section.is-expanded .section-inner { padding-bottom: var(--space-6); }
   .section-head {
     min-height: 30px;
     display: flex;
@@ -810,10 +839,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .section-head h2 {
     font: 600 var(--fs-price)/24px 'Poppins', sans-serif;   /* two lines: "Recommended in" / category */
   }
-  .see-more { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; }
+  .see-more { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; }
   .see-more[hidden] { display: none; }
   /* SEE MORE shows the down chevron, SEE LESS the up one. Pure SVG + CSS; the tap plays the one now shown. */
-  .see-more .see-chev { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .see-more .see-chev { width: var(--icon-sm); height: var(--icon-sm); flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .see-more .see-chev-up, .see-more[aria-expanded="true"] .see-chev-down { display: none; }
   .see-more[aria-expanded="true"] .see-chev-up { display: block; }
   /* the nudge follows the list (owner): SEE MORE opens the list downwards so the chevron it leaves nudges down; SEE LESS closes it upwards */
@@ -821,8 +850,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .see-chev-up.is-play { animation-name: see-down-move; }
   @keyframes see-down-move { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(4px); } }
   @keyframes see-up-move { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-4px); } }
-  .section-row { display: flex; gap: 8px; width: 358px; height: 220px; }
-  .section.is-expanded .section-row { height: auto; flex-wrap: wrap; row-gap: 8px; }
+  .section-row { display: flex; gap: var(--space-2); width: 358px; height: 220px; }
+  .section.is-expanded .section-row { height: auto; flex-wrap: wrap; row-gap: var(--space-2); }
   .section.is-expanded .product { flex: 0 0 175px; }
 
   .sections-wrap { position: relative; }
@@ -830,7 +859,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wipe-old { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; }
   .empty { flex: 0 0 auto; overflow: hidden; }   /* its height animates like a section */
   .empty p {
-    padding: 16px;
+    padding: var(--space-4);
     color: var(--primary);
     font: 400 var(--fs-body)/normal 'Open Sans', sans-serif;
   }
@@ -842,34 +871,32 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     flex: 1 1 0;
     min-width: 1px;
     height: 220px;
-    border-radius: 14px;
+    border-radius: var(--radius-card);
     overflow: hidden;
     color: var(--white);
     cursor: pointer;
   }
-  .product:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .product-photo {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    border-radius: 14px;
+    border-radius: var(--radius-card);
   }
   .product .glass { top: 38px; }
   /* anchored to the card's bottom: a name that wraps to more lines grows upward, and the description always stays inside the card */
   .product-info {
     position: absolute;
     z-index: 1;          /* above the glass on iOS Safari too (see .offer-body) */
-    left: 50%;
-    bottom: 8px;
-    transform: translate3d(-50%, 0, 0);
-    width: 159px;
+    inset-inline: var(--space-2);   /* 8px from both edges at any card width: a lone product fills the row */
+    bottom: var(--space-2);
+    transform: translate3d(0, 0, 0);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-05);
   }
-  .product-head { display: flex; justify-content: space-between; align-items: flex-start; width: 159px; }
+  .product-head { display: flex; justify-content: space-between; align-items: baseline; }   /* the name and the price (plain or gold deal price, another font) share one text line */
   /* the name always holds exactly two lines of space, wrapped as evenly as the width allows.
      One word on a line or two lines: the price and the description stay where they are. */
   .product-name {
@@ -883,7 +910,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .product-price { color: var(--price-color); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; white-space: nowrap; }
   .product-desc {
     margin-top: 5px;   /* lifts the name and prices above it, so the old price clears the add button; the description keeps its place */
-    width: 131px;
+    width: calc(100% - 28px);   /* stops before the + */
     color: var(--white);
     font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif;
     white-space: nowrap;
@@ -892,8 +919,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .product-add {
     position: absolute;
     z-index: 1;
-    left: 142px;
-    top: 187px;
+    inset-inline-end: var(--space-2);   /* the card's bottom end corner, 8px in, at any card width */
+    bottom: var(--space-2);
     width: 25px;
     height: 25px;
     border-radius: var(--radius-button);
@@ -905,11 +932,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
        slides or a category is swapped. The plus is inline SVG, so a newly built card has nothing left to decode. */
     will-change: transform;
   }
-  .product-add svg { width: 16px; height: 16px; }
+  .product-add :is(svg, img) { width: var(--icon-sm); height: var(--icon-sm); }
 
   /* ---------- Discount: round gold sticker, struck old price, gold new price, savings line ---------- */
   .deal-badge {
-    position: absolute; left: 10px; top: 10px; z-index: 2; pointer-events: none;
+    position: absolute; left: var(--space-2); top: var(--space-2); z-index: 2; pointer-events: none;
     width: 44px; height: 44px; border-radius: 50%;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
     background: var(--accent); color: var(--primary);
@@ -919,30 +946,30 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     font: 600 8px/1 'Poppins', sans-serif; letter-spacing: 0.05em;
   }
   .deal-badge b { font: 600 14px/1 'Poppins', sans-serif; letter-spacing: 0; }
-  .offer-deal-badge { left: auto; right: 14px; top: 14px; width: 52px; height: 52px; }
+  .offer-deal-badge { left: auto; right: var(--space-3); top: var(--space-3); width: 52px; height: 52px; }
 
   /* other badge kinds (picked on the badge page): family, limited, new, combo. Sticker stays round. */
-  .deal-kind { position: absolute; left: 10px; top: 10px; z-index: 2; pointer-events: none; }
+  .deal-kind { position: absolute; left: var(--space-2); top: var(--space-2); z-index: 2; pointer-events: none; }
   .deal-kind.custom-sticker { width: 56px; height: 56px; object-fit: contain; }
-  .b-family { padding: 5px 9px; border-radius: 8px; background: var(--primary); border: 1.5px solid var(--accent); text-align: center; color: var(--white); font: 600 8px/1.2 'Poppins', sans-serif; letter-spacing: 0.08em; }
+  .b-family { padding: 5px 9px; border-radius: var(--radius-inner); background: var(--primary); border: 1.5px solid var(--accent); text-align: center; color: var(--white); font: 600 8px/1.2 'Poppins', sans-serif; letter-spacing: 0.08em; }
   .b-family b { display: block; color: var(--accent); font: 600 13px/1.1 'Poppins', sans-serif; letter-spacing: 0; }
-  .b-limited { top: 12px; padding: 4px 8px; border: 2px solid var(--accent); border-radius: 4px; color: var(--accent); background: rgba(33, 9, 22, 0.45); transform: rotate(-6deg); font: 600 9px/1 'Poppins', sans-serif; letter-spacing: 0.14em; }
-  .b-new { display: flex; border-radius: 6px; overflow: hidden; font: 600 8px/1 'Open Sans', sans-serif; }
-  .b-new span { padding: 4px 6px; }
+  .b-limited { top: 12px; padding: var(--space-1) var(--space-2); border: 2px solid var(--accent); border-radius: var(--radius-xs); color: var(--accent); background: rgba(33, 9, 22, 0.45); transform: rotate(-6deg); font: 600 9px/1 'Poppins', sans-serif; letter-spacing: 0.14em; }
+  .b-new { display: flex; border-radius: var(--radius-sm); overflow: hidden; font: 600 8px/1 'Open Sans', sans-serif; }
+  .b-new span { padding: var(--space-1) var(--space-15); }
   .b-new .n { background: var(--white); color: var(--primary); }
   .b-new .o { background: var(--accent); color: var(--primary); font-family: 'Poppins', sans-serif; }
-  .b-combo { left: auto; right: -36px; top: 22px; width: 140px; padding: 4px 0; text-align: center; transform: rotate(45deg); background: var(--primary); color: var(--accent); font: 600 9px/1 'Open Sans', sans-serif; letter-spacing: 0.1em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+  .b-combo { left: auto; right: -36px; top: 22px; width: 140px; padding: var(--space-1) 0; text-align: center; transform: rotate(45deg); background: var(--primary); color: var(--accent); font: 600 9px/1 'Open Sans', sans-serif; letter-spacing: 0.1em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
   .offer-deal-badge b { font-size: 17px; }
   /* product card: new price sits top-right like the plain price, in gold; the old price is struck through under the name */
   .product-price.deal-now { color: var(--accent); font: 600 var(--fs-body)/1.2 'Poppins', sans-serif; }
-  .deal-was { font: 400 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: rgba(248, 244, 236, 0.6); text-decoration: line-through; text-decoration-thickness: 1px; }
-  .deal-price { display: flex; align-items: baseline; gap: 6px; font: 400 var(--fs-body)/1.2 'Open Sans', sans-serif; color: var(--white); }
-  .deal-price s { font-size: var(--fs-small); color: rgba(248, 244, 236, 0.6); text-decoration-thickness: 1.5px; }
+  .deal-was { font: 400 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: var(--on-dark-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .deal-price { display: flex; align-items: baseline; gap: var(--space-15); font: 400 var(--fs-body)/1.2 'Open Sans', sans-serif; color: var(--white); }
+  .deal-price s { font-size: var(--fs-small); color: var(--on-dark-muted); text-decoration-thickness: 1.5px; }
   .deal-price b { font: 600 var(--fs-body-lg)/1.2 'Poppins', sans-serif; color: var(--accent); }
   .deal-save { font: 600 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: var(--accent); }
   /* discounted offers keep the plain offer's body, so title and price sit on the same line; the savings text goes into the detail line */
   .offer-body.glass-variant.is-deal .offer-title { width: auto; white-space: nowrap; }
-  .offer-body.glass-variant.is-deal .offer-title-row { gap: 8px; }
+  .offer-body.glass-variant.is-deal .offer-title-row { gap: var(--space-2); }
   .deal-prices { display: flex; flex-direction: column; align-items: flex-end; }
 
   /* ---------- Footer: one component (template #footer-tpl), same size on every page ---------- */
@@ -957,7 +984,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     width: 390px;
     margin-top: auto;   /* sits at the bottom of its page when the content above is shorter */
     height: 232px;   /* the same size on every page */
-    padding: 24px 16px 16px;
+    padding: var(--space-6) var(--space-4) var(--space-4);
     background: var(--primary);
     color: var(--white);
     font-family: 'Open Sans', sans-serif;
@@ -970,22 +997,22 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      still grows the canvas, because the footer stays last in the flow. */
   .footer-host { margin-bottom: -14px; }
   /* the actions and the social icons share one line */
-  .footer-top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; }
+  .footer-top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: var(--space-2); }
   /* profile actions: icon beside a text link, in one row */
   .footer-actions { display: flex; gap: 10px; list-style: none; }
   .footer-action {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-15);
     font: 600 var(--fs-small)/normal 'Poppins', sans-serif;
     color: var(--white);
     text-decoration: none;
     transition: color 0.3s;
   }
-  .footer-action svg { flex: none; width: 12px; height: 12px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .footer-action svg { flex: none; width: var(--icon-xs); height: var(--icon-xs); fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .footer-action:hover, .footer-action:focus-visible { color: var(--accent); }
   /* social icons: gold rings */
-  .footer-socials { display: flex; gap: 6px; list-style: none; }
+  .footer-socials { display: flex; gap: var(--space-15); list-style: none; }
   .footer-social {
     display: flex;
     align-items: center;
@@ -993,7 +1020,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     width: 26px;
     height: 26px;
     border: 1px solid var(--accent);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--accent);
     transition: background-color 0.3s, color 0.3s;
   }
@@ -1008,8 +1035,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .footer-word text { font-family: 'Open Sans', sans-serif; font-size: var(--fs-wordmark); font-weight: 600; fill: url(#fwr-fade); }   /* the business name font and weight */
   .footer-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid rgb(248 244 236 / 0.12); }
   .footer-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; }
-  .footer-notice, .footer-powered { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(248 244 236 / 0.65); white-space: nowrap; }
-  .footer-powered { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+  .footer-notice, .footer-powered { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--on-dark-muted); white-space: nowrap; }
+  .footer-powered { display: flex; align-items: center; gap: var(--space-2); font-weight: 400; }
   .footer-powered-logo { display: block; width: 104px; height: 11px; }
   /* reveal (the page script sets data-fwr-js on the footer, and data-in on each block while it is in view) */
   .footer[data-fwr-js] .footer-top, .footer[data-fwr-js] .footer-bottom { opacity: 0; transform: translate3d(0, 48px, 0); transition: opacity 1.1s cubic-bezier(0.16, 1, 0.3, 1), transform 1.1s cubic-bezier(0.16, 1, 0.3, 1); }
@@ -1047,7 +1074,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(14, 9, 9, 0.68);
+    background: var(--scrim);
     pointer-events: none;
     transition: opacity var(--md-open) var(--md-ease);
   }
@@ -1057,7 +1084,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     flex-direction: column;
     max-height: 100%;
     overflow: hidden;
-    border-radius: 28px;
+    border-radius: var(--radius-sheet);
     background: var(--white);
     transform-origin: 0 0;
   }
@@ -1087,8 +1114,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      stutter on iPhones. The copy shows the glass shade without the blur, and a close crossfades it to the real card. */
   .md-photo-fly .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
   /* the window's X while a morph flight runs: a copy above the flying photo (see liftClose in app.js) */
-  .md-close-lift { position: absolute; left: 0; top: 0; width: 32px; height: 32px; margin: 0; border-radius: 105px; background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; transform-origin: 0 0; pointer-events: none; z-index: 3; }
-  .md-close-lift svg { width: 16px; height: 16px; }
+  .md-close-lift { position: absolute; left: 0; top: 0; width: var(--control-close); height: var(--control-close); margin: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; transform-origin: 0 0; pointer-events: none; z-index: 3; }
+  .md-close-lift svg { width: var(--icon-sm); height: var(--icon-sm); }
   .md-photo-tint { position: absolute; inset: 0; background: rgba(31, 15, 20, 0.14); }
   @media (prefers-reduced-motion: reduce) {
     .md-dialog [data-part], .md-dialog [data-part="surface"], .md-overlay { transition: none !important; }
@@ -1096,8 +1123,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .sheet {
     width: 358px;
-    padding: 16px;
-    gap: 16px;
+    padding: var(--space-4);
+    gap: var(--space-4);
     overflow-y: auto;
     scrollbar-width: none;
   }
@@ -1123,14 +1150,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* the X stays pinned to the window's top end corner while the content scrolls; its box takes no room in the column */
   /* the X: burgundy with a cream mark, pinned 12 px from the top and end edges. Sticky insets are measured inside the
      16 px padding, so top -4px and the negative margins place it in the corner and keep the column's height unchanged. */
-  .sheet > .sheet-close { position: sticky; top: -4px; align-self: flex-end; margin: -4px -4px -44px 0; background: var(--primary); color: var(--white); }
+  .sheet > .sheet-close { position: sticky; top: -4px; align-self: flex-end; margin: -4px 0 -44px; margin-inline-end: -4px; background: var(--primary); color: var(--white); }
   .sheet-close {
     position: absolute;
     left: 302px;
     top: 24px;
-    width: 32px;
-    height: 32px;
-    border-radius: 105px;
+    width: var(--control-close);
+    height: var(--control-close);
+    border-radius: var(--radius-pill);
     background: var(--primary);
     color: var(--white);
     display: flex;
@@ -1138,12 +1165,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     justify-content: center;
     z-index: 2;
   }
-  .sheet-close svg { width: 16px; height: 16px; }
+  .sheet-close svg { width: var(--icon-sm); height: var(--icon-sm); }
 
-  .sheet-photos { display: flex; flex-direction: column; gap: 16px; height: 189px; }
+  .sheet-photos { display: flex; flex-direction: column; gap: var(--space-4); height: 189px; }
   .photo-track {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     width: 326px;
     height: 163px;
     overflow: hidden;
@@ -1161,17 +1188,17 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .photo-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .photo-slide::after { content: ''; position: absolute; inset: 0; background: rgba(31, 15, 20, 0.14); }
-  .photo-dots { display: flex; justify-content: center; align-items: center; gap: 8px; height: 10px; }
+  .photo-dots { display: flex; justify-content: center; align-items: center; gap: var(--space-2); height: 10px; }
   /* the active dot is a wide pill; it stretches into place and shrinks back to a dot when left */
-  .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--secondary); transition: width 320ms cubic-bezier(.4, 0, .2, 1), background-color 320ms ease; }
+  .dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--secondary); transition: width 320ms cubic-bezier(.4, 0, .2, 1), background-color 320ms ease; }
   .dot.is-active { width: 22px; height: 8px; background: var(--announcement); }   /* the burgundy pill */
   @media (prefers-reduced-motion: reduce) { .dot { transition: none; } }
 
   .sheet-info {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-bottom: 16px;
+    gap: var(--space-2);
+    padding-bottom: var(--space-4);
     border-bottom: 1px solid var(--secondary);
   }
   .sheet-name { color: var(--black); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
@@ -1180,13 +1207,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* ---------- Option groups: a compact block. Header (name, Required/Optional pill, helper line), then the choices.
      Owner rule: every group is a fixed grid of three equal columns, LTR and RTL. Long names wrap inside their cell;
      the price sits under the name. ---------- */
-  .option-group { display: flex; flex-direction: column; gap: 2px; }
-  .option-group .group-label { display: flex; align-items: center; gap: 8px; color: var(--black); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; text-transform: none; }
-  .og-req { padding: 2px 8px; border: 1px solid var(--secondary); border-radius: var(--radius-pill); color: var(--small-txt); font: 400 var(--fs-caption)/1.4 'Open Sans', sans-serif; }
+  .option-group { display: flex; flex-direction: column; gap: var(--space-05); }
+  .option-group .group-label { display: flex; align-items: center; gap: var(--space-2); color: var(--black); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; text-transform: none; }
+  .og-req { padding: var(--space-05) var(--space-2); border: 1px solid var(--secondary); border-radius: var(--radius-pill); color: var(--small-txt); font: 400 var(--fs-caption)/1.4 'Open Sans', sans-serif; }
   .og-req.is-required { border-color: var(--primary); background: var(--primary); color: var(--white); }
   .og-help { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; }
-  .og-head { display: flex; flex-direction: column; gap: 2px; }
-  .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
+  .og-head { display: flex; flex-direction: column; gap: var(--space-05); }
+  .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-3); }
   .options > * { min-width: 0; width: 100%; }
 
   /* ---------- Selection row component: radio and checkbox choices. Rows are div elements, not buttons, so no
@@ -1195,8 +1222,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     min-height: 44px;
     display: flex;
     align-items: flex-start;   /* every name in a row starts on the same line; a price or a second line goes under it (owner) */
-    gap: 8px;
-    padding: 6px 0;
+    gap: var(--space-2);
+    padding: var(--space-15) 0;
     border-radius: 0;
     color: var(--black);
     font: 400 var(--fs-body)/1.25 'Open Sans', sans-serif;
@@ -1204,12 +1231,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .sel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: 6px; }
+  .sel-row:focus-visible { border-radius: var(--radius-sm); }
   .sel-row[aria-disabled="true"] { cursor: default; }
   /* The owner's hand-drawn scribble fill: one stroke (pathLength 1) drawn in by stroke-dashoffset, played back out on
      uncheck. The path lives once in the page sprite (#sc-radio / #sc-box); stroke properties inherit through <use>. */
   .sel-ctl { flex: none; position: relative; width: 18px; height: 18px; border: 1.5px solid var(--small-txt); border-radius: 50%; transition: border-color calc(var(--sel-fill-ms) * .4) ease; }
-  .sel-row[role="checkbox"] .sel-ctl { border-radius: 4px; }
+  .sel-row[role="checkbox"] .sel-ctl { border-radius: var(--radius-xs); }
   .sel-ctl svg { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); overflow: visible; fill: none; stroke: var(--primary); stroke-width: 13px; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 10; stroke-dashoffset: 1; transition: stroke-dashoffset var(--sel-fill-ms) var(--sel-fill-ease-radio); pointer-events: none; }
   .sel-row[role="checkbox"] .sel-ctl svg { stroke-width: 8px; transition-timing-function: var(--sel-fill-ease-box); }
   .sel-row[aria-checked="true"] .sel-ctl svg { stroke-dashoffset: 0; }
@@ -1235,46 +1262,45 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @media (prefers-reduced-motion: reduce) { :is(button, a.flip-cta).is-jelly { animation: none; } }
 
   /* the unit price is fixed next to the name; the total and the counter below it are the numbers that move */
-  .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
   .sheet-head .sheet-name { min-width: 0; }
   .cur { font-size: 0.8em; vertical-align: baseline; }
   .sheet-price, .sheet-total-value, .sheet-was, .sheet-total-was { font-variant-numeric: proportional-nums; }
   .sheet-price { flex: none; color: var(--primary); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
-  .sheet-was, .sheet-total-was { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; text-decoration: line-through; text-decoration-thickness: 1px; margin-right: 6px; }
+  .sheet-was, .sheet-total-was { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; text-decoration: line-through; text-decoration-thickness: 1px; margin-right: var(--space-15); }
   .sheet-was { font-size: var(--fs-body); }
-  .sheet-details { display: flex; flex-direction: column; gap: 6px; }
-  .sheet-tags { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 2px; color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
+  .sheet-details { display: flex; flex-direction: column; gap: var(--space-15); }
+  .sheet-tags { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: var(--space-05); color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
   .sheet-tag { white-space: nowrap; }
-  .sheet-tag + .sheet-tag::before { content: "\00B7"; margin-inline: 6px; }
+  .sheet-tag + .sheet-tag::before { content: "\00B7"; margin-inline: var(--space-15); }
   .sheet-includes { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
-  .option-groups { display: flex; flex-direction: column; gap: 12px; }
+  .option-groups { display: flex; flex-direction: column; gap: var(--space-3); }
   /* the bottom bar: the stepper, price and Add to cart stay pinned to the window's bottom edge while the content scrolls */
-  .sheet-foot { position: sticky; bottom: -16px; z-index: 1; flex: none; display: flex; flex-direction: column; gap: 16px; margin: 0 -16px -16px; padding: 12px 16px 16px; background: var(--white); border-top: 1px solid var(--secondary); }
+  .sheet-foot { position: sticky; bottom: -16px; z-index: 1; flex: none; display: flex; flex-direction: column; gap: var(--space-4); margin: 0 -16px -16px; padding: var(--space-3) var(--space-4) var(--space-4); background: var(--white); border-top: 1px solid var(--secondary); }
   .price-row { display: flex; justify-content: space-between; align-items: center; height: 30px; }
-  .sheet-total-value { display: inline-flex; align-items: baseline; gap: 4px; color: var(--primary); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; --flow-drop: 0.15em; }
-  .stepper { display: flex; align-items: center; justify-content: space-between; width: 82px; height: 27px; }
+  .sheet-total-value { display: inline-flex; align-items: baseline; gap: var(--space-1); color: var(--primary); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; --flow-drop: 0.15em; }
+  .stepper { display: flex; align-items: center; justify-content: space-between; width: 82px; height: var(--control-sm); }
   .step-btn {
-    width: 30px;
-    height: 30px;
-    border-radius: 28px;
+    width: var(--control-sm);
+    height: var(--control-sm);
+    border-radius: var(--radius-pill);
     background: var(--primary);
     display: flex;
     align-items: center;
     justify-content: center;
   }
-  .step-btn svg { width: 16px; height: 16px; }
+  .step-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
   .step-btn:disabled { opacity: 0.4; }   /* same disabled look as the cart's minus at 1 */
   .qty { display: flex; justify-content: center; width: 25px; color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
 
   .add-cart {
     width: 100%;
-    height: 58px;
+    height: var(--control-xl);
     border-radius: var(--radius-button);
     background: var(--primary);
     color: var(--white);
     font: 600 var(--fs-title)/normal 'Open Sans', sans-serif;
   }
-  .add-cart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* Cart and receipt: the light press (final-next's page-wide rule) for controls with no press of their own; the tactile rule below overrides it for buttons */
   /* Text links get no press, except the receipt's WhatsApp link (a.cf-done), which presses like a button (final-next). */
@@ -1324,24 +1350,25 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* quick-action boxes: the float 10% softer again, then the same 25% lighter as the rest */
 
   /* ---------- Payment window (Vodafone Cash) and Wi-Fi window: the same morphing dialog as the item window ---------- */
-  .md-dialog.is-center { padding: 16px; align-items: center; justify-content: center; }
-  .md-surface.pay-sheet { width: 358px; padding: 24px 16px 20px; gap: 16px; overflow-y: auto; scrollbar-width: none; }
+  .md-dialog.is-center { padding: var(--space-4); align-items: center; justify-content: center; }
+  .md-surface.pay-sheet { width: 358px; padding: var(--window-pad); gap: var(--space-4); overflow-y: auto; scrollbar-width: none; }
   .pay-sheet::-webkit-scrollbar { display: none; }
-  .pay-head { display: flex; align-items: center; gap: 12px; padding-right: 44px; }
-  .pay-head svg { width: 32px; height: 32px; flex: none; }
+  .pay-head { display: flex; align-items: center; gap: var(--space-3); padding-right: 44px; }
+  .pay-head :is(svg, img) { width: var(--icon-xl); height: var(--icon-xl); flex: none; }
   .pay-title { color: var(--black); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
   .pay-desc { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; }
-  .pay-field { display: flex; flex-direction: column; gap: 8px; }
-  .pay-input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--secondary); border-radius: 12px; background: var(--white); color: var(--black); font: 600 var(--fs-title)/normal 'Poppins', sans-serif; }
+  .pay-field { display: flex; flex-direction: column; gap: var(--space-2); }
+  /* fields: one box (48 tall, 12 corners, 1px edge); the typed text and the code both start 16px in */
+  .pay-input, .pay-code { border: 1px solid var(--secondary); border-radius: var(--radius-card); padding-inline: 15px; }
+  .pay-input { width: 100%; height: var(--control-lg); background: var(--white); color: var(--black); font: 600 var(--fs-title)/normal 'Poppins', sans-serif; }
   .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
   .pay-input:focus, .table-number-input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-  .pay-code { min-height: 48px; padding: 14px 12px; border-radius: 12px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; letter-spacing: .04em; overflow-wrap: anywhere; }
+  .pay-code { min-height: var(--control-lg); padding-block: 13px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; letter-spacing: .04em; overflow-wrap: anywhere; }
   .pay-code.is-empty { color: var(--small-txt); font-weight: 400; }
-  .pay-btn { width: 100%; height: 48px; border-radius: var(--radius-button); border: 1px solid var(--primary); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
+  .pay-btn { width: 100%; height: var(--control-lg); border-radius: var(--radius-button); border: 1px solid var(--primary); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
   .pay-btn.primary { background: var(--primary); color: var(--white); }
   .pay-btn:disabled { opacity: .4; }
-  .pay-btn:focus-visible, .wifi-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .pay-note, .wifi-error { color: var(--small-txt); font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; }
+  .pay-note { color: var(--small-txt); font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; }
 
   /* Wi-Fi window: the window itself flips (same timing as the services flip cards) */
   /* The surface is see-through and each face has the window's rounded corners: a white surface showed as a sliver
@@ -1352,7 +1379,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* Each face is shown only while it faces the guest: the faces swap at 240ms, when the card is edge-on (the halfway
      point of this easing), in both directions. Before, the front stayed visible until 600ms, and on iPhones a button
      that had its own layer (the tap wobble) ignored the hidden backface and showed mirrored on the back. */
-  .wifi-face { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 16px 20px; border-radius: 28px; overflow: hidden; background: var(--white); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: visibility 0s linear 240ms; }
+  .wifi-face { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--window-pad); border-radius: var(--radius-sheet); overflow: hidden; background: var(--white); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: visibility 0s linear 240ms; }
   .wifi-face * { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .wifi-back { transform: rotateY(180deg); background: var(--primary); color: var(--white); align-items: center; visibility: hidden; }
   .wifi-sheet.is-flipped .wifi-back { visibility: visible; }
@@ -1363,21 +1390,21 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-sheet.is-flipped .sheet-close { background: var(--white); color: var(--primary); }
   .wifi-front .pay-title { padding-right: 44px; }
   .wifi-back .pay-title { color: var(--white); }
-  .wifi-back .pay-desc { color: rgba(248, 244, 236, 0.75); text-align: center; }
-  .wifi-back .group-label { color: rgba(248, 244, 236, 0.7); }
-  .wifi-form { display: flex; flex-direction: column; gap: 16px; }
-  .wifi-fields { display: flex; flex-direction: column; gap: 12px; }
-  .wifi-qr { width: 200px; height: 200px; padding: 12px; }   /* the gold code on the card's burgundy; the 12px and the space around it are the quiet zone */
+  .wifi-back .pay-desc { color: var(--on-dark-muted); text-align: center; }
+  .wifi-back .group-label { color: var(--on-dark-muted); }
+  .wifi-form { display: flex; flex-direction: column; gap: var(--space-4); }
+  .wifi-fields { display: flex; flex-direction: column; gap: var(--space-3); }
+  .wifi-qr { width: 200px; height: 200px; padding: var(--space-3); }   /* the gold code on the card's burgundy; the 12px and the space around it are the quiet zone */
   .wifi-qr svg { display: block; width: 176px; height: 176px; }
   .wifi-qr img { display: block; width: 176px; height: 176px; }
   /* the drawn code's own margin is clipped off, so the modules reach the box's 12px padding (windows.js) */
   .wifi-qr-fit { width: 176px; height: 176px; overflow: hidden; }
   /* label on its own line; the value and its copy button share the next line, centred on each other */
-  .wifi-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+  .wifi-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); }
   .wifi-row > div { display: contents; }
   .wifi-row .group-label { grid-column: 1 / -1; }
   .wifi-value { color: var(--white); font: 600 var(--fs-body-lg)/normal 'Poppins', sans-serif; }
-  .wifi-copy { flex: none; height: 36px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; }
+  .wifi-copy { flex: none; height: var(--control-md); padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; }
   .wifi-copy:hover { background: var(--secondary); }
   @media (prefers-reduced-motion: reduce) { .wifi-card, .wifi-face { transition: none !important; } }
   /* the 390px design lives in .app; a small script scales it to the screen width */
@@ -1418,14 +1445,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   #page-home { visibility: visible; opacity: 1; }
   /* ---------- Cart: three screens (Figma 838:994 on-site, 844:1144 delivery, 835:498 pickup) ---------- */
   /* one cart page: sections stack with 16px between them; only the details slot grows and shrinks */
-  .cart-screen { width: 390px; padding: 16px; display: flex; flex-direction: column; }
-  .cart-part { margin-top: 16px; }
+  .cart-screen { width: 390px; padding: var(--space-4); display: flex; flex-direction: column; }
+  .cart-part { margin-top: var(--space-4); }
   .cart-slot { display: flow-root; overflow: hidden; }
-  .cart-slot > .cart-card { margin-top: 16px; }
+  .cart-slot > .cart-card { margin-top: var(--space-4); }
   .cart-screen p, .cart-screen h2 { margin: 0; }
-  .cart-block { display: flex; flex-direction: column; gap: 8px; }
+  .cart-block { display: flex; flex-direction: column; gap: var(--space-2); }
   .cart-heading { font: 600 var(--fs-price)/normal 'Poppins', sans-serif; color: var(--primary); }
-  .cart-items { display: flex; flex-direction: column; gap: 8px; }
+  .cart-items { display: flex; flex-direction: column; gap: var(--space-2); }
 
   .cart-item { display: flex; height: 101px; background: var(--white); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; }
   .cart-photo { flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; }
@@ -1435,8 +1462,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-photo-croissant {
     --photo-fallback: url("./assets/offer-2.avif");
   }
-  .cart-item-info { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 16px 8px 8px; }
-  .cart-item-top { display: flex; flex-direction: column; gap: 4px; }
+  .cart-item-info { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); }
+  .cart-item-top { display: flex; flex-direction: column; gap: var(--space-1); }
   .cart-line { display: flex; justify-content: space-between; align-items: flex-start; white-space: nowrap; }
   .cart-name { font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--black); }
   .cart-price { font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
@@ -1445,46 +1472,49 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-desc.is-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cart-item-bottom { display: flex; align-items: center; justify-content: space-between; }
   .cart-qty { display: flex; align-items: center; justify-content: center; width: 82px; height: 27px; }
-  .cart-qty-btn { width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; }
+  .cart-qty-btn { width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; }
   .cart-qty-btn:disabled { opacity: 0.4; }
   .cart-qty-num { display: flex; justify-content: center; width: 25px; font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
-  .cart-actions { display: flex; align-items: center; gap: 12px; }
-  .cart-act { display: flex; align-items: center; gap: 2px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); }
+  .cart-actions { display: flex; align-items: center; gap: var(--space-3); }
+  .cart-act { display: flex; align-items: center; gap: var(--space-05); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); }
 
-  .cart-card { background: var(--white); border-radius: var(--radius-card); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .cart-card { background: var(--white); border-radius: var(--radius-card); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
   .cart-card-title { font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
   .cart-small { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
-  .cart-head { display: flex; align-items: center; gap: 12px; }
-  /* one fixed outline around the three choices; it never moves or shrinks */
-  .cart-seg-row { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 4px; height: 78px; padding: 4px; border: 1px solid var(--secondary); border-radius: 12px; }
-  .cart-seg { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; border: 0; border-radius: 8px; background: transparent; color: var(--primary); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; }
+    /* one fixed outline around the three choices; it never moves or shrinks */
+  .cart-seg-row { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: var(--space-1); height: 78px; padding: var(--space-1); border: 1px solid var(--secondary); border-radius: var(--radius-card); }
+  .cart-seg { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-inner); background: transparent; color: var(--primary); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; }
   /* the white copy of label and icon; the script clips it to the part of the pill that covers it */
-  .cart-seg-ink { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; color: var(--white); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; pointer-events: none; }
+  .cart-seg-ink { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); color: var(--white); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; pointer-events: none; }
   /* the shared pill (SelectPill): sits above the frames and below the white copies */
   .select-pill { position: absolute; left: 0; top: 0; z-index: 1; background: var(--primary); pointer-events: none; }
   /* the moving pill behind the active segment (moved by the script, like the navbar bubble) */
-  .cart-detail { display: flex; align-items: center; gap: 8px; padding: 0 16px; }
-  .cart-detail + .cart-detail { border-top: 1px solid var(--secondary); padding-top: 8px; }
-  .cart-detail-text { display: flex; flex-direction: column; width: 145px; }
+  /* every row in a cart card lines up with its title: the icon sits centred in the title's 24px icon column and the
+     text starts after the same 12px gap (owner, 2026-12-11: one layout for all of them) */
+  .cart-head, .cart-detail, .cart-box-left { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
+  .cart-detail > .ico, .cart-box-left > .ico { justify-self: center; }
+  .cart-detail + .cart-detail { border-top: 1px solid var(--secondary); padding-top: var(--space-2); }
+  .cart-detail-text { display: flex; flex-direction: column; min-width: 0; }
   .cart-label { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); }
   .cart-value { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
   .table-number-input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; }
-  .cart-box { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-radius: 12px; background: var(--white); }
-  .cart-box-soft { background: #f7f0e2; }
-  .cart-box-left { display: flex; align-items: center; gap: 16px; }
-  .cart-note { background: #f7f0e2; border-radius: 12px; padding: 8px 16px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); white-space: nowrap; }
+  .cart-box { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-radius: var(--radius-card); }
+  .cart-box-left { flex: 1; min-width: 0; }
+  /* a filled box (the pickup time picker, the note) keeps its text 16px in from its own edge */
+  .cart-box-soft, .cart-note { background: var(--surface-soft); border-radius: var(--radius-card); padding: var(--space-2) var(--space-4); }
+  .cart-note { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); white-space: nowrap; }
 
-  .cart-summary { padding: 16px 12px; }
-  .cart-sum-lines { display: flex; flex-direction: column; gap: 8px; }
-  .cart-sum-group { display: flex; flex-direction: column; gap: 4px; padding: 0 4px 8px; border-bottom: 1px solid var(--secondary); }
-  .cart-sum-row { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
-  .cart-sum-row small { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; margin-left: 2px; }
+  .cart-sum-lines { display: flex; flex-direction: column; gap: var(--space-2); }
+  .cart-sum-group { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--secondary); }
+  .cart-sum-row { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--space-1); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
+  .cart-sum-row small { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; margin-left: var(--space-05); }
   .cart-sum-price { color: var(--primary); }
-  .cart-sum-total { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-radius: 12px; background: #f7f0e2; font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
-  .cart-confirm { height: 58px; width: 100%; border-radius: var(--radius-button); background: var(--primary); color: var(--white); font: 600 var(--fs-title)/normal 'Open Sans', sans-serif; }
+  /* its soft box reaches 4px past the rows on both sides, so its words sit in the rows' column */
+  .cart-sum-total { display: flex; justify-content: space-between; align-items: center; margin-inline: -4px; padding: var(--space-2); border-radius: var(--radius-card); background: var(--surface-soft); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
+  .cart-confirm { height: var(--control-xl); width: 100%; border-radius: var(--radius-button); background: var(--primary); color: var(--white); font: 600 var(--fs-title)/normal 'Open Sans', sans-serif; }
   /* details still missing: the button is dimmed (it stays tappable, and a tap shows what is missing) */
   .cart-confirm[aria-disabled="true"] { opacity: .45; }
-  .cart-confirm-hint { margin-top: 8px; text-align: center; }
+  .cart-confirm-hint { margin-top: var(--space-2); text-align: center; }
 
   /* icons are the Figma SVG files as background images; the active segment swaps in the white variant */
   .slot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }
@@ -1518,19 +1548,19 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     position: absolute;
     inset: 0;
     z-index: 60;
-    background: rgba(14, 9, 9, 0.68);
+    background: var(--scrim);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    gap: 12px;
-    padding: 24px 16px;
+    gap: var(--space-3);
+    padding: var(--space-6) var(--space-4);
     box-sizing: border-box;
     animation: cf-fade 200ms ease-out both;
   }
   @keyframes cf-fade { from { opacity: 0; } to { opacity: 1; } }
   /* the paper shrinks into the overlay's room, so its own content (.cf-content) scrolls to the total and the actions stay visible */
-  .cf-window { position: relative; display: flex; flex-direction: column; width: 358px; min-height: 0; overflow: hidden; padding-bottom: 6px; }
+  .cf-window { position: relative; display: flex; flex-direction: column; width: 358px; min-height: 0; overflow: hidden; padding-bottom: var(--space-15); }
   .cf-slot {
     position: absolute;
     left: -8px;
@@ -1538,7 +1568,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     bottom: 0;
     height: 15px;
     z-index: 1;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--ink-dark);
     box-shadow: inset 0 1px 0 rgba(248, 244, 236, 0.25);
     pointer-events: none;
@@ -1588,19 +1618,19 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     100%  { transform: translateY(0); }
   }
   .cf-merchant { margin: 0; text-align: center; font: 600 var(--fs-price)/1.2 'Poppins', sans-serif; }
-  .cf-meta { margin: 4px 0 0; text-align: center; font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cf-rule { border: 0; border-top: 1px dashed #cbbda0; margin: 8px 0; }
-  .cf-items { display: grid; gap: 8px; }
-  .cf-item { display: flex; justify-content: space-between; gap: 12px; }
+  .cf-meta { margin: var(--space-1) 0 0; text-align: center; font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
+  .cf-rule { border: 0; border-top: 1px dashed #cbbda0; margin: var(--space-2) 0; }
+  .cf-items { display: grid; gap: var(--space-2); }
+  .cf-item { display: flex; justify-content: space-between; gap: var(--space-3); }
   .cf-name { margin: 0; font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; }
-  .cf-sub { margin: 2px 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
-  .cf-opt { margin: 2px 0 0; font: 400 var(--fs-caption)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
+  .cf-sub { margin: var(--space-05) 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
+  .cf-opt { margin: var(--space-05) 0 0; font: 400 var(--fs-caption)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
   .cf-amt { margin: 0; font: 600 var(--fs-body)/1.3 'Open Sans', sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .cf-sums { margin: 0; display: grid; gap: 4px; }
-  .cf-sums > div { display: flex; justify-content: space-between; gap: 12px; }
+  .cf-sums { margin: 0; display: grid; gap: var(--space-1); }
+  .cf-sums > div { display: flex; justify-content: space-between; gap: var(--space-3); }
   .cf-sums dt { font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
   .cf-sums dd { margin: 0; font: 600 var(--fs-small)/1.4 'Open Sans', sans-serif; font-variant-numeric: tabular-nums; }
-  .cf-total { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .cf-total { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
   .cf-total > span:first-child { font: 600 var(--fs-body-lg)/normal 'Poppins', sans-serif; }
   .cf-total strong { font: 600 var(--fs-title)/normal 'Poppins', sans-serif; font-variant-numeric: tabular-nums; }
   /* the stamp is drawn over the totals row: absolutely placed, so it adds no height to the receipt */
@@ -1608,9 +1638,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cf-stamp {
     position: relative;
     display: inline-block;
-    padding: 4px 12px;
+    padding: var(--space-1) var(--space-3);
     border: 2px solid var(--primary);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     color: var(--primary);
     font: 600 var(--fs-body-lg)/1 'Poppins', sans-serif;
     letter-spacing: 0.14em;
@@ -1630,10 +1660,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     from { opacity: 0; transform: translateY(-30px) rotate(-10deg) scale(1.2); }
     to   { opacity: 1; transform: rotate(-10deg); }
   }
-  .cf-thanks { margin: 8px 0 0; text-align: center; font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
+  .cf-thanks { margin: var(--space-2) 0 0; text-align: center; font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--small-txt); }
   .cf-done {
     width: 358px;
-    height: 52px;
+    height: var(--control-xl);
     border-radius: var(--radius-button);
     background: var(--primary);
     color: var(--white);
@@ -1641,15 +1671,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     opacity: 0;
     animation: cf-fade 300ms ease-out 2.2s both;
   }
-  .cf-done:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .cf-actions { display: flex; gap: 10px; width: 358px; opacity: 0; animation: cf-fade 300ms ease-out 2.2s both; }
+  .cf-actions { display: flex; gap: var(--space-3); width: 358px; opacity: 0; animation: cf-fade 300ms ease-out 2.2s both; }
   .cf-actions .cf-done { flex: 1; width: auto; opacity: 1; animation: none; display: flex; align-items: center; justify-content: center; text-decoration: none; }
-  .cf-ghost { flex: 0 0 110px; height: 52px; border-radius: var(--radius-button); border: 1px solid var(--white); background: var(--ink-dark); color: var(--white); font: 600 var(--fs-body-lg)/normal 'Open Sans', sans-serif; }
-  .cf-steps { display: grid; gap: 4px; padding: 8px 12px; border-radius: var(--radius-card); background: rgba(73, 15, 36, 0.06); }
+  .cf-ghost { flex: 0 0 110px; height: var(--control-xl); border-radius: var(--radius-button); border: 1px solid var(--white); background: var(--ink-dark); color: var(--white); font: 600 var(--fs-body-lg)/normal 'Open Sans', sans-serif; }
+  .cf-steps { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); background: rgba(73, 15, 36, 0.06); }
   .cf-steps-title { margin: 0; font: 600 var(--fs-small)/1.3 'Poppins', sans-serif; }
-  .cf-hint { margin: 4px 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
+  .cf-hint { margin: var(--space-1) 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
   /* countdown banner: pinned to the top of the screen so it is the first thing the customer sees */
-  .cf-banner { position: absolute; top: 14px; left: 16px; right: 16px; z-index: 70; padding: 12px 16px; border-radius: 12px; background: var(--primary); color: var(--white); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); text-align: center; }
+  .cf-banner { position: absolute; top: 16px; left: 16px; right: 16px; z-index: 70; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--primary); color: var(--white); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); text-align: center; }
   .cf-banner p { margin: 0; font: 600 var(--fs-body-lg)/1.4 'Poppins', sans-serif; color: var(--white); }
   .cf-banner .cf-count { color: var(--white); font-size: var(--fs-h2); vertical-align: middle; }
   .cf-count { display: inline-flex; font: inherit; font-size: var(--fs-price); font-weight: 600; color: var(--primary); vertical-align: middle; }
@@ -1679,7 +1708,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @media (hover: hover) { .tape:hover .tape__track { animation-play-state: paused; } }
   @media (prefers-reduced-motion: reduce) {
     .tape__track { animation: none; width: auto; }
-    .tape__group { padding: 0 16px; }
+    .tape__group { padding: 0 var(--space-4); }
     .tape__group[aria-hidden="true"] { display: none; }
     .tape__item::after { display: none; }
   }
@@ -1718,7 +1747,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-dust {
     --dx: 0px;
     --dy: 0px;
-    position: fixed; width: 2px; height: 2px; border-radius: 999px; pointer-events: none; z-index: 1000;
+    position: fixed; width: 2px; height: 2px; border-radius: var(--radius-pill); pointer-events: none; z-index: 1000;
     background: var(--primary);
     animation: cart-dust 800ms cubic-bezier(.3, 0, .6, 1) both;
   }
@@ -1737,7 +1766,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   /* ---------- Add to cart: a photo flies to the cart tab ---------- */
   .cart-fly {
-    position: fixed; width: 44px; height: 44px; border-radius: 12px; pointer-events: none; z-index: 1000;
+    position: fixed; width: 44px; height: 44px; border-radius: var(--radius-card); pointer-events: none; z-index: 1000;
     background-size: cover; background-position: center;
     box-shadow: 0 4px 10px rgb(73 15 36 / .25);
     animation: cart-fly 620ms cubic-bezier(.4, 0, .2, 1) forwards;
@@ -1770,7 +1799,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* profile offers: the Services card (323 x 226), with a slice of the next card showing on the right */
   #home-offers .offer { flex: 0 0 323px; height: 226px; }
   #home-offers .offer-img, #home-offers .offer-img.wide { width: 323px; height: 226px; }
-  #home-offers .offer-body { width: 291px; top: auto; bottom: 14px; }
+  #home-offers .offer-body { width: 291px; top: auto; bottom: var(--space-4); }
 
   svg[data-asset-icon] { display:block; }
   [data-asset-icon="nextap-logo"] { background: url("./assets/nextap-logo.svg") center / 100% 100% no-repeat; }
@@ -1794,33 +1823,21 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     background: var(--secondary);
     color: var(--primary);
     font-family: 'Open Sans', sans-serif;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
 
   .abs { position: absolute; }
-  .photo-card > img.photo {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
   .qa-directions { display: block; width: 100%; height: 100%; }
-  html:not(.faq-ready) #faq-band { transition: none; }
-  .pay img { width: 24px; height: 24px; flex: 0 0 auto; }
-  .contacts-btn :is(img,svg) { width: 24px; height: 24px; flex: 0 0 auto; }
+  .pay img { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; }
+  .contacts-btn :is(img,svg) { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; }
 
-  .contacts-btn:focus-visible,
-  .qa:focus-visible,
-  .social:focus-visible,
-  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .search-field :is(img,svg) { width: 24px; height: 24px; flex: 0 0 auto; }
-  .filter-btn :is(img,svg) { width: 24px; height: 24px; }
+  /* the keyboard focus ring: one look for every control (gold, 2px, 2px out); a few set their own offset above */
+  :is(a, .contacts-btn, .qa, .social, .flip-cta, .faq-q, .pay, .product, .add-cart, .pay-btn, .wifi-copy, .cf-done, .sheet-close, .sel-row, .cart-input):focus-visible,
+  .cart-box:has(.pickup-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .scroll-row::-webkit-scrollbar { display: none; }
-  .product-add img { width: 16px; height: 16px; }
-  .footer-disclaimer { font: 400 10px/normal 'Open Sans', sans-serif; width: 358px; height: 28px; }
-  .footer-row { display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; width: 358px; height: 14px; }
-  .footer-row p { width: 246px; color: var(--white); font: 400 10px/normal 'Open Sans', sans-serif; white-space: pre; }
+  .footer-disclaimer { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; width: 358px; height: 28px; }
+  .footer-row { display: flex; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); width: 358px; height: 14px; }
+  .footer-row p { width: 246px; color: var(--white); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; white-space: pre; }
   .footer-logo { width: 104px; height: 11px; background: url(/profile-assets/site/assets/nextap-logo.svg) center / contain no-repeat; }
   .step-mark, .close-mark { position: relative; display: block; width: 10px; height: 10px; color: var(--white); pointer-events: none; }
   .step-mark::before, .step-mark.plus::after, .close-mark::before, .close-mark::after { content: ""; position: absolute; inset: 4px 0; border-radius: 1px; background: currentColor; }
@@ -1831,23 +1848,16 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* A window opens with focus on its box, not on the X, so a tap never shows the X's focus ring; the ring shows only
      for keyboard focus (:focus-visible), after a Tab. */
   .md-surface:focus { outline: none; }
-  .sheet-close:focus-visible, .sel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .group-label { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; text-transform: uppercase; }
   /* Field labels keep the uppercase look but take the prototype's 18px label line, so fields are 74px tall and the windows match. */
   .pay-field > .group-label { line-height: 18px; }
   .sel-row:disabled { color: var(--small-txt); cursor: default; }
-  .sel-row[role="checkbox"] svg { stroke-width: 8px; transition-timing-function: ease-in; }
-  .sel-row[aria-checked="true"] svg { stroke-dashoffset: 0; }
   .sel-row:disabled .sel-ctl { opacity: .45; }
   .sheet-details:empty, .option-groups:empty { display: none; }
   .add-cart:disabled { opacity: .65; cursor: default; }
   .cart-photo-warm { position: fixed; inset: 0 auto auto -1px; width: 1px; height: 1px; pointer-events: none; }
-  .pay-head img { width: 32px; height: 32px; flex: none; }
-  .pay-input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-  .pay-note { color: var(--small-txt); font: 400 12px/normal 'Open Sans', sans-serif; }
-  .cart-name, .cart-desc.is-one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cart-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cart-head .ico, .cart-detail .ico { color: var(--primary); }
-  .ico-edit, .ico-delete { width: 14px; height: 14px; }
 #preloader {
     --font: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; /* replace with your own font; a monospace keeps the digits on one grid */
     --fs: min(15vh, 17vw); /* the same as 15vh on a landscape screen; smaller on a phone */
@@ -2020,7 +2030,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   position: relative;
   width: 358px;
   margin-top: 41.5px;
-  font-size: 60px;
+  font-size: var(--fs-hero);
   line-height: 55px;
   font-weight: 600;
   color: var(--white);
@@ -2055,12 +2065,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .text-1 { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .text-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; max-width: 100%; overflow: hidden; }
 .flip-list li > .text-1 { flex: 1 1 auto; }
-.cart-input { display: block; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--black); font: 600 10px/normal 'Open Sans', sans-serif; outline: none; }
+.cart-input { display: block; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--black); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; outline: none; }
 .pickup-text.is-empty { color: var(--small-txt); font-weight: 400; opacity: .55; }
 .cart-box:has(.pickup-input) { position: relative; cursor: pointer; }
 .pickup-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-.cart-box:has(.pickup-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cart-input::placeholder, .table-number-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
-.cart-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wifi-error { margin: 0; font: 400 13px/normal 'Open Sans', sans-serif; color: var(--announcement); }
+.wifi-error { margin: 0; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; color: var(--announcement); }
 #preloader[hidden] { display: none; }
