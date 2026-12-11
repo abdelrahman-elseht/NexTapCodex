@@ -1,5 +1,5 @@
 /* index.html hides the page until this sheet applies; see the :where rule there */
-html { font-synthesis: none; }
+html { font-synthesis: none; background: var(--primary); }  /* any area the page does not cover (Safari bars, overscroll) is the brand colour, never a beige strip under the footer */
 
 
   /* type styles from the Figma file */
@@ -98,7 +98,7 @@ html { font-synthesis: none; }
   /* the item count: sits on the cart icon while another tab is open, on the cart bubble once it is open, and moves between them */
   .cart-badge { --flow-drop: 0; position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; pointer-events: none; }
   /* with the cart open, the count's circle turns burgundy and its number white (the cart bubble itself stays gold) */
-  .cart-badge.on-cart { background: var(--primary); color: var(--white); border: 2px solid var(--secondary); min-width: 20px; height: 20px; }   /* the same cream ring as the nav icons' circles */
+  .cart-badge.on-cart { background: var(--primary); color: var(--badge-ink); border: 2px solid var(--badge-ring); min-width: 20px; height: 20px; }   /* the same cream ring as the nav icons' circles */
   /* an empty cart centres its empty-state card between the heading and the footer */
   .cart-page.cart-is-empty .cart-screen { flex: 1; }
   .cart-page.cart-is-empty .cart-block { flex: 1; }
@@ -126,11 +126,6 @@ html { font-synthesis: none; }
     border-radius: var(--radius-tile);
     overflow: hidden;
     display: block;
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.21),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.072),
-      0 1px 2px 0 rgba(0, 0, 0, 0.108),
-      0 6px 16px -4px rgba(0, 0, 0, 0.106);
   }
   .qa .qa-label {
     position: absolute;
@@ -183,6 +178,7 @@ html { font-synthesis: none; }
   .gallery-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
 
   /* social */
+  .social .s-label { text-transform: uppercase; }
   .social {
     flex: 1 1 0;
     min-width: 1px;
@@ -305,6 +301,7 @@ html { font-synthesis: none; }
     to { opacity: 1; transform: none; }
   }
   .faq-a {
+    box-shadow: var(--shadow-button-elevated);
     max-width: 85%;
     padding: 10px 16px;
     border-radius: 18px 18px 6px 18px;
@@ -439,6 +436,8 @@ html { font-synthesis: none; }
     --primary: #490f24;
     --secondary: #e7dac3;
     --white: #f8f4ec;
+    --badge-ink: #fff;        /* the cart count on the burgundy circle (final-next) */
+    --badge-ring: #f7f4eb;    /* its cream ring */
     --accent: #d7ad58;
     --announcement: #681a32;
     --line: #52473d;
@@ -449,9 +448,16 @@ html { font-synthesis: none; }
     --glass-blur: 13px;
     --glass-radius: 14px;
     --glass-mask: linear-gradient(180deg, transparent 0%, transparent 25%, rgba(0, 0, 0, 0.5) 48%, #000 65%, #000 100%);
+    /* Glass tones as final-next draws them (exact RGB per stop). A burgundy template's glass is these literal tones: a
+       mix of --primary (73 15 36) with black cannot reach them, so they are a token set, not derived from --primary. */
+    --g-deep: 58 18 30;
+    --g-lift: 74 25 43;
+    --g-shade: 53 16 31;
+    --g-base: 34 8 16;
+    --g-sheen: 147 72 99;
     --glass-gradient:
-      linear-gradient(180deg, color-mix(in srgb, var(--primary) 0%, transparent) 0%, color-mix(in srgb, var(--primary) 0%, transparent) 25%, color-mix(in srgb, var(--primary) 4%, transparent) 35%, color-mix(in srgb, var(--primary) 30%, transparent) 49%, color-mix(in srgb, var(--primary) 70%, transparent) 63%, color-mix(in srgb, var(--primary) 92%, transparent) 82%, color-mix(in srgb, var(--primary) 98%, transparent) 100%),
-      linear-gradient(180deg, color-mix(in srgb, var(--primary) 0%, transparent) 0%, color-mix(in srgb, var(--primary) 0%, transparent) 39%, color-mix(in srgb, var(--primary) 7%, transparent) 54%, color-mix(in srgb, var(--primary) 3%, transparent) 66%, color-mix(in srgb, var(--primary) 0%, transparent) 81%, color-mix(in srgb, var(--primary) 0%, transparent) 100%);
+      linear-gradient(180deg, transparent 25%, rgb(var(--g-deep) / 3.5%) 35%, rgb(var(--g-deep) / 30%) 49%, rgb(var(--g-lift) / 70%) 63%, rgb(var(--g-shade) / 92%) 82%, rgb(var(--g-base) / 98%)),
+      linear-gradient(180deg, transparent 39%, rgb(var(--g-sheen) / 6.5%) 54%, rgb(var(--g-sheen) / 2.5%) 66%, transparent 81%);
 
     --navbar-space: 70px;          /* the navbar's visible bar; pages leave this much room at their bottom */
     --price-color: var(--white);   /* prices on dark surfaces are cream; prices on light surfaces are primary */
@@ -782,20 +788,21 @@ html { font-synthesis: none; }
     min-height: 30px;
     display: flex;
     justify-content: space-between;
-    align-items: flex-end;   /* SEE MORE sits on the category line (the second line of the heading) */
+    align-items: flex-start;   /* SEE MORE sits on the heading's first line ("Recommended in"); the category name is under it (owner) */
     color: var(--primary);
   }
   .section-head h2 {
     font: 600 var(--fs-price)/24px 'Poppins', sans-serif;   /* two lines: "Recommended in" / category */
   }
-  .see-more { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 4px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; }
+  .see-more { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; }
   .see-more[hidden] { display: none; }
   /* SEE MORE shows the down chevron, SEE LESS the up one. Pure SVG + CSS; the tap plays the one now shown. */
   .see-more .see-chev { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .see-more .see-chev-up, .see-more[aria-expanded="true"] .see-chev-down { display: none; }
   .see-more[aria-expanded="true"] .see-chev-up { display: block; }
-  .see-chev.is-play { animation: see-down-move 450ms ease-out 1; }
-  .see-chev-up.is-play { animation-name: see-up-move; }
+  /* the nudge follows the list (owner): SEE MORE opens the list downwards so the chevron it leaves nudges down; SEE LESS closes it upwards */
+  .see-chev.is-play { animation: see-up-move 450ms ease-out 1; }
+  .see-chev-up.is-play { animation-name: see-down-move; }
   @keyframes see-down-move { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(4px); } }
   @keyframes see-up-move { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-4px); } }
   .section-row { display: flex; gap: 8px; width: 358px; height: 220px; }
@@ -885,6 +892,7 @@ html { font-synthesis: none; }
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
     background: var(--accent); color: var(--primary);
     transform: rotate(-12deg);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
     outline: 1.5px dashed var(--primary); outline-offset: -5px;
     font: 600 8px/1 'Poppins', sans-serif; letter-spacing: 0.05em;
   }
@@ -935,6 +943,10 @@ html { font-synthesis: none; }
     flex-direction: column;
     gap: 18px;
   }
+  /* final-next's canvas ends 14px above the footer's bottom edge (3151 + footer 232 with the footer's last 14px of padding
+     clipped), so its page scrolls 3453px, not 3467px. Pull the home footer's flow box up by the same 14px. Longer content
+     still grows the canvas, because the footer stays last in the flow. */
+  .footer-host { margin-bottom: -14px; }
   /* the actions and the social icons share one line */
   .footer-top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; }
   /* profile actions: icon beside a text link, in one row */
@@ -1063,10 +1075,15 @@ html { font-synthesis: none; }
     scrollbar-width: none;
   }
   .sheet::-webkit-scrollbar { display: none; }
-  /* the item window (owner, 2026-12-10): 92% of the original full height, starting 12% of that height below the
-     16 px margin, so the tab bar stays visible below it. */
-  .sheet-dialog { padding: calc(16px + (100vh - 153px) * 0.12) 16px 16px; }
-  .sheet-dialog .sheet { max-height: calc((100vh - 153px) * 0.92); max-height: calc((100dvh - 153px) * 0.92); }
+  /* the item window (owner, 2026-12-10): 92% of the original full height. Owner (later): the window box is 15% smaller
+     than that (width 358 -> 334 px (owner: about 10% wider than the first cut), height x .85) and centred, so there is equal space above and below and the flight to
+     the cart tab stays visible. Text sizes and the touch targets stay as they are; the photo keeps the window's 3:2
+     proportion inside the narrower box, and the content scrolls inside the box with the price row pinned. */
+  .sheet-dialog { padding: 16px; align-items: center; }
+  .sheet-dialog .sheet { width: 334px; max-height: calc((100vh - 153px) * 0.92 * 0.85); max-height: calc((100dvh - 153px) * 0.92 * 0.85); }
+  .sheet-dialog .sheet-photos { height: 179px; }
+  .sheet-dialog .photo-track { width: 302px; height: 153px; }
+  .sheet-dialog .photo-slide { flex: 0 0 302px; height: 153px; }
   /* the items keep their size when the content is taller than the window, so Add to cart and the price row never shrink */
   .sheet > * { flex-shrink: 0; }
   /* the X stays pinned to the window's top end corner while the content scrolls; its box takes no room in the column */
@@ -1135,7 +1152,7 @@ html { font-synthesis: none; }
   .og-req.is-required { border-color: var(--primary); background: var(--primary); color: var(--white); }
   .og-help { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; }
   .og-head { display: flex; flex-direction: column; gap: 2px; }
-  .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; }
+  .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
   .options > * { min-width: 0; width: 100%; }
 
   /* ---------- Selection row component: radio and checkbox choices. Rows are div elements, not buttons, so no
@@ -1143,7 +1160,7 @@ html { font-synthesis: none; }
   .sel-row {
     min-height: 44px;
     display: flex;
-    align-items: center;
+    align-items: flex-start;   /* every name in a row starts on the same line; a price or a second line goes under it (owner) */
     gap: 8px;
     padding: 6px 0;
     border-radius: 0;
@@ -1165,7 +1182,7 @@ html { font-synthesis: none; }
   .sel-row[aria-checked="true"] .sel-ctl { border-color: var(--primary); }
   .sel-row[aria-disabled="true"] .sel-ctl { opacity: .45; }
   .sel-text { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-  .sel-name { min-width: 0; overflow-wrap: anywhere; }
+  .sel-name { min-width: 0; overflow-wrap: break-word; hyphens: manual; }  /* words wrap whole; a word breaks only if it cannot fit a column on its own */
   .sel-row[aria-disabled="true"] .sel-name { color: var(--small-txt); }
   .sel-price, .sel-state { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) {
@@ -1192,9 +1209,10 @@ html { font-synthesis: none; }
   .sheet-was, .sheet-total-was { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; text-decoration: line-through; text-decoration-thickness: 1px; margin-right: 6px; }
   .sheet-was { font-size: var(--fs-body); }
   .sheet-details { display: flex; flex-direction: column; gap: 6px; }
-  .sheet-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-  .sheet-tag { border-radius: var(--radius-pill); background: #f7f0e2; padding: 3px 8px; color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
-  .sheet-fact, .sheet-includes { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
+  .sheet-tags { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 2px; color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
+  .sheet-tag { white-space: nowrap; }
+  .sheet-tag + .sheet-tag::before { content: "\00B7"; margin-inline: 6px; }
+  .sheet-includes { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
   .option-groups { display: flex; flex-direction: column; gap: 12px; }
   /* the bottom bar: the stepper, price and Add to cart stay pinned to the window's bottom edge while the content scrolls */
   .sheet-foot { position: sticky; bottom: -16px; z-index: 1; flex: none; display: flex; flex-direction: column; gap: 16px; margin: 0 -16px -16px; padding: 12px 16px 16px; background: var(--white); border-top: 1px solid var(--secondary); }
@@ -1225,32 +1243,49 @@ html { font-synthesis: none; }
   .add-cart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* Cart and receipt: the light press (final-next's page-wide rule) for controls with no press of their own; the tactile rule below overrides it for buttons */
-  /* Text links are not buttons: they get no press. Only real buttons press. */
-  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row)) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
-  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row)):active { transform: scale(0.98); }
+  /* Text links get no press, except the receipt's WhatsApp link (a.cf-done), which presses like a button (final-next). */
+  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: scale(0.98); }
   @media (prefers-reduced-motion: reduce) {
-    :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row)):active { transform: none; }
+    :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: none; }
+  }
+
+  /* Light press for the catalog cards and any other role=button (final-next's page-wide press): transform only, 160 ms,
+     0.98 while pressed. The tactile buttons below override it for buttons; the choice rows are role=radio/checkbox. */
+  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), [role="button"], .offer) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), [role="button"], .offer):active { transform: scale(0.98); }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), [role="button"], .offer):active { transform: none; }
   }
 
   /* ---------- Primary buttons: layered "tactile" depth. The stack is defined once here and shared.
      Only transform and filter animate; the shadow switches on press, it is never animated per frame. ---------- */
   /* ---------- Buttons: one component. Every button gets the same tactile depth, a brightness lift on hover, and a press
      (a light scale with a 1px sink). Only transform and filter animate. The nav tab hit areas and the photo chips are not buttons in this sense. ---------- */
-  :where(button, .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) {
+  /* .pay tiles take the resting elevation only: they are not in the :active rule below, so they have no press */
+  :where(button, .qa, .flip-cta, .pay):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) {
     box-shadow: var(--shadow-button-elevated);
     transition: transform 150ms var(--button-press-ease), filter 150ms ease;
   }
-  :where(button:not(:disabled), .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):hover {
+  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):hover {
     filter: brightness(1.05);
   }
-  :where(button:not(:disabled), .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active {
+  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active {
     box-shadow: var(--shadow-button-pressed);
     transform: translateY(1px) scale(0.98);
     filter: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    :where(button, .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
-    :where(button:not(:disabled), .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active { transform: none; }
+    :where(button, .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
+    :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active { transform: none; }
+  }
+  /* quick-action tiles keep their own resting shadow in press too (final-next's .qa rule comes after the shared depth) */
+  .qa {
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.21),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.072),
+      0 1px 2px 0 rgba(0, 0, 0, 0.108),
+      0 6px 16px -4px rgba(0, 0, 0, 0.106);
   }
   /* quick-action boxes: the float 10% softer again, then the same 25% lighter as the rest */
 
@@ -1264,7 +1299,7 @@ html { font-synthesis: none; }
   .pay-desc { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; }
   .pay-field { display: flex; flex-direction: column; gap: 8px; }
   .pay-input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--secondary); border-radius: 12px; background: var(--white); color: var(--black); font: 600 var(--fs-title)/normal 'Poppins', sans-serif; }
-  .pay-input::placeholder { color: var(--small-txt); font-weight: 400; }
+  .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
   .pay-input:focus, .table-number-input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
   .pay-code { min-height: 48px; padding: 14px 12px; border-radius: 12px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; letter-spacing: .04em; overflow-wrap: anywhere; }
   .pay-code.is-empty { color: var(--small-txt); font-weight: 400; }
@@ -1290,6 +1325,7 @@ html { font-synthesis: none; }
   .wifi-fields { display: flex; flex-direction: column; gap: 12px; }
   .wifi-qr { width: 200px; height: 200px; padding: 12px; border-radius: 16px; background: var(--white); }
   .wifi-qr svg { display: block; width: 176px; height: 176px; }
+  .wifi-qr img { display: block; width: 176px; height: 176px; }
   .wifi-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .wifi-value { color: var(--white); font: 600 var(--fs-body-lg)/normal 'Poppins', sans-serif; }
   .wifi-copy { flex: none; height: 36px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid rgba(248, 244, 236, 0.5); color: var(--white); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; }
@@ -1608,7 +1644,10 @@ html { font-synthesis: none; }
     background-position: 0 0;
     background-size: 0% 100%;
     -webkit-background-clip: text; background-clip: text;
-    animation: about-fill linear forwards;
+    /* Longhands only: the minifier (lightningcss) folds animation-timeline into the shorthand and drops it. */
+    animation-name: about-fill;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
     animation-timeline: --about-para;
     animation-range: cover 15% cover 55%;   /* same start; range about 28% longer than the last version, so it runs about 22% slower */
   }
@@ -1699,7 +1738,7 @@ html { font-synthesis: none; }
     min-height: 3153px;   /* the prototype's height; sections are in normal flow and the canvas grows with longer content */
     height: auto;
     flex: 0 0 auto;
-    overflow: hidden;
+    overflow: clip;
     background: var(--secondary);
     color: var(--primary);
     font-family: 'Open Sans', sans-serif;
@@ -1731,16 +1770,6 @@ html { font-synthesis: none; }
   .footer-row { display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; width: 358px; height: 14px; }
   .footer-row p { width: 246px; color: var(--white); font: 400 10px/normal 'Open Sans', sans-serif; white-space: pre; }
   .footer-logo { width: 104px; height: 11px; background: url(/profile-assets/site/assets/nextap-logo.svg) center / contain no-repeat; }
-  .sheet .sheet-scroll {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-  .sheet-scroll > * { flex-shrink: 0; }
-  .sheet-scroll::-webkit-scrollbar { display: none; }
   .step-mark, .close-mark { position: relative; display: block; width: 10px; height: 10px; color: var(--white); pointer-events: none; }
   .step-mark::before, .step-mark.plus::after, .close-mark::before, .close-mark::after { content: ""; position: absolute; inset: 4px 0; border-radius: 1px; background: currentColor; }
   .step-mark.plus::after, .close-mark::after { transform: rotate(90deg); }
@@ -1749,13 +1778,13 @@ html { font-synthesis: none; }
   .sheet-dialog:has(.sheet-close-copy) #sheet-close { opacity: 0; }
   .sheet-close:focus-visible, .sel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .group-label { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; text-transform: uppercase; }
+  /* Field labels keep the uppercase look but take the prototype's 18px label line, so fields are 74px tall and the windows match. */
+  .pay-field > .group-label { line-height: 18px; }
   .sel-row:disabled { color: var(--small-txt); cursor: default; }
   .sel-row[role="checkbox"] svg { stroke-width: 8px; transition-timing-function: ease-in; }
   .sel-row[aria-checked="true"] svg { stroke-dashoffset: 0; }
   .sel-row:disabled .sel-ctl { opacity: .45; }
-  .sel-price { grid-column: 2; grid-row: 2; color: var(--small-txt); font: 400 var(--fs-caption)/1.3 'Open Sans', sans-serif; }
   .sheet-details:empty, .option-groups:empty { display: none; }
-  .option-group .group-label span { margin-inline-start: 6px; font-weight: 400; text-transform: none; }
   .add-cart:disabled { opacity: .65; cursor: default; }
   .cart-photo-warm { position: fixed; inset: 0 auto auto -1px; width: 1px; height: 1px; pointer-events: none; }
   .pay-head img { width: 32px; height: 32px; flex: none; }
@@ -1775,15 +1804,17 @@ html { font-synthesis: none; }
     width: 100vw;
     height: 100vh;
     height: 100dvh;
-    background-color: #490F24;
+    background-color: transparent; /* the four panels carry the colour and open from it, so the page shows underneath */
     position: fixed;
     top: 0;
     left: 0;
     z-index: 1000;   /* above the page, which is laid out below it */
-    /* no opening here: the gate (site-body-preloader.ts) adds html.is-leaving at 5.6 s, which starts pl-open */
+    animation: pl-hide 0s linear 6s forwards; /* the intro is hidden at 6 s (final-next's timeline x 0.8); the gate removes the markup after this */
 }
 
 #preloader p {
+    position: relative;
+    z-index: 1; /* above the four panels */
     font-family: var(--font);
     font-weight: 600;
     font-size: var(--fs);
@@ -1794,6 +1825,8 @@ html { font-synthesis: none; }
     overflow: clip;
     color: var(--intro-ink);
 }
+/* Arabic pages set Tajawal on every element (site-rtl.css); the intro keeps its own font in both languages. The id selector and !important outrank that rule. */
+#preloader * { font-family: var(--font) !important; }
 #preloader .pl-col {
     display: block;
     width: 1ch;
@@ -1806,12 +1839,12 @@ html { font-synthesis: none; }
 
 #preloader .pl-lift {
     display: block;
-    animation: pl-lift .8s cubic-bezier(.76,0,.24,1) calc(4.4s + var(--i) * 60ms) forwards;
+    animation: pl-lift .64s cubic-bezier(.76,0,.24,1) calc(3.52s + var(--i) * 48ms) forwards;
 }
 
 #preloader .pl-rows {
     display: block;
-    animation-duration: 7.5s;
+    animation-duration: 6s;
     animation-fill-mode: forwards;
     animation-timing-function: linear;
 }
@@ -1833,12 +1866,27 @@ html { font-synthesis: none; }
     top: calc(50% + var(--fs) * 1.1);
     height: 2px;
     background: var(--intro-ink);
+    z-index: 1;
     transform-origin: center;
     transform: scaleX(0.4286);
-    animation: pl-rule 7.5s linear forwards;
+    animation: pl-rule 6s linear forwards;
 }
 
-/* Counter: each row is 2ch. The ones track passes 100 digits, the tens 10 and the hundreds 1, in 2 s. Then it settles into l, c, o. */
+/* The four panels (final-next): they hold the burgundy until 4.48 s, then each slides out of the screen for 1.04 s (final-next's timeline x 0.8). */
+#preloader .pl-shade {
+    position: absolute;
+    background-color: #490F24;
+    animation-duration: 1.04s;
+    animation-timing-function: cubic-bezier(.65,.05,0,1);
+    animation-delay: 4.48s;
+    animation-fill-mode: forwards;
+}
+#preloader .pl-up    { left: 0; top: 0; width: 100%; height: calc(var(--cy) + 1px); animation-name: pl-open-up; }
+#preloader .pl-down  { left: 0; top: var(--cy); width: 100%; bottom: 0; animation-name: pl-open-down; }
+#preloader .pl-left  { left: 0; top: 0; width: calc(50% + 1px); height: 100%; animation-name: pl-open-left; }
+#preloader .pl-right { left: calc(50% - 1px); top: 0; width: calc(50% + 1px); height: 100%; animation-name: pl-open-right; }
+
+/* Counter: each row is 2ch. The ones track passes 100 digits, the tens 10 and the hundreds 1, in 1.6 s. Then it settles into l, c, o. */
 @keyframes pl-ones {
     0%      { transform: translateY(0); animation-timing-function: linear; }
     26.67%  { transform: translateY(-200ch); }
@@ -1884,16 +1932,11 @@ html { font-synthesis: none; }
     100%        { transform: scaleX(0); }
 }
 
-/* The opening: a box-shaped hole grows out from the centre to every edge; the page is underneath, so nothing else is painted. */
-@keyframes pl-open {
-    0% {
-        clip-path: polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 50% var(--cy), 50% var(--cy), 50% var(--cy), 50% var(--cy), 50% var(--cy));
-    }
-    100% {
-        clip-path: polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, -1% calc(var(--cy) - 102%), 101% calc(var(--cy) - 102%), 101% calc(var(--cy) + 102%), -1% calc(var(--cy) + 102%), -1% calc(var(--cy) - 102%));
-        visibility: hidden;
-    }
-}
+@keyframes pl-open-up    { to { transform: translateY(-102dvh); } }
+@keyframes pl-open-down  { to { transform: translateY(102dvh); } }
+@keyframes pl-open-left  { to { transform: translateX(-51vw); } }
+@keyframes pl-open-right { to { transform: translateX(51vw); } }
+@keyframes pl-hide { to { visibility: hidden; } }
 
 /* people who ask for less motion get no preloader */
 @media (prefers-reduced-motion: reduce) {
@@ -1936,7 +1979,7 @@ html { font-synthesis: none; }
 .site-hero-row.site-hero-rating { padding-left: 60.5px; }
 .site-hero-icon { width: 12px; height: 12px; margin-top: 3.5px; flex: 0 0 auto; }
 .site-hero-text { color: var(--white); }
-#payment-band { margin-top: 32px; }
+#payment-band { margin-top: 25px; }
 
 .contacts-band { position: relative; height: 74px; background: var(--accent); overflow: hidden; }
 
@@ -1958,8 +2001,11 @@ html { font-synthesis: none; }
 .text-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; max-width: 100%; overflow: hidden; }
 .flip-list li > .text-1 { flex: 1 1 auto; }
 .cart-input { display: block; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--black); font: 600 10px/normal 'Open Sans', sans-serif; outline: none; }
-.cart-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: 1; }
+.pickup-text.is-empty { color: var(--small-txt); font-weight: 400; opacity: .55; }
+.cart-box:has(.pickup-input) { position: relative; cursor: pointer; }
+.pickup-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.cart-box:has(.pickup-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cart-input::placeholder, .table-number-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
 .cart-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wifi-error { margin: 0; font: 400 13px/normal 'Open Sans', sans-serif; color: var(--announcement); }
 #preloader[hidden] { display: none; }
-html.is-leaving #preloader { animation: pl-open 1.3s cubic-bezier(.65,.05,0,1) 0s forwards; }   /* a new animation: a restyled one would continue from its old timeline position */

@@ -27,12 +27,13 @@ const firstPaintGate = '<style>:where(body > :not(#preloader)) { visibility: var
 
 // Same order and placement as the prototype: head scripts run before the body is parsed, body scripts run at the end of the body.
 // Classic scripts without defer keep the prototype's synchronous execution order.
-const headScripts = ["select-pill", "flow-number"];
+const headScripts = ["flow-number"];
 // catalog-data.js maps the embedded site data (site-data.ts) for catalog.js, so it runs first.
 // The bound page runs the preloader gate from its markup (site-body-preloader.ts) and defers the head and body scripts (order kept); sw-register follows them.
 // profile-cart-routing.js (shared with the old public cart: charge arithmetic and the WhatsApp URL) and cart-order.js run before cart.js.
 const bodyScripts = ["catalog-data", "catalog", "carousel", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
-const boundScripts = [...bodyScripts, "sw-register"];
+// Customer first view: catalog/cart/payment code is fetched by lazy-loader.js after first paint.
+const customerFirstViewScripts = ["carousel", "shell", "scroll-thumb", "faq", "services", "decode", "lazy-loader", "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
 const editorScripts = ["catalog-data", "catalog", "editor-cart-sample", ...bodyScripts.slice(2), "editor-marks", "sw-register"];
 
@@ -110,11 +111,6 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
 }
 
 /** Editor markers on the static cart screens (their contents are rendered by cart.js). */
-/** Arabic: the bottom tabs mirror (Home on the right). Each tab keeps its offset on the right edge (see inlineStart). */
-function mirrorTabbar(overlays: string): string {
-  return overlays.replace(/<nav class="tabbar"[\s\S]*?<\/nav>/, (nav) => nav.replace(/style="left:/g, 'style="right:'));
-}
-
 function editorOverlays(overlays: string): string {
   return overlays
     .replace('id="cart-receive"', 'id="cart-receive" data-edit-section="order-modes"')
@@ -134,7 +130,6 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
   const sampleCatalog = editor && catalogEnabled && !(options.catalog?.products.length);
   const catalogLabel = language === "ar" ? `${model.businessName} ${copy("Catalog")}` : `${model.businessName} catalog`;
   let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
-  if (language === "ar") overlays = mirrorTabbar(overlays);
   if (editor) overlays = editorOverlays(overlays);
   if (!catalogEnabled) overlays = overlays.replace('<div class="page" id="page-catalog">', '<div class="page" id="page-catalog" hidden>')
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
@@ -147,7 +142,7 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays,
     siteData: options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null)),
     fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
-    scripts: editor ? editorScripts : boundScripts,
+    scripts: editor ? editorScripts : customerFirstViewScripts,
     deferScripts: !editor,
     fontSheetInBody: !editor && language !== "ar",
     language,

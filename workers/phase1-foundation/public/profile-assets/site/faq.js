@@ -28,7 +28,7 @@
   const footer = document.getElementById("footer-host")
   const root = document.documentElement
   const bandTop = parseFloat(band.style.top)   // NaN on the bound page, which is in flow and needs no tops
-  const paymentGap = 32   // the space between the FAQ and the payment band (was 44; trimmed by a notch)
+  const paymentGap = 25   // the space between the FAQ and the payment band (final-next)
   const footerGap = parseFloat(footer.style.top) - parseFloat(payment.style.top)
   const openItem = () => items.find((item) => item.querySelector(".faq-q").getAttribute("aria-expanded") === "true")
   const answerHeight = (item) => (item ? item.querySelector(".faq-row").offsetHeight : 0)

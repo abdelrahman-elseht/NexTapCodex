@@ -31,12 +31,12 @@ const PROTOTYPE_CHIPS: Chip[] = [
   { label: "Combos", image: "/profile-assets/site/assets/offer-2.avif", size: 44, category: "combos" },
 ];
 const PROTOTYPE_SECTIONS = [
-  { id: "coffee", title: "Recommended in Coffee" },
-  { id: "cold", title: "Recommended in Cold drinks" },
-  { id: "bakery", title: "Recommended in Bakery" },
-  { id: "breakfast", title: "Recommended in Breakfast" },
-  { id: "beans", title: "Recommended in Beans" },
-  { id: "combos", title: "Recommended in Combos" },
+  { id: "coffee", title: "Recommended in Coffee", lead: "Recommended in", name: "Coffee" },
+  { id: "cold", title: "Recommended in Cold drinks", lead: "Recommended in", name: "Cold drinks" },
+  { id: "bakery", title: "Recommended in Bakery", lead: "Recommended in", name: "Bakery" },
+  { id: "breakfast", title: "Recommended in Breakfast", lead: "Recommended in", name: "Breakfast" },
+  { id: "beans", title: "Recommended in Beans", lead: "Recommended in", name: "Beans" },
+  { id: "combos", title: "Combos" },
 ];
 const PROTOTYPE_PRODUCTS: Array<[string, string, string, number, string, string]> = [
   ["cappuccino", "coffee", "House cappuccino", 4.75, "Double espresso · silky milk", "/profile-assets/site/assets/cat-coffee.avif"],
@@ -62,8 +62,8 @@ const PROTOTYPE_OFFERS = [
   { variant: "glass", title: "A little extra", price: "20.00 EGP", detail: "Add a pastry to any latte, save 2.00 EGP", image: "/profile-assets/site/assets/offer-1.avif", cta: "GET OFFER" },
   { variant: "glass", title: "A better morning", price: "8.00 EGP", detail: "Coffee and pastry", image: "/profile-assets/site/assets/offer-2.avif", cta: "GET OFFER" },
   // the bundle image is the first product photo; final-next shows offer-1 and offer-2 here (flagged in the missing-fields list)
-  { variant: "glass", title: "Breakfast duo", price: "11.00 EGP", detail: "Avocado toast and a cappuccino", image: "/profile-assets/site/assets/cat-breakfast.avif", cta: "GET OFFER" },
-  { variant: "glass", title: "Sweet pair", price: "8.00 EGP", detail: "Iced caramel latte and a cardamom bun", image: "/profile-assets/site/assets/offer-1.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "Breakfast duo", price: "11.00 EGP", detail: "Avocado toast and a cappuccino", image: "/profile-assets/site/assets/offer-1.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "Sweet pair", price: "8.00 EGP", detail: "Iced caramel latte and a cardamom bun", image: "/profile-assets/site/assets/offer-2.avif", cta: "GET OFFER" },
   { variant: "glass", title: "Family box", price: "17.50 EGP", detail: "Four items to share", image: "/profile-assets/site/assets/cover.avif", cta: "GET OFFER" },
   { variant: "glass", title: "Beans and brew", price: "19.20 EGP", detail: "Pour-over and Ethiopia beans", image: "/profile-assets/site/assets/pour-over.avif", cta: "GET OFFER" },
 ];

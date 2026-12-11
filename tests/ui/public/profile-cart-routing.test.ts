@@ -5,7 +5,7 @@ import { calculateOrderCharges } from "../../../workers/phase1-foundation/src/do
 
 const context = createContext({ URL });
 runInContext(readFileSync(new URL("../../../workers/phase1-foundation/public/profile-assets/profile-cart-routing.js", import.meta.url), "utf8"), context);
-const cartRouting = (context as { profileCartRouting: { quantityAfterStep(current: string, step: string): number; whatsappHandoffUrl(destination: string, message: string): string; calculateOrderCharges(lines: readonly { amountMinor: number; quantity?: number }[], charges?: { taxPercent?: number; servicePercent?: number; deliveryFeeMinor?: number }): ReturnType<typeof calculateOrderCharges> } }).profileCartRouting;
+const cartRouting = (context as { profileCartRouting: { quantityAfterStep(current: string, step: string): number; whatsappHandoffUrl(destination: string, message: string): string; calculateOrderCharges(lines: readonly { amountMinor: number; quantity?: number }[], charges?: { taxPercent?: number; servicePercent?: number; serviceFeeMinor?: number; deliveryFeeMinor?: number }): ReturnType<typeof calculateOrderCharges> } }).profileCartRouting;
 
 describe("public cart routing", () => {
   it("increments dialog quantity and prepares the canonical WhatsApp send URL", () => {
@@ -19,6 +19,8 @@ describe("public cart routing", () => {
       [[{ amountMinor: 105, quantity: 3 }], { servicePercent: 12, taxPercent: 14 }],
       [[{ amountMinor: 499 }, { amountMinor: 215, quantity: 2 }], { taxPercent: 14, deliveryFeeMinor: 2500 }],
       [[{ amountMinor: 1 }], { taxPercent: 50 }],
+      [[{ amountMinor: 475 }], { taxPercent: 14, serviceFeeMinor: 114 }],
+      [[{ amountMinor: 1000 }], {}],
     ] as const) expect(cartRouting.calculateOrderCharges(lines, charges)).toEqual(calculateOrderCharges(lines, charges));
   });
 });

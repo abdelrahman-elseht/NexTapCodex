@@ -84,6 +84,44 @@ describe("owner profile settings: Wi-Fi network, order types, sparse drafts", ()
     expect(JSON.parse(json!).page.wifi).not.toHaveProperty("qrSvg");
   });
 
+  it("stores the generated QR SVG, publishes it as its own file, and clears it when a save brings none", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 49 49"><defs><linearGradient id="g"><stop offset="0" stop-color="#B88A32"/></linearGradient></defs><rect width="49" height="49" fill="#fff"/><path fill="url(#g)" d="M4 4h7v7h-7z"/></svg>';
+    const before = await (await app.request(`${base}/wifi-network`, { headers: owner }, env)).json() as { draftRevision: number };
+
+    const invalid = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: "Cafe Guest", password: "cafe-guest-2026", qrSvg: svg.replace("</svg>", "<script>1</script></svg>") }) }, env);
+    expect(invalid.status).toBe(422);
+    expect(await invalid.json()).toEqual({ error: "invalid_wifi_qr" });
+
+    const saved = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: before.draftRevision, ssid: "Cafe Guest", password: "cafe-guest-2026", qrSvg: svg }) }, env);
+    expect(saved.status).toBe(200);
+    const content = await env.DB.prepare("SELECT content_json FROM page_sections WHERE page_id='np' AND section_kind='profile-view'").first<{ content_json: string }>();
+    expect(JSON.parse(content!.content_json).wifi).toMatchObject({ ssid: "Cafe Guest", qrSvg: svg });
+
+    const published = await app.request(`${base}/publish`, { method: "POST", headers: owner,
+      body: JSON.stringify({ expectedDraftRevision: before.draftRevision + 1, operationId: "publish-wifi-qr", idempotencyKey: "publish-wifi-qr" }) }, env);
+    expect(published.status).toBe(200);
+    const page = await app.request("/local/live/b/main", {}, env);
+    const html = await page.text();
+    const json = html.match(/<script type="application\/json" id="nextap-site-data">([\s\S]*?)<\/script>/)?.[1];
+    const qrSvgPath = JSON.parse(json!).page.wifi.qrSvgPath as string;
+    expect(qrSvgPath).toMatch(/^\/publications\/.+\/v\d+\/wifi-qr\/[a-f0-9]{64}\.svg$/);
+    expect(html).not.toContain(svg);
+    expect(JSON.parse(json!).page.wifi).not.toHaveProperty("qrSvg");
+
+    const file = await app.request(qrSvgPath, {}, env);
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toBe("image/svg+xml");
+    expect(await file.text()).toBe(svg);
+
+    const changed = await app.request(`${base}/wifi-network`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: before.draftRevision + 1, ssid: "Cafe Guest", password: "new-cafe-2026" }) }, env);
+    expect(changed.status).toBe(200);
+    const after = await env.DB.prepare("SELECT content_json FROM page_sections WHERE page_id='np' AND section_kind='profile-view'").first<{ content_json: string }>();
+    expect(JSON.parse(after!.content_json).wifi).not.toHaveProperty("qrSvg");
+  });
+
   it("loads a draft that still holds an old QR SVG, and drops it on the next network save", async () => {
     const draft = await env.DB.prepare("SELECT draft_revision AS revision FROM business_pages WHERE id='np'").first<{ revision: number }>();
     const legacySvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"></svg>';

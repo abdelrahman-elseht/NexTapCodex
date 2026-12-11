@@ -1,6 +1,8 @@
 import type {
   BusinessProfileViewModel,
+  LiveOffers,
 } from "./profile-view-model";
+import { siteDataFixture } from "./site/site-data-fixture";
 
 const asset = (name: string, alt: string) => ({ src: name, alt });
 const navigation = {
@@ -11,13 +13,13 @@ const navigation = {
 
 export const northsideProfile: BusinessProfileViewModel = {
   catalogSearchLabel: "Search coffee, pastries, and more",
-  orderCharges: { delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, onsite: { taxPercent: 14 }, pickup: { taxPercent: 14 } },
+  orderCharges: { delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, onsite: { taxPercent: 14, serviceFeeMinor: 114 }, pickup: { taxPercent: 14 } },
   language: "en",
   direction: "ltr",
   brandName: "Northside Coffee",
   businessName: "Northside Coffee",
   logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Northside Coffee logo" },
-  cover: { src: "/profile-assets/site/assets/cover.avif", alt: "" },
+  cover: { src: "/profile-assets/site/assets/cover.avif", alt: "", src2x: "/profile-assets/site/assets/cover-2x.avif" },
   location: "Queen Street West",
   openStatus: "Open now · until 5:00 PM",
   rating: "4.9",
@@ -43,7 +45,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       description: "Espresso, batch brew and rotating single origins.",
       points: ["Espresso and batch brew", "Rotating single origins", "Brewed to order"],
       price: "60.00 EGP",
-      image: { src: "/profile-assets/site/assets/coffee.avif", alt: "" },
+      image: { src: "/profile-assets/site/assets/coffee.avif", alt: "", src2x: "/profile-assets/site/assets/coffee-2x.avif" },
     },
     {
       id: "bring-the-bar",
@@ -125,7 +127,7 @@ export const northsideProfile: BusinessProfileViewModel = {
     { day: "SUNDAY", hours: "8:00 AM — 4:00 PM" },
   ],
   branches: [
-    { name: "Queen Street West", address: "1148 Queen St W", directionsHref: "https://maps.google.com/?q=1148+Queen+Street+West+Toronto", image: { src: "/profile-assets/site/assets/coffee.avif", alt: "" } },
+    { name: "Queen Street West", address: "1148 Queen St W", directionsHref: "https://maps.google.com/?q=1148+Queen+Street+West+Toronto", image: { src: "/profile-assets/site/assets/coffee.avif", src2x: "/profile-assets/site/assets/coffee-2x.avif", alt: "" } },
     { name: "Kensington Market", address: "31 Baldwin Street", directionsHref: "https://maps.google.com/?q=31+Baldwin+Street+Toronto", image: { src: "/profile-assets/site/assets/catering.avif", alt: "" } },
     { name: "The Junction", address: "2705 Dundas St W", directionsHref: "https://maps.google.com/?q=2705+Dundas+Street+West+Toronto", image: { src: "/profile-assets/site/assets/events.avif", alt: "" } },
   ],
@@ -143,6 +145,8 @@ export const northsideProfile: BusinessProfileViewModel = {
 
 export const northsideDemoProfile: BusinessProfileViewModel = {
   ...northsideProfile,
+  // The six live bundle offers of final-next's Top picks; the same data the catalog reads from site-data-fixture.
+  liveOffers: siteDataFixture.liveOffers as unknown as LiveOffers,
   vodafoneCash: { number: "01004060919" },
   wifi: { slug: "northside-coffee", skipEnabled: true, ssid: "Northside-Guest", password: "northside-guest-2026", fields: [{ name: "name", type: "text", required: true, label: "Name" }, { name: "phone", type: "phone", required: true, label: "Phone number" }, { name: "instagram", type: "text", required: false, label: "Instagram link (optional)" }] },
 };

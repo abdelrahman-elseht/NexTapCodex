@@ -1,0 +1,232 @@
+// Owns browser-local catalog import parsing, row validation, batching, partial-save reporting, and filename matching.
+// Persistence and media transport stay in catalog-import-editor.tsx and catalog-api.ts; catalog rules stay in the domain validators.
+import { parseCatalogPriceMinor, type CatalogCategory, type CatalogDraft, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { DomainError } from "@/workers/phase1-foundation/src/domain/errors";
+import { validateCatalogInputForLanguage } from "@/workers/phase1-foundation/src/domain/catalog-validation";
+
+export const IMPORT_COLUMNS = ["section", "name EN", "name AR", "description EN", "description AR", "price", "original price", "tags", "option groups", "sold out"] as const;
+export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
+export type ImportRow = Record<ImportColumn, string>;
+export type ImportMessage = { en: string; ar: string };
+export type ImportCellError = { column: ImportColumn; message: ImportMessage };
+export type ImportPreviewRow = { row: number; values: ImportRow; product?: CatalogProduct; errors: ImportCellError[] };
+export type ImportRun = { saved: CatalogProduct[]; pending: CatalogProduct[]; failure: string | null };
+
+const BATCH_SIZE = 25;
+const emptyRow = (): ImportRow => Object.fromEntries(IMPORT_COLUMNS.map((column) => [column, ""])) as ImportRow;
+
+/** Parses CSV text into cell rows (RFC 4180 quoting, CRLF or LF, optional UTF-8 BOM from Excel). Blank lines are dropped. */
+export function parseCsvCells(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  const source = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < source.length; i += 1) {
+    const char = source[i];
+    if (char === '"') {
+      if (quoted && (source[i + 1] ?? "") === '"') { cell += '"'; i += 1; } else quoted = !quoted;
+    } else if (char === "," && !quoted) { row.push(cell); cell = ""; }
+    else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && source[i + 1] === "\n") i += 1;
+      row.push(cell); cell = "";
+      if (row.some((value) => value.trim())) rows.push(row);
+      row = [];
+    } else cell += char;
+  }
+  if (cell || row.length) { row.push(cell); if (row.some((value) => value.trim())) rows.push(row); }
+  return rows;
+}
+
+/** Maps cell rows (first non-blank row is the header) to rows keyed by IMPORT_COLUMNS. Shared by CSV and .xlsx input. */
+export function rowsFromCells(cells: string[][]): ImportRow[] {
+  const rows = cells.filter((row) => row.some((value) => value.trim()));
+  if (!rows.length) return [];
+  const header = rows[0]!.map((value) => value.trim().toLowerCase());
+  const indexes = IMPORT_COLUMNS.map((column) => header.indexOf(column.toLowerCase()));
+  return rows.slice(1).map((values) => IMPORT_COLUMNS.reduce((result, column, index) => {
+    result[column] = (values[indexes[index] ?? -1] ?? "").trim(); return result;
+  }, emptyRow()));
+}
+
+export function parseCsv(text: string): ImportRow[] {
+  return rowsFromCells(parseCsvCells(text));
+}
+
+const TEMPLATE_EXAMPLE = ["Main", "Chicken shawarma", "شاورما دجاج", "Grilled chicken", "دجاج مشوي", "150", "180", "Popular|Spicy", "Size:Small|Large", "false"];
+
+/** The template as cell rows: the header plus one example product. Used for both the .csv and .xlsx downloads. */
+export function templateRows(): string[][] {
+  return [[...IMPORT_COLUMNS], TEMPLATE_EXAMPLE];
+}
+
+export function templateCsv(): string {
+  return templateRows().map((row) => row.join(",")).join("\n") + "\n";
+}
+
+function normalized(value: string): string {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").trim();
+}
+
+function soldOutValue(value: string): boolean | undefined {
+  const text = value.toLocaleLowerCase().trim();
+  if (!text) return false;
+  if (["true", "yes", "1", "sold out", "soldout"].includes(text)) return true;
+  if (["false", "no", "0"].includes(text)) return false;
+  return undefined;
+}
+
+/** "Size:Small|Large;Sauce:Garlic" -> two option groups. Group titles are shared by EN and AR until the owner edits them. */
+function parseOptions(value: string): CatalogProduct["options"] {
+  return value.split(";").map((group) => group.trim()).filter(Boolean).map((group) => {
+    const colon = group.indexOf(":");
+    const title = (colon === -1 ? group : group.slice(0, colon)).trim();
+    const choices = colon === -1 ? "" : group.slice(colon + 1);
+    const values = choices.split("|").map((choice) => choice.trim()).filter(Boolean);
+    return { id: crypto.randomUUID(), title: { en: title, ar: title }, values };
+  });
+}
+
+const COLUMN_FOR_ERROR_CODE: Record<string, ImportColumn> = {
+  invalid_catalog_price: "price",
+  invalid_catalog_description: "description EN",
+  invalid_catalog_options: "option groups",
+  invalid_catalog_category: "section",
+};
+
+const MESSAGE_FOR_ERROR_CODE: Record<string, ImportMessage> = {
+  invalid_catalog_price: { en: "Check the price.", ar: "تحقق من السعر." },
+  invalid_catalog_description: { en: "Check the description.", ar: "تحقق من الوصف." },
+  invalid_catalog_options: { en: "Each option group needs a name and at least one choice.", ar: "كل مجموعة خيارات تحتاج إلى اسم وخيار واحد على الأقل." },
+  invalid_catalog_category: { en: "Check the section.", ar: "تحقق من القسم." },
+  invalid_catalog_localized_text: { en: "Check the name and section text.", ar: "تحقق من الاسم والقسم." },
+};
+
+const GENERIC_ROW_ERROR: ImportMessage = { en: "This row does not match the catalog rules.", ar: "هذا الصف لا يطابق قواعد الكتالوج." };
+
+/**
+ * Turns parsed rows into previews. Each row is checked for required cells, then run through the domain catalog
+ * validator (the same rules the save API enforces). Rows without errors carry a ready CatalogProduct.
+ */
+export function previewImport(rows: ImportRow[], existing: CatalogDraft, language: "en" | "ar" = "en"): ImportPreviewRow[] {
+  const sections = new Map(existing.categories.map((category) => [normalized(category.title.en), category.id]));
+  const codes = new Set(existing.products.map((product) => product.productCode));
+  const uniqueCode = (index: number) => {
+    let code = `IMPORT-${index + 1}`;
+    for (let suffix = 2; codes.has(code); suffix += 1) code = `IMPORT-${index + 1}-${suffix}`;
+    codes.add(code);
+    return code;
+  };
+  return rows.map((values, index) => {
+    const errors: ImportCellError[] = [];
+    const fail = (column: ImportColumn, en: string, ar: string) => errors.push({ column, message: { en, ar } });
+    const nameEn = values["name EN"], nameAr = values["name AR"], section = values.section;
+    if (!nameEn) fail("name EN", "Enter an English name.", "أدخل الاسم بالإنجليزية.");
+    if (!nameAr) fail("name AR", "Enter an Arabic name.", "أدخل الاسم بالعربية.");
+    const price = parseCatalogPriceMinor(values.price);
+    if (price === undefined || price === null) fail("price", "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50.");
+    const original = values["original price"] ? parseCatalogPriceMinor(values["original price"]) : null;
+    if (original === undefined) fail("original price", "Enter a price such as 180 or 12.50.", "أدخل سعرًا مثل 180 أو 12.50.");
+    const soldOut = soldOutValue(values["sold out"]);
+    if (soldOut === undefined) fail("sold out", "Use true/false, yes/no, or 1/0.", "استخدم true/false أو yes/no أو 1/0.");
+    if (!section) fail("section", "Enter a section.", "أدخل القسم.");
+
+    let categoryId = sections.get(normalized(section));
+    if (!categoryId && section) { categoryId = `import-${crypto.randomUUID()}`; sections.set(normalized(section), categoryId); }
+
+    const tags = values.tags.split(/[|;]/).map((tag) => tag.trim()).filter(Boolean).map((tag) => ({ en: tag, ar: tag }));
+    const facts = original === null || original === undefined ? undefined : [{ label: { en: "Original price", ar: "السعر الأصلي" }, value: { en: values["original price"], ar: values["original price"] } }];
+    const description = { ...(values["description EN"] ? { en: values["description EN"] } : {}), ...(values["description AR"] ? { ar: values["description AR"] } : {}) };
+    const product: CatalogProduct = {
+      id: crypto.randomUUID(), productCode: uniqueCode(index), title: { en: nameEn, ar: nameAr },
+      ...(Object.keys(description).length ? { description } : {}),
+      options: parseOptions(values["option groups"]),
+      ...(tags.length || facts ? { details: { ...(tags.length ? { tags } : {}), ...(facts ? { facts } : {}) } } : {}),
+      priceMinor: price ?? null, visible: !soldOut, priceVisible: price !== null && price !== undefined,
+      status: soldOut ? "out_of_stock" : "available", categoryIds: categoryId ? [categoryId] : [],
+    };
+
+    if (errors.length === 0) {
+      try {
+        validateCatalogInputForLanguage({
+          products: [product] as never,
+          categories: categoryId ? [{ id: categoryId, title: { en: section, ar: section } }] : [],
+        }, language);
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        const message = MESSAGE_FOR_ERROR_CODE[error.code] ?? GENERIC_ROW_ERROR;
+        errors.push({ column: COLUMN_FOR_ERROR_CODE[error.code] ?? "name EN", message });
+      }
+    }
+    return errors.length ? { row: index + 2, values, errors } : { row: index + 2, values, product, errors };
+  });
+}
+
+/** Adds sections the import created as categories, keeping existing categories and ids untouched. */
+export function categoriesWithImported(categories: CatalogCategory[], batch: CatalogProduct[], sectionTitles: ReadonlyMap<string, string>): CatalogCategory[] {
+  const next = [...categories];
+  for (const product of batch) for (const categoryId of product.categoryIds ?? []) {
+    if (next.some((category) => category.id === categoryId)) continue;
+    const title = sectionTitles.get(categoryId) ?? "Imported";
+    next.push({ id: categoryId, title: { en: title, ar: title } });
+  }
+  return next;
+}
+
+export function batchCatalogRows(rows: CatalogProduct[], size = BATCH_SIZE): CatalogProduct[][] {
+  const batches: CatalogProduct[][] = [];
+  for (let index = 0; index < rows.length; index += size) batches.push(rows.slice(index, index + size));
+  return batches;
+}
+
+/**
+ * Saves products batch by batch and stops at the first failed batch. Nothing after it is attempted, so the result
+ * always lists which products were saved (`saved`) and which were not (`pending`) for the owner to retry.
+ */
+export async function saveImportBatches(products: CatalogProduct[], saveBatch: (batch: CatalogProduct[]) => Promise<void>, size = BATCH_SIZE): Promise<ImportRun> {
+  const saved: CatalogProduct[] = [];
+  for (const batch of batchCatalogRows(products, size)) {
+    try {
+      await saveBatch(batch);
+      saved.push(...batch);
+    } catch (error) {
+      return { saved, pending: products.slice(saved.length), failure: error instanceof Error ? error.message : "The batch could not be saved." };
+    }
+  }
+  return { saved, pending: [], failure: null };
+}
+
+export function matchPhotoFilename(filename: string, products: readonly CatalogProduct[]): CatalogProduct | null {
+  const stem = filename.replace(/\.[^.]+$/, "");
+  const key = normalized(stem);
+  if (!key) return null;
+  return products.find((product) => [product.title.en, product.title.ar].some((name) => normalized(name) === key)) ?? null;
+}
+
+export type PhotoPick = { productId: string | null; auto: boolean };
+
+/** Auto-matches each photo by filename. Photos without a name match stay unassigned for a manual pick. */
+export function matchPhotos<T extends { name: string }>(items: T[], products: readonly CatalogProduct[]): Array<T & PhotoPick> {
+  return items.map((item) => {
+    const product = matchPhotoFilename(item.name, products);
+    return { ...item, productId: product?.id ?? null, auto: Boolean(product) };
+  });
+}
+
+/** Assigns or re-assigns one photo to a product; null clears the assignment. A manual pick is never auto. */
+export function assignPhoto<T extends PhotoPick>(items: T[], index: number, productId: string | null): T[] {
+  return items.map((item, position) => position === index ? { ...item, productId, auto: false } : item);
+}
+
+/** Accent, case, and punctuation-insensitive search over English and Arabic product names. Empty query lists the first matches. */
+export function searchProducts(products: readonly CatalogProduct[], query: string, limit = 8): CatalogProduct[] {
+  const key = normalized(query);
+  const matches = key
+    ? products.filter((product) => [product.title.en, product.title.ar].some((name) => normalized(name).includes(key)))
+    : products;
+  return matches.slice(0, limit);
+}
+
+/** Points each uploaded product at its new photo asset. If a product gets several photos, the last one wins. */
+export function attachPhotoAssets(products: readonly CatalogProduct[], uploads: ReadonlyArray<{ productId: string; assetId: string }>): CatalogProduct[] {
+  const assets = new Map(uploads.map((upload) => [upload.productId, upload.assetId]));
+  return products.map((product) => assets.has(product.id) ? { ...product, imageAssetId: assets.get(product.id) ?? null } : product);
+}

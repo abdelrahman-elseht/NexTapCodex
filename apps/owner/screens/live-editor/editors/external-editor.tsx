@@ -7,8 +7,11 @@ import { CatalogProductsEditor } from "./catalog-products-editor";
 import { OffersEditor } from "./offers-editor";
 import { WifiFormEditor } from "./wifi-form-editor";
 import { OrderModesEditor } from "./order-modes-editor";
+import { CatalogImportEditor } from "./catalog-import-editor";
+import { Button } from "@/apps/shared/components/ui/button";
+import { useState } from "react";
 
-export const EXTERNAL_SECTIONS = ["catalog-products", "catalog-categories", "catalog-offers", "wifi", "order-modes"] as const;
+export const EXTERNAL_SECTIONS = ["catalog-products", "catalog-categories", "catalog-offers", "catalog-import", "wifi", "order-modes"] as const;
 export type ExternalSection = (typeof EXTERNAL_SECTIONS)[number];
 
 export function isExternalSection(section: string): section is ExternalSection {
@@ -27,10 +30,13 @@ type Props = {
 };
 
 export function ExternalEditor({ section, ctx, item, context, onDraftRevision, onSaved, onCancel }: Props) {
+  const [importing, setImporting] = useState(false);
+  if (section === "catalog-products" && importing) return <CatalogImportEditor ctx={ctx} onSaved={() => { setImporting(false); onSaved(); }} onCancel={() => setImporting(false)} />;
   switch (section) {
-    case "catalog-products": return <CatalogProductsEditor ctx={ctx} item={item} context={context} onSaved={onSaved} onCancel={onCancel} />;
+    case "catalog-products": return <div className="grid min-h-0 flex-1"><div className="flex justify-end border-b px-4 py-2"><Button type="button" variant="outline" onClick={() => setImporting(true)}>Import catalog</Button></div><CatalogProductsEditor ctx={ctx} item={item} context={context} onSaved={onSaved} onCancel={onCancel} /></div>;
     case "catalog-categories": return <CatalogCategoriesEditor ctx={ctx} onSaved={onSaved} onCancel={onCancel} />;
     case "catalog-offers": return <OffersEditor ctx={ctx} onSaved={onSaved} onCancel={onCancel} />;
+    case "catalog-import": return <CatalogImportEditor ctx={ctx} onSaved={onSaved} onCancel={onCancel} />;
     case "wifi": return <WifiFormEditor ctx={ctx} onDraftRevision={onDraftRevision} onSaved={onSaved} onCancel={onCancel} />;
     case "order-modes": return <OrderModesEditor ctx={ctx} onDraftRevision={onDraftRevision} onSaved={onSaved} onCancel={onCancel} />;
   }

@@ -13,7 +13,7 @@
     en: {
       hello: 'Hello, I would like to ask about:', mode: 'Fulfilment', dine_in: 'Dine-in', delivery: 'Delivery', pickup: 'Pickup',
       orderNo: 'Order number', details: 'Details', confirms: 'The business confirms final price and availability.',
-      service: 'Service', taxes: 'Taxes', deliveryFees: 'Delivery fees', total: 'Total',
+      service: 'Service', taxes: 'Taxes', deliveryFees: 'Delivery Fees', total: 'Total',
     },
     ar: {
       hello: 'مرحبًا، أود الاستفسار عن:', mode: 'طريقة الاستلام', dine_in: 'داخل المكان', delivery: 'توصيل', pickup: 'استلام',
@@ -37,12 +37,14 @@
     chargeSettings(charges, modeId),
   );
 
-  // The rows a mode shows: tax, service (on-site) and delivery fee (delivery). A charge the page does not set is null.
+  // The rows a mode shows: tax, service (on-site, percent or flat) and delivery fee (delivery). A charge the page does not set is null.
   const chargeRows = (charges, modeId, computed) => {
     const settings = chargeSettings(charges, modeId);
     return {
       tax: settings.taxPercent ? { percent: settings.taxPercent, minor: computed.taxMinor } : null,
-      service: settings.servicePercent ? { percent: settings.servicePercent, minor: computed.serviceMinor } : null,
+      // a percent service shows its rate; a flat service (serviceFeeMinor) shows only the amount
+      service: settings.servicePercent ? { percent: settings.servicePercent, minor: computed.serviceMinor }
+        : settings.serviceFeeMinor ? { minor: computed.serviceMinor } : null,
       deliveryFee: settings.deliveryFeeMinor ? { minor: computed.deliveryFeeMinor } : null,
     };
   };
@@ -121,7 +123,7 @@
     const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
     const itemLines = items.map((item) => `• ${item.name} × ${item.qty}${item.options.length ? ` (${item.options.map((option) => `${option.name}: ${option.value}`).join(', ')})` : ''} — ${money(item.priceMinor * item.qty)}`);
     const chargeLines = [
-      rows.service && `${w.service} (${rows.service.percent}%): ${money(rows.service.minor)}`,
+      rows.service && `${w.service}${rows.service.percent ? ` (${rows.service.percent}%)` : ''}: ${money(rows.service.minor)}`,
       rows.tax && `${w.taxes} (${rows.tax.percent}%): ${money(rows.tax.minor)}`,
       rows.deliveryFee && `${w.deliveryFees}: ${money(rows.deliveryFee.minor)}`,
     ].filter(Boolean);

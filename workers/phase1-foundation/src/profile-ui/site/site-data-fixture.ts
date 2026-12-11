@@ -87,12 +87,11 @@ export const siteDataFixture = {
       "combo-beans-brew": { discount: { type: "percent", value: 20 }, priceMinorBefore: 2400, priceMinorAfter: 1920, badge: "combo", stickerText: { en: "COMBO", ar: "كومبو" }, endsAtUtc: "2027-12-31T00:00:00Z" },
     },
     offers: [
-      // productIds: final-next lists no items for this offer; kept from the earlier demo so the offer still shows (flagged)
-      { productIds: ["iced-caramel-latte", "butter-croissant"], title: "A little extra", description: "Add a pastry to any latte, save 2.00 EGP", priceMinor: 2000, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["butter-croissant", "flat-white"], title: "A better morning", description: "Coffee and pastry", priceMinor: 800, priceMinorBefore: 910, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
-      // The bundle image is its first product photo: the item order is chosen so it matches final-next where it can (offer-2, cover); Breakfast duo and Sweet pair differ (flagged).
-      { productIds: ["avocado-toast", "cappuccino"], title: "Breakfast duo", description: "Avocado toast and a cappuccino", priceMinor: 1100, priceMinorBefore: 1375, badge: "combo", stickerText: { en: "COMBO", ar: "كومبو" }, details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["iced-caramel-latte", "cardamom-bun"], title: "Sweet pair", description: "Iced caramel latte and a cardamom bun", priceMinor: 800, priceMinorBefore: 965, badge: null, stickerText: { en: "OFF", ar: "خصم" }, details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
+      // productIds give the bundle's photo (unless imageAssetId is set) and its prices; final-next lists no items for "A little extra" (details.includes is empty, so no Includes line).
+      { productIds: ["iced-caramel-latte", "butter-croissant"], title: "A little extra", description: "Add a pastry to any latte, save 2.00 EGP", priceMinor: 2000, badge: null, stickerText: { en: "OFF", ar: "خصم" }, imageAssetId: "offer-1", details: { ...comboBundleDetails, includes: [] }, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["butter-croissant", "flat-white"], title: "A better morning", description: "Coffee and pastry", priceMinor: 800, priceMinorBefore: 910, badge: null, stickerText: { en: "OFF", ar: "خصم" }, imageAssetId: "offer-2", details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["avocado-toast", "cappuccino"], title: "Breakfast duo", description: "Avocado toast and a cappuccino", priceMinor: 1100, priceMinorBefore: 1375, badge: "combo", stickerText: { en: "COMBO", ar: "كومبو" }, imageAssetId: "offer-1", details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["iced-caramel-latte", "cardamom-bun"], title: "Sweet pair", description: "Iced caramel latte and a cardamom bun", priceMinor: 800, priceMinorBefore: 965, badge: null, stickerText: { en: "OFF", ar: "خصم" }, imageAssetId: "offer-2", details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
       { productIds: ["market-focaccia", "butter-croissant", "cardamom-bun", "flat-white"], imageAssetId: "cover", title: "Family box", description: "Four items to share", priceMinor: 1750, priceMinorBefore: 2185, badge: "family", stickerText: { en: "FAMILY DEAL", ar: "عرض عائلي" }, details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
       { productIds: ["pour-over", "ethiopia-beans"], title: "Beans and brew", description: "Pour-over and Ethiopia beans", priceMinor: 1920, priceMinorBefore: 2400, badge: "limited", stickerText: { en: "LIMITED", ar: "محدود" }, details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
     ],
@@ -109,6 +108,7 @@ export const siteDataFixture = {
     cover: "/profile-assets/site/assets/cover.avif",
   },
   presentation: {
+    sectionHeadings: { combos: { en: "Combos" } },
     chips: [
       { label: "All", imageAssetId: "cat-coffee", category: null },
       { label: "Cold drinks", imageAssetId: "cat-cold", category: "cold" },
@@ -124,8 +124,8 @@ export const siteDataFixture = {
       { id: "delivery", label: { en: "Delivery", ar: "توصيل" } },
       { id: "pickup", label: { en: "Pickup", ar: "استلام" } },
     ],
-    // final-next: tax 14% of the subtotal; delivery and on-site add a flat 1.14 EGP (pickup none). The on-site flat fee has no field (flagged).
-    charges: { onsite: { taxPercent: 14 }, delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, pickup: { taxPercent: 14 } },
+    // final-next: tax 14% of the subtotal; on-site service and delivery fee are a flat 1.14 EGP each (pickup has no fee).
+    charges: { onsite: { taxPercent: 14, serviceFeeMinor: 114 }, delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, pickup: { taxPercent: 14 } },
     whatsapp: "https://wa.me/201004060919",
     business: { name: "Northside Coffee", area: "Queen Street West, Cairo" },
   },

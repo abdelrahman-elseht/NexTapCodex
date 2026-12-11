@@ -57,6 +57,13 @@ export function openStatusParts(openStatus: string): { status: string; detail: s
   return { status: status.trim(), detail: rest.join(" · ").trim() };
 }
 
+/** The open status translated with the page copy: "Open now" and "until 5:00 PM" (the time stays as the owner wrote it). */
+export function openStatusText(openStatus: string, copy: (key: string, values?: Record<string, string | number>) => string): { status: string; detail: string } {
+  const { status, detail } = openStatusParts(openStatus);
+  const until = /^until (.+)$/.exec(detail);
+  return { status: copy(status), detail: until?.[1] ? copy("until {time}", { time: until[1] }) : detail };
+}
+
 /** Number of filled stars for a rating string such as "4.5"; five when missing or not a number. */
 export function starCount(rating: string | undefined): number {
   const value = Number(rating);

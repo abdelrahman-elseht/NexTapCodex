@@ -1,5 +1,5 @@
 // Owns the Wi-Fi editor: the network (name, password or open network) above the visitor form.
-// Excludes visitor submissions and leads. Network saves PUT /wifi-network (moves the profile draft revision); the form saves PUT /wifi-form.
+// Excludes visitor submissions and leads. Network saves PUT /wifi-network with the QR SVG generated in this browser (wifi-qr-svg.ts); the form saves PUT /wifi-form.
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -10,6 +10,7 @@ import { pick, type Locale } from "../copy";
 import { Field, Segmented, Switch } from "./controls";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
+import { renderWifiQrSvg } from "./wifi-qr-svg";
 
 type FieldType = "text" | "email" | "phone" | "number";
 type WifiField = { name: string; type: FieldType; required: boolean; label: string };
@@ -28,6 +29,11 @@ const TYPES: Array<{ value: FieldType; en: string; ar: string }> = [
   { value: "email", en: "Email", ar: "بريد" },
   { value: "number", en: "Number", ar: "رقم" },
 ];
+
+/** The generator only throws on a payload no QR version can hold; the save then goes through without a stored code. */
+function renderWifiQrSvgSafely(ssid: string, password: string | null): string | null {
+  try { return renderWifiQrSvg(ssid, password); } catch { return null; }
+}
 
 type Props = { ctx: EditorContext; onDraftRevision: (revision: number) => void; onSaved: () => void; onCancel: () => void };
 
@@ -93,10 +99,13 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
     setError(null);
     try {
       if (networkKey(network!, open) !== initialNetwork) {
+        // The code is generated once per saved network. If generation fails, the network still saves without it and the customer page draws the code.
+        const qrSvg = renderWifiQrSvgSafely(ssid, open ? null : password);
         const saved = await ownerPut<{ draftRevision: number }>(ctx.businessId, ctx.pageId, "/wifi-network", {
           expectedRevision: network!.draftRevision,
           ssid,
           password,
+          qrSvg,
         });
         onDraftRevision(saved.draftRevision);
         setInitialNetwork(networkKey({ ...network!, ssid, password: password ?? null }, open));

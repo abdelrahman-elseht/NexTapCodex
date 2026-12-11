@@ -3,7 +3,7 @@
 // Excludes the section bands (site-profile-bands.ts) and the footer (site-profile-frame.ts).
 import { escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel } from "../profile-view-model";
-import { analyticsAttr, inlineStart, openStatusParts, siteAssetBase, siteGlyph, siteImageSources } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusText, siteAssetBase, siteGlyph, siteImageSources } from "./site-profile-helpers";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy, type SiteCopyLanguage } from "./site-copy";
 
@@ -11,25 +11,26 @@ const quickSlot = 72;   // the prototype's tile pitch: 68px tiles with 4px gaps
 
 function brandBar(name: string, language: SiteCopyLanguage): string {
   const align = language === "ar" ? "right" : "left";
-  return `<header class="site-head"><p class="abs os-sb body-lg site-brand-name" style="${inlineStart(language)}:20px; top:20.5px; width:350px; color:var(--white); text-align:${align};">${escapeHtml(name)}</p></header>`;
+  return `<header class="site-head"><p dir="auto" class="abs os-sb body-lg site-brand-name" style="${inlineStart(language)}:20px; top:20.5px; width:350px; color:var(--white); text-align:${align};">${escapeHtml(name)}</p></header>`;
 }
 
 // Two lines: the first word, then the rest. The second line keeps the prototype's "Coffee" box (left 18.79px, width 352.63px).
 function heroName(businessName: string): string {
   const [first = "", ...rest] = businessName.trim().split(/\s+/);
-  if (!rest.length) return `<span class="site-hero-line">${escapeHtml(first)}</span>`;
-  return `<span class="site-hero-line">${escapeHtml(first)}</span><span class="site-hero-line site-hero-line-2">${escapeHtml(rest.join(" "))}</span>`;
+  if (!rest.length) return `<span dir="auto" class="site-hero-line">${escapeHtml(first)}</span>`;
+  return `<span dir="auto" class="site-hero-line">${escapeHtml(first)}</span><span dir="auto" class="site-hero-line site-hero-line-2">${escapeHtml(rest.join(" "))}</span>`;
 }
 
 function heroRows(model: BusinessProfileViewModel): string {
+  const copy = siteCopy(model.language);
   const rows: string[] = [];
   if (model.location) {
-    rows.push(`<div class="site-hero-row">${siteGlyph("location", "site-hero-icon")}<p class="os-rg body site-hero-text">${escapeHtml(model.location)}</p></div>`);
+    rows.push(`<div class="site-hero-row">${siteGlyph("location", "site-hero-icon")}<p dir="auto" class="os-rg body site-hero-text">${escapeHtml(model.location)}</p></div>`);
   }
   if (model.openStatus) {
-    const { status, detail } = openStatusParts(model.openStatus);
-    const detailHtml = detail ? ` <span class="os-rg caption">${escapeHtml(detail)}</span>` : "";
-    rows.push(`<div class="site-hero-row">${siteGlyph("time", "site-hero-icon")}<p class="site-hero-text body"><span class="os-sb body">${escapeHtml(status)}</span>${detailHtml}</p></div>`);
+    const { status, detail } = openStatusText(model.openStatus, copy);
+    const detailHtml = detail ? ` <span dir="auto" class="os-rg caption">${escapeHtml(detail)}</span>` : "";
+    rows.push(`<div class="site-hero-row">${siteGlyph("time", "site-hero-icon")}<p class="site-hero-text body"><span dir="auto" class="os-sb body">${escapeHtml(status)}</span>${detailHtml}</p></div>`);
   }
   if (model.rating) {
     rows.push(`<div class="site-hero-row site-hero-rating">${siteGlyph("star", "site-hero-icon")}<p class="os-rg body site-hero-text" style="white-space:pre"> ${escapeHtml(model.rating)}</p></div>`);
@@ -53,15 +54,17 @@ const contactsIcon = '<svg class="contacts-ico" viewBox="0 0 24 24" aria-hidden=
   + '<g class="ico-plain"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></g>'
   + '<g class="ico-done"><circle cx="9" cy="8" r="4"/><path d="M1 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/><path d="M17 12l2.2 2.2L23 10"/></g></svg>';
 
-// The contact file (vcard) as a link, as the older renderer did; without one, the phone number opens the dialer. No contact means no band.
+// A button: shell.js builds the contact card from the business name and location carried in the data attributes
+// and downloads it, as the prototype does. No contact details means no band.
 function contactsBand(model: BusinessProfileViewModel, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   const vcard = model.contact.vcard?.trim();
   const phone = model.contact.phone.trim();
-  const href = vcard || (phone ? `tel:${phone}` : "");
-  if (!href) return "";
+  if (!vcard && !phone) return "";
   const tracking = vcard ? analyticsAttr(model.analyticsActions, "vcard") : "";
-  return `<div class="contacts-band"${sectionAttrs(ed, "add-contact", true)}><a class="contacts-btn" href="${escapeHtml(safeHref(href))}" aria-label="${escapeHtml(copy("Add {name} to contacts", { name: model.businessName }))}"${tracking}>${contactsIcon}<span>${copy("Add to contacts")}</span></a></div>`;
+  const name = escapeHtml(model.businessName);
+  const address = escapeHtml(model.location ?? "");
+  return `<div class="contacts-band"${sectionAttrs(ed, "add-contact", true)}><button class="contacts-btn" type="button" data-vcard-name="${name}" data-vcard-phone="${escapeHtml(phone)}" data-vcard-address="${address}" aria-label="${escapeHtml(copy("Add {name} to contacts", { name: model.businessName }))}"${tracking}>${contactsIcon}<span>${copy("Add to contacts")}</span></button></div>`;
 }
 
 // Today's update: the message runs on an endless tape (shell.js clones it to fill the bar). The label and age are not shown,
@@ -74,8 +77,9 @@ function updateBanner(model: BusinessProfileViewModel, ed: EditorMarks): string 
   return [
     `<section class="update" aria-label="${escapeHtml(copy("Today's update"))}"${sectionAttrs(ed, "update", true)}>`,
     '<div class="tape">',
-    '<div class="tape__track">',
-    `<ul class="tape__group"><li class="tape__item">${escapeHtml(update.message)}</li></ul>`,
+    '<div class="tape__track" dir="ltr">', // the loop moves left in both languages; the message inside keeps its own direction
+    // dir="auto": the owner's message keeps its own direction, so an English sentence in the Arabic page keeps its full stop at the end.
+    `<ul class="tape__group"><li class="tape__item" dir="auto">${escapeHtml(update.message)}</li></ul>`,
     "</div></div>",
     label ? `<span class="visually-hidden">${escapeHtml(label)}</span>` : "",
     "</section>",

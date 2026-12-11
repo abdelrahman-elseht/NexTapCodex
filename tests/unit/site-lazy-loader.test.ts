@@ -1,0 +1,205 @@
+// Runs lazy-loader.js in a vm context with a small fake DOM: each trigger starts the right group, taps wait for their group, and the hit counter stays honest.
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+const loaderPath = resolve("workers/phase1-foundation/public/profile-assets/site/lazy-loader.js");
+const windowsPath = resolve("workers/phase1-foundation/public/profile-assets/site/windows.js");
+
+class Node {
+  listeners: Record<string, Array<(event: unknown) => void>> = {};
+  parentNode: Node | null = null;
+  addEventListener(type: string, fn: (event: unknown) => void) { (this.listeners[type] ??= []).push(fn); }
+  appendChild(child: unknown) { return child; }
+  dispatch(type: string, event: Record<string, unknown> = {}) { (this.listeners[type] ?? []).forEach((fn) => fn(event)); }
+}
+class Element extends Node {
+  selectors: string[];
+  clicks = 0;
+  dataset: Record<string, string> = {};
+  connected = true;
+  constructor(selectors: string[] = []) { super(); this.selectors = selectors; }
+  get isConnected() { return this.connected; }
+  // Test elements have no ancestors: a control matches only itself.
+  closest(selector: string): Element | null {
+    const parts = selector.split(", ");
+    return this.selectors.some((s) => parts.includes(s)) ? this : null;
+  }
+  click() { this.clicks += 1; }
+}
+class HTMLElement extends Element {}
+
+function makeHarness() {
+  const registry = new Map<string, Element[]>();
+  const observers: Array<{ callback: (entries: unknown[]) => void; targets: Element[] }> = [];
+  const idle: Array<() => void> = [];
+  const timers: Array<() => void> = [];
+  const appended: Array<{ src?: string; href?: string; listeners: Node["listeners"]; loaded: boolean; sheet?: boolean }> = [];
+  const documentListeners = new Node();
+  const windowListeners = new Node();
+  const head = new Element(); const body = new Element();
+
+  const document = {
+    readyState: "loading",
+    head,
+    body,
+    addEventListener: (type: string, fn: (e: unknown) => void, options?: unknown) => documentListeners.addEventListener(`${type}${options ? ":capture" : ""}`, fn),
+    querySelector: (selector: string) => registry.get(selector)?.[0] ?? null,
+    querySelectorAll: (selector: string) => registry.get(selector) ?? [],
+    getElementById: () => null,
+    createElement: (tag: string) => {
+      const el = new HTMLElement();
+      const record = { listeners: el.listeners, loaded: false, tag } as { src?: string; href?: string; listeners: Node["listeners"]; loaded: boolean; tag: string; sheet?: boolean };
+      Object.defineProperty(el, "src", { set(v: string) { record.src = v; }, get() { return record.src; } });
+      Object.defineProperty(el, "href", { set(v: string) { record.href = v; }, get() { return record.href; } });
+      (el as unknown as { record: unknown }).record = record;
+      appended.push(record as never);
+      return el;
+    },
+  };
+  const context = {
+    window: null as unknown,
+    document,
+    performance: { now: () => 0 },
+    setTimeout: (fn: () => void) => { timers.push(fn); return timers.length; },
+    Element,
+    HTMLElement,
+    IntersectionObserver: class {
+      targets: Element[] = [];
+      constructor(public callback: (entries: unknown[]) => void) { observers.push(this as never); }
+      observe(el: Element) { this.targets.push(el); }
+      unobserve(el: Element) { this.targets = this.targets.filter((t) => t !== el); }
+      disconnect() { this.targets = []; }
+    },
+    requestIdleCallback: (fn: () => void) => { idle.push(fn); },
+  } as Record<string, unknown>;
+  context.window = context;
+  context.addEventListener = (type: string, fn: (e: unknown) => void) => windowListeners.addEventListener(type, fn);
+  createContext(context);
+  return { vm: context, context, registry, observers, idle, timers, appended, documentListeners, windowListeners, head, body, document };
+}
+
+// Fires load on every appended script or stylesheet until none is left pending, so promise chains run to the end.
+async function settle(h: ReturnType<typeof makeHarness>) {
+  for (let guard = 0; guard < 200; guard += 1) {
+    await new Promise((r) => setImmediate(r));
+    const next = h.appended.find((r) => !r.loaded);
+    if (!next) break;
+    next.loaded = true;
+    (next.listeners.load ?? []).forEach((fn) => fn({}));
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
+function boot() {
+  const h = makeHarness();
+  const catalogTab = new HTMLElement(['.tab[data-index="1"]']);
+  const cartTab = new HTMLElement(['.tab[data-index="2"]']);
+  const wifi = new HTMLElement(['[aria-controls="wifi-sheet"]']);
+  h.registry.set('.tab[data-index="1"]', [catalogTab]);
+  h.registry.set('.tab[data-index="2"]', [cartTab]);
+  h.registry.set('[aria-controls="wifi-sheet"]', [wifi]);
+  return { h, catalogTab, cartTab, wifi };
+}
+
+async function run(h: ReturnType<typeof makeHarness>) {
+  runInContext(await readFile(loaderPath, "utf8"), h.vm);
+}
+
+const groupsLoaded = (h: ReturnType<typeof makeHarness>) => (h.context.SiteLazyLoader as { loaded: () => string[] }).loaded();
+const scriptNames = (h: ReturnType<typeof makeHarness>) => h.appended.filter((r) => r.src).map((r) => (r.src as string).split("/").pop());
+
+describe("customer lazy loader", () => {
+  it("loads the catalog group when the catalog tab becomes visible, in dependency order", async () => {
+    const { h, catalogTab } = boot();
+    await run(h);
+    // the tab observer starts after the intro gate (no preloader in this harness, so on the next timer tick)
+    h.timers.forEach((fn) => fn());
+    const tabObserver = h.observers.find((o) => o.targets.includes(catalogTab));
+    expect(tabObserver).toBeDefined();
+    tabObserver!.callback([{ isIntersecting: true, target: catalogTab }]);
+    await settle(h);
+    expect(scriptNames(h)).toEqual(expect.arrayContaining(["catalog-data.js", "select-pill.js", "morph-dialog.js", "catalog.js"]));
+    expect(scriptNames(h).indexOf("catalog-data.js")).toBeLessThan(scriptNames(h).indexOf("catalog.js"));
+    expect(h.appended.some((r) => r.href === "/profile-assets/site/site-overlay.css")).toBe(true);
+    expect(groupsLoaded(h)).toContain("catalog");
+  });
+
+  it("starts the catalog group on pointer intent over the tab, before the tap lands", async () => {
+    const { h, catalogTab } = boot();
+    await run(h);
+    h.documentListeners.dispatch("pointerover:capture", { target: catalogTab });
+    await settle(h);
+    expect(groupsLoaded(h)).toContain("catalog");
+    expect(h.context.__lazyLog).toEqual(expect.arrayContaining([expect.objectContaining({ group: "catalog", reason: "intent" })]));
+  });
+
+  it("starts the Wi-Fi window group by proximity to its control", async () => {
+    const { h, wifi } = boot();
+    await run(h);
+    const io = h.observers.find((o) => o.targets.includes(wifi));
+    io!.callback([{ isIntersecting: true, target: wifi }]);
+    await settle(h);
+    expect(groupsLoaded(h)).toEqual(expect.arrayContaining(["windows", "catalog"]));
+    expect(h.context.__lazyLog).toEqual(expect.arrayContaining([expect.objectContaining({ group: "windows", reason: "proximity" })]));
+  });
+
+  it("holds a tap on a control whose group is not ready, replays it once loaded, and counts the hit", async () => {
+    const { h, catalogTab } = boot();
+    await run(h);
+    const tap = { target: catalogTab, preventDefault: () => { prevented += 1; }, stopImmediatePropagation: () => {} };
+    let prevented = 0;
+    h.documentListeners.dispatch("click:capture", tap);
+    expect(prevented).toBe(1);
+    expect(h.context.__lazyQueueHits).toBe(1);
+    expect(catalogTab.clicks).toBe(0);
+    await settle(h);
+    expect(catalogTab.clicks).toBe(1);
+    expect((h.context.SiteLazyLoader as { pending(): number }).pending()).toBe(0);
+  });
+
+  it("lets taps through without a hit once their group is loaded", async () => {
+    const { h, catalogTab } = boot();
+    await run(h);
+    h.documentListeners.dispatch("pointerover:capture", { target: catalogTab });
+    await settle(h);
+    let prevented = 0;
+    h.documentListeners.dispatch("click:capture", { target: catalogTab, preventDefault: () => { prevented += 1; }, stopImmediatePropagation: () => {} });
+    expect(prevented).toBe(0);
+    expect(h.context.__lazyQueueHits).toBe(0);
+  });
+
+  it("starts the cart group after catalog loads, so the first Add needs no hold", async () => {
+    const { h, catalogTab } = boot();
+    await run(h);
+    h.documentListeners.dispatch("pointerover:capture", { target: catalogTab });
+    await settle(h);
+    h.idle.forEach((fn) => fn());
+    await settle(h);
+    expect(groupsLoaded(h)).toEqual(expect.arrayContaining(["catalog", "cart"]));
+    expect(scriptNames(h).indexOf("cart-order.js")).toBeGreaterThan(scriptNames(h).indexOf("catalog.js"));
+  });
+
+  it("falls back to idle loading of every group after load, within the idle timeout", async () => {
+    const { h } = boot();
+    await run(h);
+    expect(groupsLoaded(h)).toEqual([]);
+    h.windowListeners.dispatch("load", {});
+    h.timers.forEach((fn) => fn());
+    expect(h.idle.length).toBeGreaterThan(0);
+    h.idle.forEach((fn) => fn());
+    await settle(h);
+    expect(groupsLoaded(h)).toEqual(expect.arrayContaining(["catalog", "windows", "cart"]));
+    expect(h.context.__lazyLog).toEqual(expect.arrayContaining([expect.objectContaining({ reason: "idle" })]));
+  });
+});
+
+describe("stored Wi-Fi QR image trigger", () => {
+  it("primes the stored image on the Wi-Fi control click or the first form input, not at page load", async () => {
+    const source = await readFile(windowsPath, "utf8");
+    expect(source).not.toContain('window.addEventListener("load", whenIdle');
+    expect(source).toContain('e.target.closest?.(\'[aria-controls="wifi-sheet"]\')) primeStoredQr()');
+    expect(source).toContain('wifiForm.addEventListener("input", primeStoredQr, { once: true })');
+  });
+});

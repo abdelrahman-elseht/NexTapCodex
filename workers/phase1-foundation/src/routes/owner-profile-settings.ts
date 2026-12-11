@@ -1,4 +1,4 @@
-// Owns owner routes for profile-view settings the inline editors save: order types and Wi-Fi network; excludes catalog, schedule, and Wi-Fi lead routes.
+// Owns owner routes for profile-view settings the inline editors save: order types and Wi-Fi network (with its generated QR SVG); excludes catalog, schedule, and Wi-Fi lead routes.
 // Mounted in routes/domain.ts. Revision fences come from owner-route-helpers; business rules live in domain/order-modes.ts and domain/wifi-network.ts.
 import { Hono } from "hono";
 import { z } from "zod";
@@ -43,7 +43,7 @@ router.put(owner + "/wifi-network", async (context) => {
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
   const body = await input(context, z.object({ expectedRevision: revision, ssid: z.string().max(200),
-    password: z.string().max(200).nullable() }).strict());
+    password: z.string().max(200).nullable(), qrSvg: z.string().max(32_000).nullable().optional() }).strict());
   const network = validateWifiNetwork(body);
   return context.json(await saveOwnerWifiNetwork(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",

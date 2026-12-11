@@ -1,4 +1,4 @@
-// Page values the site scripts read from the embedded site data block: business name, WhatsApp and phone for "Book now", the Vodafone Cash number, the Wi-Fi access settings, and the About text for the empty cart.
+// Page values the site scripts read from the embedded site data block: business name, WhatsApp and phone for "Book now", the Vodafone Cash number, the Wi-Fi access settings and the path of the stored QR file, and the About text for the empty cart.
 // Owns the mapping from BusinessProfileViewModel only. Excludes catalog data (site-data-fixture.ts), markup (site-profile-*.ts) and the browser code that reads it.
 import type { BusinessProfileViewModel, WifiVisitorViewModel } from "../profile-view-model";
 
@@ -21,12 +21,13 @@ const plainNumber = /^\+?(\d+)$/;
 
 function siteWifiData(wifi: WifiVisitorViewModel | undefined): WifiVisitorViewModel | null {
   if (!wifi) return null;
-  const { slug, formId, skipEnabled, ssid, password, fields, formEnabled } = wifi;
+  const { slug, formId, skipEnabled, ssid, password, fields, formEnabled, qrSvgPath } = wifi;
   return {
     slug, skipEnabled, ssid, fields,
     ...(formId === undefined ? {} : { formId }),
     ...(password === undefined ? {} : { password }),
     ...(formEnabled === undefined ? {} : { formEnabled }),
+    ...(qrSvgPath === undefined ? {} : { qrSvgPath }),
   };
 }
 

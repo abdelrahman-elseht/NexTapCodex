@@ -44,6 +44,15 @@ describe("minified site assets", () => {
     expect([...sourceOf("site.css").toString("utf8").matchAll(/(--[\w-]+)\s*:/g)].length).toBeGreaterThan(0);
   });
 
+  it("keeps the About scroll-linked highlight timeline and animation in the minified site.css", () => {
+    const minified = minifySiteFile("site.css", sourceOf("site.css")).toString("utf8");
+    const rule = minified.match(/\.about-hl span\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("animation-timeline:--about-para");
+    expect(rule).toContain("animation-name:about-fill");
+    expect(rule).toContain("animation-fill-mode:forwards");
+    expect(rule).not.toMatch(/animation:[^;]*--about-para/);
+  });
+
   it("buildSiteAssets writes minified files and copies vendor files unchanged", async () => {
     const outputRoot = join(await mkdtemp(join(tmpdir(), "site-assets-build-")), "profile-assets");
     outputs.push(join(outputRoot, ".."));

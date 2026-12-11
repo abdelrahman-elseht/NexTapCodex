@@ -81,6 +81,8 @@ export interface SiteData {
   /** Asset id to photo URL for the demo. Real pages leave it empty and use the published /media/<id>.avif route. */
   media: Record<string, string>;
   presentation: {
+    /** Recommendation heading per category id; absent means "Recommended in {category}". */
+    sectionHeadings?: Record<string, LocalizedText>;
     /** Chip bar; absent means All plus one chip per category. */
     chips?: Array<{ label: string; imageAssetId: string | null; category: string | null }>;
   };

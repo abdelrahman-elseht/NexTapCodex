@@ -47,6 +47,8 @@ export async function buildSiteAssets({ sourceRoot = profileAssetsRoot, outputRo
     await writeFile(join(outputRoot, source), minified);
     report.push({ source, sourceBytes: original.length, minifiedBytes: minified.length });
   }
+  // Keep overlay readiness on its own cacheable stylesheet. The base sheet remains responsible for
+  // geometry, so loading this layer after first paint cannot move the customer page.
   return report;
 }
 

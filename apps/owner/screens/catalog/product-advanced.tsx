@@ -1,7 +1,9 @@
-// Owns editing product option groups and display details within the catalog product form.
+// Owns editing product option groups, tags (shared picker), and includes within the catalog product form.
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
+import { ProductTagsPicker } from "@/apps/owner/screens/live-editor/editors/product-tags-picker";
+import { productTagsFrom, withProductTags } from "@/apps/owner/screens/live-editor/editors/product-tags";
 import { choiceLabel, isPricedChoice, parseCatalogPriceMinor, type CatalogProduct, type Locale, type Localized, type OptionChoice } from "./catalog-model";
 
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
@@ -13,9 +15,10 @@ export function ProductAdvanced({ product, locale, onChange }: Props) {
   return <>
     <section className="grid gap-2 sm:col-span-2" aria-label={text(locale, "Product details", "تفاصيل المنتج")}>
       <h3 className="font-medium">{text(locale, "Product details", "تفاصيل المنتج")}</h3>
-      {(["tags", "includes"] as const).map((key) => <label className="grid gap-1 text-sm" key={key}>{text(locale, key === "tags" ? "Tags (one per line, up to 6)" : "Includes (one per line, up to 12)", key === "tags" ? "الوسوم (سطر لكل وسم، حتى 6)" : "يشمل (سطر لكل عنصر، حتى 12)")}
-        <textarea className="min-h-20 rounded-md border bg-background px-3 py-2 text-sm" value={(details[key] ?? []).map((item) => val(item, locale)).join("\n")} onChange={(event) => onChange({ details: { ...details, [key]: event.target.value.split("\n").slice(0, key === "tags" ? 6 : 12).map((line) => ({ [locale]: line })) } })} />
-      </label>)}
+      <ProductTagsPicker locale={locale} tags={productTagsFrom(details)} onChange={(tags) => onChange({ details: withProductTags(details, tags) })} />
+      <label className="grid gap-1 text-sm">{text(locale, "Includes (one per line, up to 12)", "يشمل (سطر لكل عنصر، حتى 12)")}
+        <textarea className="min-h-20 rounded-md border bg-background px-3 py-2 text-sm" value={(details.includes ?? []).map((item) => val(item, locale)).join("\n")} onChange={(event) => onChange({ details: { ...details, includes: event.target.value.split("\n").slice(0, 12).map((line) => ({ [locale]: line })) } })} />
+      </label>
       {(details.facts ?? []).map((fact, index) => <div className="grid gap-2 sm:grid-cols-2" key={index}>{(["label", "value"] as const).map((key) => <label className="grid gap-1 text-sm" key={key}>{text(locale, key === "label" ? "Fact label" : "Fact value", key === "label" ? "عنوان المعلومة" : "قيمة المعلومة")}<Input maxLength={40} value={val(fact[key], locale)} onChange={(event) => onChange({ details: { ...details, facts: details.facts?.map((item, at) => at === index ? { ...item, [key]: { ...item[key], [locale]: event.target.value } } : item) } })} /></label>)}<Button type="button" variant="outline" onClick={() => onChange({ details: { ...details, facts: details.facts?.filter((_, at) => at !== index) } })}>{text(locale, "Remove fact", "حذف المعلومة")}</Button></div>)}
       {(details.facts?.length ?? 0) < 6 && <Button type="button" variant="outline" onClick={() => onChange({ details: { ...details, facts: [...(details.facts ?? []), { label: { [locale]: "" }, value: { [locale]: "" } }] } })}>{text(locale, "Add fact", "إضافة معلومة")}</Button>}
     </section>

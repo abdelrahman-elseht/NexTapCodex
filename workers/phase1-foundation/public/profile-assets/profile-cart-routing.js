@@ -7,8 +7,9 @@ globalThis.profileCartRouting = Object.freeze({
   calculateOrderCharges(lines, charges = {}) {
     const subtotalMinor = lines.reduce((sum, line) => sum + line.amountMinor * (line.quantity ?? 1), 0);
     const round = (amount) => Math.floor(amount + 0.5);
-    const serviceMinor = charges.servicePercent ? round(subtotalMinor * charges.servicePercent / 100) : 0;
-    const taxMinor = charges.taxPercent ? round((subtotalMinor + serviceMinor) * charges.taxPercent / 100) : 0;
+    const percentServiceMinor = charges.servicePercent ? round(subtotalMinor * charges.servicePercent / 100) : 0;
+    const serviceMinor = charges.servicePercent ? percentServiceMinor : (charges.serviceFeeMinor ?? 0);
+    const taxMinor = charges.taxPercent ? round((subtotalMinor + percentServiceMinor) * charges.taxPercent / 100) : 0;
     const deliveryFeeMinor = charges.deliveryFeeMinor ?? 0;
     return { subtotalMinor, serviceMinor, taxMinor, deliveryFeeMinor, totalMinor: subtotalMinor + serviceMinor + taxMinor + deliveryFeeMinor };
   },

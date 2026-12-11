@@ -1,0 +1,148 @@
+/* Loads customer-only module groups by intent and proximity. It owns group order, triggers and the click gate; module code stays in its own files.
+   A tap on a control whose group is still loading is held and replayed (safety net only; window.__lazyQueueHits counts it, normal use keeps it at 0). */
+(() => {
+  const base = '/profile-assets/site/';
+  const SHARED = '/profile-assets/profile-cart-routing.js';
+  // Group order is dependency order: cart and windows follow catalog, cart reuses the item sheet (window.editCartItem) and select-pill.
+  const GROUPS = {
+    catalog: { css: true, scripts: ['catalog-data', 'select-pill', 'morph-dialog', 'catalog'] },
+    windows: { after: 'catalog', scripts: ['windows'] },
+    cart: { after: 'catalog', scripts: [SHARED, 'cart-order', 'pager-request', 'cart'] },
+  };
+  const whenIdle = (callback) => (window.requestIdleCallback ? window.requestIdleCallback(callback, { timeout: 4000 }) : setTimeout(callback, 1000));
+  const loadedGroups = new Set();
+  const loadedScripts = new Set();
+  const pendingGroups = {};
+  const queued = [];
+  let bypass = false;
+  window.__lazyQueueHits = 0;
+
+  // The groups a control needs before its click can run. Anything not listed needs nothing extra.
+  const requiredGroups = (element) => {
+    const groups = [];
+    if (element.closest('.tab[data-index="1"], .offer, [data-md-trigger]')) groups.push('catalog');
+    if (element.closest('.tab[data-index="2"], #add-cart')) groups.push('cart');
+    if (element.closest('[aria-controls="wifi-sheet"]')) groups.push('windows');
+    return groups;
+  };
+  const missingGroups = (element) => requiredGroups(element).filter((name) => !loadedGroups.has(name));
+
+  const loadStyle = () => new Promise((resolve, reject) => {
+    const existing = document.querySelector('link[data-lazy-overlay]');
+    if (existing) {
+      if (existing.sheet) return resolve();
+      existing.addEventListener('load', resolve, { once: true });
+      existing.addEventListener('error', reject, { once: true });
+      return;
+    }
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = `${base}site-overlay.css`;
+    link.dataset.lazyOverlay = 'true';
+    link.addEventListener('load', resolve, { once: true });
+    link.addEventListener('error', reject, { once: true });
+    document.head.appendChild(link);
+  });
+
+  const loadScript = (name) => new Promise((resolve, reject) => {
+    if (loadedScripts.has(name)) return resolve();
+    const script = document.createElement('script');
+    script.src = name.startsWith('/') ? name : `${base}${name}.js`;
+    script.async = false;
+    script.addEventListener('load', () => { loadedScripts.add(name); resolve(); }, { once: true });
+    script.addEventListener('error', () => reject(new Error(`Unable to load ${name}`)), { once: true });
+    document.body.appendChild(script);
+  });
+
+  // Replays held taps whose groups are now all loaded; taps still waiting stay queued.
+  const flush = () => {
+    const ready = queued.filter(({ groups }) => groups.every((name) => loadedGroups.has(name)));
+    ready.forEach((item) => queued.splice(queued.indexOf(item), 1));
+    bypass = true;
+    try { ready.forEach(({ control }) => control.isConnected && control.click()); }
+    finally { bypass = false; }
+  };
+
+  // window.__lazyLog records each trigger that starts a group (reason, time); tests read it to show what loaded a module.
+  window.__lazyLog = [];
+  const ensure = (name, reason = "dependency") => {
+    if (loadedGroups.has(name)) return Promise.resolve();
+    if (pendingGroups[name]) return pendingGroups[name];
+    window.__lazyLog.push({ group: name, reason, at: Math.round(performance.now()) });
+    const group = GROUPS[name];
+    pendingGroups[name] = (async () => {
+      if (group.after) await ensure(group.after, "dependency");
+      if (group.css) await loadStyle();
+      for (const script of group.scripts) await loadScript(script);
+      loadedGroups.add(name);
+      if (name === 'catalog') whenIdle(() => ensure('cart', 'after-catalog'));
+      flush();
+    })().catch(() => {
+      delete pendingGroups[name];
+      if (queued.length) setTimeout(() => ensure(name), 1000);
+    });
+    return pendingGroups[name];
+  };
+
+  // A tap on a control whose group is not ready yet is held, then replayed once it is.
+  document.addEventListener('click', (event) => {
+    if (bypass || !(event.target instanceof Element)) return;
+    const groups = missingGroups(event.target);
+    if (!groups.length) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const control = event.target.closest('a, button, .offer, [data-md-trigger]') || event.target;
+    if (!(control instanceof HTMLElement)) return;
+    window.__lazyQueueHits += 1;
+    queued.push({ control, groups: requiredGroups(event.target) });
+    groups.forEach((name) => ensure(name, 'tap'));
+  }, true);
+
+  // Intent: pointer or focus over a control starts its group before the tap lands.
+  const onIntent = (event) => {
+    if (!(event.target instanceof Element)) return;
+    missingGroups(event.target).forEach((name) => ensure(name, 'intent'));
+  };
+  ['pointerover', 'pointerdown', 'touchstart', 'focusin'].forEach((type) => document.addEventListener(type, onIntent, { capture: true, passive: true }));
+
+  // Proximity: the Wi-Fi control starts its group one viewport before it reaches the screen. Product cards are made by catalog.js, so the catalog tab trigger covers them.
+  const proximity = [
+    ['[aria-controls="wifi-sheet"]', 'windows'],
+  ];
+  if ('IntersectionObserver' in window) {
+    const groupOf = new Map();
+    const observer = new IntersectionObserver((entries) => {
+      entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
+        observer.unobserve(entry.target);
+        ensure(groupOf.get(entry.target), 'proximity');
+      });
+    }, { rootMargin: '100% 0px' });
+    proximity.forEach(([selector, group]) => document.querySelectorAll(selector).forEach((el) => {
+      groupOf.set(el, group);
+      observer.observe(el);
+    }));
+  }
+
+  // The first-visit intro (about 6 s) covers the page: the tab bar counts as visible only after it ends.
+  const intro = document.getElementById('preloader');
+  const introPlays = Boolean(intro && !intro.hidden);
+  const tabs = [['.tab[data-index="1"]', 'catalog'], ['.tab[data-index="2"]', 'cart']].map(([selector, group]) => [document.querySelector(selector), group]).filter(([el]) => el);
+  const afterIntro = (callback) => setTimeout(callback, introPlays ? 6000 : 0);
+  if (tabs.length && 'IntersectionObserver' in window) {
+    afterIntro(() => {
+      const tabObserver = new IntersectionObserver((entries) => {
+        entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
+          tabObserver.unobserve(entry.target);
+          ensure(tabs.find(([el]) => el === entry.target)[1], 'tab-visible');
+        });
+      });
+      tabs.forEach(([el]) => tabObserver.observe(el));
+    });
+  }
+
+  // Idle fallback: anything still missing loads when the browser is idle, within 4 s of the intro ending (or of load on repeat visits).
+  const fallback = () => afterIntro(() => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle'))));
+  if (document.readyState === 'complete') fallback(); else window.addEventListener('load', fallback, { once: true });
+
+  globalThis.SiteLazyLoader = Object.freeze({ ensure, pending: () => queued.length, loaded: () => [...loadedGroups] });
+})();

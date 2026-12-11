@@ -183,6 +183,17 @@
       go,
       hooks,
       row,
+      // back to the first item, for when the row's items are replaced (the item window's photos on each open)
+      reset() {
+        if (frame) { cancelAnimationFrame(frame); frame = 0; }
+        velocity = 0;
+        index = 0;
+        measure();
+        x = target = stops[0] ?? 0;
+        makeDots();
+        markDot();
+        render();
+      },
     };
   }
 
@@ -235,13 +246,32 @@
     }
   }
 
+  // The item window's photos (final-next's photo sheet): the same swipe and auto-advance. Its slides are filled on each
+  // open, so the catalog calls window.sheetCarousel.reset() then. The track is empty at load, so it is set up here directly.
+  const photoTrack = document.getElementById('photo-track');
+  if (photoTrack) {
+    const sheet = setupRow(photoTrack);
+    window.sheetCarousel = sheet;
+    if (!reduceMotion.matches) autoplay(sheet);
+  }
+
+  const mounted = new WeakSet();
+  const mount = (row) => {
+    if (mounted.has(row)) return;
+    mounted.add(row);
+    const carousel = setupRow(row);
+    if (row.dataset.autoplay !== undefined && !reduceMotion.matches) autoplay(carousel);
+  };
+  // Rows filled by a lazy-loaded script (data-filled-later: the offer rows the catalog builds) are mounted by that script.
+  window.SiteCarousel = { mount };
+
   document.querySelectorAll('[data-carousel]').forEach((row) => {
+    if (row.dataset.filledLater !== undefined && row.children.length === 0) return;
     // The owner editor keeps an empty band visible so it can be filled; the public page hides it.
     if (row.children.length === 0 && !document.documentElement.dataset.nextapEditor) {
       row.closest('section')?.setAttribute('hidden', '');
       return;
     }
-    const carousel = setupRow(row);
-    if (row.dataset.autoplay !== undefined && !reduceMotion.matches) autoplay(carousel);
+    mount(row);
   });
 })();

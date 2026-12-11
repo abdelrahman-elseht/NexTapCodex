@@ -5,7 +5,7 @@ import { escapeHtml, safeHref, type BusinessProfileViewModel } from "../profile-
 import { socialPlatform } from "../../domain/profile-tracking";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy } from "./site-copy";
-import { analyticsAttr, siteAssetBase, siteIconSrc } from "./site-profile-helpers";
+import { analyticsAttr, siteIconSrc } from "./site-profile-helpers";
 
 const actionGlyphs = {
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
@@ -40,8 +40,14 @@ function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => s
 
 export function renderSiteFrame(model: BusinessProfileViewModel): string {
   const copy = siteCopy(model.language);
-  // The wordmark is the first word of the business name in capitals (NORTHSIDE for "Northside Coffee").
-  const wordmark = escapeHtml((model.brandName.trim().split(/\s+/)[0] ?? "").toUpperCase());
+  // The wordmark is the business name's first Latin word in capitals (NORTHSIDE for "Northside Coffee"), on Arabic pages too.
+  // A name with no Latin letters uses the Arabic rule: Arabic names put the category first ("مقهى نورثسايد"), so the last word is the wordmark,
+  // stretched rather than letter-spaced so the glyphs stay joined.
+  const names = model.brandName.trim().split(/\s+/);
+  const isArabic = model.language === "ar";
+  const latinWord = names.find((name) => /[A-Za-z]/.test(name));
+  const arabicWordmark = isArabic && latinWord === undefined;
+  const wordmark = escapeHtml((latinWord ?? (isArabic ? names[names.length - 1] : names[0]) ?? "").toUpperCase());
   const vcard = model.contact.vcard?.trim();
   return [
     '<!-- The gradient for the footer wordmark, written once (every footer copy points at it). -->',
@@ -64,15 +70,15 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     "      </ul>",
     `      ${footerSocials(model, copy)}`,
     "    </div>",
-    '    <p aria-hidden="true" class="footer-word" data-reveal>',
+    `    <p aria-hidden="true" class="footer-word" data-reveal>`,
     '      <svg viewBox="0 0 1000 152" focusable="false">',
-    `        <text transform="translate(0 150) scale(1 1.26)" textLength="1000" lengthAdjust="spacing">${wordmark}</text>`,
+    `        <text transform="translate(0 150) scale(1 1.26)" textLength="1000" lengthAdjust="${arabicWordmark ? "spacingAndGlyphs" : "spacing"}">${wordmark}</text>`,
     "      </svg>",
     "    </p>",
     '    <div class="footer-bottom" data-reveal>',
     '      <div class="footer-meta">',
     `        <p class="footer-notice">© ${new Date().getFullYear()}</p>`,
-    `        <p class="footer-powered">${escapeHtml(copy("Powered by"))} <img class="footer-powered-logo" src="${siteAssetBase}/nextap-logo.svg" alt="NexTap" width="104" height="11"></p>`,
+    `        <p class="footer-powered">${escapeHtml(copy("Powered by"))} <svg class="footer-powered-logo" width="104" height="11" viewBox="0 0 104 11" preserveAspectRatio="none" data-asset-icon="nextap-logo" role="img" aria-label="NexTap"></svg></p>`,
     "      </div>",
     "    </div>",
     "  </footer>",
@@ -80,7 +86,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     '<!-- The brand bar, written once. Every page with a [data-brandbar] slot gets a copy of it. -->',
     '<template id="brandbar-tpl">',
     '  <header class="brandbar">',
-    `    <p class="brand-name">${escapeHtml(model.brandName)}</p>`,
+    `    <p dir="auto" class="brand-name">${escapeHtml(model.brandName)}</p>`,
     "  </header>",
     "</template>",
   ].join("\n");

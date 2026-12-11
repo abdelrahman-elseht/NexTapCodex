@@ -32,6 +32,7 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
     "catalog-products": ["Product", "المنتج"],
     "catalog-categories": ["Categories", "الفئات"],
     "catalog-offers": ["Offers", "العروض"],
+    "catalog-import": ["Import catalog", "استيراد الكتالوج"],
     "order-charges": ["Order charges", "رسوم الطلب"],
     "order-modes": ["Order types", "أنواع الطلب"],
     "social-links": ["Social link", "رابط التواصل"],

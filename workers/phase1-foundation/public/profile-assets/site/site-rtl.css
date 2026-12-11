@@ -20,27 +20,23 @@
   unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+0660-0669, U+0020-007E;
 }
 
+/* !important: site.css sets Open Sans on classes (.group-label, .os-sb), which out-rank this selector; Arabic pages use Tajawal for all text. */
+html[dir="rtl"] { --font-arabic: "Tajawal", system-ui, sans-serif; }
 html[dir="rtl"] *:not(svg):not(svg *) {
-  font-family: "Tajawal", system-ui, sans-serif;
+  font-family: var(--font-arabic) !important;
 }
 
 /* Mirroring (slice 4b). Inline offsets are mirrored by the server (inlineStart, mirrorTabbar). These rules mirror the
    class-based physical left/right, padding, margin, text-align and origin rules that the Arabic layout needs. Each value
    keeps its distance from the start edge; site.css stays verbatim. */
 html[dir="rtl"] .contacts-btn { left: auto; right: 16px; }
-html[dir="rtl"] .tab-icon { left: auto; right: 53px; }
-html[dir="rtl"] .tab-bubble { left: auto; right: 0; }
-/* the bar art is drawn for the left-to-right order; flipping it puts Home's notch under the right-hand tab (TAB_CX stays the same) */
-html[dir="rtl"] .tabbar-bar { transform: scaleX(-1); }
 html[dir="rtl"] .site-hero-meta { padding-left: 0; padding-right: 113px; }
 html[dir="rtl"] .site-hero-row.site-hero-rating { padding-left: 0; padding-right: 60.5px; }
 html[dir="rtl"] .site-hero-line-2 { margin-left: 0; margin-right: 2.79px; }
 html[dir="rtl"] .flip-ptxt { left: auto; right: 12px; }
-html[dir="rtl"] .flip-item { transform: translateX(24px); }
-html[dir="rtl"] .flip-cta svg { transform: scaleX(-1); }
-html[dir="rtl"] .flip-cta:hover svg { transform: scaleX(-1) translateX(4px); }
+/* the bullet arrows point at their text: in Arabic the text sits to the left of the arrow, so the arrow faces left */
+html[dir="rtl"] .flip-list svg { transform: scaleX(-1); }
 html[dir="rtl"] .faq-q { text-align: right; border-radius: 18px 18px 6px 18px; }
-html[dir="rtl"] .faq-row { transform-origin: left bottom; }
 html[dir="rtl"] .pay { padding-left: 0; padding-right: 12px; }
 html[dir="rtl"] button.pay { padding: 0 12px 0 0; text-align: right; }
 html[dir="rtl"] .hero-title { margin-left: 0; margin-right: 16px; }
@@ -50,9 +46,6 @@ html[dir="rtl"] .offers-count { text-align: left; }
 html[dir="rtl"] .offer-label { left: auto; right: 12px; }
 html[dir="rtl"] .offer-panel { left: auto; right: 0; }
 html[dir="rtl"] .glass { left: auto; right: -8px; }
-html[dir="rtl"] .chips { margin-left: 0; margin-right: -16px; }
-html[dir="rtl"] .chip { padding: 0 4px 0 0; }
-html[dir="rtl"] .chip-text { padding: 0 8px 0 16px; }
 html[dir="rtl"] .product-add { left: auto; right: 142px; }
 html[dir="rtl"] .sheet-close { left: auto; right: 302px; }
 html[dir="rtl"] .sheet-dialog .sheet-close { inset: 8px auto auto 8px; }
@@ -60,6 +53,26 @@ html[dir="rtl"] .scroll-thumb { right: auto; left: 2px; }
 html[dir="rtl"] .pay-head, html[dir="rtl"] .wifi-front .pay-title { padding-right: 0; padding-left: 44px; }
 html[dir="rtl"] .cart-sum-row small { margin-left: 0; margin-right: 2px; }
 html[dir="rtl"] .hours-row .time { text-align: left; }
+
+/* The cart item text keeps English's 8 px start and 16 px end padding: mirrored, the 16 px goes on the left. */
+html[dir="rtl"] .cart-item-info { padding: 8px 8px 8px 16px; }
+/* The review card keeps English's 16 px start inset and 40 px end inset: mirrored, the 40 px goes on the left. */
+html[dir="rtl"] .review { padding: 16px 16px 16px 40px; }
+/* Arabic names use Tajawal in the wordmark and read in the box's own direction, so the wordmark starts at the same edge as the English one.
+   The wordmark is the business name's Latin word (NORTHSIDE), which Tajawal sets in the same bold face as the page. */
+html[dir="rtl"] .footer-word text { font-family: "Tajawal", system-ui, sans-serif; font-weight: 700; direction: ltr; }
+/* Motion parity: the FAQ answer scales from the same origin and the service text slides in from the same side as on English pages. */
+/* Carousel rows run left to right on Arabic pages too, so a swipe or auto-advance moves the same way; each item keeps its own direction. */
+html[dir="rtl"] .carousel, html[dir="rtl"] .photo-dots { direction: ltr; }
+html[dir="rtl"] .carousel > * { direction: rtl; }
+/* Numeric controls keep the English order (minus, count, plus) on Arabic pages. */
+html[dir="rtl"] .stepper, html[dir="rtl"] .cart-qty { direction: ltr; }
+/* A percentage in a charge label ("Taxes (14%)") and the "x2" quantity keep their left-to-right order. */
+html[dir="rtl"] .cart-sum-row small { direction: ltr; unicode-bidi: isolate; }
+/* The Instagram field is a URL: it reads left to right, with its Arabic placeholder after the domain. */
+html[dir="rtl"] .pay-input[type="url"] { direction: ltr; text-align: right; }
+/* The Vodafone dial code is left-to-right text: it stays in its order and keeps the Arabic alignment. */
+html[dir="rtl"] #vf-code { direction: ltr; text-align: right; unicode-bidi: isolate; }
 
 /* Rolling numbers keep left-to-right digit order inside Arabic text (otherwise 3.60 reads as 06.3). */
 html[dir=rtl] flow-number{direction:ltr;unicode-bidi:isolate}

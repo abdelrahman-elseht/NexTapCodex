@@ -15,6 +15,8 @@ import { PhotoPicker, type EditorContext } from "./photo-picker";
 import { endOffer, listOffers, saveOffer, type OfferDraft, type OfferSchedule } from "./offers-api";
 import { suggestCatalogTranslation } from "./catalog-translation";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
+import { ProductTagsPicker } from "./product-tags-picker";
+import { productTagsFrom, withProductTags, type ProductTag } from "./product-tags";
 
 type Props = { ctx: EditorContext; item: string | null; context: SelectContext | null; onSaved: () => void; onCancel: () => void };
 type Loaded = { catalog: CatalogState; offers: OfferSchedule[] };
@@ -46,6 +48,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
   const [description, setDescription] = useState("");
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [options, setOptions] = useState<OptionDraft[]>([]);
+  const [tags, setTags] = useState<ProductTag[]>([]);
   const [visible, setVisible] = useState(true);
   const [offer, setOffer] = useState<OfferChoice>(NO_OFFER);
   const [initialOffer, setInitialOffer] = useState<OfferChoice>(NO_OFFER);
@@ -69,6 +72,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         setImageType(product.imageContentType ?? null);
         setCategoryIds(product.categoryIds ?? []);
         setOptions(optionDraftsFrom(product.options, locale));
+        setTags(productTagsFrom(product.details));
         setVisible(product.visible);
         setOffer(choice);
         setInitialOffer(choice);
@@ -104,6 +108,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     const text = description.trim();
     const product: CatalogProduct = {
       ...base, title: { ...base.title, [locale]: name, [locale === "en" ? "ar" : "en"]: otherTitle.trim() }, description: { ...base.description, [locale]: text }, priceMinor, visible, categoryIds, options: productOptions, imageAssetId,
+      details: withProductTags(base.details, tags),
     };
     const products = isNew ? [...catalog.products, product] : catalog.products.map((entry) => (entry.id === productId ? product : entry));
     setError(null);
@@ -173,6 +178,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
           onToggle={(id) => setCategoryIds(categoryIds.includes(id) ? categoryIds.filter((entry) => entry !== id) : [...categoryIds, id])}
         />
         {categorySelectionError(categoryIds, locale) && <p role="status" className="text-sm text-destructive">{pick(locale, "Choose at least one category before saving.", "اختر فئة واحدة على الأقل قبل الحفظ.")}</p>}
+        <ProductTagsPicker locale={locale} tags={tags} onChange={setTags} />
         <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} />
         <OfferFields locale={locale} value={offer} onChange={setOffer} />
         <Switch checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />

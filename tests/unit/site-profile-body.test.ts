@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { renderSiteProfileBody } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-profile";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+import { sitePreloaderGateScript } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-preloader";
+import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
 import { readFileSync } from "node:fs";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
+
+// The demo with its live offers removed, so the server renders the top pick cards.
+const withoutLiveOffers = (): BusinessProfileViewModel => {
+  const model: BusinessProfileViewModel = { ...northsideDemoProfile };
+  delete model.liveOffers;
+  return model;
+};
 
 const sparse: BusinessProfileViewModel = {
   language: "en",
@@ -52,12 +61,30 @@ describe("bound site profile body", () => {
     expect(html.indexOf('<!-- site stylesheet -->')).toBeLessThan(html.indexOf('<div class="app">'));
   });
 
+  it("renders the intro left-to-right in both languages, so the counter and letters read the same", () => {
+    const english = renderSitePage(northsideDemoProfile);
+    const arabic = renderSitePage(northsideDemoProfileAr);
+    for (const html of [english, arabic]) expect(html).toContain('<div id="preloader" hidden dir="ltr">');
+  });
+
+  it("scales the intro to final-next x 0.8: hides at 6 s, the gate fallback waits past the hide", () => {
+    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
+    expect(css).toContain("animation: pl-hide 0s linear 6s forwards;");
+    expect(css).toContain("animation: pl-rule 6s linear forwards;");
+    expect(css).toContain("animation-delay: 4.48s;");
+    expect(css).toContain("animation-duration: 1.04s;");
+    const fallback = Number(/setTimeout\(remove, (\d+)\)/.exec(sitePreloaderGateScript)?.[1]);
+    expect(fallback).toBeGreaterThan(6000);
+  });
+
   it("renders the prototype profile sections from the northside fixture", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
-    expect(html).toContain('<p class="abs os-sb body-lg site-brand-name" style="left:20px; top:20.5px; width:350px; color:var(--white); text-align:left;">Northside Coffee</p>');
+    expect(html).toContain('<p dir="auto" class="abs os-sb body-lg site-brand-name" style="left:20px; top:20.5px; width:350px; color:var(--white); text-align:left;">Northside Coffee</p>');
     for (const heading of [...sectionHeadings, "About Northside"]) expect(html).toContain(`>${heading}</h2>`);
     expect(html.match(/class="flip"/g)).toHaveLength(3);
-    expect(html.match(/class="photo-card"/g)).toHaveLength(3 + 3);
+    // Top picks is filled by catalog.js from the live offers (the demo has six), so only the three locations are server-rendered cards.
+    expect(html).toContain("id=\"home-offers\"");
+    expect(html.match(/class="photo-card"/g)).toHaveLength(3);
     expect(html.match(/class="review"/g)).toHaveLength(3);
     expect(html).toContain('data-book="Thoughtful brews, from 60.00 EGP"');
     expect(html).toContain('href="tel:+14165550148"');
@@ -94,7 +121,7 @@ describe("bound site profile body", () => {
 
   it("shows the review note as the second line under the author, and omits it when empty", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
-    expect(html).toMatch(/MAYA R\.<\/p>\s*<p class="os-rg caption">Regular since 2022<\/p>/);
+    expect(html).toMatch(/MAYA R\.<\/p>\s*<p dir="auto" class="os-rg caption">Regular since 2022<\/p>/);
     const noNote = renderSiteProfileBody({ ...northsideDemoProfile, testimonials: [{ quote: "Plain", author: "ANA", rating: "4.0" }] });
     expect(noNote).toContain("ANA");
     expect(noNote).not.toContain('<p class="os-rg caption"></p>');
@@ -107,12 +134,13 @@ describe("bound site profile body", () => {
   });
 
   it("renders one optional line break in a top pick name as a second line, and no raw newline", () => {
-    const html = renderSiteProfileBody(northsideDemoProfile);
-    expect(html).toContain('<span class="os-sb body-lg text-1">Northside</span>');
-    expect(html).toContain('<p class="os-sb body-lg text-1">Flat White</p>');
+    // Without live offers the server renders the top pick cards (the fallback).
+    const html = renderSiteProfileBody(withoutLiveOffers());
+    expect(html).toContain('<span dir="auto" class="os-sb body-lg text-1">Northside</span>');
+    expect(html).toContain('<p dir="auto" class="os-sb body-lg text-1">Flat White</p>');
     expect(html).not.toContain("Northside\nFlat White");
-    const plain = renderSiteProfileBody({ ...northsideDemoProfile, topPicks: [{ id: "x", name: "Filter", description: "d", price: "3.00 EGP", image: { src: "/a.png", alt: "" } }] });
-    expect(plain).toContain('<p class="os-sb body-lg text-1">Filter</p>');
+    const plain = renderSiteProfileBody({ ...withoutLiveOffers(), topPicks: [{ id: "x", name: "Filter", description: "d", price: "3.00 EGP", image: { src: "/a.png", alt: "" } }] });
+    expect(plain).toContain('<p dir="auto" class="os-sb body-lg text-1">Filter</p>');
   });
 
   it("adds the Wi-Fi tile only when Wi-Fi is published", () => {

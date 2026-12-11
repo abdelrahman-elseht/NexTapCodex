@@ -109,7 +109,12 @@
     for (const category of categories) {
       const members = shown.filter((p) => (p.categoryIds || []).includes(category.id));
       if (members.length === 0 && !editorMode) continue;
-      sections.push({ id: category.id, title: SiteCopy.t('Recommended in {category}', { category: text(category.title) }) });
+      // the owner's heading for this category when the page sets one (final-next: Combos has no "Recommended in" prefix)
+      const heading = data.presentation?.sectionHeadings?.[category.id];
+      // lead + name: the heading's two lines ("Recommended in" beside SEE MORE, the category name under it)
+      sections.push(heading
+        ? { id: category.id, title: text(heading) }
+        : { id: category.id, title: SiteCopy.t('Recommended in {category}', { category: text(category.title) }), lead: SiteCopy.t('Recommended in'), name: text(category.title) });
       for (const member of members) products.push(mapProduct(member, category.id, media, liveProductOffer(member)));
     }
     if (editorMode) {
@@ -130,6 +135,7 @@
       const members = bundle.productIds.map((id) => byId.get(id)).filter(Boolean);
       if (members.length === 0) continue;
       const groups = (bundle.options || []).map(mapGroup);
+      const details = mapDetails(bundle.details);
       offers.push(offer({
         cartProductId: `__bundle_offer_${bundleIndex}`,
         priceMinor: bundle.priceMinor,
@@ -140,10 +146,11 @@
         title: bundle.title || members.map((m) => text(m.title)).join(' + '),
         price: money(bundle.priceMinor),
         detail: bundle.description || '',
-        includes: members.map((m) => text(m.title)),
+        // the items it includes: the bundle's own list when it sets one (an empty list hides the Includes line), else its products
+        includes: bundle.details?.includes ? details.includes : members.map((m) => text(m.title)),
         image: photoUrl(bundle.imageAssetId || members[0].imageAssetId, media),
         // the bundle's own tags, facts and option groups (the item window); enhanced like a product with options
-        details: mapDetails(bundle.details),
+        details,
         options: groups,
         enhanced: groups.some((group) => group.rich),
       }));

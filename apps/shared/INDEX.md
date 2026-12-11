@@ -4,7 +4,7 @@ Parent: [apps index](../INDEX.md). This directory owns reusable React applicatio
 
 It excludes product feature pages and Worker authorization rules. Server authorization remains authoritative at each Worker boundary.
 
-`api-client.ts` owns typed HTTP transport/errors; `auth.tsx` and `locale.tsx` own shared session and language context; `app-shell.tsx` and `action-palette.tsx` compose responsive shared chrome; `data-state.tsx` provides reusable request states; `offer-fields.tsx` is the owner/staff scheduled-offer form and its validation. Registry components live in `components/` and are installed through this folder's `components.json`.
+`api-client.ts` owns typed HTTP transport/errors; `auth.tsx` and `locale.tsx` own shared session and language context; `app-shell.tsx` and `action-palette.tsx` compose responsive shared chrome; `data-state.tsx` provides reusable request states; `offer-fields.tsx` is the owner/staff scheduled-offer form and its validation. `order-charges-service.ts` holds the on-site percent-or-flat service choice shared by the owner and staff charge editors. Registry components live in `components/` and are installed through this folder's `components.json`.
 
 `dev-worker-proxy.ts` defines the loopback-only Vite proxy for Worker routes. Staff and owner development servers proxy `/admin`, `/owner`, `/api`, and `/local` to `NEXTAP_WORKER_ORIGIN`, defaulting to the normal local Worker at port 8787; production builds do not use this proxy.
 

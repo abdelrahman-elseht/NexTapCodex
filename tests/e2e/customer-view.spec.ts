@@ -90,7 +90,7 @@ test.describe("customer view (repo page)", () => {
 
   // Taps the first unpicked single-choice option; returns its element handle so callers can check that same node.
   async function tapOption(page: Page) {
-    const row = page.locator('.sheet .option[role="radio"][aria-checked="false"]:not(:disabled)').first();
+    const row = page.locator('.sheet .sel-row[role="radio"][aria-checked="false"]:not([aria-disabled="true"])').first();
     const handle = await row.elementHandle({ timeout: 5_000 });
     await row.tap();
     return handle;
@@ -170,7 +170,7 @@ test.describe("customer view (repo page)", () => {
     await expectTabBarDrawn(page);
   });
 
-  test("item window: tall, above the tab bar, X in the top-end corner", async ({ page }) => {
+  test("item window: about 85% of full height, centred, above the tab bar, X in the top-end corner", async ({ page }) => {
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await openItemWindow(page);
@@ -178,9 +178,9 @@ test.describe("customer view (repo page)", () => {
       const sheet = document.querySelector(".sheet-dialog .sheet")!.getBoundingClientRect();
       const tabbar = document.querySelector(".tabbar")!.getBoundingClientRect();
       const close = document.querySelector(".sheet > .sheet-close")!.getBoundingClientRect();
-      return { top: Math.round(sheet.top), bottom: Math.round(sheet.bottom), tabTop: Math.round(tabbar.top), xTop: Math.round(close.top - sheet.top), xRight: Math.round(sheet.right - close.right) };
+      return { innerHeightPx: innerHeight, top: Math.round(sheet.top), bottom: Math.round(sheet.bottom), tabTop: Math.round(tabbar.top), xTop: Math.round(close.top - sheet.top), xRight: Math.round(sheet.right - close.right) };
     });
-    expect(win.bottom <= win.tabTop && win.bottom - win.top >= 600 && win.xTop >= 4 && win.xTop <= 20 && win.xRight >= 4 && win.xRight <= 20, JSON.stringify(win)).toBe(true);
+    expect(win.bottom <= win.tabTop && win.bottom - win.top >= 500 && Math.abs(win.top - (win.innerHeightPx - win.bottom)) <= 4 && win.xTop >= 4 && win.xTop <= 20 && win.xRight >= 4 && win.xRight <= 20, JSON.stringify(win)).toBe(true);
   });
 
   test("option tap: row checked in place and scribble drawn", async ({ page }) => {
@@ -449,7 +449,7 @@ test.describe("customer view (repo page)", () => {
   }
 
   async function checkedChoices(page: Page): Promise<string[]> {
-    return page.locator('.sheet .option[role="radio"][aria-checked="true"] .sel-name').allTextContents();
+    return page.locator('.sheet .sel-row[role="radio"][aria-checked="true"] .sel-name').allTextContents();
   }
 
   // Opens the item window from a cart line's Edit button; the window shows the line's own choices and quantity.
@@ -469,7 +469,7 @@ test.describe("customer view (repo page)", () => {
   async function selectChoices(page: Page, names: string[]) {
     for (const name of names) {
       const pattern = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-      const row = page.locator('.sheet .option[role="radio"]', { has: page.locator(".sel-name", { hasText: pattern }) });
+      const row = page.locator('.sheet .sel-row[role="radio"]', { has: page.locator(".sel-name", { hasText: pattern }) });
       if ((await row.getAttribute("aria-checked")) === "false") await row.tap();
     }
   }
@@ -498,7 +498,7 @@ test.describe("customer view (repo page)", () => {
     const savedLine = await cartLine(page, 0);
     await openEdit(page, 0);
     expect(await checkedChoices(page), "checked rows at Edit").toEqual(saved);
-    expect(await page.locator(".sheet .add-cart").textContent(), "button label").toBe("Save");
+    expect(await page.locator(".sheet .add-cart").textContent(), "button label").toBe("Update item");
     expect(await page.locator("#qty").getAttribute("value"), "quantity at Edit").toBe(String(savedLine.qty));
     await tapOption(page);
     await page.waitForTimeout(800);

@@ -33,19 +33,31 @@
     const MAX_QTY = 9;   // a line never holds more; a merge or change past it keeps 9 and shows a note on that line
     let capNoteKey = null;   // key of the line whose row shows the "Max 9 per item" note (set by the last add, merge or edit)
     // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
-    const details = { address: '', building: '', instructions: '', pickup: '', name: '', tableNumber: '' };
+    const details = { address: '', building: '', instructions: '', pickup: '', pickupAt: '', name: '', tableNumber: '' };
+    // Pickup date and time: a native picker (the phone's date and time wheels). pickupAt is the picker's value
+    // (YYYY-MM-DDTHH:MM, local time); pickup is the same moment as the customer reads it, used on the receipt and in WhatsApp.
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const localValue = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const pickupMin = () => localValue(new Date(Math.ceil((Date.now() + 15 * 60000) / 900000) * 900000));
+    const pickupLabel = (value) => {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '';
+      const locale = document.documentElement.lang || 'en';
+      const day = date.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+      return `${day} \u00B7 ${date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}`;
+    };
     const DETAIL_TEXT = {
       en: {
         deliveryTitle: 'Delivery details', pickupTitle: 'Pickup details',
-        address: ['Delivery address', 'Street and area'], building: ['Building / Floor / Apartment', 'Building, floor, apartment'],
-        instructions: ['Delivery instructions (optional)', 'Gate code, landmark, notes'],
-        pickup: ['Pickup date & time', 'Pickup time'], name: ['Your name', 'Name for the order'],
+        address: ['Delivery address', '12 main st, cairo'], building: ['Building / Floor / Apartment', 'Apt 12'],
+        instructions: ['Delivery instructions (optional)', 'e.x leave at home'],
+        pickup: ['Pick-up date & time', 'Choose a day and time'], name: ['Your name', 'Abdelrahman'],
       },
       ar: {
         deliveryTitle: 'تفاصيل التوصيل', pickupTitle: 'تفاصيل الاستلام',
         address: ['عنوان التوصيل', 'الشارع والمنطقة'], building: ['المبنى / الطابق / الشقة', 'المبنى والطابق والشقة'],
         instructions: ['تعليمات التوصيل (اختياري)', 'رمز البوابة، معلم، ملاحظات'],
-        pickup: ['وقت الاستلام', 'وقت الاستلام'], name: ['اسمك', 'الاسم على الطلب'],
+        pickup: ['موعد الاستلام', 'اختر اليوم والوقت'], name: ['اسمك', 'الاسم على الطلب'],
       },
     };
     const T = DETAIL_TEXT[language];
@@ -84,7 +96,7 @@
               <p class="cart-name">${esc(it.name)}</p>
               <p class="cart-price">${flowMoney(lineOf(it))}</p>
             </div>
-            <p class="cart-desc is-one-line">${it.options?.length ? esc(it.options.map(option => option.value).join(', ')) : esc(it.desc)}</p>
+            <p class="cart-desc is-one-line">${it.options?.length ? esc(it.options.map(option => option.value).join(SiteCopy.t(', '))) : esc(it.desc)}</p>
           </div>
           ${capNoteKey === it.key ? `<p class="cart-desc cart-cap-note" role="status">${SiteCopy.t('Max 9 per item')}</p>` : ''}
           <div class="cart-item-bottom">
@@ -94,7 +106,7 @@
               <button class="cart-qty-btn" type="button" data-step="1" aria-label="${SiteCopy.t('Increase quantity')}"><span class="step-mark plus" aria-hidden="true"></span></button>
             </div>
             <div class="cart-actions">
-              <button class="cart-act" type="button" data-edit data-md-trigger aria-controls="item-sheet"><svg class="ico ico-edit" aria-hidden="true"><use href="#site-icon-edit"/></svg>${SiteCopy.t('Edit')}</button>
+              <button class="cart-act" type="button" data-edit data-md-trigger aria-controls="item-sheet"><svg class="ico ico-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>${SiteCopy.t('Edit')}</button>
               <button class="cart-act" type="button" data-remove><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Remove')}</button>
             </div>
           </div>
@@ -122,7 +134,7 @@
         <div class="cart-head"><span class="slot"><svg class="ico ico-knife" aria-hidden="true"><use href="#site-icon-knife"/></svg></span><p class="cart-card-title">${SiteCopy.t('Table')}</p></div>
         <div class="cart-detail">
           <svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg>
-          <div class="cart-detail-text"><label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${esc(details.tableNumber)}" placeholder="e.g. 12" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p></div>
+          <div class="cart-detail-text"><label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 12')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p></div>
         </div>
       </section>`;
       // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
@@ -144,9 +156,10 @@
         <div class="cart-box cart-box-soft">
           <div class="cart-box-left">
             <i class="ico ico-calendar"></i>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><input class="cart-value cart-input" id="cart-pickup" data-field="pickup" type="text" autocomplete="off" value="${esc(details.pickup)}" placeholder="${esc(T.pickup[1])}"></div>
+            <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span></div>
           </div>
           <i class="ico ico-chevron"></i>
+          <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">
         </div>
         <div class="cart-box">
           <div class="cart-box-left">
@@ -166,7 +179,7 @@
         <p class="cart-card-title">${SiteCopy.t('Order Summary')}</p>
         <div class="cart-sum-lines">
           <div class="cart-sum-group">
-            ${ITEMS.map((it, i) => `<div class="cart-sum-row" data-sum="${i}"><span>${esc(it.name)} <small>x<flow-number value="${it.qty}"></flow-number></small></span><span class="cart-sum-price">${flowMoney(lineOf(it))}</span></div>`).join('')}
+            ${ITEMS.map((it, i) => `<div class="cart-sum-row" data-sum="${i}"><span>${esc(it.name)} <small>×<flow-number value="${it.qty}"></flow-number></small></span><span class="cart-sum-price">${flowMoney(lineOf(it))}</span></div>`).join('')}
           </div>
           <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
           <div class="cart-sum-row" data-fee><span data-fee-label></span><span class="cart-sum-price" data-fee-amount></span></div>
@@ -188,7 +201,21 @@
         }
         return;
       }
+      if (e.target.id === 'cart-pickup') {
+        details.pickupAt = e.target.value;
+        details.pickup = pickupLabel(e.target.value);
+        const text = detailsEl.querySelector('.pickup-text');
+        text.textContent = details.pickup || T.pickup[1];
+        text.classList.toggle('is-empty', !details.pickup);
+        return;
+      }
       const key = e.target.dataset.field; if (key) details[key] = e.target.value;
+    });
+    // the whole pickup row opens the picker (the input covers the row; showPicker covers browsers where it does not open on tap)
+    detailsEl.addEventListener('click', e => {
+      const input = e.target.closest('.cart-box')?.querySelector('.pickup-input');
+      if (!input || e.target === input) return;
+      try { input.showPicker(); } catch { input.focus(); }
     });
     let mode = 0;
 
@@ -249,7 +276,7 @@
       const feeRow = rows.service ?? rows.deliveryFee;
       fee.hidden = !feeRow;
       if (feeRow) {
-        fee.querySelector('[data-fee-label]').textContent = SiteCopy.t(rows.service ? 'Service fees' : 'Delivery fees');
+        fee.querySelector('[data-fee-label]').textContent = SiteCopy.t(rows.service ? 'Service fees' : 'Delivery Fees');
         fee.querySelector('[data-fee-amount]').textContent = money(feeRow.minor / 100);
       }
       setFlow(summaryEl.querySelector('.cart-sum-total'), totalOf(mode));
@@ -315,11 +342,7 @@
       },
       whatsapp: {
         title: SiteCopy.t('What happens next'),
-        steps: [
-          SiteCopy.t('You are taken to WhatsApp with your order ready.'),
-          SiteCopy.t('Press Send in the chat.'),
-          SiteCopy.t('The shop confirms the order in the chat.'),
-        ],
+        steps: SiteCopy.t('Press Send in WhatsApp; the shop confirms your order there.'),
         countdownBefore: SiteCopy.t('Opening WhatsApp in'),
         countdownAfter: SiteCopy.t('seconds. Press Cancel if you are still not sure.'),
         cancelLabel: SiteCopy.t('Cancel'),
@@ -339,7 +362,7 @@
       if (cfKey) { document.removeEventListener('keydown', cfKey); cfKey = null; }
     };
     // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
-    const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(', ');
+    const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(SiteCopy.t(', '));
     // No new tab is opened for WhatsApp: iOS Safari would switch to a blank tab and leave the receipt in the background.
     const showConfirmReceipt = (pagerSent = false) => {
       closeConfirmReceipt();
@@ -368,9 +391,9 @@
             <div><p class="cf-name">${esc(it.name)}</p>${it.qty > 1 ? `<p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p>` : ''}${it.showOptions && it.options?.length ? `<p class="cf-opt">${it.options.map(option => `${esc(option.value)}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${esc(CURRENCY)})` : ''}`).join(' · ')}</p>` : ''}</div>
             <p class="cf-amt">${lines[i].toFixed(2)} ${esc(CURRENCY)}</p>
           </div>`).join('');
-      const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} (${rows.tax.percent}%)</dt><dd>${esc(money(rows.tax.minor / 100))}</dd></div>` : '';
+      const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} <span dir="ltr">(${rows.tax.percent}%)</span></dt><dd>${esc(money(rows.tax.minor / 100))}</dd></div>` : '';
       const feeHTML = rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${esc(money(rows.service.minor / 100))}</dd></div>`
-        : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '';
+        : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery Fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '';
       // The customer still presses Send in WhatsApp; nothing is sent from here. The text is the old public cart's order message.
       const waText = SiteCartOrder.orderMessage({ language, modeId, details: waDetail, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY });
       const waUrl = SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, waText);
@@ -387,7 +410,7 @@
               <header>
                 <p class="cf-merchant">${esc(CF.shopName)}</p>
                 <p class="cf-meta">${esc(CF.shopArea)}</p>
-                <p class="cf-meta">${when} · #${orderNo}</p>
+                <p class="cf-meta">${when} · <bdi dir="ltr">#${orderNo}</bdi></p>
               </header>
               <hr class="cf-rule">
               <div class="cf-items">${items}</div>
@@ -412,7 +435,7 @@
               ${viaWA ? `
               <section class="cf-steps">
                 <p class="cf-steps-title">${esc(CF.whatsapp.title)}</p>
-                <p class="cf-hint">${esc(CF.whatsapp.steps.join(' '))}</p>
+                <p class="cf-hint">${esc(CF.whatsapp.steps)}</p>
               </section>` : `
               <section class="cf-steps">
                 <p class="cf-steps-title">${esc(CF.onsite.title)}</p>
@@ -515,6 +538,60 @@
       showConfirmReceipt();
     });
 
+    // Vaporize on remove: the row fades, blurs and collapses while plum dust drifts off it; then it is taken out.
+    // Particles sit on the body, so they keep going after the row is rebuilt. Reduced motion removes at once.
+    const vaporizeRow = (row, done) => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+      let finished = false;
+      const finish = () => { if (!finished) { finished = true; done(); } };
+      row.classList.add('is-vanishing');
+      const box = row.getBoundingClientRect();
+      for (let p = 0; p < 10; p++) {
+        const dust = document.createElement('span');
+        dust.className = 'cart-dust';
+        dust.setAttribute('aria-hidden', 'true');
+        const fx = ((p * 37) % 97) / 97, fy = ((p * 71) % 53) / 53;
+        dust.style.left = (box.left + fx * box.width) + 'px';
+        dust.style.top = (box.top + fy * box.height) + 'px';
+        dust.style.animationDelay = (p * 24) + 'ms';
+        dust.style.setProperty('--dx', ((fx - 0.5) * 24) + 'px');
+        dust.style.setProperty('--dy', (-(16 + (p % 21))) + 'px');
+        dust.addEventListener('animationend', () => dust.remove());
+        document.body.appendChild(dust);
+      }
+      row.addEventListener('transitionend', function onEnd(ev) {
+        if (ev.target !== row || ev.propertyName !== 'height') return;
+        row.removeEventListener('transitionend', onEnd);
+        finish();
+      });
+      setTimeout(finish, 800);   // fallback if the transition never fires
+    };
+
+    // Last item gone: the order sections (receive, details, note, summary) dissolve the same way, then the empty state fades in.
+    const vaporizeSections = () => {
+      const els = [receiveEl, detailsEl, noteEl, summaryEl].filter(el => !el.hidden);
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || els.length === 0) return;
+      els.forEach((el, s) => {
+        el.classList.add('is-vanishing-block');
+        const box = el.getBoundingClientRect();
+        for (let p = 0; p < 8; p++) {
+          const dust = document.createElement('span');
+          dust.className = 'cart-dust';
+          dust.setAttribute('aria-hidden', 'true');
+          const fx = ((p * 37 + s * 11) % 97) / 97, fy = ((p * 71 + s * 13) % 53) / 53;
+          dust.style.left = (box.left + fx * box.width) + 'px';
+          dust.style.top = (box.top + fy * box.height) + 'px';
+          dust.style.animationDelay = (s * 90 + p * 28) + 'ms';
+          dust.style.setProperty('--dx', ((fx - 0.5) * 28) + 'px');
+          dust.style.setProperty('--dy', (-(20 + (p % 23))) + 'px');
+          dust.addEventListener('animationend', () => dust.remove());
+          document.body.appendChild(dust);
+        }
+      });
+      // paintOrder (run with the last row) hides them; the class is cleared after, so a restored cart shows them normally
+      setTimeout(() => els.forEach(el => el.classList.remove('is-vanishing-block')), 600);
+    };
+
     itemsEl.addEventListener('click', e => {
       if (e.target.closest('[data-browse]')) { document.querySelector('.tab[data-index="1"]').click(); return; }
       const row = e.target.closest('.cart-item');
@@ -534,10 +611,15 @@
         }
         paintOrder();
       } else if (e.target.closest('[data-remove]')) {
-        capNoteKey = null;
-        ITEMS.splice(ITEMS.indexOf(item), 1);
-        saveCart();
-        paintOrder();
+        if (row.classList.contains('is-vanishing')) return;   // already going
+        const lastOne = ITEMS.length === 1;
+        if (lastOne) vaporizeSections();   // the order sections dissolve together with the last row
+        vaporizeRow(row, () => {
+          capNoteKey = null;
+          ITEMS.splice(ITEMS.indexOf(item), 1);
+          saveCart();
+          paintOrder();
+        });
       }
     });
 

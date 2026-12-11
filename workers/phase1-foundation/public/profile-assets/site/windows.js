@@ -61,18 +61,21 @@
     return;
   }
   // The business decides which fields it asks for (page.wifi.fields). Phone numbers need ten digits; other required fields need a value.
+  // Owner-made fields have generated keys, so the label decides whether a field is the Instagram link.
+  const isInstagramField = (f) => /insta/i.test(f.name + " " + f.label);
   const WIFI_FIELDS = (wifi.formEnabled === false ? [] : wifi.fields).map((f) => ({
     id: `wf-${f.name}`, key: f.name, label: f.label, required: f.required,
-    type: f.type === "phone" ? "tel" : f.type,
+    type: f.type === "phone" ? "tel" : isInstagramField(f) ? "url" : f.type,
     check: f.type === "phone" ? (v) => v.replace(/\D/g, "").length >= 10 : (v) => v.trim().length > 0,
   }));
-  const WIFI = { formId: wifi.formId, ssid: wifi.ssid, pass: wifi.password || "" };
+  // qrSvgPath: the published file of the QR the owner browser generated for this network; without it the page draws the QR.
+  const WIFI = { formId: wifi.formId, ssid: wifi.ssid, pass: wifi.password || "", qrSvgPath: wifi.qrSvgPath || "" };
   const WIFI_QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
+  const QR_SIZE = 176; // CSS pixels; the .wifi-qr box is 200px with 12px padding
 
   function wifiPlaceholder(f) {
     if (f.type === "tel") return "01XXXXXXXXX";
-    // Owner-made fields have generated keys, so the label decides the hint as well.
-    if (/insta/i.test(f.key + " " + f.label)) return "instagram.com/yourname";
+    if (isInstagramField(f)) return SiteCopy.t("instagram.com/yourname");
     return /name|اسم/i.test(f.key + " " + f.label) ? SiteCopy.t("Your name") : "";
   }
 
@@ -88,7 +91,7 @@
     label.className = "pay-field";
     const span = document.createElement("span");
     span.className = "group-label";
-    span.textContent = f.label;
+    span.textContent = SiteCopy.t(f.label); // the default field names translate; owner-made labels pass through
     const input = document.createElement("input");
     input.className = "pay-input";
     input.id = f.id;
@@ -106,20 +109,43 @@
   wifiGet.disabled = !wifiValid();
   wifiForm.addEventListener("input", () => { wifiGet.disabled = !wifiValid(); });
 
+  // The stored code is a separate file. It is requested when the Wi-Fi window opens or the guest first types in its form, whichever comes first,
+  // so the page load does not carry it. If it is not ready when the code is shown, the swarm draws the code instead: the box is never empty and the flip never waits.
+  let storedQr = null;
+  const primeStoredQr = () => {
+    if (!WIFI.qrSvgPath || storedQr) return;
+    storedQr = new Image();
+    storedQr.width = QR_SIZE;
+    storedQr.height = QR_SIZE;
+    storedQr.decoding = "async";
+    storedQr.alt = ""; // the .wifi-qr box already carries the label
+    storedQr.src = WIFI.qrSvgPath;
+  };
+  document.addEventListener("click", (e) => { if (e.target.closest?.('[aria-controls="wifi-sheet"]')) primeStoredQr(); }, true);
+  wifiForm.addEventListener("input", primeStoredQr, { once: true });
+
   // The gold QR script loads once, when the details side first shows. The canvas label stays generic: the payload holds the password.
   let qrRequested = false;
   const showQr = () => {
     if (qrRequested) return;
     qrRequested = true;
+    if (storedQr && storedQr.complete && storedQr.naturalWidth > 0) {
+      wifiQr.append(storedQr); // already in the browser cache: shown at once, no script, no animation
+      return;
+    }
     const canvas = document.createElement("canvas");
     canvas.style.display = "block";
     wifiQr.append(canvas);
     const mount = () => {
       const qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, {
         value: globalThis.SiteWifiPayload.build(WIFI.ssid, WIFI.pass),
-        size: 176, logoSize: 0.22, showLogo: true, shown: false,
+        size: QR_SIZE, logoSize: 0.22, showLogo: true, shown: false,
         labels: { label: SiteCopy.t("Wi-Fi QR code") },
       });
+      // The swarm sizes its backing store to size x devicePixelRatio, then sets the width attribute back to size.
+      // On a 3x phone the drawing then overflows the canvas and the code cannot be scanned, so the store is sized again here.
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      canvas.width = canvas.height = Math.round(QR_SIZE * dpr);
       qr.update({ shown: true }); // Reduced motion is handled by the component: it settles without the swarm.
     };
     if (globalThis.GoldQrSwarm) return mount();
@@ -133,12 +159,6 @@
 
   let idempotencyKey = "";
   const newKey = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
-  const wifiError = document.createElement("p");
-  wifiError.className = "wifi-error";
-  wifiError.setAttribute("role", "alert");
-  wifiError.hidden = true;
-  wifiForm.insertBefore(wifiError, wifiGet);
-
   // The same request as the older public runtime (profile.js): one lead per form, retried with the same idempotency key.
   const submitLead = async () => {
     const values = Object.fromEntries(WIFI_FIELDS.map((f) => [f.key, fieldInput(f).value]));
@@ -162,21 +182,14 @@
   }
 
   wifiQa.addEventListener("click", (e) => e.preventDefault());
-  wifiForm.addEventListener("submit", async (e) => {
+  // The window flips at once, like the prototype. The lead is sent in the background: a failed request keeps its
+  // idempotency key, so the next Get Wi-Fi retries it, and it never changes what the visitor sees.
+  wifiForm.addEventListener("submit", (e) => {
     e.preventDefault();
     if (WIFI_FIELDS.length === 0) return showDetails();
     if (!wifiValid()) return;
-    wifiError.hidden = true;
-    wifiGet.disabled = true;
-    try {
-      await submitLead();
-      showDetails();
-    } catch (_) {
-      wifiError.textContent = SiteCopy.t("We could not submit the form. Your entries are still here; please try again.");
-      wifiError.hidden = false;
-    } finally {
-      wifiGet.disabled = !wifiValid();
-    }
+    showDetails();
+    submitLead().catch(() => {});
   });
   // closing the window shows the form again
   wifiDlg.addEventListener("close", () => wifiSheet.classList.remove("is-flipped"));

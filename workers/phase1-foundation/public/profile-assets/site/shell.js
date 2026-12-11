@@ -16,6 +16,25 @@
   })();
 
 
+  // Add to contacts: the tick shows and a contact card (FN and ADR from the business name and location in the data
+  // attributes) downloads as <name>.vcf, e.g. northside-coffee.vcf.
+  (() => {
+    const button = document.querySelector('.contacts-btn');
+    if (!button) return;
+    const esc = (text) => text.replace(/[\\;,]/g, (c) => `\\${c}`);
+    button.addEventListener('click', () => {
+      button.classList.add('is-added');
+      const { vcardName: name = '', vcardPhone: phone = '', vcardAddress: address = '' } = button.dataset;
+      const card = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${esc(name)}`, `ORG:${esc(name)}`, phone && `TEL;TYPE=WORK:${esc(phone)}`, address && `ADR;TYPE=WORK:;;${esc(address)};;;;`, 'END:VCARD'];
+      const url = URL.createObjectURL(new Blob([card.filter(Boolean).join('\r\n')], { type: 'text/vcard' }));
+      const link = Object.assign(document.createElement('a'), { href: url, download: `${name.toLowerCase().replace(/\W+/g, '-').replace(/^-|-$/g, '') || 'contact'}.vcf` });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  })();
+
   // Bottom navigation motion (reads the reference video frame by frame):
   // the active bubble sinks, the bar's notch slides under it while the top edge bulges,
   // then the bubble rises on the new tab with a small overshoot.
@@ -24,10 +43,7 @@
     const PX_W = 390;           // rendered width on the screen
     const BUBBLE_CX = 71.6667;  // bubble centre inside its own 143.333 x 100 artwork
     const TAB_CX = [71.6667, 215, 358.3333];           // notch centres per tab (Figma units)
-    // Arabic (RTL): the bar art is flipped in site-rtl.css, so TAB_CX holds; the bubble box, the cart badge and the
-    // page slide mirror too (the next page comes from the left, and a swipe to the right moves forward).
-    const rtl = document.documentElement.dir === 'rtl';
-    const sgn = rtl ? -1 : 1;
+    // The bottom bar keeps the English order on Arabic pages (Home, Catalog, Cart from the left), so nothing here mirrors.
     const DURATION = 900;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -60,7 +76,7 @@
     const draw = ({ cx, depth, bubbleCx, scale, lift, shown, opacities }) => {
       bar.setAttribute('d', barPath(cx, depth));
       const pxLtr = bubbleCx * PX_W / SVG_W - BUBBLE_CX;
-      const px = rtl ? -pxLtr : pxLtr;   // RTL: the bubble box is anchored on the right edge
+      const px = pxLtr;
       bubbles.forEach((b, i) => {
         b.style.transform = `translate(${px}px, ${lift}px) scale(${scale})`;
         b.style.opacity = i === shown ? 1 : 0;
@@ -69,9 +85,8 @@
       // and scale). Otherwise it sits on the cart icon's corner and fades with that icon (opacities[2]).
       const onCart = shown === 2;
       const bxLtr = 71.6667 + pxLtr + 17.63 * scale;
-      const bx = rtl ? PX_W - bxLtr : bxLtr;
       const by = 43 + lift - 17.7 * scale;
-      navBadge.style.left = `${onCart ? bx : (rtl ? PX_W - REST_BADGE.x : REST_BADGE.x)}px`;
+      navBadge.style.left = `${onCart ? bxLtr : REST_BADGE.x}px`;
       navBadge.style.top = `${onCart ? by : REST_BADGE.y}px`;
       navBadge.style.transform = `translate(-50%, -50%) scale(${onCart ? scale : 1})`;
       navBadge.style.opacity = onCart ? 1 : opacities[2];
@@ -103,7 +118,7 @@
       pages.forEach((page, i) => {
         const d = i - pos;
         const ad = Math.abs(d);
-        page.style.transform = d ? `translateX(${sgn * d * W * k}px)` : '';
+        page.style.transform = d ? `translateX(${d * W * k}px)` : '';
         page.style.opacity = 1;
         page.style.visibility = ad < 1 || (moving && ad <= 1) ? 'visible' : 'hidden';
         page.style.pointerEvents = i === active ? 'auto' : 'none';
@@ -222,7 +237,7 @@
         k = 1;
       }
       const scale = Number(app.dataset.scale) || 1;
-      pos = Math.min(2, Math.max(0, drag.pos - sgn * dx / scale / W));
+      pos = Math.min(2, Math.max(0, drag.pos - dx / scale / W));
       renderPages(true);
     });
 

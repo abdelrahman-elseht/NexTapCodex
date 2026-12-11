@@ -4,6 +4,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { QuickActionsSelect } from "@/apps/shared/quick-actions-select";
+import { chooseOnsiteService, isOnsiteServiceKey } from "@/apps/shared/order-charges-service";
 import { validateOrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
 
 type Locale = "en" | "ar";
@@ -132,11 +133,17 @@ export function OwnerProfileSectionEditor({
     const vodafoneCash = isRecord(profile.vodafoneCash) ? profile.vodafoneCash : {};
     const hasVodafoneCash = payments.some((payment) => isRecord(payment) && text(payment.alt).toLowerCase() === "vodafone cash");
     const orderCharges = isRecord(profile.orderCharges) ? profile.orderCharges : {};
-    const modes = [["onsite", ar ? "داخل المكان" : "On-site", ["taxPercent", ar ? "الضريبة" : "Tax", 14], ["servicePercent", ar ? "رسوم الخدمة" : "Service charge", 12]], ["delivery", ar ? "التوصيل" : "Delivery", ["taxPercent", ar ? "الضريبة" : "Tax", 14], ["deliveryFeeMinor", ar ? "رسوم التوصيل" : "Delivery fee", undefined]], ["pickup", ar ? "الاستلام" : "Pickup", ["taxPercent", ar ? "الضريبة" : "Tax", 14]]] as const;
+    const modes = [["onsite", ar ? "داخل المكان" : "On-site", ["taxPercent", ar ? "الضريبة" : "Tax", 14], ["servicePercent", ar ? "رسوم الخدمة (%)" : "Service charge (%)", 12], ["serviceFeeMinor", ar ? "رسوم خدمة ثابتة" : "Flat service fee", 1000]],["delivery", ar ? "التوصيل" : "Delivery", ["taxPercent", ar ? "الضريبة" : "Tax", 14], ["deliveryFeeMinor", ar ? "رسوم التوصيل" : "Delivery fee", undefined]], ["pickup", ar ? "الاستلام" : "Pickup", ["taxPercent", ar ? "الضريبة" : "Tax", 14]]] as const;
     const toggleCharge = (mode: string, key: string, enabled: boolean, fallback?: number) => {
       const current = isRecord(orderCharges[mode]) ? orderCharges[mode] : {};
-      const next = { ...current };
-      if (enabled) next[key] = fallback; else delete next[key];
+      // On-site service is percent or flat: enabling one clears the other, since the Worker rejects both.
+      let next: Record<string, unknown>;
+      if (mode === "onsite" && isOnsiteServiceKey(key)) {
+        next = chooseOnsiteService(current, key, enabled ? fallback : undefined);
+      } else {
+        next = { ...current };
+        if (enabled) next[key] = fallback; else delete next[key];
+      }
       const updated = { ...orderCharges, [mode]: Object.keys(next).length ? next : undefined };
       onChange({ ...profile, orderCharges: updated });
     };
@@ -146,7 +153,7 @@ export function OwnerProfileSectionEditor({
         onChange={(quickActionsPerRow) => onChange({ ...profile, quickActionsPerRow })} />
       <fieldset className="grid gap-3"><legend className="text-sm font-semibold">{ar ? "رسوم الطلب حسب النوع" : "Order charges by type"}</legend>
         {modes.map(([mode, modeLabel, ...items]) => <section key={mode} className="grid gap-2 rounded-md border p-3"><h3 className="text-sm font-medium">{modeLabel}</h3>
-          {items.map(([key, label, fallback]) => { const settings = isRecord(orderCharges[mode]) ? orderCharges[mode] : {}; const enabled = typeof settings[key] === "number"; const id = `owner-charge-${mode}-${key}`; const minor = key === "deliveryFeeMinor"; return <div key={key} className="grid gap-1 sm:grid-cols-[1fr_2fr]"><label htmlFor={`${id}-enabled`} className="flex items-center gap-2 text-sm"><input id={`${id}-enabled`} type="checkbox" checked={enabled} onChange={(event) => toggleCharge(mode, key, event.target.checked, fallback)} />{label}</label>{enabled && <label htmlFor={id} className="flex items-center gap-2"><Input id={id} type="number" min="0.01" max={minor ? 1000000 : 100} step={minor ? "0.01" : "0.01"} value={minor ? Number(settings[key]) / 100 : String(settings[key])} onChange={(event) => { const parsed = Number(event.target.value); const current = isRecord(orderCharges[mode]) ? orderCharges[mode] : {}; onChange({ ...profile, orderCharges: { ...orderCharges, [mode]: { ...current, [key]: minor ? Math.round(parsed * 100) : parsed } } }); }} />{minor ? "EGP" : "%"}</label>}</div>; })}
+          {items.map(([key, label, fallback]) => { const settings = isRecord(orderCharges[mode]) ? orderCharges[mode] : {}; const enabled = typeof settings[key] === "number"; const id = `owner-charge-${mode}-${key}`; const minor = key.endsWith("Minor"); return <div key={key} className="grid gap-1 sm:grid-cols-[1fr_2fr]"><label htmlFor={`${id}-enabled`} className="flex items-center gap-2 text-sm"><input id={`${id}-enabled`} type="checkbox" checked={enabled} onChange={(event) => toggleCharge(mode, key, event.target.checked, fallback)} />{label}</label>{enabled && <label htmlFor={id} className="flex items-center gap-2"><Input id={id} type="number" min="0.01" max={minor ? 1000000 : 100} step={minor ? "0.01" : "0.01"} value={minor ? Number(settings[key]) / 100 : String(settings[key])} onChange={(event) => { const parsed = Number(event.target.value); const current = isRecord(orderCharges[mode]) ? orderCharges[mode] : {}; onChange({ ...profile, orderCharges: { ...orderCharges, [mode]: { ...current, [key]: minor ? Math.round(parsed * 100) : parsed } } }); }} />{minor ? "EGP" : "%"}</label>}</div>; })}
         </section>)}
       </fieldset>
       <Field id="owner-profile-business-name" label={ar ? "اسم النشاط" : "Business name"}>

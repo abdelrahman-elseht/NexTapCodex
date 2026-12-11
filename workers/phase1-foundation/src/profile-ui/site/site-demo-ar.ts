@@ -3,6 +3,7 @@
 import { northsideDemoProfile } from "../demo-fixtures";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import type { LocalizedText, SiteData } from "./site-data";
+import type { CatalogLocalizedText } from "../../domain/catalog";
 import { siteDataFixture } from "./site-data-fixture";
 
 // English demo text to Arabic, for the plain strings and the localized text of the catalog fixture.
@@ -31,11 +32,28 @@ const AR: Readonly<Record<string, string>> = {
   "Cardamom Morning Bun": "بن الهال الصباحي", "Laminated in-house, every morning": "معجون في المكان كل صباح",
   "Laminated in-house, every morning.": "معجون في المكان كل صباح.",
   "A little extra": "إضافة صغيرة", "Add a pastry to any latte, save 2.00 EGP": "أضف معجنة إلى أي لاتيه ووفّر 2.00 ج.م",
-  "A better morning": "صباح أفضل", "Coffe and pastry": "قهوة ومعجنات",
+  "A better morning": "صباح أفضل", "Coffee and pastry": "قهوة ومعجنات",
+  "Breakfast duo": "ثنائي الإفطار", "Avocado toast and a cappuccino": "توست أفوكادو وكابتشينو", "Avocado toast · cappuccino": "توست أفوكادو · كابتشينو",
+  "Sweet pair": "ثنائي الحلويات", "Iced caramel latte and a cardamom bun": "لاتيه كراميل مثلج وبن الهال",
+  "Family box": "علبة العائلة", "Four items to share": "أربعة أصناف للمشاركة", "Beans and brew": "حبوب وتحضير",
+  "Pour-over and Ethiopia beans": "بور أوفر وحبوب إثيوبية", "Combos": "الكومبو",
+  "Avocado toast": "توست الأفوكادو", "Sourdough · avocado · chili": "خبز مخمّر · أفوكادو · فلفل حار",
+  "Eggs and halloumi": "بيض وجبنة حلومي", "Two eggs · grilled halloumi": "بيضتان · حلومي مشوي",
+  "Ethiopia Yirgacheffe": "إثيوبيا يرغاتشيفي", "Whole bean · floral · citrus": "حبوب كاملة · زهري · حمضيات",
+  "House blend 500 g": "خلطة المنزل 500 غ", "Whole bean · chocolate · nut": "حبوب كاملة · شوكولاتة · مكسرات",
+  "Contains caffeine": "يحتوي على كافيين", "Made fresh daily": "يُحضَّر طازجًا كل يوم", "Small batch": "دفعات صغيرة",
+  "Ready in": "جاهز خلال", "Serving": "التقديم", "5 min": "5 دقائق", "10 min": "10 دقائق", "1 person": "شخص واحد",
+  "Size": "الحجم", "Small": "صغير", "Medium": "متوسط", "Large": "كبير",
+  "Full cream": "كامل الدسم", "Skimmed": "قليل الدسم", "Oat": "شوفان", "Lactose-free": "خالٍ من اللاكتوز",
+  "Extras": "إضافات", "Extra shot": "جرعة إضافية", "Vanilla syrup": "شراب الفانيليا", "Caramel syrup": "شراب الكراميل",
+  "Hazelnut syrup": "شراب البندق", "Whipped cream": "كريمة مخفوقة",
+  "Warm it up": "تسخين", "No": "لا", "Yes": "نعم", "Add-ons": "الإضافات", "Butter": "زبدة", "Jam": "مربى", "Cheese": "جبنة",
 };
 
 const ar = (text: string): string => AR[text] ?? text;
 const localized = (value: LocalizedText): LocalizedText => ({ ...value, ar: ar(value.en ?? "") });
+// Product detail lines are plain English strings in the catalog fixture, or { en, ar } pairs (bundle facts): both get Arabic here.
+const detailText = (value: CatalogLocalizedText | string): LocalizedText => localized(typeof value === "string" ? { en: value } : value);
 // Optional fields are left out when there is no value (exactOptionalPropertyTypes: an optional field cannot hold undefined).
 const maybe = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } => (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
 
@@ -51,10 +69,15 @@ export const siteDataFixtureAr: SiteData = {
       title: localized(product.title),
       ...maybe("description", product.description && localized(product.description)),
       ...maybe("summary", product.summary && ar(product.summary)),
+      ...maybe("details", product.details && {
+        ...maybe("tags", product.details.tags?.map(detailText)),
+        ...maybe("facts", product.details.facts?.map((fact) => ({ label: detailText(fact.label), value: detailText(fact.value) }))),
+        ...maybe("includes", product.details.includes?.map(detailText)),
+      }),
       options: product.options.map((group) => ({
         ...group,
         title: localized(group.title),
-        values: group.values.map((value) => localized(typeof value === "string" ? { en: value } : value)),
+        values: group.values.map((value) => (typeof value === "string" ? localized({ en: value }) : "label" in value ? { ...value, label: detailText(value.label) } : value)),
         ...maybe("defaultValue", group.defaultValue && ar(group.defaultValue)),
       })),
     })),

@@ -47,4 +47,13 @@ describe("owner profile section editor", () => {
     expect(ownerProfileSectionValidation("unknown-kind", {}, "en"))
       .toContain("no structured editor yet");
   });
+
+  it("shows the on-site service as either a percent or a flat amount, never both", () => {
+    const flat = { businessName: "Shop", contact: { phone: "123" }, services: [], orderCharges: { onsite: { taxPercent: 14, serviceFeeMinor: 1000 } } };
+    const html = renderToStaticMarkup(<OwnerProfileSectionEditor kind="profile-view" value={flat} locale="en" onChange={vi.fn()} />);
+    expect(html).toMatch(/id="owner-charge-onsite-serviceFeeMinor-enabled" type="checkbox" checked=""/);
+    expect(html).not.toMatch(/id="owner-charge-onsite-servicePercent-enabled" type="checkbox" checked=""/);
+    expect(html).toContain('value="10"');
+    expect(html).toContain("Flat service fee");
+  });
 });

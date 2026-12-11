@@ -85,6 +85,10 @@ export interface WifiVisitorViewModel {
   password?: string;
   fields: Array<{ name: string; type: "text" | "email" | "phone" | "number"; required: boolean; label: string }>;
   formEnabled?: boolean;
+  /** Generated QR SVG from the draft; publication moves it to its own file and leaves qrSvgPath. */
+  qrSvg?: string;
+  /** Absolute path of the published QR SVG; absent when the page draws the QR itself. */
+  qrSvgPath?: string;
 }
 
 /** Live offers of the published page, embedded so the public catalog shows them; the catalog artifact itself has no schedules. */

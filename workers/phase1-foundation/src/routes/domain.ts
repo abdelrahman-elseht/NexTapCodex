@@ -369,6 +369,15 @@ app.get("/media/:file", async (context) => {
   return object && asset ? new Response(await object.arrayBuffer(), { headers: { "content-type": asset.type, "cache-control": "no-store" } }) : context.notFound();
 });
 
+// Local only: production serves published Wi-Fi QR files from the static host; the local live view needs them too. The path carries the content hash, so the file never changes.
+app.get("/publications/*", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  const key = context.req.path.slice(1);
+  if (!/^publications\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/v\d+\/wifi-qr\/[a-f0-9]{64}\.svg$/.test(key)) return context.notFound();
+  const object = await context.env.PUBLIC_OUTPUT.get(key);
+  return object ? new Response(await object.arrayBuffer(), { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=31536000, immutable" } }) : context.notFound();
+});
+
 app.get("/catalogs/:pageId/:file", async (context) => {
   if (context.env.APP_ENV !== "local" || !/^(current|[a-f0-9]{64}).json$/.test(context.req.param("file"))) return context.notFound();
   const object = await context.env.PUBLIC_OUTPUT.get(`catalogs/${encodeURIComponent(context.req.param("pageId"))}/${context.req.param("file")}`);

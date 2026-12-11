@@ -13,4 +13,12 @@ describe("staff order charges editor", () => {
     const html = renderToStaticMarkup(<StaffOrderChargesEditor locale="ar" initial={{}} onSave={vi.fn()} />);
     expect(html).toContain("رسوم الطلب"); expect(html).toContain("داخل المكان"); expect(html).toContain("رسوم التوصيل");
   });
+
+  it("shows a stored flat service fee in EGP and leaves the percent option off", () => {
+    const html = renderToStaticMarkup(<StaffOrderChargesEditor locale="en" initial={{ onsite: { serviceFeeMinor: 1140 } }} onSave={vi.fn()} />);
+    expect(html).toContain("Flat service fee");
+    expect(html).toMatch(/id="staff-charge-onsite-serviceFeeMinor-enabled" type="checkbox" checked=""/);
+    expect(html).not.toMatch(/id="staff-charge-onsite-servicePercent-enabled" type="checkbox" checked=""/);
+    expect(html).toContain('value="11.4"');
+  });
 });

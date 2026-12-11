@@ -1,0 +1,2 @@
+/* Deferred overlay layer. The base sheet keeps geometry stable; this layer is a separately cacheable readiness boundary. */
+:where(.md-dialog, .cf-overlay, .cart-page) { contain: layout style; }

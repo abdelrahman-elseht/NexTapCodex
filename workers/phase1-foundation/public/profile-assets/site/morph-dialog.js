@@ -152,8 +152,7 @@
     d._trigger = t
     d.showModal()
     reset(d)                                      // clear anything a previous close left behind before this open
-    const scroll = d.querySelector(".sheet-scroll") || surfaceOf(d)
-    scroll.scrollTop = 0
+    surfaceOf(d).scrollTop = 0                    // the window's surface is its scroll box (final-next .sheet)
     if (reduced()) return
     liftClose(d)
     place(d, t, zoomOf())                         // measured at rest, before any transform
@@ -180,6 +179,8 @@
     // no live card to fly back to (reduced motion, or a cart line re-rendered by Save): close without a flight to a detached node
     if (!t || !t.isConnected || reduced()) { d.close(); return }
     liftClose(d)
+    // the X goes first (owner): it fades out at once instead of waiting at the corner while the window flies back
+    d.querySelector(".sheet-close-copy")?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "forwards" })
     place(d, t, zoomOf())                         // at rest, so these are the true boxes
     flyPhoto(d, t, false, msOf("--md-close"))
     d.classList.add("md-closing", "md-flying")    // the parts fly back onto the card
@@ -199,6 +200,21 @@
     if (t) { t.style.visibility = ""; t.style.opacity = ""; t.style.transition = "" }
     if (d.id === "item-sheet") t?.focus({ preventScroll: true })
   }, true)
+
+  // Tap wobble for every button, the close X included (final-next: one listener for the page). The class is removed when
+  // the wobble ends. Chips, nav tabs and SEE MORE are not included; reduced motion skips it. The CSS is in site.css.
+  const wobbleOff = matchMedia("(prefers-reduced-motion: reduce)")
+  document.addEventListener("click", (e) => {
+    if (wobbleOff.matches) return
+    const b = e.target.closest?.("button:not(.tab):not(.chip):not(.see-more):not(.cart-act):not(.cart-seg), a.flip-cta")
+    if (!b || b.disabled) return
+    b.classList.remove("is-jelly")
+    void b.offsetWidth                             // restart the wobble on a quick second tap
+    b.classList.add("is-jelly")
+  })
+  document.addEventListener("animationend", (e) => {
+    if (e.target.classList?.contains("is-jelly")) e.target.classList.remove("is-jelly")
+  })
 
   let pressed = null
   document.addEventListener("pointerdown", (e) => { pressed = e.target })

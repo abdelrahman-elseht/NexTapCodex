@@ -73,3 +73,10 @@ Parent: [known issues index](INDEX.md). Covers the public profile page, catalog,
 - Cause: the catalog adapter rendered the bundle title and price but dropped its fixed-price cart identity, and the offer button had no cart handler.
 - Fix: bundle cards retain their fixed price and a stable per-publication synthetic cart product id; the button adds one line at that price, which existing cart and WhatsApp code validates and serializes.
 - Regression guard: `tests/unit/site-catalog-data.test.ts` and `tests/unit/site-cart-order.test.ts`.
+
+## Wi-Fi QR code did not scan
+
+- Symptom: the Wi-Fi QR on the customer page, once the swarm settled, did not decode in OpenCV at 1x, 2x or 3x, with or without the centre logo. A plain QR with the same Wi-Fi string decoded.
+- Cause: the settled frame of the vendored gold swarm drew finder eyes with two-module rounded outer corners (`const rr = cell * 2` in `gold-qr-swarm.js`, `buildLayout`), and the corner modules fell outside the finder shape. Separately, the swarm sets the canvas width back to its CSS size after sizing the store, so on a 3x phone the drawing overflowed (fixed in `windows.js`).
+- Fix: the vendored build uses square finder eyes (`rr = 0`, ring radius clamped at 0). The owner browser generates the code once per saved network as an SVG (`wifi.qrSvg`), published as its own file (`.../wifi-qr/<sha256>.svg`) and loaded after first paint. Pages without a stored code draw the code as before, on the same padded box. The SVG was decoded by OpenCV (QRCodeDetector and QRCodeDetectorAruco) at 176 and 384 CSS px, DPR 1/2/3: 18 of 18 cases pass (evidence: E:/nextap-tmp/fix/qr1/evidence/decode-svg.txt).
+- Evidence: decode tables in the QR work folder (`E:/nextap-tmp/fix/qr1/evidence/`, not kept in the repo).

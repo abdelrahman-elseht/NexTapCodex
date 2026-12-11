@@ -150,6 +150,19 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const presentation = await resolveProfilePresentation(env.DB, { businessTypePresetId: page.business_type_preset_id,
     orderModes: (effective.profile as { orderModes?: unknown }).orderModes }, brand);
   effective.profile.presentation = presentation;
+  const version = page.publication_version + 1;
+  const manifestPrefix = `publications/${page.business_id}/${page.id}/v${version}`;
+  // The stored Wi-Fi code is published as its own versioned file, so the page HTML only carries its path and the page loads the file after first paint.
+  let wifiQrArtifact: { key: string; bytes: Uint8Array<ArrayBuffer>; sha256: string } | null = null;
+  if (effective.profile.wifi?.qrSvg) {
+    const bytes = new TextEncoder().encode(effective.profile.wifi.qrSvg);
+    const sha256 = await sha256Hex(bytes);
+    const key = `${manifestPrefix}/wifi-qr/${sha256}.svg`;
+    const wifi = { ...effective.profile.wifi };
+    delete wifi.qrSvg;
+    effective.profile.wifi = { ...wifi, qrSvgPath: `/${key}` };
+    wifiQrArtifact = { key, bytes, sha256 };
+  }
   const snapshot = {
     schemaVersion: 1,
     businessId: page.business_id,
@@ -179,8 +192,6 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   }
   const bytes = new TextEncoder().encode(html);
   const sha256 = await sha256Hex(bytes);
-  const version = page.publication_version + 1;
-  const manifestPrefix = `publications/${page.business_id}/${page.id}/v${version}`;
   const publicationId = crypto.randomUUID();
   const htmlKey = `${manifestPrefix}/${sha256}.html`;
   const catalogValue = effective.catalog ? JSON.stringify(effective.catalog) : null;
@@ -200,13 +211,17 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     pageId: page.id,
     version,
     draftRevision: page.draft_revision,
-    artifacts: [{ key: htmlKey, contentType: "text/html; charset=utf-8", byteLength: bytes.byteLength, sha256 }],
+    artifacts: [
+      { key: htmlKey, contentType: "text/html; charset=utf-8", byteLength: bytes.byteLength, sha256 },
+      ...(wifiQrArtifact ? [{ key: wifiQrArtifact.key, contentType: "image/svg+xml", byteLength: wifiQrArtifact.bytes.byteLength, sha256: wifiQrArtifact.sha256 }] : []),
+    ],
     catalog: catalog && catalogKey && catalogSha && catalogBytes
       ? { revision: catalog.revision, key: catalogKey, contentType: "application/json", byteLength: catalogBytes.byteLength, sha256: catalogSha }
       : null,
     media: mediaEntries,
   };
   await writeAndVerify(env.PUBLIC_OUTPUT, htmlKey, bytes, sha256, "text/html; charset=utf-8");
+  if (wifiQrArtifact) await writeAndVerify(env.PUBLIC_OUTPUT, wifiQrArtifact.key, wifiQrArtifact.bytes, wifiQrArtifact.sha256, "image/svg+xml");
   if (catalogBytes && catalogKey && catalogSha) {
     await writeAndVerify(env.PUBLIC_OUTPUT, catalogKey, catalogBytes, catalogSha, "application/json");
   }

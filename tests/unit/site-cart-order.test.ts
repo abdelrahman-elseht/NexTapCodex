@@ -15,7 +15,7 @@ interface Line { productId: string; name: string; qty: number; options: Array<{ 
 interface Choice { id: string; label: string }
 interface Group { id: string; label: string; choices: Choice[]; defaultId: string }
 interface Product { id: string; name: string; price: number; photo: string; options: Group[] }
-interface Rows { tax: { percent: number; minor: number } | null; service: { percent: number; minor: number } | null; deliveryFee: { minor: number } | null }
+interface Rows { tax: { percent: number; minor: number } | null; service: { percent?: number; minor: number } | null; deliveryFee: { minor: number } | null }
 interface Helpers {
   segments(modes: Array<{ id: string; label: { en?: string; ar?: string } }>, language: string): Array<{ id: string; label: string; icon: string }>;
   amounts(lines: Array<{ priceMinor: number; qty: number }>, charges: unknown, modeId: string): { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number };
@@ -64,6 +64,23 @@ describe("cart order helpers", () => {
     expect(helpers.amounts(lines, charges, "delivery")).toMatchObject({ taxMinor: 229, deliveryFeeMinor: 2500, totalMinor: 4364 });
     expect(helpers.amounts(lines, charges, "pickup")).toMatchObject({ serviceMinor: 0, taxMinor: 229, totalMinor: 1864 });
     expect(helpers.amounts(lines, null, "pickup").totalMinor).toBe(1635);
+  });
+
+  it("computes a flat on-site service without taxing it: subtotal 4.75 EGP gives 6.56 EGP as final-next does", () => {
+    const flat = { onsite: { taxPercent: 14, serviceFeeMinor: 114 } };
+    expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], flat, "dine_in")).toMatchObject({ serviceMinor: 114, taxMinor: 67, totalMinor: 656 });
+    const demo = (northsideDemoProfile as BusinessProfileViewModel).orderCharges;
+    expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], demo, "dine_in").totalMinor).toBe(656);
+  });
+
+  it("shows the flat service row without a percent and keeps the percent row for percent service", () => {
+    const flat = { onsite: { taxPercent: 14, serviceFeeMinor: 114 } };
+    const computed = helpers.amounts([{ priceMinor: 475, qty: 1 }], flat, "dine_in");
+    expect(helpers.chargeRows(flat, "dine_in", computed)).toEqual({ tax: { percent: 14, minor: 67 }, service: { minor: 114 }, deliveryFee: null });
+    const text = helpers.orderMessage({ language: "en", modeId: "dine_in", details: "Served at your table", orderNo: "NS-1",
+      items: [{ ...honeyLine, qty: 1, priceMinor: 475, options: [] }], rows: helpers.chargeRows(flat, "dine_in", computed), totalMinor: 656, currency: "EGP" });
+    expect(text).toContain("Service: 1.14 EGP");
+    expect(text).not.toContain("Service (");
   });
 
   it("shows only the rows the charges set", () => {
@@ -150,7 +167,7 @@ describe("cart order helpers", () => {
       "• Honey oat latte × 2 (Milk: Oat milk, Temperature: Iced) — 11.60 EGP",
       "The business confirms final price and availability.",
       "Taxes (14%): 1.62 EGP",
-      "Delivery fees: 25.00 EGP",
+      "Delivery Fees: 25.00 EGP",
       "Total: 38.22 EGP",
     ].join("\n"));
     const url = new URL(helpers.whatsappUrl("https://wa.me/14165550148", text));
