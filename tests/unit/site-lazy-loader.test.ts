@@ -128,6 +128,18 @@ describe("customer lazy loader", () => {
     expect(groupsLoaded(h)).toContain("catalog");
   });
 
+  it("loads a static export's fingerprinted copies when the page lists them", async () => {
+    const { h, catalogTab } = boot();
+    const map = { "/profile-assets/site/catalog.js": "/profile-assets/site/catalog.0123456789abcdef.js", "/profile-assets/site/site-overlay.css": "/profile-assets/site/site-overlay.0123456789abcdef.css" };
+    h.document.getElementById = ((id: string) => (id === "nextap-asset-map" ? { textContent: JSON.stringify(map) } : null)) as never;
+    await run(h);
+    h.documentListeners.dispatch("pointerover:capture", { target: catalogTab });
+    await settle(h);
+    expect(h.appended.some((r) => r.src === map["/profile-assets/site/catalog.js"])).toBe(true);
+    expect(h.appended.some((r) => r.src === "/profile-assets/site/catalog-data.js")).toBe(true);   // not listed: plain name
+    expect(h.appended.some((r) => r.href === map["/profile-assets/site/site-overlay.css"])).toBe(true);
+  });
+
   it("starts the catalog group on pointer intent over the tab, before the tap lands", async () => {
     const { h, catalogTab } = boot();
     await run(h);

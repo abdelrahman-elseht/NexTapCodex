@@ -117,6 +117,28 @@ function fingerprintProfileReferences(html, fingerprinted) {
     result.replaceAll(`/profile-assets/${source}"`, `/profile-assets/${name}"`), html);
 }
 
+// lazy-loader.js fetches its groups' files by plain name after first paint. The page gets a JSON list from each of those
+// names to its fingerprinted copy, so they load under long-cached names (and the cart's shared script, whose plain copy is
+// removed below, still loads). A file is on the list when the loader's own source names it.
+async function lazyAssetMap(html, fingerprinted, assetsRoot) {
+  if (!html.includes('/profile-assets/site/lazy-loader.')) return html;
+  const loader = await readFile(join(assetsRoot, "site", "lazy-loader.js"), "utf8");
+  const named = ({ source }) => {
+    if (!source.startsWith("site/")) return loader.includes(`/profile-assets/${source}`);
+    const file = source.slice("site/".length);
+    if (file.includes("/")) return false;
+    if (file.endsWith(".css")) return loader.includes(file);
+    const stem = file.slice(0, -3);   // the minified loader quotes names with " and the source with '
+    return file.endsWith(".js") && (loader.includes(`'${stem}'`) || loader.includes(`"${stem}"`));
+  };
+  const map = Object.fromEntries(fingerprinted.filter(named)
+    .map(({ source, name }) => [`/profile-assets/${source}`, `/profile-assets/${name}`]));
+  const json = JSON.stringify(map).replaceAll("<", "\\u003c");
+  const end = html.lastIndexOf("</body>");
+  if (end < 0) fail("Profile HTML has no closing body tag for the asset list");
+  return `${html.slice(0, end)}<script type="application/json" id="nextap-asset-map">${json}</script>\n${html.slice(end)}`;
+}
+
 function fail(message) {
   throw new Error(message);
 }
@@ -234,7 +256,7 @@ async function exportPage(db, env, page, output, fingerprintedAssets, bundles, a
     fail(`Active profile artifact differs from the shared renderer for ${page.id}`);
   }
   const bundledHtml = await bundleProfileAssets(Buffer.from(html.bytes).toString("utf8"), bundles, assetsRoot);
-  const exportedHtml = Buffer.from(fingerprintProfileReferences(bundledHtml, fingerprintedAssets));
+  const exportedHtml = Buffer.from(await lazyAssetMap(fingerprintProfileReferences(bundledHtml, fingerprintedAssets), fingerprintedAssets, assetsRoot));
   for (const slug of slugs) {
     const pageDirectory = join(output, "b", slug);
     await mkdir(pageDirectory, { recursive: true });

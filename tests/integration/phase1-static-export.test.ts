@@ -151,7 +151,19 @@ describe("local static publication export", () => {
     const stylesheetLinks = canonical.match(/<link rel="stylesheet" href="\/profile-assets\/site\/site\.[a-f0-9]{16}\.css">/g) ?? [];
     expect(stylesheetLinks).toHaveLength(1);
     // Prototype assets remain separate and each referenced site file receives an immutable fingerprint.
-    expect(canonical).toMatch(/\/profile-assets\/site\/catalog-data\.[a-f0-9]{16}\.js/);
+    expect(canonical).toMatch(/\/profile-assets\/site\/lazy-loader\.[a-f0-9]{16}\.js/);
+    // The catalog, windows and cart code loads after first paint (lazy-loader.js); the page lists each of those files with its
+    // fingerprinted copy, which exists in the export and is long-cached. The cart's shared script keeps only its fingerprinted copy.
+    const assetMap = JSON.parse(/<script type="application\/json" id="nextap-asset-map">(.*?)<\/script>/.exec(canonical)?.[1] ?? "{}") as Record<string, string>;
+    const lazyFiles = ["catalog-data", "select-pill", "morph-dialog", "catalog", "windows", "cart-order", "pager-request", "cart"]
+      .map((name) => `/profile-assets/site/${name}.js`).concat("/profile-assets/profile-cart-routing.js", "/profile-assets/site/site-overlay.css");
+    expect(Object.keys(assetMap).sort()).toEqual([...lazyFiles].sort());
+    for (const plain of lazyFiles) {
+      const hashed = assetMap[plain];
+      expect(hashed).toMatch(/\.[a-f0-9]{16}\.(?:js|css)$/);
+      expect((await readFile(join(outputDirectory, hashed))).byteLength).toBeGreaterThan(0);
+    }
+    await expect(readFile(join(outputDirectory, "profile-assets", "profile-cart-routing.js"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(canonical).toMatch(/\/profile-assets\/site\/assets\/nav-icon-home\.[a-f0-9]{16}\.svg/);
     expect(canonical).toMatch(/\/profile-assets\/site\/fonts\/fonts\.[a-f0-9]{16}\.css/);
     const stylesheet = /href="(\/profile-assets\/site\/site\.[a-f0-9]{16}\.css)"/.exec(canonical)?.[1] ?? "";
@@ -163,6 +175,8 @@ describe("local static publication export", () => {
     const headers = await readFile(join(outputDirectory, "_headers"), "utf8");
     expect(headers).toContain(`${stylesheet}\n  Cache-Control: public, max-age=31536000, immutable`);
     expect(headers).toContain(`${coverPhoto}\n  Cache-Control: public, max-age=31536000, immutable`);
+    expect(headers).toContain(`${assetMap["/profile-assets/site/cart.js"]}\n  Cache-Control: public, max-age=31536000, immutable`);
+    expect(headers).toContain(`${assetMap["/profile-assets/profile-cart-routing.js"]}\n  Cache-Control: public, max-age=31536000, immutable`);
     expect(canonical).not.toContain("prior version");
     expect(await readFile(join(outputDirectory, "b", "old-profile", "index.html"), "utf8")).toBe(canonical);
     expect(JSON.parse(await readFile(join(outputDirectory, "b", "current-profile", "catalog.json"), "utf8"))).toMatchObject({ revision: 2 });

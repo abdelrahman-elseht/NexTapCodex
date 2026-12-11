@@ -9,7 +9,12 @@
     windows: { after: 'catalog', scripts: ['windows'] },
     cart: { after: 'catalog', scripts: [SHARED, 'cart-order', 'pager-request', 'cart'] },
   };
-  const scriptUrl = (name) => (name.startsWith('/') ? name : `${base}${name}.js`);
+  // A static export lists each file below with its fingerprinted copy (export-local-publication.mjs), so the files load
+  // under their long-cached names; the worker's page has no list and uses the plain names.
+  let assetMap = {};
+  try { assetMap = JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}'); } catch { assetMap = {}; }
+  const assetUrl = (path) => assetMap[path] || path;
+  const scriptUrl = (name) => assetUrl(name.startsWith('/') ? name : `${base}${name}.js`);
   const whenIdle = (callback) => (window.requestIdleCallback ? window.requestIdleCallback(callback, { timeout: 4000 }) : setTimeout(callback, 1000));
   const loadedGroups = new Set();
   const loadedScripts = new Set();
@@ -38,7 +43,7 @@
     }
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = `${base}site-overlay.css`;
+    link.href = assetUrl(`${base}site-overlay.css`);
     link.dataset.lazyOverlay = 'true';
     link.addEventListener('load', resolve, { once: true });
     // A failed sheet is taken out, so the retry adds a fresh link instead of waiting on this one forever.
