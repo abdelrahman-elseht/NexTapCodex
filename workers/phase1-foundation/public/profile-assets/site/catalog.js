@@ -183,7 +183,7 @@
     }
     node.style.transition = 'none';
     node.style.height = `${from}px`;
-    void node.offsetHeight;                 // commit the starting height
+    void getComputedStyle(node).opacity;    // commit the starting height for the transition (a style pass, not a layout)
     node.style.transition = HEIGHT_EASE;
     node.style.height = `${to}px`;
     setTimeout(() => {
@@ -512,19 +512,32 @@
   function playChevron(chevron) {
     if (!chevron || reduceMotion.matches) return;
     chevron.classList.remove('is-play');
-    chevron.getBoundingClientRect();
+    void getComputedStyle(chevron).animationName;   // restarts the play with a style pass, not a layout
     chevron.classList.add('is-play');
     chevron.addEventListener('animationend', () => chevron.classList.remove('is-play'), { once: true });
   }
   views.forEach((v) => {
     v.seeMore.addEventListener('click', () => {
+      // Read before anything is written, so this costs no extra layout: the heading does not move when the list below it
+      // opens, so where it is now is where it will be.
+      const page = v.el.closest('.page');
+      const box = page && page.getBoundingClientRect(), top = page && v.el.getBoundingClientRect().top - box.top;
+      const scale = page ? page.clientHeight / box.height : 1;   // screen px to the page's own px (zoom)
       state.expanded[v.id] = !state.expanded[v.id];
       clearTimeout(v.scrollTimer);
       expandSection(v);
       // the chevron moves the way the list goes (down for SEE MORE, up for SEE LESS), then flips to point back
       playChevron(v.seeMore.querySelector('.see-chev'));
+      // SEE MORE moves the page down a little, so the section's heading sits about 30% from the top and the cards that
+      // just opened come into view (owner). A heading already at or above that point is left where it is. One native
+      // smooth scroll; no script runs per frame.
+      if (state.expanded[v.id]) {
+        if (!page) return;
+        const by = (top - box.height * 0.3) * scale;
+        if (by > 1) page.scrollBy({ top: by, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+      }
       // after SEE LESS has closed, bring the section into view only if it ended up above the screen
-      if (!state.expanded[v.id]) {
+      else {
         v.scrollTimer = setTimeout(() => {
           if (v.el.getBoundingClientRect().top < 0) v.el.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' });
         }, 950);

@@ -655,6 +655,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     height: 215px;
     border-radius: var(--radius-card);
     overflow: hidden;
+    /* iOS Safari does not cut a blurred (backdrop-filter) layer to rounded overflow, so the glass's overhang showed as a
+       blurred strip of photo under the card's bottom edge and at its sides. A mask cuts every layer to the card's shape. */
+    -webkit-mask-image: linear-gradient(#000, #000);
+    mask-image: linear-gradient(#000, #000);
     color: var(--white);
   }
   .offer-img {
