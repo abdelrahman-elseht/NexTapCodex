@@ -1132,6 +1132,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-dialog.md-closing [data-part], .md-dialog.md-closing .md-overlay { transition-duration: var(--md-close); }
   .md-dialog.md-snap [data-part], .md-dialog.md-snap .md-overlay { transition: none !important; }
   .md-photo-fly { position: absolute; margin: 0; pointer-events: none; contain: layout paint; }
+  /* a copy keeps its trigger's classes (a cart photo's flex size and place among them): it never joins the window's flex row */
+  .md-dialog > .md-photo-fly { position: absolute; flex: none; }
   canvas.md-photo-fly { object-fit: cover; }
   /* The flying card's box changes size every frame; a live blur on it is redrawn each frame and made the flight
      stutter on iPhones. The copy shows the glass shade without the blur, and a close crossfades it to the real card. */
@@ -1526,7 +1528,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-heading { font: 600 var(--fs-price)/normal 'Poppins', sans-serif; color: var(--primary); }
 
   .cart-item { display: flex; height: 101px; background: var(--white); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; }
-  .cart-photo { position: relative; flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; cursor: pointer; }
+  .cart-photo { flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; cursor: pointer; }
+  .cart-item > .cart-photo { position: relative; }   /* only in the row: the window's flying copy of the photo keeps .md-photo-fly's absolute place */
   .cart-photo .product-photo { border-radius: 0; }   /* the row's card rounds the corner; the window's flying copy rounds its own */
   .cart-photo-honey {
     --photo-fallback: url("./assets/cat-cold.avif");
