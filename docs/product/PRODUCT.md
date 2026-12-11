@@ -19,7 +19,7 @@ NexTap gives a business one persistent profile destination reached by its QR and
 - Businesses own stable identities. They can have a main page and branch pages. Pages have stable IDs, drafts, public slugs, and immutable publications.
 - Old direct-profile slugs remain reserved and keep resolving to the same page. Card tokens remain stable while their active assignment can change.
 - Public profiles expose the business's configured contact, hours, location, social links, payment details, services/products, reviews, FAQs, gallery, and branch data. Menu & Ordering remains a separate product. The Core profile may link to `/b/{slug}/menu` without calling Menu at runtime.
-- Catalog/cart is a customer-side request-preparation experience, not payment processing or a Core order. The business confirms final pricing and availability.
+- Catalog/cart prepares the customer's order on the page (scope decided 2026-12-11 from the live demo). The customer picks one of the order types the business offers (delivery, pickup with a pickup time, or on-site at a table), enters their details, and gets a receipt. Delivery and pickup orders reach the business by WhatsApp; an on-site order rings the business's pager devices with the table number, the guest's name and the items. NexTap does not store orders or take payment, and the business confirms final pricing and availability.
 - Arabic RTL and English LTR are supported.
 - Access is separate for staff and invited owners. Application authorization, active grants, revisions, and audit behavior remain required even when Cloudflare Access authenticates a user.
 

@@ -53,6 +53,7 @@ All route inputs are strict Zod-style schemas. Unknown keys fail with 400. JSON 
 {
   "idempotencyKey": "UUID",
   "tableNumber": "12",
+  "customerName": "Karim",
   "note": "No onions",
   "items": [
     { "name": "Falafel wrap", "quantity": 2, "options": ["No onions", "Extra tahini"] }
@@ -60,7 +61,7 @@ All route inputs are strict Zod-style schemas. Unknown keys fail with 400. JSON 
 }
 ```
 
-Schema: UUID idempotency key; table number is a trimmed 1–12 character string matching `^[A-Za-z0-9-]+$`; note is optional, trimmed, max 100 characters; 1–40 items; item name is trimmed, nonempty, max 80 characters; quantity integer 1–99; up to 8 option strings per item, each trimmed, nonempty, max 60 characters. The input uses `inputmode="numeric"` but permits letters such as `A3`. Input is shape-validated only. Do not query or validate catalog entries. Cap body and encoded notification data to 4,096 UTF-8 bytes; the formatter retains as many complete item lines as fit and adds `+N more items`. Guest page retains and displays the full cart.
+Schema: UUID idempotency key; table number is a trimmed 1–12 character string matching `^[A-Za-z0-9-]+$`; customer name is required, trimmed, 1–40 characters on one line (no control characters), passed on in the push and never stored; note is optional, trimmed, max 100 characters; 1–40 items; item name is trimmed, nonempty, max 80 characters; quantity integer 1–99; up to 8 option strings per item, each trimmed, nonempty, max 60 characters. The input uses `inputmode="numeric"` but permits letters such as `A3`. Input is shape-validated only. Do not query or validate catalog entries. Cap body and encoded notification data to 4,096 UTF-8 bytes; the formatter retains as many complete item lines as fit and adds `+N more items`. Guest page retains and displays the full cart.
 
 Success: `202 {"accepted":true}` once dispatch to all currently subscribed push services has completed or timed out. No subscriptions: `503 {"error":"staff_unavailable"}` and guest UI displays the request details with “If no one comes, show this screen to staff”. Invalid JSON/schema: `400 {"error":"invalid_request"}`. Missing/unpublished/unavailable slug: `404 {"error":"not_found"}`. Rate limit: `429 {"error":"rate_limited","retryAfterSeconds":60}` with `Retry-After: 60`. Push failure after at least one accepted delivery still returns 202; if every device fails/times out, return `503 {"error":"staff_unavailable"}`. Retries with the same idempotency key are rate-limited for 60 seconds; no durable dedupe record is written.
 
@@ -79,7 +80,7 @@ All four paths require the existing `page:edit` authorization and verify the pag
 
 ### Web Push payload
 
-Compact JSON fields: `{ "v":1, "kind":"pager", "table":"12", "items":[{"n":"Falafel wrap","q":2,"o":["No onions"]}], "note":"No onions", "truncated":2 }`. Omit `note` and `truncated` when absent. Enforce 4,096 bytes after UTF-8 encoding and before encryption; include `+N more items` in the final visible item name when truncating. Staff notification title: `New table request` / `طلب جديد على الطاولة`; body includes table and compact item summary. Clicking displays notification content only and must not open an auth-required screen; it may open the public profile or do nothing. Never include prices, guest identity, or order IDs.
+Compact JSON fields: `{ "v":1, "kind":"pager", "table":"12", "name":"Karim", "items":[{"n":"Falafel wrap","q":2,"o":["No onions"]}], "note":"No onions", "truncated":2 }`. Omit `note` and `truncated` when absent. Enforce 4,096 bytes after UTF-8 encoding and before encryption; include `+N more items` in the final visible item name when truncating. Notification title: `Table 12 · Karim` (`طاولة 12 · Karim` on an Arabic phone); body is the compact item summary and note, or `New order` / `طلب جديد` when empty. Each order is its own notification. Clicking focuses or opens the owner app (`/owner/`). Never include prices or order IDs; the guest's name is the only guest detail.
 
 ## 5. Wi-Fi and cron contracts
 
@@ -142,7 +143,7 @@ Every slice owns no more than five listed files; if an established module bounda
 | 5. Cron routing and capacity safeguards — **Sol (backend/tests)** | `wrangler.jsonc`; `workers/phase1-foundation/src/index.ts`; `workers/phase1-foundation/src/domain/owner-features.ts`; `tests/integration/phase1-scheduled-publication.test.ts` | Add `*/5 * * * *` and `0 * * * *`, route via `controller.cron`, keep the indexed early-exit probe on the five-minute schedule/catalog path, and run lead expiry only on the hourly path. No guard or migration. Acceptance: no-work exits before claim/repair; hourly trigger only expires leads; failed expiry retries next hour. Scheduled work may run up to five minutes late plus execution time. Allowed: focused integration, `check:types`, `check:architecture`. |
 | 6. Public delivery and docs — **Sol (docs)** | `docs/DATA_MODEL.md`; `infra/cloudflare/d1/SCHEMA_DECISIONS.md`; `docs/implementation/TRACEABILITY.md`; `docs/specs/NEXTAP_PAGER_WIFI_EFFICIENCY_SPEC.md`; `infra/cloudflare/README.md` | R2 custom-domain delivery, cache/purge policy, and no per-business Pages deploy are already current in `docs/ARCHITECTURE.md`. Reconcile pager, Wi-Fi, and cron contracts; record required Phase 3 names and open owner decisions. Acceptance: no stale docs claim the superseded delivery path; pointers resolve. Allowed: `check:docs`, `check:encoding`, `check:file-budget`. Status: done. |
 
-Implementation status: slices 1a, 1b, 4, 5, and 6 are done. UI slices 2 and 3 are pending the Phase 2 design checkpoint. Phase 3 account configuration, operational measurement, and hosted acceptance remain pending.
+Implementation status: all slices are done locally (UI slices 2 and 3 landed 2026-12-10). Since 2026-12-11 the guest's name is required, and the pager runs on each branch page or, when the business has no branches, on the main page (`domain/operating-pages.ts`). Phase 3 account configuration, operational measurement, and hosted acceptance remain pending.
 
 Slice ownership notes: backend/tests lane creates its acceptance tests as part of implementation; the named test files are future slice outputs, not files changed by this spec. UI copy is fixed above; component layout must follow the existing owner app and profile cart patterns. Any required binding/config file beyond the listed limit moves into a separate backend slice before UI integration.
 

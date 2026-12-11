@@ -70,7 +70,7 @@ Review rule: do not trust a run's self-report. Rerun the relevant tests yourself
 - No Durable Objects, WebSockets or polling queues for the pager.
 - Item window (prototype): data-driven details (tags, facts, combo "includes") and option groups (single/multi with max, price per option, sold out). The real backend's catalog option groups have NO price per option yet; that needs a contract change before the owner screens.
 
-## 5. Where things stand (2026-12-10)
+## 5. Where things stand (2026-12-10, history)
 
 Repo branch `NextapCloudflareRebuild` (main branch `beta01`). Not pushed. Commits in this stream:
 
@@ -101,10 +101,23 @@ Prototype work in `F:\projects\Components\receipt-printer\` (outside the repo, n
 - `perf-notes\parity\`: the full browser test (Sol-built, never run yet). `run.mjs` (parity + orchestration), `behaviour.mjs` (11 flows), `perf.mjs` (load, taps, scroll smoothness, idle and hidden cost), `test-points.json` (every P and A id mapped; the dry run fails if any id is uncovered), `README.md`. Run it from `F:\projects\Components\receipt-printer` (it loads Playwright and sharp from the repo's `node_modules`): `node perf-notes/parity/run.mjs --dry-run`, then `--confirmed`, filters with `--only`.
 - An older bench under `perf-notes\bench\` (partial coverage) is superseded; ignore it.
 
-Owner rule (2026-12-10): the original `confirm-bottom-up\index.html` is the ground truth for design AND animation: every section, its content order, the preloader, the tape, every micro-interaction. Optimization may only improve how things run, never remove or change what the user sees. Intentional differences only: item options/details, the on-site Table card, the receipt Table row and Sent/Not sent stamp text, AVIF/WebP markup, fonts.
+Superseded 2026-12-11: owner rule (2026-12-10): the original `confirm-bottom-up\index.html` is the ground truth for design AND animation: every section, its content order, the preloader, the tape, every micro-interaction. Optimization may only improve how things run, never remove or change what the user sees. Intentional differences only: item options/details, the on-site Table card, the receipt Table row and Sent/Not sent stamp text, AVIF/WebP markup, fonts.
+
+Owner rule (2026-12-11): the live demo is now the design reference and the Phase 2 scope. That is the customer page on branch `claude/project-thread-yl8kz5` (`workers/phase1-foundation/public/profile-assets/site/`, rebased on the `final-next` prototype on 2026-12-10/11). The `confirm-bottom-up` files are history; never edit them, and do not drop or re-time an animation that the live demo has.
+
+## 5b. Where things stand (2026-12-11)
+
+Work now happens on GitHub branch `claude/project-thread-yl8kz5` (shared demo branch; never push to `main`). Two Claude threads pushed there on 2026-12-11: the customer page thread (site files under `public/profile-assets/site/`) and the owner/staff thread. Tip after the docs update: see `git log`.
+
+- Customer page: ported from `final-next` (home, offers, catalog, footer, cart, windows); Top picks merged into catalog offers; one stored photo file per photo spot; gallery window with up to 14 extra photos; photo viewer with swipe; hero logo view; branch card tap target (Google Maps or an owner https link); pull to refresh with cancel; receipts show the customer's details; up to 99 per cart line; add-ons and combo picks that point at other catalog items; photos tied to choices; cart line photo opens the item window; currency and visitor message wording set by the owner.
+- Cart scope (owner decision 2026-12-11): the cart is an order form with order type (delivery, pickup with time, on-site), customer details and a receipt. Delivery/pickup go by WhatsApp, on-site goes to the pager with the guest's name. No stored orders, no payment. See `docs/product/PRODUCT.md` and MIG-10/MIG-18.
+- Owner and staff: every feature runs on each branch page, or on the main page when the business has no branches (`domain/operating-pages.ts`); pager devices, Wi-Fi, leads, invitations, catalog categories, live-page link after publish (`PUBLIC_PROFILE_ORIGIN` for hosted), staff Settings, readable URL review.
+- Tests: Vitest 712 pass; known local failures are the entitlements image-cap test (fails on older code too) and photo tests that need `F:`. A full E2E run has not been done since 2026-12-07.
+- Codespaces setup (`.devcontainer`) starts the local demo.
 
 ## 6. Next steps
 
+0. (2026-12-11) The parity steps below compare against `confirm-bottom-up` and are on hold now that the live demo is the reference. Next: a full E2E run on the user's PC, the new acceptance-map rows in `docs/implementation/PHASE_2_ACCEPTANCE_MAP.md`, and the owner's review of the rendered flows.
 1. Run the full parity test. The user said yes to the plan (385 scenarios, about 59 minutes, local Chrome) but moved it to a new session; the dry run passed with coverage P 69/69 and A 42/42. Show the dry run once more, get the user's yes in the new session, then run `node perf-notes/parity/run.mjs --confirmed` in the background from `F:\projects\Components\receipt-printer`. It is the harness's first run: if failures come from the test itself, have Sol fix the harness and rerun only the failing scenarios from the same list. Known traps: the preloader blocks taps for about 7.8 s (wait until `elementFromPoint` at the tab bar is inside `.tabbar`); the item window stays open after Add to cart (close via `#sheet-close`); the original has one pre-existing 404.
 2. Real gaps go to Sol as fix slices in `confirm-bottom-up-v4\final\src\` (rebuild the minified files), and also in `v4\index.html` if they apply there. Then rerun the failed points, then the full test. Repeat until parity passes everywhere and the speed numbers stop improving.
 3. Then port anything changed in `final` to the repo's public site (`workers/phase1-foundation/public/profile-assets/site/`), run `npm.cmd run check:all` with TEMP on C:, and commit.

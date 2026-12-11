@@ -1,6 +1,6 @@
 # Public page rebuild from the prototype (owner decision 2026-12-08)
 
-Source of truth: F:/projects/Components/receipt-printer/confirm-bottom-up/index.html (+ assets/). The prototype renderer and static assets under `workers/phase1-foundation/src/profile-ui/site/` and `workers/phase1-foundation/public/profile-assets/site/` are now the only public-page design.
+Source of truth (owner decision 2026-12-11): the live demo, the customer page on branch `claude/project-thread-yl8kz5`. It started from F:/projects/Components/receipt-printer/confirm-bottom-up/index.html (+ assets/) and was rebased on the `final-next` prototype on 2026-12-10/11; that original is now history. The prototype renderer and static assets under `workers/phase1-foundation/src/profile-ui/site/` and `workers/phase1-foundation/public/profile-assets/site/` are now the only public-page design.
 
 ## Principles
 - Verbatim first: prototype CSS, markup and JS are copied unchanged. Changes are allowed only where data must flow in, and each change must keep the pixel diff vs the prototype at ~0 with the prototype's own content.

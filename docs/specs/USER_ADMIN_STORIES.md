@@ -520,11 +520,11 @@ The values must never be copied into this catalog, tests, screenshots, PR descri
 
 **E2E:** `tests/e2e/phase4-owner.e2e.ts` checks weekly overnight/all-day serialization, overlap and daylight-saving errors, override expiry/cancellation, announcement state/transition, revision/idempotency payloads, stale-generation draft preservation, and delayed public fixture update on the selected page only.
 
-### MIG-10 — Visitors browse a published catalog and prepare a WhatsApp message
+### MIG-10 — Visitors browse a published catalog and send an order
 
-**As a customer,** I want to browse products and prepare a cart message in the same business page session so I can ask the business about selected items.
+**As a customer,** I want to browse products, build a cart and send my order in the same business page session so the business can prepare it.
 
-**Acceptance:** The catalog and cart are separate in-page views under the canonical business URL. Catalog bytes load only on first entry and are reused during later view changes. Hidden products and hidden prices are not exposed. Cart lines preserve selected options, quantities, and only permitted display-price snapshots in same-device storage scoped by business; storage expires seven days after the last change. On cart entry, unavailable products or changed options/prices are marked or removed for correction before a WhatsApp link can be prepared. The preview states that the business confirms final price and availability. The flow does not create an order, payment, reservation, inventory hold, or completed-order state. A product interaction contributes to analytics only when its product is selected for that branch; counts remain in the client session summary and do not trigger a NexTap Worker per click.
+**Acceptance:** The catalog and cart are separate in-page views under the canonical business URL. Catalog bytes load only on first entry and are reused during later view changes. Hidden products and hidden prices are not exposed. Cart lines preserve selected options, quantities, and only permitted display-price snapshots in same-device storage scoped by business; storage expires seven days after the last change. On cart entry, unavailable products or changed options/prices are marked or removed for correction before the order can be sent. A line holds 1–99 of an item, and add-on or combo choices may point at other catalog products. The customer picks an order type the business offers (delivery, pickup with a pickup time that is not in the past, or on-site at a table), enters their details, and sees a receipt with them (scope decided 2026-12-11 from the live demo). Delivery and pickup orders go to the business by WhatsApp; on-site orders go to the pager (MIG-18). The receipt states that the business confirms final price and availability. NexTap stores no order and takes no payment, reservation or inventory hold. A product interaction contributes to analytics only when its product is selected for that branch; counts remain in the client session summary and do not trigger a NexTap Worker per click.
 
 **Stage / coverage / risk / environment / fixture:** migration-active / partial / high / local browser with mocked owner/public APIs and catalog payload plus isolated Cloudflare staging pending / synthetic 100-product maximum catalog, hidden-price product, stale product/option/price variants, controlled cart clock, and a disposable owner fixture. Local mocks do not prove D1 authorization, R2/CDN freshness, static warm delivery, cache behavior, Android performance, or hosted acceptance.
 
@@ -602,11 +602,11 @@ The values must never be copied into this catalog, tests, screenshots, PR descri
 
 ### MIG-18 — Guest sends an ephemeral restaurant table request
 
-**As a dine-in guest,** I want to enter my table number and send my current request so staff can come to me.
+**As a dine-in guest,** I want to enter my table number and name and send my order so staff can bring it to me.
 
-**Acceptance:** The guest submits the table number, note, and current cart details to the pager of that page (each branch, or the main page of a business with no branches). NexTap sends a push request and stores no order or pager payload.
+**Acceptance:** The guest submits the table number, their name (required), an optional note, and the cart items to the pager of that page (each branch, or the main page of a business with no branches). NexTap sends a push request and stores no order or pager payload.
 
-**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local Worker and public browser / synthetic branch, cart, and subscribed device.
+**Stage / coverage / risk / environment / fixture:** implemented locally / partial (integration tests and a manual browser check 2026-12-11) / high / local Worker and public browser / synthetic branch, single-location main page, cart, and subscribed device.
 
 **E2E:** Planned guest pager submit test; cover table input, accepted request, unavailable staff fallback, and absence of persisted order data.
 
@@ -616,7 +616,7 @@ The values must never be copied into this catalog, tests, screenshots, PR descri
 
 **Acceptance:** An authorized owner/manager connects and tests a device from that device's browser. Waiters receive no NexTap login or edit access; the device subscription remains active after the owner/manager logs out.
 
-**Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local owner UI and Worker / authorized branch owner/manager and synthetic device.
+**Stage / coverage / risk / environment / fixture:** implemented locally / partial (integration tests and a manual browser check 2026-12-11) / high / local owner UI and Worker / authorized branch or single-location owner/manager and synthetic device.
 
 **E2E:** Planned device connection and test-ring tests; cover authorization, permission denial, test delivery, and subscription persistence after logout.
 
