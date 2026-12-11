@@ -925,6 +925,8 @@
     const text = el('span', 'sel-text');
     const name = el('span', 'sel-name', choice.label);
     name.dir = 'auto';
+    // a choice that is another item of the menu (an add-on, a pick in a combo) shows that item's photo over its name
+    if (choice.photo) { const photo = el('img', 'sel-photo'); photo.src = choice.photo; photo.alt = ''; photo.loading = 'lazy'; photo.decoding = 'async'; text.appendChild(photo); }
     text.appendChild(name);
     if (choice.soldOut) text.appendChild(el('span', 'sel-state', SiteCopy.t('Sold out')));
     else if (choice.price > 0) text.appendChild(el('span', 'sel-price', `+${choice.price} ${CURRENCY}`));

@@ -28,24 +28,34 @@
   // The item window's photos after its own one: an item's photos list starts with its own photo, and absent means that one photo.
   const morePhotos = (photos) => (Array.isArray(photos) ? photos.slice(1).filter((url) => typeof url === 'string' && url) : []);
 
+  // A choice with productId is another item of the catalog (an add-on, or a pick inside a combo): mapSiteData sets this to
+  // find it. The choice shows that item's current name and photo, its price unless the choice sets one (0: included), and
+  // reads as sold out while that item is hidden, unpriced or gone.
+  let linkedItem = () => null;
   // Option groups mirror the item-sheet contract; prices enter this UI in major currency units.
   function mapGroup(group) {
     const rich = group.selection !== undefined || group.max !== undefined || group.required !== undefined
       || (group.values || []).some((value) => typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label'));
+    const stored = [];   // each choice's saved name: a default saved before a linked item was renamed still matches
     const choices = (group.values || []).map((value) => {
       const record = typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label');
-      const label = text(record ? value.label : value);
+      const saved = text(record ? value.label : value);
+      const item = record && typeof value.productId === 'string' ? linkedItem(value.productId) : null;
+      const label = item?.name || saved;
+      stored.push(saved);
+      const set = record && Number.isSafeInteger(value.priceMinorDelta);
       return {
         id: label,
         label,
-        price: record && Number.isSafeInteger(value.priceMinorDelta) ? value.priceMinorDelta / 100 : 0,
-        soldOut: record ? value.soldOut === true : false,
+        price: set ? value.priceMinorDelta / 100 : item?.price || 0,
+        soldOut: record ? value.soldOut === true || (typeof value.productId === 'string' && !item?.orderable) : false,
+        ...(item?.photo ? { photo: item.photo } : {}),
       };
     });
     const wanted = group.defaultValue === undefined ? undefined : text(group.defaultValue);
     const selection = group.selection === 'multi' ? 'multi' : 'single';
     const defaultIds = Array.isArray(group.defaultValue) ? group.defaultValue.map(text) : [wanted];
-    const defaults = choices.filter((choice) => defaultIds.includes(choice.id) && !choice.soldOut).map((choice) => choice.id);
+    const defaults = choices.filter((choice, i) => (defaultIds.includes(choice.id) || defaultIds.includes(stored[i])) && !choice.soldOut).map((choice) => choice.id);
     const firstAvailable = choices.find((choice) => !choice.soldOut)?.id;
     const fallback = selection === 'single' && (group.required === true || !rich) ? firstAvailable : undefined;
     return {
@@ -103,6 +113,14 @@
     const shown = allProducts.filter((p) => p.visible !== false && p.priceVisible !== false && Number.isSafeInteger(p.priceMinor));
     const byId = new Map(allProducts.map((p) => [p.id, p]));
     const liveOffers = data.liveOffers || null;
+    linkedItem = (id) => {
+      const p = byId.get(id);
+      if (!p) return null;
+      const live = liveProductOffer(p);
+      const minor = live && Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : p.priceMinor;
+      const orderable = p.visible !== false && p.priceVisible !== false && Number.isSafeInteger(minor);
+      return { name: text(p.title), orderable, price: orderable ? minor / 100 : 0, photo: photoUrl(p.imageAssetId, media) };
+    };
 
     // a product appears in each category it belongs to; categories without products get no section
     // a product's live offer (null when none is live); the owner's schedule supplies it per product

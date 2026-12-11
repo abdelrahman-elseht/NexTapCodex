@@ -80,6 +80,13 @@ describe("catalog domain", () => {
     expect(() => validateCatalogInputForLanguage({ products: [product({ options })] }, "en")).not.toThrow();
   });
 
+  it("accepts a choice linked to another item, and rejects a malformed link", () => {
+    const linked = (productId: unknown) => [{ id: "addons", title: { en: "Add-ons" }, values: [{ label: { en: "Fries" }, productId, priceMinorDelta: 0 }] }];
+    expect(() => validateCatalogInputForLanguage({ products: [product({ options: linked("p2") })] }, "en")).not.toThrow();
+    for (const bad of ["", " ", 7, "x".repeat(101)]) expect(() => validateCatalogInputForLanguage({ products: [product({ options: linked(bad) })] }, "en"))
+      .toThrow(expect.objectContaining({ code: "invalid_catalog_options", status: 400 }));
+  });
+
   it("rejects invalid option bounds and defaults with the existing error code", () => {
     for (const options of [
       [{ id: "g", title: { en: "Group" }, values: ["A"], defaultValue: "B" }],

@@ -12,15 +12,16 @@ const coffeeOptions = [
 ];
 const foodOptions = [
   { id: "warm", title: { en: "Warm it up" }, values: ["No", "Yes"], defaultValue: "No" },
-  { id: "addons", title: { en: "Add-ons" }, values: [{ label: "Butter", priceMinorDelta: 500 }, { label: "Jam", priceMinorDelta: 500 }, { label: "Cheese", priceMinorDelta: 1200 }], selection: "multi" as const, max: 2 },
+  { id: "addons", title: { en: "Add-ons" }, values: [{ label: "Butter", priceMinorDelta: 500 }, { label: "Jam", priceMinorDelta: 500 }, { label: "Cheese", priceMinorDelta: 1200 }, { label: { en: "Cold brew" }, productId: "cold-brew" }], selection: "multi" as const, max: 2 },
 ];
 const option = (label: string, priceMinorDelta: number) => ({ label: { en: label }, priceMinorDelta });
 // final-next's bundle window: a Combo tag and a Ready in fact above the combo option groups
 const comboBundleDetails = { tags: [{ en: "Combo", ar: "كومبو" }], facts: [{ label: { en: "Ready in", ar: "جاهز خلال" }, value: { en: "10 min", ar: "10 دقيقة" } }] };
-// combo items: one drink, one pastry, and an optional upgrade; no milk or temperature
+// combo items: one drink, one pastry, and an optional upgrade; no milk or temperature. The butter croissant is the menu's own
+// item (productId), included in the combo price; the food add-ons offer the menu's cold brew at its own price.
 const comboOptions = [
   { id: "drink", title: { en: "Choose your drink" }, values: [option("Latte", 0), option("Cappuccino", 0), option("Iced latte", 500), option("Spanish latte", 1000)], defaultValue: "Latte", required: true },
-  { id: "pastry", title: { en: "Choose your pastry" }, values: [option("Butter croissant", 0), option("Pain au chocolat", 600), option("Almond croissant", 1200)], defaultValue: "Butter croissant", required: true },
+  { id: "pastry", title: { en: "Choose your pastry" }, values: [{ ...option("Butter croissant", 0), productId: "butter-croissant" }, option("Pain au chocolat", 600), option("Almond croissant", 1200)], defaultValue: "Butter croissant", required: true },
   { id: "large", title: { en: "Make it large" }, values: [option("No", 0), option("Yes", 1500)], defaultValue: "No" },
 ];
 

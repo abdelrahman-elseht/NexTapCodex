@@ -1291,6 +1291,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sel-row[aria-checked="true"] .sel-ctl { border-color: var(--primary); }
   .sel-row[aria-disabled="true"] .sel-ctl { opacity: .45; }
   .sel-text { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+  .sel-photo { width: var(--space-8); height: var(--space-8); margin-bottom: var(--space-1); border-radius: var(--radius-xs); object-fit: cover; }
+  .sel-row[aria-disabled="true"] .sel-photo { opacity: .45; }
   .sel-name { min-width: 0; hyphens: none; }  /* words wrap only at spaces, never inside a word (see .options) */
   .sel-row[aria-disabled="true"] .sel-name { color: var(--small-txt); }
   .sel-price, .sel-state { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; white-space: nowrap; }

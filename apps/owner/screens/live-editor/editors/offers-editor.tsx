@@ -216,7 +216,7 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
             onToggle={toggleTag}
           />
           <Field id="bundle-ready-in" label={pick(locale, "Ready in (minutes, optional)", "الجاهزية خلال (دقائق، اختياري)")}><Input id="bundle-ready-in" inputMode="numeric" value={editing.readyMinutes} onChange={(event) => setEditing({ ...editing, readyMinutes: event.target.value.replace(/\D/g, "") })} className="min-h-11" /></Field>
-          <OptionGroupsEditor locale={locale} groups={editing.groups} setGroups={setGroups} />
+          <OptionGroupsEditor locale={locale} groups={editing.groups} setGroups={setGroups} items={catalog.products} includedByDefault />
           <Field id="offer-sticker-kind" label={pick(locale, "Sticker", "الشارة")}><select id="offer-sticker-kind" className="min-h-11 rounded-md border bg-background px-3" value={editing.badge} onChange={(event) => chooseBadge(event.target.value as OfferBadge)}><option value="discount">{pick(locale, "% OFF", "خصم %")}</option><option value="family">{pick(locale, "FAMILY DEAL", "عرض عائلي")}</option><option value="limited">{pick(locale, "LIMITED", "محدود")}</option><option value="new">{pick(locale, "NEW", "جديد")}</option><option value="combo">COMBO</option><option value="sticker">{pick(locale, "Sticker image", "صورة الشارة")}</option></select></Field>
           {isOfferStickerKind(editing.badge) && (
             <div className="grid grid-cols-2 gap-3">
