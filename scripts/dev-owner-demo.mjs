@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
+import { ensureLocalPagerKeys } from "./local-pager-keys.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const wrangler = resolve(root, "node_modules/wrangler/bin/wrangler.js");
@@ -88,6 +89,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => stop(signal));
 }
 
+await ensureLocalPagerKeys(root);
 const worker = start(wrangler, [
   "dev",
   "--config",

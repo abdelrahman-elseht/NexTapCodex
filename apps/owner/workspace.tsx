@@ -1,7 +1,7 @@
 // Owns owner workspace navigation and route composition.
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BellRing, Building2, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, Plus, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
+import { BellRing, Building2, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
 import { LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
@@ -13,6 +13,7 @@ import { ownerRequest } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
 import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
+import { QuickActions } from "./quick-actions";
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
@@ -202,19 +203,20 @@ function OwnerWorkspace({
         className="mb-5 flex flex-wrap items-center justify-between gap-3"
         data-testid="owner-context"
       >
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <Building2 aria-hidden="true" className="size-4" />
+        {/* On a phone the names take their own line and the controls the next, so nothing runs off the screen. */}
+        <div className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground sm:w-auto">
+          <Building2 aria-hidden="true" className="size-4 shrink-0" />
           {/* Names, not ids: the owner knows their business and page by name. */}
           <span className="truncate">
             {activeBusiness?.name ?? (locale === "en" ? "Business" : "النشاط التجاري")}
           </span>
           <span aria-hidden="true">/</span>
-          <MapPin aria-hidden="true" className="size-4" />
+          <MapPin aria-hidden="true" className="size-4 shrink-0" />
           <span className="truncate">
             {activePage?.title ?? (locale === "en" ? "Page" : "الصفحة")}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-full items-center gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -222,14 +224,17 @@ function OwnerWorkspace({
                   type="button"
                   variant="ghost"
                   size="sm"
+                  className="min-w-0 shrink"
                   aria-label={
                     locale === "en" ? "Switch business" : "تغيير النشاط التجاري"
                   }
                 />
               }
             >
-              {activeBusiness?.name ??
-                (locale === "en" ? "Business" : "النشاط التجاري")}
+              <span className="truncate">
+                {activeBusiness?.name ??
+                  (locale === "en" ? "Business" : "النشاط التجاري")}
+              </span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuGroup>
@@ -297,69 +302,19 @@ function OwnerWorkspace({
           >
             {t.switchLanguage}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  size="touch"
-                  variant="outline"
-                  aria-label={
-                    locale === "en"
-                      ? "Open quick actions"
-                      : "فتح الإجراءات السريعة"
-                  }
-                />
-              }
-            >
-              <Plus aria-hidden="true" />
-              {locale === "en" ? "Quick actions" : "إجراءات سريعة"}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>
-                  {locale === "en" ? "Go to" : "انتقل إلى"}
-                </DropdownMenuLabel>
-                <DropdownMenuItem
-                  onClick={() => navigate(pathFor(businessId, pageId, "pages"))}
-                >
-                  <FileText aria-hidden="true" />
-                  {locale === "en" ? "Edit profile" : "تحرير الملف"}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuItem
-                onClick={() => navigate(pathFor(businessId, pageId, "catalog"))}
-              >
-                <Package aria-hidden="true" />
-                {locale === "en" ? "Manage catalog" : "إدارة الكتالوج"}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() =>
-                  navigate(pathFor(businessId, pageId, "schedules"))
-                }
-              >
-                <CalendarClock aria-hidden="true" />
-                {locale === "en" ? "Review schedules" : "مراجعة الجداول"}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => navigate(pathFor(businessId, pageId, "leads"))}
-              >
-                <Users aria-hidden="true" />
-                {locale === "en" ? "Open Leads" : "فتح العملاء المحتملين"}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />
         </div>
       </div>
       )}
       {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
       {activePage && <PagerOrderCard locale={locale} />}
+      {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />
         <Route
           path="overview"
           element={
-            <Suspense fallback={<LoadingState />}><Overview businessId={businessId} pageId={pageId} locale={locale} /></Suspense>
+            <Suspense fallback={<LoadingState />}><Overview businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} /></Suspense>
           }
         />
         <Route
@@ -457,6 +412,8 @@ function OwnerWorkspace({
         />
         <Route path="*" element={<Navigate to="overview" replace />} />
       </Routes>
+      {/* Room under the last card so the floating Quick actions button never covers it on a phone. */}
+      {!liveEditorRoute && <div aria-hidden="true" className="h-20 md:hidden" />}
     </AppShell>
   );
 }

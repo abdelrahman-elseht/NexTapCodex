@@ -36,11 +36,13 @@ router.post(owner + "/pager/test-ring", async (context) => {
   if (denied) return denied;
   await input(context, z.object({}).strict());
   if (!context.env.VAPID_PUBLIC_KEY || !context.env.VAPID_PRIVATE_KEY || !context.env.VAPID_SUBJECT) {
-    console.error("pager_not_configured"); return context.json({ error: "staff_unavailable" }, 503);
+    console.error("pager_not_configured"); return context.json({ error: "pager_not_configured" }, 503);
   }
   const result = await sendPager(context.env.DB, context.req.param("pageId") ?? "", { kind: "test", businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" },
     { publicKey: context.env.VAPID_PUBLIC_KEY, privateKey: context.env.VAPID_PRIVATE_KEY, subject: context.env.VAPID_SUBJECT });
-  return context.json(result.delivered ? { accepted: true } : { error: "staff_unavailable" }, result.delivered ? 202 : 503);
+  // Owner-facing codes: no device connected yet, or every connected device failed to take the ring.
+  if (result.delivered) return context.json({ accepted: true }, 202);
+  return context.json({ error: result.failed ? "ring_failed" : "no_devices" }, 503);
 });
 
 router.post(owner + "/pager/subscriptions", async (context) => {

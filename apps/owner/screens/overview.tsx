@@ -3,7 +3,7 @@ import { labels, pathFor, asError, PageHeader, Frame } from "../ui";
 // Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { type LucideIcon, CalendarClock, FileText, Package, Users, Wifi, ArrowUpRight, Copy } from "lucide-react";
+import { type LucideIcon, BellRing, CalendarClock, FileText, Package, Users, Wifi, ArrowUpRight, Copy } from "lucide-react";
 import { LoadingState, ErrorState } from "@/apps/shared/data-state";
 
 import { Button } from "@/apps/shared/components/ui/button";
@@ -11,7 +11,8 @@ import { ownerGet } from "../api";
 
 import type { ContextProps, Draft } from "../types";
 
-export default function Overview({ businessId, pageId, locale }: ContextProps) {
+// `runsPager` is true on a page that takes in-store orders; its Pager devices link then comes first, so a phone reaches it in one tap.
+export default function Overview({ businessId, pageId, locale, runsPager = false }: ContextProps & { runsPager?: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
@@ -106,6 +107,7 @@ export default function Overview({ businessId, pageId, locale }: ContextProps) {
           <Frame title={locale === "en" ? "Continue working" : "متابعة العمل"}>
             <div className="grid gap-3 sm:grid-cols-2">
               {[
+                ...(runsPager ? [[locale === "en" ? "Pager devices" : "أجهزة الاستدعاء", "pager-devices", BellRing]] : []),
                 [t.pages, "pages", FileText],
                 [t.catalog, "catalog", Package],
                 [t.schedules, "schedules", CalendarClock],

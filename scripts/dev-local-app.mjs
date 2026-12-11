@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { waitForAuthenticatedLocalWorker } from "./local-worker-readiness.mjs";
 import { buildDemoPublic, defaultDemoPublicRoot, watchDemoPublic } from "./build-demo-public.mjs";
+import { ensureLocalPagerKeys } from "./local-pager-keys.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const mode = process.argv[2];
@@ -72,6 +73,7 @@ process.on("SIGTERM", stop);
 if (mode === "staff") {
   await assertPortAvailable(8789);
   await assertPortAvailable(5173);
+  await ensureLocalPagerKeys(root);
   await runSetup(["d1", "migrations", "apply", "nextap-local", "--local"]);
   await runSetup(["d1", "execute", "nextap-local", "--local", "--file=tests/fixtures/phase1-d1/seed.sql"]);
   // The demo serves a minified copy of the public folder, with the customer page's first-view scripts in one file

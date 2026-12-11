@@ -154,6 +154,9 @@ describe("guest pager submission", () => {
   it("returns staff_unavailable when VAPID configuration is missing", async () => {
     delete env.VAPID_PRIVATE_KEY;
     const response = await submit(); expect(response.status).toBe(503); expect(await response.json()).toEqual({ error: "staff_unavailable" });
+    // The owner's test ring names the cause, so the screen can say the server is not set up.
+    const ring = await app.request(`${ownerBase}/test-ring`, { method: "POST", headers: ownerHeaders, body: "{}" }, env);
+    expect(ring.status).toBe(503); expect(await ring.json()).toEqual({ error: "pager_not_configured" });
   });
 
   it("supports test-ring success, failure, and authorization denial", async () => {
@@ -161,7 +164,9 @@ describe("guest pager submission", () => {
     await addSubscription("ring");
     expect((await app.request(path, { method: "POST", headers: ownerHeaders, body: "{}" }, env)).status).toBe(202);
     fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
-    expect((await app.request(path, { method: "POST", headers: ownerHeaders, body: "{}" }, env)).status).toBe(503);
+    const failed = await app.request(path, { method: "POST", headers: ownerHeaders, body: "{}" }, env);
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toEqual({ error: "ring_failed" });
     const collaborator = { ...ownerHeaders, "x-local-test-owner": "pager-collab", "x-local-test-owner-email": "pager-collab@example.test" };
     expect((await app.request(path, { method: "POST", headers: collaborator, body: "{}" }, env)).status).toBe(403);
   });

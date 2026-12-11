@@ -13,9 +13,11 @@ function isIos(): boolean {
 
 export function pagerSupport(): PagerSupport {
   if (typeof window === "undefined" || typeof navigator === "undefined") return "unsupported";
+  // iPhone Safari offers notifications only to a site added to the Home Screen, so a Safari tab has no Notification at all;
+  // check that first, or the owner is told to switch browsers instead of adding the app.
+  if (isIos() && !("standalone" in navigator && (navigator as Navigator & { standalone?: boolean }).standalone)) return "ios-needs-home-screen";
   if (!("Notification" in window)) return "unsupported";
   if (Notification.permission === "denied") return "denied";
-  if (isIos() && !("standalone" in navigator && (navigator as Navigator & { standalone?: boolean }).standalone)) return "ios-needs-home-screen";
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return "unsupported";
   return "ok";
 }
@@ -73,7 +75,7 @@ export async function connectThisDevice(businessId: string, pageId: string): Pro
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("Notification permission was not granted.");
   const listed = await withPagerApiErrors(() => ownerGet<PagerListResponse>(businessId, pageId, "/pager/subscriptions"));
-  if (!listed.vapidPublicKey) throw new Error("Web Push is not configured.");
+  if (!listed.vapidPublicKey) throw Object.assign(new Error("Web Push is not configured."), { code: "pager_not_configured" });
   const registration = await activeRegistration(await navigator.serviceWorker.register("/pager-sw.js", { scope: "/owner/" }));
   const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeApplicationServerKey(listed.vapidPublicKey) });
   const json = subscription.toJSON();
@@ -95,6 +97,17 @@ export async function removePagerDevice(businessId: string, pageId: string, id: 
 }
 
 export async function testRing(businessId: string, pageId: string): Promise<{ delivered: number }> {
-  const result = await withPagerApiErrors(() => ownerPost<{ accepted?: boolean }>(businessId, pageId, "/pager/test-ring", {}));
-  return { delivered: result.accepted ? 1 : 0 };
+  try {
+    const result = await withPagerApiErrors(() => ownerPost<{ accepted?: boolean }>(businessId, pageId, "/pager/test-ring", {}));
+    return { delivered: result.accepted ? 1 : 0 };
+  } catch (error) {
+    if (pagerErrorCode(error) === "no_devices") return { delivered: 0 };
+    throw error;
+  }
+}
+
+/** The Worker's error code (such as `pager_not_configured` or `ring_failed`), so the screen can show readable copy. */
+export function pagerErrorCode(error: unknown): string | undefined {
+  const code = error && typeof error === "object" ? (error as { code?: unknown }).code : undefined;
+  return typeof code === "string" ? code : undefined;
 }

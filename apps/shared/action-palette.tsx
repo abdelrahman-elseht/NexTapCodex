@@ -65,7 +65,7 @@ export function ActionPalette({
         {triggerText ?? (ar ? "الإجراءات" : "Actions")}{" "}
         <kbd
           aria-hidden="true"
-          className="ms-2 rounded border border-input px-1.5 py-0.5 text-xs"
+          className="ms-2 hidden rounded border border-input px-1.5 py-0.5 text-xs md:inline"
         >
           {shortcut}
         </kbd>

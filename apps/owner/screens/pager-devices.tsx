@@ -18,6 +18,7 @@ import { asError, PageHeader, Frame } from "../ui";
 import {
   connectThisDevice,
   listPagerDevices,
+  pagerErrorCode,
   pagerSupport,
   removePagerDevice,
   testRing,
@@ -59,6 +60,11 @@ const en = {
   testing: "Sending…",
   loading: "Loading pager devices",
   loadFailed: "Pager devices could not be loaded.",
+  notConfigured:
+    "Pager alerts are not set up on this server yet, so devices cannot connect or ring. Restart the local app to create its push keys, or set the push keys on the deployed site.",
+  ringFailed:
+    "The test ring did not reach any connected device. Open the app on that phone, allow notifications, and connect it again.",
+  ringUnavailable: "The test ring could not be sent. Try again in a moment.",
 };
 
 const copy: Record<"en" | "ar", typeof en> = {
@@ -93,6 +99,11 @@ const copy: Record<"en" | "ar", typeof en> = {
     testing: "جار الإرسال…",
     loading: "جار تحميل أجهزة الاستدعاء",
     loadFailed: "تعذر تحميل أجهزة الاستدعاء.",
+    notConfigured:
+      "تنبيهات الاستدعاء غير مفعّلة على هذا الخادم بعد، لذلك لا يمكن ربط الأجهزة أو إرسال جرس. أعد تشغيل التطبيق المحلي لإنشاء مفاتيح الإشعارات، أو اضبطها على الموقع المنشور.",
+    ringFailed:
+      "لم يصل الجرس التجريبي إلى أي جهاز مرتبط. افتح التطبيق على الهاتف واسمح بالإشعارات ثم اربطه مرة أخرى.",
+    ringUnavailable: "تعذر إرسال الجرس التجريبي. حاول مرة أخرى بعد قليل.",
   },
 };
 
@@ -125,6 +136,14 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const [pendingRemove, setPendingRemove] = useState<PagerDevice | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
 
+  // Worker codes become readable sentences; anything else keeps its own message.
+  function errorText(e: unknown) {
+    const code = pagerErrorCode(e);
+    if (code === "pager_not_configured") return t.notConfigured;
+    if (code === "ring_failed") return t.ringFailed;
+    if (code === "staff_unavailable") return t.ringUnavailable;
+    return asError(e).message;
+  }
   async function fetchDevices() {
     try {
       const result = await listPagerDevices(businessId, pageId);
@@ -156,7 +175,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       await connectThisDevice(businessId, pageId);
       setNotice({ text: t.connected, error: false });
     } catch (e) {
-      setNotice({ text: asError(e).message, error: true });
+      setNotice({ text: errorText(e), error: true });
     } finally {
       setSupport(pagerSupport());
       await fetchDevices();
@@ -172,7 +191,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       await removePagerDevice(businessId, pageId, target.id);
       setNotice({ text: t.removed, error: false });
     } catch (e) {
-      setNotice({ text: asError(e).message, error: true });
+      setNotice({ text: errorText(e), error: true });
     } finally {
       setPendingRemove(null);
       await fetchDevices();
@@ -186,7 +205,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       const result = await testRing(businessId, pageId);
       setNotice({ text: ringResult(result.delivered, locale), error: false });
     } catch (e) {
-      setNotice({ text: asError(e).message, error: true });
+      setNotice({ text: errorText(e), error: true });
     } finally {
       setBusy(null);
     }

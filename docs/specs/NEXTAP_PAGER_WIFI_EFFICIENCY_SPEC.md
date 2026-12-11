@@ -74,7 +74,7 @@ Waiters receive no edit rights and have no NexTap login. An owner/manager with t
 - `GET /owner/businesses/:businessId/pages/:pageId/pager/subscriptions` → `{ "subscriptions": [{"id":"...","createdAt":"..."}], "vapidPublicKey":"..." }`; `vapidPublicKey` is null when unconfigured. Never return endpoints or subscription keys.
 - `POST /owner/businesses/:businessId/pages/:pageId/pager/subscriptions` body `{ "endpoint": "https URL", "keys": {"p256dh":"base64url","auth":"base64url"} }` → 201 created or 200 updated, `{ "id":"..." }`. Validate HTTPS endpoint, max 2,048 characters, p256dh max 128 characters, auth max 64 characters; upsert on `(page_id, endpoint)`.
 - `DELETE /owner/businesses/:businessId/pages/:pageId/pager/subscriptions/:subscriptionId` → 204; repeat deletion also 204.
-- `POST /owner/businesses/:businessId/pages/:pageId/pager/test-ring` body `{}` → 202 when any delivery succeeds, otherwise 503. This endpoint was implemented in slice 1b. Payload is a fixed localized test message and contains no guest/order data.
+- `POST /owner/businesses/:businessId/pages/:pageId/pager/test-ring` body `{}` → 202 when any delivery succeeds, otherwise 503 with `no_devices` (none connected), `ring_failed` (every connected device failed) or `pager_not_configured` (push keys missing); the owner screen turns each code into a plain sentence. The guest route keeps the single `staff_unavailable` code. This endpoint was implemented in slice 1b. Payload is a fixed localized test message and contains no guest/order data.
 
 All four paths require the existing `page:edit` authorization and verify the page belongs to the business and runs in-store operations (`operatingPageCondition`: every branch, or the main page while the business has no live branches).
 
