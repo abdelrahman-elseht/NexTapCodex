@@ -17,6 +17,7 @@ import { createBusiness, createPage, renamePage } from "./domain/pages";
 import { updateSection } from "./domain/drafts";
 import { getEntitlements } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
+import { hashedSiteAsset, siteAssetContentType } from "./domain/publication-site-assets";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows } from "./domain/publication-media";
 import { resolveProfilePresentation } from "./domain/profile-presentation";
 import { resolveQuickActionsPerRow } from "./domain/profile-quick-actions";
@@ -81,6 +82,15 @@ app.get("/diagnostics", authenticateStaff, (context) => {
 });
 
 app.get("/profile-assets/*", async (context) => {
+  // Local only: a content-hashed site file is not in the deployed folder but in R2, where publication stored it
+  // (publication-site-assets.ts). Production serves these from the static host, like /media and /publications.
+  const path = new URL(context.req.url).pathname;
+  if (context.env.APP_ENV === "local" && hashedSiteAsset.test(path)) {
+    const object = await context.env.PUBLIC_OUTPUT.get(path.slice(1));
+    if (!object) return context.notFound();
+    return new Response(await object.arrayBuffer(), { headers: {
+      "content-type": siteAssetContentType(path), "cache-control": "public, max-age=31536000, immutable" } });
+  }
   const asset = await context.env.ASSETS.fetch(context.req.url);
   const headers: Record<string, string> = {};
   asset.headers.forEach((value, name) => { headers[name] = value; });

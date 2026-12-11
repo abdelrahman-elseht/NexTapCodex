@@ -1,5 +1,5 @@
 import { operatingPageCondition } from "./operating-pages";
-import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import type { D1Database, Fetcher, R2Bucket } from "@cloudflare/workers-types";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { getProfileTemplate } from "../profile-templates";
 import { DomainError } from "./errors";
@@ -15,6 +15,7 @@ import { validatePublishableProfile } from "./profile-validation";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
 import { resolveProfilePresentation } from "./profile-presentation";
 import { resolveQuickActionsPerRow } from "./profile-quick-actions";
+import { assetsSource, fingerprintSitePage, storeSiteAssets } from "./publication-site-assets";
 import {
   applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia, transformProfileMedia,
   type PublicationMediaRow,
@@ -24,6 +25,8 @@ interface PublicationEnvironment {
   DB: D1Database;
   PUBLIC_OUTPUT: R2Bucket;
   PRIVATE_MEDIA: R2Bucket;
+  /** The deployed site files; publication reads them to give the page content-hashed CSS, JS and font names. */
+  ASSETS?: Fetcher;
 }
 
 export interface PublishPageInput {
@@ -193,6 +196,10 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     // loadProfile only checks the stored shape; a profile the template cannot render is invalid input, not a server fault.
     throw new DomainError("profile_view_invalid", 422);
   }
+  // The page names its site CSS, JS and fonts by content hash; those files are kept in R2 next to the page (never
+  // overwritten), so this version keeps loading exactly these files offline and after later deploys.
+  const siteAssets = await fingerprintSitePage(html, assetsSource(env.ASSETS));
+  html = siteAssets.html;
   const bytes = new TextEncoder().encode(html);
   const sha256 = await sha256Hex(bytes);
   const publicationId = crypto.randomUUID();
@@ -217,12 +224,14 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     artifacts: [
       { key: htmlKey, contentType: "text/html; charset=utf-8", byteLength: bytes.byteLength, sha256 },
       ...(wifiQrArtifact ? [{ key: wifiQrArtifact.key, contentType: "image/svg+xml", byteLength: wifiQrArtifact.bytes.byteLength, sha256: wifiQrArtifact.sha256 }] : []),
+      ...siteAssets.files.map((file) => ({ key: file.key, contentType: file.contentType, byteLength: file.bytes.byteLength, sha256: file.sha256 })),
     ],
     catalog: catalog && catalogKey && catalogSha && catalogBytes
       ? { revision: catalog.revision, key: catalogKey, contentType: "application/json", byteLength: catalogBytes.byteLength, sha256: catalogSha }
       : null,
     media: mediaEntries,
   };
+  await storeSiteAssets(env.PUBLIC_OUTPUT, siteAssets.files);
   await writeAndVerify(env.PUBLIC_OUTPUT, htmlKey, bytes, sha256, "text/html; charset=utf-8");
   if (wifiQrArtifact) await writeAndVerify(env.PUBLIC_OUTPUT, wifiQrArtifact.key, wifiQrArtifact.bytes, wifiQrArtifact.sha256, "image/svg+xml");
   if (catalogBytes && catalogKey && catalogSha) {

@@ -30,6 +30,7 @@ import pagerRouter from "./pager";
 import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../profile-ui/site/render-site-page";
+import { assetsSource, fingerprintSitePage, storeSiteAssets } from "../domain/publication-site-assets";
 
 type App = { Bindings: Env; Variables: AppVariables };
 
@@ -399,8 +400,11 @@ app.get("/local/live/b/:slug", async (context) => {
   // real published page (pager orders, offline). Its saved content is kept and comes back when the variable is unset.
   const slug = context.req.param("slug");
   if (context.env.LOCAL_DEMO_PAGE_SLUG && context.env.LOCAL_DEMO_PAGE_SLUG === slug) {
-    return context.html(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile,
-      { publicPageSlug: slug, scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true" }), 200, { "cache-control": "no-store" });
+    // Named by content hash like a published page, so the files are the ones a publish would store.
+    const page = await fingerprintSitePage(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile,
+      { publicPageSlug: slug, scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true" }), assetsSource(context.env.ASSETS));
+    await storeSiteAssets(context.env.PUBLIC_OUTPUT, page.files);
+    return context.html(page.html, 200, { "cache-control": "no-store" });
   }
   const artifact = await context.env.PUBLIC_OUTPUT.get(row.key);
   return artifact ? new Response(await artifact.arrayBuffer(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }) : context.notFound();

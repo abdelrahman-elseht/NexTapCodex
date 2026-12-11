@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { transform } from "esbuild";
 import { contactFileResponse } from "../workers/phase1-foundation/src/domain/contact.ts";
 import { renderSitePage } from "../workers/phase1-foundation/src/profile-ui/site/render-site-page.ts";
+import { plainSiteAssetHtml } from "../workers/phase1-foundation/src/domain/publication-site-assets.ts";
 import { locateD1File, readR2Object, requireIntegrity, sha256, withLocalBindings } from "./local-backup.mjs";
 import { buildSiteAssets } from "./build-site-assets.mjs";
 import { generateHeadersFile } from "./public-cache-policy.mjs";
@@ -252,10 +253,13 @@ async function exportPage(db, env, page, output, fingerprintedAssets, bundles, a
     mediaBasePath: "/media",
   };
   const expectedHtml = Buffer.from(renderSitePage(rendererProfile, { catalog: snapshot.catalog ?? null }));
-  if (!expectedHtml.equals(Buffer.from(html.bytes))) {
+  // Publication names site files by content hash (publication-site-assets.ts); the export compares with the renderer's
+  // plain names and gives the files its own hashed names from its minified build below.
+  const storedHtml = plainSiteAssetHtml(Buffer.from(html.bytes).toString("utf8"));
+  if (!expectedHtml.equals(Buffer.from(storedHtml))) {
     fail(`Active profile artifact differs from the shared renderer for ${page.id}`);
   }
-  const bundledHtml = await bundleProfileAssets(Buffer.from(html.bytes).toString("utf8"), bundles, assetsRoot);
+  const bundledHtml = await bundleProfileAssets(storedHtml, bundles, assetsRoot);
   const exportedHtml = Buffer.from(await lazyAssetMap(fingerprintProfileReferences(bundledHtml, fingerprintedAssets), fingerprintedAssets, assetsRoot));
   for (const slug of slugs) {
     const pageDirectory = join(output, "b", slug);

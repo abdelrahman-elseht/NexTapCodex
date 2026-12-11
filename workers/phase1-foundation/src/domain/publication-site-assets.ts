@@ -1,0 +1,155 @@
+// Owns content-hashed names for the site CSS, JS, fonts and images a published customer page loads, and storing those
+// files in R2. A published page names each file by its content (`site.css` -> `site.<16 hex>.css`), so the offline service
+// worker can keep it (it saves only hashed names) and an old page keeps the exact files it was published with.
+// Excludes rendering (render-site-page.ts), the page's other artifacts (publication.ts) and serving (index.ts).
+//
+// Map: siteAssetContentType, LAZY_SITE_ASSET_PATHS, fingerprintSitePage, plainSiteAssetHtml, storeSiteAssets, assetsSource.
+import type { Fetcher, R2Bucket } from "@cloudflare/workers-types";
+import { sha256Hex } from "./digests";
+import { writeAndVerify } from "./publication-media/derivatives";
+
+const extensions = /\.(css|js|woff2|png|jpe?g|webp|avif|svg)$/;
+// A path this module may rename: a file of the site folder, or the cart script shared with the older public page.
+// Vendor files are loaded by plain name from JS (windows.js), so they keep their name.
+const renamable = (path: string) => extensions.test(path) && !hashedSiteAsset.test(path)
+  && (path === "/profile-assets/profile-cart-routing.js"
+    || (/^\/profile-assets\/site\/[A-Za-z0-9._/-]+$/.test(path) && !path.startsWith("/profile-assets/site/assets/vendor/") && !path.includes("..")));
+/** A content-hashed site file. Same rule as the service worker's "immutable" class (profile-sw-routing.js). */
+export const hashedSiteAsset = /^\/profile-assets\/(?:site\/[A-Za-z0-9._/-]+|profile-cart-routing)\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/;
+
+const contentTypes: Record<string, string> = {
+  css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", woff2: "font/woff2", png: "image/png",
+  jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml",
+};
+export function siteAssetContentType(path: string): string {
+  return contentTypes[path.split(".").at(-1) ?? ""] ?? "application/octet-stream";
+}
+
+/** Files lazy-loader.js loads by plain name after first paint (its GROUPS and the overlay sheet). The page lists their
+ *  hashed names in #nextap-asset-map. tests/unit/publication-site-assets.test.ts keeps this list equal to the loader's. */
+export const LAZY_SITE_ASSET_PATHS = [
+  "/profile-assets/site/site-overlay.css",
+  "/profile-assets/site/catalog-data.js", "/profile-assets/site/select-pill.js", "/profile-assets/site/morph-dialog.js",
+  "/profile-assets/site/catalog.js", "/profile-assets/site/windows.js", "/profile-assets/profile-cart-routing.js",
+  "/profile-assets/site/cart-order.js", "/profile-assets/site/pager-request.js", "/profile-assets/site/cart.js",
+] as const;
+
+export interface SiteAssetFile {
+  /** Path the page loads, with the hash: /profile-assets/site/site.<hash>.css */
+  path: string;
+  /** R2 key in PUBLIC_OUTPUT: the path without its leading slash. */
+  key: string;
+  contentType: string;
+  bytes: Uint8Array<ArrayBuffer>;
+  sha256: string;
+}
+
+/** Reads a deployed site file by its plain path; null when the deployment has no such file. */
+export type SiteAssetSource = (path: string) => Promise<Uint8Array | null>;
+
+// In the page's own markup only code, fonts and icons are renamed. Photos keep their plain names: catalog.js and
+// morph-dialog.js compare a markup photo's address with the same photo named in the page data (the offer card lookup, the
+// item window's wide photo), and renaming one side would bring back the photo jump and blink (docs/known-issues/customer-site.md).
+// Real pages load their photos from /media, which this module does not touch.
+const pageFile = /\.(?:css|js|woff2|svg)$/;
+const attributeReference = /\b(src|href)="(\/profile-assets\/[^"?#]+)"/g;
+const cssUrl = /url\(\s*(["']?)([^"')\s]+)\1\s*\)/g;
+const assetMapScript = /<script type="application\/json" id="nextap-asset-map">[^<]*<\/script>/;
+
+function resolveCssReference(reference: string, cssPath: string): string | null {
+  if (/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|#|\/\/)/.test(reference)) return null;
+  if (reference.startsWith("/")) return reference;
+  const parts = cssPath.split("/").slice(0, -1);
+  for (const part of reference.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== "." && part !== "") parts.push(part);
+  }
+  return parts.join("/");
+}
+
+/**
+ * Gives the site CSS, JS, fonts and icons the page loads a content-hashed name. A stylesheet's own url() references are renamed first (and
+ * made absolute), so its hash covers the names it points to. A file the source does not have keeps its plain name.
+ * Returns the page with the new names and, before </body>, the lazy loader's list of hashed names.
+ */
+export async function fingerprintSitePage(html: string, source: SiteAssetSource): Promise<{ html: string; files: SiteAssetFile[] }> {
+  const named = new Map<string, Promise<SiteAssetFile | null>>();
+  const nameFor = (path: string): Promise<SiteAssetFile | null> => {
+    let pending = named.get(path);
+    if (!pending) {
+      pending = (async () => {
+        const original = await source(path);
+        if (!original) return null;
+        let bytes = Uint8Array.from(original);
+        if (path.endsWith(".css")) {
+          const css = new TextDecoder().decode(bytes);
+          const references = [...css.matchAll(cssUrl)].map((match) => resolveCssReference(match[2] ?? "", path));
+          const files = await Promise.all(references.map((reference) => reference && renamable(reference) ? nameFor(reference) : null));
+          let index = 0;
+          bytes = new TextEncoder().encode(css.replace(cssUrl, (whole, quote: string) => {
+            const file = files[index++];
+            return file ? `url(${quote}${file.path}${quote})` : whole;
+          }));
+        }
+        const sha256 = await sha256Hex(bytes);
+        const hashed = path.replace(extensions, `.${sha256.slice(0, 16)}.$1`);
+        return { path: hashed, key: hashed.slice(1), contentType: siteAssetContentType(path), bytes, sha256 };
+      })();
+      named.set(path, pending);
+    }
+    return pending;
+  };
+  const referenced = [...new Set([...html.matchAll(attributeReference)].map((match) => match[2] ?? "")
+    .filter((path) => renamable(path) && pageFile.test(path)))];
+  const pageFiles = new Map(await Promise.all(referenced.map(async (path) => [path, await nameFor(path)] as const)));
+  const lazyFiles = await Promise.all(LAZY_SITE_ASSET_PATHS.map(async (path) => [path, await nameFor(path)] as const));
+  let result = html.replace(attributeReference, (whole, attribute: string, path: string) => {
+    const file = pageFiles.get(path);
+    return file ? `${attribute}="${file.path}"` : whole;
+  });
+  const map = Object.fromEntries(lazyFiles.flatMap(([path, file]) => file ? [[path, file.path]] : []));
+  const end = result.lastIndexOf("</body>");
+  if (Object.keys(map).length > 0 && end >= 0) {
+    const json = JSON.stringify(map).replaceAll("<", "\\u003c");
+    result = `${result.slice(0, end)}<script type="application/json" id="nextap-asset-map">${json}</script>${result.slice(end)}`;
+  }
+  const files = new Map<string, SiteAssetFile>();
+  for (const pending of named.values()) {
+    const file = await pending;
+    if (file) files.set(file.key, file);
+  }
+  return { html: result, files: [...files.values()].sort((left, right) => left.key.localeCompare(right.key)) };
+}
+
+/** The page as the renderer wrote it: plain site file names and no hashed-name list (the static export compares with it). */
+export function plainSiteAssetHtml(html: string): string {
+  return html.replace(assetMapScript, "").replace(attributeReference, (whole, attribute: string, path: string) => hashedSiteAsset.test(path)
+    ? `${attribute}="${path.replace(/\.[a-f0-9]{16}(\.[a-z0-9]+)$/, "$1")}"` : whole);
+}
+
+// Keys already in R2, known to this Worker instance. A key holds its content's hash, so once there it never changes.
+const storedKeys = new Set<string>();
+
+/** Writes each hashed site file to R2 unless it is already there. Old files are never replaced or removed here, so pages
+ *  published earlier keep loading the files they were published with. */
+export async function storeSiteAssets(bucket: R2Bucket, files: SiteAssetFile[]): Promise<void> {
+  await Promise.all(files.map(async (file) => {
+    if (storedKeys.has(file.key)) return;
+    const existing = await bucket.head(file.key);
+    if (!existing || existing.customMetadata?.sha256 !== file.sha256) {
+      await writeAndVerify(bucket, file.key, file.bytes, file.sha256, file.contentType);
+    }
+    storedKeys.add(file.key);
+  }));
+}
+
+/** Reads site files from the Worker's static assets. 404 means the deployment has no such file; other failures throw. */
+export function assetsSource(assets: Fetcher | undefined): SiteAssetSource {
+  return async (path) => {
+    if (!assets) return null;
+    const response = await assets.fetch(`https://assets.invalid${path}`);
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Site asset ${path} could not be read (${response.status})`);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+}

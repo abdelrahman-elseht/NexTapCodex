@@ -1,0 +1,133 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
+import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
+import {
+  LAZY_SITE_ASSET_PATHS, fingerprintSitePage, hashedSiteAsset, plainSiteAssetHtml, storeSiteAssets, type SiteAssetSource,
+} from "../../workers/phase1-foundation/src/domain/publication-site-assets";
+
+const publicRoot = new URL("../../workers/phase1-foundation/public", import.meta.url);
+const fromPublicFolder: SiteAssetSource = async (path) => {
+  try { return readFileSync(new URL(`.${path}`, `${publicRoot.href}/`)); } catch { return null; }
+};
+const context = createContext({ URL });
+runInContext(readFileSync(new URL("profile-assets/profile-sw-routing.js", `${publicRoot.href}/`), "utf8"), context);
+const routing = (context as unknown as { profileSwRouting: { classify(method: string, path: string): string } }).profileSwRouting;
+// the code, fonts and icons a page loads (photos and links such as the contact card .vcf keep their names)
+const references = (html: string) => [...html.matchAll(/\b(?:src|href)="(\/profile-assets\/[^"]+\.(?:css|js|woff2|svg))"/g)].map((match) => match[1] ?? "");
+
+describe("content-hashed site files on a published page", () => {
+  it("names every site file the page loads by its content, and the offline worker keeps them", async () => {
+    const plain = renderSitePage(northsideDemoProfile, { publicPageSlug: "cafe" });
+    const { html, files } = await fingerprintSitePage(plain, fromPublicFolder);
+    const byPath = new Map(files.map((file) => [file.path, file]));
+    const loaded = references(html);
+    expect(loaded.filter((path) => path.startsWith("/profile-assets/site/")).length).toBeGreaterThan(5);
+    for (const path of loaded) {
+      expect(hashedSiteAsset.test(path), path).toBe(true);
+      expect(routing.classify("GET", path), path).toBe("immutable");
+      const file = byPath.get(path);
+      expect(file, path).toBeDefined();
+      expect(file?.key).toBe(path.slice(1));
+      expect(path).toContain(`.${createHash("sha256").update(file?.bytes ?? new Uint8Array()).digest("hex").slice(0, 16)}.`);
+    }
+    // markup photos keep their plain names (the photo comparisons in catalog.js and morph-dialog.js)
+    expect(html).toContain('src="/profile-assets/site/assets/logo-photo.avif"');
+    expect(html).toContain('href="/profile-assets/site/site.');
+    expect(html).not.toContain('/profile-assets/site/site.css"');
+    // The renderer's own page comes back exactly when the names are undone (the static export compares this way).
+    expect(plainSiteAssetHtml(html)).toBe(plain);
+  });
+
+  it("renames the fonts a stylesheet points to, so the stylesheet's name covers them", async () => {
+    const { html, files } = await fingerprintSitePage(renderSitePage(northsideDemoProfile), fromPublicFolder);
+    const fontsCss = files.find((file) => /^profile-assets\/site\/fonts\/fonts\.[a-f0-9]{16}\.css$/.test(file.key));
+    expect(fontsCss).toBeDefined();
+    const css = new TextDecoder().decode(fontsCss?.bytes);
+    const urls = [...css.matchAll(/url\(([^)]+)\)/g)].map((match) => (match[1] ?? "").replace(/["']/g, ""));
+    expect(urls.length).toBeGreaterThan(5);
+    for (const url of urls) {
+      expect(hashedSiteAsset.test(url), url).toBe(true);
+      expect(files.some((file) => file.path === url), url).toBe(true);
+    }
+    // the preloaded first-view fonts are the same files the stylesheet names
+    for (const preload of [...html.matchAll(/rel="preload" href="([^"]+\.woff2)"/g)].map((match) => match[1])) {
+      expect(urls).toContain(preload);
+    }
+    // site.css points to its pictures by hashed absolute path; its iOS fixes stay byte for byte
+    const siteCss = new TextDecoder().decode(files.find((file) => /^profile-assets\/site\/site\.[a-f0-9]{16}\.css$/.test(file.key))?.bytes);
+    expect(siteCss).not.toMatch(/url\(["']?\.\/assets\//);
+    expect(siteCss).toMatch(/url\("\/profile-assets\/site\/assets\/nextap-logo\.[a-f0-9]{16}\.svg"\)/);
+    expect(siteCss).toContain("url(#fwr-fade)");
+    const source = readFileSync(new URL("profile-assets/site/site.css", `${publicRoot.href}/`), "utf8");
+    expect(siteCss.match(/translate3d/g)?.length).toBe(source.match(/translate3d/g)?.length);
+    expect(siteCss.match(/-webkit-/g)?.length).toBe(source.match(/-webkit-/g)?.length);
+  });
+
+  it("lists the lazy loader's files by hashed name, and the list matches lazy-loader.js", async () => {
+    const loader = readFileSync(new URL("profile-assets/site/lazy-loader.js", `${publicRoot.href}/`), "utf8");
+    const groups = /const GROUPS = \{([\s\S]*?)\n {2}\};/.exec(loader)?.[1] ?? "";
+    const named = [...groups.matchAll(/scripts: \[([^\]]*)\]/g)].flatMap((list) => [...(list[1] ?? "").matchAll(/'([a-z-]+)'/g)])
+      .map((match) => `/profile-assets/site/${match[1]}.js`);
+    expect(groups).toContain("SHARED");
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual(["/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", ...named].sort());
+    const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
+    const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
+    expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());
+    for (const path of Object.values(map)) expect(routing.classify("GET", path), path).toBe("immutable");
+    // Arabic: its own sheet is hashed and the already-hashed Tajawal fonts keep their names
+    expect(html).toMatch(/href="\/profile-assets\/site\/site-rtl\.[a-f0-9]{16}\.css"/);
+    expect(html).toContain('href="/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2"');
+  });
+
+  it("keeps the old name for an unchanged file and gives a changed file a new one", async () => {
+    const plain = renderSitePage(northsideDemoProfile);
+    const first = await fingerprintSitePage(plain, fromPublicFolder);
+    const again = await fingerprintSitePage(plain, fromPublicFolder);
+    expect(again.html).toBe(first.html);
+    const changed = await fingerprintSitePage(plain, async (path) => path === "/profile-assets/site/shell.js"
+      ? new TextEncoder().encode("/* edited */") : fromPublicFolder(path));
+    const shell = (html: string) => /src="(\/profile-assets\/site\/shell\.[a-f0-9]{16}\.js)"/.exec(html)?.[1];
+    expect(shell(changed.html)).toBeDefined();
+    expect(shell(changed.html)).not.toBe(shell(first.html));
+    expect(changed.html.replace(/shell\.[a-f0-9]{16}/, "")).toBe(first.html.replace(/shell\.[a-f0-9]{16}/, ""));
+  });
+
+  it("keeps the plain name of a file the deployment does not have", async () => {
+    const plain = renderSitePage(northsideDemoProfile);
+    const { html, files } = await fingerprintSitePage(plain, async () => null);
+    expect(html).toBe(plain);
+    expect(files).toEqual([]);
+  });
+
+  it("writes each file to R2 once and never replaces a stored one", async () => {
+    const puts: string[] = [];
+    const heads: string[] = [];
+    const store = new Map<string, { sha256: string; bytes: Uint8Array }>();
+    const bucket = {
+      async head(key: string) { heads.push(key); const entry = store.get(key); return entry ? { customMetadata: { sha256: entry.sha256 } } : null; },
+      async put(key: string, bytes: Uint8Array, options: { customMetadata: { sha256: string } }) {
+        puts.push(key);
+        if (!store.has(key)) store.set(key, { sha256: options.customMetadata.sha256, bytes });
+      },
+      async get(key: string) { const entry = store.get(key); return entry ? { arrayBuffer: async () => entry.bytes.slice().buffer } : null; },
+    };
+    const { files } = await fingerprintSitePage(renderSitePage(northsideDemoProfile, { publicPageSlug: "unit" }), async (path) => {
+      const bytes = await fromPublicFolder(path);
+      return bytes && path.endsWith(".js") ? new TextEncoder().encode(`${new TextDecoder().decode(bytes)}\n/* store test */`) : bytes;
+    });
+    const already = files.find((file) => file.key.endsWith(".css"));
+    if (!already) throw new Error("no stylesheet");
+    store.set(already.key, { sha256: already.sha256, bytes: already.bytes });
+    await storeSiteAssets(bucket as never, files);
+    expect(puts.sort()).toEqual(files.map((file) => file.key).filter((key) => key !== already.key).sort());
+    puts.length = 0;
+    heads.length = 0;
+    await storeSiteAssets(bucket as never, files);
+    expect(puts).toEqual([]);
+    expect(heads).toEqual([]);
+  });
+});

@@ -9,8 +9,9 @@
     windows: { after: 'catalog', scripts: ['windows'] },
     cart: { after: 'catalog', scripts: [SHARED, 'cart-order', 'pager-request', 'cart'] },
   };
-  // A static export lists each file below with its fingerprinted copy (export-local-publication.mjs), so the files load
-  // under their long-cached names; the worker's page has no list and uses the plain names.
+  // A published page (publication-site-assets.ts) and the static export (export-local-publication.mjs) list each file
+  // below with its content-hashed copy, so the files load under long-cached names the service worker keeps offline;
+  // a page without the list (the preview) uses the plain names.
   let assetMap = {};
   try { assetMap = JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}'); } catch { assetMap = {}; }
   const assetUrl = (path) => assetMap[path] || path;
@@ -171,7 +172,7 @@
   // (during the intro on a first visit, when the network is otherwise idle). Nothing runs until a trigger above or the
   // idle fallback below, so the intro and the first scroll are not slowed, and the first tap finds the code ready.
   const download = () => {
-    const urls = [`${base}site-overlay.css`, ...Object.values(GROUPS).flatMap((group) => group.scripts.map(scriptUrl))];
+    const urls = [assetUrl(`${base}site-overlay.css`), ...Object.values(GROUPS).flatMap((group) => group.scripts.map(scriptUrl))];
     urls.forEach((href) => {
       if (document.querySelector(`link[rel="preload"][href="${href}"]`)) return;
       const link = document.createElement('link');
