@@ -6,7 +6,7 @@
     "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS": ".app.github.dev"
   },
   "postCreateCommand": "npm install --no-audit --no-fund",
-  "postStartCommand": "bash .devcontainer/start-demo.sh",
+  "postAttachCommand": "bash .devcontainer/start-demo.sh",
   "forwardPorts": [5173],
   "portsAttributes": {
     "5173": { "label": "NexTap demo (open /local/preview/site)", "onAutoForward": "notify" },
