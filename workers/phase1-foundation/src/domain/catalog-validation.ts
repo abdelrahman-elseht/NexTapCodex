@@ -90,7 +90,9 @@ export function validateOptions(options: unknown[], language: "en" | "ar"): void
       } else {
         const item = value as Record<string, unknown>;
         if (Object.hasOwn(item, "label")) {
-          if (Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut"].includes(key)) ||
+          // productId links the choice to another item of the catalog: the page shows that item's name, photo and price.
+          if (Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut", "productId"].includes(key)) ||
+            (item.productId !== undefined && (typeof item.productId !== "string" || !item.productId.trim() || item.productId.length > 100)) ||
             (item.priceMinorDelta !== undefined && (!Number.isInteger(item.priceMinorDelta) || (item.priceMinorDelta as number) < 0 || (item.priceMinorDelta as number) > 100000000)) ||
             (item.soldOut !== undefined && typeof item.soldOut !== "boolean")) throw new DomainError("invalid_catalog_options", 400);
           if (typeof item.label === "string") {

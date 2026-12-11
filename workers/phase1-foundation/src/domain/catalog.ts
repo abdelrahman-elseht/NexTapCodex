@@ -25,7 +25,7 @@ export interface CatalogProductInput {
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
 export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[] }
-export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean };
+export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string };
 export interface CatalogOptionGroup {
   id: string; title: CatalogLocalizedText; values: CatalogOptionValue[]; defaultValue?: string;
   selection?: "single" | "multi"; max?: number; required?: boolean;

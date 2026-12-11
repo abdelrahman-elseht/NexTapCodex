@@ -134,6 +134,24 @@ describe("site catalog adapter", () => {
     expect(product.options[1]?.choices).toEqual([{ id: "Shot", label: "Shot", price: 1.25, soldOut: false }, { id: "Cinnamon", label: "Cinnamon", price: 0, soldOut: false }]);
   });
 
+  it("shows a choice linked to another item with that item's name, photo and price, and as sold out once it is gone", () => {
+    const data = structuredClone(siteDataFixture) as unknown as SiteData;
+    const products = data.catalog.products as unknown as Array<{ id: string; title: Record<string, string>; options: unknown[] }>;
+    products.find((p) => p.id === "cold-brew")!.title = { en: "Nitro cold brew" };
+    products[0]!.options = [
+      { id: "extras", title: { en: "Add-ons" }, values: [{ label: { en: "Cold brew" }, productId: "cold-brew" }, { label: { en: "Croissant" }, productId: "butter-croissant", priceMinorDelta: 0 }, { label: { en: "Gone" }, productId: "no-such-item" }], selection: "multi", max: 2 },
+      { id: "side", title: { en: "Side" }, values: [{ label: { en: "Cold brew" }, productId: "cold-brew" }, { label: { en: "Water" } }], defaultValue: "Cold brew" },
+    ];
+    const [extras, side] = adapter.map(data, NOW).PRODUCTS[0]!.options as Array<{ choices: Array<{ label: string; price: number; soldOut: boolean; photo?: string }>; defaultId?: string }>;
+    expect(extras!.choices).toEqual([
+      { id: "Nitro cold brew", label: "Nitro cold brew", price: 4.5, soldOut: false, photo: expect.stringContaining("/") },
+      { id: "Butter croissant", label: "Butter croissant", price: 0, soldOut: false, photo: expect.stringContaining("/") },
+      { id: "Gone", label: "Gone", price: 0, soldOut: true },
+    ]);
+    // a default saved under the item's old name still picks it
+    expect(side!.defaultId).toBe("Nitro cold brew");
+  });
+
   it("drops offers that have ended and keeps live ones", () => {
     const ended = adapter.map(siteDataFixture, Date.parse("2028-01-01T00:00:00Z"));
     expect(ended.OFFERS).toEqual([]);
