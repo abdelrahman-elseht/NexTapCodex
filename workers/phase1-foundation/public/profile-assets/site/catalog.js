@@ -1361,6 +1361,7 @@
     addNote.textContent = SiteCopy.t('In your cart. Change the choices to add another kind.');
     addNote.hidden = !current.options.length;
     flyToCart(photoUrl, () => {
+      navigator.vibrate?.(10);   // one light tap as the photo lands on the cart (Android; iPhone Safari has no vibrate)
       window.Cart.add(line, qty);
       addCartBtn.disabled = missingChoice();   // the window may show another item by now, with a required choice still open
     });
