@@ -485,32 +485,43 @@
     }
   });
 
-  // Pull to refresh: the owner's crumple (their pull-to-refresh repo), made light. The whole page is pulled down on a
-  // stiffening rubber band, the page colour shows in the gap above it with a soft shade, and creases gather around the
-  // pinch at the top. Past the notch the page gives a little and settles back onto it; let go there and it is yanked
-  // back up (a small dip, then the snap) while the screen fades to the page colour and reloads.
-  // Light by design: one transform on the stage and one transform plus one opacity on the crease drawing per touch
-  // move, with no layout read. The creases are drawn once; they grow by scaling, never by being redrawn, so nothing is
-  // painted while the finger moves. The springs are CSS transitions. The first 8px decide the direction from anywhere at
-  // the top of a page (offer cards, photo rows and chips included); only a pull down starts it, never inside a window.
+  // Pull to refresh: the owner's crumple (their pull-to-refresh repo), made light for iPhone. The whole page is pulled
+  // down on a stiffening rubber band, the page colour shows in the gap above it, and creases gather around the pinch at
+  // the top. Past the notch the page gives a little and settles back onto it; let go there and the page reloads at once
+  // while it is yanked back up (a small dip, then the snap), with no blank screen in between.
+  // Light by design (Dec 11, after the iPhone test): the creases are painted once into a small canvas, so a pull only
+  // moves and fades a finished picture; the blurred lines are never drawn again while the finger moves. Each touch move
+  // writes one transform on the stage and one transform and one opacity on the canvas, with no layout read. The springs
+  // are CSS transitions. The first 8px decide the direction from anywhere at the top of a page (offer cards, photo rows
+  // and chips included); only a pull down starts it, never inside a window.
   (() => {
     const app = document.querySelector('.app'), stage = app && app.querySelector('.stage');
     if (!stage) return;
+    // the bottom strip under the navbar keeps the page colour while the page is pulled down, so the page's last lines
+    // never show through the gap around the raised tab
+    const floor = document.createElement('div');
+    floor.className = 'ptr-floor';
+    stage.after(floor);
+    const fold = document.createElement('canvas');
+    fold.className = 'ptr';
+    fold.width = fold.height = 585;   // the picture at 1.5x its 390px size: blurred lines need no more
+    fold.setAttribute('aria-hidden', 'true');
+    app.append(fold);
     // The creases as the owner's animation lays them for a 390px page: ten bent lines around the pinch, a dark one and a
-    // light one beside it (4px over), each layer with its own blur. Drawn once, as written here.
-    stage.insertAdjacentHTML('beforebegin', '<div class="ptr-shade" aria-hidden="true"></div>');
-    app.insertAdjacentHTML('beforeend', '<svg class="ptr" viewBox="-195 -195 390 390" aria-hidden="true"><filter id="ptr-b0" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter><filter id="ptr-b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="ptr-b2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.4"/></filter>'
-      + '<circle r="68.4" fill-opacity=".07" filter="url(#ptr-b0)"/>'
-      + '<path class="ptr-ink" filter="url(#ptr-b1)" d="M29 7Q102 42 183 46M22 21Q78 58 119 111M11 28Q23 75 47 117M-6 30Q-9 73 -22 114M-19 24Q-68 66 -100 123M-28 11Q-98 57 -181 73M-29 -7Q-99 -35 -174 -40M-22 -20Q-71 -53 -108 -97M22 -20Q72 -54 111 -100M29 -8Q96 -39 169 -45"/>'
-      + '<path class="ptr-shine" filter="url(#ptr-b2)" d="M28 11Q101 46 182 49M19 24Q75 61 116 113M8 30Q19 76 43 118M-10 29Q-13 72 -26 113M-22 21Q-72 64 -103 121M-30 8Q-100 54 -182 69M-29 -11Q-98 -39 -173 -44M-20 -23Q-68 -56 -106 -100M25 -17Q75 -51 113 -97M30 -4Q97 -35 170 -41"/></svg>');
-    const shade = stage.previousElementSibling, fold = app.lastElementChild;
+    // light one 4px beside it (white over the page colour: the page colour made lighter), each with its own blur, fading
+    // out from the middle. Painted once, a little after the page has loaded.
+    setTimeout(() => {
+      const img = new Image();
+      img.onload = () => { fold.getContext('2d').drawImage(img, 0, 0); URL.revokeObjectURL(img.src); };
+      img.src = URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-195 -195 390 390" width="585" height="585"><filter id="b0" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter><filter id="b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="b2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.4"/></filter><radialGradient id="g" r=".707"><stop offset=".18" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="m"><rect x="-195" y="-195" width="390" height="390" fill="url(#g)"/></mask><g mask="url(#m)"><circle r="68.4" fill-opacity=".07" filter="url(#b0)"/><path d="M29 7Q102 42 183 46M22 21Q78 58 119 111M11 28Q23 75 47 117M-6 30Q-9 73 -22 114M-19 24Q-68 66 -100 123M-28 11Q-98 57 -181 73M-29 -7Q-99 -35 -174 -40M-22 -20Q-71 -53 -108 -97M22 -20Q72 -54 111 -100M29 -8Q96 -39 169 -45" fill="none" stroke="#000" stroke-opacity=".13" stroke-width="4.5" stroke-linecap="round" filter="url(#b1)"/><path d="M28 11Q101 46 182 49M19 24Q75 61 116 113M8 30Q19 76 43 118M-10 29Q-13 72 -26 113M-22 21Q-72 64 -103 121M-30 8Q-100 54 -182 69M-29 -11Q-98 -39 -173 -44M-20 -23Q-68 -56 -106 -100M25 -17Q75 -51 113 -97M30 -4Q97 -35 170 -41" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="3" stroke-linecap="round" filter="url(#b2)"/></g></svg>'], { type: 'image/svg+xml' }));
+    }, 1500);
     const MAX = 230, AT = 88;
     const SPRING = '.5s cubic-bezier(.22,1.25,.36,1)', YANK = '.46s cubic-bezier(.6,-.38,.3,1)';
-    let pull = null, busy = false, notch = 0;
+    let pull = null, busy = false, notch = 0, rest;
     const ease = (t, o = '0s') => { stage.style.transition = t; fold.style.transition = t === 'none' ? t : `${t}, opacity ${o}`; };
-    const place = (g, t) => {
+    const place = (g) => {
       stage.style.transform = g ? `translate3d(0,${g}px,0)` : '';
-      fold.style.transform = `translate3d(0,${g * .8 - 65}px,0) scale(${.55 + .45 * t})`;
+      fold.style.transform = `translate3d(0,${g * .8 - 65}px,0)`;
     };
     app.addEventListener('touchstart', (e) => {
       const page = e.target.closest('.page');
@@ -524,12 +535,13 @@
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
         if (Math.abs(dx) > Math.abs(dy) || dy < 0) { pull = null; return; }
         pull.on = true;
-        shade.style.opacity = 1;
+        clearTimeout(rest);
+        floor.style.opacity = 1;
       }
       const g = MAX * (1 - Math.exp(-Math.max(0, dy - 8) / (MAX * 1.1)));
       if (g < AT) {
         if (notch || !pull.e) { notch = 0; clearTimeout(pull.t); ease('none'); pull.e = 1; }   // only when it changes
-        place(g, g / AT);
+        place(g);
         fold.style.opacity = g / AT;
         pull.g = g;
       } else if (!notch) {
@@ -537,9 +549,9 @@
         pull.e = 0;
         pull.g = AT;
         ease('transform .18s cubic-bezier(.22,1.25,.36,1)');
-        place(AT + 9, 1);
+        place(AT + 9);
         fold.style.opacity = 1;
-        pull.t = setTimeout(() => place(AT, 1), 180);
+        pull.t = setTimeout(() => place(AT), 180);
       }
     }, { passive: true });
     const end = () => {
@@ -548,20 +560,16 @@
       clearTimeout(pull.t);
       pull = null;
       notch = 0;
-      shade.style.transition = go ? `opacity ${YANK}` : '';
-      shade.style.opacity = '';
       fold.style.opacity = 0;
       if (go) {
         busy = true;
+        location.reload();   // at once: the page stays on screen, yanked back up, until the new one is drawn
         ease(`transform ${YANK}`, '.5s cubic-bezier(.7,0,.9,.4)');
-        stage.style.transition += ', opacity .2s ease .3s';   // the screen fades to the page colour, then reloads
-        stage.style.opacity = 0;
-        place(0, 1);
-        setTimeout(() => location.reload(), 520);
       } else {
         ease(`transform ${SPRING}`, '.2s ease');
-        place(0, 0);
+        rest = setTimeout(() => { floor.style.opacity = ''; }, 500);
       }
+      place(0);
     };
     app.addEventListener('touchend', end);
     app.addEventListener('touchcancel', end);
