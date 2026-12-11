@@ -1324,6 +1324,26 @@
     else land();
   }
 
+  // One light tap as the photo lands on the cart (owner, Dec 11). Android: navigator.vibrate. iPhone Safari has no
+  // vibrate, but iOS 18 to 26.4 ticks when a switch toggles, only within the tap's user activation, which still holds
+  // at the landing (620 ms after the tap), so a hidden switch toggles then. iOS 26.5 stopped that tick for script, and
+  // there it does nothing. The switch is out of the tab order and screen readers, and its click stops at its label.
+  let tapSwitch;
+  function landTap() {
+    if (navigator.vibrate) return navigator.vibrate(10);
+    if (!tapSwitch) {
+      tapSwitch = el('label');
+      tapSwitch.ariaHidden = 'true';
+      tapSwitch.style.cssText = 'position:fixed;top:0;opacity:0;pointer-events:none';
+      tapSwitch.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+      tapSwitch.onclick = (e) => e.stopPropagation();
+      document.body.append(tapSwitch);
+    }
+    const focused = document.activeElement;
+    tapSwitch.click();
+    focused?.focus({ preventScroll: true });
+  }
+
   // Cart Edit (cart.js): opens the item window for a cart line; the line's product must still be in the catalog.
   window.editCartItem = (item, commit) => {
     const product = PRODUCTS.find((candidate) => candidate.id === item.productId);
@@ -1361,7 +1381,7 @@
     addNote.textContent = SiteCopy.t('In your cart. Change the choices to add another kind.');
     addNote.hidden = !current.options.length;
     flyToCart(photoUrl, () => {
-      navigator.vibrate?.(10);   // one light tap as the photo lands on the cart (Android; iPhone Safari has no vibrate)
+      landTap();
       window.Cart.add(line, qty);
       addCartBtn.disabled = missingChoice();   // the window may show another item by now, with a required choice still open
     });
