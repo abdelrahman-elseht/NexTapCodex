@@ -387,7 +387,8 @@
 
   // Category change: the new list slides in from the side and pushes the old one out, like tabs (final-next).
   // The two lists sit one above the other, so nothing overlaps and no space is left empty.
-  // The box that holds them moves from the old height to the new one with the navbar's ease.
+  // Only the two lists move (transforms); nothing changes height while they do. The incoming cards' photos are already
+  // set to draw at once by render() (warmPhoto).
   // A click on another category mid-way finishes the move quickly first, so nothing jumps.
   const wrapEl = document.getElementById('sections-wrap');
   let shownCat = null;     // the category the list currently shows
@@ -416,7 +417,6 @@
   // moves the push from where it is to `to` (0 = old list, 1 = new list), taking `span` ms for a full move
   function runWipe(to, span, onEnd) {
     const w = wipeRef;
-    w.started = true;
     cancelAnimationFrame(w.raf);
     const from = w.e;
     const t0 = performance.now();
@@ -456,19 +456,12 @@
     snap.inert = true;
     snap.style.height = `${oldH}px`;
     const seen = [...sectionsEl.children].filter((node) => !node.hidden && onScreen(node));
+    // The old photos on screen draw at once (steady) before the copy is made, so the copy's photos carry the setting and
+    // draw from the memory cache in their first frame. No canvas copies and no wait for decoding: painting each photo into a
+    // canvas and holding the push for up to 150 ms on every tap was what made a switch feel slow (Dec 11, 14:01).
+    seen.forEach((node) => node.querySelectorAll('img.product-photo').forEach(steady));
     seen.forEach((node) => {
       const copy = node.cloneNode(true);
-      // A copied <img> is a new image element: Safari draws it blank until it has loaded and decoded the photo again,
-      // which was the blink. Each photo on screen is copied as a canvas painted from the photo already shown instead.
-      const copies = copy.querySelectorAll('img');
-      node.querySelectorAll('img').forEach((img, i) => {
-        if (!img.complete || !img.naturalWidth || img.closest('[hidden]') || !onScreen(img)) return;
-        const canvas = document.createElement('canvas');
-        canvas.className = img.className;
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        try { canvas.getContext('2d').drawImage(img, 0, 0); copies[i].replaceWith(canvas); } catch (_) { /* keep the copied img */ }
-      });
       copy.querySelectorAll('[hidden]').forEach((n) => n.remove());
       copy.removeAttribute('id');
       copy.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));   // the frozen copy has no ids
@@ -480,22 +473,13 @@
     const oldCat = shownCat;
     render();
     shownCat = state.category;
-    // The incoming photos on screen draw at once (steady) and are decoded before the push starts (a frame or two; never
-    // more than 150 ms). Read here, before the push writes any style, so no layout is forced twice.
-    const photos = [...snap.querySelectorAll('img'), ...[...sectionsEl.querySelectorAll('img.product-photo')].filter((img) => !img.closest('[hidden]') && onScreen(img))];
-    photos.forEach((img) => { steady(img); img.loading = 'eager'; });
-    const w = { snap, oldCat, e: 0, raf: null, dir: motionDir, started: false, W: wrapEl.clientWidth };
+    const w = { snap, oldCat, e: 0, raf: null, dir: motionDir, W: wrapEl.clientWidth };
     wipeRef = w;
-    // the frame keeps the new list's own height (the old copy is cut at its bottom). The cards keep their glass blur
-    // throughout: switching it off and on for the push rebuilt every card's layers twice per switch and showed as a flicker.
+    // the frame keeps the new list's own height (the old copy is cut at its bottom); the screen keeps its fixed height,
+    // so the page itself does not change height on a switch. The cards keep their glass blur throughout.
     wrapEl.style.overflow = 'hidden';
     paintWipe(w, 0);
-    const decoded = Promise.all(photos.map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
-    const twoFrames = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    const cap = new Promise((done) => setTimeout(done, 150));
-    Promise.all([Promise.race([decoded, cap]), twoFrames]).then(() => {
-      if (wipeRef === w && !w.started) runWipe(1, 900, finishWipe);
-    });
+    runWipe(1, 900, finishWipe);
   }
 
   // called after the chip has set state.category
