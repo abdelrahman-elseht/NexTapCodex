@@ -6,9 +6,12 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createServer as createViteServer, type ViteDevServer } from "vite";
 import {
+  answerPageLoadsWhileWorkerRestarts,
   createLocalWorkerProxy,
   resolveLocalWorkerOrigin,
+  workerRestartPage,
 } from "@/apps/shared/dev-worker-proxy";
+import { sitePageColor } from "@/workers/phase1-foundation/src/profile-ui/site/site-page-color";
 
 const viteServers: ViteDevServer[] = [];
 const upstreamServers: ReturnType<typeof createHttpServer>[] = [];
@@ -120,6 +123,55 @@ describe("local Vite Worker proxy", () => {
       "/api/status",
       "/local/preview/demo",
     ]);
+  });
+
+  it("answers a page load in the site colour while the Worker is not answering, and leaves other requests to Vite", async () => {
+    // A port that was open and is closed again: nothing answers there, as while wrangler reloads the Worker.
+    const closed = createHttpServer();
+    await new Promise<void>((resolveListen) => closed.listen(0, "127.0.0.1", resolveListen));
+    const closedAddress = closed.address();
+    if (!closedAddress || typeof closedAddress === "string") throw new Error("Expected an ephemeral port.");
+    await new Promise<void>((resolveClose) => closed.close(() => resolveClose()));
+
+    const server = await createViteServer({
+      configFile: false,
+      root: resolve(process.cwd(), "apps/staff"),
+      appType: "spa",
+      logLevel: "silent",
+      server: { host: "127.0.0.1", port: 0, proxy: createLocalWorkerProxy(`http://127.0.0.1:${closedAddress.port}`) },
+      optimizeDeps: { noDiscovery: true, include: [] },
+    });
+    viteServers.push(server);
+    await server.listen();
+    const viteAddress = server.httpServer?.address();
+    if (!viteAddress || typeof viteAddress === "string") throw new Error("Expected an ephemeral Vite port.");
+
+    const page = await fetch(`http://127.0.0.1:${viteAddress.port}/local/preview/site`, { headers: { accept: "text/html" } });
+    expect(page.status).toBe(503);
+    expect(page.headers.get("content-type")).toContain("text/html");
+    const html = await page.text();
+    expect(html).toBe(workerRestartPage);
+    expect(html).toContain(`<html style="background-color:${sitePageColor}">`);
+    expect(html).toContain('<meta http-equiv="refresh" content="1">');
+
+    const data = await fetch(`http://127.0.0.1:${viteAddress.port}/api/status`, { headers: { accept: "application/json" } });
+    expect(data.status).toBe(500);
+  });
+
+  it("leaves a response that is already under way, and a non-page request, alone", () => {
+    const calls: string[] = [];
+    const response = (headersSent: boolean) => ({
+      headersSent, writableEnded: false,
+      writeHead: () => { calls.push("writeHead"); },
+      end: () => { calls.push("end"); },
+    });
+    answerPageLoadsWhileWorkerRestarts(new Error("reset"), { method: "GET", headers: { accept: "text/html" } }, response(true));
+    answerPageLoadsWhileWorkerRestarts(new Error("reset"), { method: "POST", headers: { accept: "text/html" } }, response(false));
+    answerPageLoadsWhileWorkerRestarts(new Error("reset"), { method: "GET", headers: { accept: "*/*" } }, response(false));
+    answerPageLoadsWhileWorkerRestarts(new Error("reset"), { method: "GET", headers: { accept: "text/html" } }, {});
+    expect(calls).toEqual([]);
+    answerPageLoadsWhileWorkerRestarts(new Error("reset"), { method: "GET", headers: { accept: "text/html" } }, response(false));
+    expect(calls).toEqual(["writeHead", "end"]);
   });
 
   it("accepts only an explicit loopback HTTP worker origin", () => {

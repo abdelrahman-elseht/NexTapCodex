@@ -1931,10 +1931,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     animation: pl-rule 6s linear forwards;
 }
 
-/* The four panels (final-next): they hold the burgundy until 4.48 s, then each slides out of the screen for 1.04 s (final-next's timeline x 0.8). */
+/* The four panels (final-next): they hold the page colour until 4.48 s, then each slides out of the screen for 1.04 s (final-next's timeline x 0.8). */
 #preloader .pl-shade {
     position: absolute;
-    background-color: #490F24;
+    background-color: var(--primary); /* the page colour (site-page-color.ts matches it) */
     animation-duration: 1.04s;
     animation-timing-function: cubic-bezier(.65,.05,0,1);
     animation-delay: 4.48s;

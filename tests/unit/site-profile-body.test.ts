@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderSiteProfileBody } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-profile";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { sitePreloaderGateScript } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-preloader";
+import { sitePageColor } from "../../workers/phase1-foundation/src/profile-ui/site/site-page-color";
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
@@ -54,6 +55,19 @@ describe("bound site profile body", () => {
     expect(gate).toBeLessThan(stylesheet);
     expect(head).toContain("html[data-loading] body > :not(#preloader) { opacity: 0 !important; }");
     expect(html).toContain('nav-tab-cart.svg" alt="" data-index="2" style="opacity:0">');
+  });
+
+  it("paints the page colour from the first bytes in every language, and keeps it equal to site.css and the intro's panels", () => {
+    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
+    expect(/:root\s*\{[^}]*--primary:\s*(#[0-9a-f]{6})/i.exec(css)?.[1]?.toLowerCase()).toBe(sitePageColor);
+    expect(/#preloader \.pl-shade \{[^}]*background-color: var\(--primary\)/.exec(css)).not.toBeNull();
+    for (const html of [renderSitePage(northsideDemoProfile), renderSitePage(northsideDemoProfileAr)]) {
+      const htmlTag = /<html[^>]*>/.exec(html)?.[0] ?? "";
+      expect(htmlTag).toContain(`style="background-color:${sitePageColor}"`);
+      expect(html.indexOf(htmlTag)).toBeLessThan(html.indexOf("<head>"));
+      expect(html).toContain(`<meta name="theme-color" content="${sitePageColor}">`);
+      expect(html).toContain(`#preloader { position: fixed; inset: 0; z-index: 1000; background-color: ${sitePageColor}; }`);
+    }
     expect(readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8")).not.toContain(":where(body");
   });
 

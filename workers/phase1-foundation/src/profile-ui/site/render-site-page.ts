@@ -6,6 +6,7 @@
 import { siteBodyOverlaysMarkup } from "./site-body-overlays";
 import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
+import { sitePageColor } from "./site-page-color";
 import { renderSiteProfileBody } from "./site-body-profile";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import { escapeHtml } from "../profile-view-model";
@@ -23,9 +24,10 @@ import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../do
 
 const siteAssetBase = "/profile-assets/site";
 // Before site.css arrives the intro's cover is drawn inline, so the page cannot show under it. The letters wait for --app-css like the page does.
-// html has the bar colour from the start (site.css sets the same), so a reload shows that colour, never a white page, until the page is styled.
-const firstPaintGate = '<style>html { background: #490F24; } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
-  + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: #490F24; }'
+// The page colour (site-page-color.ts) is on the html tag itself, in the first bytes, and again in this style, so a reload in
+// any browser shows that colour, never white, from its first paint until the page is styled (site.css sets the same).
+const firstPaintGate = '<style>html { background: ' + sitePageColor + '; } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
+  + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: ' + sitePageColor + '; }'
   + 'html[data-loading] body > :not(#preloader) { opacity: 0 !important; }'
   + '#preloader[hidden] { display: none; } #preloader p, #preloader .pl-rule { visibility: var(--app-css, hidden); }</style>';
 
@@ -80,12 +82,12 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, l
   const rtl = language === "ar";
   return [
     "<!DOCTYPE html>",
-    `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs}>`,
+    `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${sitePageColor}">`,
     "<head>",
     '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    // Browser bars in the navbar colour (--primary in site.css): Chrome on Android and Safari before iOS 26 read this.
-    '<meta name="theme-color" content="#490f24">',
+    // Browser bars in the page colour (--primary in site.css): Chrome on Android and Safari before iOS 26 read this.
+    `<meta name="theme-color" content="${sitePageColor}">`,
     `<title>${title}</title>`,
     firstPaintGate,
     ...fontLinks,
