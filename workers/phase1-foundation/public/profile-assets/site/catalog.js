@@ -1324,27 +1324,25 @@
     else land();
   }
 
-  // One light tap as the photo lands on the cart (owner, Dec 11). Android: navigator.vibrate. iPhone Safari has no
-  // vibrate, but iOS 18 to 26.4 ticks when a switch toggles, only within the tap's user activation, which still holds
-  // at the landing (620 ms after the tap), so a hidden switch toggles then. iOS 26.5 stopped that tick for script, and
-  // there it does nothing. The switch is out of the tab order and screen readers, and its click stops at its label.
-  // window.siteTap is the same tap for the cart's order confirmation and the Copy buttons (cart.js, windows.js).
-  let tapSwitch;
-  function landTap() {
-    if (navigator.vibrate) return navigator.vibrate(10);
-    if (!tapSwitch) {
-      tapSwitch = el('label');
-      tapSwitch.ariaHidden = 'true';
-      tapSwitch.style.cssText = 'position:fixed;top:0;opacity:0;pointer-events:none';
-      tapSwitch.innerHTML = '<input type="checkbox" switch tabindex="-1">';
-      tapSwitch.onclick = (e) => e.stopPropagation();
-      document.body.append(tapSwitch);
-    }
-    const focused = document.activeElement;
-    tapSwitch.click();
-    focused?.focus({ preventScroll: true });
-  }
-  window.siteTap = landTap;
+  // A light tap (owner, Dec 11). Android: navigator.vibrate as the photo lands, when an order is confirmed and on Copy
+  // (window.siteTap, also used by cart.js and windows.js). iPhone Safari has no vibrate and, since iOS 26.5, ticks only
+  // when a real tap lands on a switch's label: a clear label inside Add to cart and each Copy button holds a hidden
+  // switch, so iPhones tick at the press. The tap stops at the label and the switch's change clicks the button, so the
+  // button gets one click with itself as target; screen readers skip both; a disabled button's label takes no tap
+  // (site.css .tap-hit). A text change puts the label back.
+  window.siteTap = () => navigator.vibrate?.(10);
+  if (!navigator.vibrate) ['add-cart', 'vf-copy', 'wifi-copy-name', 'wifi-copy-pass'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const hit = el('label', 'tap-hit');
+    hit.ariaHidden = 'true';
+    hit.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+    hit.onclick = (e) => e.stopPropagation();
+    hit.firstChild.onchange = () => btn.click();
+    const keep = () => hit.parentNode !== btn && btn.append(hit);
+    keep();
+    new MutationObserver(keep).observe(btn, { childList: true });
+  });
 
   // Cart Edit (cart.js): opens the item window for a cart line; the line's product must still be in the catalog.
   window.editCartItem = (item, commit) => {
@@ -1383,7 +1381,7 @@
     addNote.textContent = SiteCopy.t('In your cart. Change the choices to add another kind.');
     addNote.hidden = !current.options.length;
     flyToCart(photoUrl, () => {
-      landTap();
+      window.siteTap();
       window.Cart.add(line, qty);
       addCartBtn.disabled = missingChoice();   // the window may show another item by now, with a required choice still open
     });

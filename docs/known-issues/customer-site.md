@@ -122,3 +122,8 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 
 - Cause: coming back to Safari 26 from another app, the page could get a new height with no resize event, so the bottom bar sat off the screen's real bottom and its lower edge and shadow showed as a thin line over the brand colour below it (owner's screenshot, Dec 11).
 - Fix: `shell.js` fits the page again on `pageshow` and when the page becomes visible, and once more 300 ms later as Safari's bars settle. In `site.css`, `.tabbar::after` is a strip in the bar's colour that starts 1 px inside the bar's solid bottom and runs 120 px below it, so the edge and any gap are covered wherever the bar sits. Not yet confirmed on the owner's iPhone.
+
+## iPhone gave no tap from iOS 26.5
+
+- Cause: iOS has no vibrate for web pages, and from iOS 26.5 Safari ticks only when a real tap lands on a switch or its label; a label clicked from script stays silent.
+- Fix: on phones without `navigator.vibrate`, `catalog.js` puts a clear `.tap-hit` label with a hidden switch inside Add to cart and the Copy buttons. The tap stops at the label and the switch's change clicks the button, so handlers still see the button as the target. A text change on the button puts the label back (MutationObserver); a disabled button's label takes no tap. iPhones tick at the press, Android vibrates when the photo lands. Don't swap these buttons' children out in a way that drops the label for good.
