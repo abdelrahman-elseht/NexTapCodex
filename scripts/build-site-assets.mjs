@@ -8,7 +8,6 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
-import { transform as transformCss } from "lightningcss";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const profileAssetsRoot = join(root, "workers/phase1-foundation/public/profile-assets");
@@ -16,11 +15,12 @@ const defaultOutputRoot = join(root, "dist/profile-assets");
 const vendorPrefix = "site/assets/vendor/";
 
 // Synchronous so the budget check can measure minified bytes in memory.
+// CSS goes through esbuild too, not lightningcss: lightningcss rewrote translate3d(-50%, 0, 0) to translate(-50%) and
+// dropped -webkit-backdrop-filter, and those are iOS Safari fixes (the offer text vanished during a swipe, Dec 11).
+// check-customer-view.mjs (minify-keeps-ios-fixes) fails if the minified CSS loses either again.
 export function minifySiteFile(source, bytes) {
-  if (source.endsWith(".js")) {
-    return Buffer.from(transformSync(bytes.toString("utf8"), { loader: "js", minify: true, target: "es2019" }).code, "utf8");
-  }
-  return Buffer.from(transformCss({ filename: source, code: bytes, minify: true }).code);
+  const loader = source.endsWith(".js") ? "js" : "css";
+  return Buffer.from(transformSync(bytes.toString("utf8"), { loader, minify: true, ...(loader === "js" ? { target: "es2019" } : {}) }).code, "utf8");
 }
 
 async function siteCodeSources(sourceRoot, directory = "site") {

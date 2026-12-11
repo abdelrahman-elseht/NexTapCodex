@@ -13,6 +13,13 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Tried and removed: canvas copies of the on-screen photos and waiting up to 150 ms for decoding before the push. Both stopped the blink but made every switch feel slow.
 - Keep: no photo a visitor can reach by a switch may depend on lazy loading or on coming near the screen. A change to photo loading must keep `warmAll` (or an equal step) for hidden cards.
 
+## Offer text vanished while swiping the offers
+
+- Symptom: while the offers row moved, a card showed only its photo, shade and deal badge; the title, details, price and GET OFFER button were gone until the row settled. It came back on Dec 11 after being fixed that morning.
+- Cause: iOS Safari sometimes paints the text under the blurred glass while the card moves. The first fix gives `.offer-body` its own layer with `z-index: 1` and `transform: translate3d(-50%, 0, 0)`. On Dec 11 the demo started serving minified CSS, and the minifier (lightningcss) rewrote `translate3d(-50%, 0, 0)` to the 2D `translate(-50%)`, which drops the layer, and removed `-webkit-backdrop-filter`. The source file was still right.
+- Fix: `scripts/build-site-assets.mjs` minifies CSS with esbuild, which keeps both. The customer-view check `minify-keeps-ios-fixes` fails when the minified CSS has fewer 3D transforms or `-webkit-` properties than the source.
+- Keep: check the served (minified) CSS, not only the source, when an iOS paint fix depends on a 3D transform or a prefixed property. Do not switch the CSS minifier without that check passing.
+
 ## Lag when switching categories or tabs
 
 - Symptom: the category push and the tab slide stuttered on iPhone.

@@ -53,6 +53,17 @@ rule("size-budget", "The page got heavy: every site script and stylesheet has a 
   return problems;
 });
 
+rule("minify-keeps-ios-fixes", "The CSS minifier once rewrote translate3d() to a 2D translate() and dropped -webkit-backdrop-filter, which undid iOS Safari fixes: the offer card text vanished while the row was swiped (Dec 11). The minified CSS must keep every 3D transform and every -webkit- property of the source.", () =>
+  siteCode.filter((file) => file.endsWith(".css")).flatMap((file) => {
+    const name = rel(file);
+    const source = stripComments(text(file));
+    const minified = minifySiteFile(name, readFileSync(file)).toString("utf8");
+    const count = (css, pattern) => (css.match(pattern) || []).length;
+    return [[/translate3d\(|translateZ\(/g, "3D transforms"], [/-webkit-[a-z-]+\s*:/g, "-webkit- properties"]]
+      .filter(([pattern]) => count(minified, pattern) < count(source, pattern))
+      .map(([pattern, what]) => `${name}: minified CSS has ${count(minified, pattern)} ${what}, source has ${count(source, pattern)}`);
+  }));
+
 rule("image-budget", "An 80 kB AVIF shipped on the prototype: site images are 16 kB max, at most 3, listed in the baseline, may be up to 25 kB (the largest photo spot cap in media-slots.ts), none above 25 kB. The list grows only with the owner's OK.", () => {
   const assetsDir = join(siteDir, "assets");
   const known = new Set(baseline.knownViolations.images);
