@@ -1310,6 +1310,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-price { flex: none; color: var(--primary); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
   .sheet-was, .sheet-total-was { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; text-decoration: line-through; text-decoration-thickness: 1px; margin-right: var(--space-15); }
   .sheet-was { font-size: var(--fs-body); }
+  /* The window's price column stays narrow so the name keeps one line (owner, Dec 11): the price is 18px, an old price sits
+     small above it, and a name too long for the room left steps down to 18px (catalog.js measures the text, no layout). */
+  .sheet-head { align-items: flex-end; }
+  .sheet-price { display: flex; flex-direction: column; align-items: flex-end; font-size: var(--fs-title); line-height: 1.2; }
+  .sheet-price .sheet-was { margin: 0; font-size: var(--fs-small); line-height: 1.2; }
+  .sheet-name.is-long { font-size: var(--fs-title); }
+  .sheet-total-value { font-size: var(--fs-title); }
+  .sheet-total-was { font-size: var(--fs-small); }
   .sheet-details { display: flex; flex-direction: column; gap: var(--space-15); }
   .sheet-tags { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: var(--space-05); color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
   .sheet-tag { white-space: nowrap; }

@@ -766,14 +766,15 @@
   // while it moves or scrolls. All boxes are read first and the few style changes are written after, and the answer is kept
   // per item and screen size, so opening the same item again reads nothing.
   // 1. Too tall to show the first group's heading: the description (3 lines with options) loses lines, down to one, with More.
-  // 2. The edge in a gap between rows: the window is made a little shorter (64px at most) so the row above the gap is cut.
+  // 2. The edge in a gap between rows, as after a whole group: the window is made a little shorter (72px at most) so the
+  //    row of choices above the gap is cut, never a clean break that looks like the last option.
   const sheetBox = itemSheet.querySelector('.sheet');
   const sheetMore = Object.assign(el('button', 'sheet-more', SiteCopy.t('More')), { type: 'button', hidden: true });
   sheetDesc.after(sheetMore);
   sheetMore.addEventListener('click', () => { sheetDesc.classList.add('is-open'); sheetMore.hidden = true; });
   const fitKept = new Map();
   const applyFit = (fit) => {
-    sheetBox.style.maxHeight = fit.height ? `calc(var(--sheet-base) * 1.32 - ${fit.height}px)` : '';
+    sheetBox.style.maxHeight = fit.height ? `${fit.height}px` : '';
     sheetBox.style.setProperty('--desc-lines', fit.lines);
     sheetMore.hidden = !fit.more;
   };
@@ -788,6 +789,7 @@
     const over = sheetBox.scrollHeight - sheetBox.clientHeight;
     const hidden = sheetDesc.scrollHeight - sheetDesc.clientHeight;   // description text past its 3 lines (0 without options)
     const edge = sheetBox.querySelector('.sheet-foot').getBoundingClientRect().top;
+    const boxHeight = sheetBox.getBoundingClientRect().height / z;
     const desc = sheetDesc.getBoundingClientRect();
     const head = sheetBox.querySelector('.og-head')?.getBoundingClientRect();
     const rows = [...sheetBox.querySelectorAll('.sheet-head, .sheet-tags, .sheet-includes, .sheet-desc, .og-head, .sel-row')].map((node) => [node, node.getBoundingClientRect()]);
@@ -808,13 +810,17 @@
       if (!moved.some((r) => r.top < edge - 10 * z && r.bottom > edge + 6 * z)) {
         const above = moved.filter((r) => r.height && r.bottom <= edge + 6 * z).pop();
         const shorter = above ? (edge - above.bottom) / z + Math.min(14, above.height / z / 2) : 0;
-        if (shorter > 0 && shorter < 64) fit.height = Math.ceil(shorter);
+        // the new height comes from the window as drawn: the screen can hold it below its own limit, so a limit cut from that would not move the edge
+        if (shorter > 0 && shorter < 72) fit.height = Math.floor(boxHeight - shorter);
       }
     }
     // writes
     applyFit(fit);
     if (document.fonts?.status !== 'loading') fitKept.set(key, fit);
   };
+
+  const measure = document.createElement('canvas').getContext('2d');
+  const textWidth = (text, font) => { measure.font = font; return measure.measureText(text).width; };
 
   // Edit mode (cart line): the window opens on the line's saved choices and quantity; Save hands the line back to the cart.
   function openSheet(p, edit = null) {
@@ -873,7 +879,11 @@
     renderDetails(p.details);
     renderGroups(p);
     // a deal shows its original price struck through before the price (final-next's sheet-was)
-    sheetPrice.innerHTML = `${p.was ? `<s class="sheet-was">${SiteEscape.html(p.was.toFixed(2))}</s>` : ''}${SiteEscape.html(p.price.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span>`;
+    sheetPrice.innerHTML = `${p.was ? `<s class="sheet-was">${SiteEscape.html(p.was.toFixed(2))}</s>` : ''}<span>${SiteEscape.html(p.price.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></span>`;
+    // a name wider than the room the price leaves steps down a size; the text is measured off-screen, so nothing is laid out
+    const font = document.documentElement.dir === 'rtl' ? 'Tajawal' : 'Poppins';
+    const room = 290 - textWidth(`${p.price.toFixed(2)} `, `600 18px ${font}`) - textWidth(CURRENCY, `600 14.4px ${font}`);
+    sheetName.classList.toggle('is-long', textWidth(p.name, `600 20px ${font}`) > room);
     updatePrice();
 
     sheetClose.setAttribute('aria-label', SiteCopy.t('Close'));
