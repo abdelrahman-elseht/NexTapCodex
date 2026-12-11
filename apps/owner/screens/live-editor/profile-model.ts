@@ -33,6 +33,9 @@ export type ProfileBranch = {
   address: string;
   hours?: string;
   directionsHref: string;
+  /** Where a tap on the branch card goes: the map link (the default) or linkHref. */
+  tapTo?: "maps" | "link";
+  linkHref?: string;
   image?: ProfileImage;
 };
 

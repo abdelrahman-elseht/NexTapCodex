@@ -63,7 +63,15 @@ export interface ProfileBranch {
   address: string;
   hours?: string;
   directionsHref: string;
+  /** Where a tap on the card goes: the map link (the default) or another https link the owner set. */
+  tapTo?: "maps" | "link";
+  linkHref?: string;
   image?: ProfileImage;
+}
+
+/** The address a branch card opens, or "" when the owner set none. */
+export function branchHref(branch: ProfileBranch): string {
+  return (branch.tapTo === "link" ? branch.linkHref : branch.directionsHref)?.trim() ?? "";
 }
 
 export interface WifiVisitorViewModel {

@@ -118,7 +118,10 @@ export function editValidation(section: string, model: ProfileModel, index: numb
       if (!item.name.trim() || !item.address.trim()) return pick(locale, "Add the branch name and address.", "أضف اسم الفرع وعنوانه.");
       const limitProblem = firstOverLimit([[TEXT_LIMITS.locationName, item.name], [TEXT_LIMITS.locationAddress, item.address]], locale);
       if (limitProblem) return limitProblem;
-      return !item.directionsHref.trim() || isHttpUrl(item.directionsHref) ? null : pick(locale, "The map link must start with https://.", "يجب أن يبدأ رابط الخريطة بـ https://.");
+      if (item.directionsHref.trim() && !isHttpUrl(item.directionsHref)) return pick(locale, "The map link must start with https://.", "يجب أن يبدأ رابط الخريطة بـ https://.");
+      if (item.tapTo !== "link") return null;
+      const link = item.linkHref?.trim() ?? "";
+      return link.startsWith("https://") && isHttpUrl(link) ? null : pick(locale, "Paste the other link, starting with https://.", "الصق الرابط الآخر بحيث يبدأ بـ https://.");
     }
     case "opening-hours": {
       const closes = model.openingHours.find((row) => {

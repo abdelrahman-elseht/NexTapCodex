@@ -47,6 +47,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* stop: always = one flick moves exactly one item, however hard it is swiped */
   .carousel > * { flex: 0 0 auto; scroll-snap-align: start; scroll-snap-stop: always; }
 
+  a.photo-card { display: block; text-decoration: none; }
   .photo-card {
     position: relative;
     overflow: hidden;

@@ -111,7 +111,7 @@ export const northsideProfile: BusinessProfileViewModel = {
   ],
   branches: [
     { name: "Queen Street West", address: "1148 Queen St W", directionsHref: "https://maps.google.com/?q=1148+Queen+Street+West+Toronto", image: { src: "/profile-assets/site/assets/coffee-2x.avif", alt: "" } },
-    { name: "Kensington Market", address: "31 Baldwin Street", directionsHref: "https://maps.google.com/?q=31+Baldwin+Street+Toronto", image: { src: "/profile-assets/site/assets/catering.avif", alt: "" } },
+    { name: "Kensington Market", address: "31 Baldwin Street", directionsHref: "https://maps.google.com/?q=31+Baldwin+Street+Toronto", tapTo: "link", linkHref: "https://www.instagram.com/northside/", image: { src: "/profile-assets/site/assets/catering.avif", alt: "" } },
     { name: "The Junction", address: "2705 Dundas St W", directionsHref: "https://maps.google.com/?q=2705+Dundas+Street+West+Toronto", image: { src: "/profile-assets/site/assets/events.avif", alt: "" } },
   ],
   faqs: [

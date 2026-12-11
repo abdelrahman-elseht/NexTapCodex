@@ -39,6 +39,32 @@ export function validateProfileContentFields(value: unknown): void {
   });
   if (noteInvalid) throw new DomainError("invalid_profile_review_note", 422);
   validateProfileGallery(value);
+  validateProfileBranchLinks(value);
+}
+
+/** A branch card opens its map link or another link the owner chose; that other link must be a full https address. */
+export function validateProfileBranchLinks(value: unknown): void {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return;
+  const branches = (value as { branches?: unknown }).branches;
+  if (!Array.isArray(branches)) return;
+  const invalid = branches.some((entry) => {
+    if (!entry || typeof entry !== "object") return false;
+    const { tapTo, linkHref } = entry as { tapTo?: unknown; linkHref?: unknown };
+    if (tapTo !== undefined && tapTo !== "maps" && tapTo !== "link") return true;
+    if (linkHref === undefined || linkHref === "") return tapTo === "link";
+    return typeof linkHref !== "string" || !isHttpsUrl(linkHref);
+  });
+  if (invalid) throw new DomainError("invalid_profile_branch_link", 422);
+}
+
+function isHttpsUrl(value: string): boolean {
+  if (value.length > 2048 || /[\\\s]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 export function validatePublishableProfile(value: unknown): void {

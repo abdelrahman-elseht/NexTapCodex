@@ -1,0 +1,36 @@
+// Owns where a tap on a location card goes (the branch's map or another https link) and the link check on save.
+import { describe, expect, it } from "vitest";
+import { validateProfileBranchLinks, validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
+import { renderSiteProfileBody } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-profile";
+import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+
+const branch = { name: "A", address: "B", directionsHref: "https://maps.google.com/?q=a" };
+
+describe("branch tap links", () => {
+  it("accepts the map default and an https other link", () => {
+    expect(() => validateProfileBranchLinks({ branches: [branch, { ...branch, tapTo: "maps" }, { ...branch, tapTo: "link", linkHref: "https://instagram.com/x" }] })).not.toThrow();
+  });
+
+  it("rejects other links that are not full https addresses", () => {
+    for (const linkHref of ["http://x.com", "javascript:alert(1)", "//x.com", "https://", "x.com", 5]) {
+      expect(() => validateProfileContentFields({ branches: [{ ...branch, tapTo: "link", linkHref }] })).toThrow(/invalid_profile_branch_link/);
+    }
+    expect(() => validateProfileBranchLinks({ branches: [{ ...branch, tapTo: "link" }] })).toThrow(/invalid_profile_branch_link/);
+    expect(() => validateProfileBranchLinks({ branches: [{ ...branch, tapTo: "phone" }] })).toThrow(/invalid_profile_branch_link/);
+  });
+
+  it("makes each demo card open its map or its other link, with the same card look", () => {
+    const html = renderSiteProfileBody(northsideDemoProfile);
+    const cards = [...html.matchAll(/<(a|article) class="photo-card"(?: href="([^"]*)")? style="width:323px; height:226px;"/g)];
+    expect(cards.map((card) => [card[1], card[2]])).toEqual([
+      ["a", "https://maps.google.com/?q=1148+Queen+Street+West+Toronto"],
+      ["a", "https://www.instagram.com/northside/"],
+      ["a", "https://maps.google.com/?q=2705+Dundas+Street+West+Toronto"],
+    ]);
+  });
+
+  it("keeps a plain card when the branch has no link", () => {
+    const html = renderSiteProfileBody({ ...northsideDemoProfile, branches: [{ ...branch, directionsHref: "" }] });
+    expect(html).toContain('<article class="photo-card" style="width:323px; height:226px;"');
+  });
+});

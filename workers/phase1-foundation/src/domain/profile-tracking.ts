@@ -62,7 +62,8 @@ export async function getTrackingOptions(db: D1Database, input: { businessId: st
   if (nonempty(pageActions.directions)) addAction("location", "directions", { en: "Directions", ar: "الاتجاهات" });
   array(profile.branches).forEach((branch, index) => {
     const item = record(branch);
-    if (nonempty(item.directionsHref)) addAction("location", `branch:${index}`, { en: `Branch: ${string(item.name) || index + 1}`, ar: `الفرع: ${string(item.name) || index + 1}` });
+    const href = item.tapTo === "link" ? item.linkHref : item.directionsHref;
+    if (nonempty(href)) addAction("location", `branch:${index}`, { en: `Branch: ${string(item.name) || index + 1}`, ar: `الفرع: ${string(item.name) || index + 1}` });
   });
   const seenSocial = new Set<string>();
   array(profile.socialLinks).forEach((entry) => {

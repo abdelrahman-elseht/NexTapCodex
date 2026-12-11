@@ -2,7 +2,7 @@
 // Each band copies the prototype markup per item; an empty data list omits the band. FAQ and payment bands stay in the DOM as hidden sections because faq.js looks them up by id.
 // Section order and hidden sections come from the view model (sectionOrder, hiddenSections). Editor markers (site-editor-marks.ts) are added only in the owner preview.
 // Excludes the hero and quick actions (site-profile-top.ts) and the footer (site-profile-frame.ts).
-import { escapeHtml, safeHref } from "../profile-view-model";
+import { branchHref, escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel, ProfileImage, ProfileService } from "../profile-view-model";
 import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
 import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, starCount } from "./site-profile-helpers";
@@ -163,16 +163,21 @@ function hoursBand(model: Model, ed: EditorMarks): string {
 function locationsBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   if (!model.branches.length && !ed.on) return "";
-  const cards = model.branches.map((branch, index) => [
-    `<article class="photo-card"${itemAttr(ed, index)} style="width:323px; height:226px;"${analyticsAttr(model.analyticsActions, `branch:${index}`)}>`,
-    branch.image ? photo(branch.image, model) : "",
-    '<div class="tint"></div>',
-    `<div class="ptxt" style="${inlineStart(model.language)}:12px; top:171px;">`,
-    `<p dir="auto" class="os-sb body-lg text-1">${escapeHtml(branch.name)}</p>`,
-    `<p dir="auto" class="os-rg caption text-2">${escapeHtml(branch.address)}</p>`,
-    "</div>",
-    "</article>",
-  ].join("")).join("");
+  const cards = model.branches.map((branch, index) => {
+    // A tap opens the branch's map or the owner's other link. The owner preview keeps a plain card so taps edit it.
+    const href = ed.on ? "" : branchHref(branch);
+    const tag = href ? "a" : "article";
+    return [
+      `<${tag} class="photo-card"${href ? ` href="${safeHref(href)}"` : ""}${itemAttr(ed, index)} style="width:323px; height:226px;"${analyticsAttr(model.analyticsActions, `branch:${index}`)}>`,
+      branch.image ? photo(branch.image, model) : "",
+      '<div class="tint"></div>',
+      `<div class="ptxt" style="${inlineStart(model.language)}:12px; top:171px;">`,
+      `<p dir="auto" class="os-sb body-lg text-1">${escapeHtml(branch.name)}</p>`,
+      `<p dir="auto" class="os-rg caption text-2">${escapeHtml(branch.address)}</p>`,
+      "</div>",
+      `</${tag}>`,
+    ].join("");
+  }).join("");
   return `<section class="band"${sectionAttrs(ed, "branches", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb" style="color:var(--primary);">${copy("Locations")}</h2><div class="carousel" data-carousel aria-label="${copy("Locations")}">${cards}${addCard(ed, "")}</div></section>`;
 }
 
