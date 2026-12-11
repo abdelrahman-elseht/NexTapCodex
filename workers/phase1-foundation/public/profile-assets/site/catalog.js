@@ -149,9 +149,47 @@
   views.forEach((v) => sectionsEl.appendChild(v.el));
   sectionsEl.appendChild(document.getElementById('empty'));   // the empty message comes after the sections
 
+  // Forgiving search (owner, Dec 11). Text is folded first: lower case, accents and Arabic marks dropped, so أ إ آ match
+  // ا, ة matches ه and ى matches ي. A word typed 3 letters or longer may then be 1 edit off the start of a word in the
+  // name (2 from 6 letters): capuccino and cupuccino both find Cappuccino. Each item is scored once per key press.
+  const fold = (text) => text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0640\u064b-\u065f\u0670]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  // the fewest edits (a letter added, dropped, changed, or two swapped) that turn a into the start of b
+  function editsToStart(a, b) {
+    let before = [];
+    let prev = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i];
+      for (let j = 1; j <= b.length; j++) {
+        row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] !== b[j - 1]));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], before[j - 2] + 1);
+      }
+      before = prev;
+      prev = row;
+    }
+    return Math.min(...prev);
+  }
+  const foldedText = new Map();
+  // 0 for a name that starts with the text, 1 for text found as typed, more for each edit; Infinity for no match
+  function score(label, extra, q) {
+    let f = foldedText.get(label + extra);
+    if (!f) foldedText.set(label + extra, f = { name: fold(label), all: fold(`${label} ${extra}`), words: fold(label).split(/\s+/) });
+    if (f.name.startsWith(q)) return 0;
+    if (f.all.includes(q)) return 1;
+    let total = 1;
+    for (const word of q.split(/\s+/)) {
+      if (f.all.includes(word)) continue;
+      const edits = Math.min(...f.words.map((w) => editsToStart(word, w)));
+      if (edits > (word.length < 3 ? 0 : word.length < 6 ? 1 : 2)) return Infinity;
+      total += edits;
+    }
+    return total;
+  }
+  const scores = new Map();
+  // the item keywords the window shows (the owner's facts, then tags); the Filters window filters on these
+  const keywordsOf = (p) => [...(p.details?.facts || []).map(({ label, value }) => `${label} ${value}`), ...(p.details?.tags || [])];
+  const passes = (p, f) => !f || (p.price <= f.max && (!f.tags.size || keywordsOf(p).some((k) => f.tags.has(k))));
   function matches(p) {
-    const q = state.query;
-    return !q || `${p.name} ${p.desc}`.toLowerCase().includes(q);
+    return (!state.query || scores.get(p) < Infinity) && passes(p, state.filter);
   }
 
   /* ---------- Animated show / hide ----------
@@ -563,8 +601,8 @@
   });
 
   /* ---------- Search ---------- */
-  // Suggestions under the field while typing (owner, Dec 11): up to 4 item names, names that start with the text
-  // first, the typed part in bold. A tap fills the field and filters the list. Built in one write per key press.
+  // Suggestions under the field while typing (owner, Dec 11): matching categories, then item names, 4 rows at most,
+  // closest first, the typed part in bold. Built in one write per key press.
   const searchInput = document.getElementById('search');
   const suggestEl = document.getElementById('search-suggest');
   let picks = [];
@@ -575,37 +613,57 @@
     at = -1;
     searchInput.removeAttribute('aria-activedescendant');
   };
-  const pick = (p) => {
-    searchInput.value = p.name;
-    state.query = p.name.toLowerCase();
+  // the field's text becomes the search: every item is scored once here, and the list filters on the scores
+  function setQuery(text) {
+    state.raw = text.trim().toLowerCase();
+    state.query = fold(state.raw);
+    scores.clear();
+    if (state.query) views.forEach((v) => v.products.forEach((p) => scores.set(p, score(p.name, p.desc, state.query))));
     render(false);
+  }
+  // A tap on a suggestion clears the search and goes to that category (owner). An item also opens its window once the
+  // list has landed there, from its own card; an item past the first two opens its section's SEE MORE first.
+  const pick = (choice) => {
+    searchInput.value = '';
+    setQuery('');
     showSuggest(false);
     searchInput.blur();
+    const p = choice.product;
+    const i = p ? Math.max(0, CHIPS.findIndex((c) => c.category === p.section)) : choice.chip;
+    if (p) state.expanded[p.section] ||= views.find((v) => v.id === p.section).products.indexOf(p) >= PREVIEW_COUNT;
+    const moving = i !== chipIndex;
+    if (p && !moving) render();
+    chooseChip(i);
+    if (p) setTimeout(() => p.node.click(), reduceMotion.matches ? 0 : moving ? 950 : 450);
   };
   function suggest() {
     const q = state.query;
     const names = new Set();
-    picks = q ? views.flatMap((v) => v.products).filter((p) => p.name.toLowerCase().includes(q) && !names.has(p.name) && names.add(p.name))
-      .sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)).slice(0, 4) : [];
-    if (!picks.length || (picks.length === 1 && picks[0].name.toLowerCase() === q)) return showSuggest(false);
-    suggestEl.replaceChildren(...picks.map((p, i) => {
+    const ranked = (list) => list.filter((c) => c.score < Infinity).sort((a, b) => a.score - b.score);
+    // categories come from the owner's own chips; up to 2 of them first, then items, 4 rows at most
+    const cats = q ? ranked(CHIPS.map((c, i) => ({ name: c.label, chip: i, score: c.category === null ? Infinity : score(c.label, '', q) }))).slice(0, 2) : [];
+    const items = q ? ranked(views.flatMap((v) => v.products).map((p) => ({ name: p.name, price: p.price, product: p, score: scores.get(p) })))
+      .filter((c) => !names.has(c.name) && names.add(c.name)) : [];
+    picks = [...cats, ...items].slice(0, 4);
+    if (!picks.length) return showSuggest(false);
+    suggestEl.replaceChildren(...picks.map((c, i) => {
       const row = el('li', 'sg');
       row.id = `sg-${i}`;
       row.setAttribute('role', 'option');
-      const k = p.name.toLowerCase().indexOf(q);
+      const k = c.name.toLowerCase().indexOf(state.raw);
       const name = el('span', 'sg-name');
       name.dir = 'auto';
-      name.append(p.name.slice(0, k), el('b', '', p.name.slice(k, k + q.length)), p.name.slice(k + q.length));
-      row.append(name, el('span', 'sg-price', fmtPrice(p.price)));
+      if (k < 0) name.textContent = c.name;
+      else name.append(c.name.slice(0, k), el('b', '', c.name.slice(k, k + state.raw.length)), c.name.slice(k + state.raw.length));
+      row.append(name, el('span', 'sg-price', c.product ? fmtPrice(c.price) : SiteCopy.t('Category')));
       row.addEventListener('mousedown', (e) => e.preventDefault());   // the field keeps focus until the tap lands
-      row.addEventListener('click', () => pick(p));
+      row.addEventListener('click', () => pick(c));
       return row;
     }));
     if (suggestEl.hidden) showSuggest(true);
   }
   searchInput.addEventListener('input', (e) => {
-    state.query = e.target.value.trim().toLowerCase();
-    render(false);
+    setQuery(e.target.value);
     suggest();
   });
   searchInput.addEventListener('blur', () => showSuggest(false));
@@ -621,10 +679,65 @@
     suggestEl.children[at].classList.add('is-active');
     searchInput.setAttribute('aria-activedescendant', `sg-${at}`);
   });
-  // The filter button's sliders slide across and back when it is pressed (the button keeps its usual press look).
+  /* ---------- Filters ---------- */
+  // The Filters window (owner, Dec 11): sort, a top price, and the keywords the owner already writes for each item, so
+  // nothing is typed twice. A change shows its count on the button; the tap applies it in one render. The button's
+  // sliders slide across and back when it is pressed, and a dot on it shows that filters are on.
   const filterBtn = document.querySelector('.filter-btn');
-  filterBtn?.addEventListener('click', () => filterBtn.classList.add('is-tuning'));
-  filterBtn?.addEventListener('animationend', () => filterBtn.classList.remove('is-tuning'));
+  const items = views.flatMap((v) => v.products);
+  const prices = items.map((p) => p.price);
+  const low = Math.floor(Math.min(...prices));
+  const high = Math.ceil(Math.max(...prices));
+  const freshFilter = () => ({ sort: 0, max: high, tags: new Set() });
+  let draft = freshFilter();
+  const priceInput = document.getElementById('filter-price');
+  const applyBtn = document.getElementById('filter-apply');
+  Object.assign(priceInput, { min: low, max: high, step: 1 });
+  const pill = (host, label, onTap) => {
+    const b = el('button', 'ftag', label);
+    b.type = 'button';
+    b.dir = 'auto';
+    b.addEventListener('click', () => { onTap(); syncFilters(); });
+    host.appendChild(b);
+    return b;
+  };
+  const sortPills = ['Recommended', 'Lowest price', 'Highest price'].map((label, i) => pill(document.getElementById('filter-sort'), SiteCopy.t(label), () => { draft.sort = i; }));
+  // every keyword once, the most used first
+  const counts = new Map();
+  items.forEach((p) => new Set(keywordsOf(p)).forEach((k) => counts.set(k, (counts.get(k) || 0) + 1)));
+  const tagsHost = document.getElementById('filter-tags');
+  const tagPills = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a))
+    .map((k) => [k, pill(tagsHost, k, () => { if (!draft.tags.delete(k)) draft.tags.add(k); })]);
+  document.getElementById('filter-tags-field').hidden = !tagPills.length;
+  function syncFilters() {
+    sortPills.forEach((b, i) => b.setAttribute('aria-pressed', String(draft.sort === i)));
+    tagPills.forEach(([k, b]) => b.setAttribute('aria-pressed', String(draft.tags.has(k))));
+    priceInput.value = draft.max;
+    document.getElementById('filter-price-text').textContent = draft.max >= high ? SiteCopy.t('Any price') : SiteCopy.t('Up to {price}', { price: fmtPrice(draft.max) });
+    const count = items.filter((p) => (state.category === null || state.category === p.section) && (!state.query || scores.get(p) < Infinity) && passes(p, draft)).length;
+    applyBtn.textContent = SiteCopy.t('Show {count} items', { count });
+    applyBtn.disabled = !count;
+  }
+  priceInput.addEventListener('input', () => { draft.max = Number(priceInput.value); syncFilters(); });
+  document.getElementById('filter-clear').addEventListener('click', () => { draft = freshFilter(); syncFilters(); });
+  filterBtn.addEventListener('click', () => {
+    filterBtn.classList.add('is-tuning');
+    const f = state.filter || freshFilter();
+    draft = { ...f, tags: new Set(f.tags) };
+    syncFilters();
+  });
+  filterBtn.addEventListener('animationend', () => filterBtn.classList.remove('is-tuning'));
+  applyBtn.addEventListener('click', () => {
+    const sortChanged = draft.sort !== (state.filter?.sort || 0);
+    state.filter = draft;
+    if (sortChanged) views.forEach((v) => {
+      v.base ||= v.products;
+      v.products = draft.sort ? [...v.base].sort((a, b) => (a.price - b.price) * (draft.sort === 1 ? 1 : -1)) : v.base;
+      v.el.querySelector('.section-row').append(...v.products.map((p) => p.node));
+    });
+    filterBtn.classList.toggle('is-on', draft.sort > 0 || draft.max < high || draft.tags.size > 0);
+    render();
+  });
 
   render(false);
   firstRender = false;
