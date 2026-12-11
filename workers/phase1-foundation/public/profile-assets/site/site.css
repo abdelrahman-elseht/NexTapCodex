@@ -1242,6 +1242,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* every button wobbles on tap (the script adds is-jelly on click); the choices also wobble when picked */
   :is(button, a.flip-cta).is-jelly { animation: option-jelly var(--jelly-ms) var(--jelly-ease); }
   @media (prefers-reduced-motion: reduce) { :is(button, a.flip-cta).is-jelly { animation: none; } }
+  /* the open tab's bubble wobbles the same way when its tab is tapped again; it uses the scale property, so the bar's own
+     transform (position, lift and size) is left alone */
+  .tab-bubble.is-jelly { animation: tab-jelly var(--jelly-ms) var(--jelly-ease); }
+  @keyframes tab-jelly { 0%, 100% { scale: 1 1; } 25% { scale: 1.06 0.93; } 55% { scale: 0.97 1.03; } 80% { scale: 1.01 0.99; } }
 
   /* the unit price is fixed next to the name; the total and the counter below it are the numbers that move */
   .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }

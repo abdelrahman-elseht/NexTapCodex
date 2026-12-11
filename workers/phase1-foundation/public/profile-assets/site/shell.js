@@ -256,10 +256,16 @@
       barAnim = requestAnimationFrame(frame);
     };
 
-    // A tap on the tab already open takes its page back to the top (it scrolls on its own, so it kept its place).
+    // A tap on the tab already open takes its page back to the top (it scrolls on its own, so it kept its place), and only
+    // that tap gives its bubble the buttons' jelly wobble. A switch between tabs keeps the bar's own motion.
     tabs.forEach((tab, i) => tab.addEventListener('click', () => {
-      if (i === active && !slideAnim) pages[i]?.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
-      else animateTo(i);
+      if (i !== active || slideAnim) return animateTo(i);
+      pages[i]?.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+      const b = bubbles[i];
+      if (!b || reduceMotion.matches) return;
+      b.classList.remove('is-jelly');
+      void getComputedStyle(b).animationName;   // restarts on a quick second tap
+      b.classList.add('is-jelly');
     }));
 
     // Swipe: drag sideways on a page to peek at its neighbour. Let go past the middle to change page,
