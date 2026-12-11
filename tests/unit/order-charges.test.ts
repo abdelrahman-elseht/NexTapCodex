@@ -25,12 +25,12 @@ describe("order charges: percent or flat on-site service", () => {
     expect(calculateOrderCharges([{ amountMinor: 1000 }], { servicePercent: 12, taxPercent: 14 }))
       .toEqual({ subtotalMinor: 1000, serviceMinor: 120, taxMinor: 157, deliveryFeeMinor: 0, totalMinor: 1277 });
   });
-  it("flat service: adds the amount untaxed", () => {
+  it("flat service: taxes the amount with the subtotal, as VAT applies to the service charge too", () => {
     expect(calculateOrderCharges([{ amountMinor: 1000 }], { serviceFeeMinor: 114, taxPercent: 14 }))
-      .toEqual({ subtotalMinor: 1000, serviceMinor: 114, taxMinor: 140, deliveryFeeMinor: 0, totalMinor: 1254 });
+      .toEqual({ subtotalMinor: 1000, serviceMinor: 114, taxMinor: 156, deliveryFeeMinor: 0, totalMinor: 1270 });
   });
-  it("final-next dine-in: subtotal 4.75 EGP with tax and a flat 1.14 service totals 6.56 EGP", () => {
-    expect(calculateOrderCharges([{ amountMinor: 475 }], { serviceFeeMinor: 114, taxPercent: 14 })).toMatchObject({ taxMinor: 67, totalMinor: 656 });
+  it("dine-in: subtotal 4.75 EGP with 14% tax on it and a flat 1.14 service (5.89) totals 6.71 EGP", () => {
+    expect(calculateOrderCharges([{ amountMinor: 475 }], { serviceFeeMinor: 114, taxPercent: 14 })).toMatchObject({ taxMinor: 82, totalMinor: 671 });
   });
   it("no charges: the total is the subtotal", () => {
     expect(calculateOrderCharges([{ amountMinor: 580, quantity: 2 }], {})).toMatchObject({ serviceMinor: 0, taxMinor: 0, totalMinor: 1160 });

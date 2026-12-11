@@ -78,19 +78,19 @@ describe("cart order helpers", () => {
     expect(helpers.amounts(lines, null, "pickup").totalMinor).toBe(1635);
   });
 
-  it("computes a flat on-site service without taxing it: subtotal 4.75 EGP gives 6.56 EGP as final-next does", () => {
+  it("taxes a flat on-site service with the subtotal: 4.75 EGP plus a 1.14 service gives 6.71 EGP", () => {
     const flat = { onsite: { taxPercent: 14, serviceFeeMinor: 114 } };
-    expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], flat, "dine_in")).toMatchObject({ serviceMinor: 114, taxMinor: 67, totalMinor: 656 });
+    expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], flat, "dine_in")).toMatchObject({ serviceMinor: 114, taxMinor: 82, totalMinor: 671 });
     const demo = (northsideDemoProfile as BusinessProfileViewModel).orderCharges;
-    expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], demo, "dine_in").totalMinor).toBe(656);
+    expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], demo, "dine_in").totalMinor).toBe(671);
   });
 
   it("shows the flat service row without a percent and keeps the percent row for percent service", () => {
     const flat = { onsite: { taxPercent: 14, serviceFeeMinor: 114 } };
     const computed = helpers.amounts([{ priceMinor: 475, qty: 1 }], flat, "dine_in");
-    expect(helpers.chargeRows(flat, "dine_in", computed)).toEqual({ tax: { percent: 14, minor: 67 }, service: { minor: 114 }, deliveryFee: null });
+    expect(helpers.chargeRows(flat, "dine_in", computed)).toEqual({ tax: { percent: 14, minor: 82 }, service: { minor: 114 }, deliveryFee: null });
     const text = helpers.orderMessage({ language: "en", modeId: "dine_in", details: "Served at your table", orderNo: "NS-1",
-      items: [{ ...honeyLine, qty: 1, priceMinor: 475, options: [] }], rows: helpers.chargeRows(flat, "dine_in", computed), totalMinor: 656, currency: "EGP" });
+      items: [{ ...honeyLine, qty: 1, priceMinor: 475, options: [] }], rows: helpers.chargeRows(flat, "dine_in", computed), totalMinor: 671, currency: "EGP" });
     expect(text).toContain("Service: 1.14 EGP");
     expect(text).not.toContain("Service (");
   });

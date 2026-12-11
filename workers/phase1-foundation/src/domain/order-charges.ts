@@ -1,6 +1,7 @@
 // Owns per-page order charge contracts and arithmetic. Amounts are integer minor units; round half up.
-// subtotal sums lines; service is either a percent of subtotal or a flat amount (never both); tax rounds (subtotal + percent service) * percent / 100.
-// Flat amounts (on-site service, delivery fee) are added untaxed; total = subtotal + service + tax + flat fee.
+// subtotal sums lines; service is either a percent of subtotal or a flat amount (never both); tax rounds (subtotal + service) * percent / 100,
+// so a flat on-site service is taxed like a percent one (in Egypt VAT is charged on the service charge too).
+// The delivery fee is added untaxed; total = subtotal + service + tax + delivery fee.
 import { DomainError } from "./errors";
 
 export type OrderCharges = {
@@ -38,7 +39,7 @@ export function calculateOrderCharges(lines: readonly { amountMinor: number; qua
   const round = (amount: number) => Math.floor(amount + 0.5);
   const percentServiceMinor = charges.servicePercent ? round(subtotalMinor * charges.servicePercent / 100) : 0;
   const serviceMinor = charges.servicePercent ? percentServiceMinor : (charges.serviceFeeMinor ?? 0);
-  const taxMinor = charges.taxPercent ? round((subtotalMinor + percentServiceMinor) * charges.taxPercent / 100) : 0;
+  const taxMinor = charges.taxPercent ? round((subtotalMinor + serviceMinor) * charges.taxPercent / 100) : 0;
   const deliveryFeeMinor = charges.deliveryFeeMinor ?? 0;
   return { subtotalMinor, serviceMinor, taxMinor, deliveryFeeMinor, totalMinor: subtotalMinor + serviceMinor + taxMinor + deliveryFeeMinor };
 }
