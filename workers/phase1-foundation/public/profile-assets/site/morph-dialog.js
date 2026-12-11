@@ -50,7 +50,7 @@
     const close = d.querySelector("[data-md-lift]")
     const real = d.querySelector('[data-part="image"]')
     const bar = document.querySelector(".tabbar-bar")
-    const picture = s.hasAttribute("data-md-picture") ? t.querySelector("img") : null
+    const picture = s.hasAttribute("data-md-picture") ? (t.matches("img") ? t : t.querySelector("img")) : null
     return {
       z: zoomOf(),
       D: d.getBoundingClientRect(),
@@ -59,6 +59,7 @@
       X: close ? close.getBoundingClientRect() : null,
       R: real ? photoBox(real) : null,
       line: bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : null,
+      inWindow: !!t.closest("dialog"),            // a photo in a window (the photo viewer): the bottom bar is under that window
       // a one-picture window: the trigger's picture and both corner radii (the round logo's 50%, the window's 28px)
       pic: picture && { img: picture, from: getComputedStyle(picture).borderTopLeftRadius, to: getComputedStyle(s).borderTopLeftRadius },
       parts: [...d.querySelectorAll("[data-part]")].filter((el) => el !== s).map((el) => {
@@ -176,7 +177,8 @@
     if (!m.pic) return
     const s = surfaceOf(d)
     const own = [...s.querySelectorAll("img")]
-    const source = [...own, m.pic.img].filter((i) => i.complete && i.naturalWidth).sort((a, b) => b.naturalWidth - a.naturalWidth)[0]
+    const shown = s.querySelector("img.is-shown")   // the photo viewer: only the photo on show flies, not its neighbours
+    const source = [...(shown ? [shown] : own), m.pic.img].filter((i) => i.complete && i.naturalWidth).sort((a, b) => b.naturalWidth - a.naturalWidth)[0]
     if (!source) return
     const copy = document.createElement("canvas")
     copy.width = source.naturalWidth
@@ -206,7 +208,7 @@
   // flight, so the part of the card that the bar covers stays hidden, and nothing is cut while the window is at rest.
   const underBar = (d, opening, ms, m) => {
     const { line, D, z } = m
-    if (line == null || m.CS.bottom <= line) return
+    if (line == null || m.CS.bottom <= line || m.inWindow) return
     const cut = `inset(0px 0px ${Math.max(0, D.bottom - line) / z}px 0px)`
     const keys = [{ clipPath: "inset(0px 0px 0px 0px)" }, { clipPath: cut }]
     const ease = easeOf()
@@ -291,6 +293,7 @@
   function beginClose(d) {
     if (!d.open || d.classList.contains("md-closing")) return
     if (d.classList.contains("md-opening")) { d._closeQueued = true; return }
+    d._pick?.()                                   // the photo viewer: close into the photo now on show
     const t = triggerFor(d)
     // no live card to fly back to (reduced motion, or a cart line re-rendered by Save): close without a flight to a detached node
     if (!t || !t.isConnected || reduced()) { d.close(); return }
@@ -352,9 +355,47 @@
   const warmAll = () => document.querySelectorAll("img[data-md-src]").forEach(warm)
   if (document.readyState === "complete") warmAll(); else addEventListener("load", warmAll, { once: true })
 
+  // Photo viewer (owner, Dec 11): a photo inside a window (the gallery window's photos, the item window's photos) opens on
+  // its own in #photo-view, growing out of the photo like any window and shrinking back into it. The window's other photos
+  // are a swipe away (a native scroll-snap row), starting at the one tapped; a close lands on the photo then on show, or
+  // on the tapped one when that photo is out of sight in its window. A tap on the photo, outside it, or Escape closes it.
+  // The viewer keeps the tapped photo's shape; another shape shows whole inside it.
+  const viewer = document.getElementById("photo-view")
+  const PHOTOS = "img.gallery-main, img.gallery-extra, .photo-slide"
+  const photoOf = (el) => (el.matches("img") ? el : el.querySelector("img"))
+  const showPhoto = (target) => {
+    const d = target.closest("dialog")
+    const img = photoOf(target)
+    if (viewer.open || !img || d.matches(".md-opening, .md-closing")) return
+    const list = [...d.querySelectorAll(PHOTOS)].map(photoOf).filter((i) => i && (i.currentSrc || i.src))
+    const track = viewer.querySelector(".pv-track")
+    let at = list.indexOf(img)
+    if (at < 0) return
+    track.replaceChildren(...list.map((p) => Object.assign(new Image(), { alt: p.alt, src: p.currentSrc || p.src, decoding: "async" })))
+    for (const i of track.children) i.dataset.mdClose = ""
+    const pics = [...track.children]
+    const show = (n) => { pics[at]?.classList.remove("is-shown"); at = n; pics[at].classList.add("is-shown") }
+    show(at)
+    viewer.style.setProperty("--ar", img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 460 / 264)
+    // opened, before the boxes are read: the row starts at the tapped photo (the offsets work in either direction)
+    viewer._fit = () => { track.scrollLeft = pics[at].offsetLeft - pics[0].offsetLeft }
+    track.onscroll = () => { const n = Math.round(Math.abs(track.scrollLeft) / (track.clientWidth || 1)); if (n !== at && pics[n]) show(n) }
+    viewer._pick = () => {
+      const t = list[at], old = viewer._trigger
+      const r = t.getBoundingClientRect(), box = (t.closest(".photo-track") || t.closest('[data-part="surface"]')).getBoundingClientRect()
+      const seen = r.width && r.bottom > box.top && r.top < box.bottom && r.right > box.left && r.left < box.right
+      if (!seen || t === old) return
+      old.style.visibility = old.style.opacity = old.style.transition = ""
+      viewer._trigger = t
+    }
+    Promise.resolve(pics[at].decode?.()).catch(() => {}).then(() => { if (!viewer.open) open(viewer, img) })
+  }
+
   let pressed = null
   document.addEventListener("pointerdown", (e) => { pressed = e.target })
   document.addEventListener("click", (e) => {
+    const photo = viewer && e.target.closest?.(PHOTOS)
+    if (photo && photo.closest("dialog[open]") && !photo.closest("#photo-view")) { showPhoto(photo); return }
     const trigger = e.target.closest?.("[data-md-trigger]")
     if (trigger) {
       const d = dialogFor(trigger)

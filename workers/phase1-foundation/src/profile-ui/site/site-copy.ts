@@ -29,6 +29,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Up to {price}": "حتى {price}",
   "Show {count} items": "عرض {count} من المنتجات",
   "Close": "إغلاق",
+  "Photo": "صورة",
   "Pull down to refresh": "اسحب لأسفل للتحديث",
   "Release to refresh": "اترك للتحديث",
   "Release to cancel": "اترك للإلغاء",

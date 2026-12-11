@@ -12,7 +12,7 @@
     "editor-marks.js": 727,
     "faq.js": 1507,
     "flow-number.js": 1700,
-    "morph-dialog.js": 3086,
+    "morph-dialog.js": 3686,
     "pager-request.js": 398,
     "scroll-thumb.js": 296,
     "select-pill.js": 824,
@@ -20,7 +20,7 @@
     "shell.js": 4286,
     "site-overlay.css": 67,
     "site-rtl.css": 775,
-    "site.css": 14335,
+    "site.css": 14670,
     "sw-register.js": 181,
     "windows.js": 3913
   },

@@ -2198,6 +2198,14 @@ button.gallery-card { padding: 0; border: 0; background: var(--secondary); curso
 .gallery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .gallery-grid:empty { display: none; }
 #gallery-view .md-photo-tint { display: none; }
+/* Photo viewer (#photo-view, morph-dialog.js): the tapped photo in its own shape, as large as the screen allows, with the
+   window's other photos beside it in a swipe row. Another shape shows whole (contain) inside the same box. */
+#photo-view { container-type: size; }
+.md-surface.photo-view { display: block; background: transparent; width: min(100cqw, calc(100cqh * var(--ar, 1))); aspect-ratio: var(--ar, 1); border-radius: var(--radius-card); overflow: hidden; }
+.pv-track { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; }
+.pv-track::-webkit-scrollbar { display: none; }
+.pv-track img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: center; scroll-snap-stop: always; }
+:is(.gallery-view img, .sheet-dialog .photo-slide) { cursor: zoom-in; }
 /* The extra photos come in with the window itself, not after it (owner, Dec 11): fading them in later left a large empty
    panel under the main photo for the first part of the open. A photo still decoding shows its tinted box in place. */
 #gallery-view.md-opening .gallery-grid { animation: none; }
