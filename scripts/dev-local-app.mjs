@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { waitForAuthenticatedLocalWorker } from "./local-worker-readiness.mjs";
+import { buildDemoPublic, defaultDemoPublicRoot, watchDemoPublic } from "./build-demo-public.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const mode = process.argv[2];
@@ -15,6 +16,7 @@ const workerOrigin = "http://127.0.0.1:8789";
 const env = { ...process.env, NEXTAP_WORKER_ORIGIN: workerOrigin, NEXTAP_LOCAL_BROWSER_IDENTITY: mode };
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const children = [];
+const watchers = [];
 let stopping = false;
 
 function start(command, args, childEnv = env) {
@@ -24,6 +26,7 @@ function start(command, args, childEnv = env) {
     if (stopping) return;
     stopping = true;
     for (const other of children) if (other !== child) other.kill("SIGTERM");
+    for (const watcher of watchers) watcher.close();
     process.exitCode = code ?? 1;
   });
   return child;
@@ -61,6 +64,7 @@ async function waitForLocalTestWorker() {
 function stop() {
   stopping = true;
   for (const child of children) child.kill("SIGTERM");
+  for (const watcher of watchers) watcher.close();
 }
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
@@ -70,8 +74,13 @@ if (mode === "staff") {
   await assertPortAvailable(5173);
   await runSetup(["d1", "migrations", "apply", "nextap-local", "--local"]);
   await runSetup(["d1", "execute", "nextap-local", "--local", "--file=tests/fixtures/phase1-d1/seed.sql"]);
+  // The demo serves a minified copy of the public folder, with the customer page's first-view scripts in one file
+  // (build-demo-public.mjs), so a phone on a slow line downloads less. The copy follows edits to the public folder.
+  await buildDemoPublic();
+  watchers.push(watchDemoPublic());
   start(npm, ["exec", "--", "wrangler", "dev", "--local", "--ip", "127.0.0.1", "--port", "8789",
-    "--var", "APP_ENV:local", "--var", "LOCAL_TEST_AUTH:true",
+    "--assets", defaultDemoPublicRoot,
+    "--var", "APP_ENV:local", "--var", "LOCAL_TEST_AUTH:true", "--var", "SITE_SCRIPT_BUNDLE:true",
     "--var", "OWNER_ACCESS_ISSUER:https://nextap.cloudflareaccess.com",
     "--var", "OWNER_INVITATION_URL_TEMPLATE:https://owner.localhost/owner/invitations/{{token}}",
     "--var", "INVITATION_TOKEN_ENCRYPTION_KEY:local-only-invitation-key"]);

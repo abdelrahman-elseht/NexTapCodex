@@ -252,13 +252,15 @@
   // Card photos: native lazy loading is not reliable for cards that are unhidden or slid in from the side (iOS Safari
   // leaves them blank until the next scroll), so a card that is shown, or about to be, has its photo requested here.
   // The first render runs while the visitor is still on the home page, so those photos ask for low priority.
-  let firstRender = true;
+  // The first 6 photos the catalog opens on load first, at normal priority, while the intro still plays; the rest ask
+  // for low priority.
+  let firstRender = true, firstPhotos = 0;
   function warmPhoto(p) {
     const img = p.node && p.node.querySelector('img.product-photo');
     if (!img) return;
     if (!firstRender) steady(img);
     if (img.loading === 'eager') return;
-    if (firstRender) img.fetchPriority = 'low';
+    if (firstRender && ++firstPhotos > 6) img.fetchPriority = 'low';
     img.loading = 'eager';
   }
   // decoding="async" lets Safari paint a photo blank until it is decoded again, and it does that each time the same
@@ -842,17 +844,36 @@
   // The catalog page waits beside the screen until its tab opens, and iOS Safari does not start lazy photos there, so
   // the offers at its top came in only after the visitor arrived. The first two offers now load with the first cards.
   const eagerLow = (img) => { if (!img || img.loading === 'eager') return; img.fetchPriority = 'low'; img.loading = 'eager'; };
-  offersEl.querySelectorAll('img.offer-img').forEach((img, i) => { if (i < 2) eagerLow(img); });
-  // Nothing a visitor can reach should still be loading when they tap it: once the first cards are in, the photos
-  // behind SEE MORE, the other categories and the other offers follow at low priority while the browser is idle. Each
-  // is decoded as it arrives and then drawn in its card's own frame, so it never shows blank for a moment on first view.
+  // The offers and each item's wide window photo load only once the visitor comes near them: a card or offer as it nears
+  // the screen (from below, or as the catalog slides in), and an item's window photo also at the first touch on its card.
+  // They used to load with the first cards, sharing the connection with them on a slow network. Each photo is decoded as
+  // it arrives and then drawn in its card's own frame, so it never shows blank for a moment.
   const ready = (img) => (img.complete ? Promise.resolve() : new Promise((done) => img.addEventListener('load', done, { once: true })))
     .then(() => img.decode?.()).then(() => steady(img), () => {});
-  (window.requestIdleCallback || ((done) => setTimeout(done, 1500)))(() => {
-    views.forEach((v) => v.products.forEach((p) => { warmWindow(p); eagerLow(p.node.querySelector('img.product-photo')); }));
-    document.querySelectorAll('#page-catalog img[loading="lazy"]').forEach(eagerLow);
-    document.querySelectorAll('#page-catalog img.product-photo, #page-catalog img.offer-img').forEach(ready);
-  });
+  const productOf = new Map();
+  views.forEach((v) => v.products.forEach((p) => { if (p.node) productOf.set(p.node, p); }));
+  const nearBy = (node) => {
+    const p = productOf.get(node);
+    if (p) warmWindow(p);
+    const img = p ? node.querySelector('img.product-photo') : node;
+    if (img) { eagerLow(img); ready(img); }
+  };
+  if ('IntersectionObserver' in window) {
+    const near = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      near.unobserve(en.target);
+      nearBy(en.target);
+    }), { rootMargin: '0px 0px 100% 0px' });
+    productOf.forEach((p, node) => near.observe(node));
+    offersEl.querySelectorAll('img.offer-img').forEach((img) => near.observe(img));
+  } else {
+    productOf.forEach((p, node) => nearBy(node));
+    offersEl.querySelectorAll('img.offer-img').forEach(nearBy);
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const card = e.target.closest?.('[data-md-trigger][aria-controls="item-sheet"]');
+    if (card && productOf.has(card)) warmWindow(productOf.get(card));
+  }, { capture: true, passive: true });
   // The item window has its own wide photo (cut from the same upload as the card photo). It loads in the background
   // with the card photos, so the window opens on it; one not loaded yet takes over from the card photo once decoded.
   const windowImages = new Map();
@@ -879,6 +900,9 @@
   const sheetDesc = document.getElementById('sheet-desc');
   const sheetPrice = document.getElementById('sheet-price');
   const qtyEl = document.getElementById('qty');
+  const qtySlider = document.getElementById('qty-slider');
+  const sliderQty = (at) => Math.max(1, Math.min(99, Math.round(1 + 98 * (at / 200) ** 2)));
+  const sliderAt = (qty) => Math.round(200 * Math.sqrt((qty - 1) / 98));
   const addCartBtn = document.getElementById('add-cart');
   const addNote = document.getElementById('add-note');   // after an add: the item is in the cart, other choices add another kind
   const sheetClose = document.getElementById('sheet-close');
@@ -1003,6 +1027,9 @@
   // The unit price is fixed when the window fills; only the counter and total update below.
   function updatePrice() {
     qtyEl.setAttribute('value', String(sheetState.qty));
+    if (qtySlider !== document.activeElement || !qtySlider.matches(':active')) qtySlider.value = String(sliderAt(sheetState.qty));
+    qtySlider.style.setProperty('--fill', `${qtySlider.value / 2}%`);
+    qtySlider.setAttribute('aria-valuetext', String(sheetState.qty));
     document.getElementById('qty-minus').disabled = sheetState.qty <= 1;
     totalEl.setAttribute('value', String(Math.round((current.price + optionDelta()) * sheetState.qty * 100) / 100));
     // a deal's total also shows the original total struck through (final-next's sheet-total-was)
@@ -1139,10 +1166,12 @@
       const slide = (src) => {
         const node = el('div', 'photo-slide');
         if (src) {
-          const image = new Image();
+          // a wide photo loaded ahead (warmWindow) is used as it is: already decoded, so the open's flight can show it
+          const warmed = windowImages.get(src);
+          const image = warmed && warmed.complete && warmed.naturalWidth ? warmed : new Image();
           image.alt = '';
           image.decoding = 'sync';   // drawn in the window's first frame, not a moment later
-          image.src = src;
+          if (image !== warmed) image.src = src;
           node.appendChild(image);
         }
         return node;
@@ -1154,7 +1183,15 @@
         const next = windowImages.get(p.windowPhoto);
         next.decode().then(() => {
           const image = photoTrack.dataset.photo === windowSrc && photoTrack.firstElementChild?.querySelector('img');
-          if (image) image.src = p.windowPhoto;
+          if (!image) return;
+          // the wide photo fades in over the card photo it replaces, instead of the picture changing its crop at once
+          const wide = new Image();
+          wide.alt = '';
+          wide.decoding = 'sync';
+          wide.src = p.windowPhoto;
+          image.after(wide);
+          if (reduceMotion.matches || !wide.animate) { image.remove(); return; }
+          wide.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' }).finished.then(() => image.remove(), () => image.remove());
         }, () => {});
       }
     }
@@ -1183,6 +1220,14 @@
 
   document.getElementById('qty-minus').addEventListener('click', () => { sheetState.qty = Math.max(1, sheetState.qty - 1); updatePrice(); });
   document.getElementById('qty-plus').addEventListener('click', () => { sheetState.qty = Math.min(99, sheetState.qty + 1); updatePrice(); });
+  // The slider picks a count by dragging: its scale is finer at the low end (every count to 10 has its own spot) and
+  // reaches 99 at the far end; + and - stay for an exact count.
+  qtySlider.addEventListener('input', () => {
+    const qty = sliderQty(Number(qtySlider.value));
+    qtySlider.style.setProperty('--fill', `${qtySlider.value / 2}%`);
+    if (qty !== sheetState.qty) { sheetState.qty = qty; updatePrice(); }
+  });
+  qtySlider.addEventListener('change', () => updatePrice());
   // Hold + or - to count fast (owner, Dec 11: big orders, up to 99 a line): after .4s the button repeats, quicker as it
   // goes, for the item window's counter and the cart's. The release that ends a hold adds nothing more.
   let holdTimer = 0, held = false;

@@ -148,9 +148,21 @@
     fly.classList.add("md-photo-fly")
     fly.setAttribute("aria-hidden", "true")
     fly.inert = true
+    // The item window shows its own wide photo, cut differently from the card's: the copy carries it too, fading in on the
+    // way out (and out on the way back), so the copy lands looking exactly like the window's first photo, not the card's
+    // crop that then changed to another size.
+    let wide = null
+    const first = real.querySelector(":scope > .photo-slide img")
+    if (first && first.complete && first.naturalWidth && first.currentSrc !== img.currentSrc) {
+      wide = document.createElement("canvas")
+      wide.className = "product-photo"
+      wide.width = first.naturalWidth
+      wide.height = first.naturalHeight
+      try { wide.getContext("2d").drawImage(first, 0, 0); fly.querySelector(".product-photo")?.after(wide) } catch (_) { wide = null }
+    }
     const tint = document.createElement("div")                 // the window photo's tint
     tint.className = "md-photo-tint"
-    fly.querySelector(".product-photo")?.after(tint)
+    ;(wide || fly.querySelector(".product-photo"))?.after(tint)
     d.appendChild(fly)
     real.style.visibility = "hidden"
     const ease = easeOf()
@@ -163,6 +175,8 @@
                            : [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }]
     const tinted = opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }]
                            : [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }]
+    if (wide) wide.animate(opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.7 }, { opacity: 1 }]
+                                   : [{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0, offset: 0.85 }, { opacity: 0 }], { duration: ms, fill: "both" })
     for (const el of fly.children) {
       if (el.classList.contains("product-photo")) continue
       el.animate(el === tint ? tinted : layers, { duration: ms, fill: "both" })
@@ -279,13 +293,16 @@
     void getComputedStyle(surfaceOf(d)).opacity   // a style pass fixes the start (no layout: nothing is measured after this)
     d.classList.remove("md-snap", "md-flying")    // the parts now fly to their own places
     d.classList.add("md-opening")
-    // the card fades out while the window fades in over it, so the card turns into the window
-    fadeCard(t, 0, msOf("--md-open") * 0.45, 0)
+    // the card fades out while the window fades in over it, so the card turns into the window; a photo opened from inside
+    // a window (the photo viewer) stays where it is, so its window never shows a hole behind the viewer
+    if (!m.inWindow) fadeCard(t, 0, msOf("--md-open") * 0.45, 0)
     flight(d, msOf("--md-open"), () => {
       d.classList.remove("md-opening")
       dropPhoto(d)
       unliftClose(d)
-      t.style.visibility = "hidden"
+      if (!m.inWindow) t.style.visibility = "hidden"
+      // the item window's other photos (the next one's edge) fade in as its first photo lands, not all at once after it
+      for (const slide of d.querySelectorAll('[data-part="image"] > .photo-slide:not(:first-child)')) slide.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" })
       if (d._closeQueued) { d._closeQueued = false; beginClose(d) }
     })
   }
@@ -307,7 +324,7 @@
     d.classList.add("md-closing", "md-flying")    // the parts fly back onto the card
     // the real card fades in under the window while the window shrinks onto it and fades out
     t.style.visibility = ""
-    fadeCard(t, 1, msOf("--md-close") * 0.45, 0)
+    if (!m.inWindow) fadeCard(t, 1, msOf("--md-close") * 0.45, 0)
     flight(d, msOf("--md-close"), () => d.close())
   }
 
@@ -367,7 +384,10 @@
     const d = target.closest("dialog")
     const img = photoOf(target)
     if (viewer.open || !img || d.matches(".md-opening, .md-closing")) return
-    const list = [...d.querySelectorAll(PHOTOS)].map(photoOf).filter((i) => i && (i.currentSrc || i.src))
+    // only photos that have arrived: one still loading (or that failed) would open as an empty or broken frame
+    const drawn = (i) => i && i.complete && i.naturalWidth > 0
+    if (!drawn(img)) return
+    const list = [...d.querySelectorAll(PHOTOS)].map(photoOf).filter(drawn)
     const track = viewer.querySelector(".pv-track")
     let at = list.indexOf(img)
     if (at < 0) return

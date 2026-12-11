@@ -13,7 +13,7 @@ type Model = BusinessProfileViewModel;
 
 const arrow = siteGlyph("arrow");
 const photo = (image: ProfileImage, model: Model) =>
-  `<img class="photo"${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}">`;
+  `<img class="photo"${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}" loading="lazy" decoding="async">`;
 
 // The price reads "60.00 EGP" in the owner's data; the back face sets the currency smaller, as the prototype does.
 function priceHtml(price: string, copy: (key: string, values?: Record<string, string | number>) => string): string {
@@ -43,7 +43,7 @@ function serviceCard(service: ProfileService, index: number, bookingAction: stri
     `<a class="flip-cta" href="#" data-book="${escapeHtml(bookLabel)}" target="_blank" rel="noopener" style="--i:${points.length + 2}"${analyticsAttr(model.analyticsActions, bookingAction)}><span>${copy("Book now")}</span></a>`,
     '<div class="flip-card">',
     '<div class="flip-face flip-front">',
-    `<img class="flip-img"${siteImageSources(model.mediaBasePath, service.image)} alt="${escapeHtml(service.image.alt)}">`,
+    `<img class="flip-img"${siteImageSources(model.mediaBasePath, service.image)} alt="${escapeHtml(service.image.alt)}" loading="lazy" decoding="async">`,
     '<div class="tint"></div>',
     `<div class="flip-ptxt"><p dir="auto" class="os-sb body-lg text-1">${title}</p>${description}</div>`,
     "</div>",
@@ -118,7 +118,7 @@ function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   if (!model.gallery.length && !ed.on) return "";
   const cards = model.gallery.map((image, index) => {
-    const picture = `<img class="product-photo"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}">`;
+    const picture = `<img class="product-photo"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}>`;
     if (ed.on) return `<div class="gallery-card"${itemAttr(ed, index)}>${picture}</div>`;
     const extras = (image.extras ?? []).slice(0, 14).map((extra) => `<img class="gallery-extra"${siteImageSources(model.mediaBasePath, extra)} alt="${escapeHtml(extra.alt)}" width="460" height="264" decoding="async">`).join("");
     return `<button class="gallery-card" type="button" data-md-trigger aria-controls="gallery-view" aria-haspopup="dialog">${picture}<template>${extras}</template></button>`;

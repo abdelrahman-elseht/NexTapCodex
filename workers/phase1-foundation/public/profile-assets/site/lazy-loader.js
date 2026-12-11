@@ -85,8 +85,9 @@
         await ensure(group.after, "dependency");
         if (!loadedGroups.has(group.after)) throw new Error(`${group.after} is not loaded`);
       }
-      if (group.css) await loadStyle();
-      for (const script of group.scripts) await loadScript(script);
+      // the group's files download together (async=false keeps them running in order); one after another, each waited
+      // on the last, which on a slow network added seconds per file
+      await Promise.all([group.css ? loadStyle() : null, ...group.scripts.map(loadScript)]);
       loadedGroups.add(name);
       if (name === 'catalog') whenIdle(() => ensure('cart', 'after-catalog'));
       flush();
@@ -191,13 +192,16 @@
   const fallback = () => {
     if (fellBack) return;
     fellBack = true;
-    whenIdle(download);
+    download();
     const build = () => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle')));
     whenIntro(['run', 'off'], () => {
       const since = performance.now() - Number(root && root.dataset && root.dataset.introAt);
       setTimeout(build, introState() === 'run' && since >= 0 ? Math.max(0, DURING_INTRO - since) : 0);
     });
   };
+  // A first visit starts as soon as the intro starts: its files download and the catalog is built while the intro plays,
+  // instead of after the page's last photo (the load event) or 8 s.
+  whenIntro(['run'], fallback);
   if (document.readyState === 'complete') fallback();
   else {
     window.addEventListener('load', fallback, { once: true });

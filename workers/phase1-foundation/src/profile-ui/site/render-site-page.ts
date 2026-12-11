@@ -39,15 +39,19 @@ const headScripts = ["flow-number"];
 // profile-cart-routing.js (shared with the old public cart: charge arithmetic and the WhatsApp URL) and cart-order.js run before cart.js.
 const bodyScripts = ["catalog-data", "select-pill", "catalog", "carousel", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
 // Customer first view: catalog/cart/payment code is fetched by lazy-loader.js after first paint.
+// The local demo (npm run dev:staff, SITE_SCRIPT_BUNDLE) serves the head script and these as one minified file, first-view.js,
+// built in this order by scripts/build-demo-public.mjs, which reads both lists from this file.
+const FIRST_VIEW_BUNDLE = "first-view";
 const customerFirstViewScripts = ["carousel", "shell", "scroll-thumb", "faq", "services", "decode", "lazy-loader", "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
 // catalog.js and cart.js both use the shared SelectPill (select-pill.js), so it loads before catalog.js here as in lazy-loader.js.
 const editorScripts = ["catalog-data", "select-pill", "catalog", "editor-cart-sample", ...bodyScripts.slice(3), "editor-marks", "sw-register"];
 
-// Self-hosted prototype Poppins and Open Sans faces are in site/fonts. Only the first-view Latin faces are preloaded (the same three as final-next);
-// Poppins 500 (the Reviews heading, below the first view) loads from fonts.css when needed.
+// Self-hosted prototype Poppins and Open Sans faces are in site/fonts. Two first-view faces are preloaded, as their small
+// "basic" files (the characters the English copy uses): body text (Open Sans 400) and headings (Poppins 600). Open Sans 600
+// and Poppins 500 load from fonts.css when the page uses them, so the first view asks for two fonts, not three.
 const selfHostedFontsCss = `${siteAssetBase}/fonts/fonts.css`;
-const preloadedFonts = [`${siteAssetBase}/fonts/open-sans-latin-400.woff2`, `${siteAssetBase}/fonts/open-sans-latin-600.woff2`, `${siteAssetBase}/fonts/poppins-latin-600.woff2`];
+const preloadedFonts = [`${siteAssetBase}/fonts/open-sans-basic-400.woff2`, `${siteAssetBase}/fonts/poppins-basic-600.woff2`];
 // The prototype uses Open Sans 400/600 and Poppins 500/600; both bound and raw pages use the local font sheet.
 const selfHostedFontPreloads = preloadedFonts.map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`);
 const selfHostedFontLinks = [...selfHostedFontPreloads, `<link rel="stylesheet" href="${selfHostedFontsCss}">`];
@@ -77,9 +81,11 @@ interface ShellOptions {
   deferScripts?: boolean;
   /** Bound page: the font sheet is linked in the body after the preloader gate, so the gate does not wait for it. */
   fontSheetInBody?: boolean;
+  /** Head scripts; the bundled demo page passes none (flow-number is the first part of its bundle). */
+  head?: string[];
 }
 
-function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false }: ShellOptions): string {
+function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts }: ShellOptions): string {
   const rtl = language === "ar";
   return [
     "<!DOCTYPE html>",
@@ -96,7 +102,7 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, l
     ...(rtl ? [`<link rel="stylesheet" href="${arabicStylesheet}">`] : []),
     ...(editor ? ['<link rel="stylesheet" href="/profile-assets/editor/editor-bridge.css">'] : []),
     ...(editor ? ['<script src="/profile-assets/editor/editor-bridge.js" defer></script>'] : []),
-    ...headScripts.map(deferScripts ? deferScriptTag : scriptTag),
+    ...head.map(deferScripts ? deferScriptTag : scriptTag),
     "</head>",
     `<body${bodyClass}>`,
     body.replace('<!-- site stylesheet -->', `${fontSheetInBody ? selfHostedFontSheet : ""}<link rel="stylesheet" href="${siteAssetBase}/site.css">`),
@@ -129,8 +135,9 @@ function editorOverlays(overlays: string): string {
     .replace('id="cart-summary"', 'id="cart-summary" data-edit-section="order-charges"');
 }
 
-export function renderSitePage(model: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null } = {}): string {
+export function renderSitePage(model: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean } = {}): string {
   const editor = options.editor === true;
+  const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
   const copy = siteCopy(language);
   const catalogEnabled = model.catalogEnabled !== false && model.presentation?.preset.sections.catalog !== false;
@@ -154,7 +161,8 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays,
     siteData: options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null)),
     fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
-    scripts: editor ? editorScripts : customerFirstViewScripts,
+    scripts: editor ? editorScripts : bundle ? [FIRST_VIEW_BUNDLE] : customerFirstViewScripts,
+    ...(bundle ? { head: [] } : {}),
     deferScripts: !editor,
     fontSheetInBody: !editor && language !== "ar",
     language,

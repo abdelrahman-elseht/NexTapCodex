@@ -11,3 +11,22 @@
       if (box.bottom > 0 && box.top < below && box.right > 0 && box.left < window.innerWidth) img.decode().catch(() => {});
     });
   });
+
+  // A photo whose request failed (a dropped connection on a weak network) is asked for again, twice, a moment apart;
+  // before, it stayed a broken box until the next reload. Errors that came before this script ran are found by the scan.
+  (() => {
+    const tries = new WeakMap();
+    const retry = (img) => {
+      const src = img.getAttribute('src'), n = tries.get(img) || 0;
+      if (n >= 2 || !src || /^(data|blob):/.test(src)) return;
+      tries.set(img, n + 1);
+      // a new address, as the page gate's own first retry does, so no browser serves the failure again from its cache
+      const again = src.replace(/([?&])retry=\d+$/, '$1') ;
+      const url = again + (/[?&]$/.test(again) ? '' : again.includes('?') ? '&' : '?') + 'retry=' + (n + 2);
+      setTimeout(() => { if (img.getAttribute('src') === src) img.src = url; }, 1500 * (n + 1));
+    };
+    document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement) retry(e.target); }, true);
+    document.querySelectorAll('img[src]').forEach((img) => {
+      if (img.complete && img.naturalWidth === 0 && !/\.svg(\?|$)/.test(img.getAttribute('src'))) retry(img);
+    });
+  })();

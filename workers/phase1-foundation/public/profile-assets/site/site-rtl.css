@@ -75,3 +75,7 @@ html[dir="rtl"] #vf-code { direction: ltr; text-align: right; unicode-bidi: isol
 /* Rolling numbers keep left-to-right digit order inside Arabic text (otherwise 3.60 reads as 06.3). */
 html[dir=rtl] flow-number{direction:ltr;unicode-bidi:isolate}
 html[dir="rtl"] .sheet-more { padding: 0 28px 0 0; background: linear-gradient(270deg, transparent, var(--white) 24px); }
+
+/* the count slider fills from the right */
+.qty-slider::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--primary) var(--fill), var(--secondary) var(--fill)); }
+.qty-slider::-moz-range-track { background: linear-gradient(to left, var(--primary) var(--fill), var(--secondary) var(--fill)); }

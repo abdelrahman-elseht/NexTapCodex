@@ -6,6 +6,8 @@ export interface Env {
   APP_ENV: string;
   LOCAL_TEST_AUTH: string;
   LOCAL_OWNER_DEMO?: string;
+  // Local demo only (dev:staff): /local/preview/site loads the minified first-view bundle that the demo asset build writes.
+  SITE_SCRIPT_BUNDLE?: string;
   LOCAL_OWNER_DEMO_DATABASE_NAME?: string;
   LOCAL_OWNER_DEMO_PERSIST_DIRECTORY?: string;
   SUPABASE_ENABLED: string;

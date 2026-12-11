@@ -1,12 +1,11 @@
 /* Spring carousel for the home rows marked data-carousel: Top picks, Services, Reviews, Locations and Gallery.
    Drag or swipe moves one item at a time with a spring (rows showing several cards glide on by the flick's speed); the dots named by data-dots follow the position (Top picks and Services only).
-   data-autoplay advances every 3 s while the row is on screen and no finger is on it; a touch pauses it for 4 s (Top picks only).
+   data-autoplay advances every 3 s while the row is on screen and no finger is on it; a finger on the row pauses it, and it moves on again 3 s after the finger lifts (Top picks only).
    Arabic (dir=rtl) runs mirrored: forward is to the left. Reduced motion snaps and never auto-advances.
    Excludes the page swipe (shell.js skips .carousel). Mirrors final-next's makeCarousel (src/app.js). */
 (() => {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const AUTOPLAY_MS = 3000;
-  const RESUME_MS = 4000;
   // Spring stiffness (k) and damping (c): taps and swipes are firm; auto-advance is softer.
   const FIRM = { k: 240, c: 22 };
   // Rows that show more than one card (Reviews, Locations, Gallery) glide: a flick carries on by its speed and comes to
@@ -121,6 +120,8 @@
       if (stops.length < 2) return;
       if (frame) { cancelAnimationFrame(frame); frame = 0; }
       suppressClick = false;
+      // a finger resting on the row holds auto-advance too, not only one that drags
+      hooks.hold();
       const drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastT: event.timeStamp,
         base: x, startIndex: index, speed: 0, moved: false, scale: screenScale() };
 
@@ -155,7 +156,7 @@
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
-        if (!drag.moved) { settle(); return; }
+        if (!drag.moved) { settle(); hooks.resume(); return; }
         suppressClick = true;
         velocity = drag.speed;
         let next = landingIndex(drag.startIndex, x - drag.base, drag.speed);
@@ -224,7 +225,6 @@
   // Auto-advance: runs only while the row is on screen, the page is visible, and no finger is on the row.
   function autoplay(carousel) {
     let timer = 0;
-    let resumeTimer = 0;
     let holding = false;
     let inView = false;
     let direction = 1;
@@ -247,12 +247,13 @@
 
     carousel.hooks.hold = () => {
       holding = true;
-      clearTimeout(resumeTimer);
       sync();
     };
+    // The finger lifted: the interval starts again from now, so the next move comes one interval (3 s) later.
+    // (It used to wait 4 s before restarting the 3 s interval, 7 s in all after the finger lifted.)
     carousel.hooks.resume = () => {
-      clearTimeout(resumeTimer);
-      resumeTimer = setTimeout(() => { holding = false; sync(); }, RESUME_MS);
+      holding = false;
+      sync();
     };
 
     document.addEventListener('visibilitychange', sync);
@@ -321,14 +322,21 @@
   const view = document.getElementById('gallery-view');
   if (view) {
     const cardOf = (t) => t.closest?.('.gallery-card[aria-controls="gallery-view"]');
+    // a photo whose request failed is asked for again (twice), so the window never keeps a broken box
+    const again = (img, n = 0) => img.addEventListener('error', () => { if (n < 2) setTimeout(() => { again(img, n + 1); img.src = img.getAttribute('src'); }, 1500 * (n + 1)); }, { once: true });
     const warm = (card) => card._extras || (card._extras = [...document.importNode(card.querySelector('template').content, true).children]
-      .map((img) => { img.decode?.().catch(() => {}); return img; }));
+      .map((img) => { again(img); img.decode?.().catch(() => {}); return img; }));
+    // Every card's extras start loading once the gallery section is about half a screen away (unless the phone asks to
+    // save data), so they are in before the visitor reaches a photo, not only once a photo is mostly on screen.
     const net = navigator.connection;
-    if (!net?.saveData && !/2g/.test(net?.effectiveType || '') && 'IntersectionObserver' in window) {
-      const io = new IntersectionObserver((entries) => entries.forEach((en) => {
-        if (en.isIntersecting) { io.unobserve(en.target); warm(en.target); }
-      }), { threshold: 0.6 });
-      document.querySelectorAll('.gallery-card[aria-controls="gallery-view"]').forEach((card) => io.observe(card));
+    const band = view.closest('section');
+    if (band && !net?.saveData && !/2g/.test(net?.effectiveType || '') && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        if (!entries.some((en) => en.isIntersecting)) return;
+        io.disconnect();
+        band.querySelectorAll('.gallery-card[aria-controls="gallery-view"]').forEach(warm);
+      }, { rootMargin: '0px 0px 50% 0px' });
+      io.observe(band);
     }
     document.addEventListener('pointerdown', (e) => { const card = cardOf(e.target); if (card) warm(card); }, { capture: true, passive: true });
     document.addEventListener('click', (e) => {

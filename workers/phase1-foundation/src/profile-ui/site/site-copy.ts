@@ -39,6 +39,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Milk": "الحليب",
   "Temperature": "الحرارة",
   "Decrease quantity": "تقليل الكمية",
+  "Quantity": "الكمية",
   "Increase quantity": "زيادة الكمية",
   "Choose up to {max}": "اختر حتى {max}",
   "Required": "مطلوب",

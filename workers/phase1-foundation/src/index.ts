@@ -99,7 +99,9 @@ app.get("/local/preview/site", authenticateStaff, (context) => {
   if (denied) return denied;
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
   // ?lang=ar renders the Arabic (RTL) demo of the same page
-  return context.html(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile));
+  // dev:staff sets SITE_SCRIPT_BUNDLE: the page then loads its first-view scripts as one minified file (scripts/build-demo-public.mjs)
+  return context.html(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile,
+    { scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true" }));
 });
 
 app.get("/local/preview/site-raw", authenticateStaff, (context) => {
