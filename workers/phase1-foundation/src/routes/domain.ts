@@ -27,6 +27,9 @@ import staffAdminRouter from "./staff-admin";
 import staffTrackingRouter from "./staff-tracking";
 import staffInvitationRouter from "./staff-invitations";
 import pagerRouter from "./pager";
+import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
+import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
+import { renderSitePage } from "../profile-ui/site/render-site-page";
 
 type App = { Bindings: Env; Variables: AppVariables };
 
@@ -392,6 +395,13 @@ app.get("/local/live/b/:slug", async (context) => {
     WHERE s.slug = ? AND b.status = 'active' AND p.availability_state = 'available' AND p.deleted_at IS NULL`)
     .bind(context.req.param("slug")).first<{ key: string }>();
   if (!row) return context.notFound();
+  // Local demo only: the codespace's test page shows the same Northside content as /local/preview/site, while staying a
+  // real published page (pager orders, offline). Its saved content is kept and comes back when the variable is unset.
+  const slug = context.req.param("slug");
+  if (context.env.LOCAL_DEMO_PAGE_SLUG && context.env.LOCAL_DEMO_PAGE_SLUG === slug) {
+    return context.html(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile,
+      { publicPageSlug: slug, scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true" }), 200, { "cache-control": "no-store" });
+  }
   const artifact = await context.env.PUBLIC_OUTPUT.get(row.key);
   return artifact ? new Response(await artifact.arrayBuffer(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }) : context.notFound();
 });

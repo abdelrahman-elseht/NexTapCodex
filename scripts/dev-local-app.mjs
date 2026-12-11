@@ -82,7 +82,7 @@ if (mode === "staff") {
   watchers.push(watchDemoPublic());
   start(npm, ["exec", "--", "wrangler", "dev", "--local", "--ip", "127.0.0.1", "--port", "8789",
     "--assets", defaultDemoPublicRoot,
-    "--var", "APP_ENV:local", "--var", "LOCAL_TEST_AUTH:true", "--var", "SITE_SCRIPT_BUNDLE:true",
+    "--var", "APP_ENV:local", "--var", "LOCAL_TEST_AUTH:true", "--var", "SITE_SCRIPT_BUNDLE:true", "--var", "LOCAL_DEMO_PAGE_SLUG:synthetic-profile",
     "--var", "OWNER_ACCESS_ISSUER:https://nextap.cloudflareaccess.com",
     "--var", "OWNER_INVITATION_URL_TEMPLATE:https://owner.localhost/owner/invitations/{{token}}",
     "--var", "INVITATION_TOKEN_ENCRYPTION_KEY:local-only-invitation-key"]);
