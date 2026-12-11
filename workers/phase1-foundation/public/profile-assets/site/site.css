@@ -96,6 +96,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-badge { --flow-drop: 0; position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); will-change: transform; min-width: 15px; height: 15px; padding: 0 var(--space-1); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); background: var(--secondary); color: var(--primary); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; pointer-events: none; }
   /* with the cart open, the count's circle turns burgundy and its number white (the cart bubble itself stays gold) */
   .cart-badge.on-cart { background: var(--primary); color: var(--badge-ink); border: 2px solid var(--badge-ring); min-width: 20px; height: 20px; }   /* the same cream ring as the nav icons' circles */
+  /* The cart page shares .cat-screen, whose fixed 1564px height (Dec 11) is for the catalog only: on the cart it
+     centred an empty cart's card far below the screen. The cart fills the screen above the navbar and grows with it. */
+  .cat-screen.cart-page { min-height: calc(100% - var(--navbar-space)); }
   /* an empty cart centres its empty-state card between the heading and the footer */
   .cart-page.cart-is-empty .cart-screen { flex: 1; }
   .cart-page.cart-is-empty .cart-block { flex: 1; }
@@ -381,6 +384,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     width: 390px;
     height: 100px;
     z-index: 10;
+    /* the box is 100px tall but the bar is drawn in its lower 70px: the clear strip above it lets taps through to the
+       page (the quick actions sit there when the home page is scrolled); only the tabs and the raised pill take taps */
+    pointer-events: none;
   }
   .tabbar-bar {
     position: absolute;
@@ -422,7 +428,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     background: none;
     border: 0;
     cursor: pointer;
+    pointer-events: auto;
   }
+  /* the raised pill over the active tab is drawn above the bar; this circle over it takes those taps too */
+  .tab[aria-current]::before { content: ""; position: absolute; left: 39px; top: -13px; width: 52px; height: 52px; border-radius: 50%; }
   .tab-icon {
     position: absolute;
     left: 53px;
@@ -674,6 +683,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     height: 212px;
     object-fit: cover;
     border-radius: var(--radius-card);
+    /* Under the blur (the lower half) the photo stops 2px short of the sides too. Safari can draw the blur a device
+       pixel short of a side once a swipe settles, and the photo then showed raw there, a light line along the right
+       edge. The two masks add up: the whole width in the top half, and all but the side 2px below it, so those
+       pixels are the card's own colour. */
+    -webkit-mask-image: linear-gradient(#000 50%, transparent 50%), linear-gradient(90deg, transparent 2px, #000 2px, #000 calc(100% - 2px), transparent calc(100% - 2px));
+    mask-image: linear-gradient(#000 50%, transparent 50%), linear-gradient(90deg, transparent 2px, #000 2px, #000 calc(100% - 2px), transparent calc(100% - 2px));
   }
   /* The text sits on its own layer above the blurred glass (z-index and a 3D transform). iOS Safari otherwise sometimes
      paints the text under the glass while the carousel moves the card, and the card shows only its photo and shade. */
@@ -738,7 +753,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     background-image: var(--glass-gradient);
     pointer-events: none;
   }
-  .offer .glass { top: 10px; }
+  /* The blur ends 3px inside the card, where the photo ends, and a strip in the card's colour runs over the last rows
+     and past the edge. The settled-card screenshot showed the line was the blur's own edge (blurred photo in the card's
+     last pixel row), so a longer blur would only move it; with no blur at the edge there is nothing to show. */
+  .offer .glass { top: 10px; bottom: 3px; }
+  .offer::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 7px; background: rgb(var(--g-base)); pointer-events: none; }
 
   /* ---------- Categories ---------- */
   .categories {
@@ -1166,6 +1185,19 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     justify-content: center;
     z-index: 2;
   }
+  /* the X is drawn at 32px; it takes taps over 48px so a near miss closes the window instead of landing on what is
+     under it (on the Wi-Fi window that was the card, which flipped). A deeper press than the page's 0.98 so it shows
+     on so small a button. */
+  .sheet-close:active { transform: scale(0.9); }
+  @media (prefers-reduced-motion: reduce) { .sheet-close:active { transform: none; } }
+  /* Tap areas: small controls keep their drawn size and take taps over about 44px through an invisible layer; each
+     reach stays clear of the next control (the steppers' pairs keep a gap between their areas). */
+  :is(.step-btn, .cart-qty-btn, .offer-cta, .wifi-copy) { position: relative; }
+  :is(.sheet-close, .step-btn, .cart-qty-btn, .product-add, .offer-cta, .wifi-copy)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
+  .sheet-close { --hit: -8px; }
+  .cart-qty-btn { --hit: -11px; }
+  .product-add { --hit: -9px; }
+  .wifi-copy { --hit: -4px; }
 
   .sheet-photos { display: flex; flex-direction: column; gap: var(--space-4); height: 189px; }
   .photo-track {
