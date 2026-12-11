@@ -103,13 +103,12 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
     <div class="option-groups" id="option-groups"></div>
 
     <div class="sheet-foot">
-      <input class="qty-slider" id="qty-slider" type="range" min="0" max="200" step="1" value="0" aria-label="Quantity">
       <div class="price-row">
         <div class="stepper">
           <button class="step-btn" id="qty-minus" type="button" aria-label="Decrease quantity">
             <span class="step-mark" aria-hidden="true"></span>
           </button>
-          <flow-number class="qty" id="qty" value="1" aria-live="polite"></flow-number>
+          <span class="qty-num" data-qty-edit><flow-number class="qty" id="qty" value="1" aria-live="polite"></flow-number></span>
           <button class="step-btn" id="qty-plus" type="button" aria-label="Increase quantity">
             <span class="step-mark plus" aria-hidden="true"></span>
           </button>

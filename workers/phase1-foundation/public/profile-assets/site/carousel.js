@@ -326,16 +326,17 @@
     const again = (img, n = 0) => img.addEventListener('error', () => { if (n < 2) setTimeout(() => { again(img, n + 1); img.src = img.getAttribute('src'); }, 1500 * (n + 1)); }, { once: true });
     const warm = (card) => card._extras || (card._extras = [...document.importNode(card.querySelector('template').content, true).children]
       .map((img) => { again(img); img.decode?.().catch(() => {}); return img; }));
-    // Every card's extras start loading once the gallery section is about half a screen away (unless the phone asks to
-    // save data), so they are in before the visitor reaches a photo, not only once a photo is mostly on screen.
+    // Every card's extras start loading once the gallery section is about a screen away (unless the phone asks to save
+    // data), so they are in before the visitor reaches a photo. A slow connection is not a reason to wait: that is where
+    // loading at the tap took 5 s (Chrome reports a throttled 3G line as 2g, which kept this off).
     const net = navigator.connection;
     const band = view.closest('section');
-    if (band && !net?.saveData && !/2g/.test(net?.effectiveType || '') && 'IntersectionObserver' in window) {
+    if (band && !net?.saveData && 'IntersectionObserver' in window) {
       const io = new IntersectionObserver((entries) => {
         if (!entries.some((en) => en.isIntersecting)) return;
         io.disconnect();
         band.querySelectorAll('.gallery-card[aria-controls="gallery-view"]').forEach(warm);
-      }, { rootMargin: '0px 0px 50% 0px' });
+      }, { rootMargin: '0px 0px 100% 0px' });
       io.observe(band);
     }
     document.addEventListener('pointerdown', (e) => { const card = cardOf(e.target); if (card) warm(card); }, { capture: true, passive: true });

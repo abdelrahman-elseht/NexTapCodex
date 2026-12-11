@@ -81,8 +81,11 @@ describe("cart order helpers", () => {
   it("taxes a flat on-site service with the subtotal: 4.75 EGP plus a 1.14 service gives 6.71 EGP", () => {
     const flat = { onsite: { taxPercent: 14, serviceFeeMinor: 114 } };
     expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], flat, "dine_in")).toMatchObject({ serviceMinor: 114, taxMinor: 82, totalMinor: 671 });
+  });
+
+  it("the demo's on-site service is a percent (owner, Dec 11): 4.75 EGP plus 12% service and 14% tax gives 6.06 EGP", () => {
     const demo = (northsideDemoProfile as BusinessProfileViewModel).orderCharges;
-    expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], demo, "dine_in").totalMinor).toBe(671);
+    expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], demo, "dine_in")).toMatchObject({ serviceMinor: 57, taxMinor: 74, totalMinor: 606 });
   });
 
   it("shows the flat service row without a percent and keeps the percent row for percent service", () => {

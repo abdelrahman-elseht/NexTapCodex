@@ -900,9 +900,6 @@
   const sheetDesc = document.getElementById('sheet-desc');
   const sheetPrice = document.getElementById('sheet-price');
   const qtyEl = document.getElementById('qty');
-  const qtySlider = document.getElementById('qty-slider');
-  const sliderQty = (at) => Math.max(1, Math.min(99, Math.round(1 + 98 * (at / 200) ** 2)));
-  const sliderAt = (qty) => Math.round(200 * Math.sqrt((qty - 1) / 98));
   const addCartBtn = document.getElementById('add-cart');
   const addNote = document.getElementById('add-note');   // after an add: the item is in the cart, other choices add another kind
   const sheetClose = document.getElementById('sheet-close');
@@ -1027,9 +1024,6 @@
   // The unit price is fixed when the window fills; only the counter and total update below.
   function updatePrice() {
     qtyEl.setAttribute('value', String(sheetState.qty));
-    if (qtySlider !== document.activeElement || !qtySlider.matches(':active')) qtySlider.value = String(sliderAt(sheetState.qty));
-    qtySlider.style.setProperty('--fill', `${qtySlider.value / 2}%`);
-    qtySlider.setAttribute('aria-valuetext', String(sheetState.qty));
     document.getElementById('qty-minus').disabled = sheetState.qty <= 1;
     totalEl.setAttribute('value', String(Math.round((current.price + optionDelta()) * sheetState.qty * 100) / 100));
     // a deal's total also shows the original total struck through (final-next's sheet-total-was)
@@ -1220,14 +1214,41 @@
 
   document.getElementById('qty-minus').addEventListener('click', () => { sheetState.qty = Math.max(1, sheetState.qty - 1); updatePrice(); });
   document.getElementById('qty-plus').addEventListener('click', () => { sheetState.qty = Math.min(99, sheetState.qty + 1); updatePrice(); });
-  // The slider picks a count by dragging: its scale is finer at the low end (every count to 10 has its own spot) and
-  // reaches 99 at the far end; + and - stay for an exact count.
-  qtySlider.addEventListener('input', () => {
-    const qty = sliderQty(Number(qtySlider.value));
-    qtySlider.style.setProperty('--fill', `${qtySlider.value / 2}%`);
-    if (qty !== sheetState.qty) { sheetState.qty = qty; updatePrice(); }
-  });
-  qtySlider.addEventListener('change', () => updatePrice());
+  // Tap the count to type one (owner, Dec 11): a field with the number pad takes the number's place; Done, Enter or a tap
+  // elsewhere keeps it (1 to 99), an empty field keeps the old count. The cart's line counts use the same (cart.js).
+  window.editQty = (host, value, apply) => {
+    if (host.querySelector('.qty-input')) return;
+    const input = document.createElement('input');
+    input.className = 'qty-input';
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.pattern = '[0-9]*';
+    input.maxLength = 2;
+    input.autocomplete = 'off';
+    input.enterKeyHint = 'done';
+    input.setAttribute('aria-label', SiteCopy.t('Quantity'));
+    input.value = String(value);
+    host.classList.add('is-editing');
+    host.append(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (keep) => {
+      if (done) return;
+      done = true;
+      const n = parseInt(input.value, 10);
+      input.remove();
+      host.classList.remove('is-editing');
+      if (keep && n >= 1 && n !== value) apply(Math.min(99, n));
+    };
+    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 2); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      else if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+  };
+  qtyEl.parentElement.addEventListener('click', () => window.editQty(qtyEl.parentElement, sheetState.qty, (qty) => { sheetState.qty = qty; updatePrice(); }));
   // Hold + or - to count fast (owner, Dec 11: big orders, up to 99 a line): after .4s the button repeats, quicker as it
   // goes, for the item window's counter and the cart's. The release that ends a hold adds nothing more.
   let holdTimer = 0, held = false;

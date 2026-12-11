@@ -1,6 +1,6 @@
 /* Self-hosted prototype Poppins and Open Sans faces; source files are SIL Open Font License 1.1.
    Each Latin face is split in two: a small "basic" file with the characters the page's English copy uses (ASCII plus a
-   few marks like the curly quotes, dashes, × and €), and the rest of Latin in the full file, which a browser downloads
+   few marks like the curly quotes, dashes, the minus sign of a deal's −20%, × and €), and the rest of Latin in the full file, which a browser downloads
    only when the page shows one of those characters (an owner's accented name, for instance).
    The three first-view basic faces use font-display: block, so a reload never paints the text in a fallback font and
    then reflows it when the real face arrives; the others swap. Two of them are preloaded in the page head. */
@@ -10,7 +10,7 @@
   font-weight: 400;
   font-display: block;
   src: url(/profile-assets/site/fonts/open-sans-basic-400.woff2) format('woff2');
-  unicode-range: U+0000-007E, U+00A0, U+00A9, U+00AE, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122;
+  unicode-range: U+0000-007E, U+00A0, U+00A9, U+00AE, U+00B7, U+00D7, U+2009-200A, U+2011, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122, U+2212;
 }
 @font-face {
   font-family: 'Open Sans';
@@ -18,7 +18,7 @@
   font-weight: 400;
   font-display: swap;
   src: url(/profile-assets/site/fonts/open-sans-latin-400.woff2) format('woff2');
-  unicode-range: U+007F-009F, U+00A1-00A8, U+00AA-00AD, U+00AF-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-2012, U+2015-2017, U+201A-201B, U+201E-2021, U+2023-2025, U+2027-206F, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range: U+007F-009F, U+00A1-00A8, U+00AA-00AD, U+00AF-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-2008, U+200B-2010, U+2012, U+2015-2017, U+201A-201B, U+201E-2021, U+2023-2025, U+2027-206F, U+2191, U+2193, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Open Sans';
@@ -26,7 +26,7 @@
   font-weight: 600;
   font-display: block;
   src: url(/profile-assets/site/fonts/open-sans-basic-600.woff2) format('woff2');
-  unicode-range: U+0000-007E, U+00A0, U+00A9, U+00AE, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122;
+  unicode-range: U+0000-007E, U+00A0, U+00A9, U+00AE, U+00B7, U+00D7, U+2009-200A, U+2011, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122, U+2212;
 }
 @font-face {
   font-family: 'Open Sans';
@@ -34,7 +34,7 @@
   font-weight: 600;
   font-display: swap;
   src: url(/profile-assets/site/fonts/open-sans-latin-600.woff2) format('woff2');
-  unicode-range: U+007F-009F, U+00A1-00A8, U+00AA-00AD, U+00AF-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-2012, U+2015-2017, U+201A-201B, U+201E-2021, U+2023-2025, U+2027-206F, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range: U+007F-009F, U+00A1-00A8, U+00AA-00AD, U+00AF-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-2008, U+200B-2010, U+2012, U+2015-2017, U+201A-201B, U+201E-2021, U+2023-2025, U+2027-206F, U+2191, U+2193, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Open Sans';
@@ -58,7 +58,7 @@
   font-weight: 500;
   font-display: swap;
   src: url(/profile-assets/site/fonts/poppins-basic-500.woff2) format('woff2');
-  unicode-range: U+0000-007E, U+00A0, U+00A9, U+00AE, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122;
+  unicode-range: U+0000-007E, U+00A0, U+00A9, U+00AE, U+00B7, U+00D7, U+2009-200A, U+2011, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122, U+2212;
 }
 @font-face {
   font-family: 'Poppins';
@@ -66,7 +66,7 @@
   font-weight: 500;
   font-display: swap;
   src: url(/profile-assets/site/fonts/poppins-latin-500.woff2) format('woff2');
-  unicode-range: U+007F-009F, U+00A1-00A8, U+00AA-00AD, U+00AF-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-2012, U+2015-2017, U+201A-201B, U+201E-2021, U+2023-2025, U+2027-206F, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range: U+007F-009F, U+00A1-00A8, U+00AA-00AD, U+00AF-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-2008, U+200B-2010, U+2012, U+2015-2017, U+201A-201B, U+201E-2021, U+2023-2025, U+2027-206F, U+2191, U+2193, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Poppins';
@@ -74,7 +74,7 @@
   font-weight: 600;
   font-display: block;
   src: url(/profile-assets/site/fonts/poppins-basic-600.woff2) format('woff2');
-  unicode-range: U+0000-007E, U+00A0, U+00A9, U+00AE, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122;
+  unicode-range: U+0000-007E, U+00A0, U+00A9, U+00AE, U+00B7, U+00D7, U+2009-200A, U+2011, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122, U+2212;
 }
 @font-face {
   font-family: 'Poppins';
@@ -82,7 +82,7 @@
   font-weight: 600;
   font-display: swap;
   src: url(/profile-assets/site/fonts/poppins-latin-600.woff2) format('woff2');
-  unicode-range: U+007F-009F, U+00A1-00A8, U+00AA-00AD, U+00AF-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-2012, U+2015-2017, U+201A-201B, U+201E-2021, U+2023-2025, U+2027-206F, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range: U+007F-009F, U+00A1-00A8, U+00AA-00AD, U+00AF-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-2008, U+200B-2010, U+2012, U+2015-2017, U+201A-201B, U+201E-2021, U+2023-2025, U+2027-206F, U+2191, U+2193, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Poppins';

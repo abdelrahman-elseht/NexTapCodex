@@ -135,7 +135,7 @@ export const siteDataFixture = {
       { id: "pickup", label: { en: "Pickup", ar: "استلام" } },
     ],
     // final-next: tax 14% of the subtotal; on-site service and delivery fee are a flat 1.14 EGP each (pickup has no fee).
-    charges: { onsite: { taxPercent: 14, serviceFeeMinor: 114 }, delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, pickup: { taxPercent: 14 } },
+    charges: { onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 114 }, pickup: { taxPercent: 14 } },
     whatsapp: "https://wa.me/201004060919",
     business: { name: "Northside Coffee", area: "Queen Street West, Cairo" },
   },

@@ -103,7 +103,7 @@
           <div class="cart-item-bottom">
             <div class="cart-qty">
               <button class="cart-qty-btn" type="button" data-step="-1" aria-label="${SiteCopy.t('Decrease quantity')}"${it.qty <= 1 ? ' disabled' : ''}><span class="step-mark minus" aria-hidden="true"></span></button>
-              <span class="cart-qty-num"><flow-number value="${it.qty}"></flow-number></span>
+              <span class="cart-qty-num" data-qty-edit><flow-number value="${it.qty}"></flow-number></span>
               <button class="cart-qty-btn" type="button" data-step="1" aria-label="${SiteCopy.t('Increase quantity')}"><span class="step-mark plus" aria-hidden="true"></span></button>
             </div>
             <div class="cart-actions">
@@ -528,7 +528,7 @@
               <header>
                 <p class="cf-merchant">${esc(CF.shopName)}</p>
                 <p class="cf-meta">${esc(CF.shopArea)}</p>
-                <p class="cf-meta">${when} · <bdi dir="ltr">#${orderNo}</bdi></p>
+                <p class="cf-meta">${when}</p>
               </header>
               <hr class="cf-rule">
               <div class="cf-items">${items}</div>
@@ -748,6 +748,12 @@
       if (e.target.closest('[data-edit]')) { row.querySelector('[data-open-item]').click(); return; }
       if (e.target.closest('[data-open-item]')) {
         if (row.querySelector('[data-open-item]').hasAttribute('data-md-trigger')) window.editCartItem(item, window.Cart.edit);
+        return;
+      }
+      // tap the count to type one (catalog.js editQty)
+      const typed = e.target.closest('[data-qty-edit]');
+      if (typed && window.editQty) {
+        window.editQty(typed, item.qty, (qty) => { capNoteKey = null; item.qty = Math.min(MAX_QTY, qty); saveCart(); paintOrder(); });
         return;
       }
       if (step && !step.disabled) {
