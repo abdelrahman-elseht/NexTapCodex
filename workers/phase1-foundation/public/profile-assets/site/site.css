@@ -1444,6 +1444,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-back .pay-desc { color: var(--on-dark-muted); text-align: center; }
   .wifi-back .group-label { color: var(--on-dark-muted); }
   .wifi-form { display: flex; flex-direction: column; gap: var(--space-4); }
+  /* When hints make the form taller than the card, the form scrolls inside the face: the face's own padding stays under
+     Get Wi-Fi and the X stays put (owner). The small side padding keeps the fields' outlines from being clipped. */
+  .wifi-front .wifi-form { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; }
+  .wifi-front .wifi-form::-webkit-scrollbar { display: none; }
   .wifi-qr { width: 200px; height: 200px; padding: var(--space-3); }   /* the gold code on the card's burgundy; the 12px and the space around it are the quiet zone */
   .wifi-qr svg { display: block; width: 176px; height: 176px; }
   .wifi-qr img { display: block; width: 176px; height: 176px; }
@@ -2129,6 +2133,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .pickup-text.is-empty { color: var(--small-txt); font-weight: 400; opacity: .55; }
 .cart-box:has(.pickup-input) { position: relative; cursor: pointer; }
 .pickup-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-.cart-input::placeholder, .table-number-input::placeholder, .cart-note::placeholder, .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
+.cart-input::placeholder, .table-number-input::placeholder, .cart-note::placeholder, .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }
+.pay-input::placeholder { font-size: var(--fs-body); }   /* smaller than the typed value (18px), like the cart's hints */  /* a hint, never mistaken for typed text (owner) */
 .wifi-error { margin: 0; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; color: var(--announcement); }
 #preloader[hidden] { display: none; }

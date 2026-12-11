@@ -105,7 +105,7 @@
     const kind = kindOf(f);
     const named = kind === "text" && /name|اسم/i.test(f.name + " " + f.label);
     const [type, autocomplete, inputmode] = INPUT[kind];
-    return { id: `wf-${f.name}`, key: f.name, label: f.label, required: f.required, kind, type, inputmode,
+    return { id: `wf-${f.name}`, key: f.name, label: f.label, required: f.required, kind, named, type, inputmode,
       autocomplete: named ? "name" : autocomplete,
       hint: HINT[kind] || (named ? "Enter your name" : "Please fill this in"),
       // the value to send ("" for an empty optional field), or null while the field still needs something
