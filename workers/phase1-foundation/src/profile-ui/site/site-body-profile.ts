@@ -15,6 +15,15 @@ import { siteCopy } from "./site-copy";
 const appFitScript = "<script>(() => { const a = document.currentScript.parentElement, w = innerWidth, z = w <= 500 ? w / 390 : 1;"
   + " a.dataset.scale = z; a.style.zoom = z; a.style.height = innerHeight / z + 'px'; a.style.left = w / (2 * z) - 195 + 'px'; })();</script>";
 
+// Pull-to-refresh sign (shell.js): sits in the gap that opens above the page as it is pulled down, under the page layer.
+// Its wording follows the pull: pull down, release to refresh, release to cancel (pulled back up), refreshing.
+function pullToRefreshMarkup(copy: ReturnType<typeof siteCopy>): string {
+  const word = (key: string) => escapeHtml(copy(key));
+  return `<div class="ptr" aria-hidden="true" data-pull="${word("Pull down to refresh")}" data-release="${word("Release to refresh")}"`
+    + ` data-cancel="${word("Release to cancel")}" data-busy="${word("Refreshing…")}">`
+    + '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg><span></span></div>';
+}
+
 export function renderSiteProfileBody(model: BusinessProfileViewModel, options: { preloader?: boolean; marks?: EditorMarks } = {}): string {
   const marks = options.marks ?? publicMarks;
   const copy = siteCopy(model.language);
@@ -26,6 +35,7 @@ export function renderSiteProfileBody(model: BusinessProfileViewModel, options: 
     '<div class="app">',
     appFitScript,
     '<div class="stage">',
+    pullToRefreshMarkup(copy),
     '<div class="page" id="page-home">',
     `<main class="screen" aria-label="${escapeHtml(copy("{name} profile", { name: model.businessName }))}"${analyticsPage}>`,
     renderSiteTop(model, marks),
