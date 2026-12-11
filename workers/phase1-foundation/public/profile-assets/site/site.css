@@ -1,5 +1,9 @@
 /* index.html hides the page until this sheet applies; see the :where rule there */
 html { font-synthesis: none; background: var(--primary); }  /* any area the page does not cover (Safari bars, overscroll) is the brand colour, never a beige strip under the footer */
+/* No tap flash and no focus ring anywhere on the customer page (owner, Dec 11): a tap or a focused field shows only
+   the control's own pressed or filled look. Keyboard users get no visible focus marker. */
+*, ::before, ::after { -webkit-tap-highlight-color: transparent; }
+:focus, :focus-visible { outline: none; }
 
 
   /* type styles from the Figma file */
@@ -67,9 +71,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   /* services: flip cards (flip-card component, pure CSS). Tap a card to flip it; the hidden checkbox holds the state. */
   .flip { position: relative; width: 323px; height: 226px; flex: 0 0 auto; perspective: 1000px; border-radius: var(--radius-card); }
-  .flip-hit { position: absolute; inset: 0; z-index: 1; cursor: pointer; border-radius: var(--radius-card); -webkit-tap-highlight-color: transparent; }
+  .flip-hit { position: absolute; inset: 0; z-index: 1; cursor: pointer; border-radius: var(--radius-card); }
   .flip-toggle { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; opacity: 0; pointer-events: none; }
-  .flip:has(.flip-toggle:focus-visible) .flip-card { outline: 2px solid var(--accent); outline-offset: 3px; }
   .flip-card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 750ms cubic-bezier(0.33, 0, 0.2, 1); }
   .flip:has(.flip-toggle:checked) .flip-card { transform: rotateY(180deg); }
   .flip-face { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius-card); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
@@ -420,7 +423,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     border: 0;
     cursor: pointer;
   }
-  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: var(--radius-card); }
   .tab-icon {
     position: absolute;
     left: 53px;
@@ -996,7 +998,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     transition: color 0.3s;
   }
   .footer-action svg { flex: none; width: var(--icon-xs); height: var(--icon-xs); fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .footer-action:hover, .footer-action:focus-visible { color: var(--accent); }
+  @media (hover: hover) { .footer-action:hover { color: var(--accent); } }
   /* social icons: gold rings */
   .footer-socials { display: flex; gap: var(--space-15); list-style: none; }
   .footer-social {
@@ -1011,7 +1013,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     transition: background-color 0.3s, color 0.3s;
   }
   .footer-social svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .footer-social:hover, .footer-social:focus-visible { background: var(--accent); color: var(--primary); }
+  @media (hover: hover) { .footer-social:hover { background: var(--accent); color: var(--primary); } }
   .footer-social:active { transform: scale(0.98); }   /* the page's light link press, without a transition */
   .footer-social img { width: 13px; height: 13px; }
   @media (prefers-reduced-motion: reduce) { .footer-social:active { transform: none; } }
@@ -1034,7 +1036,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @media (prefers-reduced-motion: reduce) {
     .footer *, .footer *::before, .footer *::after { transition: none !important; }
   }
-  .footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
   /* ---------- Item window (Figma 920:1465, sheet 920:1732) ---------- */
   /* morphing dialog (morphing-dialog component): the tapped product card grows into this window and back */
@@ -1212,9 +1213,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     font: 400 var(--fs-body)/1.25 'Open Sans', sans-serif;
     text-align: start;
     cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
   }
-  .sel-row:focus-visible { border-radius: var(--radius-sm); }
   .sel-row[aria-disabled="true"] { cursor: default; }
   /* The owner's hand-drawn scribble fill: one stroke (pathLength 1) drawn in by stroke-dashoffset, played back out on
      uncheck. The path lives once in the page sprite (#sc-radio / #sc-box); stroke properties inherit through <use>. */
@@ -1340,7 +1339,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* fields: one box (48 tall, 12 corners, 1px edge); the typed text and the code both start 16px in */
   .pay-input, .pay-code { border: 1px solid var(--secondary); border-radius: var(--radius-card); padding-inline: 15px; }
   .pay-input { width: 100%; height: var(--control-lg); background: var(--white); color: var(--black); font: 600 var(--fs-title)/normal 'Poppins', sans-serif; }
-  .pay-input:focus, .table-number-input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
   .pay-code { min-height: var(--control-lg); padding-block: 13px; background: var(--secondary); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; letter-spacing: .04em; overflow-wrap: anywhere; }
   .pay-code.is-empty { color: var(--small-txt); font-weight: 400; }
   .pay-btn { width: 100%; height: var(--control-lg); border-radius: var(--radius-button); border: 1px solid var(--primary); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
@@ -1382,7 +1380,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-row .group-label { grid-column: 1 / -1; }
   .wifi-value { color: var(--white); font: 600 var(--fs-body-lg)/normal 'Poppins', sans-serif; }
   .wifi-copy { flex: none; height: var(--control-md); padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; }
-  .wifi-copy:hover { background: var(--secondary); }
+  @media (hover: hover) { .wifi-copy:hover { background: var(--secondary); } }  /* a phone keeps :hover after a tap, so it would stay tinted */
   @media (prefers-reduced-motion: reduce) { .wifi-card, .wifi-face { transition: none !important; } }
   /* the 390px design lives in .app; a small script scales it to the screen width */
   /* fixed to the screen: nothing can scroll the app away from the navbar and leave the page colour showing below it */
@@ -1510,19 +1508,19 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-seg-ink .ico-knife { background-image: url("./assets/ic-knife-white.svg"); }
   .cart-seg-ink .ico-moped { background-image: url("./assets/ic-moped-white.svg"); }
   .cart-seg-ink .ico-bag { background-image: url("./assets/ic-bag-white.svg"); }
-  .ico-comment { width: 20px; height: 22px; background-image: url("./assets/ic-comment.svg"); }
-  .ico-note { width: 20px; height: 20px; background-image: url("./assets/ic-note.svg"); }
+  .ico-comment { width: 20px; height: 22px; }
+  .ico-note { width: 20px; height: 20px; }
   .ico-location { width: 20px; height: 20px; background-image: url("./assets/ic-location.svg"); }
-  .ico-building { width: 20px; height: 20px; background-image: url("./assets/ic-building.svg"); }
-  .ico-calendar { width: 24px; height: 24px; background-image: url("./assets/ic-calendar.svg"); }
-  .ico-chevron { width: 24px; height: 24px; transform: rotate(90deg); background-image: url("./assets/ic-chevron.svg"); }
+  .ico-building { width: 20px; height: 20px; }
+  .ico-calendar { width: 24px; height: 24px; }
+  .ico-chevron { width: 24px; height: 24px; transform: rotate(90deg); }
   /* the pickup picker's chevron does the same as SEE MORE's: down, then flipped up while the picker is open, and back when it closes */
   .pick-chev.is-open { transform: rotateX(180deg) rotate(90deg); }
   .pick-chev.is-play.is-open { animation: pick-open 600ms ease-in-out 1; }
   .pick-chev.is-play:not(.is-open) { animation: pick-close 600ms ease-in-out 1; }
   @keyframes pick-open { 0% { transform: translateY(0) rotateX(0deg) rotate(90deg); } 35% { transform: translateY(4px) rotateX(0deg) rotate(90deg); } 100% { transform: translateY(0) rotateX(180deg) rotate(90deg); } }
   @keyframes pick-close { 0% { transform: translateY(0) rotateX(180deg) rotate(90deg); } 35% { transform: translateY(-4px) rotateX(180deg) rotate(90deg); } 100% { transform: translateY(0) rotateX(0deg) rotate(90deg); } }
-  .ico-user { width: 22px; height: 22px; background-image: url("./assets/ic-user.svg"); }
+  .ico-user { width: 22px; height: 22px; }
 
   /* ---------- Confirm receipt (test): the paper rises out of a slot at the bottom, top edge first ---------- */
   .cf-overlay {
@@ -1808,9 +1806,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .pay img { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; }
   .contacts-btn :is(img,svg) { width: var(--icon-lg); height: var(--icon-lg); flex: 0 0 auto; }
 
-  /* the keyboard focus ring: one look for every control (gold, 2px, 2px out); a few set their own offset above */
-  :is(a, .contacts-btn, .qa, .social, .flip-cta, .faq-q, .pay, .product, .add-cart, .pay-btn, .wifi-copy, .cf-done, .sheet-close, .sel-row, .cart-input):focus-visible,
-  .cart-box:has(.pickup-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .scroll-row::-webkit-scrollbar { display: none; }
   .footer-disclaimer { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; width: 358px; height: 28px; }
   .footer-row { display: flex; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); width: 358px; height: 14px; }
@@ -1822,9 +1817,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .close-mark { color: inherit; transform: rotate(45deg); }
   .sheet-close-copy { pointer-events: none; }
   .sheet-dialog:has(.sheet-close-copy) #sheet-close { opacity: 0 !important; }
-  /* A window opens with focus on its box, not on the X, so a tap never shows the X's focus ring; the ring shows only
-     for keyboard focus (:focus-visible), after a Tab. */
-  .md-surface:focus { outline: none; }
   .group-label { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; text-transform: uppercase; }
   /* Field labels keep the uppercase look but take the prototype's 18px label line, so fields are 74px tall and the windows match. */
   .pay-field > .group-label { line-height: 18px; }
@@ -1834,7 +1826,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .add-cart:disabled { opacity: .65; cursor: default; }
   .cart-photo-warm { position: fixed; inset: 0 auto auto -1px; width: 1px; height: 1px; pointer-events: none; }
   .cart-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cart-head .ico, .cart-detail .ico { color: var(--primary); }
+  .cart-head .ico, .cart-detail .ico, .cart-box .ico { color: var(--primary); }
 #preloader {
     --font: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; /* replace with your own font; a monospace keeps the digits on one grid */
     --fs: min(15vh, 17vw); /* the same as 15vh on a landscape screen; smaller on a phone */
@@ -2010,7 +2002,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .site-hero-logo, .site-hero-logo-btn { left: 8px; box-shadow: 0 0 0 2px var(--accent); }
 .site-hero-logo-btn { position: relative; display: block; width: 111px; height: 111px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; }
 .site-hero-logo-btn .site-hero-logo { display: block; left: 0; box-shadow: none; }
-.site-hero-logo-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 /* Enlarged logo window: the round logo opens into a 302px square (its larger file is 480px, sharp at this size).
    morph-dialog.js flies a copy of the logo from the circle to the square, so the window never shows an empty box; the
    small logo (already on the page) sits under the large file, which shows once it has loaded and decoded. */

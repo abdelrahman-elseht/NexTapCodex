@@ -172,7 +172,7 @@
       // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
       const field = (key, icon) => `
         <div class="cart-detail">
-          ${icon === "location" ? '<svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg>' : `<i class="ico ico-${icon}"></i>`}
+          <svg class="ico ico-${icon}" aria-hidden="true"><use href="#site-icon-${icon === 'location' ? 'cart-location' : icon}"/></svg>
           <div class="cart-detail-text"><label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}</div>
         </div>`;
       if (id === 'delivery') return `
@@ -187,15 +187,15 @@
         <div class="cart-head"><span class="slot"><svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
         <div class="cart-box cart-box-soft">
           <div class="cart-box-left">
-            <i class="ico ico-calendar"></i>
+            <svg class="ico ico-calendar" aria-hidden="true"><use href="#site-icon-calendar"/></svg>
             <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span>${errorLine('pickupAt')}</div>
           </div>
-          <i class="ico ico-chevron pick-chev"></i>
+          <svg class="ico ico-chevron pick-chev" aria-hidden="true"><use href="#site-icon-chevron"/></svg>
           <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">
         </div>
         <div class="cart-box">
           <div class="cart-box-left">
-            <i class="ico ico-user"></i>
+            <svg class="ico ico-user" aria-hidden="true"><use href="#site-icon-user"/></svg>
             <div class="cart-detail-text"><label class="cart-label" for="cart-name">${esc(T.name[0])}</label><input class="cart-value cart-input" id="cart-name" data-field="name" type="text" autocomplete="off" value="${esc(details.name)}" placeholder="${esc(T.name[1])}">${errorLine('name')}</div>
           </div>
         </div>
@@ -203,7 +203,7 @@
     };
 
     const noteHTML = `
-        <div class="cart-head"><span class="slot"><i class="ico ico-comment"></i></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
+        <div class="cart-head"><span class="slot"><svg class="ico ico-comment" aria-hidden="true"><use href="#site-icon-comment"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
         <div class="cart-note">${SiteCopy.t('Add a note for your order...')}</div>`;
 
     // the summary's rows; its fee row and button text are set by paintOrder (pickup has no fee row)
