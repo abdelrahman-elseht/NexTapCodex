@@ -141,6 +141,8 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Order receipt": "إيصال الطلب",
   "Order type": "نوع الطلب",
   "Details": "التفاصيل",
+  "Your details": "بياناتك",
+  "Delivery instructions": "تعليمات التوصيل",
   "Pending": "قيد الانتظار",
   "Confirmed": "مؤكد",
   "Done": "تم",

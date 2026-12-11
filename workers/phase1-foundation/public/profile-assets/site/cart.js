@@ -479,8 +479,19 @@
       const when = cfWhen.format(now);
       const orderNo = 'NS-' + String(now.getTime()).slice(-5);
       const detail = SiteCartOrder.detailsText(modeId, language, addressText(), details.pickup.trim(), SITE_RAW.messages);
-      // the customer's name goes to WhatsApp only (the receipt shows the order type and the details row)
-      const waDetail = modeId === 'pickup' && details.name.trim() ? `${detail}, ${details.name.trim()}` : detail;
+      // What the customer entered, on the receipt and in the WhatsApp text: the name (on-site and pickup), the
+      // delivery instructions (delivery) and the order note, each only when written. Kept on this page only.
+      const name = modeId === 'delivery' ? '' : details.name.trim();
+      const instructions = modeId === 'delivery' ? details.instructions.trim() : '';
+      const note = details.note.trim();
+      const yours = [
+        modeId === 'dine_in' && ['Table', details.tableNumber.trim()],
+        name && ['Name', name],
+        ['Order type', SEGMENTS[mode].label],
+        ['Details', detail],
+        instructions && ['Delivery instructions', instructions],
+        note && ['Special instructions', note],
+      ].filter(Boolean).map(([label, value]) => `<div><dt>${esc(SiteCopy.t(label))}</dt><dd dir="auto">${esc(value)}</dd></div>`).join('');
       const lines = ITEMS.map(it => lineOf(it));   // each line computed once
       const computed = orderAmounts(mode);
       const rows = SiteCartOrder.chargeRows(CHARGES, modeId, computed);
@@ -495,7 +506,7 @@
       const feeHTML = rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${esc(money(rows.service.minor / 100))}</dd></div>`
         : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery Fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '';
       // The customer still presses Send in WhatsApp; nothing is sent from here. The text is the old public cart's order message.
-      const waText = SiteCartOrder.orderMessage({ language, modeId, details: waDetail, note: details.note.trim(), orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages });
+      const waText = SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages });
       const waUrl = SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, waText);
       const host = document.createElement('div');
       host.className = 'cf-overlay';
@@ -527,11 +538,8 @@
                 <div class="cf-stamp-row"><span class="cf-stamp">${viaWA ? esc(CF.stamps.pending) : esc(pagerSent ? CF.stamps.sent : CF.stamps.notSent)}</span></div>
               </div>
               <hr class="cf-rule">
-              <dl class="cf-sums">
-                ${modeId === 'dine_in' ? `<div><dt>${SiteCopy.t('Table')}</dt><dd>${esc(details.tableNumber.trim())}</dd></div>` : ''}
-                <div><dt>${SiteCopy.t('Order type')}</dt><dd>${esc(SEGMENTS[mode].label)}</dd></div>
-                <div><dt>${SiteCopy.t('Details')}</dt><dd>${esc(detail)}</dd></div>
-              </dl>
+              <p class="cf-steps-title">${SiteCopy.t('Your details')}</p>
+              <dl class="cf-sums">${yours}</dl>
               ${viaWA ? `
               <section class="cf-steps">
                 <p class="cf-steps-title">${esc(CF.whatsapp.title)}</p>

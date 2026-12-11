@@ -6,6 +6,7 @@ export const HELPER_OUTPUT = new Set([
   // helpers whose own templates escape their page values (cart.js)
   "flowMoney(lineOf(it))", "flowMoney(0)", "field('address', 'location')", "field('building', 'building')",
   "field('instructions', 'note')", "taxHTML", "feeHTML", "items",
+  "yours",
   "field('name', 'user')",
   // box(icon, inner, extra): the cart's inset field; cart.js builds inner and extra from templates that escape their values
   "inner", "extra",

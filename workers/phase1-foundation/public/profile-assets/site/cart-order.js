@@ -13,12 +13,12 @@
   const WORDS = {
     en: {
       hello: 'Hello, I would like to ask about:', mode: 'Fulfilment', dine_in: 'Dine-in', delivery: 'Delivery', pickup: 'Pickup',
-      orderNo: 'Order number', details: 'Details', note: 'Note', confirms: 'The business confirms final price and availability.',
+      orderNo: 'Order number', details: 'Details', name: 'Name', instructions: 'Delivery instructions', note: 'Note', confirms: 'The business confirms final price and availability.',
       service: 'Service', taxes: 'Taxes', deliveryFees: 'Delivery Fees', total: 'Total',
     },
     ar: {
       hello: 'مرحبًا، أود الاستفسار عن:', mode: 'طريقة الاستلام', dine_in: 'داخل المكان', delivery: 'توصيل', pickup: 'استلام',
-      orderNo: 'رقم الطلب', details: 'التفاصيل', note: 'ملاحظة', confirms: 'يؤكد النشاط التجاري السعر النهائي والتوفر.',
+      orderNo: 'رقم الطلب', details: 'التفاصيل', name: 'الاسم', instructions: 'تعليمات التوصيل', note: 'ملاحظة', confirms: 'يؤكد النشاط التجاري السعر النهائي والتوفر.',
       service: 'رسوم الخدمة', taxes: 'الضرائب', deliveryFees: 'رسوم التوصيل', total: 'الإجمالي',
     },
   };
@@ -118,9 +118,9 @@
 
   const whatsappUrl = (destination, text) => profileCartRouting.whatsappHandoffUrl(destination, text);
 
-  // The order text the customer sends: greeting, order type, number, details, the customer's note (when written),
-  // valid lines, the business note, charges and total.
-  const orderMessage = ({ language, modeId, details, note = '', orderNo, items, rows, totalMinor, currency, words }) => {
+  // The order text the customer sends: greeting, order type, number, details, the customer's name and delivery
+  // instructions and note (each when written), valid lines, the business note, charges and total.
+  const orderMessage = ({ language, modeId, details, name = '', instructions = '', note = '', orderNo, items, rows, totalMinor, currency, words }) => {
     const w = { ...(WORDS[language] ?? WORDS.en), ...words };
     const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
     const itemLines = items.map((item) => `• ${item.name} × ${item.qty}${item.options.length ? ` (${item.options.map((option) => `${option.name}: ${option.value}`).join(', ')})` : ''} — ${money(item.priceMinor * item.qty)}`);
@@ -133,6 +133,8 @@
       `${w.hello}\n${w.mode}: ${w[modeId]}`,
       `${w.orderNo}: #${orderNo}`,
       `${w.details}: ${details}`,
+      ...(name ? [`${w.name}: ${name}`] : []),
+      ...(instructions ? [`${w.instructions}: ${instructions}`] : []),
       ...(note ? [`${w.note}: ${note}`] : []),
       ...itemLines,
       w.confirms,

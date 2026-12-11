@@ -128,6 +128,16 @@ describe("cart order helpers", () => {
     expect(helpers.orderMessage({ ...order, language: "en" })).not.toContain("Note:");
   });
 
+  it("adds the customer's name and delivery instructions after the details, each only when written", () => {
+    const order = { modeId: "delivery", details: "12 Main St, Apt 4", orderNo: "B-3", items: [], rows: helpers.chargeRows(null, "delivery", helpers.amounts([], null, "delivery")), totalMinor: 0, currency: "EGP" };
+    expect(helpers.orderMessage({ ...order, language: "en", name: "Mona", instructions: "Ring twice", note: "Extra napkins" }))
+      .toContain("Details: 12 Main St, Apt 4\nName: Mona\nDelivery instructions: Ring twice\nNote: Extra napkins\n");
+    expect(helpers.orderMessage({ ...order, language: "ar", name: "منى", instructions: "اضغط الجرس" })).toContain("الاسم: منى\nتعليمات التوصيل: اضغط الجرس");
+    const plain = helpers.orderMessage({ ...order, language: "en" });
+    expect(plain).not.toContain("Name:");
+    expect(plain).not.toContain("Delivery instructions:");
+  });
+
   it("reads a catalog key into the product id and options by group title", () => {
     expect(helpers.optionsFromKey("honey-oat-latte|Oat milk|Iced", products)).toEqual({
       productId: "honey-oat-latte", options: [{ name: "Milk", value: "Oat milk" }, { name: "Temperature", value: "Iced" }],
