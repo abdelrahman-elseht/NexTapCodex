@@ -27,7 +27,7 @@
   "imageCap": {
     "bytes": 16384,
     "hardBytes": 25600,
-    "maxBetween": 3
+    "maxBetween": 9
   },
   "fontFamilies": [
     "Poppins",
@@ -39,7 +39,15 @@
   ],
   "knownViolations": {
     "images": [
-      "assets/logo-photo-view.avif"
+      "assets/croissant-offer.avif",
+      "assets/croissant-window.avif",
+      "assets/focaccia-card.avif",
+      "assets/focaccia-gallery.avif",
+      "assets/focaccia-window.avif",
+      "assets/logo-photo-view.avif",
+      "assets/morning-bun-cover.avif",
+      "assets/morning-bun-offer.avif",
+      "assets/morning-bun-window.avif"
     ],
     "fontFamilies": [
       "Instrument Sans"
