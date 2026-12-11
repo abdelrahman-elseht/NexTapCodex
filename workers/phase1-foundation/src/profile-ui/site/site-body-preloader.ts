@@ -45,6 +45,8 @@ export const sitePreloaderGateScript = String.raw`(() => {
     el.hidden = false;
     const remove = () => el.remove();
     el.addEventListener("animationend", (event) => { if (event.target === el && event.animationName === "pl-hide") remove(); });
+    // Touch reaches the page the moment the panels start opening (4.48 s), not when the hidden intro is removed at 6 s.
+    setTimeout(() => { el.style.pointerEvents = "none"; }, 4480);
     setTimeout(remove, 6500); // fallback only: the hide ends at 6 s
   };
   if (!seen) { play(); return; }

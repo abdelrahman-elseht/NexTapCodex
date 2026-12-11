@@ -153,16 +153,20 @@
       pages.forEach((page, i) => {
         if (!page) return;
         const d = i - pos;
-        const ad = Math.abs(d);
         page.style.transform = d ? `translate3d(${d * W * k}px, 0, 0)` : '';
         // Every page stays visible, parked off screen beside the stage (which clips it), so a switch never has to
         // build a page's layers again: that rebuild is what made the + buttons and photos blink for a frame.
-        // inert keeps the parked pages out of reach of taps, Tab and screen readers.
+        // inert keeps the parked pages out of reach of taps, Tab and screen readers. The page being left turns inert
+        // when the slide ends, not as it starts: inert restyles the whole page, and doing that for two pages in the
+        // slide's first frame stalled it. The pages sit side by side and never overlap, so they keep one z-index
+        // (changing it half way made Safari rebuild the page layers mid slide, the freeze in the middle).
         put(page, i, 'opacity', '1');
         put(page, i, 'visibility', 'visible');
-        put(page, i, 'pointerEvents', i === active ? 'auto' : 'none');
-        if (page.inert !== (i !== active)) page.inert = i !== active;
-        put(page, i, 'zIndex', ad < 0.5 ? '2' : '1');
+        put(page, i, 'zIndex', '1');
+        const parked = i !== active;
+        if (moving && parked) return;
+        put(page, i, 'pointerEvents', parked ? 'none' : 'auto');
+        if (page.inert !== parked) page.inert = parked;
       });
     };
 

@@ -157,10 +157,13 @@
     });
   };
 
-  // Idle fallback: anything still missing loads when the browser is idle, within 4 s of the intro ending (or of load on repeat visits).
+  // Idle fallback: anything still missing loads when the browser is idle. On a first visit that is behind the closed
+  // intro (its motion is all on the GPU), so the catalog is built before the panels open and the page answers touch
+  // at once; building it as the intro ended is what kept the first swipe waiting. On repeat visits: soon after load.
+  const DURING_INTRO = 1200;
   const fallback = () => {
     whenIdle(download);
-    afterIntro(() => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle'))));
+    setTimeout(() => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle'))), introPlays ? DURING_INTRO : 0);
   };
   if (document.readyState === 'complete') fallback(); else window.addEventListener('load', fallback, { once: true });
 

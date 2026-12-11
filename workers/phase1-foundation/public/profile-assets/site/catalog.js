@@ -214,9 +214,17 @@
   let firstRender = true;
   function warmPhoto(p) {
     const img = p.node && p.node.querySelector('img.product-photo');
-    if (!img || img.loading === 'eager') return;
+    if (!img) return;
+    if (!firstRender) steady(img);
+    if (img.loading === 'eager') return;
     if (firstRender) img.fetchPriority = 'low';
     img.loading = 'eager';
+  }
+  // decoding="async" lets Safari paint a photo blank until it is decoded again, and it does that each time the same
+  // loaded photo is shown anew: a card unhidden by a category or search, or the copy of the old list made for the push.
+  // So once the visitor is switching, the photos draw in the same frame as their card (they are small, so it is quick).
+  function steady(img) {
+    if (img.decoding !== 'sync') img.decoding = 'sync';
   }
 
   // first two items only, unless the category is expanded
@@ -415,6 +423,7 @@
   // pushes the list on screen out, and renders the category in state.category in its place
   function startWipe() {
     const oldH = sectionsEl.offsetHeight;
+    sectionsEl.querySelectorAll('img.product-photo').forEach(steady);   // before the copy, so its photos copy the setting
     const snap = sectionsEl.cloneNode(true);
     snap.removeAttribute('id');
     snap.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));   // the frozen copy has no ids
@@ -430,9 +439,10 @@
     const w = { snap, oldH, newH, oldCat, e: 0, raf: null, dir: motionDir, started: false };
     wipeRef = w;
     paintWipe(w, 0);
-    // The copy's photos are new <img> elements, and the incoming cards were hidden: both would paint blank for a
-    // frame or two while their photos decode, which reads as a blink. The push starts once those photos are decoded
-    // (from the memory cache, so usually within a frame or two; never more than 150 ms) and their layers exist off screen.
+    // The copy's photos are new <img> elements, and the incoming cards were hidden: both drew blank for a frame or two
+    // while Safari decoded their (already loaded) photos again, which read as a blink. steady() above makes them draw at
+    // once; the push still waits for the decode (from the memory cache, so a frame or two; never more than 150 ms) and
+    // for their layers to exist off screen.
     const near = (img) => !img.closest('[hidden]');
     const photos = [...snap.querySelectorAll('img'), ...sectionsEl.querySelectorAll('img.product-photo')].filter(near);
     photos.forEach((img) => { img.loading = 'eager'; });
