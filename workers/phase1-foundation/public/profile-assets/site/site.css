@@ -533,13 +533,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   [hidden] { display: none !important; }
 
-  /* ---------- Screen (390 wide, Figma 813:1194) ---------- */
-  /* At least one screen tall, so the footer rests at the bottom; a short category ends near its last card instead of
-     the prototype's fixed 1564px, which left a large empty area above the footer. */
+  /* ---------- Screen (390 wide, 1564 tall when collapsed, Figma 813:1194) ---------- */
+  /* A fixed height again (Dec 11, 14:01): with a height that followed each category, every switch changed the page's
+     height and laid out the whole page and the footer again, which the owner felt as lag. */
   .cat-screen {
     position: relative;
     width: 390px;
-    min-height: calc(100% - var(--navbar-space));
+    min-height: 1564px;
     flex: 0 0 auto;
     background: var(--secondary);
     color: var(--primary);
