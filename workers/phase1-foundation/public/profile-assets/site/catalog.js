@@ -469,16 +469,21 @@
     wipeRef = null;
   }
 
-  // moves the push from where it is to `to` (0 = old list, 1 = new list), taking `span` ms for a full move
-  function runWipe(to, span, onEnd) {
+  // moves the push from where it is to `to` (0 = old list, 1 = new list), taking `span` ms for a full move. After a
+  // swipe, `speed` (the finger's, in pushes per ms) carries on: the move eases out from that speed instead of starting
+  // from rest, so the lists keep going from where the finger let go.
+  function runWipe(to, span, onEnd, speed) {
     const w = wipeRef;
     cancelAnimationFrame(w.raf);
     const from = w.e;
     const t0 = performance.now();
-    const dur = Math.max(0.01, Math.abs(to - from)) * span;   // a shorter way takes less time
+    const way = Math.max(0.01, Math.abs(to - from));
+    // an ease-out cubic starts at 3x its average speed, so this length starts it at the finger's speed
+    const dur = speed === undefined ? way * span : Math.min(way * span, Math.max(180, 3 * way / Math.max(speed, 1e-4)));
+    const ease = speed === undefined ? wipeEase : (p) => 1 - (1 - p) ** 3;
     const frame = (t) => {
       const p = Math.min(1, (t - t0) / dur);
-      w.e = from + (to - from) * wipeEase(p);
+      w.e = from + (to - from) * ease(p);
       paintWipe(w, w.e);
       if (p < 1) w.raf = requestAnimationFrame(frame);
       else onEnd();
@@ -639,7 +644,7 @@
     sw.t = e.timeStamp;
     sw.d = dx / sw.z;
     if (reduceMotion.matches) return;
-    if (sw.to !== null) paintWipe(wipeRef, Math.min(1, Math.max(0, -sw.d * sw.dir / sw.W)));
+    if (sw.to !== null) paintWipe(wipeRef, wipeRef.e = Math.min(1, Math.max(0, -sw.d * sw.dir / sw.W)));   // the push keeps where it is
     else sectionsEl.style.transform = `translate3d(${Math.sign(sw.d) * 60 * (1 - 1 / (Math.abs(sw.d) * 0.55 / 60 + 1))}px, 0, 0)`;
   });
   const endSwipe = (e) => {
@@ -661,10 +666,10 @@
       const page = wrapEl.closest('.page');
       const box = page.getBoundingClientRect(), top = wrapEl.getBoundingClientRect().top - box.top;
       if (top < 0) glideBy(page, (top - box.height * 0.15) * page.clientHeight / box.height);
-      if (reduceMotion.matches) { setChip(s.to); wipe(); } else runWipe(1, 900, finishWipe);
+      if (reduceMotion.matches) { setChip(s.to); wipe(); } else runWipe(1, 900, finishWipe, Math.max(0, flick) / s.W);
     } else if (!reduceMotion.matches) {
       setChip(s.from);
-      runWipe(0, 900, () => { render(); shownCat = state.category; finishWipe(); });
+      runWipe(0, 900, () => { render(); shownCat = state.category; finishWipe(); }, Math.max(0, -flick) / s.W);
     }
   };
   wrapEl.addEventListener('pointerup', endSwipe);
