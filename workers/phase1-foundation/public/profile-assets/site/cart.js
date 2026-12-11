@@ -764,11 +764,11 @@
       const btn = e.target.closest('[data-mode]');
       if (!btn) return;
       setMode(Number(btn.dataset.mode));
-      // the page moves down until the details card's title and first field sit above the navbar (also when the order
-      // type was already chosen: the customer taps it to get to its details)
+      // the page moves down until the whole details card, down to its last field, sits above the navbar (a card taller
+      // than the space shows from its title down); also when the order type was already chosen (owner, Dec 11)
       window.SiteGlide?.reveal(detailsEl.closest('.page'), () => {
-        const card = detailsEl.querySelector('.cart-card'), first = card?.querySelector('.cart-box');
-        return card && first && { top: card.getBoundingClientRect().top, bottom: first.getBoundingClientRect().bottom };
+        const card = detailsEl.querySelector('.cart-card')?.getBoundingClientRect();   // laid out at full size inside the opening box
+        return card && { top: card.top, bottom: card.bottom };
       });
     });
   })();
