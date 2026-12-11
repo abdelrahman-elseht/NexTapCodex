@@ -8,4 +8,6 @@ Important files: `site-profile-body.test.ts` (bound site profile: empty sections
 
 `site-wifi-qr.test.ts` covers the customer page's Wi-Fi join payload (escaping, open networks).
 
+`wifi-lead-values.test.ts` covers the Wi-Fi form rules checked again on the server (Egyptian mobile numbers, emails, Instagram links).
+
 Navigation: Parent [tests index](../INDEX.md).

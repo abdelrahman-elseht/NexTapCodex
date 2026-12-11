@@ -1399,7 +1399,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .pay-code.is-empty { color: var(--small-txt); font-weight: 400; }
   .pay-btn { width: 100%; height: var(--control-lg); border-radius: var(--radius-button); border: 1px solid var(--primary); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
   .pay-btn.primary { background: var(--primary); color: var(--white); }
-  .pay-btn:disabled { opacity: .4; }
+  .pay-btn:is(:disabled, [aria-disabled="true"]) { opacity: .4; }
+  .pay-input[aria-invalid="true"] { border-color: var(--announcement); }
   .pay-note { color: var(--small-txt); font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; }
 
   /* Wi-Fi window: the window itself flips (same timing as the services flip cards) */

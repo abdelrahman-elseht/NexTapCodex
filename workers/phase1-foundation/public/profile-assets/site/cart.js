@@ -158,6 +158,8 @@
       if (hint) hint.hidden = !incomplete;
     };
 
+    // what the phone may offer to fill in for each field (its saved name and address)
+    const AUTOFILL = { name: 'name', address: 'address-line1', building: 'address-line2' };
     // the details section: table number for on-site, a card for delivery and for pickup.
     // Every row is an inset field (the soft box) with its icon inside; only the card's title row sits outside (owner, Dec 11).
     const box = (icon, inner, extra = '') => `
@@ -175,7 +177,7 @@
         ${box('location', `<label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 12')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p>`)}
       </section>`;
       // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
-      const field = (key, icon) => box(icon, `<label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}`);
+      const field = (key, icon) => box(icon, `<label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="${esc(AUTOFILL[key] || 'off')}" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}`);
       if (id === 'delivery') return `
       <section class="cart-card">
         <div class="cart-head"><span class="slot"><svg class="ico ico-moped" aria-hidden="true"><use href="#site-icon-moped"/></svg></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
@@ -217,8 +219,14 @@
     const detailsEl = document.getElementById('cart-details');
     const summaryEl = document.getElementById('cart-summary');
     // the customer's entries are kept in `details` as they type, so a change of order type keeps them
+    const touched = new Set();   // fields the customer has typed in: only these show a hint when left
     detailsEl.addEventListener('input', e => {
-      if (e.target.id === 'table-number') details.tableNumber = e.target.value;
+      touched.add(e.target.id);
+      if (e.target.id === 'table-number') {
+        // Arabic-Indic digits are taken as the same table number
+        if (/[\u0660-\u0669\u06f0-\u06f9]/.test(e.target.value)) e.target.value = e.target.value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) & 15));
+        details.tableNumber = e.target.value;
+      }
       else if (e.target.id === 'cart-pickup') {
         details.pickupAt = e.target.value;
         details.pickup = pickupLabel(e.target.value);
@@ -236,6 +244,13 @@
         else if (rule.key === 'pickupAt' && details.pickupAt) showFieldError(rule, true);
       });
       syncConfirm();
+    });
+    // Typing never shows a hint (above, it only takes one away). Leaving a field the customer typed in shows its hint
+    // if it still needs something, so they know before they reach Confirm.
+    detailsEl.addEventListener('focusout', e => {
+      if (!touched.has(e.target.id)) return;
+      const rule = rulesFor(mode).find(r => r.input === e.target.id);
+      if (rule && !rule.ok(details[rule.key] || '')) showFieldError(rule, true);
     });
     // While the pickup card is open the earliest time moves on with the clock, and a chosen time that passes dims Confirm.
     const refreshPickup = () => {

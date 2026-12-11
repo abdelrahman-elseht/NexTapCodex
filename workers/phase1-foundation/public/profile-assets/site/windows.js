@@ -71,14 +71,46 @@
     if (wifiDlg) wifiDlg.remove();
     return;
   }
-  // The business decides which fields it asks for (page.wifi.fields). Phone numbers need ten digits; other required fields need a value.
-  // Owner-made fields have generated keys, so the label decides whether a field is the Instagram link.
+  // The business decides which fields it asks for (page.wifi.fields). Owner-made fields have generated keys, so the label
+  // decides whether a field is the Instagram link. Each field's tidy() returns the value to send, or null when it is not valid:
+  // a phone is 11 digits starting with 01 (Arabic-Indic digits, spaces and +20 are accepted and tidied), an email has a name,
+  // an @ and a domain, an Instagram field takes an instagram.com link or @username and sends the link. The server checks the same.
   const isInstagramField = (f) => /insta/i.test(f.name + " " + f.label);
-  const WIFI_FIELDS = (wifi.formEnabled === false ? [] : wifi.fields).map((f) => ({
-    id: `wf-${f.name}`, key: f.name, label: f.label, required: f.required,
-    type: f.type === "phone" ? "tel" : isInstagramField(f) ? "url" : f.type,
-    check: f.type === "phone" ? (v) => v.replace(/\D/g, "").length >= 10 : (v) => v.trim().length > 0,
-  }));
+  const latinDigits = (v) => v.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15));
+  const tidyPhone = (v) => {
+    const d = latinDigits(v).replace(/[\s().-]/g, "").replace(/^(?:\+|00)20(?=1)/, "0");
+    return /^01\d{9}$/.test(d) ? d : null;
+  };
+  const tidyInstagram = (v) => {
+    const m = v.trim().match(/^(?:@|(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\/)?([A-Za-z0-9._]{1,30})\/?(?:[?#].*)?$/i);
+    const handle = m && !/^\.+$/.test(m[1]) && !/^(?:p|reels?|explore|stories|accounts|direct|tv)$/i.test(m[1]) &&
+      (/instagr/i.test(v) || !/\.(?:com|net|org|io|co|me|eg|app|ly|tv)$/i.test(m[1])) ? m[1] : "";
+    return handle ? `https://instagram.com/${handle}` : null;
+  };
+  const kindOf = (f) => (f.type === "phone" ? "phone" : f.type === "email" ? "email" : isInstagramField(f) ? "insta" : f.type === "number" ? "number" : "text");
+  const TIDY = {
+    phone: tidyPhone, insta: tidyInstagram,
+    email: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(v.trim()) ? v.trim() : null),
+    number: (v) => { const n = latinDigits(v).trim(); return n && Number.isFinite(Number(n)) ? n : null; },
+    text: (v) => v.trim(),
+  };
+  const HINT = {
+    phone: "Phone number: 11 digits starting with 01", email: "Email should look like name@example.com",
+    insta: "Use your Instagram link or @username", number: "Please enter a number",
+  };
+  // input type, autocomplete and keyboard per kind of field
+  const INPUT = { phone: ["tel", "tel-national", "tel"], email: ["email", "email", "email"], insta: ["url", "off", "url"],
+    number: ["text", "off", "decimal"], text: ["text", "off", "text"] };
+  const WIFI_FIELDS = (wifi.formEnabled === false ? [] : wifi.fields).map((f) => {
+    const kind = kindOf(f);
+    const named = kind === "text" && /name|اسم/i.test(f.name + " " + f.label);
+    const [type, autocomplete, inputmode] = INPUT[kind];
+    return { id: `wf-${f.name}`, key: f.name, label: f.label, required: f.required, kind, type, inputmode,
+      autocomplete: named ? "name" : autocomplete,
+      hint: HINT[kind] || (named ? "Enter your name" : "Please fill this in"),
+      // the value to send ("" for an empty optional field), or null while the field still needs something
+      tidy: (v) => (v.trim() ? TIDY[kind](v) || null : f.required ? null : "") };
+  });
   // qrSvgPath: the published file of the QR the owner browser generated for this network; without it the page draws the QR.
   const WIFI = { formId: wifi.formId, ssid: wifi.ssid, pass: wifi.password || "", qrSvgPath: wifi.qrSvgPath || "" };
   const WIFI_QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
@@ -94,9 +126,10 @@
   };
 
   function wifiPlaceholder(f) {
-    if (f.type === "tel") return "01XXXXXXXXX";
-    if (isInstagramField(f)) return SiteCopy.t("instagram.com/yourname");
-    return /name|اسم/i.test(f.key + " " + f.label) ? SiteCopy.t("Your name") : "";
+    if (f.kind === "phone") return "01XXXXXXXXX";
+    if (f.kind === "email") return "name@example.com";
+    if (f.kind === "insta") return SiteCopy.t("instagram.com/yourname");
+    return f.named ? SiteCopy.t("Your name") : "";
   }
 
   const wifiSheet = wifiDlg.querySelector(".wifi-sheet");
@@ -117,17 +150,53 @@
     input.id = f.id;
     input.name = f.key;
     input.type = f.type;
+    input.inputMode = f.inputmode;
     input.maxLength = 500;
-    input.autocomplete = "off";
+    input.autocomplete = f.autocomplete;
     input.required = f.required;
-    input.placeholder = wifiPlaceholder(f); // prototype hints: "Your name", "01XXXXXXXXX", "instagram.com/yourname"
-    label.append(span, input);
+    input.placeholder = wifiPlaceholder(f);
+    input.setAttribute("aria-describedby", `${f.id}-hint`);
+    // the hint under the field, in the page's own colour; hidden until the guest leaves the field or presses Get Wi-Fi
+    const hint = document.createElement("p");
+    hint.className = "wifi-error";
+    hint.id = `${f.id}-hint`;
+    hint.setAttribute("aria-live", "polite");
+    hint.hidden = true;
+    hint.textContent = SiteCopy.t(f.hint);
+    label.append(span, input, hint);
     wifiFields.append(label);
+    f.input = input;
+    f.hintEl = hint;
+    f.ok = f.tidy("") !== null;
   });
-  const fieldInput = (f) => document.getElementById(f.id);
-  const wifiValid = () => WIFI_FIELDS.every((f) => !f.required || f.check(fieldInput(f).value));
-  wifiGet.disabled = !wifiValid();
-  wifiForm.addEventListener("input", () => { wifiGet.disabled = !wifiValid(); });
+  // The browser's own bubbles are off: the hints below do that job, calmly and in the page's language.
+  wifiForm.noValidate = true;
+  const showHint = (f, show) => {
+    f.hintEl.hidden = !show;
+    if (show) f.input.setAttribute("aria-invalid", "true"); else f.input.removeAttribute("aria-invalid");
+  };
+  // Get Wi-Fi looks dimmed until every field is right, and a press then points to what is left instead of doing nothing.
+  const wifiValid = () => WIFI_FIELDS.every((f) => f.ok);
+  const syncGet = () => wifiGet.setAttribute("aria-disabled", String(!wifiValid()));
+  wifiGet.disabled = false;
+  syncGet();
+  // Typing never shows a hint; it only takes one away once the field is right. Each keystroke checks that one field.
+  wifiForm.addEventListener("input", (e) => {
+    const f = WIFI_FIELDS.find((x) => x.input === e.target);
+    if (!f) return;
+    f.dirty = true;
+    f.ok = f.tidy(f.input.value) !== null;
+    if (f.ok && !f.hintEl.hidden) showHint(f, false);
+    syncGet();
+  });
+  // Leaving a field the guest typed in shows its hint if it still needs something; a right phone number is shown tidied.
+  wifiForm.addEventListener("focusout", (e) => {
+    const f = WIFI_FIELDS.find((x) => x.input === e.target);
+    if (!f || !f.dirty) return;
+    const value = f.tidy(f.input.value);
+    if (value === null) return showHint(f, true);
+    if ((f.kind === "phone" || f.kind === "number") && value !== f.input.value) f.input.value = value;
+  });
 
   // The stored code is a separate file. It is requested when the Wi-Fi window opens or the guest first types in its form, whichever comes first,
   // so the page load does not carry it. If it is not ready when the code is shown, the swarm draws the code instead: the box is never empty and the flip never waits.
@@ -222,7 +291,7 @@
   const newKey = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
   // The same request as the older public runtime (profile.js): one lead per form, retried with the same idempotency key.
   const submitLead = async () => {
-    const values = Object.fromEntries(WIFI_FIELDS.map((f) => [f.key, fieldInput(f).value]));
+    const values = Object.fromEntries(WIFI_FIELDS.map((f) => [f.key, f.tidy(f.input.value)]));
     if (!idempotencyKey) idempotencyKey = newKey();
     const response = await fetch(`/api/wifi-forms/${encodeURIComponent(WIFI.formId)}/leads`, {
       method: "POST", credentials: "omit", headers: { "content-type": "application/json" },
@@ -239,7 +308,6 @@
   // With no visitor fields there is nothing to submit: the button shows the network details straight away.
   if (WIFI_FIELDS.length === 0) {
     wifiFields.hidden = true;
-    wifiGet.disabled = false;
   }
 
   wifiQa.addEventListener("click", (e) => e.preventDefault());
@@ -248,7 +316,12 @@
   wifiForm.addEventListener("submit", (e) => {
     e.preventDefault();
     if (WIFI_FIELDS.length === 0) return showDetails();
-    if (!wifiValid()) return;
+    const wrong = WIFI_FIELDS.filter((f) => !f.ok);
+    if (wrong.length) {
+      WIFI_FIELDS.forEach((f) => showHint(f, wrong.includes(f)));
+      wrong[0].input.focus();
+      return;
+    }
     showDetails();
     submitLead().catch(() => {});
   });

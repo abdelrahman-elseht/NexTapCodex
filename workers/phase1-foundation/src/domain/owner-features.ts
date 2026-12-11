@@ -144,6 +144,29 @@ export async function saveTrackingSettings(db: D1Database, input: {
   return { revision: next, actions, productIds: products };
 }
 
+const latinDigits = (value: string): string => value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15));
+
+/** A visitor's Wi-Fi form value tidied for storage, or null when it is not valid. Mirrors the page's form (site/windows.js):
+ * phones are Egyptian mobiles (11 digits from 01; Arabic-Indic digits, spaces and +20 accepted), emails need a domain,
+ * and a field whose name or label says Instagram takes an instagram.com link or @username and stores the link. */
+export function tidyLeadValue(field: { name: string; type: string; label?: string }, raw: string): string | null {
+  const value = raw.trim();
+  if (field.type === "phone") {
+    const digits = latinDigits(value).replace(/[\s().-]/g, "").replace(/^(?:\+|00)20(?=1)/, "0");
+    return /^01\d{9}$/.test(digits) ? digits : null;
+  }
+  if (field.type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(value) ? value : null;
+  if (field.type === "number") { const number = latinDigits(value); return number && Number.isFinite(Number(number)) ? number : null; }
+  if (/insta/i.test(`${field.name} ${field.label ?? ""}`)) {
+    const match = value.match(/^(?:@|(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\/)?([A-Za-z0-9._]{1,30})\/?(?:[?#].*)?$/i);
+    const handle = match?.[1];
+    if (!handle || /^\.+$/.test(handle) || /^(?:p|reels?|explore|stories|accounts|direct|tv)$/i.test(handle) ||
+      (!/instagr/i.test(value) && /\.(?:com|net|org|io|co|me|eg|app|ly|tv)$/i.test(handle))) return null;
+    return `https://instagram.com/${handle}`;
+  }
+  return value;
+}
+
 export async function submitWifiLead(db: D1Database, input: {
   formId: string; id: string; idempotencyKey: string; values: Record<string, string>; now: string;
 }): Promise<{ id: string; created: boolean }> {
@@ -159,23 +182,24 @@ export async function submitWifiLead(db: D1Database, input: {
       AND p.availability_state='available' AND b.status='active'`)
     .bind(input.formId).first<{ id: string; pageId: string; retention_days: number; fields_json: string }>();
   if (!form) throw new DomainError("wifi_leads_unavailable", 404);
-  const fields = JSON.parse(form.fields_json) as Array<{ name: string; type: string; required: boolean }>;
+  const fields = JSON.parse(form.fields_json) as Array<{ name: string; type: string; required: boolean; label?: string }>;
   const names = new Set(fields.map((field) => field.name));
-  if (Object.keys(input.values).some((key) => !names.has(key)) || fields.some((field) => field.required && !input.values[field.name]?.trim()) ||
-    Object.values(input.values).some((value) => typeof value !== "string" || value.length > 500) ||
-    fields.some((field) => {
-      const value = input.values[field.name];
-      if (value === undefined || value === "") return false;
-      if (field.type === "email") return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-      if (field.type === "phone") return !/^\+?[0-9().\-\s]{7,30}$/.test(value);
-      if (field.type === "number") return !Number.isFinite(Number(value)) || !value.trim();
-      return false;
-    })) throw new DomainError("invalid_lead_fields", 400);
+  if (Object.keys(input.values).some((key) => !names.has(key)) ||
+    Object.values(input.values).some((value) => typeof value !== "string" || value.length > 500)) throw new DomainError("invalid_lead_fields", 400);
+  // The same rules the page's form applies, and the same tidying, so what is stored is what the owner can act on.
+  const values: Record<string, string> = {};
+  for (const field of fields) {
+    const raw = input.values[field.name];
+    if (raw === undefined) { if (field.required) throw new DomainError("invalid_lead_fields", 400); continue; }
+    const value = raw.trim() ? tidyLeadValue(field, raw) : field.required ? null : "";
+    if (value === null) throw new DomainError("invalid_lead_fields", 400);
+    values[field.name] = value;
+  }
   const expires = new Date(new Date(input.now).getTime() + Math.min(7, form.retention_days) * 86400000).toISOString();
   const [insert, selected] = await db.batch([
     db.prepare(`INSERT INTO wifi_leads (id,page_id,form_id,idempotency_key,values_json,created_at,expires_at)
       VALUES (?,?,?,?,?,?,?) ON CONFLICT(form_id,idempotency_key) DO NOTHING`)
-      .bind(input.id, form.pageId, form.id, input.idempotencyKey, JSON.stringify(input.values), input.now, expires),
+      .bind(input.id, form.pageId, form.id, input.idempotencyKey, JSON.stringify(values), input.now, expires),
     db.prepare("SELECT id FROM wifi_leads WHERE form_id=? AND idempotency_key=?").bind(form.id, input.idempotencyKey),
   ]);
   const lead = selected?.results?.[0] as { id: string } | undefined;
