@@ -12,7 +12,7 @@ const ownerHeaders = { "content-type": "application/json", "x-local-test-owner":
   "x-local-test-owner-email": "pager-owner@example.test", "x-owner-grant-revision": "1", "x-owner-service-revision": "1",
   "x-owner-assignment-revision": "1", "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0" };
 const ownerBase = "/owner/businesses/pager-business/pages/pager-branch/pager";
-const goodBody = { idempotencyKey: "11111111-1111-4111-8111-111111111111", tableNumber: "A3", items: [{ name: "Falafel wrap", quantity: 2 }] };
+const goodBody = { idempotencyKey: "11111111-1111-4111-8111-111111111111", tableNumber: "A3", customerName: "Ahmed", items: [{ name: "Falafel wrap", quantity: 2 }] };
 const receiverPublic = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
 const testVapidPublic = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
 const testVapidPrivate = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw";
@@ -114,7 +114,8 @@ describe("guest pager submission", () => {
     [{ ...goodBody, idempotencyKey: "bad" }], [{ ...goodBody, unexpected: true }], [{ ...goodBody, tableNumber: "bad table" }],
     [{ ...goodBody, items: [] }], [{ ...goodBody, items: [{ name: "", quantity: 1 }] }],
     [{ ...goodBody, items: [{ name: "x", quantity: 100 }] }], [{ ...goodBody, items: [{ name: "x", quantity: 1, options: Array(9).fill("x") }] }],
-    [{ ...goodBody, note: "x".repeat(101) }],
+    [{ ...goodBody, note: "x".repeat(101) }], [{ ...goodBody, customerName: undefined }], [{ ...goodBody, customerName: "  " }],
+    [{ ...goodBody, customerName: "x".repeat(41) }], [{ ...goodBody, customerName: "Ahmed\nTable 9" }],
   ])("rejects malformed submit bodies", async (body) => { expect((await submit(body)).status).toBe(400); });
 
   it("rejects bodies larger than 8 KiB", async () => {

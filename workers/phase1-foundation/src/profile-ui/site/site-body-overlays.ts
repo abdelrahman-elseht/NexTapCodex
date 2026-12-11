@@ -15,7 +15,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
     <div class="search">
       <label class="search-field">
         <svg aria-hidden="true"><use href="#site-icon-search"/></svg>
-        <input id="search" type="search" placeholder="Search coffee, pastries, and more" aria-label="Search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" autocomplete="off">
+        <input id="search" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Search coffee, pastries, and more" aria-label="Search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest" autocomplete="off">
       </label>
       <button class="filter-btn" type="button" aria-label="Filters" data-md-trigger aria-controls="filter-sheet" aria-haspopup="dialog">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#490F24" stroke-width="1.35" stroke-linecap="round"><path d="M4 6H20M7 12H17M10 18H14"/><circle class="knob" cx="9" cy="6" r="1.4" fill="#490F24"/><circle class="knob" cx="14" cy="12" r="1.4" fill="#490F24"/></svg>
@@ -146,7 +146,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 
     <label class="pay-field">
       <span class="group-label">Amount (EGP)</span>
-      <input class="pay-input" id="vf-amount" type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="0">
+      <input class="pay-input" id="vf-amount" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" maxlength="5" placeholder="0">
     </label>
 
     <div class="pay-field">
@@ -204,7 +204,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
       <div class="cart-items" id="cart-items"></div>
     </div>
     <section class="cart-card cart-part" id="cart-receive" aria-label="How to receive your order"></section>
-    <div class="cart-slot" id="cart-details"></div>
+    <form class="cart-slot" id="cart-details" novalidate></form>
     <section class="cart-card cart-part" id="cart-note" aria-label="Special instructions"></section>
     <section class="cart-card cart-part cart-summary" id="cart-summary" aria-label="Order summary"></section>
   </section>

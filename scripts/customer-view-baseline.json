@@ -3,7 +3,7 @@
   "brotliBudget": {
     "cart-order.js": 1996,
     "carousel.js": 1974,
-    "cart.js": 8344,
+    "cart.js": 8670,
     "catalog-data.js": 2057,
     "catalog.js": 10926,
     "decode.js": 172,
@@ -13,16 +13,16 @@
     "faq.js": 1507,
     "flow-number.js": 1700,
     "morph-dialog.js": 3086,
-    "pager-request.js": 350,
+    "pager-request.js": 398,
     "scroll-thumb.js": 296,
     "select-pill.js": 824,
     "services.js": 791,
-    "shell.js": 4837,
+    "shell.js": 4060,
     "site-overlay.css": 67,
     "site-rtl.css": 775,
     "site.css": 14335,
     "sw-register.js": 181,
-    "windows.js": 3610
+    "windows.js": 3913
   },
   "imageCap": {
     "bytes": 16384,

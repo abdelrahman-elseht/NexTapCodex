@@ -7,8 +7,12 @@ describe("pager push payload", () => {
     const payload = formatPagerPayload({ tableNumber: "12", items: Array.from({ length: count }, (_, i) => ({ name: `Item ${i}`, quantity: 1 })) });
     expect(payload.byteLength + 86 + 1 + 16).toBeLessThanOrEqual(4096);
   });
+  it("carries the guest's name beside the table", () => {
+    const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", customerName: "أحمد", items: [{ name: "Tea", quantity: 1 }] }))) as { table: string; name?: string };
+    expect(value).toMatchObject({ table: "4", name: "أحمد" });
+  });
   it("truncates whole lines and counts omitted items", () => {
-    const payload = formatPagerPayload({ tableNumber: "12", items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
+    const payload = formatPagerPayload({ tableNumber: "12", customerName: "ع".repeat(40), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
     const value = JSON.parse(new TextDecoder().decode(payload)) as { items: Array<{ n: string }>; truncated?: number };
     expect(value.truncated).toBeGreaterThan(0);
     expect(value.items.at(-1)?.n).toContain(`+${value.truncated} more items`);

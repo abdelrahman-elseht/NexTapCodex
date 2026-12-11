@@ -71,9 +71,10 @@ describe("prototype public order journey", () => {
     await page.locator("#cart-summary .cart-confirm").click();
     await expect.poll(() => page.locator("#table-number").getAttribute("aria-invalid")).toBe("true");
     await page.locator("#table-number").fill("12");
+    await page.locator("#cart-name").fill("Ahmed");
     await page.locator("#cart-summary .cart-confirm").click();
     await expect.poll(() => page.locator(".cf-stamp").textContent()).toBe("Sent");
-    await expect.poll(() => pagerBody).toMatchObject({ tableNumber: "12", items: [{ name: "House cappuccino", quantity: 1 }] });
+    await expect.poll(() => pagerBody).toMatchObject({ tableNumber: "12", customerName: "Ahmed", items: [{ name: "House cappuccino", quantity: 1 }] });
     await page.locator(".cf-done").click();
     await page.locator("#cart-receive [data-mode='1']").click();
     await expect.poll(() => page.locator("#cart-details").innerText()).toContain("Delivery address");

@@ -22,10 +22,12 @@ describe("public pager request builder", () => {
     const long = "x".repeat(80);
     expect(pagerRequest.body({
       tableNumber: " 12 ",
+      customerName: `  Ahmed\n  ${long} `,
       items: [{ name: ` ${long} `, quantity: 2, options: [` ${long} `] }],
     })).toEqual({
       idempotencyKey: "2f1a9be1-3344-4aec-a944-5a6ce991b12a",
       tableNumber: "12",
+      customerName: `Ahmed ${"x".repeat(34)}`,
       items: [{ name: "x".repeat(60), quantity: 2, options: ["x".repeat(60)] }],
     });
   });

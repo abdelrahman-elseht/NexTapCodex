@@ -7,6 +7,8 @@ type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 const schema = z.object({
   idempotencyKey: z.string().uuid(), tableNumber: z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9-]+$/),
+  // The guest's name: required, one line, only passed on in the push (never stored).
+  customerName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u),
   note: z.string().trim().max(100).optional(),
   items: z.array(z.object({ name: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(99),
     options: z.array(z.string().trim().min(1).max(60)).max(8).optional() }).strict()).min(1).max(40),
@@ -35,7 +37,7 @@ router.post("/api/pager/:slug", async (c) => {
   if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
     console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
   }
-  const result = await sendPager(c.env.DB, page.pageId, { tableNumber: parsed.data.tableNumber, ...(parsed.data.note ? { note: parsed.data.note } : {}),
+  const result = await sendPager(c.env.DB, page.pageId, { tableNumber: parsed.data.tableNumber, customerName: parsed.data.customerName, ...(parsed.data.note ? { note: parsed.data.note } : {}),
     items: parsed.data.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT });
   return result.delivered ? c.json({ accepted: true }, 202) : c.json({ error: "staff_unavailable" }, 503);

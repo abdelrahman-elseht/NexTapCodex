@@ -98,14 +98,19 @@
     phone: "Phone number: 11 digits starting with 01", email: "Email should look like name@example.com",
     insta: "Use your Instagram link or @username", number: "Please enter a number",
   };
-  // input type, autocomplete and keyboard per kind of field
-  const INPUT = { phone: ["tel", "tel-national", "tel"], email: ["email", "email", "email"], insta: ["url", "off", "url"],
-    number: ["text", "off", "decimal"], text: ["text", "off", "text"] };
+  // input type, autocomplete, keyboard and capitals per kind of field, so the phone offers its saved details
+  const INPUT = { phone: ["tel", "tel-national", "tel", "off"], email: ["email", "email", "email", "off"], insta: ["url", "off", "url", "off"],
+    number: ["text", "off", "decimal", "off"], text: ["text", "off", "text", "sentences"] };
+  // What the guest typed before on this browser only ('nextap:guest', shared with the cart): name, phone and email.
+  const GUEST_KEY = "nextap:guest";
+  const readGuest = () => { try { return JSON.parse(localStorage.getItem(GUEST_KEY) || "{}") || {}; } catch { return {}; } };
+  const guestKey = (f) => (f.named ? "name" : f.kind === "phone" || f.kind === "email" ? f.kind : f.kind === "insta" ? "instagram" : "");
   const WIFI_FIELDS = (wifi.formEnabled === false ? [] : wifi.fields).map((f) => {
     const kind = kindOf(f);
     const named = kind === "text" && /name|اسم/i.test(f.name + " " + f.label);
-    const [type, autocomplete, inputmode] = INPUT[kind];
+    const [type, autocomplete, inputmode, capitals] = INPUT[kind];
     return { id: `wf-${f.name}`, key: f.name, label: f.label, required: f.required, kind, named, type, inputmode,
+      capitals: named ? "words" : capitals,
       autocomplete: named ? "name" : autocomplete,
       hint: HINT[kind] || (named ? "Enter your name" : "Please fill this in"),
       // the value to send ("" for an empty optional field), or null while the field still needs something
@@ -153,6 +158,8 @@
     input.inputMode = f.inputmode;
     input.maxLength = 500;
     input.autocomplete = f.autocomplete;
+    input.setAttribute("autocapitalize", f.capitals);
+    if (f.kind !== "text" || f.named) { input.setAttribute("autocorrect", "off"); input.spellcheck = false; }
     input.required = f.required;
     input.placeholder = wifiPlaceholder(f);
     input.setAttribute("aria-describedby", `${f.id}-hint`);
@@ -168,6 +175,20 @@
     f.input = input;
     f.hintEl = hint;
     f.ok = f.tidy("") !== null;
+  });
+  // Saved details fill in empty fields; the last field's key reads Go (it sends the form), the others Next.
+  const saved = readGuest();
+  WIFI_FIELDS.forEach((f, i) => {
+    f.input.enterKeyHint = i === WIFI_FIELDS.length - 1 ? "go" : "next";
+    const value = saved[guestKey(f)];
+    if (typeof value === "string" && value && !f.input.value) { f.input.value = value.slice(0, 500); f.ok = f.tidy(f.input.value) !== null; }
+  });
+  // Next moves to the following field instead of sending the form early.
+  wifiForm.addEventListener("keydown", (e) => {
+    const i = WIFI_FIELDS.findIndex((f) => f.input === e.target);
+    if (e.key !== "Enter" || e.isComposing || i < 0 || i === WIFI_FIELDS.length - 1) return;
+    e.preventDefault();
+    WIFI_FIELDS[i + 1].input.focus();
   });
   // The browser's own bubbles are off: the hints below do that job, calmly and in the page's language.
   wifiForm.noValidate = true;
@@ -323,6 +344,12 @@
       return;
     }
     showDetails();
+    // the details are remembered in this browser only, for the cart and the next visit
+    try {
+      const latest = readGuest();
+      WIFI_FIELDS.forEach((f) => { const value = f.tidy(f.input.value); if (guestKey(f) && value) latest[guestKey(f)] = value; });
+      localStorage.setItem(GUEST_KEY, JSON.stringify(latest));
+    } catch { /* storage is optional */ }
     submitLead().catch(() => {});
   });
   // closing the window shows the form again

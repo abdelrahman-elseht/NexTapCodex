@@ -20,7 +20,13 @@
     const MAX_QTY = 9;   // a line never holds more; a merge or change past it keeps 9 and shows a note on that line
     let capNoteKey = null;   // key of the line whose row shows the "Max 9 per item" note (set by the last add, merge or edit)
     // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
-    const details = { address: '', building: '', instructions: '', pickup: '', pickupAt: '', name: '', tableNumber: '', note: '' };
+    // Name and address are remembered in this browser only ('nextap:guest', shared with the Wi-Fi form), never on the
+    // server, so what the guest typed once is filled in next time; the phone's own autofill covers the first time.
+    const GUEST_KEY = 'nextap:guest';
+    let guest = {};
+    try { guest = JSON.parse(localStorage.getItem(GUEST_KEY) || '{}') || {}; } catch { /* storage is optional */ }
+    const kept = key => (typeof guest[key] === 'string' ? guest[key].slice(0, 200) : '');
+    const details = { address: kept('address'), building: kept('building'), instructions: '', pickup: '', pickupAt: '', name: kept('name').slice(0, 40), tableNumber: '', note: '' };
     // Pickup date and time: a native picker (the phone's date and time wheels). pickupAt is the picker's value
     // (YYYY-MM-DDTHH:MM, local time); pickup is the same moment as the customer reads it, used on the receipt and in WhatsApp.
     const pad2 = (n) => String(n).padStart(2, '0');
@@ -124,7 +130,10 @@
     // Required details per order type. Confirm stays dimmed until they are filled in; a tap on it then shows what is
     // missing under each field and moves to the first one, instead of sending an order the shop cannot act on.
     const REQUIRED = {
-      dine_in: [{ key: 'tableNumber', input: 'table-number', error: 'table-number-error', ok: v => /^\d{1,4}$/.test(v.trim()), message: 'Enter your table number' }],
+      dine_in: [
+        { key: 'tableNumber', input: 'table-number', error: 'table-number-error', ok: v => /^\d{1,4}$/.test(v.trim()), message: 'Enter your table number' },
+        { key: 'name', input: 'cart-name', ok: v => v.trim().length > 0, message: 'Enter your name' },
+      ],
       delivery: [
         { key: 'address', input: 'cart-address', ok: v => v.trim().length >= 3, message: 'Enter your delivery address' },
         { key: 'building', input: 'cart-building', ok: v => v.trim().length > 0, message: 'Enter your building, floor and apartment' },
@@ -158,8 +167,10 @@
       if (hint) hint.hidden = !incomplete;
     };
 
-    // what the phone may offer to fill in for each field (its saved name and address)
+    // what the phone may offer to fill in for each field (its saved name and address), with fitting keyboard hints
     const AUTOFILL = { name: 'name', address: 'address-line1', building: 'address-line2' };
+    // free text (delivery instructions) keeps the keyboard's corrections; names and addresses do not
+    const plain = key => key !== 'instructions';
     // the details section: table number for on-site, a card for delivery and for pickup.
     // Every row is an inset field (the soft box) with its icon inside; only the card's title row sits outside (owner, Dec 11).
     const box = (icon, inner, extra = '') => `
@@ -171,13 +182,14 @@
         </div>`;
     const detailsHTML = mode => {
       const id = SEGMENTS[mode].id;
+      // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
+      const field = (key, icon) => box(icon, `<label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" name="${esc(AUTOFILL[key] || key)}" autocomplete="${esc(AUTOFILL[key] || 'off')}" autocapitalize="${esc(plain(key) ? 'words' : 'sentences')}" autocorrect="${esc(plain(key) ? 'off' : 'on')}" spellcheck="${esc(String(!plain(key)))}" maxlength="${esc(key === 'name' ? 40 : 200)}" enterkeyhint="${esc(plain(key) ? 'next' : 'done')}" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}`);
       if (id === 'dine_in') return `
       <section class="cart-card">
         <div class="cart-head"><span class="slot"><svg class="ico ico-knife" aria-hidden="true"><use href="#site-icon-knife"/></svg></span><p class="cart-card-title">${SiteCopy.t('Table')}</p></div>
-        ${box('location', `<label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 12')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p>`)}
+        ${box('location', `<label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" name="table" type="text" enterkeyhint="next" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 12')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p>`)}
+        ${field('name', 'user')}
       </section>`;
-      // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
-      const field = (key, icon) => box(icon, `<label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="${esc(AUTOFILL[key] || 'off')}" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}`);
       if (id === 'delivery') return `
       <section class="cart-card">
         <div class="cart-head"><span class="slot"><svg class="ico ico-moped" aria-hidden="true"><use href="#site-icon-moped"/></svg></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
@@ -198,7 +210,7 @@
     // Special instructions: a free text box; what the customer writes goes in the WhatsApp order text.
     const noteHTML = `
         <div class="cart-head"><span class="slot"><svg class="ico ico-chat" aria-hidden="true"><use href="#site-icon-chat"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
-        <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="300" autocomplete="off" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
+        <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="300" autocomplete="off" autocapitalize="sentences" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
 
     // the summary's rows; its fee row and button text are set by paintOrder (pickup has no fee row)
     const summaryHTML = () => `
@@ -217,6 +229,16 @@
 
     const receiveEl = document.getElementById('cart-receive');
     const detailsEl = document.getElementById('cart-details');
+    // The details are a form, so the phone's autofill sees them together; it never submits. The keyboard's Next moves to
+    // the next field and, on the last one, closes the keyboard.
+    detailsEl.addEventListener('submit', e => e.preventDefault());
+    detailsEl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
+      e.preventDefault();
+      const fields = [...detailsEl.querySelectorAll('input.cart-input, #table-number')];
+      const next = fields[fields.indexOf(e.target) + 1];
+      if (next) next.focus(); else e.target.blur();
+    });
     const summaryEl = document.getElementById('cart-summary');
     // the customer's entries are kept in `details` as they type, so a change of order type keeps them
     const touched = new Set();   // fields the customer has typed in: only these show a hint when left
@@ -592,6 +614,12 @@
         if (first && first.type !== 'datetime-local') first.focus({ preventScroll: true });
         return;
       }
+      // name and address are remembered in this browser only, so the next order (or the Wi-Fi form) fills them in
+      try {
+        const latest = JSON.parse(localStorage.getItem(GUEST_KEY) || '{}') || {};
+        ['name', 'address', 'building'].forEach(key => { if (details[key].trim()) latest[key] = details[key].trim(); });
+        localStorage.setItem(GUEST_KEY, JSON.stringify(latest));
+      } catch { /* storage is optional */ }
       const isOnsite = SEGMENTS[mode].id === 'dine_in';
       if (isOnsite) {
         const status = summaryEl.querySelector('.cart-status');
@@ -615,6 +643,7 @@
           if (endpoint) {
             const body = SitePagerRequest.body({
               tableNumber: details.tableNumber,
+              customerName: details.name,
               items: ITEMS.map(item => ({
                 name: item.name,
                 quantity: item.qty,
