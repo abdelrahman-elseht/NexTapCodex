@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { applyOfferEffectsToCatalog, liveOffersOf, type ScheduleSnapshotEffect } from "@/workers/phase1-foundation/src/domain/schedule-effects";
 import type { PublishedCatalog } from "@/workers/phase1-foundation/src/domain/catalog";
-import { offerProductIds } from "@/workers/phase1-foundation/src/domain/schedule-offers";
+import { offerProductIds, validateOfferDisplay } from "@/workers/phase1-foundation/src/domain/schedule-offers";
 
 const catalog = {
   pageId: "page", revision: 1, categories: [],
@@ -60,5 +60,25 @@ describe("schedule offer bundles", () => {
     const applied = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: null })]);
     expect(liveOffersOf(applied).offers).toHaveLength(1);
     expect(liveOffersOf(applied).products).toEqual({});
+  });
+
+  it("carries a bundle's tags, facts and option groups into its published offer", () => {
+    const details = { tags: [{ en: "Combo", ar: "كومبو" }], facts: [{ label: { en: "Ready in", ar: "جاهز خلال" }, value: { en: "10 min", ar: "10 دقيقة" } }] };
+    const options = [{ id: "drink", title: { en: "Choose your drink" }, values: [{ label: { en: "Latte" }, priceMinorDelta: 0 }], required: true }];
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: "combo", details, options })]);
+    expect(result.offers?.[0]).toMatchObject({ details, options });
+  });
+
+  it("publishes no tags or option groups for a bundle that has none", () => {
+    const result = applyOfferEffectsToCatalog(catalog, [effect({ productIds: ["latte", "croissant"], discount: { type: "price", value: 800 }, badge: null })]);
+    expect(result.offers?.[0]).not.toHaveProperty("options");
+    expect(result.offers?.[0]).not.toHaveProperty("details");
+  });
+
+  it("checks a bundle's option groups and tags in the page language when it is saved", () => {
+    const base = { productIds: ["latte"], discount: { type: "price", value: 500 }, badge: "combo" };
+    expect(() => validateOfferDisplay({ ...base, options: "drink" }, "en")).toThrow("invalid_offer");
+    expect(() => validateOfferDisplay({ ...base, details: { tags: [{ en: "Combo" }] } }, "ar")).toThrow("invalid_offer");
+    expect(() => validateOfferDisplay({ ...base, details: { tags: [{ en: "Combo", ar: "كومبو" }] } }, "ar")).not.toThrow();
   });
 });

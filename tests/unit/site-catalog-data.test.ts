@@ -139,14 +139,23 @@ describe("site catalog adapter", () => {
     expect(ended.OFFERS).toEqual([]);
   });
 
-  it("maps a product offer to its after price and its product photo", () => {
+  it("maps a product offer onto its product card: after price, struck-through before price, and sticker", () => {
     const data: SiteData = structuredClone(siteDataFixture);
     data.liveOffers = {
-      products: { cappuccino: { title: "Cappuccino day", description: "Any size", priceMinorAfter: 399, priceMinorBefore: 475, discount: { type: "fixed", value: 76 }, badge: "hot", endsAtUtc: "2027-01-01T00:00:00Z" } },
+      products: { cappuccino: { stickerText: { en: "HOT DEAL", ar: "عرض ساخن" }, priceMinorAfter: 399, priceMinorBefore: 475, discount: { type: "fixed", value: 76 }, badge: "hot", endsAtUtc: "2027-01-01T00:00:00Z" } },
       offers: [],
     };
     const mapped = adapter.map(data, NOW);
-    expect(mapped.OFFERS[0]).toEqual({ variant: "glass", title: "Cappuccino day", price: "3.99 EGP", detail: "Any size", image: "/profile-assets/site/assets/cat-coffee.avif", cta: "GET OFFER", was: 4.75, badge: "hot" });
+    expect(mapped.PRODUCTS.find((p) => p.id === "cappuccino")).toMatchObject({ price: 3.99, was: 4.75, badge: "hot", stickerLabel: "HOT DEAL" });
+  });
+
+  it("keeps product offers off the offers row, which lists bundle offers only (final-next)", () => {
+    const data: SiteData = structuredClone(siteDataFixture);
+    data.liveOffers = {
+      products: { cappuccino: { priceMinorAfter: 399, priceMinorBefore: 475, discount: { type: "fixed", value: 76 }, badge: "hot", endsAtUtc: "2027-01-01T00:00:00Z" } },
+      offers: [],
+    };
+    expect(adapter.map(data, NOW).OFFERS).toEqual([]);
   });
 
   it("keeps bundle identity and fixed price on the offer card for cart ordering", () => {
@@ -219,5 +228,27 @@ describe("site catalog adapter", () => {
     expect(mapped.CHIPS.map((c) => [c.label, c.category])).toEqual([["All", null], ["Food", "food"], ["Hot", "hot"], ["Empty", "empty"]]);
     expect(mapped.CHIPS[0]?.image).toBe("/media/img-1.avif");
     expect(mapped.CHIPS[3]?.image).toBe("");
+  });
+
+  it("gives a bundle its tags, facts and option groups for its item window (final-next's Family box)", () => {
+    const mapped = adapter.map(structuredClone(siteDataFixture), NOW);
+    const family = mapped.OFFERS.find((offer) => offer.title === "Family box") as unknown as {
+      details: { tags: string[]; facts: Array<{ label: string; value: string }> };
+      options: Array<{ label: string; required: boolean; choices: Array<{ label: string }> }>;
+      enhanced: boolean;
+    };
+    expect(family.details).toMatchObject({ tags: ["Combo"], facts: [{ label: "Ready in", value: "10 min" }] });
+    expect(family.options.map((group) => [group.label, group.required])).toEqual([["Choose your drink", true], ["Choose your pastry", true], ["Make it large", false]]);
+    expect(family.options[0]?.choices.map((choice) => choice.label)).toEqual(["Latte", "Cappuccino", "Iced latte", "Spanish latte"]);
+    expect(family.enhanced).toBe(true);
+  });
+
+  it("keeps a bundle without option groups a plain item window", () => {
+    const data: SiteData = structuredClone(siteDataFixture);
+    data.liveOffers = null;
+    data.catalog.offers = [{ productIds: ["cappuccino"], title: "Breakfast", priceMinor: 400, badge: null, endsAtUtc: "2027-01-01T00:00:00Z" }];
+    const mapped = adapter.map(data, NOW).OFFERS[0] as unknown as { options: unknown[]; enhanced: boolean };
+    expect(mapped.options).toEqual([]);
+    expect(mapped.enhanced).toBe(false);
   });
 });

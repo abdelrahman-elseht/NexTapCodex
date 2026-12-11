@@ -1,5 +1,6 @@
 // Shared public profile data contracts and HTML boundary helpers. Page rendering lives in site/.
 import type { OrderCharges } from "../domain/order-charges";
+import type { CatalogProductDetails } from "../domain/catalog";
 
 export type ProfileLanguage = "en" | "ar";
 export type ProfilePaletteId = string;
@@ -89,7 +90,7 @@ export interface WifiVisitorViewModel {
 /** Live offers of the published page, embedded so the public catalog shows them; the catalog artifact itself has no schedules. */
 export interface LiveOffers {
   products: Record<string, ProfileOffer>;
-  offers: Array<{ productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: { en: string; ar: string }; endsAtUtc: string }>;
+  offers: Array<{ productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: { en: string; ar: string }; endsAtUtc: string; details?: CatalogProductDetails; options?: unknown[] }>;
 }
 
 export interface BusinessProfileViewModel {

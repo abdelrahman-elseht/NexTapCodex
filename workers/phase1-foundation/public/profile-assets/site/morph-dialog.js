@@ -15,6 +15,7 @@
     return v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000
   }
   const surfaceOf = (d) => d.querySelector('[data-part="surface"]')
+  const clear = (d, sel) => { for (const n of d.querySelectorAll(sel)) n.remove() }
   const setPart = (el, x, y, sx, sy) => {
     el.style.setProperty("--tx", `${x}px`)
     el.style.setProperty("--ty", `${y}px`)
@@ -46,15 +47,18 @@
   }
 
   // done runs when the surface lands (its transform transition ends), or after the duration if nothing moved.
+  // A flight has a token: a flight that a newer open or close has replaced must not land on the window (WebKit can
+  // fire the close event late, and a stale timer must not close a window that was opened again).
   const flight = (d, ms, done) => {
     const s = surfaceOf(d)
+    const token = d._flight = {}
     let landed = false
     const land = () => {
       if (landed) return
       landed = true
       clearTimeout(timer)
       s.removeEventListener("transitionend", onEnd)
-      done()
+      if (d._flight === token) done()
     }
     const onEnd = (e) => { if (e.target === s && e.propertyName === "transform") land() }
     const timer = setTimeout(land, ms + 80)
@@ -98,7 +102,6 @@
     tint.className = "md-photo-tint"
     fly.querySelector(".product-photo")?.after(tint)
     d.appendChild(fly)
-    d._fly = fly
     real.style.visibility = "hidden"
     const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
     fly.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
@@ -113,9 +116,9 @@
       el.animate(el === tint ? tinted : layers, { duration: ms, fill: "both" })
     }
   }
+  // Removes every flying copy in the window, not just the one tracked, so no stale photo can stay over the page.
   const dropPhoto = (d) => {
-    d._fly?.remove()
-    d._fly = null
+    clear(d, ":scope > .md-photo-fly")
     const real = d.querySelector('[data-part="image"]')
     if (real) real.style.visibility = ""
   }
@@ -123,6 +126,7 @@
   const liftClose = (d) => {
     const close = d.querySelector("#sheet-close")
     if (!close) return
+    unliftClose(d)
     // Copy the close control during the morph so it remains fixed to the sheet corner.
     const surface = surfaceOf(d)
     const copy = document.createElement("span")
@@ -133,11 +137,10 @@
     d.appendChild(copy)
   }
 
-  const unliftClose = (d) => {
-    d.querySelector(".sheet-close-copy")?.remove()
-  }
+  const unliftClose = (d) => clear(d, ".sheet-close-copy")
 
   const reset = (d) => {
+    d._flight = null
     dropPhoto(d)
     unliftClose(d)
     d.classList.remove("md-snap", "md-flying", "md-opening", "md-closing")
@@ -148,6 +151,7 @@
     if (d.open) return
     d._trigger = t
     d.showModal()
+    reset(d)                                      // clear anything a previous close left behind before this open
     const scroll = d.querySelector(".sheet-scroll") || surfaceOf(d)
     scroll.scrollTop = 0
     if (reduced()) return
@@ -189,6 +193,7 @@
   document.addEventListener("close", (e) => {
     const d = e.target
     if (!(d instanceof HTMLDialogElement)) return
+    if (d.open) return                            // a late close event for a window that has been opened again: the new open owns the state
     reset(d)
     const t = triggerFor(d)
     if (t) { t.style.visibility = ""; t.style.opacity = ""; t.style.transition = "" }

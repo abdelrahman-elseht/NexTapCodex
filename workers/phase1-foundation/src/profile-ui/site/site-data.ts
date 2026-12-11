@@ -3,7 +3,7 @@
 // Owns the input shape and the script-safe encoding. Excludes loading from D1/R2 (slice 3) and demo content (site-data-fixture.ts).
 import type { OrderCharges } from "../../domain/order-charges";
 import type { SitePageData } from "./site-page-data";
-import type { CatalogOptionGroup, CatalogOptionValue, PublishedCatalog } from "../../domain/catalog";
+import type { CatalogOptionGroup, CatalogOptionValue, CatalogProductDetails, PublishedCatalog, PublishedOffer } from "../../domain/catalog";
 import type { LiveOffers } from "../profile-view-model";
 
 export type LocalizedText = Partial<Record<"en" | "ar", string>>;
@@ -34,6 +34,10 @@ export interface SiteBundleOffer {
   badge: OfferBadge;
   stickerText?: LocalizedText;
   endsAtUtc: string;
+  /** Tags and facts of the bundle's item window (the product details shape). */
+  details?: CatalogProductDetails;
+  /** The bundle's own option groups (a choice of items, not of one product); empty when none. */
+  options?: SiteOptionGroup[];
 }
 
 export interface SiteCatalogProduct {
@@ -123,12 +127,18 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
         priceVisible: product.priceMinor !== undefined,
         ...(product.offer ? { offer: product.offer } : {}),
       })),
-      ...(source.offers ? { offers: source.offers } : {}),
+      ...(source.offers ? { offers: source.offers.map(siteBundleOffer) } : {}),
     },
-    liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers } : null,
+    liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map(siteBundleOffer) } : null,
     media: {},
     presentation: {},
   };
+}
+
+/** A bundle offer as the page reads it: its saved option groups become site option groups. */
+function siteBundleOffer(offer: Omit<SiteBundleOffer, "options"> & { options?: PublishedOffer["options"] }): SiteBundleOffer {
+  const { options, ...rest } = offer;
+  return { ...rest, ...(options ? { options: optionGroups(options) } : {}) };
 }
 
 function optionGroups(options: unknown): SiteOptionGroup[] {

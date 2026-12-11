@@ -17,7 +17,7 @@ html { font-synthesis: none; }
 
   /* vertical sections: padding 16px, column flow with 8px gaps, like the Figma auto-layout */
   .band {
-    position: absolute;
+    position: relative;   /* in normal flow; the raw comparison page (.raw-abs) places each band at its prototype top */
     left: 0;
     width: 390px;
     padding: 16px;
@@ -130,7 +130,7 @@ html { font-synthesis: none; }
       inset 0 1px 0 0 rgba(255, 255, 255, 0.21),
       inset 0 0 0 1px rgba(255, 255, 255, 0.072),
       0 1px 2px 0 rgba(0, 0, 0, 0.108),
-      0 6px 16px -4px rgba(0, 0, 0, 0.1068);
+      0 6px 16px -4px rgba(0, 0, 0, 0.106);
   }
   .qa .qa-label {
     position: absolute;
@@ -273,13 +273,14 @@ html { font-synthesis: none; }
   .faq-clip { min-height: 0; overflow: hidden; padding-bottom: 24px; margin-bottom: -24px; visibility: hidden; transition: visibility 0s linear 0.58s; }
   /* The section moves with its answer track: same curve, same delays (0.16s when closing, none when opening),
      so the answer never runs past the section's bottom. The sections below move by --faq-shift. */
-  #payment-band, #footer-host { transform: translateY(var(--faq-shift, 0px)); transition: transform 0.42s var(--faq-ease) 0.16s; }
+  /* raw page only: the bound page is in flow, so the sections below the FAQ move with its height */
+  .raw-abs #payment-band, .raw-abs #footer-host { transform: translateY(var(--faq-shift, 0px)); transition: transform 0.42s var(--faq-ease) 0.16s; }
   #faq-band { transition: height 0.42s var(--faq-ease) 0.16s; }
   html[data-faq-open] #faq-band { transition: height 0.42s var(--faq-ease); }
-  html[data-faq-open] #payment-band, html[data-faq-open] #footer-host { transition: transform 0.42s var(--faq-ease); }
-  html:not(.faq-ready) #faq-band, html:not(.faq-ready) #payment-band, html:not(.faq-ready) #footer-host { transition: none; }
+  html[data-faq-open] .raw-abs #payment-band, html[data-faq-open] .raw-abs #footer-host { transition: transform 0.42s var(--faq-ease); }
+  html:not(.faq-ready) #faq-band, html:not(.faq-ready) .raw-abs #payment-band, html:not(.faq-ready) .raw-abs #footer-host { transition: none; }
   @media (prefers-reduced-motion: reduce) {
-    #faq-band, #payment-band, #footer-host { transition: none; }
+    #faq-band, .raw-abs #payment-band, .raw-abs #footer-host { transition: none; }
   }
   .faq-track[data-open] .faq-clip { visibility: visible; transition: none; }
   .faq-row {
@@ -310,7 +311,6 @@ html { font-synthesis: none; }
     background: var(--primary);
     color: var(--white);
     font: 400 var(--fs-body)/1.45 'Open Sans', sans-serif;
-    box-shadow: var(--shadow-button-elevated);
   }
   .faq-avatar {
     display: flex;
@@ -885,7 +885,6 @@ html { font-synthesis: none; }
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
     background: var(--accent); color: var(--primary);
     transform: rotate(-12deg);
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
     outline: 1.5px dashed var(--primary); outline-offset: -5px;
     font: 600 8px/1 'Poppins', sans-serif; letter-spacing: 0.05em;
   }
@@ -1067,7 +1066,7 @@ html { font-synthesis: none; }
   /* the item window (owner, 2026-12-10): 92% of the original full height, starting 12% of that height below the
      16 px margin, so the tab bar stays visible below it. */
   .sheet-dialog { padding: calc(16px + (100vh - 153px) * 0.12) 16px 16px; }
-  .sheet-dialog .sheet { max-height: calc((100vh - 153px) * 0.92); }
+  .sheet-dialog .sheet { max-height: calc((100vh - 153px) * 0.92); max-height: calc((100dvh - 153px) * 0.92); }
   /* the items keep their size when the content is taller than the window, so Add to cart and the price row never shrink */
   .sheet > * { flex-shrink: 0; }
   /* the X stays pinned to the window's top end corner while the content scrolls; its box takes no room in the column */
@@ -1128,17 +1127,16 @@ html { font-synthesis: none; }
   .sheet-desc { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; }
 
   /* ---------- Option groups: a compact block. Header (name, Required/Optional pill, helper line), then the choices.
-     Choices sit side by side and wrap to at most two rows; a group that cannot fit becomes a vertical list (.is-list). ---------- */
+     Owner rule: every group is a fixed grid of three equal columns, LTR and RTL. Long names wrap inside their cell;
+     the price sits under the name. ---------- */
   .option-group { display: flex; flex-direction: column; gap: 2px; }
   .option-group .group-label { display: flex; align-items: center; gap: 8px; color: var(--black); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; text-transform: none; }
   .og-req { padding: 2px 8px; border: 1px solid var(--secondary); border-radius: var(--radius-pill); color: var(--small-txt); font: 400 var(--fs-caption)/1.4 'Open Sans', sans-serif; }
   .og-req.is-required { border-color: var(--primary); background: var(--primary); color: var(--white); }
   .og-help { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; }
   .og-head { display: flex; flex-direction: column; gap: 2px; }
-  .options { display: flex; flex-wrap: wrap; gap: 0 16px; }
-  .is-grid .options { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-  .is-list .options { flex-direction: column; flex-wrap: nowrap; gap: 0; }
-  .is-list .sel-row { width: 100%; }
+  .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; }
+  .options > * { min-width: 0; width: 100%; }
 
   /* ---------- Selection row component: radio and checkbox choices. Rows are div elements, not buttons, so no
      button depth, jelly or press effects reach them. The fill and check timings are shared tokens. ---------- */
@@ -1166,9 +1164,8 @@ html { font-synthesis: none; }
   .sel-row[aria-checked="true"] .sel-ctl svg { stroke-dashoffset: 0; }
   .sel-row[aria-checked="true"] .sel-ctl { border-color: var(--primary); }
   .sel-row[aria-disabled="true"] .sel-ctl { opacity: .45; }
-  .sel-text { min-width: 0; display: flex; flex-direction: column; }
-  .is-list .sel-text { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .sel-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sel-text { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+  .sel-name { min-width: 0; overflow-wrap: anywhere; }
   .sel-row[aria-disabled="true"] .sel-name { color: var(--small-txt); }
   .sel-price, .sel-state { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) {
@@ -1228,31 +1225,32 @@ html { font-synthesis: none; }
   .add-cart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* Cart and receipt: the light press (final-next's page-wide rule) for controls with no press of their own; the tactile rule below overrides it for buttons */
-  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), a[href]:not(.footer-action)) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
-  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), a[href]:not(.footer-action)):active { transform: scale(0.98); }
+  /* Text links are not buttons: they get no press. Only real buttons press. */
+  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row)) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row)):active { transform: scale(0.98); }
   @media (prefers-reduced-motion: reduce) {
-    :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), a[href]:not(.footer-action)):active { transform: none; }
+    :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row)):active { transform: none; }
   }
 
   /* ---------- Primary buttons: layered "tactile" depth. The stack is defined once here and shared.
      Only transform and filter animate; the shadow switches on press, it is never animated per frame. ---------- */
   /* ---------- Buttons: one component. Every button gets the same tactile depth, a brightness lift on hover, and a press
      (a light scale with a 1px sink). Only transform and filter animate. The nav tab hit areas and the photo chips are not buttons in this sense. ---------- */
-  :where(button, .qa, .pay, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg) {
+  :where(button, .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) {
     box-shadow: var(--shadow-button-elevated);
     transition: transform 150ms var(--button-press-ease), filter 150ms ease;
   }
-  :where(button:not(:disabled), .qa, .pay, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg):hover {
+  :where(button:not(:disabled), .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):hover {
     filter: brightness(1.05);
   }
-  :where(button:not(:disabled), .qa, .pay, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg):active {
+  :where(button:not(:disabled), .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active {
     box-shadow: var(--shadow-button-pressed);
     transform: translateY(1px) scale(0.98);
     filter: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    :where(button, .qa, .pay, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg) { transition: filter 150ms ease; }
-    :where(button:not(:disabled), .qa, .pay, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg):active { transform: none; }
+    :where(button, .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
+    :where(button:not(:disabled), .qa):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active { transform: none; }
   }
   /* quick-action boxes: the float 10% softer again, then the same 25% lighter as the rest */
 
@@ -1782,7 +1780,7 @@ html { font-synthesis: none; }
     top: 0;
     left: 0;
     z-index: 1000;   /* above the page, which is laid out below it */
-    animation: pl-open 1.3s cubic-bezier(.65,.05,0,1) 5.6s forwards;
+    /* no opening here: the gate (site-body-preloader.ts) adds html.is-leaving at 5.6 s, which starts pl-open */
 }
 
 #preloader p {
@@ -1950,7 +1948,6 @@ html { font-synthesis: none; }
 .raw-abs .screen { height: 3153px; }
 .raw-abs .band { position: absolute; left: 0; margin: 0; }
 .raw-abs #payment-band { margin-top: 0; }
-.raw-abs #payment-band, .raw-abs #footer-host { transform: translateY(var(--faq-shift, 0px)); }
 .raw-abs .footer { justify-content: flex-start; }
 .raw-abs .review { height: 168px; overflow: hidden; }
 .raw-abs .social .s-label { text-transform: none; }
@@ -1965,4 +1962,4 @@ html { font-synthesis: none; }
 .cart-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wifi-error { margin: 0; font: 400 13px/normal 'Open Sans', sans-serif; color: var(--announcement); }
 #preloader[hidden] { display: none; }
-html.is-leaving #preloader { animation: pl-open 1.3s cubic-bezier(.65,.05,0,1) 0s forwards; }
+html.is-leaving #preloader { animation: pl-open 1.3s cubic-bezier(.65,.05,0,1) 0s forwards; }   /* a new animation: a restyled one would continue from its old timeline position */

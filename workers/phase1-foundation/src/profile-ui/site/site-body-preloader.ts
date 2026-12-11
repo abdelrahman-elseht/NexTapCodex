@@ -21,7 +21,8 @@ export const sitePreloaderMarkup = String.raw`
 // Ported from the older runtime (components/preloader.js). The intro's look and timing are in site.css.
 // It plays in full on the visitor's first visit to the site (a per-site localStorage flag), then never again on later visits; with storage blocked it plays on each load.
 // It never plays with reduced motion, and never in the owner's editor preview (the editor renders no #preloader markup, so the gate exits there).
-// The opening waits for the stylesheet (--app-css), fonts and pictures in the first viewport; a 3 s cap stops a stalled file from holding it, and the stylesheet poll stops at the same 3 s.
+// The letters roll for 7.5 s (site.css). The opening starts at the later of 5.6 s (final-next's timing) and page readiness: readiness waits for the stylesheet (--app-css), fonts and pictures in the first viewport, capped at 3 s so a stalled file or slow network cannot hold it.
+// The gate adds html.is-leaving (site.css starts the opening with it) at 5.6 s, or later when the page is not ready by then.
 export const sitePreloaderGateScript = String.raw`(() => {
   const el = document.getElementById("preloader");
   if (!el) return;
@@ -33,11 +34,16 @@ export const sitePreloaderGateScript = String.raw`(() => {
   if (root.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches || seen) { remove(); return; }
   try { localStorage.setItem(key, "1"); } catch (_) { /* see above */ }
   el.hidden = false;
-  const stop = setTimeout(remove, 7500);
+  const shown = performance.now();   // the roll starts here, so the 5.6 s is counted from this point
+  // final-next: the opening runs 1.3 s from 5.6 s into the roll; the intro is removed when it ends.
+  const OPEN_AT = 5600;
+  const OPEN_MS = 1300;
   const ready = () => {
-    clearTimeout(stop);
-    root.classList.add("is-leaving");
-    setTimeout(remove, 1300);
+    const wait = Math.max(0, OPEN_AT - (performance.now() - shown));
+    setTimeout(() => {
+      root.classList.add("is-leaving");
+      setTimeout(remove, OPEN_MS);
+    }, wait);
   };
   const styled = () => new Promise((done) => {
     const deadline = performance.now() + 3000;

@@ -8,7 +8,7 @@ Files:
 - `site.css`: prototype `<style>` content, plus the slice 2a flow rules for the bound profile (sections in normal flow with the prototype heights as minimums, `.site-hero*`, `.contacts-band`, `.update`, `.quick`) and the `.raw-abs` block that restores the absolute layout for `/local/preview/site-raw`. Its sentinel releases page content only after the body stylesheet applies; the renderer preloads it in the head and places the stylesheet after the preloader markup.
 - `select-pill.js`, `flow-number.js`: head scripts (run before body parse).
 - `catalog-data.js`: adapter (not from the prototype). Maps the embedded `#nextap-site-data` block (built by `src/profile-ui/site/site-data.ts`) to the prototype's DATA constants. Pure mapping in `SiteCatalogData.map`; runs before `catalog.js`.
-- `catalog.js` (DATA and catalog), `shell.js` (fit to 390px and bottom navigation), `cart.js`, `scroll-thumb.js`, `morph-dialog.js`, `windows.js` (payment and Wi-Fi), `faq.js`, `services.js`, `decode.js`: body scripts, in prototype order.
+- `catalog.js` (DATA and catalog), `shell.js` (fit to 390px and bottom navigation), `cart.js`, `scroll-thumb.js`, `morph-dialog.js`, `windows.js` (payment and Wi-Fi), `faq.js`, `services.js`, `decode.js`: body scripts, in prototype order. `carousel.js` (after `catalog.js`) is the spring swipe, dots and auto-advance for the rows marked `data-carousel` (home Top picks, Services).
 - `sw-register.js`: the older page's service worker registration (`/b/` pages only).
 - `windows.js` reads the `page` block of the site data (Wi-Fi, Vodafone Cash); each window is removed when its data is absent. `services.js` builds the Book now links.
 - `assets/`: prototype images and icons.

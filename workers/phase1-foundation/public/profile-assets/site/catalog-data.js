@@ -63,13 +63,18 @@
     includes: mapLocalizedList(details.includes),
   } : undefined;
 
-  function mapProduct(product, sectionId, media) {
+  // A live product offer: priceMinor is the before price, priceMinorAfter the offer price (the owner's schedule keeps both).
+  // The card shows the after price with the before price struck through, and the sticker only when a before price exists.
+  function mapProduct(product, sectionId, media, live) {
     const options = (product.options || []).map(mapGroup);
+    const after = live && Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : product.priceMinor;
+    const before = live && Number.isSafeInteger(live.priceMinorBefore) ? live.priceMinorBefore : null;
     return {
       id: product.id,
       section: sectionId,
       name: text(product.title) || product.productCode,
-      price: product.priceMinor / 100,
+      price: after / 100,
+      ...(before !== null ? { was: before / 100, badge: live.badge || null, stickerLabel: live.stickerText ? text(live.stickerText) : '' } : {}),
       desc: product.summary || text(product.description),
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
@@ -94,45 +99,37 @@
     const liveOffers = data.liveOffers || null;
 
     // a product appears in each category it belongs to; categories without products get no section
+    // a product's live offer (null when none is live); the owner's schedule supplies it per product
+    const liveProductOffer = (product) => {
+      const live = liveOffers ? liveOffers.products?.[product.id] : product.offer;
+      return live && isLive(live.endsAtUtc, now) ? live : null;
+    };
     const sections = [];
     const products = [];
     for (const category of categories) {
       const members = shown.filter((p) => (p.categoryIds || []).includes(category.id));
       if (members.length === 0 && !editorMode) continue;
       sections.push({ id: category.id, title: SiteCopy.t('Recommended in {category}', { category: text(category.title) }) });
-      for (const member of members) products.push(mapProduct(member, category.id, media));
+      for (const member of members) products.push(mapProduct(member, category.id, media, liveProductOffer(member)));
     }
     if (editorMode) {
       const uncategorised = shown.filter((p) => !(p.categoryIds || []).length);
       if (uncategorised.length) {
         sections.push({ id: '__uncategorised__', title: SiteCopy.t('Uncategorised') });
-        for (const member of uncategorised) products.push(mapProduct(member, '__uncategorised__', media));
+        for (const member of uncategorised) products.push(mapProduct(member, '__uncategorised__', media, liveProductOffer(member)));
       }
     }
 
     const offer = (fields) => ({ variant: OFFER_VARIANT, cta: SiteCopy.t('GET OFFER'), ...fields });
     const offers = [];
-    // a live product offer shows its after price; its image is the product photo
-    for (const product of shown) {
-      const live = liveOffers ? liveOffers.products?.[product.id] : product.offer;
-      if (!live || !isLive(live.endsAtUtc, now)) continue;
-      const after = Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : product.priceMinor;
-      offers.push(offer({
-        ...(Number.isSafeInteger(live.priceMinorBefore) ? { was: live.priceMinorBefore / 100 } : {}),
-        ...(live.badge ? { badge: live.badge } : {}),
-        ...(live.stickerText && { stickerLabel: text(live.stickerText) }),
-        title: live.title || text(product.title),
-        price: money(after),
-        detail: live.description || text(product.description),
-        image: photoUrl(product.imageAssetId, media),
-      }));
-    }
+    // Product offers are deals on their product cards (mapProduct); the offers row lists bundle offers only, as final-next does.
     // a bundle offer is one fixed price over its products; use its saved image when set, else its first product's photo
     const bundles = (liveOffers ? liveOffers.offers : data.catalog.offers) || [];
     for (const [bundleIndex, bundle] of bundles.entries()) {
       if (!isLive(bundle.endsAtUtc, now)) continue;
       const members = bundle.productIds.map((id) => byId.get(id)).filter(Boolean);
       if (members.length === 0) continue;
+      const groups = (bundle.options || []).map(mapGroup);
       offers.push(offer({
         cartProductId: `__bundle_offer_${bundleIndex}`,
         priceMinor: bundle.priceMinor,
@@ -143,7 +140,12 @@
         title: bundle.title || members.map((m) => text(m.title)).join(' + '),
         price: money(bundle.priceMinor),
         detail: bundle.description || '',
+        includes: members.map((m) => text(m.title)),
         image: photoUrl(bundle.imageAssetId || members[0].imageAssetId, media),
+        // the bundle's own tags, facts and option groups (the item window); enhanced like a product with options
+        details: mapDetails(bundle.details),
+        options: groups,
+        enhanced: groups.some((group) => group.rich),
       }));
     }
 

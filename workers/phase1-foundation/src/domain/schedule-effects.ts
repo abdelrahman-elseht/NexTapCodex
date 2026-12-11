@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { PublicCatalogProduct, PublishedCatalog, PublishedOffer } from "./catalog";
+import type { CatalogProductDetails, PublicCatalogProduct, PublishedCatalog, PublishedOffer } from "./catalog";
 import type { ScheduleKind } from "./schedules";
 import type { BusinessProfileViewModel, LiveOffers } from "../profile-ui/profile-view-model";
 import { offerStickerTextFor, parseOfferStickerText, type OfferStickerText } from "./offer-stickers";
@@ -101,6 +101,8 @@ function bundleOffer(bundle: BundleOffer, products: PublicCatalogProduct[]): Pub
     ...(bundle.stickerAssetId ? { stickerAssetId: bundle.stickerAssetId } : {}),
     priceMinor: bundle.discount.value,
     ...(bundle.priceMinorBefore !== undefined ? { priceMinorBefore: bundle.priceMinorBefore } : {}),
+    ...(bundle.details ? { details: bundle.details } : {}),
+    ...(bundle.options ? { options: bundle.options } : {}),
     badge: bundle.badge,
     stickerText,
     endsAtUtc: bundle.endsAtUtc,
@@ -158,7 +160,7 @@ function announcementUpdate(payload: unknown, language: BusinessProfileViewModel
   return { label: "UPDATE", age: "Scheduled", message };
 }
 
-type OfferPayload = { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; title?: string; description?: string; imageAssetId?: string; stickerAssetId?: string; priceMinorBefore?: number; stickerText?: OfferStickerText };
+type OfferPayload = { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; title?: string; description?: string; imageAssetId?: string; stickerAssetId?: string; priceMinorBefore?: number; stickerText?: OfferStickerText; details?: CatalogProductDetails; options?: unknown[] };
 
 function readOffer(payload: unknown): OfferPayload {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("invalid_offer");
@@ -180,7 +182,11 @@ function readOffer(payload: unknown): OfferPayload {
   if (priceMinorBefore !== undefined && (value.type !== "price" || !Number.isInteger(priceMinorBefore) || Number(priceMinorBefore) <= Number(value.value))) throw new Error("invalid_offer");
   const stickerText = record.stickerText === undefined ? undefined : parseOfferStickerText(record.stickerText);
   if (record.stickerText !== undefined && !stickerText) throw new Error("invalid_offer");
-  return { productIds: productIds as string[], discount: { type: value.type as "percent" | "fixed" | "price", value: Number(value.value) }, badge: badge as "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | undefined ?? null, ...(title ? { title } : {}), ...(description ? { description } : {}), ...(imageAssetId ? { imageAssetId } : {}), ...(stickerAssetId ? { stickerAssetId } : {}), ...(priceMinorBefore !== undefined ? { priceMinorBefore: Number(priceMinorBefore) } : {}), ...(stickerText ? { stickerText } : {}) };
+  // tags, facts and option groups were validated when the offer was saved (schedule-offers.ts)
+  if (record.options !== undefined && !Array.isArray(record.options)) throw new Error("invalid_offer");
+  const details = record.details === undefined ? undefined : record.details as CatalogProductDetails;
+  const options = record.options === undefined ? undefined : record.options as unknown[];
+  return { productIds: productIds as string[], discount: { type: value.type as "percent" | "fixed" | "price", value: Number(value.value) }, badge: badge as "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | undefined ?? null, ...(title ? { title } : {}), ...(description ? { description } : {}), ...(imageAssetId ? { imageAssetId } : {}), ...(stickerAssetId ? { stickerAssetId } : {}), ...(priceMinorBefore !== undefined ? { priceMinorBefore: Number(priceMinorBefore) } : {}), ...(stickerText ? { stickerText } : {}), ...(details ? { details } : {}), ...(options ? { options } : {}) };
 }
 
 /** Applies the effect for a claimed schedule transition.

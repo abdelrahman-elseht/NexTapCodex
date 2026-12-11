@@ -15,6 +15,8 @@ const foodOptions = [
   { id: "addons", title: { en: "Add-ons" }, values: [{ label: "Butter", priceMinorDelta: 500 }, { label: "Jam", priceMinorDelta: 500 }, { label: "Cheese", priceMinorDelta: 1200 }], selection: "multi" as const, max: 2 },
 ];
 const option = (label: string, priceMinorDelta: number) => ({ label: { en: label }, priceMinorDelta });
+// final-next's bundle window: a Combo tag and a Ready in fact above the combo option groups
+const comboBundleDetails = { tags: [{ en: "Combo", ar: "كومبو" }], facts: [{ label: { en: "Ready in", ar: "جاهز خلال" }, value: { en: "10 min", ar: "10 دقيقة" } }] };
 // combo items: one drink, one pastry, and an optional upgrade; no milk or temperature
 const comboOptions = [
   { id: "drink", title: { en: "Choose your drink" }, values: [option("Latte", 0), option("Cappuccino", 0), option("Iced latte", 500), option("Spanish latte", 1000)], defaultValue: "Latte", required: true },
@@ -55,35 +57,44 @@ export const siteDataFixture = {
       product("honey-oat-latte", "coffee", 1, "Honey oat latte", 580, "Oat milk · wildflower honey", "Double espresso, oat milk, and wildflower honey. Smooth, softly sweet, and served hot or iced.", "cat-cold"),
       product("flat-white", "coffee", 2, "Northside Flat White", 550, "Double espresso, silky oat milk", "Double espresso with silky oat milk.", "flat-white"),
       product("pour-over", "coffee", 3, "Single-Origin Pour-over", 600, "Rotating beans, brewed to order", "Rotating single-origin beans, brewed to order.", "pour-over"),
-      product("iced-caramel-latte", "cold", 4, "Iced caramel latte", 540, "Espresso · milk · caramel", "Espresso over milk and caramel, poured over ice.", "offer-1"),
+      product("iced-caramel-latte", "cold", 4, "Iced caramel latte", 675, "Espresso · milk · caramel", "Espresso over milk and caramel, poured over ice.", "offer-1"),
       product("pistachio-cloud", "cold", 5, "Pistachio cloud", 590, "Pistachio · rose · cold milk", "Pistachio and rose over cold milk, finished with a light cloud of foam.", "cat-cold"),
       // PLACEHOLDER items from final-next, not in the Figma file yet
       product("cold-brew", "cold", 6, "Cold brew", 450, "Placeholder item", "Placeholder description. Replace with the real item.", "cat-cold"),
       product("iced-matcha", "cold", 7, "Iced matcha", 520, "Placeholder item", "Placeholder description. Replace with the real item.", "offer-1"),
-      product("butter-croissant", "bakery", 8, "Butter croissant", 360, "Baked in small batches", "Laminated in-house and baked in small batches every morning.", "offer-2"),
+      product("butter-croissant", "bakery", 8, "Butter croissant", 450, "Baked in small batches", "Laminated in-house and baked in small batches every morning.", "offer-2"),
       product("market-focaccia", "bakery", 9, "Market focaccia", 850, "Vegetables · mozzarella", "Warm focaccia with seasonal vegetables and fresh mozzarella.", "cat-breakfast"),
       product("cardamom-bun", "bakery", 10, "Cardamom Morning Bun", 425, "Laminated in-house, every morning", "Laminated in-house, every morning.", "cover"),
-      product("avocado-toast", "breakfast", 11, "Avocado toast", 900, "Sourdough · avocado · chili", "Toasted sourdough, smashed avocado, lime, and a little chili flake.", "cat-breakfast"),
-      product("halloumi-eggs", "breakfast", 12, "Eggs and halloumi", 1200, "Two eggs · grilled halloumi", "Two soft eggs with grilled halloumi and warm bread. Made for sharing.", "cover"),
-      product("ethiopia-beans", "beans", 13, "Ethiopia Yirgacheffe", 1800, "Whole bean · floral · citrus", "250 g of whole beans. Floral and citrus, roasted in small batches.", "coffee"),
-      product("house-blend", "beans", 14, "House blend 500 g", 2200, "Whole bean · chocolate · nut", "500 g of our house blend. Chocolate and nut, good as espresso or as filter.", "coffee"),
-      combo("combo-breakfast-duo", 15, "Breakfast duo", 1100, "Avocado toast · cappuccino", "Avocado toast and a cappuccino, together for less.", ["Avocado toast", "House cappuccino"], "offer-1"),
-      combo("combo-family-box", 16, "Family box", 1750, "Four items to share", "Four items to share.", ["Market focaccia", "Butter croissant", "Cardamom Morning Bun", "Northside Flat White"], "cover"),
-      combo("combo-beans-brew", 17, "Beans and brew", 1920, "Pour-over · Ethiopia beans", "A pour-over brew and 250 g of Ethiopia Yirgacheffe.", ["Single-Origin Pour-over", "Ethiopia Yirgacheffe"], "pour-over"),
+      product("avocado-toast", "breakfast", 11, "Avocado toast", 1000, "Sourdough · avocado · chili", "Toasted sourdough, smashed avocado, lime, and a little chili flake.", "cat-breakfast"),
+      product("halloumi-eggs", "breakfast", 12, "Eggs and halloumi", 1600, "Two eggs · grilled halloumi", "Two soft eggs with grilled halloumi and warm bread. Made for sharing.", "cover"),
+      product("ethiopia-beans", "beans", 13, "Ethiopia Yirgacheffe", 2250, "Whole bean · floral · citrus", "250 g of whole beans. Floral and citrus, roasted in small batches.", "coffee"),
+      product("house-blend", "beans", 14, "House blend 500 g", 3000, "Whole bean · chocolate · nut", "500 g of our house blend. Chocolate and nut, good as espresso or as filter.", "coffee"),
+      combo("combo-breakfast-duo", 15, "Breakfast duo", 1375, "Avocado toast · cappuccino", "Avocado toast and a cappuccino, together for less.", ["Avocado toast", "House cappuccino"], "offer-1"),
+      combo("combo-family-box", 16, "Family box", 2185, "Four items to share", "Four items to share.", ["Market focaccia", "Butter croissant", "Cardamom Morning Bun", "Northside Flat White"], "cover"),
+      combo("combo-beans-brew", 17, "Beans and brew", 2400, "Pour-over · Ethiopia beans", "A pour-over brew and 250 g of Ethiopia Yirgacheffe.", ["Single-Origin Pour-over", "Ethiopia Yirgacheffe"], "pour-over"),
     ],
   },
   liveOffers: {
-    products: {},
+    products: {
+      "iced-caramel-latte": { discount: { type: "percent", value: 20 }, priceMinorBefore: 675, priceMinorAfter: 540, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      "butter-croissant": { discount: { type: "percent", value: 20 }, priceMinorBefore: 450, priceMinorAfter: 360, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      "avocado-toast": { discount: { type: "percent", value: 10 }, priceMinorBefore: 1000, priceMinorAfter: 900, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      "halloumi-eggs": { discount: { type: "percent", value: 25 }, priceMinorBefore: 1600, priceMinorAfter: 1200, badge: "family", stickerText: { en: "FAMILY DEAL", ar: "عرض عائلي" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      "ethiopia-beans": { discount: { type: "percent", value: 20 }, priceMinorBefore: 2250, priceMinorAfter: 1800, badge: "limited", stickerText: { en: "LIMITED", ar: "محدود" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      "house-blend": { discount: { type: "percent", value: 27 }, priceMinorBefore: 3000, priceMinorAfter: 2200, badge: "new", stickerText: { en: "NEW", ar: "جديد" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      "combo-breakfast-duo": { discount: { type: "percent", value: 20 }, priceMinorBefore: 1375, priceMinorAfter: 1100, badge: "combo", stickerText: { en: "COMBO", ar: "كومبو" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      "combo-family-box": { discount: { type: "percent", value: 20 }, priceMinorBefore: 2185, priceMinorAfter: 1750, badge: "family", stickerText: { en: "FAMILY DEAL", ar: "عرض عائلي" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      "combo-beans-brew": { discount: { type: "percent", value: 20 }, priceMinorBefore: 2400, priceMinorAfter: 1920, badge: "combo", stickerText: { en: "COMBO", ar: "كومبو" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+    },
     offers: [
       // productIds: final-next lists no items for this offer; kept from the earlier demo so the offer still shows (flagged)
       { productIds: ["iced-caramel-latte", "butter-croissant"], title: "A little extra", description: "Add a pastry to any latte, save 2.00 EGP", priceMinor: 2000, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
       { productIds: ["butter-croissant", "flat-white"], title: "A better morning", description: "Coffee and pastry", priceMinor: 800, priceMinorBefore: 910, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
       // The bundle image is its first product photo: the item order is chosen so it matches final-next where it can (offer-2, cover); Breakfast duo and Sweet pair differ (flagged).
-      // final-next badge "combo" and "family" are not OfferBadge values, so they are null here (flagged)
-      { productIds: ["avocado-toast", "cappuccino"], title: "Breakfast duo", description: "Avocado toast and a cappuccino", priceMinor: 1100, priceMinorBefore: 1375, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["iced-caramel-latte", "cardamom-bun"], title: "Sweet pair", description: "Iced caramel latte and a cardamom bun", priceMinor: 800, priceMinorBefore: 965, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["cardamom-bun", "market-focaccia", "butter-croissant", "flat-white"], title: "Family box", description: "Four items to share", priceMinor: 1750, priceMinorBefore: 2185, badge: null, stickerText: { en: "OFF", ar: "خصم" }, endsAtUtc: "2027-12-31T00:00:00Z" },
-      { productIds: ["pour-over", "ethiopia-beans"], title: "Beans and brew", description: "Pour-over and Ethiopia beans", priceMinor: 1920, priceMinorBefore: 2400, badge: "limited", stickerText: { en: "LIMITED", ar: "محدود" }, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["avocado-toast", "cappuccino"], title: "Breakfast duo", description: "Avocado toast and a cappuccino", priceMinor: 1100, priceMinorBefore: 1375, badge: "combo", stickerText: { en: "COMBO", ar: "كومبو" }, details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["iced-caramel-latte", "cardamom-bun"], title: "Sweet pair", description: "Iced caramel latte and a cardamom bun", priceMinor: 800, priceMinorBefore: 965, badge: null, stickerText: { en: "OFF", ar: "خصم" }, details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["market-focaccia", "butter-croissant", "cardamom-bun", "flat-white"], imageAssetId: "cover", title: "Family box", description: "Four items to share", priceMinor: 1750, priceMinorBefore: 2185, badge: "family", stickerText: { en: "FAMILY DEAL", ar: "عرض عائلي" }, details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
+      { productIds: ["pour-over", "ethiopia-beans"], title: "Beans and brew", description: "Pour-over and Ethiopia beans", priceMinor: 1920, priceMinorBefore: 2400, badge: "limited", stickerText: { en: "LIMITED", ar: "محدود" }, details: comboBundleDetails, options: comboOptions, endsAtUtc: "2027-12-31T00:00:00Z" },
     ],
   },
   media: {

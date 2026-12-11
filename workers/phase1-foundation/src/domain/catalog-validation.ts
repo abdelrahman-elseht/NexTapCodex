@@ -60,7 +60,7 @@ function validateStatusLabels(labels: Record<string, string>): void {
   }
 }
 
-function validateOptions(options: unknown[], language: "en" | "ar"): void {
+export function validateOptions(options: unknown[], language: "en" | "ar"): void {
   if (options.length > 100) throw new DomainError("invalid_catalog_options", 400);
   for (const option of options) {
     if (!option || typeof option !== "object" || Array.isArray(option)) throw new DomainError("invalid_catalog_options", 400);
@@ -119,7 +119,7 @@ function optionValue(value: unknown, language: "en" | "ar"): string | undefined 
   return undefined;
 }
 
-function validateDetails(details: unknown, language: "en" | "ar"): void {
+export function validateDetails(details: unknown, language: "en" | "ar"): void {
   if (details === undefined) return;
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_details", 400);
   const record = details as Record<string, unknown>;

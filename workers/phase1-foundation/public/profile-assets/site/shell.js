@@ -312,3 +312,18 @@
   document.querySelectorAll('.contacts-btn').forEach((btn) => {
     btn.addEventListener('click', () => btn.classList.add('is-added'));
   });
+
+  // Footer "Share profile": the share sheet with the page address; without one, the address is copied and the label says so.
+  document.addEventListener('click', async (e) => {
+    const a = e.target.closest?.('[data-share-profile]');
+    if (!a) return;
+    e.preventDefault();
+    try { await navigator.share({ title: document.title, url: location.href }); }
+    catch (err) {
+      if (err.name === 'AbortError') return;
+      await navigator.clipboard.writeText(location.href).catch(() => {});
+      const s = a.querySelector('span'), t = s.textContent;
+      s.textContent = a.dataset.copied;
+      setTimeout(() => { s.textContent = t; }, 1600);
+    }
+  });

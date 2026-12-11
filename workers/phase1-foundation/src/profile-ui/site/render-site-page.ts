@@ -31,7 +31,7 @@ const headScripts = ["select-pill", "flow-number"];
 // catalog-data.js maps the embedded site data (site-data.ts) for catalog.js, so it runs first.
 // The bound page runs the preloader gate from its markup (site-body-preloader.ts) and defers the head and body scripts (order kept); sw-register follows them.
 // profile-cart-routing.js (shared with the old public cart: charge arithmetic and the WhatsApp URL) and cart-order.js run before cart.js.
-const bodyScripts = ["catalog-data", "catalog", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
+const bodyScripts = ["catalog-data", "catalog", "carousel", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
 const boundScripts = [...bodyScripts, "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
 const editorScripts = ["catalog-data", "catalog", "editor-cart-sample", ...bodyScripts.slice(2), "editor-marks", "sw-register"];

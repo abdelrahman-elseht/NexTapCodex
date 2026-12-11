@@ -1,7 +1,7 @@
 // Owns bundle offers: title, description, products, one fixed bundle price, owner-entered original price, sticker kind and text, card photo, list, and end actions.
 // Excludes per-product discounts (catalog-products-editor.tsx) and schedule persistence (offers-api.ts); a bundle without its own photo uses the first product's photo.
 // An offer's draft is replaced on every save, so the full product list is always sent. A product belongs to one offer at a time.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -15,6 +15,7 @@ import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
 import { endOffer, listOffers, saveOffer, type OfferBadge, type OfferSchedule } from "./offers-api";
 import { PhotoPicker } from "./photo-picker";
+import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
 import { OFFER_STICKER_TEXT_MAX, defaultOfferStickerText, isOfferStickerKind, parseOfferStickerText, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 
 type Props = { ctx: EditorContext; onSaved: () => void; onCancel: () => void };
@@ -22,9 +23,24 @@ type Editing = {
   offer: OfferSchedule | null; productIds: string[]; query: string; title: string; description: string; price: string;
   /** Original price as typed; empty means none, so no struck-through price or discount badge is shown. */
   priceBefore: string; badge: OfferBadge; stickerText: OfferStickerText; stickerAssetId: string | undefined; imageAssetId: string | undefined;
+  /** Ids from OFFER_TAGS, picked as chips. */
+  tags: string[];
+  /** Preparation time in minutes as typed; empty means no "Ready in" fact. */
+  readyMinutes: string;
+  /** The bundle's own option groups, edited with the product option-group form. */
+  groups: OptionDraft[];
 };
 
-export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "description" | "price"> & Partial<Pick<Editing, "badge" | "stickerAssetId" | "priceBefore" | "stickerText" | "imageAssetId">>, locale: "en" | "ar", badge: OfferSchedule["draft"]["badge"] = value.badge ?? null): OfferSchedule["draft"] {
+/** Tags an owner picks for a bundle's item window; both languages are stored with the offer. */
+export const OFFER_TAGS = [
+  { id: "combo", en: "Combo", ar: "كومبو" },
+  { id: "family", en: "Family", ar: "عائلي" },
+  { id: "share", en: "Share", ar: "للمشاركة" },
+  { id: "breakfast", en: "Breakfast", ar: "فطور" },
+] as const;
+export const READY_IN_LABEL = { en: "Ready in", ar: "جاهز خلال" } as const;
+
+export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "description" | "price"> & Partial<Pick<Editing, "badge" | "stickerAssetId" | "priceBefore" | "stickerText" | "imageAssetId" | "tags" | "readyMinutes" | "groups">>, locale: "en" | "ar", badge: OfferSchedule["draft"]["badge"] = value.badge ?? null): OfferSchedule["draft"] {
   const title = value.title.trim();
   const priceMinor = Math.round(Number(value.price) * 100);
   if (!title) throw new Error(pick(locale, "Enter an offer title.", "أدخل عنوان العرض."));
@@ -42,6 +58,17 @@ export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "d
     stickerText = parseOfferStickerText(value.stickerText) ?? undefined;
     if (!stickerText) throw new Error(pick(locale, `Enter the sticker text in English and Arabic, up to ${OFFER_STICKER_TEXT_MAX} characters each.`, `أدخل نص الشارة بالإنجليزية والعربية، حتى ${OFFER_STICKER_TEXT_MAX} حرفًا لكل لغة.`));
   }
+  const tags = (value.tags ?? []).map((id) => OFFER_TAGS.find((tag) => tag.id === id)).filter((tag) => tag !== undefined);
+  const readyText = (value.readyMinutes ?? "").trim();
+  const readyMinutes = readyText ? Number(readyText) : null;
+  if (readyMinutes !== null && (!Number.isInteger(readyMinutes) || readyMinutes < 1 || readyMinutes > 999)) throw new Error(pick(locale, "Enter the preparation time in minutes, from 1 to 999.", "أدخل مدة التحضير بالدقائق، من 1 إلى 999."));
+  const facts = readyMinutes === null ? [] : [{ label: { ...READY_IN_LABEL }, value: { en: `${readyMinutes} min`, ar: `${readyMinutes} دقيقة` } }];
+  const details = tags.length || facts.length ? {
+    ...(tags.length ? { tags: tags.map(({ en, ar }) => ({ en, ar })) } : {}),
+    ...(facts.length ? { facts } : {}),
+  } : undefined;
+  const options = optionsFrom(value.groups ?? [], locale);
+  if (!options) throw new Error(pick(locale, "Each option needs a name and at least one choice.", "يحتاج كل خيار إلى اسم وخيار واحد على الأقل."));
   return {
     productIds: value.productIds, discount: { type: "price", value: priceMinor }, badge, title,
     ...(value.description.trim() ? { description: value.description.trim() } : {}),
@@ -49,7 +76,15 @@ export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "d
     ...(stickerText ? { stickerText } : {}),
     ...(value.stickerAssetId && badge === "sticker" ? { stickerAssetId: value.stickerAssetId } : {}),
     ...(value.imageAssetId ? { imageAssetId: value.imageAssetId } : {}),
+    ...(details ? { details } : {}),
+    ...(options.length ? { options } : {}),
   };
+}
+
+/** The "Ready in" minutes saved on an offer, as the owner typed them; empty when the offer has none. */
+function readyMinutesOf(offer: OfferSchedule | null): string {
+  const fact = offer?.draft.details?.facts?.find((entry) => entry.label.en === READY_IN_LABEL.en);
+  return fact?.value.en?.match(/^\d+/)?.[0] ?? "";
 }
 
 export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
@@ -87,7 +122,19 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
       priceBefore: offer?.draft.priceMinorBefore === undefined ? "" : String(offer.draft.priceMinorBefore / 100),
       badge, stickerText: offer?.draft.stickerText ?? defaultOfferStickerText(isOfferStickerKind(badge) ? badge : "discount"),
       stickerAssetId: offer?.draft.stickerAssetId, imageAssetId: offer?.draft.imageAssetId,
+      tags: OFFER_TAGS.filter((tag) => offer?.draft.details?.tags?.some((saved) => saved.en === tag.en)).map((tag) => tag.id),
+      readyMinutes: readyMinutesOf(offer),
+      groups: optionDraftsFrom(offer?.draft.options ?? [], locale),
     });
+  }
+
+  const setGroups: Dispatch<SetStateAction<OptionDraft[]>> = (next) => setEditing((current) => current && {
+    ...current, groups: typeof next === "function" ? next(current.groups) : next,
+  });
+
+  function toggleTag(id: string) {
+    if (!editing) return;
+    setEditing({ ...editing, tags: editing.tags.includes(id) ? editing.tags.filter((entry) => entry !== id) : [...editing.tags, id] });
   }
 
   /** Changing the sticker kind resets its text to that kind's default in both languages. */
@@ -162,6 +209,14 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
           />
           <Field id="bundle-price" label={pick(locale, "Bundle price (EGP)", "سعر الحزمة (ج.م)")}><Input id="bundle-price" inputMode="decimal" value={editing.price} onChange={(event) => setEditing({ ...editing, price: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" /></Field>
           <Field id="bundle-price-before" label={pick(locale, "Original price (EGP, optional)", "السعر الأصلي (ج.م، اختياري)")} hint={pick(locale, "Shown crossed out with the discount. Leave empty for no discount.", "يظهر مشطوبًا مع نسبة الخصم. اتركه فارغًا بلا خصم.")}><Input id="bundle-price-before" inputMode="decimal" value={editing.priceBefore} onChange={(event) => setEditing({ ...editing, priceBefore: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" /></Field>
+          <Chips
+            label={pick(locale, "Tags in the item window", "الوسوم في نافذة العنصر")}
+            selected={editing.tags}
+            options={OFFER_TAGS.map((tag) => ({ value: tag.id, label: locale === "en" ? tag.en : tag.ar }))}
+            onToggle={toggleTag}
+          />
+          <Field id="bundle-ready-in" label={pick(locale, "Ready in (minutes, optional)", "الجاهزية خلال (دقائق، اختياري)")}><Input id="bundle-ready-in" inputMode="numeric" value={editing.readyMinutes} onChange={(event) => setEditing({ ...editing, readyMinutes: event.target.value.replace(/\D/g, "") })} className="min-h-11" /></Field>
+          <OptionGroupsEditor locale={locale} groups={editing.groups} setGroups={setGroups} />
           <Field id="offer-sticker-kind" label={pick(locale, "Sticker", "الشارة")}><select id="offer-sticker-kind" className="min-h-11 rounded-md border bg-background px-3" value={editing.badge} onChange={(event) => chooseBadge(event.target.value as OfferBadge)}><option value="discount">{pick(locale, "% OFF", "خصم %")}</option><option value="family">{pick(locale, "FAMILY DEAL", "عرض عائلي")}</option><option value="limited">{pick(locale, "LIMITED", "محدود")}</option><option value="new">{pick(locale, "NEW", "جديد")}</option><option value="combo">COMBO</option><option value="sticker">{pick(locale, "Sticker image", "صورة الشارة")}</option></select></Field>
           {isOfferStickerKind(editing.badge) && (
             <div className="grid grid-cols-2 gap-3">

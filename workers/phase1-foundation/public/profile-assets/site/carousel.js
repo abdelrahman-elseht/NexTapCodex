@@ -1,0 +1,247 @@
+/* Spring carousel for the home rows marked data-carousel: Top picks, Services, Reviews, Locations and Gallery.
+   Drag or swipe moves one item at a time with a spring; the dots named by data-dots follow the position (Top picks and Services only).
+   data-autoplay advances every 3 s while the row is on screen and no finger is on it; a touch pauses it for 4 s (Top picks only).
+   Arabic (dir=rtl) runs mirrored: forward is to the left. Reduced motion snaps and never auto-advances.
+   Excludes the page swipe (shell.js skips .carousel). Mirrors final-next's makeCarousel (src/app.js). */
+(() => {
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const AUTOPLAY_MS = 3000;
+  const RESUME_MS = 4000;
+  // Spring stiffness (k) and damping (c): taps and swipes are firm; auto-advance is softer.
+  const FIRM = { k: 240, c: 22 };
+  const SOFT = { k: 70, c: 17 };
+
+  const screenScale = () => Number(document.querySelector('.app')?.dataset.scale) || 1;
+
+  // A drag that moves less than this, or a flick slower than FLICK px/s, keeps the current item.
+  const DRAG_PX = 40;
+  const FLICK = 400;
+
+  // Which item a drag lands on. delta is the drawn position change (positive = towards the next item).
+  const landingIndex = (start, delta, speed) => {
+    if (delta > DRAG_PX || speed > FLICK) return start + 1;
+    if (delta < -DRAG_PX || speed < -FLICK) return start - 1;
+    return start;
+  };
+
+  function setupRow(row) {
+    const dotsEl = row.dataset.dots ? document.getElementById(row.dataset.dots) : null;
+    const hooks = { hold() {}, resume() {} };   // set by the auto-advance timer, when the row has one
+    let stops = [0];      // drawn offset (px) of each item, counted forward (towards the next item)
+    let maxX = 0;
+    let dir = 1;          // forward is the physical right in LTR and the physical left in Arabic (RTL)
+    let index = 0;
+    let x = 0;            // where the row is drawn now (px)
+    let velocity = 0;
+    let target = 0;
+    let spring = FIRM;
+    let frame = 0;
+    let last = 0;
+    let suppressClick = false;
+
+    const render = () => {
+      const transform = `translate3d(${-dir * x}px,0,0)`;
+      for (const item of row.children) item.style.transform = transform;
+    };
+
+    const markDot = () => {
+      if (!dotsEl) return;
+      [...dotsEl.children].forEach((dot, n) => dot.classList.toggle('is-active', n === index));
+    };
+
+    const measure = () => {
+      const items = row.children;
+      if (!items.length) return;
+      const style = getComputedStyle(row);
+      dir = style.direction === "rtl" ? -1 : 1;
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const first = items[0].offsetLeft;
+      let left = Infinity, right = -Infinity;
+      for (const item of items) { left = Math.min(left, item.offsetLeft); right = Math.max(right, item.offsetLeft + item.offsetWidth); }
+      maxX = Math.max(0, right - left - (row.clientWidth - padding));
+      stops = [...items].map((item) => Math.min(Math.max(0, dir * (item.offsetLeft - first)), maxX));
+    };
+
+    const makeDots = () => {
+      if (!dotsEl) return;
+      dotsEl.replaceChildren(...Array.from(row.children, () => {
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        return dot;
+      }));
+    };
+
+    const step = (now) => {
+      const dt = Math.min(1 / 30, Math.max(0, (now - last) / 1000));
+      last = now;
+      velocity += (-spring.k * (x - target) - spring.c * velocity) * dt;
+      x += velocity * dt;
+      if (Math.abs(x - target) < 0.1 && Math.abs(velocity) < 0.1) {
+        x = target;
+        velocity = 0;
+        render();
+        frame = 0;
+        return;
+      }
+      render();
+      frame = requestAnimationFrame(step);
+    };
+
+    const settle = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      if (reduceMotion.matches) {
+        x = target;
+        velocity = 0;
+        render();
+        return;
+      }
+      last = performance.now();
+      frame = requestAnimationFrame(step);
+    };
+
+    const go = (next, soft = false) => {
+      index = Math.max(0, Math.min(stops.length - 1, next));
+      target = stops[index] ?? 0;
+      spring = soft ? SOFT : FIRM;
+      markDot();
+      settle();
+    };
+
+    row.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      measure();
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      suppressClick = false;
+      const drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastT: event.timeStamp,
+        base: x, startIndex: index, speed: 0, moved: false, scale: screenScale() };
+
+      const move = (e) => {
+        if (e.pointerId !== drag.id) return;
+        if (!drag.moved) {
+          if (Math.abs(e.clientX - drag.startX) < 6) return;
+          // the drag starts here: the row takes over from any spring, and auto-advance pauses
+          drag.moved = true;
+          drag.startX = e.clientX;
+          drag.base = x;
+          hooks.hold();
+        }
+        let position = drag.base - dir * (e.clientX - drag.startX) / drag.scale;
+        // past either end the row gives a little
+        if (position < 0) position *= 0.35;
+        else if (position > maxX) position = maxX + (position - maxX) * 0.35;
+        const elapsed = Math.max(1, e.timeStamp - drag.lastT);
+        const sample = -dir * (e.clientX - drag.lastX) / drag.scale / elapsed * 1000;
+        drag.speed += (sample - drag.speed) * 0.5;
+        drag.lastX = e.clientX;
+        drag.lastT = e.timeStamp;
+        x = position;
+        render();
+      };
+
+      const end = (e) => {
+        if (e.pointerId !== drag.id) return;
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        if (!drag.moved) { settle(); return; }
+        suppressClick = true;
+        velocity = drag.speed;
+        go(landingIndex(drag.startIndex, x - drag.base, drag.speed));
+        hooks.resume();
+      };
+
+      window.addEventListener('pointermove', move, { passive: true });
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    }, { passive: true });
+
+    // A drag ends with a click on the item under the finger; swallow it so a swipe does not open the item.
+    row.addEventListener('click', (event) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+
+    window.addEventListener('resize', () => {
+      measure();
+      x = target = stops[index] ?? 0;
+      render();
+    }, { passive: true });
+
+    makeDots();
+    measure();
+    x = target = stops[0] ?? 0;
+    render();
+    markDot();
+
+    return {
+      count: () => stops.length,
+      index: () => index,
+      measure,
+      go,
+      hooks,
+      row,
+    };
+  }
+
+  // Auto-advance: runs only while the row is on screen, the page is visible, and no finger is on the row.
+  function autoplay(carousel) {
+    let timer = 0;
+    let resumeTimer = 0;
+    let holding = false;
+    let inView = false;
+    let direction = 1;
+
+    const tick = () => {
+      const count = carousel.count();
+      if (count < 2) return;
+      let next = carousel.index() + direction;
+      if (next >= count || next < 0) {
+        direction = -direction;
+        next = carousel.index() + direction;
+      }
+      carousel.go(next, true);
+    };
+
+    const sync = () => {
+      clearInterval(timer);
+      timer = inView && !holding && !document.hidden ? setInterval(tick, AUTOPLAY_MS) : 0;
+    };
+
+    carousel.hooks.hold = () => {
+      holding = true;
+      clearTimeout(resumeTimer);
+      sync();
+    };
+    carousel.hooks.resume = () => {
+      clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => { holding = false; sync(); }, RESUME_MS);
+    };
+
+    document.addEventListener('visibilitychange', sync);
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          inView = entry.isIntersecting;
+          if (inView) carousel.measure();
+          sync();
+        }
+      }).observe(carousel.row);
+    } else {
+      inView = true;
+      sync();
+    }
+  }
+
+  document.querySelectorAll('[data-carousel]').forEach((row) => {
+    // The owner editor keeps an empty band visible so it can be filled; the public page hides it.
+    if (row.children.length === 0 && !document.documentElement.dataset.nextapEditor) {
+      row.closest('section')?.setAttribute('hidden', '');
+      return;
+    }
+    const carousel = setupRow(row);
+    if (row.dataset.autoplay !== undefined && !reduceMotion.matches) autoplay(carousel);
+  });
+})();

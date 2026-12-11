@@ -54,7 +54,7 @@ function servicesBand(model: Model, ed: EditorMarks): string {
   // "Book now" goes to WhatsApp when the business has a number there, otherwise the phone (the older renderer's rule).
   const bookingAction = model.contact.whatsapp ? "whatsapp" : "phone";
   const cards = model.services.map((service, index) => serviceCard(service, index, bookingAction, model, ed)).join("");
-  return `<section class="band"${sectionAttrs(ed, "services", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb">${copy("Services")}</h2><div class="carousel" aria-label="${copy("Services")}">${cards}${addCard(ed, "")}</div><div class="photo-dots services-dots" id="services-dots" aria-hidden="true"></div></section>`;
+  return `<section class="band"${sectionAttrs(ed, "services", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb">${copy("Services")}</h2><div class="carousel" data-carousel data-dots="services-dots" aria-label="${copy("Services")}">${cards}${addCard(ed, "")}</div><div class="photo-dots services-dots" id="services-dots" aria-hidden="true"></div></section>`;
 }
 
 function pickCard(pick: ProfileProduct, index: number, model: Model, ed: EditorMarks): string {
@@ -80,8 +80,9 @@ function pickCard(pick: ProfileProduct, index: number, model: Model, ed: EditorM
 
 function topPicksBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
-  if (!(model.liveOffers?.offers.length) && !model.topPicks.length && !ed.on) return "";
-  if (model.liveOffers?.offers.length) return `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:286px; background:var(--secondary);"><div style="position:relative; width:100%; height:34px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:-1px; color:var(--primary);">${copy("Top picks")}</h2></div><div class="carousel scroll-row" id="home-offers" style="width:358px; height:226px;"></div><div class="photo-dots home-dots" id="home-offers-dots" aria-hidden="true"></div></section>`;
+  if (!model.liveOffers && !model.topPicks.length && !ed.on) return "";
+  // With a published catalog, Top picks is the offers carousel: catalog.js fills it, and carousel.js hides the band when no offer is live.
+  if (model.liveOffers) return `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:325px; background:var(--secondary);"><div style="position:relative; width:100%; height:34px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:-1px; color:var(--primary);">${copy("Top picks")}</h2></div><div class="carousel scroll-row" id="home-offers" data-carousel data-autoplay data-dots="home-offers-dots" style="width:358px; height:226px;"></div><div class="photo-dots home-dots" id="home-offers-dots" aria-hidden="true"></div></section>`;
   return [
     `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:286px; background:var(--secondary);">`,
     `<div style="position:relative; width:100%; height:34px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:-1px; color:var(--primary);">${copy("Top picks")}</h2></div>`,
@@ -113,7 +114,7 @@ function reviewCard(review: Model["testimonials"][number], index: number, ed: Ed
 function reviewsBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   if (!model.testimonials.length && !ed.on) return "";
-  return `<section class="band"${sectionAttrs(ed, "reviews", true)} style="min-height:252px; padding-bottom:23.7px; background:var(--primary);"${analyticsAttr(model.analyticsActions, "reviews")}><h2 class="h2 pop-md" style="color:var(--white);">${copy("Reviews")}</h2><div class="carousel" style="gap:10px;" aria-label="${copy("Reviews")}">${model.testimonials.map((review, index) => reviewCard(review, index, ed)).join("")}${addCard(ed, "")}</div></section>`;
+  return `<section class="band"${sectionAttrs(ed, "reviews", true)} style="min-height:252px; padding-bottom:23.7px; background:var(--primary);"${analyticsAttr(model.analyticsActions, "reviews")}><h2 class="h2 pop-md" style="color:var(--white);">${copy("Reviews")}</h2><div class="carousel" data-carousel style="gap:10px;" aria-label="${copy("Reviews")}">${model.testimonials.map((review, index) => reviewCard(review, index, ed)).join("")}${addCard(ed, "")}</div></section>`;
 }
 
 function aboutBand(model: Model, ed: EditorMarks): string {
@@ -130,7 +131,7 @@ function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   if (!model.gallery.length && !ed.on) return "";
   const cards = model.gallery.map((image, index) => `<div class="gallery-card"${itemAttr(ed, index)}><img${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}"></div>`).join("");
-  return `<section class="band"${sectionAttrs(ed, "gallery", true)} style="height:216px; padding-bottom:24px; background:var(--accent);"><h2 class="h2 pop-sb" style="color:var(--primary);">${copy("Gallery")}</h2><div class="carousel" aria-label="${copy("Gallery")}">${cards}${addCard(ed, "")}</div></section>`;
+  return `<section class="band"${sectionAttrs(ed, "gallery", true)} style="height:216px; padding-bottom:24px; background:var(--accent);"><h2 class="h2 pop-sb" style="color:var(--primary);">${copy("Gallery")}</h2><div class="carousel" data-carousel aria-label="${copy("Gallery")}">${cards}${addCard(ed, "")}</div></section>`;
 }
 
 function socialBand(model: Model, ed: EditorMarks): string {
@@ -177,7 +178,7 @@ function locationsBand(model: Model, ed: EditorMarks): string {
     "</div>",
     "</article>",
   ].join("")).join("");
-  return `<section class="band"${sectionAttrs(ed, "branches", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb" style="color:var(--primary);">${copy("Locations")}</h2><div class="carousel" aria-label="${copy("Locations")}">${cards}${addCard(ed, "")}</div></section>`;
+  return `<section class="band"${sectionAttrs(ed, "branches", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb" style="color:var(--primary);">${copy("Locations")}</h2><div class="carousel" data-carousel aria-label="${copy("Locations")}">${cards}${addCard(ed, "")}</div></section>`;
 }
 
 // The hidden placeholder keeps the id that faq.js and the payment layout look up when the owner hides the section.

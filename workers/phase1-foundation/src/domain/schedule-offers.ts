@@ -1,6 +1,7 @@
-// Validates scheduled offer payloads (products, discount, badge, optional title, description, original price, sticker text and images) for schedules.ts; offer display math lives in schedule-effects.ts.
+// Validates scheduled offer payloads (products, discount, badge, optional title, description, original price, sticker text, images, tags and facts, option groups) for schedules.ts; offer display math lives in schedule-effects.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
+import { validateDetails, validateOptions } from "./catalog-validation";
 import { parseOfferStickerText } from "./offer-stickers";
 
 export async function validateOfferProducts(db: D1Database, pageId: string, draft: unknown): Promise<void> {
@@ -9,6 +10,21 @@ export async function validateOfferProducts(db: D1Database, pageId: string, draf
   const products = await db.prepare(`SELECT id FROM catalog_products WHERE page_id = ? AND id IN (${placeholders})`)
     .bind(pageId, ...productIds).all<{ id: string }>();
   if ((products.results ?? []).length !== productIds.length) throw new DomainError("invalid_offer_products", 400);
+  const page = await db.prepare("SELECT language FROM business_pages WHERE id = ?").bind(pageId).first<{ language: string | null }>();
+  validateOfferDisplay(draft, page?.language === "ar" ? "ar" : "en");
+}
+
+/** A bundle's own tags, facts and option groups follow the product rules, in the page language. */
+export function validateOfferDisplay(draft: unknown, language: "en" | "ar"): void {
+  const offer = draft as Record<string, unknown>;
+  if (offer.options !== undefined && !Array.isArray(offer.options)) throw new DomainError("invalid_offer", 400);
+  try {
+    if (offer.details !== undefined) validateDetails(offer.details, language);
+    if (offer.options !== undefined) validateOptions(offer.options as unknown[], language);
+  } catch (error) {
+    if (error instanceof DomainError) throw new DomainError("invalid_offer", 400);
+    throw error;
+  }
 }
 
 export function offerProductIds(draft: unknown): string[] {

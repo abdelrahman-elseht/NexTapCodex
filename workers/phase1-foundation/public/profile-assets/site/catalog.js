@@ -11,7 +11,10 @@
   OFFERS.forEach((offer) => {
     if (!offer.cartProductId) return;
     PRODUCTS.push({ id: offer.cartProductId, name: offer.title, price: offer.priceMinor / 100, desc: offer.detail,
-      photo: offer.image, options: [], section: '' });
+      longDesc: offer.detail, was: offer.was, photo: offer.image, options: offer.options || [], section: '',
+      enhanced: offer.enhanced,
+      // a bundle window lists its tags and facts, then the items it includes (final-next's Includes fact)
+      details: offer.includes?.length ? { tags: offer.details?.tags || [], facts: offer.details?.facts || [], includes: offer.includes } : undefined });
   });
   const CHIPS = SITE_DATA.CHIPS;         // category: a SECTIONS id, or null for "All"
 
@@ -26,19 +29,24 @@
     return node;
   };
 
+  // The deal sticker for an item with an original price: the owner's kind and text, with the computed percentage.
+  // Shared by offer cards and product cards (final-next's sticker kinds); dealClass adds the offer row's placement.
+  function stickerHTML(item, pct, inOffer = false) {
+    if (item.stickerImage) return `<img class="deal-kind custom-sticker" src="${SiteEscape.html(item.stickerImage)}" alt="" decoding="async">`;
+    if (item.badge === 'family') return `<span class="deal-kind b-family">${SiteEscape.html(item.stickerLabel || '')}<b>${SiteEscape.html(pct)}% OFF</b></span>`;
+    if (item.badge === 'combo') return `<span class="deal-kind b-combo">${SiteEscape.html(item.stickerLabel || '')}</span>`;
+    if (item.badge === 'limited') return `<span class="deal-kind b-limited">${SiteEscape.html(item.stickerLabel || '')}</span>`;
+    if (item.badge === 'new') return `<span class="deal-kind b-new"><span class="n">${SiteEscape.html(item.stickerLabel || '')}</span><span class="o">−${SiteEscape.html(pct)}%</span></span>`;
+    if (inOffer) return `<span class="deal-badge offer-deal-badge"><span>${SiteEscape.html(item.stickerLabel || '')}</span><b>${SiteEscape.html(pct)}%</b></span>`;
+    return `<span class="deal-badge"><span>${SiteEscape.html(item.stickerLabel || '')}</span><b>${SiteEscape.html(pct)}%</b></span>`;
+  }
+
   function offerCard(o) {
     const card = el('article', 'offer');
     const was = Number.isFinite(o.was) && o.was > 0 ? o.was : null;
     const now = Number(o.price.replace(/[^0-9.]/g, ''));
     const pct = was ? Math.round((1 - now / was) * 100) : 0;
-    // A sticker needs an original price; its text is the owner's (or the kind's default), its percentage is computed.
-    const label = o.stickerLabel || '';
-    const badge = !was ? '' : o.stickerImage ?`<img class="deal-kind custom-sticker" src="${SiteEscape.html(o.stickerImage)}" alt="" decoding="async">` : o.badge === 'family'
-      ? `<span class="deal-kind b-family">${SiteEscape.html(label)}<b>${SiteEscape.html(pct)}% OFF</b></span>`
-      : o.badge === 'combo' ? `<span class="deal-kind b-combo">${SiteEscape.html(label)}</span>`
-      : o.badge === 'limited' ? `<span class="deal-kind b-limited">${SiteEscape.html(label)}</span>`
-      : o.badge === 'new' ? `<span class="deal-kind b-new"><span class="n">${SiteEscape.html(label)}</span><span class="o">−${SiteEscape.html(pct)}%</span></span>`
-      : `<span class="deal-badge offer-deal-badge"><span>${SiteEscape.html(label)}</span><b>${SiteEscape.html(pct)}%</b></span>`;
+    const badge = was ? stickerHTML(o, pct, true) : '';
     card.innerHTML = `
       <img class="offer-img" src="${SiteEscape.html(o.image)}" alt="" loading="lazy" decoding="async">
       <div class="glass"></div>
@@ -53,6 +61,18 @@
         </div>
       </div>`;
     if (badge) card.prepend(document.createRange().createContextualFragment(badge));
+    // The whole card opens the offer's item window (final-next: GET OFFER included), like a product card.
+    const product = PRODUCTS.find((p) => p.id === o.cartProductId);
+    if (product) {
+      card.setAttribute('data-md-trigger', '');
+      card.setAttribute('aria-controls', 'item-sheet');
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
+      card.addEventListener('click', () => openSheet(product));
+      card.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); }
+      });
+    }
     return card;
   }
 
@@ -65,19 +85,23 @@
     card.setAttribute('data-md-trigger', '');
     card.setAttribute('aria-controls', 'item-sheet');
     card.dataset.part = 'surface';
+    // A deal: the after price with the before price struck through beneath it, and the sticker on the photo.
+    const pct = p.was ? Math.round((1 - p.price / p.was) * 100) : 0;
+    const sticker = p.was ? stickerHTML(p, pct) : '';
     card.innerHTML = `
       ${p.photo ? `<img class="product-photo" data-part="image" src="${SiteEscape.html(p.photo)}"${p.photoSrcset ? ` srcset="${SiteEscape.html(p.photoSrcset)}"` : ''} width="326" height="220" alt="" loading="lazy" decoding="async">` : '<div class="product-photo" data-part="image"></div>'}
       <div class="glass"></div>
       <div class="product-info">
         <div class="product-head">
           <p class="product-name" data-part="title">${SiteEscape.html(p.name)}</p>
-          <p class="product-price">${SiteEscape.html(fmtPrice(p.price))}</p>
+          ${p.was ? `<div class="deal-prices"><p class="product-price deal-now">${SiteEscape.html(fmtPrice(p.price))}</p><p class="deal-was">${SiteEscape.html(p.was.toFixed(2))}</p></div>` : `<p class="product-price">${SiteEscape.html(fmtPrice(p.price))}</p>`}
         </div>
         <p class="product-desc">${SiteEscape.html(p.desc)}</p>
       </div>
       <button class="product-add" type="button" aria-label="${SiteEscape.html(SiteCopy.t('Add {name}', { name: p.name }))}">
         <img src="/profile-assets/site/assets/icon-plus.svg" alt="">
       </button>`;
+    if (sticker) card.querySelector('.glass').after(document.createRange().createContextualFragment(sticker));
     // The click fills the item window before the morphing dialog opens from this card.
     card.addEventListener('click', () => openSheet(p));
     card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); } });
@@ -91,10 +115,15 @@
     block.innerHTML = `
       <div class="section-inner">
         <div class="section-head">
-          <h2>${SiteEscape.html(section.title)}</h2>
-          <button class="see-more" type="button" aria-expanded="false">${SiteCopy.t('SEE MORE')}</button>
+          <h2></h2>
+          <button class="see-more" type="button" aria-expanded="false"><span class="see-more-label">${SiteCopy.t('SEE MORE')}</span><svg class="see-chev see-chev-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><svg class="see-chev see-chev-up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
         </div>
       </div>`;
+    // final-next breaks the title after "Recommended in" (the category name sits on the second line)
+    const heading = block.querySelector('h2');
+    const [, lead, name] = /^(Recommended in) (.*)$/.exec(section.title) || [];
+    if (lead) heading.append(lead, document.createElement('br'), name);
+    else heading.textContent = section.title;
     const row = el('div', 'section-row');
     products.forEach((p) => {
       p.node = productCard(p);
@@ -168,7 +197,7 @@
   }
 
   function setLabel(v, isOpen, count) {
-    v.seeMore.textContent = SiteCopy.t(isOpen ? 'SEE LESS' : 'SEE MORE');
+    v.seeMore.querySelector('.see-more-label').textContent = SiteCopy.t(isOpen ? 'SEE LESS' : 'SEE MORE');
     v.seeMore.setAttribute('aria-expanded', String(isOpen));
     v.seeMore.hidden = count <= PREVIEW_COUNT;   // nothing more to reveal
   }
@@ -235,37 +264,12 @@
   /* ---------- Offers ---------- */
   const offersEl = document.getElementById('offers');
   OFFERS.forEach((o) => offersEl.appendChild(offerCard(o)));
+  // The offers row is a carousel like Top picks: carousel.js (runs after this script) makes its dots and auto-advances it.
+  offersEl.classList.add('carousel');
+  Object.assign(offersEl.dataset, { carousel: '', autoplay: '', dots: 'offers-dots' });
+  // Home Top picks: the row, dots and auto-advance are carousel.js's (data-carousel); the cards are built here.
   const homeOffers = document.getElementById('home-offers');
   if (homeOffers) OFFERS.forEach((o) => homeOffers.appendChild(offerCard(o)));
-  for (const [row, dotsId] of [[homeOffers, 'home-offers-dots'], [document.getElementById('services'), 'services-dots']]) {
-    const dots = document.getElementById(dotsId);
-    if (!row || !dots || row.children.length < 2) continue;
-    dots.replaceChildren(...Array.from(row.children, (_, index) => {
-      const dot = document.createElement('span');
-      dot.className = `dot${index === 0 ? ' is-active' : ''}`;
-      return dot;
-    }));
-    row.addEventListener('scroll', () => {
-      const index = Math.round(row.scrollLeft / row.children[0].getBoundingClientRect().width);
-      [...dots.children].forEach((dot, i) => dot.classList.toggle('is-active', i === index));
-    }, { passive: true });
-  }
-  offersEl.addEventListener('click', (event) => {
-    const button = event.target.closest('.offer-cta');
-    const card = button && button.closest('.offer');
-    const offer = card && OFFERS[[...offersEl.children].indexOf(card)];
-    if (!offer?.cartProductId || !window.Cart) return;
-    window.Cart.add({ key: offer.cartProductId, name: offer.title, desc: offer.detail, price: offer.priceMinor / 100, photo: offer.image }, 1);
-    button.textContent = SiteCopy.t('Added {qty} to cart', { qty: 1 });
-  });
-  homeOffers?.addEventListener('click', (event) => {
-    const button = event.target.closest('.offer-cta');
-    const card = button && button.closest('.offer');
-    const offer = card && OFFERS[[...homeOffers.children].indexOf(card)];
-    if (!offer?.cartProductId || !window.Cart) return;
-    window.Cart.add({ key: offer.cartProductId, name: offer.title, desc: offer.detail, price: offer.priceMinor / 100, photo: offer.image }, 1);
-    button.textContent = SiteCopy.t('Added {qty} to cart', { qty: 1 });
-  });
   document.getElementById('offers-count').textContent = `${SiteCopy.t('{count} AVAILABLE', { count: OFFERS.length })}`;
   if (OFFERS.length === 0) {   // no offers: no heading, and the hero (fixed height for the offers) sizes to its title and search
     document.getElementById('offers').parentNode.style.display = 'none';
@@ -431,11 +435,20 @@
   }
 
   /* ---------- SEE MORE / SEE LESS ---------- */
+  function playChevron(chevron) {
+    if (!chevron || reduceMotion.matches) return;
+    chevron.classList.remove('is-play');
+    chevron.getBoundingClientRect();
+    chevron.classList.add('is-play');
+    chevron.addEventListener('animationend', () => chevron.classList.remove('is-play'), { once: true });
+  }
   views.forEach((v) => {
     v.seeMore.addEventListener('click', () => {
       state.expanded[v.id] = !state.expanded[v.id];
       clearTimeout(v.scrollTimer);
       expandSection(v);
+      // the chevron that now points the way bounces once (final-next's see-chev is-play)
+      playChevron(v.seeMore.querySelector(state.expanded[v.id] ? '.see-chev-up' : '.see-chev-down'));
       // after SEE LESS has closed, bring the section into view only if it ended up above the screen
       if (!state.expanded[v.id]) {
         v.scrollTimer = setTimeout(() => {
@@ -458,6 +471,8 @@
      ========================================================= */
   const NF_MONEY = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   const totalEl = document.getElementById('sheet-total');
+  const totalWasEl = document.getElementById('sheet-total-was');
+  let addLabelTimer = 0;
   totalEl.format = NF_MONEY;
   const photoTrack = document.getElementById('photo-track');
   const photoDots = document.getElementById('photo-dots');
@@ -492,7 +507,9 @@
         const checked = selected.includes(choice.id);
         const row = rows[j];
         row.setAttribute('aria-checked', String(checked));
-        row.disabled = choice.soldOut || (maxed && !checked);
+        // a sold-out or refused row stays focusable and reads as disabled (final-next: aria-disabled); its click is ignored
+        if (choice.soldOut || (maxed && !checked)) row.setAttribute('aria-disabled', 'true');
+        else row.removeAttribute('aria-disabled');
       });
     });
     addCartBtn.disabled = current.options.some((group) => group.required && !selectedFor(group).length);
@@ -504,12 +521,16 @@
     button.type = 'button';
     button.setAttribute('role', multi ? 'checkbox' : 'radio');
     button.innerHTML = `<span class="sel-ctl" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#${multi ? 'sc-box' : 'sc-radio'}"/></svg></span>`;
+    // The name wraps inside its grid cell; the price sits under it. A free option has no price line.
+    const text = el('span', 'sel-text');
     const name = el('span', 'sel-name', choice.label);
     name.dir = 'auto';
-    button.appendChild(name);
-    const price = choice.soldOut ? SiteCopy.t('Sold out') : choice.price > 0 ? `+${choice.price} ${CURRENCY}` : '';
-    if (price) button.appendChild(el('span', 'sel-price', price));
+    text.appendChild(name);
+    if (choice.soldOut) text.appendChild(el('span', 'sel-state', SiteCopy.t('Sold out')));
+    else if (choice.price > 0) text.appendChild(el('span', 'sel-price', `+${choice.price} ${CURRENCY}`));
+    button.appendChild(text);
     button.addEventListener('click', () => {
+      if (button.getAttribute('aria-disabled') === 'true') return;
       const selected = selectedFor(group).includes(choice.id);
       const picked = selectedFor(group);
       sheetState.choices[group.id] = !multi ? [choice.id]
@@ -522,7 +543,7 @@
         : event.key === 'ArrowUp' || event.key === (rtl ? 'ArrowRight' : 'ArrowLeft') ? -1 : 0;
       if (!step) return;
       event.preventDefault();
-      const enabled = [...row.querySelectorAll('.option:not(:disabled)')];
+      const enabled = [...row.querySelectorAll('.option:not([aria-disabled="true"])')];
       enabled[(enabled.indexOf(button) + step + enabled.length) % enabled.length]?.focus();
     });
     row.appendChild(button);
@@ -530,17 +551,18 @@
 
   function renderGroups(product) {
     optionsHost.replaceChildren();
-    product.options.forEach((group) => {
-      const wrap = el('div', 'option-group');
-      const heading = el('p', 'group-label', group.label);
-      if (group.rich) {
-        const instruction = group.selection === 'multi' ? SiteCopy.t('Choose up to {max}', { max: group.max }) : SiteCopy.t(group.required ? 'Required' : 'Optional');
-        heading.appendChild(el('span', '', instruction));
-      }
-      wrap.appendChild(heading);
-      const row = el('div', group.choices.length > 2 ? 'options is-grid' : 'options');
+    product.options.forEach((group, i) => {
+      const wrap = el('section', 'option-group');
+      // heading: the group's name, its Required or Optional pill, and the choice rule under it
+      const head = el('div', 'og-head');
+      const label = el('p', 'group-label', group.label);
+      label.id = `og-${i}`;
+      label.appendChild(el('span', `og-req${group.required ? ' is-required' : ''}`, SiteCopy.t(group.required ? 'Required' : 'Optional')));
+      head.append(label, el('p', 'og-help', SiteCopy.t(group.selection === 'multi' ? 'Choose up to {max}' : 'Choose 1', { max: group.max })));
+      wrap.appendChild(head);
+      const row = el('div', 'options');
       row.setAttribute('role', group.selection === 'multi' ? 'group' : 'radiogroup');
-      row.setAttribute('aria-label', group.label);
+      row.setAttribute('aria-labelledby', label.id);
       wrap.appendChild(row);
       optionsHost.appendChild(wrap);
       group.choices.forEach((choice) => renderChoice(choice, group, row));
@@ -551,7 +573,11 @@
   // The unit price is fixed when the window fills; only the counter and total update below.
   function updatePrice() {
     qtyEl.setAttribute('value', String(sheetState.qty));
+    document.getElementById('qty-minus').disabled = sheetState.qty <= 1;
     totalEl.setAttribute('value', String(Math.round((current.price + optionDelta()) * sheetState.qty * 100) / 100));
+    // a deal's total also shows the original total struck through (final-next's sheet-total-was)
+    totalWasEl.hidden = !current.was;
+    totalWasEl.textContent = current.was ? (Math.round((current.was + optionDelta()) * sheetState.qty * 100) / 100).toFixed(2) : '';
   }
 
   const slideIndex = () => Math.round(Math.abs(photoTrack.scrollLeft) / SLIDE_STEP);
@@ -579,6 +605,7 @@
         : group.defaultIds || (group.defaultId ? [group.defaultId] : []);
       return [group.id, ids.slice(0, limit)];
     })) };
+    clearTimeout(addLabelTimer);
     addCartBtn.textContent = SiteCopy.t(edit ? 'Save' : 'Add to cart');
 
     photoTrack.replaceChildren();
@@ -601,7 +628,8 @@
     sheetDesc.textContent = p.longDesc;
     renderDetails(p.details);
     renderGroups(p);
-    sheetPrice.textContent = fmtPrice(p.price);
+    // a deal shows its original price struck through before the price (final-next's sheet-was)
+    sheetPrice.replaceChildren(...(p.was ? [el('s', 'sheet-was', p.was.toFixed(2))] : []), document.createTextNode(fmtPrice(p.price)));
     updatePrice();
 
     sheetClose.setAttribute('aria-label', SiteCopy.t('Close'));
@@ -669,6 +697,10 @@
     // Snapshot the visible decoded photo before the sheet starts closing.
     const photoUrl = visiblePhotoUrl();
     addCartBtn.disabled = true;
+    // the button confirms the add for 1.4 s (final-next: "Added 1 to cart"), then reads Add to cart again
+    addCartBtn.textContent = SiteCopy.t('Added {count} to cart', { count: qty });
+    clearTimeout(addLabelTimer);
+    addLabelTimer = setTimeout(() => { addCartBtn.textContent = SiteCopy.t('Add to cart'); }, 1400);
     flyToCart(photoUrl, () => {
       window.Cart.add(line, qty);
       addCartBtn.disabled = false;

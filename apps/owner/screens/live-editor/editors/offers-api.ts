@@ -3,6 +3,7 @@
 import { ownerGet, ownerPost, ownerPut } from "@/apps/owner/api";
 import type { EditorContext } from "./photo-picker";
 import type { OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
+import type { CatalogDetails, CatalogOption } from "@/apps/owner/screens/catalog/catalog-model";
 
 export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker";
 /** "price" is one fixed price (minor units) over all listed products; "fixed" is an amount off one product, kept for existing offers. */
@@ -14,6 +15,10 @@ export type OfferDraft = {
   /** Sticker text in both languages for a text sticker kind; the kind's default is used when absent. */
   stickerText?: OfferStickerText;
   imageAssetId?: string; stickerAssetId?: string;
+  /** Tags and facts shown in the bundle's item window (the product details shape). */
+  details?: Pick<CatalogDetails, "tags" | "facts">;
+  /** The bundle's own option groups (a choice of items), in the product option shape. */
+  options?: CatalogOption[];
 };
 export type OfferSchedule = {
   id: string; revision: number; generation: number; endsAtUtc: string | null; draft: OfferDraft;

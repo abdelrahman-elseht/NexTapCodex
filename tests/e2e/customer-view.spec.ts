@@ -525,6 +525,7 @@ test.describe("customer view (repo page)", () => {
   });
 
   test("cart edit: a merge past 9 keeps 9 and shows Max 9 per item", async ({ page }) => {
+    test.slow(); // 9 adds on a 4x-throttled CPU, like the stepper test
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     const defaults = await addLine(page, { change: false, extraQuantity: 8 });

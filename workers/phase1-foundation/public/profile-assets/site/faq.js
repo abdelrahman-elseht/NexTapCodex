@@ -27,7 +27,7 @@
   const payment = document.getElementById("payment-band")
   const footer = document.getElementById("footer-host")
   const root = document.documentElement
-  const bandTop = parseFloat(band.style.top)
+  const bandTop = parseFloat(band.style.top)   // NaN on the bound page, which is in flow and needs no tops
   const paymentGap = 32   // the space between the FAQ and the payment band (was 44; trimmed by a notch)
   const footerGap = parseFloat(footer.style.top) - parseFloat(payment.style.top)
   const openItem = () => items.find((item) => item.querySelector(".faq-q").getAttribute("aria-expanded") === "true")
@@ -48,8 +48,10 @@
     root.classList.remove("faq-ready")   // no transition while measuring
     band.style.height = "auto"
     closedHeight = band.offsetHeight - answerHeight(openItem())   // the measured open answer, not the shared height
-    payment.style.top = `${bandTop + closedHeight + paymentGap}px`
-    footer.style.top = `${bandTop + closedHeight + paymentGap + footerGap}px`
+    if (!Number.isNaN(bandTop)) {
+      payment.style.top = `${bandTop + closedHeight + paymentGap}px`
+      footer.style.top = `${bandTop + closedHeight + paymentGap + footerGap}px`
+    }
     place()
     requestAnimationFrame(() => root.classList.add("faq-ready"))
   }

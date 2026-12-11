@@ -63,6 +63,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Share profile": "مشاركة الملف",
   "Save contact": "حفظ جهة الاتصال",
   "Get directions": "الحصول على الاتجاهات",
+  "Link copied": "تم نسخ الرابط",
   "Powered by": "مدعوم من",
   "Add to contacts": "إضافة إلى جهات الاتصال",
   "Today's update": "تحديث اليوم",

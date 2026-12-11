@@ -324,7 +324,6 @@
         countdownAfter: SiteCopy.t('seconds. Press Cancel if you are still not sure.'),
         cancelLabel: SiteCopy.t('Cancel'),
         openLabel: SiteCopy.t('Open WhatsApp'),
-        blockedHint: SiteCopy.t('Your browser blocked the new tab. Press Open WhatsApp to continue.'),
         invalid: SiteCopy.t('Review changed items or contact the business directly.'),
         noDestination: SiteCopy.t('This business has no WhatsApp number yet.'),
       },
@@ -332,22 +331,18 @@
     let cfKey = null;
     let cfTimer = null;
     let cfHost = null;
-    let cfTab = null;   // the tab opened by the Confirm tap, navigated to WhatsApp when the countdown ends
     const cfWhen = new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const closeTab = () => { if (cfTab && !cfTab.closed) cfTab.close(); cfTab = null; };
     const closeConfirmReceipt = () => {
       clearInterval(cfTimer);
       cfTimer = null;
-      closeTab();
       if (cfHost) { cfHost.remove(); cfHost = null; }
       if (cfKey) { document.removeEventListener('keydown', cfKey); cfKey = null; }
     };
     // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
     const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(', ');
-    // `tab` is the tab the Confirm tap opened (null when the order is on-site or the tap could not open one)
-    const showConfirmReceipt = (tab, pagerSent = false) => {
+    // No new tab is opened for WhatsApp: iOS Safari would switch to a blank tab and leave the receipt in the background.
+    const showConfirmReceipt = (pagerSent = false) => {
       closeConfirmReceipt();
-      cfTab = tab;
       const modeId = SEGMENTS[mode].id;
       const viaWA = modeId !== 'dine_in';   // delivery or pickup: pending, then WhatsApp
       const statusEl = summaryEl.querySelector('.cart-status');
@@ -356,7 +351,7 @@
         : viaWA && !SiteCartOrder.isHandoffDestination(SITE_RAW.settings.whatsapp) ? CF.whatsapp.noDestination : '';
       statusEl.textContent = problem;
       statusEl.hidden = !problem;
-      if (problem) { closeTab(); return; }
+      if (problem) return;
       const now = new Date();
       const when = cfWhen.format(now);
       const orderNo = 'NS-' + String(now.getTime()).slice(-5);
@@ -439,27 +434,18 @@
       host.addEventListener('click', e => { if (e.target === host) closeConfirmReceipt(); });
       if (viaWA) {
         const cancel = host.querySelector('[data-cf-cancel]');
-        const hint = host.querySelector('[data-cf-hint]');
-        // WhatsApp opens in a new tab; a browser that blocks it (the tap was long ago) leaves the Open WhatsApp button to do it
-        const openWhatsApp = () => {
-          const tab = cfTab;
-          cfTab = null;
-          if (tab && !tab.closed) { tab.opener = null; tab.location.href = waUrl; return; }
-          // no tab from the tap (blocked): try once more; if that is blocked too, the Open WhatsApp button is the way in
-          const opened = window.open(waUrl, '_blank');
-          if (opened) opened.opener = null;
-          else { hint.textContent = CF.whatsapp.blockedHint; cancel.hidden = true; host.querySelector('.cf-done').focus(); }
-        };
+        // at zero the same tab goes to WhatsApp (as final-next does): a new tab would be blank on iOS Safari
+        const openWhatsApp = () => { location.href = waUrl; };
         let stopped = false;   // set by Cancel or Open WhatsApp: the countdown must not start (or continue) after that
         // Cancel closes the receipt and returns to the cart; nothing is sent and the cart is unchanged
         cancel.addEventListener('click', () => {
           stopped = true;
           closeConfirmReceipt();
         });
-        // Open WhatsApp: the link opens its own tab, so the tab from the tap is closed rather than left blank
-        host.querySelector('.cf-done').addEventListener('click', () => { stopped = true; clearInterval(cfTimer); cfTimer = null; closeTab(); });
+        // Open WhatsApp is a tap on a real link (opens its own tab); it stops the countdown
+        host.querySelector('.cf-done').addEventListener('click', () => { stopped = true; clearInterval(cfTimer); cfTimer = null; });
         // countdown: starts only once the receipt has finished printing (the stamp drop ends at about 2.1 s),
-        // one tick a second; at zero WhatsApp opens in a new tab
+        // one tick a second; at zero WhatsApp opens
         const count = host.querySelector('[data-cf-count]');
         let left = CF.redirectSeconds;
         let started = false;
@@ -478,7 +464,6 @@
         host.querySelector('.cf-done').addEventListener('click', closeConfirmReceipt);
       }
     };
-    // The tab opens inside the tap (a browser blocks a window opened later, after the countdown)
     summaryEl.addEventListener('click', async e => {
       if (!e.target.closest('.cart-confirm')) return;
       const button = e.target.closest('.cart-confirm');
@@ -524,11 +509,10 @@
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }
         finally { button.disabled = false; }
-        showConfirmReceipt(null, sent);
+        showConfirmReceipt(sent);
         return;
       }
-      const handoff = SiteCartOrder.isHandoffDestination(SITE_RAW.settings.whatsapp);
-      showConfirmReceipt(handoff ? window.open('about:blank', '_blank') : null);
+      showConfirmReceipt();
     });
 
     itemsEl.addEventListener('click', e => {

@@ -17,11 +17,13 @@ const actionGlyphs = {
 const socialGlyphs: Record<string, string> = {
   instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>',
   facebook: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>',
+  tiktok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.9 2.4 4.9 5.5 5.2"/></svg>',
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z"/></svg>',
 };
 
-function footerAction(href: string, glyph: string, label: string): string {
-  return `<li><a href="${href}" class="footer-action">${glyph}${escapeHtml(label)}</a></li>`;
+/** One profile action: the glyph beside its label. `attrs` carries the action's hook (share) or analytics attribute. */
+function footerAction(href: string, glyph: string, label: string, attrs = ""): string {
+  return `<li><a href="${href}" class="footer-action"${attrs}>${glyph}<span>${escapeHtml(label)}</span></a></li>`;
 }
 
 /** Social icons from the owner's links; a link with neither a built-in glyph nor an icon file is left out. */
@@ -56,8 +58,8 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     '  <footer class="footer">',
     '    <div class="footer-top" data-reveal>',
     `      <ul class="footer-actions" aria-label="${escapeHtml(copy("Profile"))}">`,
-    `        ${footerAction("#", actionGlyphs.share, copy("Share profile"))}`,
-    `        ${footerAction(vcard ? safeHref(vcard) : "#", actionGlyphs.save, copy("Save contact"))}`,
+    `        ${footerAction("#", actionGlyphs.share, copy("Share profile"), ` data-share-profile data-copied="${escapeHtml(copy("Link copied"))}"`)}`,
+    `        ${footerAction(vcard ? safeHref(vcard) : "#", actionGlyphs.save, copy("Save contact"), vcard ? analyticsAttr(model.analyticsActions, "vcard") : "")}`,
     `        ${footerAction(safeHref(model.actions.directions), actionGlyphs.directions, copy("Get directions"))}`,
     "      </ul>",
     `      ${footerSocials(model, copy)}`,
