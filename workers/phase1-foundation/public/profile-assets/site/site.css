@@ -1298,11 +1298,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
 
   /* Light press for the catalog cards and any other role=button (final-next's page-wide press): transform only, 160 ms,
-     0.98 while pressed. The tactile buttons below override it for buttons; the choice rows are role=radio/checkbox. */
-  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), [role="button"], .offer) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
-  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), [role="button"], .offer):active { transform: scale(0.98); }
+     0.98 while pressed. The tactile buttons below override it for buttons; the choice rows are role=radio/checkbox.
+     The category chips are left out: a pressed chip's scale gave it its own layer order, which put its photo and label
+     under the shared pill, so the selected chip showed as an empty pill while a finger held it (a swipe of the row). */
+  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: scale(0.98); }
   @media (prefers-reduced-motion: reduce) {
-    :where(button:not(:disabled, .see-more, .cart-act, .cart-seg), [role="button"], .offer):active { transform: none; }
+    :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: none; }
   }
 
   /* ---------- Primary buttons: layered "tactile" depth. The stack is defined once here and shared.
