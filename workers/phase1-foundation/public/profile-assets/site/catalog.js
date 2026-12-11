@@ -412,12 +412,8 @@
   window.addEventListener('load', refreshChips);
   if (document.fonts) document.fonts.ready.then(refreshChips);
 
-  function chooseChip(i) {
-    // Read before anything is written (no extra layout): where the list starts on the page now. The list's top does not
-    // move when the category changes, so this is where it will be.
-    const page = wrapEl.closest('.page');
-    const box = page && page.getBoundingClientRect(), top = page && wrapEl.getBoundingClientRect().top - box.top;
-    const scale = page ? page.clientHeight / box.height : 1;   // screen px to the page's own px (zoom)
+  // the chip row shows chip i as chosen and the state takes its category (the list itself is left to the caller)
+  function setChip(i) {
     motionDir = i >= chipIndex ? 1 : -1;   // the direction the lists slide in (or stagger in from)
     chipIndex = i;
     state.category = CHIPS[i].category;
@@ -425,6 +421,15 @@
     chipButtons.forEach((b, j) => setLabelOpen(b, j === i));
     chipPill.move(i);
     keepChipVisible(chipButtons[i]);
+  }
+
+  function chooseChip(i) {
+    // Read before anything is written (no extra layout): where the list starts on the page now. The list's top does not
+    // move when the category changes, so this is where it will be.
+    const page = wrapEl.closest('.page');
+    const box = page && page.getBoundingClientRect(), top = page && wrapEl.getBoundingClientRect().top - box.top;
+    const scale = page ? page.clientHeight / box.height : 1;   // screen px to the page's own px (zoom)
+    setChip(i);
     wipe();
     // The page moves down the way SEE MORE does, so the chosen category's heading sits about 15% from the top and its
     // first items show (owner: a tester tapped a category and asked where the photos were). Skipped when already there.
@@ -495,7 +500,7 @@
     return top;
   };
 
-  function startWipe() {
+  function startWipe(run = true) {
     const oldH = sectionsEl.offsetHeight;
     // The frozen copy of the old list holds only the sections on screen, without their hidden cards: copying the whole
     // catalog (every section and every hidden card) on each switch was the main cost of a switch, and it grew with the menu.
@@ -531,7 +536,7 @@
     wrapEl.style.overflow = 'hidden';
     wrapEl.style.minHeight = `${oldH}px`;
     paintWipe(w, 0);
-    runWipe(1, 900, finishWipe);
+    if (run) runWipe(1, 900, finishWipe);
   }
 
   // called after the chip has set state.category
@@ -599,6 +604,73 @@
       }
     });
   });
+
+  /* ---------- Swipe between categories ---------- */
+  // Owner (Dec 11): a sideways drag on the item lists switches category; the chip tap's push follows the finger and the
+  // chip pill moves with it. Let go past 30% of the width, or flick faster than 0.5 px/ms, to switch; otherwise it slides
+  // back. At the first and last category the list stretches like a rubber band (60px at most) and springs back; a
+  // deliberate pull past 45% of the width, or a flick faster than 0.9 px/ms, goes on to the next tab. The direction is
+  // decided in the first 10px, so a scroll never switches, and only the category it moves to is rendered. Swipes
+  // anywhere else on the page still change tabs (shell.js leaves this box alone).
+  let sw = null;
+  let swiped = false;
+  wrapEl.addEventListener('pointerdown', (e) => {
+    swiped = false;
+    sw = e.button || wipeRef ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, t: e.timeStamp, v: 0, d: 0 };
+  });
+  wrapEl.addEventListener('pointermove', (e) => {
+    if (!sw || e.pointerId !== sw.id) return;
+    const dx = e.clientX - sw.x;
+    if (!sw.on) {
+      if (Math.abs(e.clientY - sw.y) > Math.abs(dx) && Math.abs(e.clientY - sw.y) > 10) { sw = null; return; }
+      if (Math.abs(dx) < 10) return;
+      sw.on = swiped = true;
+      wrapEl.setPointerCapture(e.pointerId);
+      sw.z = Number(document.querySelector('.app').dataset.scale) || 1;
+      sw.W = wrapEl.clientWidth;
+      sw.dir = dx < 0 ? 1 : -1;   // 1: the next category, coming in from the right
+      sw.from = chipIndex;
+      sw.to = chipIndex + sw.dir;
+      if (sw.to < 0 || sw.to >= CHIPS.length) sw.to = null;
+      else if (!reduceMotion.matches) { setChip(sw.to); startWipe(false); }
+    }
+    sw.v = (e.clientX - sw.lx) / sw.z / Math.max(1, e.timeStamp - sw.t);
+    sw.lx = e.clientX;
+    sw.t = e.timeStamp;
+    sw.d = dx / sw.z;
+    if (reduceMotion.matches) return;
+    if (sw.to !== null) paintWipe(wipeRef, Math.min(1, Math.max(0, -sw.d * sw.dir / sw.W)));
+    else sectionsEl.style.transform = `translate3d(${Math.sign(sw.d) * 60 * (1 - 1 / (Math.abs(sw.d) * 0.55 / 60 + 1))}px, 0, 0)`;
+  });
+  const endSwipe = (e) => {
+    if (!sw || e.pointerId !== sw.id) return;
+    const s = sw;
+    sw = null;
+    if (!s.on) return;
+    const pull = -s.d * s.dir;    // how far it went the way it started
+    const flick = -s.v * s.dir;   // how fast it was moving that way when let go
+    if (s.to === null) {
+      sectionsEl.style.transition = 'transform 400ms var(--jelly-ease)';
+      sectionsEl.style.transform = '';
+      setTimeout(() => { sectionsEl.style.transition = ''; }, 400);
+      if (pull > 0.45 * s.W || flick > 0.9) document.querySelectorAll('.tab')[s.dir > 0 ? 2 : 0]?.click();
+      return;
+    }
+    if (pull > 0.3 * s.W || flick > 0.5) {
+      // a list scrolled past its top comes back into view, so a shorter category never leaves the page jumping
+      const page = wrapEl.closest('.page');
+      const box = page.getBoundingClientRect(), top = wrapEl.getBoundingClientRect().top - box.top;
+      if (top < 0) glideBy(page, (top - box.height * 0.15) * page.clientHeight / box.height);
+      if (reduceMotion.matches) { setChip(s.to); wipe(); } else runWipe(1, 900, finishWipe);
+    } else if (!reduceMotion.matches) {
+      setChip(s.from);
+      runWipe(0, 900, () => { render(); shownCat = state.category; finishWipe(); });
+    }
+  };
+  wrapEl.addEventListener('pointerup', endSwipe);
+  wrapEl.addEventListener('pointercancel', endSwipe);
+  // a swipe that ends on a card or SEE MORE does not also open it
+  wrapEl.addEventListener('click', (e) => { if (swiped) { e.stopPropagation(); e.preventDefault(); swiped = false; } }, true);
 
   /* ---------- Search ---------- */
   // Suggestions under the field while typing (owner, Dec 11): matching categories, then item names, 4 rows at most,

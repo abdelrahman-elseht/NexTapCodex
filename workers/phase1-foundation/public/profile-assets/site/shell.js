@@ -337,7 +337,7 @@
     // or before it to snap back. Carousels and the item window keep their own horizontal gestures.
     const stage = document.querySelector('.stage');
     const app = document.querySelector('.app');
-    const SWIPE_SKIP = '.carousel, .scroll-row, .chips, .photo-track, dialog';
+    const SWIPE_SKIP = '.carousel, .scroll-row, .chips, .photo-track, dialog, #sections-wrap';   // the item lists swipe between categories (catalog.js)
     let drag = null;
     let suppressClick = false;
 
