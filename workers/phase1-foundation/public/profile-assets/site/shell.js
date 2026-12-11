@@ -486,16 +486,17 @@
   });
 
   // Pull to refresh (owner, Dec 11): the open page itself is pulled down from the top and stretches like a rubber band;
-  // the space above it is the page colour (the html background), so nothing else is drawn. Let go past the threshold and
-  // it bounces onto it and holds while the page is fetched (at least .6s, at most 1.5s), then springs back and reloads.
-  // Let go before it and it springs back. Only the open page moves (its own layer, as in the tab slide), written at most
+  // the space above it is the page colour (the html background), so nothing else is drawn. The fresh page is fetched as
+  // soon as the pull passes the threshold, before the finger lifts. Let go past it and the page bounces onto it, holds a
+  // moment (until the fetch is done: at least .4s, at most 1.2s), and springs back; the reload starts while it is still
+  // springing, so the new page comes the moment it is back. Let go before it and it springs back. Only the open page moves (its own layer, as in the tab slide), written at most
   // once a frame with no layout read. The first 8px decide the direction from anywhere at the top of a page (offer cards,
   // photo rows and chips included); only a pull down starts it, never inside a window.
   (() => {
     const app = document.querySelector('.app');
     if (!app) return;
     const MAX = 200, AT = 80;
-    let pull = null, page = null, busy = false, raf = 0, g = 0;
+    let pull = null, page = null, busy = false, raf = 0, g = 0, ready;
     const move = (v, t) => { page.style.transition = t; page.style.transform = v ? `translate3d(0,${v}px,0)` : ''; };
     const back = (then) => { move(0, 'transform .4s cubic-bezier(.3,0,.2,1)'); setTimeout(() => { page.style.transition = ''; then?.(); }, 400); };
     app.addEventListener('touchstart', (e) => {
@@ -512,6 +513,7 @@
         pull.on = page = pull.p;
       }
       g = MAX * (1 - Math.exp(-Math.max(0, dy - 8) / MAX));
+      if (g >= AT && !ready) ready = fetch(location.href, { credentials: 'same-origin' }).catch(() => {});
       raf ||= requestAnimationFrame(() => { raf = 0; move(g, 'none'); });
     }, { passive: true });
     const end = () => {
@@ -523,9 +525,9 @@
       if (g < AT) return back();
       busy = true;
       move(AT, 'transform .45s cubic-bezier(.3,1.5,.5,1)');
-      const ready = fetch(location.href, { credentials: 'same-origin' }).catch(() => {});
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      Promise.race([Promise.all([ready, wait(600)]), wait(1500)]).then(() => back(() => location.reload()));
+      // the old page stays on screen until the new one paints, so reloading 150ms into the spring lets it finish
+      Promise.race([Promise.all([ready, wait(400)]), wait(1200)]).then(() => { back(); setTimeout(() => location.reload(), 150); });
     };
     app.addEventListener('touchend', end);
     app.addEventListener('touchcancel', end);
