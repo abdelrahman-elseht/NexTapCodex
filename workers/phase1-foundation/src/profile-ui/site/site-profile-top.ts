@@ -66,10 +66,17 @@ function logoWindow(model: BusinessProfileViewModel, ed: EditorMarks): string {
   ].join("");
 }
 
+// A page with no cover photo gets no cover box: an empty src drew a broken-image mark in the hero, and the tint alone
+// drew a darker band across the lower hero (published page of a business without a cover, Dec 11).
+function heroCover(model: BusinessProfileViewModel): string {
+  if (!model.cover.src && !model.cover.mediaAssetId) return "";
+  return `<div class="site-hero-cover"><img${siteImageSources(model.mediaBasePath, model.cover)} alt=""><div class="site-hero-tint"></div></div>`;
+}
+
 function hero(model: BusinessProfileViewModel, ed: EditorMarks): string {
   return [
     `<section class="site-hero"${sectionAttrs(ed, "profile-hero")}>`,
-    `<div class="site-hero-cover"><img${siteImageSources(model.mediaBasePath, model.cover)} alt=""><div class="site-hero-tint"></div></div>`,
+    heroCover(model),
     heroLogo(model, ed),
     `<h1 class="site-hero-name pop-sb">${heroName(model.businessName)}</h1>`,
     heroRows(model),
