@@ -80,7 +80,7 @@ class FlowNumber extends HTMLElement {
     if (name === 'value') {
       const prev = this.num;
       this.num = Number(newVal) || 0;
-      if (this._vis) this.draw(true, this.num - prev);
+      if (this._vis) this.draw(!document.hidden, this.num - prev);   // a hidden tab draws the new value without rolling
       else this._dirty = true;
     } else if (name === 'trend') {
       if (this._vis) this.draw(false);
@@ -185,6 +185,21 @@ class FlowNumber extends HTMLElement {
       moves[k].style.transform = 'translate(-50%,' + (-moves[k + 1]) + 'em)';
       moves[k]._p = moves[k + 1];
     }
+    // A roll always ends on its number: a little after the roll's time, every reel is set to its final place with the
+    // rolls off. Safari can leave a roll drawn halfway (a change mid-roll, or a window scrolled while it rolled); the
+    // set-again (an equal transform written differently) makes it draw the final frame. A new change restarts the clock.
+    clearTimeout(this._settle);
+    if (moves.length) this._settle = setTimeout(() => this.settle(), 720);
+  }
+
+  settle() {
+    const w = this.wrap;
+    w.classList.add('snap');
+    for (const slot of w.children) {
+      const reel = slot.firstChild;
+      if (reel && reel._p !== undefined) reel.style.transform = 'translate(-50%,' + (-reel._p) + 'em) rotate(0deg)';
+    }
+    requestAnimationFrame(() => w.classList.remove('snap'));
   }
 }
 customElements.define('flow-number', FlowNumber);

@@ -1280,7 +1280,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sel-row[aria-checked="true"] .sel-ctl { border-color: var(--primary); }
   .sel-row[aria-disabled="true"] .sel-ctl { opacity: .45; }
   .sel-text { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-  .sel-name { min-width: 0; overflow-wrap: break-word; hyphens: manual; }  /* words wrap whole; a word breaks only if it cannot fit a column on its own */
+  .sel-name { min-width: 0; hyphens: none; }  /* words wrap only at spaces, never inside a word: a choice whose longest word is wider than its column spans two (catalog.js) */
   .sel-row[aria-disabled="true"] .sel-name { color: var(--small-txt); }
   .sel-price, .sel-state { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) {
@@ -2057,7 +2057,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     #preloader { display: none; }
 }
   .cf-content { width: 100%; min-height: 0; flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; padding: 0; }
-  .cf-item, .cf-sums dd { overflow-wrap: anywhere; }
+  .cf-item { overflow-wrap: break-word; }   /* a name breaks inside a word only if that one word is wider than the whole line */
+  .cf-sums dd { overflow-wrap: anywhere; }
 .band[hidden] { display: none; }
 .site-head { position: relative; width: 390px; height: 66px; background: var(--primary); }
 

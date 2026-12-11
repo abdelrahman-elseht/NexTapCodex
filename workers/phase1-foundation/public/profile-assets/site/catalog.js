@@ -651,6 +651,11 @@
     const text = el('span', 'sel-text');
     const name = el('span', 'sel-name', choice.label);
     name.dir = 'auto';
+    // A word never breaks (owner): a choice whose longest word is wider than its column (about 66px of text beside the
+    // circle) takes two columns, or all three. The words are measured off-screen once, when the item's rows are built.
+    const font = document.documentElement.dir === 'rtl' ? 'Tajawal' : '"Open Sans"';
+    const widest = Math.max(...choice.label.split(/\s+/).map((word) => textWidth(word, `400 14px ${font}`)));
+    if (widest > 66) button.style.gridColumn = `span ${widest > 170 ? 3 : 2}`;
     text.appendChild(name);
     if (choice.soldOut) text.appendChild(el('span', 'sel-state', SiteCopy.t('Sold out')));
     else if (choice.price > 0) text.appendChild(el('span', 'sel-price', `+${choice.price} ${CURRENCY}`));
