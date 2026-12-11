@@ -77,8 +77,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .flip-card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 750ms cubic-bezier(0.33, 0, 0.2, 1); }
   .flip:has(.flip-toggle:checked) .flip-card { transform: rotateY(180deg); }
   /* the flip hint (services.js): tips over and back, settling with a little give */
-  .flip-card.is-peek { animation: flip-peek 480ms cubic-bezier(0.33, 0, 0.2, 1); }
-  @keyframes flip-peek { 45% { transform: rotateY(20deg); } 75% { transform: rotateY(-3deg); } }
+  .flip-card.is-peek { animation: flip-peek 650ms cubic-bezier(0.33, 0, 0.2, 1); }
+  @keyframes flip-peek { 40% { transform: rotateY(32deg); } 72% { transform: rotateY(-5deg); } }
   .flip-face { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius-card); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .flip-front { transform: rotateY(0deg); visibility: visible; transition: visibility 0s linear 0s; }
   .flip-back { display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-3); padding: 20px 20px 72px; transform: rotateY(180deg); visibility: hidden; transition: visibility 0s linear 600ms; background: var(--primary); color: var(--white); }
@@ -108,7 +108,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-page.cart-is-empty .cart-block { flex: 1; }
   .cart-page.cart-is-empty .cart-items { flex: 1; justify-content: center; }
   /* the CTA sits above the tap layer, so it can be pressed on the flipped card (same pattern as FlipCard's cta) */
-  .flip-cta { text-decoration: none; position: absolute; left: 0; right: 0; bottom: 12px; margin: 0 auto; width: 200px; height: var(--control-lg); z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-button); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
+  .flip-cta { text-decoration: none; position: absolute; left: var(--space-4); right: var(--space-4); bottom: 12px; height: var(--control-lg); z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-button); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
   .flip-cta:hover { background: var(--white); }
   .flip-cta svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; fill: none; stroke: currentColor; transition: transform 300ms; }
   .flip-cta:hover svg { transform: translateX(4px); }
@@ -2187,6 +2187,9 @@ button.gallery-card { padding: 0; border: 0; background: var(--secondary); curso
 .gallery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .gallery-grid:empty { display: none; }
 #gallery-view .md-photo-tint { display: none; }
+/* The extra photos come in with the window itself, not after it (owner, Dec 11): fading them in later left a large empty
+   panel under the main photo for the first part of the open. A photo still decoding shows its tinted box in place. */
+#gallery-view.md-opening .gallery-grid { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .search-field svg, .filter-btn .knob, .search-suggest { animation: none !important; transition: none !important; }
   .page { transition-duration: .01ms !important; }
