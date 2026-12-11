@@ -202,6 +202,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 
 <!-- Bottom navigation: Home / Catalog / Cart -->
 <nav class="tabbar" aria-label="Main">
+  <div class="tabbar-tint" aria-hidden="true"></div>
   <svg class="tabbar-bar" viewBox="0 0 430 70" preserveAspectRatio="none" aria-hidden="true">
     <path id="tabbar-shape" fill="var(--primary)" d="M22 0H13.6667C43.6667 0 33.6667 44 71.6667 44C109.667 44 99.6667 0 129.667 0H408C420 0 430 10 430 22V70H0V22C0 10 10 0 22 0Z"></path>
   </svg>

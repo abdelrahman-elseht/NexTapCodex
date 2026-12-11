@@ -402,6 +402,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
       drop-shadow(0 1px 2px rgba(73, 15, 36, 0.22))
       drop-shadow(0 14px 22px rgba(73, 15, 36, 0.3));
   }
+  /* Safari 26 colours its bottom toolbar from a solid fixed element on the screen's bottom edge; the bar's SVG shape
+     does not count, so this strip sits behind the bar's solid lower part (below the home notch) in the same colour.
+     Without it Safari tints from the beige page after the intro (whose dark cover gave the right colour on a first visit). */
+  .tabbar-tint { position: fixed; left: 0; right: 0; bottom: 0; height: 24px; z-index: -1; background: var(--primary); pointer-events: none; }
   .tab-bubble {
     position: absolute;
     left: 0;

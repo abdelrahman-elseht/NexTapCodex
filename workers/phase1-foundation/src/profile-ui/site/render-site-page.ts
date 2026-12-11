@@ -80,6 +80,8 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, l
     "<head>",
     '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    // Browser bars in the navbar colour (--primary in site.css): Chrome on Android and Safari before iOS 26 read this.
+    '<meta name="theme-color" content="#490f24">',
     `<title>${title}</title>`,
     firstPaintGate,
     ...fontLinks,

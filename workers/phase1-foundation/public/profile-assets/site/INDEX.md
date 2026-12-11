@@ -35,6 +35,8 @@ WhatsApp (slice 3c): the Confirm tap opens a blank tab (a browser allows this in
 
 Owner preview only (not in the public page): `editor-cart-sample.js` seeds one sample cart line before `cart.js` (removed on pagehide), and `editor-marks.js` tags the catalog DOM the engine renders (categories, products, offers, "+ Add" cards, the example offer). Both are added by `render-site-page.ts` when `editor: true`; their elements carry `nextap-editor-` classes so the pixel check can hide them.
 
+Browser bars: the page sets `theme-color` to the navbar colour (Chrome on Android, Safari before iOS 26), and `.tabbar-tint` is a fixed strip in that colour behind the navbar's solid lower part, which Safari 26 reads to colour its bottom toolbar on every load, not only during the first-visit intro. `html` is the same colour for any area the page does not cover.
+
 Arabic (RTL): `site-rtl.css` loads only on `dir="rtl"` pages (Tajawal and mirrored layout, including the item window close button). Scripts account for direction where needed in `shell.js` (tabs, badge, page slide and swipe) and `catalog.js` (chips, photo track and option arrow keys). The morph and Add flight measure the resulting physical positions.
 
 Navigation: Parent [profile-assets](../INDEX.md); renderer [profile-ui/site](../../../../src/profile-ui/site/INDEX.md).
