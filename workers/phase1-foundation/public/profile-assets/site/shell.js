@@ -107,7 +107,10 @@
       const pxLtr = bubbleCx * PX_W / SVG_W - BUBBLE_CX;
       const px = pxLtr;
       bubbles.forEach((b, i) => {
-        b.style.transform = `translate(${px}px, ${lift}px) scale(${scale})`;
+        // position on the translate property, size on transform: the tab-again wobble (the scale property, site.css) then
+        // squeezes the bubble in place; with the position inside transform it also slid the Catalog and Cart bubbles sideways
+        b.style.translate = `${px}px ${lift}px`;
+        b.style.transform = `scale(${scale})`;
         b.style.opacity = i === shown ? 1 : 0;
       });
       // While the cart bubble is on screen, the count sits on its top-right edge (bubble centre 71.67, 43, with its lift
