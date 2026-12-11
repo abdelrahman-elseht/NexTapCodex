@@ -36,10 +36,16 @@
   const openHeight = () => Math.max(...items.map((item) => answerHeight(item)))
   let closedHeight = 0
 
+  // The bound page (in flow) moves what is below an answer with transforms only (flip below); the raw prototype page keeps
+  // its CSS transitions. Classes and properties on <html> restyle the whole document, so the bound page leaves them alone.
+  const bound = Number.isNaN(bandTop)
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)")
+  if (bound) band.classList.add("faq-flip")
   const place = () => {
     const open = !!openItem()
     const extra = open ? openHeight() : 0
     band.style.height = `${closedHeight + extra}px`
+    if (bound) return
     root.style.setProperty("--faq-shift", `${extra}px`)
     root.toggleAttribute("data-faq-open", open)
   }
@@ -65,21 +71,83 @@
   // The first measure can run before the web fonts apply, which leaves the band at the fallback height. Measure again once they are ready.
   document.fonts.ready.then(layout)
 
+  // Opening or closing an answer used to animate the answer slot (grid rows) and the section's height, so the whole page
+  // was laid out again on every frame. On an iPhone that took longer than a frame: the fast start of the ease showed as a
+  // few big jumps, and only the slow end looked smooth (owner, Dec 11). Now the new layout is applied once, and the
+  // questions and sections below glide from where they were to where they now are with a transform (no layout per frame).
+  // The opening answer is uncovered from the top as the questions below glide down (a clip on the same curve), as the
+  // growing slot did. A closing answer fades first (0.16 s), then everything below glides up.
+  const below = []
+  for (let n = band; n && !n.classList.contains("page"); n = n.parentElement) {
+    for (let s = n.nextElementSibling; s; s = s.nextElementSibling) below.push(s)
+  }
+  const FLIP_MS = 420
+  let flipTimer = 0
+  const glide = (apply, opening) => {
+    if (!bound || reduce.matches) { apply(); return }
+    const moving = [...faq.children, ...below]
+    const page = faq.closest(".page")
+    const zoom = page ? page.getBoundingClientRect().height / page.clientHeight || 1 : 1
+    const from = moving.map((el) => el.getBoundingClientRect().top)   // where each one shows now, mid-glide included
+    moving.forEach((el) => { el.style.transition = "none"; el.style.transform = "" })
+    apply()
+    const moved = moving.filter((el, i) => {
+      const dy = (from[i] - el.getBoundingClientRect().top) / zoom
+      if (Math.abs(dy) < 0.5) { el.style.transition = ""; return false }
+      el.style.willChange = "transform"
+      el.style.transform = `translate3d(0, ${dy}px, 0)`
+      return true
+    })
+    if (!moved.length) return
+    const clip = opening && opening.querySelector(".faq-clip")
+    if (clip) { clip.style.transition = "none"; clip.style.clipPath = `inset(0 0 ${clip.offsetHeight}px 0)` }
+    requestAnimationFrame(() => {
+      moved.forEach((el) => {
+        el.style.transition = `transform ${FLIP_MS}ms var(--faq-ease)`
+        el.style.transform = ""
+      })
+      if (clip) { clip.style.transition = `clip-path ${FLIP_MS}ms var(--faq-ease)`; clip.style.clipPath = "inset(0 0 0 0)" }
+    })
+    clearTimeout(flipTimer)
+    flipTimer = setTimeout(() => {
+      moved.forEach((el) => { el.style.transition = ""; el.style.willChange = "" })
+      faq.querySelectorAll(".faq-clip").forEach((c) => { c.style.transition = ""; c.style.clipPath = "" })
+    }, FLIP_MS + 80)
+  }
+
+  // The question's state shows at once; the answer slot changes after a closing answer has faded.
+  let commitTimer = 0
+  const commit = (target) => {
+    clearTimeout(commitTimer)
+    const opening = target && !target.querySelector(".faq-track").hasAttribute("data-open") ? target : null
+    glide(() => {
+      items.forEach((other) => {
+        setOpen(other, other === target)
+        other.querySelector(".faq-track").removeAttribute("data-closing")
+      })
+      place()
+    }, opening)
+    if (!target) return
+    // an opened answer below the fold: the page moves down until the question and its answer sit above the navbar.
+    const page = faq.closest(".page")
+    window.SiteGlide?.reveal(page, () => {
+      const q = target.querySelector(".faq-q").getBoundingClientRect()
+      const zoom = page.getBoundingClientRect().height / page.clientHeight   // page px to screen px
+      return { top: q.top, bottom: q.bottom + answerHeight(target) * zoom }
+    })
+  }
+
   items.forEach((item) => {
     item.querySelector(".faq-q").addEventListener("click", () => {
       const wasOpen = item.querySelector(".faq-q").getAttribute("aria-expanded") === "true"
-      items.forEach((other) => setOpen(other, other === item && !wasOpen))
-      place()
-      // an opened answer below the fold: the page moves down until the question and its answer sit above the navbar.
-      // The answer is still opening, so its bottom is the question's bottom plus the answer row's laid-out height.
-      if (!wasOpen) {
-        const page = faq.closest(".page")
-        window.SiteGlide?.reveal(page, () => {
-          const q = item.querySelector(".faq-q").getBoundingClientRect()
-          const zoom = page.getBoundingClientRect().height / page.clientHeight   // page px to screen px
-          return { top: q.top, bottom: q.bottom + answerHeight(item) * zoom }
-        })
-      }
+      const target = wasOpen ? null : item
+      items.forEach((other) => other.querySelector(".faq-q").setAttribute("aria-expanded", String(other === target)))
+      const fading = items.filter((other) => other !== target && other.querySelector(".faq-track").hasAttribute("data-open"))
+      if (!bound || reduce.matches || !fading.length) { commit(target); return }
+      fading.forEach((other) => other.querySelector(".faq-track").setAttribute("data-closing", ""))
+      if (target) target.querySelector(".faq-track").removeAttribute("data-closing")
+      clearTimeout(commitTimer)
+      commitTimer = setTimeout(() => commit(target), 160)
     })
   })
 

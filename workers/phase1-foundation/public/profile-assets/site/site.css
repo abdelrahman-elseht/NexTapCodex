@@ -282,6 +282,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     #faq-band, .raw-abs #payment-band, .raw-abs #footer-host { transition: none; }
   }
   .faq-track[data-open] .faq-clip { visibility: visible; transition: none; }
+  /* Bound page: the slot and the section change in one step and faq.js glides what is below with transforms (no
+     layout per frame). A closing answer fades out first (data-closing), then its slot closes. */
+  #faq-band.faq-flip, #faq-band.faq-flip .faq-track, #faq-band.faq-flip .faq-clip { transition: none; }
+  .faq-track[data-open][data-closing] .faq-row { opacity: 0; transform: scale(0.9); animation: none; transition: opacity 0.16s cubic-bezier(0.4, 0, 1, 1), transform 0.16s cubic-bezier(0.4, 0, 1, 1); }
   .faq-row {
     display: flex;
     align-items: flex-end;

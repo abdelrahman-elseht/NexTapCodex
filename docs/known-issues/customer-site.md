@@ -112,3 +112,8 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 
 - Cause: the footer's IntersectionObserver fired mid slide as pages crossed the screen.
 - Fix: observer work that lands during a slide waits until it ends (`afterSlide` in `shell.js`).
+
+## FAQ answer opened with a few big jumps, then smoothly
+
+- Cause: opening or closing an answer animated the answer slot (`grid-template-rows`) and the FAQ section's height, so the tall, zoomed page was laid out again on every frame, and each step wrote a class and a custom property on `<html>`, which restyled the whole document. On a phone a frame took longer than its slot, so the fast start of the ease showed as jumps and only the slow end looked smooth.
+- Fix: on the bound page the new layout is applied once and `faq.js` glides the questions and sections below from their old place with a transform (FLIP), uncovering the answer with a clip on the same curve; a closing answer fades first. Nothing is written on `<html>`. The raw prototype page keeps its CSS transitions.
