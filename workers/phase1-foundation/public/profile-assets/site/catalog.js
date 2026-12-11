@@ -410,7 +410,6 @@
     wipeRef.snap.remove();
     sectionsEl.style.transform = '';
     wrapEl.style.overflow = '';
-    wrapEl.classList.remove('is-wiping');
     wipeRef = null;
   }
 
@@ -487,10 +486,9 @@
     photos.forEach((img) => { steady(img); img.loading = 'eager'; });
     const w = { snap, oldCat, e: 0, raf: null, dir: motionDir, started: false, W: wrapEl.clientWidth };
     wipeRef = w;
-    // the frame keeps the new list's own height (the old copy is cut at its bottom), and the cards' glass drops its live
-    // blur while both lists move: each moving card re-blurred the photo under it on every frame
+    // the frame keeps the new list's own height (the old copy is cut at its bottom). The cards keep their glass blur
+    // throughout: switching it off and on for the push rebuilt every card's layers twice per switch and showed as a flicker.
     wrapEl.style.overflow = 'hidden';
-    wrapEl.classList.add('is-wiping');
     paintWipe(w, 0);
     const decoded = Promise.all(photos.map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
     const twoFrames = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
