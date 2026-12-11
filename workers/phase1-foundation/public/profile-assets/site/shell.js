@@ -485,48 +485,53 @@
     }
   });
 
-  // Pull to refresh: the owner's crumple (their pull-to-refresh repo), made light for iPhone. The whole page is pulled
-  // down on a stiffening rubber band, the page colour shows in the gap above it, and creases gather around the pinch at
-  // the top. Past the notch the page gives a little and settles back onto it; let go there and the page reloads at once
-  // while it is yanked back up (a small dip, then the snap), with no blank screen in between.
-  // Light by design (Dec 11, after the iPhone test): the creases are painted once into a small canvas, so a pull only
-  // moves and fades a finished picture; the blurred lines are never drawn again while the finger moves. Each touch move
-  // writes one transform on the stage and one transform and one opacity on the canvas, with no layout read. The springs
-  // are CSS transitions. The first 8px decide the direction from anywhere at the top of a page (offer cards, photo rows
-  // and chips included); only a pull down starts it, never inside a window.
+  // Pull to refresh: the owner's crumple. Pulling down drags the page down and crumples it: the creases are gathered
+  // at a pinch on the top edge and stretch all the way down to the page, so the space above it reads as the page itself
+  // pulled and creased, in its own colour, never as an empty band. The pull stiffens like a rubber band. Let go past the
+  // threshold and the page settles onto it, holds a moment (the page is fetched meanwhile), springs back up smoothing
+  // the crumple out, and reloads the moment it is back. Let go before it and it springs back with no reload.
+  // Why it is light (Dec 11, after two iPhone tests): the owner's original changed a CSS variable on the page root on
+  // every move (the whole page restyled) and redrew three blurred SVG layers; the first port moved the whole stage (all
+  // three zoomed pages) and rescaled the blurred SVG, so Safari redrew it at full zoom each move. Now the pull moves only
+  // the open page, which is already its own layer (the tab slide moves it the same way), and stretches a picture of the
+  // creases painted once into a small canvas: two transforms and one opacity, written at most once a frame, with no
+  // layout read. The first 8px decide the direction from anywhere at the top of a page (offer cards, photo rows and
+  // chips included); only a pull down starts it, never inside a window.
   (() => {
     const app = document.querySelector('.app'), stage = app && app.querySelector('.stage');
     if (!stage) return;
-    // the bottom strip under the navbar keeps the page colour while the page is pulled down, so the page's last lines
-    // never show through the gap around the raised tab
+    // the strip under the navbar keeps the page colour while the page is down, so its last lines never show around the tab
     const floor = document.createElement('div');
     floor.className = 'ptr-floor';
     stage.after(floor);
     const fold = document.createElement('canvas');
     fold.className = 'ptr';
-    fold.width = fold.height = 585;   // the picture at 1.5x its 390px size: blurred lines need no more
+    fold.width = 585;   // drawn at 1.5x its 390 by 260 size: blurred lines need no more
+    fold.height = 390;
     fold.setAttribute('aria-hidden', 'true');
     app.append(fold);
-    // The creases as the owner's animation lays them for a 390px page: ten bent lines around the pinch, a dark one and a
-    // light one 4px beside it (white over the page colour: the page colour made lighter), each with its own blur, fading
-    // out from the middle. Painted once, a little after the page has loaded.
+    // Ten bent creases fanning down from the pinch, each a dark line and a light one 3px beside it (white over the page
+    // colour: the page colour made lighter), with a soft dent at the pinch, fading out towards the page. Painted once, a
+    // little after the page has loaded.
     setTimeout(() => {
       const img = new Image();
       img.onload = () => { fold.getContext('2d').drawImage(img, 0, 0); URL.revokeObjectURL(img.src); };
-      img.src = URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-195 -195 390 390" width="585" height="585"><filter id="b0" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter><filter id="b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="b2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.4"/></filter><radialGradient id="g" r=".707"><stop offset=".18" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="m"><rect x="-195" y="-195" width="390" height="390" fill="url(#g)"/></mask><g mask="url(#m)"><circle r="68.4" fill-opacity=".07" filter="url(#b0)"/><path d="M29 7Q102 42 183 46M22 21Q78 58 119 111M11 28Q23 75 47 117M-6 30Q-9 73 -22 114M-19 24Q-68 66 -100 123M-28 11Q-98 57 -181 73M-29 -7Q-99 -35 -174 -40M-22 -20Q-71 -53 -108 -97M22 -20Q72 -54 111 -100M29 -8Q96 -39 169 -45" fill="none" stroke="#000" stroke-opacity=".13" stroke-width="4.5" stroke-linecap="round" filter="url(#b1)"/><path d="M28 11Q101 46 182 49M19 24Q75 61 116 113M8 30Q19 76 43 118M-10 29Q-13 72 -26 113M-22 21Q-72 64 -103 121M-30 8Q-100 54 -182 69M-29 -11Q-98 -39 -173 -44M-20 -23Q-68 -56 -106 -100M25 -17Q75 -51 113 -97M30 -4Q97 -35 170 -41" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="3" stroke-linecap="round" filter="url(#b2)"/></g></svg>'], { type: 'image/svg+xml' }));
+      img.src = URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-195 0 390 260" width="585" height="390"><filter id="b0" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter><filter id="b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="b2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.4"/></filter><radialGradient id="g" cx=".5" cy="0" r="1"><stop offset=".2" stop-color="#fff"/><stop offset=".95" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="m"><rect x="-195" width="390" height="260" fill="url(#g)"/></mask><g mask="url(#m)"><ellipse rx="90" ry="46" fill-opacity=".1" filter="url(#b0)"/><path d="M-11 4Q-75 43 -148 60M-9 8Q-97 63 -166 139M-7 10Q-45 88 -100 154M-4 11Q-50 122 -73 239M-1 12Q2 108 -14 202M2 12Q8 126 41 234M5 11Q49 82 73 163M8 9Q65 101 142 176M10 7Q93 49 162 113M11 4Q75 38 146 50" fill="none" stroke="#000" stroke-opacity=".14" stroke-width="4.5" stroke-linecap="round" filter="url(#b1)"/><path d="M-10 7Q-74 46 -147 63M-7 10Q-95 65 -164 142M-4 12Q-42 89 -97 155M-1 12Q-47 123 -70 240M2 12Q5 108 -11 202M5 11Q11 125 44 234M8 10Q52 81 75 162M10 7Q67 99 145 174M12 4Q95 47 164 111M12 1Q76 35 147 48" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-linecap="round" filter="url(#b2)"/></g></svg>'], { type: 'image/svg+xml' }));
     }, 1500);
     const MAX = 230, AT = 88;
-    const SPRING = '.5s cubic-bezier(.22,1.25,.36,1)', YANK = '.46s cubic-bezier(.6,-.38,.3,1)';
-    let pull = null, busy = false, notch = 0, rest;
-    const ease = (t, o = '0s') => { stage.style.transition = t; fold.style.transition = t === 'none' ? t : `${t}, opacity ${o}`; };
-    const place = (g) => {
-      stage.style.transform = g ? `translate3d(0,${g}px,0)` : '';
-      fold.style.transform = `translate3d(0,${g * .8 - 65}px,0)`;
+    let pull = null, page = null, busy = false, raf = 0, g = 0, rest;
+    // the page g px down, and the crumple filling the space above it (reaching 20px into the page) and widening a little
+    const place = (v) => {
+      page.style.transform = v ? `translate3d(0,${v}px,0)` : '';
+      fold.style.transform = `scale(${.85 + .15 * Math.min(1, v / AT)},${(v + 20) / 260})`;
+      fold.style.opacity = Math.min(1, v / AT * 1.5);
     };
+    const ease = (t) => { page.style.transition = fold.style.transition = t; };
+    const paint = () => { raf = 0; place(g); };
     app.addEventListener('touchstart', (e) => {
-      const page = e.target.closest('.page');
-      pull = !busy && e.touches.length === 1 && page && page.scrollTop <= 0 && !e.target.closest('dialog, [role=dialog], .cf-overlay')
-        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, z: Number(app.dataset.scale) || 1, on: false, g: 0 } : null;
+      const p = e.target.closest('.page');
+      pull = !busy && e.touches.length === 1 && p && p.scrollTop <= 0 && !e.target.closest('dialog, [role=dialog], .cf-overlay')
+        ? { p, x: e.touches[0].clientX, y: e.touches[0].clientY, z: Number(app.dataset.scale) || 1, on: false } : null;
     }, { passive: true });
     app.addEventListener('touchmove', (e) => {
       if (!pull) return;
@@ -536,40 +541,35 @@
         if (Math.abs(dx) > Math.abs(dy) || dy < 0) { pull = null; return; }
         pull.on = true;
         clearTimeout(rest);
+        if (page && page !== pull.p) { ease(''); place(0); }
+        page = pull.p;
+        ease('none');
         floor.style.opacity = 1;
       }
-      const g = MAX * (1 - Math.exp(-Math.max(0, dy - 8) / (MAX * 1.1)));
-      if (g < AT) {
-        if (notch || !pull.e) { notch = 0; clearTimeout(pull.t); ease('none'); pull.e = 1; }   // only when it changes
-        place(g);
-        fold.style.opacity = g / AT;
-        pull.g = g;
-      } else if (!notch) {
-        notch = 1;
-        pull.e = 0;
-        pull.g = AT;
-        ease('transform .18s cubic-bezier(.22,1.25,.36,1)');
-        place(AT + 9);
-        fold.style.opacity = 1;
-        pull.t = setTimeout(() => place(AT), 180);
-      }
+      g = MAX * (1 - Math.exp(-Math.max(0, dy - 8) / (MAX * 1.1)));
+      raf ||= requestAnimationFrame(paint);
     }, { passive: true });
+    const back = (onBack) => {
+      ease('transform .4s cubic-bezier(.3,0,.2,1), opacity .4s cubic-bezier(.3,0,.2,1)');
+      place(0);
+      rest = setTimeout(() => {
+        ease('');   // the tab slide moves this page too, with no transition of its own
+        floor.style.opacity = '';
+        onBack?.();
+      }, 400);
+    };
     const end = () => {
       if (!pull || !pull.on) { pull = null; return; }
-      const go = pull.g >= AT;
-      clearTimeout(pull.t);
       pull = null;
-      notch = 0;
-      fold.style.opacity = 0;
-      if (go) {
-        busy = true;
-        location.reload();   // at once: the page stays on screen, yanked back up, until the new one is drawn
-        ease(`transform ${YANK}`, '.5s cubic-bezier(.7,0,.9,.4)');
-      } else {
-        ease(`transform ${SPRING}`, '.2s ease');
-        rest = setTimeout(() => { floor.style.opacity = ''; }, 500);
-      }
-      place(0);
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (g < AT) { back(); return; }
+      // settles onto the threshold, holds a moment while the page is fetched, springs back up and reloads once it is back
+      busy = true;
+      fetch(location.href, { credentials: 'same-origin' }).catch(() => {});
+      ease('transform .2s cubic-bezier(.22,1.25,.36,1), opacity .2s');
+      place(AT);
+      setTimeout(() => back(() => location.reload()), 320);
     };
     app.addEventListener('touchend', end);
     app.addEventListener('touchcancel', end);
