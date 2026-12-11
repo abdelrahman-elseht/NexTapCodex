@@ -26,6 +26,9 @@
     const pad2 = (n) => String(n).padStart(2, '0');
     const localValue = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
     const pickupMin = () => localValue(new Date(Math.ceil((Date.now() + 15 * 60000) / 900000) * 900000));
+    // A pickup time that has already gone is never sent (iOS Safari lets the picker pass its min): checked against the
+    // clock at Confirm, on the receipt and again as WhatsApp opens.
+    const pickupPassed = (value) => !(new Date(value).getTime() > Date.now());
     const pickupLabel = (value) => {
       const date = new Date(value);
       if (Number.isNaN(date.getTime())) return '';
@@ -127,7 +130,8 @@
         { key: 'building', input: 'cart-building', ok: v => v.trim().length > 0, message: 'Enter your building, floor and apartment' },
       ],
       pickup: [
-        { key: 'pickupAt', input: 'cart-pickup', ok: v => v.length > 0, message: 'Choose a pickup time' },
+        { key: 'pickupAt', input: 'cart-pickup', ok: v => v.length > 0 && !pickupPassed(v), message: 'Choose a pickup time',
+          messageOf: v => (v.length > 0 ? 'That pickup time has passed. Choose a later time' : 'Choose a pickup time') },
         { key: 'name', input: 'cart-name', ok: v => v.trim().length > 0, message: 'Enter your name' },
       ],
     };
@@ -141,6 +145,7 @@
     const showFieldError = (rule, show) => {
       const error = document.getElementById(errorIdOf(rule));
       const input = document.getElementById(rule.input);
+      if (error && show && rule.messageOf) error.textContent = SiteCopy.t(rule.messageOf(details[rule.key] || ''));
       if (error) error.hidden = !show;
       if (input) { if (show) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); }
     };
@@ -231,14 +236,31 @@
       } else {
         const key = e.target.dataset.field; if (key) details[key] = e.target.value;
       }
-      // a field's message goes as soon as it is filled in; Confirm brightens once nothing is missing
-      rulesFor(mode).forEach(rule => { if (rule.input === e.target.id && rule.ok(details[rule.key] || '')) showFieldError(rule, false); });
+      // a field's message goes as soon as it is filled in; Confirm brightens once nothing is missing.
+      // A pickup time that has already passed says so at once.
+      rulesFor(mode).forEach(rule => {
+        if (rule.input !== e.target.id) return;
+        if (rule.ok(details[rule.key] || '')) showFieldError(rule, false);
+        else if (rule.key === 'pickupAt' && details.pickupAt) showFieldError(rule, true);
+      });
       syncConfirm();
     });
+    // While the pickup card is open the earliest time moves on with the clock, and a chosen time that passes dims Confirm.
+    const refreshPickup = () => {
+      const input = document.getElementById('cart-pickup');
+      if (!input || document.hidden) return;
+      const min = pickupMin();
+      if (input.min !== min) input.min = min;
+      syncConfirm();
+    };
+    setInterval(refreshPickup, 30000);
+    document.addEventListener('visibilitychange', refreshPickup);
     // the whole pickup row opens the picker (the input covers the row; showPicker covers browsers where it does not open on tap)
     detailsEl.addEventListener('click', e => {
       const input = e.target.closest('.cart-box')?.querySelector('.pickup-input');
-      if (!input || e.target === input) return;
+      if (!input) return;
+      input.min = pickupMin();
+      if (e.target === input) return;
       try { input.showPicker(); } catch { input.focus(); }
     });
     let mode = 0;
@@ -403,7 +425,7 @@
       const now = new Date();
       const when = cfWhen.format(now);
       const orderNo = 'NS-' + String(now.getTime()).slice(-5);
-      const detail = SiteCartOrder.detailsText(modeId, language, addressText(), details.pickup.trim());
+      const detail = SiteCartOrder.detailsText(modeId, language, addressText(), details.pickup.trim(), SITE_RAW.messages);
       // the customer's name goes to WhatsApp only (the receipt shows the order type and the details row)
       const waDetail = modeId === 'pickup' && details.name.trim() ? `${detail}, ${details.name.trim()}` : detail;
       const lines = ITEMS.map(it => lineOf(it));   // each line computed once
@@ -420,7 +442,7 @@
       const feeHTML = rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${esc(money(rows.service.minor / 100))}</dd></div>`
         : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery Fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '';
       // The customer still presses Send in WhatsApp; nothing is sent from here. The text is the old public cart's order message.
-      const waText = SiteCartOrder.orderMessage({ language, modeId, details: waDetail, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY });
+      const waText = SiteCartOrder.orderMessage({ language, modeId, details: waDetail, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages });
       const waUrl = SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, waText);
       const host = document.createElement('div');
       host.className = 'cf-overlay';
@@ -483,15 +505,29 @@
       if (viaWA) {
         const cancel = host.querySelector('[data-cf-cancel]');
         // at zero the same tab goes to WhatsApp (as final-next does): a new tab would be blank on iOS Safari
-        const openWhatsApp = () => { location.href = waUrl; };
         let stopped = false;   // set by Cancel or Open WhatsApp: the countdown must not start (or continue) after that
+        // A pickup time can pass while the receipt counts down: then nothing is sent, and the cart asks for a later time.
+        const pickupGone = () => {
+          if (modeId !== 'pickup' || !pickupPassed(details.pickupAt)) return false;
+          stopped = true;
+          closeConfirmReceipt();
+          const rule = rulesFor(mode).find(r => r.key === 'pickupAt');
+          showFieldError(rule, true);
+          syncConfirm();
+          document.getElementById(rule.input)?.closest('.cart-card')?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
+          return true;
+        };
+        const openWhatsApp = () => { if (!pickupGone()) location.href = waUrl; };
         // Cancel closes the receipt and returns to the cart; nothing is sent and the cart is unchanged
         cancel.addEventListener('click', () => {
           stopped = true;
           closeConfirmReceipt();
         });
         // Open WhatsApp is a tap on a real link (opens its own tab); it stops the countdown
-        host.querySelector('.cf-done').addEventListener('click', () => { stopped = true; clearInterval(cfTimer); cfTimer = null; });
+        host.querySelector('.cf-done').addEventListener('click', (event) => {
+          if (pickupGone()) { event.preventDefault(); return; }
+          stopped = true; clearInterval(cfTimer); cfTimer = null;
+        });
         // countdown: starts only once the receipt has finished printing (the stamp drop ends at about 2.1 s),
         // one tick a second; at zero WhatsApp opens
         const count = host.querySelector('[data-cf-count]');

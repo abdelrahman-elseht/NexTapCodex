@@ -4,6 +4,7 @@ import { DomainError } from "./errors";
 import { getEntitlements } from "./entitlements";
 import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-quick-actions";
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
+import { validateProfileVisitorSettings } from "./profile-visitor-settings";
 import { validateOrderCharges } from "./order-charges";
 import { validateProfileSectionLists } from "../profile-ui/profile-sections";
 import { validateProfileContentFields, validateProfileRatings, validateProfileSocialHandles } from "./profile-validation";
@@ -20,6 +21,7 @@ export async function updateSection(
     validateProfileSocialHandles(input.content);
     validateProfileContentFields(input.content);
     validateVodafoneCashNumber(input.content);
+    validateProfileVisitorSettings(input.content);
     if (input.content && typeof input.content === "object") validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
   }
   const page = await db.prepare("SELECT draft_revision FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL")

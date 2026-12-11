@@ -1,10 +1,10 @@
 {
   "_comment": "Budgets, known violations and protected hashes for scripts/check-customer-view.mjs. Raise a budget only with the owner's OK; knownViolations may shrink, never grow.",
   "brotliBudget": {
-    "cart-order.js": 1940,
-    "carousel.js": 1864,
-    "cart.js": 7660,
-    "catalog-data.js": 2010,
+    "cart-order.js": 1996,
+    "carousel.js": 1906,
+    "cart.js": 7911,
+    "catalog-data.js": 2057,
     "catalog.js": 7485,
     "decode.js": 89,
     "lazy-loader.js": 1563,
@@ -16,7 +16,7 @@
     "pager-request.js": 350,
     "scroll-thumb.js": 296,
     "select-pill.js": 824,
-    "services.js": 250,
+    "services.js": 326,
     "shell.js": 2977,
     "site-overlay.css": 67,
     "site-rtl.css": 726,

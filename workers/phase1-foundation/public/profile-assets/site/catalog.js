@@ -13,7 +13,7 @@
     PRODUCTS.push({ id: offer.cartProductId, name: offer.title, price: offer.priceMinor / 100, desc: offer.detail,
       // the window's text names the items it includes (final-next: "<detail>. Includes A, B.")
       longDesc: offer.includes?.length ? `${offer.detail}. Includes ${offer.includes.join(', ')}.` : offer.detail,
-      was: offer.was, photo: offer.image, options: offer.options || [], section: '',
+      was: offer.was, photo: offer.image, morePhotos: offer.morePhotos, options: offer.options || [], section: '',
       enhanced: offer.enhanced,
       // a bundle window shows its tags and facts, then the items it includes (final-next's Includes line when it has any)
       details: { tags: offer.details?.tags || [], facts: offer.details?.facts || [], includes: offer.includes || [] } });
@@ -746,30 +746,32 @@
     addCartBtn.textContent = SiteCopy.t(edit ? 'Update item' : 'Add to cart');
 
     // The slides are rebuilt only for a different photo: reopening the same item keeps its decoded photos instead of
-    // making new images that paint blank while the window grows.
-    const windowSrc = p.windowPhoto || p.photo || '';
+    // making new images that paint blank while the window grows. One photo is shown alone (no dots, no auto-advance);
+    // an item with more photos gets one slide each, its own photo first, and the carousel's dots.
+    const morePhotos = p.morePhotos || [];
+    const windowSrc = [p.windowPhoto || p.photo || '', ...morePhotos].join(' ');
     if (photoTrack.dataset.photo !== windowSrc) {
       photoTrack.dataset.photo = windowSrc;
       const late = p.windowPhoto && !windowReady(p);
-      photoTrack.replaceChildren();
-      for (let i = 0; i < 3; i++) {
-        const slide = el('div', 'photo-slide');
-        if (p.photo) {
+      const slide = (src) => {
+        const node = el('div', 'photo-slide');
+        if (src) {
           const image = new Image();
           image.alt = '';
           image.decoding = 'sync';   // drawn in the window's first frame, not a moment later
-          if (p.windowPhoto && !late) image.src = p.windowPhoto;
-          else image.src = loadedPhoto(p) || p.photo;
-          slide.appendChild(image);
+          image.src = src;
+          node.appendChild(image);
         }
-        photoTrack.appendChild(slide);
-      }
+        return node;
+      };
+      const first = !p.photo ? '' : p.windowPhoto && !late ? p.windowPhoto : loadedPhoto(p) || p.photo;
+      photoTrack.replaceChildren(slide(first), ...morePhotos.map(slide));
       if (late) {
         warmWindow(p);
         const next = windowImages.get(p.windowPhoto);
         next.decode().then(() => {
-          if (photoTrack.dataset.photo !== windowSrc) return;
-          photoTrack.querySelectorAll('img').forEach((image) => { image.src = p.windowPhoto; });
+          const image = photoTrack.dataset.photo === windowSrc && photoTrack.firstElementChild?.querySelector('img');
+          if (image) image.src = p.windowPhoto;
         }, () => {});
       }
     }

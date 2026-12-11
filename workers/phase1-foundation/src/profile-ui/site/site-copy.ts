@@ -139,6 +139,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Enter your delivery address": "أدخل عنوان التوصيل",
   "Enter your building, floor and apartment": "أدخل المبنى والطابق والشقة",
   "Choose a pickup time": "اختر موعد الاستلام",
+  "That pickup time has passed. Choose a later time": "موعد الاستلام هذا قد مضى. اختر موعدًا لاحقًا",
   "Enter your name": "أدخل اسمك",
   "Complete the details above to confirm": "أكمل البيانات أعلاه لتأكيد الطلب",
   "Sent": "تم الإرسال",

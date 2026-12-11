@@ -38,6 +38,8 @@ export interface SiteBundleOffer {
   details?: CatalogProductDetails;
   /** The bundle's own option groups (a choice of items, not of one product); empty when none. */
   options?: SiteOptionGroup[];
+  /** The bundle window's photos, as SiteCatalogProduct.photos (the first is the bundle's own image). */
+  photos?: string[];
 }
 
 export interface SiteCatalogProduct {
@@ -53,6 +55,12 @@ export interface SiteCatalogProduct {
   imageAssetId: string | null;
   /** The item window's own wide photo (cut from the same upload as the card photo); absent for older photos. */
   imageWindowSrc?: string;
+  /**
+   * Every photo of the item window, in order; the first is the item's own photo (the window shows it from imageWindowSrc
+   * or the card's file). Absent means that one photo: it is shown alone, with no dots. More than one gives the swipe
+   * carousel and its dots. The owner side does not store extra photos yet.
+   */
+  photos?: string[];
   categoryIds: string[];
   priceMinor: number | null;
   visible?: boolean;
@@ -75,7 +83,12 @@ export interface SiteData {
   language?: "en" | "ar";
   /** English prototype text to Arabic for the scripts' fixed copy (site-copy.ts); empty on English pages. */
   copy?: Readonly<Record<string, string>>;
+  /** The label prices show in the page language ("EGP", or "ج.م" on an Arabic page). */
   currency: string;
+  /** ISO code of the business currency the label stands for; absent in the demo fixtures (EGP). */
+  currencyCode?: string;
+  /** Words of the messages visitors send (site-messages.ts): the owner's wording or the page language's default. Absent: the scripts' English words. */
+  messages?: Readonly<Record<string, string>>;
   catalog: SiteCatalog;
   /** Live schedule offers (the same shape the public page embeds as live-offers); null when none apply. */
   liveOffers: { products: Record<string, SiteProductOffer>; offers: SiteBundleOffer[] } | null;

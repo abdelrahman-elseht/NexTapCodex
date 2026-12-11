@@ -5,6 +5,7 @@ import { getEntitlements } from "./entitlements";
 import { assertSupportedIanaTimezone } from "./staff-brand";
 import { validateProfileQuickActions } from "./profile-quick-actions";
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
+import { validateProfileVisitorSettings } from "./profile-visitor-settings";
 import { validateProfileContentFields, validateProfileRatings, validateProfileSocialHandles } from "./profile-validation";
 import { ownerDelegableCapabilities } from "./owner-grants";
 
@@ -67,6 +68,7 @@ export async function createPage(db: D1Database, input: {
   validateProfileSocialHandles(input.initialProfile);
   validateProfileContentFields(input.initialProfile);
   validateVodafoneCashNumber(input.initialProfile);
+  validateProfileVisitorSettings(input.initialProfile);
   const initialProfile = JSON.stringify(input.initialProfile);
   const result = await db.batch([
     db.prepare(`INSERT INTO business_pages

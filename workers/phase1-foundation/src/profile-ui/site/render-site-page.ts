@@ -18,6 +18,8 @@ import type { PublishedCatalog } from "../../domain/catalog";
 import { withEditorSamples } from "./site-editor-samples";
 import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
+import { siteMessages } from "./site-messages";
+import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
 
 const siteAssetBase = "/profile-assets/site";
 // Before site.css arrives the intro's cover is drawn inline, so the page cannot show under it. The letters wait for --app-css like the page does.
@@ -109,8 +111,11 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const copy = language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
   const settings = siteCartSettings(model);
-  if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug };
-  return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug };
+  // The business's own currency (EGP when the owner has not chosen one), shown in the page language; never the demo's.
+  const currencyCode = isPageCurrency(model.currency) ? model.currency : DEFAULT_PAGE_CURRENCY;
+  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages) };
+  if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug, ...owner };
+  return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug, ...owner };
 }
 
 /** Editor markers on the static cart screens (their contents are rendered by cart.js). */

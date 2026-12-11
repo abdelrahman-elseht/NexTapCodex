@@ -68,9 +68,10 @@
       wide = items[0].offsetWidth < (row.clientWidth - padding) * 0.7;
     };
 
+    // A row with one item has nothing to move to: no dots, no drag, no auto-advance (one photo in the item window).
     const makeDots = () => {
       if (!dotsEl) return;
-      dotsEl.replaceChildren(...Array.from(row.children, () => {
+      dotsEl.replaceChildren(...Array.from(row.children.length > 1 ? row.children : [], () => {
         const dot = document.createElement('span');
         dot.className = 'dot';
         return dot;
@@ -117,6 +118,7 @@
     row.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       measure();
+      if (stops.length < 2) return;
       if (frame) { cancelAnimationFrame(frame); frame = 0; }
       suppressClick = false;
       const drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastT: event.timeStamp,

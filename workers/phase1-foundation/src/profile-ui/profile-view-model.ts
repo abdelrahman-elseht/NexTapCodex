@@ -1,6 +1,7 @@
 // Shared public profile data contracts and HTML boundary helpers. Page rendering lives in site/.
 import type { OrderCharges } from "../domain/order-charges";
 import type { CatalogProductDetails } from "../domain/catalog";
+import type { PageCurrency, VisitorMessages } from "../domain/profile-visitor-settings";
 
 export type ProfileLanguage = "en" | "ar";
 export type ProfilePaletteId = string;
@@ -123,6 +124,10 @@ export interface BusinessProfileViewModel {
   faqs: Array<{ question: string; answer: string }>;
   payments: ProfileImage[];
   vodafoneCash?: { number: string };
+  /** ISO code of the business currency (domain/profile-visitor-settings.ts lists the choices); absent means EGP. */
+  currency?: PageCurrency;
+  /** The owner's own wording of the messages visitors send (Book now, the WhatsApp order); unset parts use the defaults. */
+  visitorMessages?: VisitorMessages;
   paymentDetailsNote?: string;
   footerLogo: ProfileImage;
   navigation?: ProfileNavigation;

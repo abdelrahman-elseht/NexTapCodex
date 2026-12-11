@@ -25,6 +25,8 @@
   };
   const photoUrl = (assetId, media) => (assetId ? media[assetId] ?? `/media/${encodeURIComponent(assetId)}.avif` : '');
   const isLive = (endsAtUtc, now) => Date.parse(endsAtUtc) > now;
+  // The item window's photos after its own one: an item's photos list starts with its own photo, and absent means that one photo.
+  const morePhotos = (photos) => (Array.isArray(photos) ? photos.slice(1).filter((url) => typeof url === 'string' && url) : []);
 
   // Option groups mirror the item-sheet contract; prices enter this UI in major currency units.
   function mapGroup(group) {
@@ -82,6 +84,7 @@
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
       windowPhoto: product.imageWindowSrc,
+      morePhotos: morePhotos(product.photos),
       options,
       details: mapDetails(product.details),
       enhanced: product.details !== undefined || options.some((group) => group.rich),
@@ -152,6 +155,7 @@
         // the items it includes: the bundle's own list when it sets one (an empty list hides the Includes line), else its products
         includes: bundle.details?.includes ? details.includes : members.map((m) => text(m.title)),
         image: photoUrl(bundle.imageAssetId || members[0].imageAssetId, media),
+        morePhotos: morePhotos(bundle.photos),
         // the bundle's own tags, facts and option groups (the item window); enhanced like a product with options
         details,
         options: groups,

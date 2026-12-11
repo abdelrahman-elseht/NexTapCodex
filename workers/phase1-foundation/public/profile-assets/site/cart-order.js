@@ -8,7 +8,8 @@
   const CHARGE_KEYS = { dine_in: 'onsite', delivery: 'delivery', pickup: 'pickup' };
   const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;   // the old cart kept a saved cart for a week
   const MAX_LINE_QUANTITY = 1000;               // storage limit of the old cart
-  // Words of the WhatsApp text, copied from the old public cart (profile.js), so the message reads the same.
+  // Words of the WhatsApp text, copied from the old public cart (profile.js), so the message reads the same. The page's
+  // site data "messages" (the owner's wording, or these same defaults from site-messages.ts) is laid over them.
   const WORDS = {
     en: {
       hello: 'Hello, I would like to ask about:', mode: 'Fulfilment', dine_in: 'Dine-in', delivery: 'Delivery', pickup: 'Pickup',
@@ -106,10 +107,10 @@
   };
   // delivery: the address; pickup: "Pickup, <time>" once the customer has entered a time (the business note until then); on-site: the table note
   const PICKUP_LABEL = { en: 'Pickup', ar: 'استلام' };
-  const detailsText = (modeId, language, address, pickupTime = '') => {
+  const detailsText = (modeId, language, address, pickupTime = '', words = {}) => {
     if (modeId === 'delivery') return address;
-    if (modeId === 'pickup' && pickupTime) return `${PICKUP_LABEL[language] ?? PICKUP_LABEL.en}, ${pickupTime}`;
-    return (DETAILS[language] ?? DETAILS.en)[modeId];
+    if (modeId === 'pickup' && pickupTime) return `${words.pickupLabel || (PICKUP_LABEL[language] ?? PICKUP_LABEL.en)}, ${pickupTime}`;
+    return (modeId === 'dine_in' ? words.tableNote : words.pickupNote) || (DETAILS[language] ?? DETAILS.en)[modeId];
   };
 
   // The WhatsApp destination must be an https wa.me or api.whatsapp.com link (the old cart's rule).
@@ -118,8 +119,8 @@
   const whatsappUrl = (destination, text) => profileCartRouting.whatsappHandoffUrl(destination, text);
 
   // The order text the customer sends: greeting, order type, number, details, valid lines, the business note, charges and total.
-  const orderMessage = ({ language, modeId, details, orderNo, items, rows, totalMinor, currency }) => {
-    const w = WORDS[language] ?? WORDS.en;
+  const orderMessage = ({ language, modeId, details, orderNo, items, rows, totalMinor, currency, words }) => {
+    const w = { ...(WORDS[language] ?? WORDS.en), ...words };
     const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
     const itemLines = items.map((item) => `• ${item.name} × ${item.qty}${item.options.length ? ` (${item.options.map((option) => `${option.name}: ${option.value}`).join(', ')})` : ''} — ${money(item.priceMinor * item.qty)}`);
     const chargeLines = [

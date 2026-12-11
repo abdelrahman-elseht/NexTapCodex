@@ -53,7 +53,9 @@ export const siteDataFixture = {
       { id: "combos", title: { en: "Combos" }, position: 5 },
     ],
     products: [
-      product("cappuccino", "coffee", 0, "House cappuccino", 475, "Double espresso · silky milk", "Double espresso with silky steamed milk and a soft layer of foam.", "cat-coffee"),
+      // The demo's one item with more than one photo, so the item window's carousel and dots can be seen; every other item has one photo.
+      { ...product("cappuccino", "coffee", 0, "House cappuccino", 475, "Double espresso · silky milk", "Double espresso with silky steamed milk and a soft layer of foam.", "cat-coffee"),
+        photos: ["/profile-assets/site/assets/cat-coffee.avif", "/profile-assets/site/assets/coffee.avif", "/profile-assets/site/assets/flat-white.avif"] },
       product("honey-oat-latte", "coffee", 1, "Honey oat latte", 580, "Oat milk · wildflower honey", "Double espresso, oat milk, and wildflower honey. Smooth, softly sweet, and served hot or iced.", "cat-cold"),
       product("flat-white", "coffee", 2, "Northside Flat White", 550, "Double espresso, silky oat milk", "Double espresso with silky oat milk.", "flat-white"),
       product("pour-over", "coffee", 3, "Single-Origin Pour-over", 600, "Rotating beans, brewed to order", "Rotating single-origin beans, brewed to order.", "pour-over"),
