@@ -3,10 +3,10 @@
   "brotliBudget": {
     "cart-order.js": 1996,
     "carousel.js": 1906,
-    "cart.js": 7911,
+    "cart.js": 8107,
     "catalog-data.js": 2057,
     "catalog.js": 7485,
-    "decode.js": 160,
+    "decode.js": 172,
     "lazy-loader.js": 1780,
     "editor-cart-sample.js": 275,
     "editor-marks.js": 727,

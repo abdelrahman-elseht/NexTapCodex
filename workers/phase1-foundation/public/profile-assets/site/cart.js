@@ -20,7 +20,7 @@
     const MAX_QTY = 9;   // a line never holds more; a merge or change past it keeps 9 and shows a note on that line
     let capNoteKey = null;   // key of the line whose row shows the "Max 9 per item" note (set by the last add, merge or edit)
     // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
-    const details = { address: '', building: '', instructions: '', pickup: '', pickupAt: '', name: '', tableNumber: '' };
+    const details = { address: '', building: '', instructions: '', pickup: '', pickupAt: '', name: '', tableNumber: '', note: '' };
     // Pickup date and time: a native picker (the phone's date and time wheels). pickupAt is the picker's value
     // (YYYY-MM-DDTHH:MM, local time); pickup is the same moment as the customer reads it, used on the receipt and in WhatsApp.
     const pad2 = (n) => String(n).padStart(2, '0');
@@ -158,23 +158,24 @@
       if (hint) hint.hidden = !incomplete;
     };
 
-    // the details section: table number for on-site, a card for delivery and for pickup
+    // the details section: table number for on-site, a card for delivery and for pickup.
+    // Every row is an inset field (the soft box) with its icon inside; only the card's title row sits outside (owner, Dec 11).
+    const box = (icon, inner, extra = '') => `
+        <div class="cart-box cart-box-soft">
+          <div class="cart-box-left">
+            <svg class="ico ico-${icon}" aria-hidden="true"><use href="#site-icon-${icon === 'location' ? 'cart-location' : icon}"/></svg>
+            <div class="cart-detail-text">${inner}</div>
+          </div>${extra}
+        </div>`;
     const detailsHTML = mode => {
       const id = SEGMENTS[mode].id;
       if (id === 'dine_in') return `
       <section class="cart-card">
         <div class="cart-head"><span class="slot"><svg class="ico ico-knife" aria-hidden="true"><use href="#site-icon-knife"/></svg></span><p class="cart-card-title">${SiteCopy.t('Table')}</p></div>
-        <div class="cart-detail">
-          <svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg>
-          <div class="cart-detail-text"><label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 12')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p></div>
-        </div>
+        ${box('location', `<label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" type="text" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 12')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p>`)}
       </section>`;
       // each value is an input the customer fills in; the labels and placeholders come from DETAIL_TEXT
-      const field = (key, icon) => `
-        <div class="cart-detail">
-          <svg class="ico ico-${icon}" aria-hidden="true"><use href="#site-icon-${icon === 'location' ? 'cart-location' : icon}"/></svg>
-          <div class="cart-detail-text"><label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}</div>
-        </div>`;
+      const field = (key, icon) => box(icon, `<label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}`);
       if (id === 'delivery') return `
       <section class="cart-card">
         <div class="cart-head"><span class="slot"><svg class="ico ico-moped" aria-hidden="true"><use href="#site-icon-moped"/></svg></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
@@ -185,26 +186,17 @@
       return `
       <section class="cart-card">
         <div class="cart-head"><span class="slot"><svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
-        <div class="cart-box cart-box-soft">
-          <div class="cart-box-left">
-            <svg class="ico ico-calendar" aria-hidden="true"><use href="#site-icon-calendar"/></svg>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span>${errorLine('pickupAt')}</div>
-          </div>
+        ${box('calendar', `<label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span>${errorLine('pickupAt')}`, `
           <svg class="ico ico-chevron pick-chev" aria-hidden="true"><use href="#site-icon-chevron"/></svg>
-          <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">
-        </div>
-        <div class="cart-box">
-          <div class="cart-box-left">
-            <svg class="ico ico-user" aria-hidden="true"><use href="#site-icon-user"/></svg>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-name">${esc(T.name[0])}</label><input class="cart-value cart-input" id="cart-name" data-field="name" type="text" autocomplete="off" value="${esc(details.name)}" placeholder="${esc(T.name[1])}">${errorLine('name')}</div>
-          </div>
-        </div>
+          <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">`)}
+        ${field('name', 'user')}
       </section>`;
     };
 
+    // Special instructions: a free text box; what the customer writes goes in the WhatsApp order text.
     const noteHTML = `
         <div class="cart-head"><span class="slot"><svg class="ico ico-comment" aria-hidden="true"><use href="#site-icon-comment"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
-        <div class="cart-note">${SiteCopy.t('Add a note for your order...')}</div>`;
+        <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="300" autocomplete="off" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
 
     // the summary's rows; its fee row and button text are set by paintOrder (pickup has no fee row)
     const summaryHTML = () => `
@@ -280,6 +272,13 @@
     let mode = 0;
 
     document.getElementById('cart-note').innerHTML = noteHTML;
+    document.getElementById('cart-note-text').addEventListener('input', e => { details.note = e.target.value; });
+    // a tap anywhere on an inset field puts the cursor in its input (the pickup row opens its picker, above)
+    detailsEl.addEventListener('click', e => {
+      const fieldBox = e.target.closest('.cart-box');
+      if (!fieldBox || fieldBox.querySelector('.pickup-input') || e.target.closest('input')) return;
+      fieldBox.querySelector('input')?.focus();
+    });
     receiveEl.innerHTML = receiveHTML(mode);
     detailsEl.innerHTML = detailsHTML(mode);
 
@@ -456,7 +455,7 @@
       const feeHTML = rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${esc(money(rows.service.minor / 100))}</dd></div>`
         : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery Fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '';
       // The customer still presses Send in WhatsApp; nothing is sent from here. The text is the old public cart's order message.
-      const waText = SiteCartOrder.orderMessage({ language, modeId, details: waDetail, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages });
+      const waText = SiteCartOrder.orderMessage({ language, modeId, details: waDetail, note: details.note.trim(), orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages });
       const waUrl = SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, waText);
       const host = document.createElement('div');
       host.className = 'cf-overlay';

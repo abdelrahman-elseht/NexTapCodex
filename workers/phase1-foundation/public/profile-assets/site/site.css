@@ -1468,19 +1468,20 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* the shared pill (SelectPill): sits above the frames and below the white copies */
   .select-pill { position: absolute; left: 0; top: 0; z-index: 1; background: var(--primary); pointer-events: none; }
   /* the moving pill behind the active segment (moved by the script, like the navbar bubble) */
-  /* every row in a cart card lines up with its title: the icon sits centred in the title's 24px icon column and the
-     text starts after the same 12px gap (owner, 2026-12-11: one layout for all of them) */
-  .cart-head, .cart-detail, .cart-box-left { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
-  .cart-detail > .ico, .cart-box-left > .ico { justify-self: center; }
-  .cart-detail + .cart-detail { border-top: 1px solid var(--secondary); padding-top: var(--space-2); }
+  /* the title row and every field use one layout: the icon centred in a 24px column, the text after a 12px gap.
+     Each field is an inset box (soft fill, 12 corners, 8/16 padding) with its icon inside; only the title row sits
+     on the card itself (owner, 2026-12-11) */
+  .cart-head, .cart-box-left { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
+  .cart-box-left > .ico { justify-self: center; }
   .cart-detail-text { display: flex; flex-direction: column; min-width: 0; }
   .cart-value { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
   .table-number-input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; }
   .cart-box { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-radius: var(--radius-card); }
   .cart-box-left { flex: 1; min-width: 0; }
-  /* a filled box (the pickup time picker, the note) keeps its text 16px in from its own edge */
+  /* a filled box (every detail field, the note) keeps its text 16px in from its own edge */
   .cart-box-soft, .cart-note { background: var(--surface-soft); border-radius: var(--radius-card); padding: var(--space-2) var(--space-4); }
-  .cart-note { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); white-space: nowrap; }
+  /* the note is typed freely: two lines to start, growing with the text where the browser can (field-sizing) */
+  .cart-note { display: block; width: 100%; min-height: calc(2lh + var(--space-4)); max-height: calc(6lh + var(--space-4)); margin: 0; border: 0; resize: none; field-sizing: content; font: 400 var(--fs-caption)/1.4 'Open Sans', sans-serif; color: var(--black); }
 
   .cart-sum-group { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--secondary); }
   .cart-sum-row { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--space-1); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
@@ -1516,7 +1517,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .ico-note { width: 20px; height: 20px; }
   .ico-location { width: 20px; height: 20px; background-image: url("./assets/ic-location.svg"); }
   .ico-building { width: 20px; height: 20px; }
-  .ico-calendar { width: 24px; height: 24px; }
+  .ico-calendar { width: 22px; height: 22px; }
   .ico-chevron { width: 24px; height: 24px; transform: rotate(90deg); }
   /* the pickup picker's chevron does the same as SEE MORE's: down, then flipped up while the picker is open, and back when it closes */
   .pick-chev.is-open { transform: rotateX(180deg) rotate(90deg); }
@@ -1830,7 +1831,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .add-cart:disabled { opacity: .65; cursor: default; }
   .cart-photo-warm { position: fixed; inset: 0 auto auto -1px; width: 1px; height: 1px; pointer-events: none; }
   .cart-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cart-head .ico, .cart-detail .ico, .cart-box .ico { color: var(--primary); }
+  .cart-head .ico, .cart-box .ico { color: var(--primary); }
 #preloader {
     --font: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; /* replace with your own font; a monospace keeps the digits on one grid */
     --fs: min(15vh, 17vw); /* the same as 15vh on a landscape screen; smaller on a phone */
@@ -2014,7 +2015,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .logo-view-large { transition: opacity 0.2s ease-out; }
 .logo-view-large:not(.is-ready) { opacity: 0; }
 .md-dialog:is(.md-flying, .md-opening, .md-closing) [data-md-picture] { background: transparent; }
-.md-surface.logo-view > .sheet-close { inset-inline: auto 12px; top: 12px; }
 .site-hero-name {
   position: relative;
   width: 358px;
@@ -2058,6 +2058,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .pickup-text.is-empty { color: var(--small-txt); font-weight: 400; opacity: .55; }
 .cart-box:has(.pickup-input) { position: relative; cursor: pointer; }
 .pickup-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-.cart-input::placeholder, .table-number-input::placeholder, .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
+.cart-input::placeholder, .table-number-input::placeholder, .cart-note::placeholder, .pay-input::placeholder { color: var(--small-txt); font-weight: 400; opacity: .55; }  /* a hint, never mistaken for typed text (owner) */
 .wifi-error { margin: 0; font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; color: var(--announcement); }
 #preloader[hidden] { display: none; }

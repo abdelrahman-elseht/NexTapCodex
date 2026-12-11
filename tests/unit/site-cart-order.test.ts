@@ -121,6 +121,13 @@ describe("cart order helpers", () => {
       .toContain("A little extra × 1 — 20.00 EGP");
   });
 
+  it("adds the customer's special instructions as a Note line after the details, only when written", () => {
+    const order = { modeId: "pickup", details: "Pickup", orderNo: "B-2", items: [], rows: helpers.chargeRows(null, "pickup", helpers.amounts([], null, "pickup")), totalMinor: 0, currency: "EGP" };
+    expect(helpers.orderMessage({ ...order, language: "en", note: "No sugar please" })).toContain("Details: Pickup\nNote: No sugar please\n");
+    expect(helpers.orderMessage({ ...order, language: "ar", note: "بدون سكر" })).toContain("ملاحظة: بدون سكر");
+    expect(helpers.orderMessage({ ...order, language: "en" })).not.toContain("Note:");
+  });
+
   it("reads a catalog key into the product id and options by group title", () => {
     expect(helpers.optionsFromKey("honey-oat-latte|Oat milk|Iced", products)).toEqual({
       productId: "honey-oat-latte", options: [{ name: "Milk", value: "Oat milk" }, { name: "Temperature", value: "Iced" }],

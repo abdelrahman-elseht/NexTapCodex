@@ -50,7 +50,8 @@ function heroLogo(model: BusinessProfileViewModel, ed: EditorMarks): string {
 
 /** The enlarged logo window. The surface is one picture (data-md-picture): morph-dialog.js flies the round logo into the
  *  square and fetches the larger file in the background once the page has settled (data-md-src). The small logo, already
- *  on the page, sits under the larger file, so the window shows a picture before the larger file is decoded. */
+ *  on the page, sits under the larger file, so the window shows a picture before the larger file is decoded. It has no
+ *  close button (owner, Dec 11): a tap outside the picture or Escape closes it. */
 function logoWindow(model: BusinessProfileViewModel, ed: EditorMarks): string {
   if (ed.on || (!model.logo.src && !model.logo.mediaAssetId)) return "";
   const copy = siteCopy(model.language);
@@ -60,7 +61,6 @@ function logoWindow(model: BusinessProfileViewModel, ed: EditorMarks): string {
     '<div class="md-surface logo-view" data-part="surface" data-md-picture>',
     `<img class="logo-view-small"${siteImageSources(model.mediaBasePath, model.logo)} alt="">`,
     `<img class="logo-view-large" data-md-src="${escapeHtml(siteLargeImageSrc(model.mediaBasePath, model.logo))}" alt="">`,
-    `<button class="sheet-close" type="button" aria-label="${copy("Close")}" data-md-close><span class="close-mark" aria-hidden="true"></span></button>`,
     "</div>",
     "</dialog>",
   ].join("");
