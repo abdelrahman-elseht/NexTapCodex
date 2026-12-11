@@ -2174,18 +2174,15 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .filter-price { width: 100%; margin: 0; accent-color: var(--primary); }
 .filter-actions { display: flex; gap: var(--space-3); }
 .filter-actions .pay-btn { flex: 1; }
-/* Pull to refresh (shell.js): a cream ring drops from under the top edge, fills as it is pulled and pops once far
-   enough; let go there and it springs to rest and spins until the page reloads. */
-.ptr { position: absolute; top: 0; left: 50%; z-index: 20; width: 36px; height: 36px; border-radius: var(--radius-pill); background: var(--white); transform: translate(-50%, -48px); transition: transform var(--md-close) var(--md-ease); pointer-events: none; }
-.ptr.is-drag { transition: none; }
-.ptr.is-loading { transition: transform var(--jelly-ms) var(--jelly-ease); }
-.ptr svg { display: block; width: 100%; height: 100%; }
-.ptr circle { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--p, 0) * .8); transform: rotate(-90deg); transform-origin: center; }
-.ptr.is-ready svg { animation: ptr-pop var(--jelly-ms) var(--jelly-ease); }
-.ptr.is-loading svg { animation: ptr-spin .8s linear infinite; }
-.ptr.is-loading circle { stroke-dashoffset: .25; transition: stroke-dashoffset 300ms var(--md-ease); }
-@keyframes ptr-pop { 40% { scale: 1.2; } }
-@keyframes ptr-spin { to { rotate: 1turn; } }
+/* Pull to refresh (shell.js), the owner's crumple: a soft shade in the gap above the pulled page, and creases drawn
+   once around the pinch at the top. Their sizes are the owner's animation's own. The creases are the page colour folded:
+   a darker line and a lighter line of the page colour beside it, so no other colour is added. */
+.ptr-shade { position: absolute; top: 0; left: 0; right: 0; height: 112px; background: linear-gradient(rgb(0 0 0 / .09), transparent); opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+.ptr { position: absolute; top: -195px; left: 0; z-index: 20; width: 390px; height: 390px; overflow: visible; opacity: 0; pointer-events: none; fill: none; stroke-linecap: round; -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 70%); mask-image: radial-gradient(circle, #000 18%, transparent 70%); }
+.ptr circle { fill: #000; }
+.ptr-ink { stroke: #000; stroke-opacity: .13; stroke-width: 4.5; }
+.ptr-shine { stroke: #fff; stroke: color-mix(in srgb, var(--primary), #fff 35%); stroke-opacity: .85; stroke-width: 3; }
 @media (prefers-reduced-motion: reduce) {
-  .search-field svg, .filter-btn .knob, .search-suggest, .ptr, .ptr svg, .ptr circle { animation: none !important; transition: none !important; }
+  .search-field svg, .filter-btn .knob, .search-suggest { animation: none !important; transition: none !important; }
+  .stage, .ptr, .ptr-shade { transition-duration: .01ms !important; transition-delay: 0s !important; }
 }
