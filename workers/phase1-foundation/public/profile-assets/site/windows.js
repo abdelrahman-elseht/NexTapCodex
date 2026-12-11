@@ -21,7 +21,18 @@
     const esc = (value) => String(value).replace(/[\\;,:"]/g, "\\$&");
     return `WIFI:T:${pass ? "WPA" : "nopass"};S:${esc(ssid)};${pass ? `P:${esc(pass)};` : ""};`;
   };
-  globalThis.SiteWifiPayload = Object.freeze({ build: wifiPayload });
+  // The code's modules fill the whole 176px area; the box's own 12px padding is the light margin a scanner needs.
+  // The swarm and the stored SVG both draw a quiet zone and round the module size down, which left the code at about
+  // 70% of the box, so the drawing is made larger and its margin is clipped off by the .wifi-qr-fit frame.
+  // Module count of a level-H byte-mode code, the mode and level both drawings use for a Wi-Fi payload.
+  const H_DATA_CODEWORDS = [9, 16, 26, 36, 46, 60, 66, 86, 100, 122, 140, 158, 180, 197, 223, 253, 283, 313, 341, 385,
+    406, 442, 464, 514, 538, 596, 628, 661, 701, 745, 793, 845, 901, 961, 986, 1054, 1096, 1142, 1222, 1276];
+  const qrModules = (payload) => {
+    const bytes = new TextEncoder().encode(payload).length;
+    const version = H_DATA_CODEWORDS.findIndex((codewords, i) => 4 + (i < 9 ? 8 : 16) + bytes * 8 <= codewords * 8) + 1;
+    return version > 0 ? version * 4 + 17 : 0;
+  };
+  globalThis.SiteWifiPayload = Object.freeze({ build: wifiPayload, modules: qrModules });
 
   const dataBlock = document.getElementById("nextap-site-data");
   const page = (dataBlock && JSON.parse(dataBlock.textContent).page) || {};
@@ -71,7 +82,16 @@
   // qrSvgPath: the published file of the QR the owner browser generated for this network; without it the page draws the QR.
   const WIFI = { formId: wifi.formId, ssid: wifi.ssid, pass: wifi.password || "", qrSvgPath: wifi.qrSvgPath || "" };
   const WIFI_QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
-  const QR_SIZE = 176; // CSS pixels; the .wifi-qr box is 200px with 12px padding
+  const QR_SIZE = 176; // CSS pixels; the .wifi-qr box is 200px with 12px padding, which is the code's quiet zone
+
+  const SWARM_QUIET = 2; // modules of margin the swarm draws on each side
+  const SVG_QUIET = 4;   // modules of margin in the owner's stored SVG (wifi-qr-svg.ts)
+  const fitFrame = (child) => {
+    const frame = document.createElement("div");
+    frame.className = "wifi-qr-fit";
+    frame.append(child);
+    return frame;
+  };
 
   function wifiPlaceholder(f) {
     if (f.type === "tel") return "01XXXXXXXXX";
@@ -112,6 +132,7 @@
   // The stored code is a separate file. It is requested when the Wi-Fi window opens or the guest first types in its form, whichever comes first,
   // so the page load does not carry it. If it is not ready when the code is shown, the swarm draws the code instead: the box is never empty and the flip never waits.
   let storedQr = null;
+  let storedQrUrl = "";
   const primeStoredQr = () => {
     if (!WIFI.qrSvgPath || storedQr) return;
     storedQr = new Image();
@@ -119,7 +140,17 @@
     storedQr.height = QR_SIZE;
     storedQr.decoding = "async";
     storedQr.alt = ""; // the .wifi-qr box already carries the label
-    storedQr.src = WIFI.qrSvgPath;
+    // The SVG is read as text so its quiet zone and white backing can be dropped: the modules then span the box.
+    fetch(WIFI.qrSvgPath, { credentials: "omit" })
+      .then((response) => (response.ok ? response.text() : Promise.reject(new Error("QR file not ready"))))
+      .then((svg) => {
+        const fitted = svg
+          .replace(/viewBox="0 0 (\d+(?:\.\d+)?) \1"/, (_, side) => `viewBox="${SVG_QUIET} ${SVG_QUIET} ${side - SVG_QUIET * 2} ${side - SVG_QUIET * 2}"`)
+          .replace(/<rect width="(\d+(?:\.\d+)?)" height="\1" fill="#fff"\/>/, "");
+        storedQrUrl = URL.createObjectURL(new Blob([fitted], { type: "image/svg+xml" }));
+        storedQr.src = storedQrUrl;
+      })
+      .catch(() => { storedQr.src = WIFI.qrSvgPath; }); // the file as published, quiet zone and all
   };
   document.addEventListener("click", (e) => { if (e.target.closest?.('[aria-controls="wifi-sheet"]')) primeStoredQr(); }, true);
   wifiForm.addEventListener("input", primeStoredQr, { once: true });
@@ -133,26 +164,41 @@
       wifiQr.append(storedQr); // already in the browser cache: shown at once, no script, no animation
       return;
     }
+    const payload = globalThis.SiteWifiPayload.build(WIFI.ssid, WIFI.pass);
+    const modules = qrModules(payload);
+    // cell: whole CSS pixels per module (the swarm rounds down), drawn at a size whose margin is exactly SWARM_QUIET cells.
+    const cell = modules ? Math.ceil(QR_SIZE / modules) : 0;
+    const drawSize = modules ? cell * (modules + SWARM_QUIET * 2) : QR_SIZE;
+    const scale = modules ? QR_SIZE / (cell * modules) : 1;
     const canvas = document.createElement("canvas");
     canvas.style.display = "block";
-    wifiQr.append(canvas);
+    const fit = () => {
+      if (!modules) return;
+      canvas.style.width = canvas.style.height = `${drawSize * scale}px`;
+      canvas.style.margin = `${-SWARM_QUIET * cell * scale}px`;
+    };
+    fit();
+    wifiQr.append(modules ? fitFrame(canvas) : canvas);
     const mount = () => {
+      // logoSize is a share of the drawing; it keeps the logo at the same share of the code as before (0.22 of 176px over 123px).
       const qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, {
-        value: globalThis.SiteWifiPayload.build(WIFI.ssid, WIFI.pass),
-        size: QR_SIZE, logoSize: 0.22, showLogo: true, shown: false,
+        value: payload,
+        size: drawSize, logoSize: modules ? 0.31 * (cell * modules) / drawSize : 0.22, showLogo: true, shown: false,
+        paper: getComputedStyle(wifiQr).backgroundColor || "#ffffff",
         labels: { label: SiteCopy.t("Wi-Fi QR code") },
       });
       // The swarm sizes its backing store to size x devicePixelRatio, then sets the width attribute back to size.
       // On a 3x phone the drawing then overflows the canvas and the code cannot be scanned, so the store is sized again here.
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      canvas.width = canvas.height = Math.round(QR_SIZE * dpr);
+      canvas.width = canvas.height = Math.round(drawSize * dpr);
+      fit();
       qr.update({ shown: true }); // Reduced motion is handled by the component: it settles without the swarm.
     };
     if (globalThis.GoldQrSwarm) return mount();
     const script = document.createElement("script");
     script.src = WIFI_QR_SCRIPT;
     script.onload = mount;
-    script.onerror = () => { qrRequested = false; canvas.remove(); };
+    script.onerror = () => { qrRequested = false; canvas.closest(".wifi-qr-fit")?.remove(); canvas.remove(); };
     document.head.append(script);
   };
   if (!WIFI.ssid) wifiQr.remove();

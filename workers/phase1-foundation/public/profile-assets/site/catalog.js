@@ -208,11 +208,23 @@
     v.seeMore.hidden = count <= PREVIEW_COUNT;   // nothing more to reveal
   }
 
+  // Card photos: native lazy loading is not reliable for cards that are unhidden or slid in from the side (iOS Safari
+  // leaves them blank until the next scroll), so a card that is shown, or about to be, has its photo requested here.
+  // The first render runs while the visitor is still on the home page, so those photos ask for low priority.
+  let firstRender = true;
+  function warmPhoto(p) {
+    const img = p.node && p.node.querySelector('img.product-photo');
+    if (!img || img.loading === 'eager') return;
+    if (firstRender) img.fetchPriority = 'low';
+    img.loading = 'eager';
+  }
+
   // first two items only, unless the category is expanded
   function setItems(v, visible, isOpen) {
     v.products.forEach((p) => {
       const index = visible.indexOf(p);
       p.node.hidden = index === -1 || (!isOpen && index >= PREVIEW_COUNT);
+      if (!p.node.hidden) warmPhoto(p);
     });
   }
 
@@ -295,6 +307,12 @@
     // a category with no photo keeps the round slot (no broken-image icon)
     chip.innerHTML = `${c.image ? `<img class="chip-photo" src="${SiteEscape.html(c.image)}" alt="" style="width:${c.size}px;height:${c.size}px">` : `<span class="chip-photo" style="width:${c.size}px;height:${c.size}px"></span>`}<span class="chip-label"><span dir="auto" class="chip-text">${SiteEscape.html(c.label)}</span></span>`;
     chip.addEventListener('click', () => chooseChip(i));
+    // a finger on the chip starts that category's photos before the tap lands
+    const warmCategory = () => views.forEach((v) => {
+      if (c.category === null || c.category === v.id) v.products.slice(0, PREVIEW_COUNT).forEach(warmPhoto);
+    });
+    chip.addEventListener('pointerdown', warmCategory, { passive: true });
+    chip.addEventListener('focus', warmCategory);
     chipsEl.appendChild(chip);
     return chip;
   });
@@ -470,6 +488,7 @@
   });
 
   render(false);
+  firstRender = false;
 
   /* =========================================================
      ITEM WINDOW

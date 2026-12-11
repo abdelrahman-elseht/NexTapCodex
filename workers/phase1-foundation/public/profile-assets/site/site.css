@@ -614,6 +614,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* Offer card (Figma 813:1212 / 813:1223) */
   .offer {
     position: relative;
+    isolation: isolate;   /* the glass, text and sticker layers stay inside the card */
     flex: 0 0 355px;
     height: 192px;
     border-radius: var(--radius-card);
@@ -630,10 +631,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     border-radius: var(--radius-card);
   }
   .offer-img.wide { width: 365px; }
+  /* The text sits on its own layer above the blurred glass (z-index and a 3D transform). iOS Safari otherwise sometimes
+     paints the text under the glass while the carousel moves the card, and the card shows only its photo and shade. */
   .offer-body {
     position: absolute;
+    z-index: 1;
     left: 50%;
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
     width: 323px;
     display: flex;
     flex-direction: column;
@@ -823,6 +827,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* ---------- Product card (Figma 899:205 glass, 813:1281 card) ---------- */
   .product {
     position: relative;
+    isolation: isolate;
     flex: 1 1 0;
     min-width: 1px;
     height: 220px;
@@ -844,9 +849,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* anchored to the card's bottom: a name that wraps to more lines grows upward, and the description always stays inside the card */
   .product-info {
     position: absolute;
+    z-index: 1;          /* above the glass on iOS Safari too (see .offer-body) */
     left: 50%;
     bottom: 8px;
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
     width: 159px;
     display: flex;
     flex-direction: column;
@@ -874,6 +880,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .product-add {
     position: absolute;
+    z-index: 1;
     left: 142px;
     top: 187px;
     width: 25px;
@@ -1080,8 +1087,15 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      than that (width 358 -> 334 px (owner: about 10% wider than the first cut), height x .85) and centred, so there is equal space above and below and the flight to
      the cart tab stays visible. Text sizes and the touch targets stay as they are; the photo keeps the window's 3:2
      proportion inside the narrower box, and the content scrolls inside the box with the price row pinned. */
-  .sheet-dialog { padding: 16px; align-items: center; }
-  .sheet-dialog .sheet { width: 334px; max-height: calc((100vh - 153px) * 0.92 * 0.85); max-height: calc((100dvh - 153px) * 0.92 * 0.85); }
+  /* Owner (2026-12-11): the window reaches 20% of that height further up and 12% further down (1.32 x the height).
+     The extra bottom padding (8% of it) moves the centred window up by 4%, so the top grows 20% and the bottom 12%. */
+  .sheet-dialog {
+    --sheet-base: calc((100vh - 153px) * 0.92 * 0.85);
+    padding: 16px 16px calc(16px + var(--sheet-base) * 0.08);
+    align-items: center;
+  }
+  @supports (height: 100dvh) { .sheet-dialog { --sheet-base: calc((100dvh - 153px) * 0.92 * 0.85); } }
+  .sheet-dialog .sheet { width: 334px; max-height: calc(var(--sheet-base) * 1.32); }
   .sheet-dialog .sheet-photos { height: 179px; }
   .sheet-dialog .photo-track { width: 302px; height: 153px; }
   .sheet-dialog .photo-slide { flex: 0 0 302px; height: 153px; }
@@ -1327,6 +1341,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-qr { width: 200px; height: 200px; padding: 12px; border-radius: 16px; background: var(--white); }
   .wifi-qr svg { display: block; width: 176px; height: 176px; }
   .wifi-qr img { display: block; width: 176px; height: 176px; }
+  /* the drawn code's own margin is clipped off, so the modules reach the box's 12px padding (windows.js) */
+  .wifi-qr-fit { width: 176px; height: 176px; overflow: hidden; }
   .wifi-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .wifi-value { color: var(--white); font: 600 var(--fs-body-lg)/normal 'Poppins', sans-serif; }
   .wifi-copy { flex: none; height: 36px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid rgba(248, 244, 236, 0.5); color: var(--white); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; }
@@ -1434,6 +1450,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-sum-price { color: var(--primary); }
   .cart-sum-total { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-radius: 12px; background: #f7f0e2; font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
   .cart-confirm { height: 58px; width: 100%; border-radius: var(--radius-button); background: var(--primary); color: var(--white); font: 600 var(--fs-title)/normal 'Open Sans', sans-serif; }
+  /* details still missing: the button is dimmed (it stays tappable, and a tap shows what is missing) */
+  .cart-confirm[aria-disabled="true"] { opacity: .45; }
+  .cart-confirm-hint { margin-top: 8px; text-align: center; }
 
   /* icons are the Figma SVG files as background images; the active segment swaps in the white variant */
   .slot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }

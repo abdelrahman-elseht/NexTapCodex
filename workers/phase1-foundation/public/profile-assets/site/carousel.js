@@ -255,10 +255,23 @@
     if (!reduceMotion.matches) autoplay(sheet);
   }
 
+  // The slides beside the visible one sit off screen sideways, where native lazy loading starts them late (a blank card
+  // can slide in). When the row comes within a screen of view, every slide's photo is requested at once, at low priority.
+  const nearRows = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+    entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
+      nearRows.unobserve(entry.target);
+      entry.target.querySelectorAll('img[loading="lazy"]').forEach((img) => {
+        img.fetchPriority = 'low';
+        img.loading = 'eager';
+      });
+    });
+  }, { rootMargin: '100% 0px' }) : null;
+
   const mounted = new WeakSet();
   const mount = (row) => {
     if (mounted.has(row)) return;
     mounted.add(row);
+    nearRows?.observe(row);
     const carousel = setupRow(row);
     if (row.dataset.autoplay !== undefined && !reduceMotion.matches) autoplay(carousel);
   };

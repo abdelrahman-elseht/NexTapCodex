@@ -9,6 +9,7 @@
     windows: { after: 'catalog', scripts: ['windows'] },
     cart: { after: 'catalog', scripts: [SHARED, 'cart-order', 'pager-request', 'cart'] },
   };
+  const scriptUrl = (name) => (name.startsWith('/') ? name : `${base}${name}.js`);
   const whenIdle = (callback) => (window.requestIdleCallback ? window.requestIdleCallback(callback, { timeout: 4000 }) : setTimeout(callback, 1000));
   const loadedGroups = new Set();
   const loadedScripts = new Set();
@@ -47,7 +48,7 @@
   const loadScript = (name) => new Promise((resolve, reject) => {
     if (loadedScripts.has(name)) return resolve();
     const script = document.createElement('script');
-    script.src = name.startsWith('/') ? name : `${base}${name}.js`;
+    script.src = scriptUrl(name);
     script.async = false;
     script.addEventListener('load', () => { loadedScripts.add(name); resolve(); }, { once: true });
     script.addEventListener('error', () => reject(new Error(`Unable to load ${name}`)), { once: true });
@@ -140,8 +141,27 @@
     });
   }
 
+  // Download ahead, run later: once the page has loaded, the groups' files are fetched into the cache at low priority
+  // (during the intro on a first visit, when the network is otherwise idle). Nothing runs until a trigger above or the
+  // idle fallback below, so the intro and the first scroll are not slowed, and the first tap finds the code ready.
+  const download = () => {
+    const urls = [`${base}site-overlay.css`, ...Object.values(GROUPS).flatMap((group) => group.scripts.map(scriptUrl))];
+    urls.forEach((href) => {
+      if (document.querySelector(`link[rel="preload"][href="${href}"]`)) return;
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = href.endsWith('.css') ? 'style' : 'script';
+      link.href = href;
+      link.fetchPriority = 'low';
+      document.head.appendChild(link);
+    });
+  };
+
   // Idle fallback: anything still missing loads when the browser is idle, within 4 s of the intro ending (or of load on repeat visits).
-  const fallback = () => afterIntro(() => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle'))));
+  const fallback = () => {
+    whenIdle(download);
+    afterIntro(() => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle'))));
+  };
   if (document.readyState === 'complete') fallback(); else window.addEventListener('load', fallback, { once: true });
 
   globalThis.SiteLazyLoader = Object.freeze({ ensure, pending: () => queued.length, loaded: () => [...loadedGroups] });

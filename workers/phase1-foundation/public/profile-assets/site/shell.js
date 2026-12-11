@@ -15,6 +15,15 @@
     window.addEventListener('resize', fit);
   })();
 
+  // No zoom when a field is tapped (iPhone and iPad). Safari zooms into any field whose text is under 16px, and this
+  // design's fields are smaller. maximum-scale=1 stops that zoom, while iOS still lets people pinch to zoom (it ignores
+  // the limit for gestures). Other phones never zoom into fields and do honour the limit, so their viewport is unchanged.
+  (() => {
+    const ios = /iP(?:hone|ad|od)/.test(navigator.platform || navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (ios && viewport && !/maximum-scale/.test(viewport.content)) viewport.content += ', maximum-scale=1';
+  })();
+
 
   // Add to contacts: the tick shows and a contact card (FN and ADR from the business name and location in the data
   // attributes) downloads as <name>.vcf, e.g. northside-coffee.vcf.

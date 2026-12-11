@@ -29,6 +29,7 @@ interface Helpers {
   isHandoffDestination(destination: string): boolean;
   whatsappUrl(destination: string, text: string): string;
   orderMessage(input: unknown): string;
+  optionSummary(options: Array<{ name: string; value: string }>, format?: { valueSeparator?: string; groupSeparator?: string }): string;
 }
 const helpers = (context as unknown as { SiteCartOrder: Helpers }).SiteCartOrder;
 
@@ -44,6 +45,17 @@ const honeyLine: Line = { productId: "honey-oat-latte", name: "Honey oat latte",
 const charges = { onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 2500 }, pickup: { taxPercent: 14 } };
 
 describe("cart order helpers", () => {
+  it("names each option group so a bare value like No still reads clearly", () => {
+    const options = [
+      { name: "Warm it up", value: "No" },
+      { name: "Add-ons", value: "Butter" },
+      { name: "Add-ons", value: "Jam" },
+    ];
+    expect(helpers.optionSummary(options)).toBe("Warm it up: No · Add-ons: Butter, Jam");
+    expect(helpers.optionSummary(options, { valueSeparator: "، " })).toBe("Warm it up: No · Add-ons: Butter، Jam");
+    expect(helpers.optionSummary([])).toBe("");
+  });
+
   it("maps the page's order types in cart order with EN/AR labels and icons", () => {
     const segments = helpers.segments([
       { id: "pickup", label: { en: "Pickup", ar: "استلام" } },

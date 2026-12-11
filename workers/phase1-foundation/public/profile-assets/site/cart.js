@@ -71,6 +71,11 @@
     const r2 = n => Math.round(n * 100) / 100;
     const optionDelta = options => (options || []).reduce((sum, option) => sum + (option.priceMinorDelta || 0), 0) / 100;
     const unitPrice = it => r2(it.price + optionDelta(it.options));
+    // the receipt's choices: under their option names, each with its extra price
+    const receiptOptions = options => SiteCartOrder.optionSummary(options, {
+      valueSeparator: SiteCopy.t(', '),
+      valueText: option => option.value + (option.priceMinorDelta ? ' (+' + (option.priceMinorDelta / 100).toFixed(2) + ' ' + CURRENCY + ')' : ''),
+    });
     const lineOf = it => r2(unitPrice(it) * it.qty);
     // charges and the total count the lines the catalog still offers (the old cart's rule)
     const validItems = () => ITEMS.filter(it => SiteCartOrder.isValidLine(it, PRODUCTS)).map(it => ({
@@ -96,7 +101,7 @@
               <p class="cart-name">${esc(it.name)}</p>
               <p class="cart-price">${flowMoney(lineOf(it))}</p>
             </div>
-            <p class="cart-desc is-one-line">${it.options?.length ? esc(it.options.map(option => option.value).join(SiteCopy.t(', '))) : esc(it.desc)}</p>
+            <p class="cart-desc is-one-line">${it.options?.length ? esc(SiteCartOrder.optionSummary(it.options, { valueSeparator: SiteCopy.t(', ') })) : esc(it.desc)}</p>
           </div>
           ${capNoteKey === it.key ? `<p class="cart-desc cart-cap-note" role="status">${SiteCopy.t('Max 9 per item')}</p>` : ''}
           <div class="cart-item-bottom">
@@ -126,6 +131,41 @@
           ${SEGMENTS.map((s, i) => `<button class="cart-seg${i === mode ? ' active' : ''}" type="button" data-mode="${i}" aria-pressed="${i === mode}"><span class="slot"><svg class="ico ico-${s.icon}" aria-hidden="true"><use href="#site-icon-${s.icon}"/></svg></span>${esc(s.label)}</button>`).join('')}
         </div>`;
 
+    // Required details per order type. Confirm stays dimmed until they are filled in; a tap on it then shows what is
+    // missing under each field and moves to the first one, instead of sending an order the shop cannot act on.
+    const REQUIRED = {
+      dine_in: [{ key: 'tableNumber', input: 'table-number', error: 'table-number-error', ok: v => /^\d{1,4}$/.test(v.trim()), message: 'Enter your table number' }],
+      delivery: [
+        { key: 'address', input: 'cart-address', ok: v => v.trim().length >= 3, message: 'Enter your delivery address' },
+        { key: 'building', input: 'cart-building', ok: v => v.trim().length > 0, message: 'Enter your building, floor and apartment' },
+      ],
+      pickup: [
+        { key: 'pickupAt', input: 'cart-pickup', ok: v => v.length > 0, message: 'Choose a pickup time' },
+        { key: 'name', input: 'cart-name', ok: v => v.trim().length > 0, message: 'Enter your name' },
+      ],
+    };
+    const rulesFor = m => REQUIRED[SEGMENTS[m].id] || [];
+    const errorIdOf = rule => rule.error || `${rule.input}-error`;
+    const errorLine = key => {
+      const rule = Object.values(REQUIRED).flat().find(r => r.key === key);
+      return rule ? `<p class="wifi-error pay-note" id="${esc(errorIdOf(rule))}" role="alert" hidden>${esc(SiteCopy.t(rule.message))}</p>` : '';
+    };
+    const missingDetails = () => rulesFor(mode).filter(rule => !rule.ok(details[rule.key] || ''));
+    const showFieldError = (rule, show) => {
+      const error = document.getElementById(errorIdOf(rule));
+      const input = document.getElementById(rule.input);
+      if (error) error.hidden = !show;
+      if (input) { if (show) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); }
+    };
+    const syncConfirm = () => {
+      const button = summaryEl.querySelector('.cart-confirm');
+      const hint = summaryEl.querySelector('.cart-confirm-hint');
+      if (!button) return;
+      const incomplete = missingDetails().length > 0;
+      button.setAttribute('aria-disabled', String(incomplete));
+      if (hint) hint.hidden = !incomplete;
+    };
+
     // the details section: table number for on-site, a card for delivery and for pickup
     const detailsHTML = mode => {
       const id = SEGMENTS[mode].id;
@@ -141,7 +181,7 @@
       const field = (key, icon) => `
         <div class="cart-detail">
           ${icon === "location" ? '<svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg>' : `<i class="ico ico-${icon}"></i>`}
-          <div class="cart-detail-text"><label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${esc(details[key])}" placeholder="${esc(T[key][1])}"></div>
+          <div class="cart-detail-text"><label class="cart-label" for="cart-${key}">${esc(T[key][0])}</label><input class="cart-value cart-input" id="cart-${key}" data-field="${key}" type="text" autocomplete="off" value="${esc(details[key])}" placeholder="${esc(T[key][1])}">${errorLine(key)}</div>
         </div>`;
       if (id === 'delivery') return `
       <section class="cart-card">
@@ -156,7 +196,7 @@
         <div class="cart-box cart-box-soft">
           <div class="cart-box-left">
             <i class="ico ico-calendar"></i>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span></div>
+            <div class="cart-detail-text"><label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span>${errorLine('pickupAt')}</div>
           </div>
           <i class="ico ico-chevron"></i>
           <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">
@@ -164,7 +204,7 @@
         <div class="cart-box">
           <div class="cart-box-left">
             <i class="ico ico-user"></i>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-name">${esc(T.name[0])}</label><input class="cart-value cart-input" id="cart-name" data-field="name" type="text" autocomplete="off" value="${esc(details.name)}" placeholder="${esc(T.name[1])}"></div>
+            <div class="cart-detail-text"><label class="cart-label" for="cart-name">${esc(T.name[0])}</label><input class="cart-value cart-input" id="cart-name" data-field="name" type="text" autocomplete="off" value="${esc(details.name)}" placeholder="${esc(T.name[1])}">${errorLine('name')}</div>
           </div>
         </div>
       </section>`;
@@ -185,7 +225,8 @@
           <div class="cart-sum-row" data-fee><span data-fee-label></span><span class="cart-sum-price" data-fee-amount></span></div>
           <div class="cart-sum-total"><span>${SiteCopy.t('Total')}</span><span>${flowMoney(0)}</span></div>
         </div>
-        <button class="cart-confirm" type="button"></button>
+        <button class="cart-confirm" type="button" aria-describedby="cart-confirm-hint"></button>
+        <p class="cart-desc cart-confirm-hint" id="cart-confirm-hint" hidden>${SiteCopy.t('Complete the details above to confirm')}</p>
         <p class="cart-desc cart-status" role="status" hidden></p>`;
 
     const receiveEl = document.getElementById('cart-receive');
@@ -193,23 +234,19 @@
     const summaryEl = document.getElementById('cart-summary');
     // the customer's entries are kept in `details` as they type, so a change of order type keeps them
     detailsEl.addEventListener('input', e => {
-      if (e.target.id === 'table-number') {
-        details.tableNumber = e.target.value;
-        if (/^\d{1,4}$/.test(details.tableNumber)) {
-          e.target.removeAttribute('aria-invalid');
-          detailsEl.querySelector('#table-number-error').hidden = true;
-        }
-        return;
-      }
-      if (e.target.id === 'cart-pickup') {
+      if (e.target.id === 'table-number') details.tableNumber = e.target.value;
+      else if (e.target.id === 'cart-pickup') {
         details.pickupAt = e.target.value;
         details.pickup = pickupLabel(e.target.value);
         const text = detailsEl.querySelector('.pickup-text');
         text.textContent = details.pickup || T.pickup[1];
         text.classList.toggle('is-empty', !details.pickup);
-        return;
+      } else {
+        const key = e.target.dataset.field; if (key) details[key] = e.target.value;
       }
-      const key = e.target.dataset.field; if (key) details[key] = e.target.value;
+      // a field's message goes as soon as it is filled in; Confirm brightens once nothing is missing
+      rulesFor(mode).forEach(rule => { if (rule.input === e.target.id && rule.ok(details[rule.key] || '')) showFieldError(rule, false); });
+      syncConfirm();
     });
     // the whole pickup row opens the picker (the input covers the row; showPicker covers browsers where it does not open on tap)
     detailsEl.addEventListener('click', e => {
@@ -281,6 +318,7 @@
       }
       setFlow(summaryEl.querySelector('.cart-sum-total'), totalOf(mode));
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
+      syncConfirm();
     };
     // The cart line for an item window's choice set (the same shape for a new line and an edited one)
     const lineFrom = ({ key, name, desc, price, photo, options: selected = [], showOptions = false }) => {
@@ -388,7 +426,7 @@
       const subtotal = r2(lines.reduce((s, v) => s + v, 0));
       const items = ITEMS.map((it, i) => `
           <div class="cf-item">
-            <div><p class="cf-name">${esc(it.name)}</p>${it.qty > 1 ? `<p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p>` : ''}${it.showOptions && it.options?.length ? `<p class="cf-opt">${it.options.map(option => `${esc(option.value)}${option.priceMinorDelta ? ` (+${(option.priceMinorDelta / 100).toFixed(2)} ${esc(CURRENCY)})` : ''}`).join(' · ')}</p>` : ''}</div>
+            <div><p class="cf-name">${esc(it.name)}</p>${it.qty > 1 ? `<p class="cf-sub">${it.qty} × ${unitPrice(it).toFixed(2)} ${esc(CURRENCY)}</p>` : ''}${it.showOptions && it.options?.length ? `<p class="cf-opt">${esc(receiptOptions(it.options))}</p>` : ''}</div>
             <p class="cf-amt">${lines[i].toFixed(2)} ${esc(CURRENCY)}</p>
           </div>`).join('');
       const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} <span dir="ltr">(${rows.tax.percent}%)</span></dt><dd>${esc(money(rows.tax.minor / 100))}</dd></div>` : '';
@@ -491,6 +529,15 @@
       if (!e.target.closest('.cart-confirm')) return;
       const button = e.target.closest('.cart-confirm');
       if (button.disabled) return;
+      const missing = missingDetails();
+      if (missing.length) {
+        rulesFor(mode).forEach(rule => showFieldError(rule, missing.includes(rule)));
+        const first = document.getElementById(missing[0].input);
+        first?.closest('.cart-card')?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
+        // typing fields take the focus; the pickup picker is left closed until the customer taps it
+        if (first && first.type !== 'datetime-local') first.focus({ preventScroll: true });
+        return;
+      }
       const isOnsite = SEGMENTS[mode].id === 'dine_in';
       if (isOnsite) {
         const status = summaryEl.querySelector('.cart-status');
@@ -655,8 +702,8 @@
       mode = next;
       segs.forEach((seg, i) => seg.setAttribute('aria-pressed', i === next));
       segPill.move(next);
-      paintOrder();
       animateDetails(detailsHTML(mode));
+      paintOrder();
     };
 
     receiveEl.addEventListener('click', e => {

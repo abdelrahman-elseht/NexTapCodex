@@ -6,6 +6,8 @@ export const HELPER_OUTPUT = new Set([
   // helpers whose own templates escape their page values (cart.js)
   "flowMoney(lineOf(it))", "flowMoney(0)", "field('address', 'location')", "field('building', 'building')",
   "field('instructions', 'note')", "taxHTML", "feeHTML", "items",
+  // errorLine(key): the required-field message under a cart field; its id and text are escaped in its own template
+  "errorLine(key)", "errorLine('pickupAt')", "errorLine('name')",
 ]);
 
 export const STATIC_VALUES = new Set([

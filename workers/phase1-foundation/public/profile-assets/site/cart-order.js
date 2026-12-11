@@ -138,7 +138,20 @@
     ].join('\n');
   };
 
+  // A line's choices under their option names, groups in order: "Warm it up: No · Add-ons: Butter, Jam".
+  // A bare value such as "No" says nothing on its own, so the name always comes first (when the option has one).
+  const optionSummary = (options, { valueSeparator = ', ', groupSeparator = ' · ', valueText = (option) => option.value } = {}) => {
+    const groups = new Map();
+    for (const option of options || []) {
+      const name = option.name || '';
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(valueText(option));
+    }
+    return [...groups].map(([name, values]) => (name ? `${name}: ${values.join(valueSeparator)}` : values.join(valueSeparator))).join(groupSeparator);
+  };
+
   globalThis.SiteCartOrder = Object.freeze({
+    optionSummary,
     segments, chargeSettings, amounts, chargeRows, isValidLine, optionsFromKey, itemFromLine,
     toStored, fromStored, detailsText, isHandoffDestination, whatsappUrl, orderMessage,
   });
