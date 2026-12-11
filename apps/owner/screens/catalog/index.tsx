@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
 import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { ownerBusinessRequest, ownerGet, ownerPost, ownerPut } from "../../api";
 import { asError, Frame, labels, PageHeader } from "../../ui";
@@ -27,7 +28,7 @@ export default function Catalog({ businessId, pageId, locale }: ContextProps) {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [definitions, setDefinitions] = useState<Definitions>(emptyDefinitions);
   const [suggestions, setSuggestions] = useState<FieldSuggestion[]>([]);
-  const [newProduct, setNewProduct] = useState({ code: "", titleEn: "", titleAr: "", price: "" });
+  const [newProduct, setNewProduct] = useState({ code: "", titleEn: "", titleAr: "", price: "", categoryId: "" });
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -79,9 +80,11 @@ export default function Catalog({ businessId, pageId, locale }: ContextProps) {
     if (!newProduct.code.trim() || !newProduct.titleEn.trim() || !newProduct.titleAr.trim() || priceMinor === undefined) {
       setNotice(text(locale, "Enter a code and both titles; price must be a non-negative amount.", "أدخل الرمز والعنوانين، ويجب أن يكون السعر صفرًا أو أكثر.")); return;
     }
-    const product: CatalogProduct = { id: crypto.randomUUID(), productCode: newProduct.code.trim(), title: { en: newProduct.titleEn.trim(), ar: newProduct.titleAr.trim() }, options: [], priceMinor, visible: true, priceVisible: priceMinor !== null, categoryIds: [], customFields: {} };
+    // Customers only see products inside a category, so a new product goes into the chosen one (the first category by default).
+    const categoryId = catalog.categories.some((category) => category.id === newProduct.categoryId) ? newProduct.categoryId : catalog.categories[0]?.id;
+    const product: CatalogProduct = { id: crypto.randomUUID(), productCode: newProduct.code.trim(), title: { en: newProduct.titleEn.trim(), ar: newProduct.titleAr.trim() }, options: [], priceMinor, visible: true, priceVisible: priceMinor !== null, categoryIds: categoryId ? [categoryId] : [], customFields: {} };
     if (await saveDraft({ ...catalog, products: [...catalog.products, product] })) {
-      setNewProduct({ code: "", titleEn: "", titleAr: "", price: "" });
+      setNewProduct({ code: "", titleEn: "", titleAr: "", price: "", categoryId: newProduct.categoryId });
       setNotice(text(locale, "Product added to the catalog draft", "تمت إضافة المنتج إلى مسودة الكتالوج"));
     }
   }
@@ -122,6 +125,12 @@ export default function Catalog({ businessId, pageId, locale }: ContextProps) {
           <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input type="number" min="0" step="0.01" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: event.target.value })} /></label>
           <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}<Input required maxLength={200} value={newProduct.titleEn} onChange={(event) => setNewProduct({ ...newProduct, titleEn: event.target.value })} /></label>
           <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}<Input required maxLength={200} dir="rtl" value={newProduct.titleAr} onChange={(event) => setNewProduct({ ...newProduct, titleAr: event.target.value })} /></label>
+          {catalog && (catalog.categories.length ? <label className="grid gap-1 text-sm sm:col-span-2">{text(locale, "Category", "الفئة")}
+            <Select items={Object.fromEntries(catalog.categories.map((category) => [category.id, category.title[locale] || category.title.en || category.id]))} value={catalog.categories.some((category) => category.id === newProduct.categoryId) ? newProduct.categoryId : catalog.categories[0]!.id} onValueChange={(value) => setNewProduct({ ...newProduct, categoryId: value ?? "" })}>
+              <SelectTrigger aria-label={text(locale, "Category", "الفئة")} className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>{catalog.categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.title[locale] || category.title.en || category.id}</SelectItem>)}</SelectContent>
+            </Select>
+          </label> : <p role="note" className="text-sm text-muted-foreground sm:col-span-2">{text(locale, "Customers only see products that are in a category. Add a category below first.", "العملاء يرون المنتجات الموجودة داخل فئة فقط. أضف فئة بالأسفل أولًا.")}</p>)}
           <Button type="submit" disabled={saving} className="sm:col-span-2">{saving ? text(locale, "Adding…", "جارٍ الإضافة…") : text(locale, "Add product", "إضافة منتج")}</Button>
         </form>
       </Frame>

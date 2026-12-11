@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { sendPager } from "../domain/pager-push";
+import { operatingPageCondition } from "../domain/operating-pages";
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 const schema = z.object({
@@ -31,7 +32,7 @@ router.post("/api/pager/:slug", async (c) => {
   if (limiterResults.some((r) => !r.success)) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   const page = await c.env.DB.prepare(`SELECT p.id AS pageId FROM slug_registry s
     JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id
-    WHERE s.slug=? AND p.page_kind='branch' AND p.published_publication_id IS NOT NULL AND p.deleted_at IS NULL
+    WHERE s.slug=? AND ${operatingPageCondition("p")} AND p.published_publication_id IS NOT NULL AND p.deleted_at IS NULL
       AND p.availability_state='available' AND b.status='active'`).bind(slug).first<{ pageId: string }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {

@@ -2,7 +2,7 @@
 
 Status: proposed implementation contract  
 Owner: NexTap Core engineering  
-Scope: branch-scoped restaurant pager, existing Wi-Fi lead path, scheduled work, and public delivery architecture
+Scope: restaurant pager scoped to the page that runs in-store operations (each branch, or the main page of a business with no branches), existing Wi-Fi lead path, scheduled work, and public delivery architecture
 
 ## 1. Scope and non-goals
 
@@ -14,7 +14,7 @@ Do not integrate with POS, persist orders, validate submitted items against the 
 
 | Decision | Rationale |
 | --- | --- |
-| Use Web Push to all subscribed staff devices for a branch page. | Reaches waiter phones and cashier PCs without a live connection or server queue. |
+| Use Web Push to all subscribed staff devices for an operating page (a branch, or the main page while the business has no branches). | Reaches waiter phones and cashier PCs without a live connection or server queue. |
 | Keep submitted orders only in the push payload and guest screen. | NexTap is not an ordering system and stores no pager order data. |
 | Let the guest type the printed table number in the cart; no owner table settings or table QR. | Matches the restaurant's physical table stand and needs no per-table setup. |
 | Cache the page's subscription rows in Worker isolate memory for 60 seconds. | Keeps the hot path to one indexed D1 read while avoiding a database schema for cache state. Cache misses across isolates are expected. |
@@ -32,7 +32,7 @@ Create `pager_push_subscriptions` with:
 | Column | Contract |
 | --- | --- |
 | `id TEXT PRIMARY KEY` | Random server-generated identifier. |
-| `page_id TEXT NOT NULL REFERENCES business_pages(id) ON DELETE CASCADE` | Branch page that owns the device. Enforce `page_kind='branch'` in the application boundary. |
+| `page_id TEXT NOT NULL REFERENCES business_pages(id) ON DELETE CASCADE` | Operating page that owns the device: a branch, or the main page while the business has no live branches. Enforced in the application boundary by `domain/operating-pages.ts`. |
 | `endpoint TEXT NOT NULL` | Push service endpoint; unique per page. |
 | `p256dh TEXT NOT NULL` | Web Push public key. |
 | `auth TEXT NOT NULL` | Web Push authentication secret. |
@@ -75,7 +75,7 @@ Waiters receive no edit rights and have no NexTap login. An owner/manager with t
 - `DELETE /owner/businesses/:businessId/pages/:pageId/pager/subscriptions/:subscriptionId` → 204; repeat deletion also 204.
 - `POST /owner/businesses/:businessId/pages/:pageId/pager/test-ring` body `{}` → 202 when any delivery succeeds, otherwise 503. This endpoint was implemented in slice 1b. Payload is a fixed localized test message and contains no guest/order data.
 
-All four paths require the existing `page:edit` authorization and verify the page belongs to the business and is a branch.
+All four paths require the existing `page:edit` authorization and verify the page belongs to the business and runs in-store operations (`operatingPageCondition`: every branch, or the main page while the business has no live branches).
 
 ### Web Push payload
 

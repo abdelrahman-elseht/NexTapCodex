@@ -69,6 +69,12 @@ export function AccessLanding({
           : "",
       );
       setDiscoveryStatus("ready");
+      // One business is chosen for the owner; with one page as well there is nothing to choose, so the workspace opens.
+      const only = result.businesses.length === 1 ? result.businesses[0] : undefined;
+      if (only) {
+        setSelectedBusinessId(only.businessId);
+        if (only.pages.length === 1) navigate(pathFor(only.businessId, only.pages[0]!.pageId, "overview"), { replace: true });
+      }
     } catch (error) {
       setDiscoveryError(asError(error));
       setDiscoveryStatus("error");
@@ -111,12 +117,12 @@ export function AccessLanding({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <LockKeyhole aria-hidden="true" />
-            {isLocalDemoOwner ? t.demoAccessTitle : t.blockedTitle}
+            {isLocalDemoOwner ? t.demoAccessTitle : businesses.length ? (locale === "en" ? "Open your business" : "افتح نشاطك التجاري") : t.blockedTitle}
           </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-5">
           {isLocalDemoOwner && <LocalDemoOwnerNotice locale={locale} />}
-          {!isLocalDemoOwner && (
+          {!isLocalDemoOwner && !businesses.length && (
             <Alert>
               <AlertTitle>
                 {locale === "en"
@@ -221,7 +227,8 @@ export function AccessLanding({
                               key={business.businessId}
                               onClick={() => {
                                 setSelectedBusinessId(business.businessId);
-                                setSelectedPageId("");
+                                // A single-location business has one page, so it is chosen with the business.
+                                setSelectedPageId(business.pages.length === 1 ? business.pages[0]!.pageId : "");
                               }}
                             >
                               <Building2 aria-hidden="true" />

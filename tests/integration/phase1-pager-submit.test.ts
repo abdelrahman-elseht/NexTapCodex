@@ -124,10 +124,31 @@ describe("guest pager submission", () => {
     expect(response.status).toBe(400);
   });
 
-  it("returns 404 for unpublished pages and main pages", async () => {
+  const submitTo = (slug: string) => app.request(`/api/pager/${slug}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(goodBody) }, env);
+  const publish = (pageId: string, businessId: string) => env.DB.batch([
+    env.DB.prepare(`INSERT INTO page_publications (id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at)
+      VALUES (?,?,?,1,'{}','{}','main.html','${"b".repeat(64)}',0,'now','now')`).bind(`${pageId}-pub`, pageId, businessId),
+    env.DB.prepare("UPDATE business_pages SET published_publication_id=? WHERE id=?").bind(`${pageId}-pub`, pageId),
+  ]);
+
+  it("returns 404 for unpublished pages", async () => {
     await env.DB.prepare("UPDATE business_pages SET published_publication_id=NULL WHERE id='pager-branch'").run();
     expect((await submit()).status).toBe(404);
-    expect((await app.request("/api/pager/pager-other-main", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(goodBody) }, env)).status).toBe(404);
+    expect((await submitTo("pager-other-main")).status).toBe(404);
+  });
+
+  it("returns 404 for a main page whose business has branches", async () => {
+    await env.DB.prepare("INSERT INTO slug_registry(slug,page_id,kind,created_at) VALUES ('pager-main','pager-main','canonical','now')").run();
+    await publish("pager-main", "pager-business");
+    expect((await submitTo("pager-main")).status).toBe(404);
+  });
+
+  it("accepts the main page of a business with no branches", async () => {
+    await publish("pager-other-main", "pager-other-business");
+    // No device is connected to that page, so the page is found and the guest is told staff are unavailable.
+    const response = await submitTo("pager-other-main");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "staff_unavailable" });
   });
 
   it("returns staff_unavailable when VAPID configuration is missing", async () => {

@@ -1,8 +1,9 @@
 // Owns authenticated owner business-page routes and owner authorization fences; excludes staff/public routes.
+import { operatingPageCondition } from "../domain/operating-pages";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
-import { authenticateOwner, resolveVerifiedOwnerClaims } from "../security/identity";
+import { authenticateOwner, resolveOwnerClaims } from "../security/identity";
 import { localOwnerDemo } from "../security/identity";
 import { redeemOwnerInvitation } from "../security/invitations";
 import type { AppVariables, Env } from "../env";
@@ -102,13 +103,13 @@ router.put("/owner/businesses/:businessId/palette", async (context) => {
   return context.json(await assignBusinessPalette(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
 });
 
-// Invitation redemption is the only pre-mapping path: authority comes solely from a verified Access assertion.
+// Invitation redemption is the only pre-mapping path: authority comes from a verified Access assertion (or, in local test auth only, the local owner headers).
 router.post("/owner/invitations/redeem", async (context) => {
   context.header("cache-control", "private, no-store");
   const demoConfigPresent = context.env.LOCAL_OWNER_DEMO !== undefined ||
     context.env.LOCAL_OWNER_DEMO_DATABASE_NAME !== undefined || context.env.LOCAL_OWNER_DEMO_PERSIST_DIRECTORY !== undefined;
   if (demoConfigPresent) return context.json({ error: "local_owner_demo_unavailable" }, 503);
-  const claims = await resolveVerifiedOwnerClaims(context);
+  const claims = await resolveOwnerClaims(context);
   if (!claims) return context.json({ error: "unauthorized" }, 401);
   const body = await input(context, z.object({ token: z.string().min(20).max(512) }).strict());
   const result = await redeemOwnerInvitation(context.env.DB, { token: body.token, claims });
@@ -120,14 +121,15 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
   context.header("cache-control", "private, no-store");
   const actor = context.get("ownerActor")!;
   if (actor.isLocalDemoOwner) {
-    const row = await context.env.DB.prepare(`SELECT b.name,p.title,p.slug,p.page_kind AS pageKind
+    const row = await context.env.DB.prepare(`SELECT b.name,p.title,p.slug,p.page_kind AS pageKind,
+      CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates
       FROM businesses b JOIN business_pages p ON p.business_id=b.id
       WHERE b.id=? AND p.id=? AND p.deleted_at IS NULL`)
       .bind(localOwnerDemo.businessId, localOwnerDemo.pageId)
-      .first<{ name: string; title: string; slug: string; pageKind: string }>();
+      .first<{ name: string; title: string; slug: string; pageKind: string; operates: number }>();
     if (!row) return context.json({ error: "local_owner_demo_unavailable" }, 503);
     return context.json({ isLocalDemoOwner: true, businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
-      membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug }] }] });
+      membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1 }] }] });
   }
   const businesses = await listOwnerBusinessPages(context.env.DB, {
     identityId: actor.identityId, issuer: actor.issuer, subject: actor.subject,
@@ -433,7 +435,12 @@ router.get(owner + "/leads.csv", async (context) => {
     WHERE ${where.join(" AND ")} ORDER BY created_at DESC LIMIT 1000`)
     .bind(...bindings).all<{ id: string; valuesJson: string; createdAt: string }>();
   const fields = [...new Set((rows.results ?? []).flatMap((row) => Object.keys(JSON.parse(row.valuesJson) as object)))];
-  const csv = [["id", "created_at", ...fields].map(quoteCsvCell).join(","), ...(rows.results ?? []).map((row) => {
+  // Column headings are the labels the owner gave each field (field keys are generated ids); a removed field keeps its key.
+  const form = await context.env.DB.prepare("SELECT fields_json AS fieldsJson FROM wifi_forms WHERE page_id=?").bind(pageId)
+    .first<{ fieldsJson: string }>();
+  const labelByKey = new Map((form ? JSON.parse(form.fieldsJson) as Array<{ name: string; label: string }> : [])
+    .map((field) => [field.name, field.label.trim() || field.name]));
+  const csv = [["id", "created_at", ...fields.map((field) => labelByKey.get(field) ?? field)].map(quoteCsvCell).join(","), ...(rows.results ?? []).map((row) => {
     const values = JSON.parse(row.valuesJson) as Record<string, string>;
     return [row.id, row.createdAt, ...fields.map((field) => values[field] ?? "")].map(quoteCsvCell).join(",");
   })].join("\r\n");

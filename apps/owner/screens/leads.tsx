@@ -32,6 +32,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
     new Date().toISOString().slice(0, 10),
   );
   const [pending, setPending] = useState("");
+  const [fieldLabels, setFieldLabels] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   function queryString() {
     const params = new URLSearchParams({
@@ -56,12 +57,17 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
     setLoading(true);
     setError(null);
     try {
-      const result = await ownerGet<{
-        sources: Array<{ formId: string; label: string }>;
-        leads: Lead[];
-      }>(businessId, pageId, `/leads?${query}`);
+      const [result, form] = await Promise.all([
+        ownerGet<{
+          sources: Array<{ formId: string; label: string }>;
+          leads: Lead[];
+        }>(businessId, pageId, `/leads?${query}`),
+        // Field labels for the owner; leads are stored by generated field keys. Without the form the keys are shown.
+        ownerGet<{ fields: Array<{ name: string; label: string }> }>(businessId, pageId, "/wifi-form").catch(() => ({ fields: [] })),
+      ]);
       setSources(result.sources);
       setLeads(result.leads);
+      setFieldLabels(Object.fromEntries(form.fields.map((field) => [field.name, field.label.trim() || field.name])));
     } catch (e) {
       setError(asError(e));
     } finally {
@@ -204,8 +210,8 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
         </Button>
         <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-5">
           {locale === "en"
-            ? "Dates use UTC and cover up to seven days. Results are limited to this page; all branches are not available for this grant."
-            : "تستخدم التواريخ UTC وتغطي حتى سبعة أيام. النتائج خاصة بهذه الصفحة؛ لا يتوفر عرض كل الفروع لهذه الصلاحية."}
+            ? "Pick up to seven days (dates are in UTC). Only visitors of this page are listed."
+            : "اختر حتى سبعة أيام (التواريخ بتوقيت UTC). تظهر هنا زيارات هذه الصفحة فقط."}
         </p>
       </div>
       {notice && (
@@ -256,7 +262,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                   <div className="grid gap-1">
                     {Object.entries(lead.values).map(([key, value]) => (
                       <p key={key} className="break-words">
-                        <span className="text-muted-foreground">{key}: </span>
+                        <span className="text-muted-foreground">{fieldLabels[key] ?? key}: </span>
                         {value}
                       </p>
                     ))}

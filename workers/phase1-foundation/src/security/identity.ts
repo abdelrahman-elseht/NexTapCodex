@@ -117,7 +117,8 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
   await next();
 };
 
-async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<VerifiedOwnerClaims | null> {
+/** Owner claims for a request: the local test-auth headers when local test auth is on, otherwise a verified Access assertion. */
+export async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<VerifiedOwnerClaims | null> {
   const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER } = context.env;
   if (APP_ENV === "local" && LOCAL_TEST_AUTH === "true") {
     const issuer = trustedAccessIssuer(OWNER_ACCESS_ISSUER ?? "");

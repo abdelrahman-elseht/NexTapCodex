@@ -28,6 +28,16 @@ export function Switch({ checked, onCheckedChange, label }: { checked: boolean; 
   );
 }
 
+/** A switch with its label shown beside it, for settings whose meaning is not already written next to the switch. */
+export function SwitchRow({ checked, onCheckedChange, label }: { checked: boolean; onCheckedChange: (next: boolean) => void; label: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm font-medium" aria-hidden="true">{label}</span>
+      <Switch checked={checked} onCheckedChange={onCheckedChange} label={label} />
+    </div>
+  );
+}
+
 export type ChoiceOption<T extends string> = { value: T; label: string; icon?: string | undefined };
 
 /** One choice at a time, shown as a row of large buttons. */

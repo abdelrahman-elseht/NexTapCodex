@@ -39,6 +39,8 @@ export type Schedule = {
 export type DiscoveryPage = {
   pageId: string;
   pageKind: string;
+  /** True when the pager runs on this page: every branch, or the main page while the business has no branches. */
+  operatesInStore?: boolean;
   title: string;
   slug: string;
 };

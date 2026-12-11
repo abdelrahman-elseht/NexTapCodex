@@ -33,7 +33,7 @@ describe("VAPID key conversion", () => {
 });
 
 describe("pager route errors", () => {
-  const branchOnly = "Pager is available on branch pages only.";
+  const branchOnly = "This business has branches, so the pager runs on each branch page.";
   const editAccess = "You need edit access to this page.";
   it("translates 404 and 409 responses from each operation", async () => {
     const operations = [

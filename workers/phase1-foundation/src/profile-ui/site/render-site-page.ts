@@ -37,11 +37,12 @@ const headScripts = ["flow-number"];
 // catalog-data.js maps the embedded site data (site-data.ts) for catalog.js, so it runs first.
 // The bound page runs the preloader gate from its markup (site-body-preloader.ts) and defers the head and body scripts (order kept); sw-register follows them.
 // profile-cart-routing.js (shared with the old public cart: charge arithmetic and the WhatsApp URL) and cart-order.js run before cart.js.
-const bodyScripts = ["catalog-data", "catalog", "carousel", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
+const bodyScripts = ["catalog-data", "select-pill", "catalog", "carousel", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
 // Customer first view: catalog/cart/payment code is fetched by lazy-loader.js after first paint.
 const customerFirstViewScripts = ["carousel", "shell", "scroll-thumb", "faq", "services", "decode", "lazy-loader", "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
-const editorScripts = ["catalog-data", "catalog", "editor-cart-sample", ...bodyScripts.slice(2), "editor-marks", "sw-register"];
+// catalog.js and cart.js both use the shared SelectPill (select-pill.js), so it loads before catalog.js here as in lazy-loader.js.
+const editorScripts = ["catalog-data", "select-pill", "catalog", "editor-cart-sample", ...bodyScripts.slice(3), "editor-marks", "sw-register"];
 
 // Self-hosted prototype Poppins and Open Sans faces are in site/fonts. Only the first-view Latin faces are preloaded (the same three as final-next);
 // Poppins 500 (the Reviews heading, below the first view) loads from fonts.css when needed.

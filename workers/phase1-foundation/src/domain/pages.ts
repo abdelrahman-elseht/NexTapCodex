@@ -57,12 +57,17 @@ export async function createPage(db: D1Database, input: {
   const parent = input.parentPageId ?? null;
   const timezone = input.timezone ?? "Africa/Cairo";
   assertSupportedIanaTimezone(timezone);
+  let presetId = parseBusinessTypePresetId(input.businessTypePresetId);
   if (parent) {
-    const parentPage = await db.prepare("SELECT 1 AS allowed FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
-      .bind(parent, input.businessId).first<{ allowed: number }>();
-    if (parentPage?.allowed !== 1) throw new DomainError("parent_page_not_found", 404);
+    const parentPage = await db.prepare("SELECT business_type_preset_id AS presetId FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
+      .bind(parent, input.businessId).first<{ presetId: string | null }>();
+    if (!parentPage) throw new DomainError("parent_page_not_found", 404);
+    // A branch is the same kind of business as its main page, so it keeps the main page's order types (on-site for a restaurant).
+    presetId ??= parseBusinessTypePresetId(parentPage.presetId);
   }
   if (input.initialProfile === undefined) throw new DomainError("initial_profile_required", 400);
+  // A taken address is the creator's input error, not a server fault: say so instead of failing the insert batch.
+  await assertSlugRequestable(db, slug);
   validateProfileQuickActions(input.initialProfile);
   validateProfileRatings(input.initialProfile);
   validateProfileSocialHandles(input.initialProfile);
@@ -76,7 +81,7 @@ export async function createPage(db: D1Database, input: {
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
       (SELECT 1 FROM businesses WHERE id = ? AND status = 'active')`)
       .bind(input.pageId, input.businessId, parent, parent ? "branch" : "main", title, slug, input.language,
-        input.templateId, timezone, parseBusinessTypePresetId(input.businessTypePresetId) ?? "general", now, now, input.businessId),
+        input.templateId, timezone, presetId ?? "general", now, now, input.businessId),
     db.prepare("INSERT INTO slug_registry (slug, page_id, kind, created_at) VALUES (?, ?, 'canonical', ?)")
       .bind(slug, input.pageId, now),
     db.prepare(`INSERT INTO page_sections (id, page_id, section_kind, position, enabled, content_json, revision, updated_at)

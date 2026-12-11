@@ -54,8 +54,8 @@ describe("owner draft page API", () => {
     let response = await app.request(path, { headers }, env);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ isLocalDemoOwner: false, businesses: [{ businessId: "b", name: "Business", membershipKind: "owner", fences: { grantRevision: 3, serviceRevision: 2 },
-      pages: [{ pageId: "p", pageKind: "main", title: "Page", slug: "page" },
-        { pageId: "ungranted", pageKind: "branch", title: "Hidden page", slug: "hidden" }] }] });
+      pages: [{ pageId: "p", pageKind: "main", title: "Page", slug: "page", operatesInStore: false },
+        { pageId: "ungranted", pageKind: "branch", title: "Hidden page", slug: "hidden", operatesInStore: true }] }] });
 
     await env.DB.batch([
       env.DB.prepare("INSERT INTO businesses(id,name,created_at,updated_at) VALUES('other','Other business','now','now')"),
@@ -67,7 +67,7 @@ describe("owner draft page API", () => {
     await env.DB.prepare("INSERT INTO owner_page_grants(membership_id,business_id,page_id,capability,revision,updated_at) VALUES('om','b','p','page:read',1,'now')").run();
     response = await app.request(path, { headers }, env);
     expect(await response.json()).toEqual({ isLocalDemoOwner: false, businesses: [{ businessId: "b", name: "Business", membershipKind: "staff", fences: { grantRevision: 3, serviceRevision: 2 },
-      pages: [{ pageId: "p", pageKind: "main", title: "Page", slug: "page" }] }] });
+      pages: [{ pageId: "p", pageKind: "main", title: "Page", slug: "page", operatesInStore: false }] }] });
 
     await env.DB.prepare("UPDATE owner_memberships SET active=0 WHERE id='om'").run();
     response = await app.request(path, { headers }, env);

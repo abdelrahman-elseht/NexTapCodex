@@ -1,4 +1,4 @@
-// Owns authorized owner routes for branch pager subscriptions; excludes push sending and UI workflows.
+// Owns authorized owner routes for pager subscriptions on operating pages (see domain/operating-pages); excludes push sending and UI workflows.
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
@@ -6,6 +6,7 @@ import type { AppVariables, Env } from "../env";
 import { deletePagerSubscription, listPagerSubscriptions, upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import { pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
+import { operatingPageCondition } from "../domain/operating-pages";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -18,8 +19,8 @@ const subscriptionInput = z.object({
 async function authorizeBranch(context: Context<App>): Promise<Response | null> {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
-  const page = await context.env.DB.prepare(`SELECT 1 AS found FROM business_pages
-    WHERE id=? AND business_id=? AND page_kind='branch' AND deleted_at IS NULL AND archived_at IS NULL`)
+  const page = await context.env.DB.prepare(`SELECT 1 AS found FROM business_pages p
+    WHERE p.id=? AND p.business_id=? AND ${operatingPageCondition("p")} AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
     .bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "").first();
   return page ? null : context.notFound();
 }

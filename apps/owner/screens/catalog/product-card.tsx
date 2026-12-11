@@ -46,6 +46,7 @@ export function ProductCard({ product, index, count, categories, fields, optionG
       <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
       <span className="text-xs text-muted-foreground">{product.productCode}</span>
       <Badge variant="secondary">{product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}</Badge>
+      {!product.categoryIds?.length && <Badge variant="destructive">{text(locale, "Not shown: no category", "لا يظهر: بلا فئة")}</Badge>}
       <Badge variant={product.visible ? "outline" : "secondary"}>{product.visible ? text(locale, "Available", "متاح") : text(locale, "Hidden", "مخفي")}</Badge>
     </summary>
     <div className="grid gap-3 border-t p-3 sm:grid-cols-2">

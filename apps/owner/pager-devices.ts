@@ -33,10 +33,27 @@ async function withPagerApiErrors<T>(operation: () => Promise<T>): Promise<T> {
     return await operation();
   } catch (error) {
     const status = error && typeof error === "object" ? (error as { status?: unknown }).status : undefined;
-    if (status === 404 || status === 409) throw new Error("Pager is available on branch pages only.");
+    if (status === 404 || status === 409) throw new Error("This business has branches, so the pager runs on each branch page. Open a branch to connect devices.");
     if (status === 403) throw new Error("You need edit access to this page.");
     throw error;
   }
+}
+
+/** pushManager.subscribe fails with "no active Service Worker" until the worker installed by register() has activated, which is
+ * always the case on a device's first connect. Resolves once the registration has an active worker. */
+async function activeRegistration(registration: ServiceWorkerRegistration): Promise<ServiceWorkerRegistration> {
+  if (registration.active) return registration;
+  const worker = registration.installing ?? registration.waiting;
+  if (!worker) return registration;
+  await new Promise<void>((resolve, reject) => {
+    const check = () => {
+      if (worker.state === "activated") { worker.removeEventListener("statechange", check); resolve(); }
+      else if (worker.state === "redundant") { worker.removeEventListener("statechange", check); reject(new Error("The pager service worker could not start. Reload the page and try again.")); }
+    };
+    worker.addEventListener("statechange", check);
+    check();
+  });
+  return registration;
 }
 
 function endpointFor(pageId: string): string | null {
@@ -57,7 +74,7 @@ export async function connectThisDevice(businessId: string, pageId: string): Pro
   if (permission !== "granted") throw new Error("Notification permission was not granted.");
   const listed = await withPagerApiErrors(() => ownerGet<PagerListResponse>(businessId, pageId, "/pager/subscriptions"));
   if (!listed.vapidPublicKey) throw new Error("Web Push is not configured.");
-  const registration = await navigator.serviceWorker.register("/pager-sw.js", { scope: "/owner/" });
+  const registration = await activeRegistration(await navigator.serviceWorker.register("/pager-sw.js", { scope: "/owner/" }));
   const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeApplicationServerKey(listed.vapidPublicKey) });
   const json = subscription.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error("The browser returned an incomplete push subscription.");

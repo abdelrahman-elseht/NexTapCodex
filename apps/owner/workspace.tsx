@@ -147,12 +147,13 @@ function OwnerWorkspace({
   useEffect(() => {
     void loadContextOptions();
   }, []);
-  // Pager devices are offered only for branch pages; the screen still reports the backend's refusal if opened directly.
-  const isBranchPage =
-    activeBusiness?.pages.find((page) => page.pageId === pageId)?.pageKind === "branch";
+  // Pager devices are offered on pages that run in-store: each branch, or the main page of a business with no branches.
+  // The screen still reports the backend's refusal if opened directly.
+  const activePage = activeBusiness?.pages.find((page) => page.pageId === pageId);
+  const runsPager = activePage?.operatesInStore ?? activePage?.pageKind === "branch";
   const navigation = useMemo(
-    () => navGroups(businessId, pageId, locale, isBranchPage),
-    [businessId, pageId, locale, isBranchPage],
+    () => navGroups(businessId, pageId, locale, runsPager),
+    [businessId, pageId, locale, runsPager],
   );
   const paletteActions: PaletteAction[] = [
     {
@@ -201,13 +202,14 @@ function OwnerWorkspace({
       >
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <Building2 aria-hidden="true" className="size-4" />
-          <span className="truncate" title={businessId}>
-            {businessId}
+          {/* Names, not ids: the owner knows their business and page by name. */}
+          <span className="truncate">
+            {activeBusiness?.name ?? (locale === "en" ? "Business" : "النشاط التجاري")}
           </span>
           <span aria-hidden="true">/</span>
           <MapPin aria-hidden="true" className="size-4" />
-          <span className="truncate" title={pageId}>
-            {pageId}
+          <span className="truncate">
+            {activePage?.title ?? (locale === "en" ? "Page" : "الصفحة")}
           </span>
         </div>
         <div className="flex items-center gap-2">

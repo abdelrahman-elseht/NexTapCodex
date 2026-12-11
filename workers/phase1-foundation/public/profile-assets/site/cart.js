@@ -507,7 +507,8 @@
         : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery Fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '';
       // The customer still presses Send in WhatsApp; nothing is sent from here. The text is the old public cart's order message.
       const waText = SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages });
-      const waUrl = SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, waText);
+      // only delivery and pickup hand off to WhatsApp; an on-site order may have no WhatsApp number at all
+      const waUrl = viaWA ? SiteCartOrder.whatsappUrl(SITE_RAW.settings.whatsapp, waText) : '';
       const host = document.createElement('div');
       host.className = 'cf-overlay';
       host.setAttribute('role', 'dialog');

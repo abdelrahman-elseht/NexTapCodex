@@ -1,3 +1,4 @@
+import { operatingPageCondition } from "./operating-pages";
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { getProfileTemplate } from "../profile-templates";
@@ -53,6 +54,8 @@ interface PageRow {
   business_id: string;
   slug: string;
   page_kind: string;
+  /** 1 when the page runs in-store operations such as the guest pager (see operating-pages). */
+  operates: number;
   template_id: string;
   plan_tier: string;
   draft_revision: number;
@@ -184,7 +187,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   try {
     html = template.renderProfile(effective.profile, {
       catalog: effective.catalog,
-      publicPageSlug: page.page_kind === "branch" ? page.slug : null,
+      publicPageSlug: page.operates === 1 ? page.slug : null,
     });
   } catch {
     // loadProfile only checks the stored shape; a profile the template cannot render is invalid input, not a server fault.
@@ -317,7 +320,8 @@ export async function rollbackPublication(
 
 async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRow> {
   const page = await db.prepare(`SELECT p.id, p.business_id, p.slug, p.page_kind, p.template_id, p.draft_revision, p.publication_version,
-    p.published_publication_id, p.has_menu, p.business_type_preset_id, b.plan_tier
+    p.published_publication_id, p.has_menu, p.business_type_preset_id, b.plan_tier,
+    CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates
     FROM business_pages p JOIN businesses b ON b.id = p.business_id
     WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL AND p.availability_state != 'takedown' AND b.status = 'active'`)
     .bind(input.pageId, input.businessId).first<PageRow>();

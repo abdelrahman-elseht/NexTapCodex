@@ -7,7 +7,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerAccessError, OwnerConflictError, ownerGet, ownerPut } from "@/apps/owner/api";
 import { asError } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
-import { Field, Segmented, Switch } from "./controls";
+import { Field, Segmented, SwitchRow } from "./controls";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
 import { renderWifiQrSvg } from "./wifi-qr-svg";
@@ -69,8 +69,10 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
         setForm(formValue);
         setInitialForm(JSON.stringify(formValue));
         setNetwork(networkValue);
-        setOpen(networkValue.password === null);
-        setInitialNetwork(networkKey(networkValue, networkValue.password === null));
+        // A saved network without a password is open; a network that was never set up starts with a password, the safer choice.
+        const isOpen = networkValue.password === null && networkValue.ssid.trim() !== "";
+        setOpen(isOpen);
+        setInitialNetwork(networkKey(networkValue, isOpen));
       })
       .catch((reason: unknown) => { if (!cancelled) setLoadError(asError(reason).message); });
     return () => { cancelled = true; };
@@ -134,7 +136,7 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
           <Field id="wifi-ssid" label={pick(locale, "Network name", "اسم الشبكة")}>
             <Input id="wifi-ssid" value={network.ssid} maxLength={32} onChange={(event) => setNetwork({ ...network, ssid: event.target.value })} className="min-h-11" />
           </Field>
-          <Switch checked={open} onCheckedChange={(next) => setOpen(next)} label={pick(locale, "Open network (no password)", "شبكة مفتوحة (بلا كلمة مرور)")} />
+          <SwitchRow checked={open} onCheckedChange={(next) => setOpen(next)} label={pick(locale, "Open network (no password)", "شبكة مفتوحة (بلا كلمة مرور)")} />
           {!open && (
             <Field id="wifi-password" label={pick(locale, "Password", "كلمة المرور")} hint={pick(locale, "8 to 63 characters.", "من 8 إلى 63 حرفًا.")}>
               <div className="flex gap-2">
@@ -150,7 +152,7 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
 
         <section className="grid gap-4" aria-labelledby="wifi-visitor-heading">
           <h3 id="wifi-visitor-heading" className="text-sm font-semibold">{pick(locale, "Visitor form", "نموذج الزائر")}</h3>
-          <Switch checked={form.enabled} onCheckedChange={(enabled) => setField({ enabled })} label={pick(locale, "Ask visitors for details", "طلب بيانات الزوار")} />
+          <SwitchRow checked={form.enabled} onCheckedChange={(enabled) => setField({ enabled })} label={pick(locale, "Ask visitors for details", "طلب بيانات الزوار")} />
           <Field id="wifi-retention" label={pick(locale, "Keep visitor data (days)", "الاحتفاظ ببيانات الزوار (أيام)")}>
             <Input id="wifi-retention" inputMode="numeric" value={String(form.retentionDays)} onChange={(event) => setField({ retentionDays: Number(event.target.value.replace(/\D/g, "")) || 0 })} className="min-h-11 w-24" />
           </Field>
@@ -168,10 +170,10 @@ export function WifiFormEditor({ ctx, onDraftRevision, onSaved, onCancel }: Prop
                 options={TYPES.map((type) => ({ value: type.value, label: pick(locale, type.en, type.ar) }))}
                 onChange={(type) => updateField(index, { type })}
               />
-              <Switch
+              <SwitchRow
                 checked={field.required}
                 onCheckedChange={(required) => updateField(index, { required })}
-                label={`${field.label.trim() || pick(locale, "Field", "الحقل")}: ${pick(locale, "Required", "مطلوب")}`}
+                label={pick(locale, "Required", "مطلوب")}
               />
             </div>
           ))}

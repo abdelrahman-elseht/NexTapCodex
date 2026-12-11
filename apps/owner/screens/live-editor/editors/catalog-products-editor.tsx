@@ -8,7 +8,7 @@ import { asError } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import type { SelectContext } from "../bridge-messages";
 import { loadCatalog, saveCatalog, type CatalogState } from "./catalog-api";
-import { AutoTextarea, Chips, Field, Switch } from "./controls";
+import { AutoTextarea, Chips, Field, SwitchRow } from "./controls";
 import { EditorFooter } from "./editor-footer";
 import { OfferFields, choiceFrom, draftFromChoice, NO_OFFER, type OfferChoice } from "./offer-fields";
 import { PhotoPicker, type EditorContext } from "./photo-picker";
@@ -181,7 +181,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         <ProductTagsPicker locale={locale} tags={tags} onChange={setTags} />
         <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} />
         <OfferFields locale={locale} value={offer} onChange={setOffer} />
-        <Switch checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
+        <SwitchRow checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
       <EditorFooter

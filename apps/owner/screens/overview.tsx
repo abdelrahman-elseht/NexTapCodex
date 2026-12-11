@@ -3,11 +3,10 @@ import { labels, pathFor, asError, PageHeader, Frame } from "../ui";
 // Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { type LucideIcon, Building2, CalendarClock, FileText, MapPin, Package, Shield, Wifi, Activity, ArrowUpRight, Copy } from "lucide-react";
+import { type LucideIcon, CalendarClock, FileText, Package, Users, Wifi, ArrowUpRight, Copy } from "lucide-react";
 import { LoadingState, ErrorState } from "@/apps/shared/data-state";
 
 import { Button } from "@/apps/shared/components/ui/button";
-import { Alert, AlertDescription, AlertTitle } from "@/apps/shared/components/ui/alert";
 import { ownerGet } from "../api";
 
 import type { ContextProps, Draft } from "../types";
@@ -65,7 +64,7 @@ export default function Overview({ businessId, pageId, locale }: ContextProps) {
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)]">
+      <div className="grid gap-4">
         <div className="grid gap-4">
           <Frame title={locale === "en" ? "Page status" : "حالة الصفحة"}>
             {loading ? (
@@ -111,6 +110,7 @@ export default function Overview({ businessId, pageId, locale }: ContextProps) {
                 [t.catalog, "catalog", Package],
                 [t.schedules, "schedules", CalendarClock],
                 [t.wifi, "wifi", Wifi],
+                [t.leads, "leads", Users],
               ].map(([label, route, Icon]) => (
                 <FeatureLink
                   key={String(route)}
@@ -121,44 +121,6 @@ export default function Overview({ businessId, pageId, locale }: ContextProps) {
               ))}
             </div>
           </Frame>
-        </div>
-        <div className="grid content-start gap-4">
-          <Frame title={locale === "en" ? "Business context" : "سياق النشاط"}>
-            <dl className="grid gap-3 text-sm">
-              <ContextItem
-                icon={Building2}
-                label={locale === "en" ? "Business" : "النشاط التجاري"}
-                value={businessId}
-              />
-              <ContextItem
-                icon={MapPin}
-                label={locale === "en" ? "Page" : "الصفحة"}
-                value={pageId}
-              />
-              <ContextItem
-                icon={Shield}
-                label={locale === "en" ? "Access" : "الوصول"}
-                value={
-                  locale === "en"
-                    ? "Verified owner session required"
-                    : "يلزم جلسة مالك موثقة"
-                }
-              />
-            </dl>
-          </Frame>
-          <Alert>
-            <Activity aria-hidden="true" />
-            <AlertTitle>
-              {locale === "en"
-                ? "Activity summary unavailable"
-                : "ملخص النشاط غير متاح"}
-            </AlertTitle>
-            <AlertDescription>
-              {locale === "en"
-                ? "A combined activity feed is not provided by the owner service yet."
-                : "لا توفر خدمة المالك موجز نشاط موحداً بعد."}
-            </AlertDescription>
-          </Alert>
         </div>
       </div>
     </div>
@@ -188,24 +150,3 @@ function FeatureLink({
     </Link>
   );
 }
-function ContextItem({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2">
-      <Icon
-        aria-hidden="true"
-        className="mt-0.5 size-4 text-muted-foreground"
-      />
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="col-start-2 break-all font-medium">{value}</dd>
-    </div>
-  );
-}
-

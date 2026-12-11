@@ -92,6 +92,12 @@ describe("owner pager subscriptions", () => {
     expect((await app.request(base.replace("pager-branch", "pager-main"), { headers: ownerHeaders }, env)).status).toBe(404);
   });
 
+  it("runs the pager on the main page once the business has no live branches", async () => {
+    await env.DB.prepare("UPDATE business_pages SET archived_at='now' WHERE id='pager-branch'").run();
+    expect((await app.request(base.replace("pager-branch", "pager-main"), { headers: ownerHeaders }, env)).status).toBe(200);
+    expect((await app.request(base, { headers: ownerHeaders }, env)).status).toBe(404);
+  });
+
   it("rejects non-HTTPS, oversized, and unknown subscription fields", async () => {
     const send = (body: unknown) => app.request(base, { method: "POST", headers: ownerHeaders, body: JSON.stringify(body) }, env);
     expect((await send({ endpoint: "http://push.example.test/device", keys: { p256dh: "a", auth: "b" } })).status).toBe(400);

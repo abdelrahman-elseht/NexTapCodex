@@ -604,7 +604,7 @@ The values must never be copied into this catalog, tests, screenshots, PR descri
 
 **As a dine-in guest,** I want to enter my table number and send my current request so staff can come to me.
 
-**Acceptance:** The guest submits the table number, note, and current cart details to the branch pager. NexTap sends a push request and stores no order or pager payload.
+**Acceptance:** The guest submits the table number, note, and current cart details to the pager of that page (each branch, or the main page of a business with no branches). NexTap sends a push request and stores no order or pager payload.
 
 **Stage / coverage / risk / environment / fixture:** planned / not-covered / high / local Worker and public browser / synthetic branch, cart, and subscribed device.
 

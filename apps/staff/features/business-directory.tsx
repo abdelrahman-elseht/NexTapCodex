@@ -89,6 +89,10 @@ function CreateBusiness() {
       setStatus(locale === "ar" ? (email ? "تم إعداد النشاط وصفحته الرئيسية وإرسال دعوة المالك." : "تم إعداد النشاط وصفحته الرئيسية.") : (email ? "Business and main page created; owner invitation sent." : "Business and main page created."));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Business setup failed.";
+      if (!mainPageReady && /slug_reserved|invalid_slug/.test(message)) {
+        setStatus(locale === "ar" ? "عنوان الصفحة مستخدم أو غير صالح. اختر عنوانًا آخر ثم أعد المحاولة." : "That page address is taken or not valid. Choose another address and try again.");
+        return;
+      }
       setStatus(mainPageReady
         ? locale === "ar" ? "تم إنشاء النشاط وصفحته الرئيسية، لكن تعذر إرسال دعوة المالك. أعد المحاولة لإكمال الدعوة." : "Business and main page created, but the owner invitation could not be completed. Retry to finish the invitation."
         : businessId ? locale === "ar" ? "تم إنشاء النشاط، لكن تعذر إعداد الصفحة الرئيسية. أعد المحاولة للمتابعة." : "Business created, but its main page could not be set up. Retry to continue." : message

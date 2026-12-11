@@ -1,4 +1,4 @@
-// Owner route screen for a branch page's pager devices: connect this browser, list, remove, and test ring.
+// Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches): connect this browser, list, remove, and test ring.
 // Owns the pager device screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/apps/shared/components/ui/badge";

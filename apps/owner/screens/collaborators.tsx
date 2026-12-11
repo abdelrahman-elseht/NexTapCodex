@@ -366,9 +366,9 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                         : "ملغاة"
                       : invitation.redeemedAt
                         ? locale === "en"
-                          ? "Redeemed"
-                          : "مستردة"
-                        : `${locale === "en" ? "Expires" : "تنتهي"} ${invitation.expiresAt}`}
+                          ? "Accepted"
+                          : "تم القبول"
+                        : `${locale === "en" ? "Expires" : "تنتهي"} ${new Date(invitation.expiresAt).toLocaleString(locale === "en" ? "en-GB" : "ar-EG", { dateStyle: "medium", timeStyle: "short" })}`}
                   </p>
                   {!invitation.revokedAt && !invitation.redeemedAt && (
                     <div className="flex gap-2">

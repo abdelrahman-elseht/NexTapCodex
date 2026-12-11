@@ -158,11 +158,13 @@ export async function redeemOwnerInvitation(
         WHERE v.token_digest = ? AND v.invited_email_key = ? AND v.revoked_at IS NULL AND v.redeemed_at IS NULL AND v.expires_at > ?)
       ON CONFLICT(issuer, subject) DO NOTHING`)
       .bind(identityId, input.claims.issuer, input.claims.subject, input.claims.email, emailKey, now, now, digest, emailKey, now),
-    db.prepare(`UPDATE owner_invitations SET redeemed_at = ?, redeemed_by_identity_id = ?, redemption_id = ?
+    // The identity may already exist under an older id (an owner redeeming a second invitation), so link the stored row.
+    db.prepare(`UPDATE owner_invitations SET redeemed_at = ?, redemption_id = ?,
+        redeemed_by_identity_id = (SELECT id FROM owner_identities WHERE issuer = ? AND subject = ?)
       WHERE token_digest = ? AND invited_email_key = ? AND revoked_at IS NULL AND redeemed_at IS NULL AND expires_at > ?
         AND EXISTS (SELECT 1 FROM owner_service_settings WHERE business_id = owner_invitations.business_id AND enabled = 1)
         AND EXISTS (SELECT 1 FROM owner_identities WHERE issuer = ? AND subject = ? AND active = 1 AND email_key = ?)`)
-      .bind(now, identityId, redemptionId, digest, emailKey, now, input.claims.issuer, input.claims.subject, emailKey),
+      .bind(now, redemptionId, input.claims.issuer, input.claims.subject, digest, emailKey, now, input.claims.issuer, input.claims.subject, emailKey),
     db.prepare(`INSERT INTO owner_memberships (id, identity_id, business_id, membership_kind, active, grant_revision, created_at, updated_at)
       SELECT ?, i.id, v.business_id, v.membership_kind, 1, COALESCE((SELECT revision + 1 FROM owner_business_grant_state WHERE business_id = v.business_id), 2), ?, ?
       FROM owner_invitations v JOIN owner_identities i ON i.id = v.redeemed_by_identity_id
@@ -194,8 +196,9 @@ export async function digestOwnerInvitationToken(token: string): Promise<string>
 
 /** Lists invitations without exposing token material or the original email casing. */
 export async function listOwnerInvitations(db: D1Database, businessId: string): Promise<OwnerInvitationListRow[]> {
-  const rows = await db.prepare(`SELECT token_digest AS invitation_id, business_id, invited_email_key,
-      membership_kind, expires_at, created_at, revoked_at, redeemed_at
+  // Aliased to the camelCase fields of OwnerInvitationListRow, which the staff and owner screens read.
+  const rows = await db.prepare(`SELECT token_digest AS invitationId, business_id AS businessId, invited_email_key AS invitedEmailKey,
+      membership_kind AS membershipKind, expires_at AS expiresAt, created_at AS createdAt, revoked_at AS revokedAt, redeemed_at AS redeemedAt
     FROM owner_invitations WHERE business_id = ? ORDER BY created_at DESC LIMIT 100`).bind(businessId).all<OwnerInvitationListRow>();
   return rows.results ?? [];
 }
