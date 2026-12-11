@@ -431,6 +431,20 @@
     snap.setAttribute('aria-hidden', 'true');
     snap.inert = true;
     snap.style.height = `${oldH}px`;
+    // A copied <img> is a new image element: Safari draws it blank until it has loaded and decoded the photo again for
+    // that element, which was the blink on every switch. Each photo near the screen is copied as a canvas painted from
+    // the photo already on screen instead, so the old list looks exactly as it did in the frame before.
+    const copies = snap.querySelectorAll('img');
+    sectionsEl.querySelectorAll('img').forEach((img, i) => {
+      if (!img.complete || !img.naturalWidth || img.closest('[hidden]')) return;
+      const box = img.getBoundingClientRect();
+      if (box.bottom < -innerHeight || box.top > 2 * innerHeight) return;
+      const canvas = document.createElement('canvas');
+      canvas.className = img.className;
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      try { canvas.getContext('2d').drawImage(img, 0, 0); copies[i].replaceWith(canvas); } catch (_) { /* keep the copied img */ }
+    });
     wrapEl.appendChild(snap);
     const oldCat = shownCat;
     render();
@@ -439,10 +453,9 @@
     const w = { snap, oldH, newH, oldCat, e: 0, raf: null, dir: motionDir, started: false };
     wipeRef = w;
     paintWipe(w, 0);
-    // The copy's photos are new <img> elements, and the incoming cards were hidden: both drew blank for a frame or two
-    // while Safari decoded their (already loaded) photos again, which read as a blink. steady() above makes them draw at
-    // once; the push still waits for the decode (from the memory cache, so a frame or two; never more than 150 ms) and
-    // for their layers to exist off screen.
+    // The incoming cards may have been hidden: steady() makes their photos draw at once, and the push still waits for
+    // any copy left as an img and those photos to decode (a frame or two; never more than 150 ms) and for their layers
+    // to exist off screen.
     const near = (img) => !img.closest('[hidden]');
     const photos = [...snap.querySelectorAll('img'), ...sectionsEl.querySelectorAll('img.product-photo')].filter(near);
     photos.forEach((img) => { img.loading = 'eager'; });
@@ -512,6 +525,14 @@
 
   render(false);
   firstRender = false;
+  // Nothing a visitor can reach should still be loading when they tap it: once the first cards are in, the photos
+  // behind SEE MORE and the other categories follow at low priority while the browser is idle.
+  (window.requestIdleCallback || ((done) => setTimeout(done, 1500)))(() => views.forEach((v) => v.products.forEach((p) => {
+    const img = p.node.querySelector('img.product-photo');
+    if (!img || img.loading === 'eager') return;
+    img.fetchPriority = 'low';
+    img.loading = 'eager';
+  })));
 
   /* =========================================================
      ITEM WINDOW
@@ -655,6 +676,14 @@
     sheetDetails.replaceChildren(...row, ...includes);
   }
 
+  // The file the item's card (or offer card) already shows. The card's srcset picks the 2x file on a phone, while
+  // p.photo is the 1x file, so the window used to download a second file on open: the photo that came late.
+  function loadedPhoto(p) {
+    const cards = p.node ? [p.node.querySelector('img.product-photo')] : [...document.querySelectorAll('img.offer-img')].filter((img) => img.getAttribute('src') === p.photo);
+    const ready = cards.find((img) => img && img.complete && img.naturalWidth);
+    return ready ? ready.currentSrc : '';
+  }
+
   // Edit mode (cart line): the window opens on the line's saved choices and quantity; Save hands the line back to the cart.
   function openSheet(p, edit = null) {
     current = p;
@@ -680,7 +709,13 @@
         if (p.photo) {
           const image = new Image();
           image.alt = '';
-          image.src = p.photo;
+          image.decoding = 'sync';   // drawn in the window's first frame, not a moment later
+          const ready = loadedPhoto(p);
+          if (ready) image.src = ready;
+          else {
+            if (p.photoSrcset) image.srcset = p.photoSrcset;
+            image.src = p.photo;
+          }
           slide.appendChild(image);
         }
         photoTrack.appendChild(slide);
