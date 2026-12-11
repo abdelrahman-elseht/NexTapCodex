@@ -1,6 +1,6 @@
 // Owns content-addressed catalog publication, stable references, rollback, and reference repair.
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
-import { activateCatalogPublication, prepareCatalogPublication } from "./catalog";
+import { activateCatalogPublication, prepareCatalogPublication, productImageIds } from "./catalog";
 import { sha256Hex } from "./digests";
 import { DomainError } from "./errors";
 import { verifyR2Object } from "./operations";
@@ -23,7 +23,7 @@ export async function publishCatalogArtifact(env: CatalogPublicationEnvironment,
   // Product photos are published as public derivatives exactly as page publication makes them. The stored snapshot keeps
   // private ids (page publication transforms it); only the public artifact references public ids.
   const sourceRows = await loadPublicationMedia(env.DB, input.pageId, input.businessId, []);
-  const imageIds = new Set(candidate.products.flatMap((product) => product.imageAssetId ? [product.imageAssetId] : []));
+  const imageIds = new Set(candidate.products.flatMap(productImageIds));
   for (const asset of sourceRows) {
     if (imageIds.has(asset.id) && asset.companionAssetId) imageIds.add(asset.companionAssetId);
   }

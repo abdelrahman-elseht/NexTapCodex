@@ -91,8 +91,10 @@ export function validateOptions(options: unknown[], language: "en" | "ar"): void
         const item = value as Record<string, unknown>;
         if (Object.hasOwn(item, "label")) {
           // productId links the choice to another item of the catalog: the page shows that item's name, photo and price.
-          if (Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut", "productId"].includes(key)) ||
+          // imageAssetId is the choice's own photo, shown in the item window when the choice is picked.
+          if (Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut", "productId", "imageAssetId"].includes(key)) ||
             (item.productId !== undefined && (typeof item.productId !== "string" || !item.productId.trim() || item.productId.length > 100)) ||
+            (item.imageAssetId !== undefined && (typeof item.imageAssetId !== "string" || !item.imageAssetId.trim() || item.imageAssetId.length > 200)) ||
             (item.priceMinorDelta !== undefined && (!Number.isInteger(item.priceMinorDelta) || (item.priceMinorDelta as number) < 0 || (item.priceMinorDelta as number) > 100000000)) ||
             (item.soldOut !== undefined && typeof item.soldOut !== "boolean")) throw new DomainError("invalid_catalog_options", 400);
           if (typeof item.label === "string") {

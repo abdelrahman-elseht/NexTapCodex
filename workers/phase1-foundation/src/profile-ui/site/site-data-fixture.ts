@@ -4,10 +4,11 @@
 // E:/nextap-tmp/rebase/step0b-missing-fields.md, not invented here.
 import type { SiteData } from "./site-data";
 
+// Iced has its own photo: picking it turns the item window to the iced caramel photo.
 const coffeeOptions = [
   { id: "size", title: { en: "Size" }, values: [{ label: { en: "Small" }, priceMinorDelta: 0 }, { label: { en: "Medium" }, priceMinorDelta: 1000 }, { label: { en: "Large" }, priceMinorDelta: 1800 }], defaultValue: "Small", required: true },
   { id: "milk", title: { en: "Milk" }, values: [{ label: { en: "Full cream" }, priceMinorDelta: 0 }, { label: { en: "Skimmed" }, priceMinorDelta: 0 }, { label: { en: "Oat" }, priceMinorDelta: 1500 }, { label: { en: "Almond" }, priceMinorDelta: 1500 }, { label: { en: "Lactose-free" }, priceMinorDelta: 1000 }], defaultValue: "Full cream", required: true },
-  { id: "temperature", title: { en: "Temperature" }, values: [{ label: { en: "Hot" }, priceMinorDelta: 0 }, { label: { en: "Iced" }, priceMinorDelta: 500 }], defaultValue: "Hot" },
+  { id: "temperature", title: { en: "Temperature" }, values: [{ label: { en: "Hot" }, priceMinorDelta: 0 }, { label: { en: "Iced" }, priceMinorDelta: 500, imageAssetId: "iced-caramel-window" }], defaultValue: "Hot" },
   { id: "extras", title: { en: "Extras" }, values: [{ label: { en: "Extra shot" }, priceMinorDelta: 1200 }, { label: { en: "Vanilla syrup" }, priceMinorDelta: 800 }, { label: { en: "Caramel syrup" }, priceMinorDelta: 800 }, { label: { en: "Hazelnut syrup" }, priceMinorDelta: 800, soldOut: true }, { label: { en: "Whipped cream" }, priceMinorDelta: 600 }], selection: "multi" as const, max: 3 },
 ];
 const foodOptions = [
@@ -105,6 +106,8 @@ export const siteDataFixture = {
     "flat-white": "/profile-assets/site/assets/flat-white-card.avif",
     "pour-over": "/profile-assets/site/assets/pour-over-card.avif",
     "iced-caramel": "/profile-assets/site/assets/iced-caramel-card.avif",
+    // the Iced choice's photo: published pages point a choice photo at its item-window file
+    "iced-caramel-window": "/profile-assets/site/assets/iced-caramel-window.avif",
     croissant: "/profile-assets/site/assets/croissant-card.avif",
     focaccia: "/profile-assets/site/assets/focaccia-card.avif",
     "morning-bun": "/profile-assets/site/assets/morning-bun-card.avif",

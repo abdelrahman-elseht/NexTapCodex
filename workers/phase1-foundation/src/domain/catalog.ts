@@ -25,7 +25,21 @@ export interface CatalogProductInput {
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
 export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[] }
-export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string };
+export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp" };
+/** Every photo a product uses: its own and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */
+export function productImageIds(product: { imageAssetId?: string | null; options?: unknown[] }): string[] {
+  const ids = new Set<string>(product.imageAssetId ? [product.imageAssetId] : []);
+  for (const group of product.options ?? []) {
+    const values = group && typeof group === "object" ? (group as { values?: unknown }).values : undefined;
+    if (!Array.isArray(values)) continue;
+    for (const value of values) {
+      const id = value && typeof value === "object" ? (value as { imageAssetId?: unknown }).imageAssetId : undefined;
+      if (typeof id === "string" && id) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
 export interface CatalogOptionGroup {
   id: string; title: CatalogLocalizedText; values: CatalogOptionValue[]; defaultValue?: string;
   selection?: "single" | "multi"; max?: number; required?: boolean;
@@ -340,19 +354,18 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
       (product_id, category_id, page_id, position) SELECT ?, ?, ?, ? WHERE EXISTS
       (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
       .bind(product.id, categoryId, input.pageId, position, input.pageId, nextRevision))),
-    ...input.products.flatMap((product) => {
-      if (!product.imageAssetId) return [];
+    ...input.products.flatMap((product) => productImageIds(product).flatMap((imageAssetId) => {
       const guard = entitlement.maxPageImages === null ? [] : [db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
         SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ?
           AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)
           AND NOT EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ?)
           AND (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) >= ?`)
-        .bind(input.pageId, input.pageId, nextRevision, input.pageId, product.imageAssetId, input.pageId, entitlement.maxPageImages)];
+        .bind(input.pageId, input.pageId, nextRevision, input.pageId, imageAssetId, input.pageId, entitlement.maxPageImages)];
       return [...guard, db.prepare(`INSERT INTO page_media_references
         (page_id, media_asset_id, reference_key, created_at) SELECT ?, ?, ?, ? WHERE EXISTS
         (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
-        .bind(input.pageId, product.imageAssetId, `catalog:${product.id}`, input.updatedAt, input.pageId, nextRevision)];
-    }),
+        .bind(input.pageId, imageAssetId, `catalog:${product.id}`, input.updatedAt, input.pageId, nextRevision)];
+    })),
   ];
   const results = await db.batch(statements);
   if (results.some((result) => !result.success) || results[0]?.meta.changes !== 1) {
@@ -426,7 +439,7 @@ async function validateCustomFieldValues(db: D1Database, businessId: string, pro
 async function validateImageOwnership(
   db: D1Database, businessId: string, pageId: string, products: CatalogProductInput[], maxPageImages: number | null,
 ): Promise<void> {
-  const ids = [...new Set(products.map((product) => product.imageAssetId).filter((id): id is string => Boolean(id)))];
+  const ids = [...new Set(products.flatMap(productImageIds))];
   if (ids.length) {
     const placeholders = ids.map(() => "?").join(", ");
     const rows = await db.prepare(`SELECT id FROM media_assets WHERE page_id = ? AND business_id = ? AND privacy = 'private'

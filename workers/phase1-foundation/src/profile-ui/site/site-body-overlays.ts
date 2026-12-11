@@ -116,6 +116,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
         <span class="sheet-total-value"><s class="sheet-total-was" id="sheet-total-was" hidden></s><flow-number id="sheet-total" value="0" aria-live="polite"></flow-number> <span class="cur">EGP</span></span>
       </div>
 
+      <p class="add-note" id="add-note" role="status" hidden></p>
       <button class="add-cart" id="add-cart" type="button">Add to cart</button>
     </div>
   </div>

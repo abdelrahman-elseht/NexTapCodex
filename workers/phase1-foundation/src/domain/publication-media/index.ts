@@ -150,7 +150,8 @@ export function transformCatalogMedia(
 ): typeof catalog {
   return {
     ...catalog,
-    products: catalog.products.map((product) => {
+    products: catalog.products.map((withChoices) => {
+      const product = { ...withChoices, options: transformChoicePhotos(withChoices.options, assets) };
       if (!product.imageAssetId) return product;
       const asset = assets.get(product.imageAssetId);
       if (!asset) throw new DomainError("publication_catalog_media_missing", 409);
@@ -159,6 +160,22 @@ export function transformCatalogMedia(
         ...(window ? { imageWindowAssetId: window.publicId, imageWindowContentType: window.content_type as "image/avif" | "image/webp" } : {}) };
     }),
   };
+}
+
+/** A choice's own photo gets its public id and type; a photo that is not published is left off the choice, never failing the page. */
+function transformChoicePhotos(options: unknown[], assets: ReadonlyMap<string, PublicationMediaRow>): unknown[] {
+  return options.map((group) => {
+    const values = group && typeof group === "object" ? (group as { values?: unknown }).values : undefined;
+    if (!Array.isArray(values) || !values.some((value) => value && typeof value === "object" && "imageAssetId" in value)) return group;
+    return { ...(group as object), values: values.map((value) => {
+      if (!value || typeof value !== "object" || !("imageAssetId" in value)) return value;
+      const { imageAssetId, ...rest } = value as { imageAssetId?: unknown };
+      // the window shows it, so its larger item-window file is used when it has one, as for the product's own photo
+      const card = typeof imageAssetId === "string" ? assets.get(imageAssetId) : undefined;
+      const asset = (card?.companionAssetId ? assets.get(card.companionAssetId) : undefined) ?? card;
+      return asset ? { ...rest, imageAssetId: asset.publicId, imageContentType: asset.content_type } : rest;
+    }) };
+  });
 }
 
 export function collectMediaIds(value: unknown): string[] {

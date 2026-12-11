@@ -33,7 +33,7 @@ import { getEntitlements } from "../domain/entitlements";
 import { getProfileTemplate } from "../profile-templates";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
-import { getDraftCatalogPreview } from "../domain/catalog";
+import { getDraftCatalogPreview, productImageIds } from "../domain/catalog";
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
 export { input, identifier, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
@@ -207,7 +207,7 @@ router.get(owner + "/preview", async (context) => {
       ? await getDraftCatalogPreview(context.env.DB, { businessId, pageId }) : null;
     const catalog = draftCatalog ? await attachPreviewWindows(context.env.DB, businessId, draftCatalog) : null;
     if (catalog) model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
-    if (catalog) model.catalogMedia = await previewCatalogMedia(context.env.DB, businessId, catalog.products.map((product) => product.imageAssetId), model.mediaBasePath);
+    if (catalog) model.catalogMedia = await previewCatalogMedia(context.env.DB, businessId, catalog.products.flatMap(productImageIds), model.mediaBasePath);
     return context.html(template.renderProfile(model, { editor: true, catalog }), 200, { "cache-control": "private, no-store" });
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
