@@ -25,10 +25,13 @@ export const sitePreloaderMarkup = String.raw`
 // The timeline is CSS (site.css, final-next's timing): the whole timeline is final-next's x 0.8: the four panels open from 4.48 s for 1.04 s, and #preloader hides at 6 s.
 // It plays in full on the visitor's first visit to the site (a per-site localStorage flag; with storage blocked every load is a first visit).
 // On a later visit it plays only when the visitor would otherwise wait (owner, 2026-12-11: files missing): the page stays
-// covered in the bar colour (the first-paint gate) until site.css applies, and if that has not happened within REPLAY_AFTER ms
-// the files are being downloaded (a cleared cache, a site update or a slow connection), so the intro plays over the wait.
-// A load whose files are on hand shows the page with no intro. The check reads the stylesheet's --app-css, so it works with
-// or without the service worker.
+// covered in the bar colour (the first-paint gate, and html[data-loading] while the gate holds it) until its first view is
+// whole: site.css applied, no web font still loading (the first-view faces are font-display: block, so their text is blank
+// until they arrive) and the hero logo, cover, quick-action icons and tab bar pictures loaded or failed. If that has not
+// happened within REPLAY_AFTER ms the files are being downloaded (a cleared cache, a site update or a slow connection), so
+// the intro plays over the wait (owner, 2026-12-11: a refresh with no intro showed the page without its text and logo).
+// A load whose files are on hand shows the page whole with no intro. The style check reads the stylesheet's --app-css, so
+// it works with or without the service worker.
 // Once shown, the intro always runs to its end. Its CSS clock starts only when site.css applies, which on a slow load is seconds
 // after play(), so the touch timer and the removal fallback count from the intro's first animation, not from play(). Timers
 // counted from play() removed the intro part way (at "Welcome", before the panels opened) whenever the stylesheet came late,
@@ -100,9 +103,37 @@ export const sitePreloaderGateScript = String.raw`(() => {
     sheetIn();
   };
   if (!seen) { play(); return; }
+  // Repeat visit: the page stays hidden (data-loading; see the first-paint style in render-site-page.ts) until its
+  // first view is whole: site.css applied, the markup parsed, no web font still loading (their text is invisible
+  // until then) and the top pictures loaded or failed. A page whole within REPLAY_AFTER shows with no intro; one
+  // still loading by then gets the intro instead, so a visitor never sees it half drawn.
+  const fontsIn = () => {
+    const fonts = document.fonts;
+    if (!fonts || !fonts.forEach) return true;
+    let loaded = false;
+    fonts.forEach((face) => { if (face.status === "loaded") loaded = true; });
+    return fonts.status === "loaded" && loaded;
+  };
+  const picturesIn = () => Array.from(document.querySelectorAll(".site-hero-logo, .site-hero-cover img, .qa-icon, .tabbar img")).every((img) => img.complete);
+  const ready = () => styled() && document.readyState !== "loading" && fontsIn() && picturesIn();
+  const holding = () => root.dataset.loading !== undefined;
+  const check = () => { if (holding() && ready()) { release(); remove(); } };
+  const release = () => {
+    delete root.dataset.loading;
+    document.removeEventListener("load", check, true);
+    document.removeEventListener("readystatechange", check);
+    if (document.fonts && document.fonts.removeEventListener) document.fonts.removeEventListener("loadingdone", check);
+  };
+  root.dataset.loading = "";
   state("wait");
+  document.addEventListener("load", check, true);
+  document.addEventListener("readystatechange", check);
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", check);
   setTimeout(() => {
-    if (styled()) remove();
+    if (!holding()) return;
+    const whole = ready();
+    release();
+    if (whole) remove();
     else play();
   }, REPLAY_AFTER);
 })();`;

@@ -200,18 +200,19 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 </div>
 
 
-<!-- Bottom navigation: Home / Catalog / Cart -->
+<!-- Bottom navigation: Home / Catalog / Cart. Until shell.js draws the bar, the markup already shows its rest state on
+     Home: only the Home bubble, and no Home icon under it (opacity:0 on the rest; shell.js sets every one of them). -->
 <nav class="tabbar" aria-label="Main">
   <div class="tabbar-tint" aria-hidden="true"></div>
   <svg class="tabbar-bar" viewBox="0 0 430 70" preserveAspectRatio="none" aria-hidden="true">
     <path id="tabbar-shape" fill="var(--primary)" d="M22 0H13.6667C43.6667 0 33.6667 44 71.6667 44C109.667 44 99.6667 0 129.667 0H408C420 0 430 10 430 22V70H0V22C0 10 10 0 22 0Z"></path>
   </svg>
   <img class="tab-bubble" src="/profile-assets/site/assets/nav-tab-home.svg" alt="" data-index="0">
-  <img class="tab-bubble" src="/profile-assets/site/assets/nav-tab-catalog.svg" alt="" data-index="1">
-  <img class="tab-bubble" src="/profile-assets/site/assets/nav-tab-cart.svg" alt="" data-index="2">
+  <img class="tab-bubble" src="/profile-assets/site/assets/nav-tab-catalog.svg" alt="" data-index="1" style="opacity:0">
+  <img class="tab-bubble" src="/profile-assets/site/assets/nav-tab-cart.svg" alt="" data-index="2" style="opacity:0">
   <span class="cart-badge" id="cart-badge" aria-hidden="true" hidden><flow-number value="0"></flow-number></span>
   <button class="tab" type="button" data-index="0" aria-label="Home" aria-current="page" style="left:0;">
-    <img class="tab-icon" src="/profile-assets/site/assets/nav-icon-home.svg" alt="">
+    <img class="tab-icon" src="/profile-assets/site/assets/nav-icon-home.svg" alt="" style="opacity:0">
   </button>
   <button class="tab" type="button" data-index="1" aria-label="Catalog" style="left:130px;">
     <img class="tab-icon" src="/profile-assets/site/assets/nav-icon-catalog.svg" alt="">

@@ -26,6 +26,7 @@ const siteAssetBase = "/profile-assets/site";
 // html has the bar colour from the start (site.css sets the same), so a reload shows that colour, never a white page, until the page is styled.
 const firstPaintGate = '<style>html { background: #490F24; } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
   + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: #490F24; }'
+  + 'html[data-loading] body > :not(#preloader) { opacity: 0 !important; }'
   + '#preloader[hidden] { display: none; } #preloader p, #preloader .pl-rule { visibility: var(--app-css, hidden); }</style>';
 
 // Same order and placement as the prototype: head scripts run before the body is parsed, body scripts run at the end of the body.

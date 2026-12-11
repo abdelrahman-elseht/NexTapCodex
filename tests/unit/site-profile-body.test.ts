@@ -52,6 +52,8 @@ describe("bound site profile body", () => {
     expect(gate).toBeGreaterThan(-1);
     expect(stylesheet).toBeGreaterThan(-1);
     expect(gate).toBeLessThan(stylesheet);
+    expect(head).toContain("html[data-loading] body > :not(#preloader) { opacity: 0 !important; }");
+    expect(html).toContain('nav-tab-cart.svg" alt="" data-index="2" style="opacity:0">');
     expect(readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8")).not.toContain(":where(body");
   });
 
@@ -77,8 +79,9 @@ describe("bound site profile body", () => {
     expect(fallback).toBeGreaterThan(6000);
   });
 
-  // Runs the gate with a stored first-visit flag and a stylesheet that has or has not applied after the wait.
-  const runGate = (seen: boolean, styled: boolean) => {
+  // Runs the gate with a stored first-visit flag, a stylesheet that has or has not applied after the wait, and the
+  // page's first-view fonts and pictures in (whole) or still loading.
+  const runGate = (seen: boolean, styled: boolean, whole = true) => {
     const listeners: Record<string, Array<(event: unknown) => void>> = {};
     const el = {
       hidden: true, removed: false, isConnected: true, style: {} as Record<string, string>,
@@ -90,8 +93,23 @@ describe("bound site profile body", () => {
     const delays: number[] = [];
     const root = { dataset: {} as Record<string, string> };
     const sheet = { styled };
+    const page = { whole, readyState: "interactive" };
+    const docListeners: Record<string, Array<() => void>> = {};
+    const face = { get status() { return page.whole ? "loaded" : "loading"; } };
+    const fonts = {
+      get status() { return page.whole ? "loaded" : "loading"; },
+      forEach: (fn: (f: typeof face) => void) => fn(face),
+      addEventListener(type: string, fn: () => void) { (docListeners["fonts:" + type] ??= []).push(fn); },
+      removeEventListener(type: string, fn: () => void) { docListeners["fonts:" + type] = (docListeners["fonts:" + type] ?? []).filter((f) => f !== fn); },
+    };
+    const picture = { get complete() { return page.whole; } };
     vm.runInNewContext(sitePreloaderGateScript, {
-      document: { getElementById: () => el, documentElement: root, addEventListener() {}, removeEventListener() {} },
+      document: {
+        getElementById: () => el, documentElement: root, fonts, querySelectorAll: () => [picture],
+        get readyState() { return page.readyState; },
+        addEventListener(type: string, fn: () => void) { (docListeners[type] ??= []).push(fn); },
+        removeEventListener(type: string, fn: () => void) { docListeners[type] = (docListeners[type] ?? []).filter((f) => f !== fn); },
+      },
       localStorage: { getItem: () => (seen ? "1" : null), setItem() {} },
       location: { host: "example.test", pathname: "/b/demo" },
       matchMedia: () => ({ matches: false }),
@@ -102,7 +120,8 @@ describe("bound site profile body", () => {
       performance: { now: () => 0 },
     });
     const fire = (type: string, event: unknown) => (listeners[type] ?? []).forEach((fn) => fn(event));
-    return { el, timers, delays, root, fire };
+    const fireDoc = (type: string) => [...(docListeners[type] ?? [])].forEach((fn) => fn());
+    return { el, timers, delays, root, fire, fireDoc, page, sheet };
   };
 
   it("plays the intro on a first visit, and on a later visit only when the page's files are still loading", () => {
@@ -114,6 +133,30 @@ describe("bound site profile body", () => {
     const slow = runGate(true, false);
     slow.timers[0]!();
     expect(slow.el.hidden).toBe(false);
+  });
+
+  it("holds a later visit's page hidden until its fonts and top pictures are in, and plays the intro if they are not by then", () => {
+    const quick = runGate(true, true, false);
+    expect(quick.root.dataset.loading).toBe("");
+    expect(quick.el.hidden).toBe(true);
+    quick.fireDoc("load");
+    expect(quick.root.dataset.loading).toBe("");
+    quick.page.whole = true;
+    quick.fireDoc("fonts:loadingdone");
+    expect(quick.root.dataset.loading).toBeUndefined();
+    expect(quick.el.removed).toBe(true);
+    expect(quick.root.dataset.intro).toBe("off");
+    quick.timers[0]!();
+    expect(quick.el.hidden).toBe(true);
+
+    const late = runGate(true, true, false);
+    late.timers[0]!();
+    expect(late.root.dataset.loading).toBeUndefined();
+    expect(late.el.hidden).toBe(false);
+    expect(late.root.dataset.intro).toBe("on");
+
+    const first = runGate(false, false, false);
+    expect(first.root.dataset.loading).toBeUndefined();
   });
 
   it("counts the intro's touch and removal timers from its first animation, so a late stylesheet never cuts it short", () => {
