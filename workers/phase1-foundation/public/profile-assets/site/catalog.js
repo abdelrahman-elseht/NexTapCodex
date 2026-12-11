@@ -422,6 +422,7 @@
     wipeRef.snap.remove();
     sectionsEl.style.transform = '';
     wrapEl.style.overflow = '';
+    wrapEl.style.minHeight = '';
     wipeRef = null;
   }
 
@@ -486,9 +487,11 @@
     shownCat = state.category;
     const w = { snap, oldCat, e: 0, raf: null, dir: motionDir, W: wrapEl.clientWidth };
     wipeRef = w;
-    // the frame keeps the new list's own height (the old copy is cut at its bottom); the screen keeps its fixed height,
-    // so the page itself does not change height on a switch. The cards keep their glass blur throughout.
+    // The frame is at least as tall as the old list while it slides out, so rows the old category had opened with SEE MORE
+    // leave with it instead of vanishing at the start (owner). The frame takes the new list's own height once, when the
+    // push lands (finishWipe): one layout at the start and one at the end, none per frame. The cards keep their glass blur.
     wrapEl.style.overflow = 'hidden';
+    wrapEl.style.minHeight = `${oldH}px`;
     paintWipe(w, 0);
     runWipe(1, 900, finishWipe);
   }

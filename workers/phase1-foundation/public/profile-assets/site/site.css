@@ -659,26 +659,19 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
        blurred strip of photo under the card's bottom edge and at its sides. A mask cuts every layer to the card's shape. */
     -webkit-mask-image: linear-gradient(#000, #000);
     mask-image: linear-gradient(#000, #000);
-    color: var(--white);
-  }
-  /* iOS Safari leaves the card's last pixel row out of the blurred glass, so a thin line of the sharp photo showed along
-     the bottom edge. A 2px band in the glass's own base tone covers that row: above the glass, under the text, no blur. */
-  .offer::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
+    /* At rest iOS Safari snaps the card's clip and its layers to the screen's pixels separately (the page is zoomed to the
+       phone's width), so the photo could reach a pixel row below the glass, a thin sharp line along the bottom that came
+       back a moment after a swipe settled. The photo now stops 3px short of the bottom and the card's own colour is the
+       glass's base tone, so whatever the rounding, the last rows are that tone and never photo. */
     background: rgb(var(--g-base));
-    pointer-events: none;
+    color: var(--white);
   }
   .offer-img {
     position: absolute;
     top: 0;
     left: 0;
     width: 344px;
-    height: 215px;
+    height: 212px;
     object-fit: cover;
     border-radius: var(--radius-card);
   }
