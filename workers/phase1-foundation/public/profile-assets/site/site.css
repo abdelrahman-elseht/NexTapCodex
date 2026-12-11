@@ -2177,12 +2177,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .filter-price { width: 100%; margin: 0; accent-color: var(--primary); }
 .filter-actions { display: flex; gap: var(--space-3); }
 .filter-actions .pay-btn { flex: 1; }
-/* Pull to refresh (shell.js), the owner's crumple: the creases are a picture painted once into this canvas, pinned to
-   the top edge and stretched down to the pulled page as one piece. The floor keeps the page colour under the navbar
-   while the page is down. */
-.ptr { position: absolute; top: 0; left: 0; z-index: 20; width: 390px; height: 260px; opacity: 0; transform: scale(.85, 0); transform-origin: 50% 0; pointer-events: none; will-change: transform, opacity; }
-.ptr-floor { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: var(--navbar-space); background: var(--primary); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   .search-field svg, .filter-btn .knob, .search-suggest { animation: none !important; transition: none !important; }
-  .page, .ptr { transition-duration: .01ms !important; }
+  .page { transition-duration: .01ms !important; }
 }
