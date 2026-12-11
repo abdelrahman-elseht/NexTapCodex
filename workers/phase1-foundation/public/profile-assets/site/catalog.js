@@ -1324,25 +1324,37 @@
     else land();
   }
 
-  // A light tap (owner, Dec 11). Android: navigator.vibrate as the photo lands, when an order is confirmed and on Copy
-  // (window.siteTap, also used by cart.js and windows.js). iPhone Safari has no vibrate and, since iOS 26.5, ticks only
-  // when a real tap lands on a switch's label: a clear label inside Add to cart and each Copy button holds a hidden
-  // switch, so iPhones tick at the press. The tap stops at the label and the switch's change clicks the button, so the
-  // button gets one click with itself as target; screen readers skip both; a disabled button's label takes no tap
-  // (site.css .tap-hit). A text change puts the label back.
-  window.siteTap = () => navigator.vibrate?.(10);
-  if (!navigator.vibrate) ['add-cart', 'vf-copy', 'wifi-copy-name', 'wifi-copy-pass'].forEach((id) => {
-    const btn = document.getElementById(id);
-    if (!btn) return;
-    const hit = el('label', 'tap-hit');
-    hit.ariaHidden = 'true';
-    hit.innerHTML = '<input type="checkbox" switch tabindex="-1">';
-    hit.onclick = (e) => e.stopPropagation();
-    hit.firstChild.onchange = () => btn.click();
-    const keep = () => hit.parentNode !== btn && btn.append(hit);
-    keep();
-    new MutationObserver(keep).observe(btn, { childList: true });
-  });
+  // A light tap on deliberate presses (owner, Dec 11). Android: navigator.vibrate as the photo lands (add to cart), on
+  // a confirmed order and on Copy (window.siteTap, also used by cart.js and windows.js), and on the press of a choice,
+  // + or -, or the order type; at most one per 120 ms, and a held + or - taps once. iPhone Safari has no vibrate and,
+  // since iOS 26.5, ticks only when a real tap lands on a switch's label: each TAPS control gets a clear label with a
+  // hidden switch (put back when the control is rebuilt). The tap stops at the label and the switch's change clicks the
+  // control, so handlers see the control as target. Screen readers skip both; a disabled control's label takes no tap
+  // (site.css .tap-hit).
+  let tapAt = 0;
+  window.siteTap = () => { if (Date.now() - tapAt > 120) { tapAt = Date.now(); navigator.vibrate?.(10); } };
+  const TAPS = '#add-cart, #vf-copy, .wifi-copy, .cart-confirm:not(.cart-browse), .sel-row, .step-btn, .cart-qty-btn, .cart-seg';
+  if (navigator.vibrate) document.addEventListener('click', (e) => {
+    const c = e.isTrusted && e.target.closest?.('.sel-row, .step-btn, .cart-qty-btn, .cart-seg');
+    if (c && c.getAttribute('aria-disabled') !== 'true') window.siteTap();
+  }, true);
+  else {
+    let queued = 0;
+    const label = () => {
+      queued = 0;
+      for (const btn of document.querySelectorAll(TAPS)) {
+        if (btn.querySelector(':scope > .tap-hit')) continue;
+        const hit = el('label', 'tap-hit');
+        hit.ariaHidden = 'true';
+        hit.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+        hit.onclick = (e) => e.stopPropagation();
+        hit.firstChild.onchange = () => btn.click();
+        btn.append(hit);
+      }
+    };
+    label();
+    new MutationObserver(() => { queued ||= requestAnimationFrame(label); }).observe(document.body, { childList: true, subtree: true });
+  }
 
   // Cart Edit (cart.js): opens the item window for a cart line; the line's product must still be in the catalog.
   window.editCartItem = (item, commit) => {

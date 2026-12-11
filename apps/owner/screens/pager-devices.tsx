@@ -15,6 +15,7 @@ import {
 } from "@/apps/shared/components/ui/alert-dialog";
 import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { asError, PageHeader, Frame } from "../ui";
+import { tap, TapHit } from "../haptic";
 import {
   connectThisDevice,
   listPagerDevices,
@@ -328,10 +329,12 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             )}
             <Button
               type="button"
-              onClick={() => void connect()}
+              className="relative"
+              onClick={() => { tap(); void connect(); }}
               disabled={support !== "ok" || busy !== null}
             >
               {busy === "connect" ? t.connecting : t.connect}
+              <TapHit />
             </Button>
           </div>
         </Frame>

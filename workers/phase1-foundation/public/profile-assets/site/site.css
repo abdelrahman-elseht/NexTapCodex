@@ -1948,12 +1948,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sel-row:disabled .sel-ctl { opacity: .45; }
   .sheet-details:empty, .option-groups:empty { display: none; }
   .add-cart:disabled { opacity: .65; cursor: default; }
-  /* iPhone tap (catalog.js): a clear label over the button with a hidden switch inside; iOS 26.5+ ticks only for a real
-     tap on a switch's label. A disabled button's label takes no tap, so a disabled press does not tick. */
+  /* iPhone tap (catalog.js): a clear label over the control with a hidden switch inside; iOS 26.5+ ticks only for a real
+     tap on a switch's label. It covers the control's own hit area; a disabled control's label takes no tap, so a
+     disabled press does not tick. */
   :has(> .tap-hit) { position: relative; }
   .tap-hit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+  :is(.step-btn, .cart-qty-btn, .wifi-copy) > .tap-hit { inset: var(--hit, -7px); }
   .tap-hit input { position: absolute; top: 0; left: 0; margin: 0; opacity: 0; pointer-events: none; }
-  :disabled > .tap-hit { pointer-events: none; }
+  :is(:disabled, [aria-disabled="true"]) > .tap-hit { pointer-events: none; }
   .cart-photo-warm { position: fixed; inset: 0 auto auto -1px; width: 1px; height: 1px; pointer-events: none; }
   .cart-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cart-head .ico, .cart-box .ico { color: var(--primary); }
