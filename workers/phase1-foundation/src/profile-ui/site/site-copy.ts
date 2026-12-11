@@ -142,6 +142,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "That pickup time has passed. Choose a later time": "موعد الاستلام هذا قد مضى. اختر موعدًا لاحقًا",
   "Enter your name": "أدخل اسمك",
   "Please fill this in": "من فضلك أكمل هذا الحقل",
+  "More": "المزيد",
   "Phone number: 11 digits starting with 01": "رقم الهاتف: 11 رقمًا يبدأ بـ 01",
   "Email should look like name@example.com": "البريد الإلكتروني يكون بهذا الشكل name@example.com",
   "Use your Instagram link or @username": "اكتب رابط حسابك على إنستجرام أو اسم المستخدم مع @",

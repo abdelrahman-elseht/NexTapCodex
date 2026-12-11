@@ -11,8 +11,8 @@
   OFFERS.forEach((offer) => {
     if (!offer.cartProductId) return;
     PRODUCTS.push({ id: offer.cartProductId, name: offer.title, price: offer.priceMinor / 100, desc: offer.detail,
-      // the window's text names the items it includes (final-next: "<detail>. Includes A, B.")
-      longDesc: offer.includes?.length ? `${offer.detail}. Includes ${offer.includes.join(', ')}.` : offer.detail,
+      // the window's Includes line already names the items, so the text is the offer's own line, not a second list (owner)
+      longDesc: offer.detail,
       was: offer.was, photo: offer.image, morePhotos: offer.morePhotos, options: offer.options || [], section: '',
       enhanced: offer.enhanced,
       // a bundle window shows its tags and facts, then the items it includes (final-next's Includes line when it has any)
@@ -780,20 +780,60 @@
     return ready ? ready.currentSrc : '';
   }
 
-  // When the window scrolls, a row is always cut at the price bar's edge, so it is plain that there is more below (owner).
-  // Run once as the window opens (morph-dialog.js), before its boxes are read: if the edge falls in a gap between rows,
-  // the window is made that much shorter (a few dozen px at most) so the row above the gap is cut instead.
+  // When the window scrolls, something is always cut at the price bar's edge, so it is plain that there is more below (owner).
+  // With options, that is the first group: its heading shows just above the edge with its choices under it. Run once as the
+  // window opens (morph-dialog.js), before its boxes are read for the flight, so its one layout serves both; nothing runs
+  // while it moves or scrolls. All boxes are read first and the few style changes are written after, and the answer is kept
+  // per item and screen size, so opening the same item again reads nothing.
+  // 1. Too tall to show the first group's heading: the description (3 lines with options) loses lines, down to one, with More.
+  // 2. The edge in a gap between rows: the window is made a little shorter (64px at most) so the row above the gap is cut.
   const sheetBox = itemSheet.querySelector('.sheet');
+  const sheetMore = Object.assign(el('button', 'sheet-more', SiteCopy.t('More')), { type: 'button', hidden: true });
+  sheetDesc.after(sheetMore);
+  sheetMore.addEventListener('click', () => { sheetDesc.classList.add('is-open'); sheetMore.hidden = true; });
+  const fitKept = new Map();
+  const applyFit = (fit) => {
+    sheetBox.style.maxHeight = fit.height ? `calc(var(--sheet-base) * 1.32 - ${fit.height}px)` : '';
+    sheetBox.style.setProperty('--desc-lines', fit.lines);
+    sheetMore.hidden = !fit.more;
+  };
   itemSheet._fit = () => {
-    sheetBox.style.maxHeight = '';
-    if (sheetBox.scrollHeight <= sheetBox.clientHeight + 1) return;
+    const key = `${current.id}|${innerWidth}x${innerHeight}`;
+    sheetDesc.classList.remove('is-open');
+    if (fitKept.has(key)) return applyFit(fitKept.get(key));
+    applyFit({ height: 0, lines: 3, more: false });
+    // reads: one layout
+    const fit = { height: 0, lines: 3, more: false };
     const z = Number(document.querySelector('.app').dataset.scale) || 1;
+    const over = sheetBox.scrollHeight - sheetBox.clientHeight;
+    const hidden = sheetDesc.scrollHeight - sheetDesc.clientHeight;   // description text past its 3 lines (0 without options)
     const edge = sheetBox.querySelector('.sheet-foot').getBoundingClientRect().top;
-    const rows = [...sheetBox.querySelectorAll('.sheet-head, .sheet-tags, .sheet-includes, .sheet-desc, .og-head, .sel-row')].map((node) => node.getBoundingClientRect());
-    if (rows.some((r) => r.top < edge - 10 * z && r.bottom > edge + 6 * z)) return;
-    const above = rows.filter((r) => r.height && r.bottom <= edge + 6 * z).pop();
-    const shorter = above ? (edge - above.bottom) / z + Math.min(14, above.height / z / 2) : 0;
-    if (shorter > 0 && shorter < 64) sheetBox.style.maxHeight = `calc(var(--sheet-base) * 1.32 - ${Math.ceil(shorter)}px)`;
+    const desc = sheetDesc.getBoundingClientRect();
+    const head = sheetBox.querySelector('.og-head')?.getBoundingClientRect();
+    const rows = [...sheetBox.querySelectorAll('.sheet-head, .sheet-tags, .sheet-includes, .sheet-desc, .og-head, .sel-row')].map((node) => [node, node.getBoundingClientRect()]);
+    const line = (parseFloat(getComputedStyle(sheetDesc).lineHeight) || 19) * z;
+    // the whole description fits without scrolling: shown in full
+    if (over + hidden <= 1) fit.lines = 'none';
+    else fit.more = hidden > 1;
+    let lift = 0;
+    if (fit.lines !== 'none' && head && head.bottom > edge - 4 * z) {
+      const shown = Math.round(desc.height / line);
+      const cut = Math.min(shown - 1, Math.ceil((head.bottom - edge + 4 * z) / line));
+      if (cut > 0) { fit.lines = shown - cut; fit.more = true; lift = cut * line; }
+    }
+    if (fit.lines !== 'none' && over - lift / z > 1) {
+      // the boxes as they will be once the description is shorter: everything under it moves up by the same amount
+      const moved = rows.map(([node, r]) => (node === sheetDesc ? { top: r.top, bottom: r.bottom - lift, height: r.height - lift }
+        : r.top >= desc.bottom - 1 ? { top: r.top - lift, bottom: r.bottom - lift, height: r.height } : r));
+      if (!moved.some((r) => r.top < edge - 10 * z && r.bottom > edge + 6 * z)) {
+        const above = moved.filter((r) => r.height && r.bottom <= edge + 6 * z).pop();
+        const shorter = above ? (edge - above.bottom) / z + Math.min(14, above.height / z / 2) : 0;
+        if (shorter > 0 && shorter < 64) fit.height = Math.ceil(shorter);
+      }
+    }
+    // writes
+    applyFit(fit);
+    if (document.fonts?.status !== 'loading') fitKept.set(key, fit);
   };
 
   // Edit mode (cart line): the window opens on the line's saved choices and quantity; Save hands the line back to the cart.
@@ -841,6 +881,8 @@
         }, () => {});
       }
     }
+    photoTrack.parentElement.classList.toggle('is-single', !morePhotos.length);
+    sheetBox.classList.toggle('has-options', p.options.length > 0);
     // back to the first photo; the dots are made for the slides (carousel.js)
     window.sheetCarousel?.reset();
 

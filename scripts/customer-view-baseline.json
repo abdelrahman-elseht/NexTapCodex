@@ -5,7 +5,7 @@
     "carousel.js": 1906,
     "cart.js": 8107,
     "catalog-data.js": 2057,
-    "catalog.js": 7836,
+    "catalog.js": 8255,
     "decode.js": 172,
     "lazy-loader.js": 1855,
     "editor-cart-sample.js": 275,
@@ -19,7 +19,7 @@
     "services.js": 326,
     "shell.js": 3214,
     "site-overlay.css": 67,
-    "site-rtl.css": 726,
+    "site-rtl.css": 775,
     "site.css": 13575,
     "sw-register.js": 181,
     "windows.js": 3610
