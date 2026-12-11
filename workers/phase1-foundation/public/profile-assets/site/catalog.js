@@ -198,14 +198,17 @@
   // stops any height move in progress and leaves the block at its plain size
   function settle(node) {
     sizeTokens.delete(node);
-    node.style.transition = '';
-    node.style.height = '';
+    if (node.style.transition) node.style.transition = '';
+    if (node.style.height) node.style.height = '';
   }
+  // Writes only what changed: rewriting the same value on every section and card still made the browser restyle them.
+  const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = hidden; };
 
   function setLabel(v, isOpen, count) {
-    v.seeMore.querySelector('.see-more-label').textContent = SiteCopy.t(isOpen ? 'SEE LESS' : 'SEE MORE');
-    v.seeMore.setAttribute('aria-expanded', String(isOpen));
-    v.seeMore.hidden = count <= PREVIEW_COUNT;   // nothing more to reveal
+    const label = v.seeMore.querySelector('.see-more-label'), text = SiteCopy.t(isOpen ? 'SEE LESS' : 'SEE MORE');
+    if (label.textContent !== text) label.textContent = text;
+    if (v.seeMore.getAttribute('aria-expanded') !== String(isOpen)) v.seeMore.setAttribute('aria-expanded', String(isOpen));
+    setHidden(v.seeMore, count <= PREVIEW_COUNT);   // nothing more to reveal
   }
 
   // Card photos: native lazy loading is not reliable for cards that are unhidden or slid in from the side (iOS Safari
@@ -231,7 +234,7 @@
   function setItems(v, visible, isOpen) {
     v.products.forEach((p) => {
       const index = visible.indexOf(p);
-      p.node.hidden = index === -1 || (!isOpen && index >= PREVIEW_COUNT);
+      setHidden(p.node, index === -1 || (!isOpen && index >= PREVIEW_COUNT));
       if (!p.node.hidden) warmPhoto(p);
     });
   }
@@ -270,8 +273,8 @@
       const willShow = inCategory && visible.length > 0;
       if (willShow) shown += 1;
       settle(v.el);
-      v.el.hidden = !willShow;
-      v.el.classList.toggle('is-expanded', isOpen);
+      setHidden(v.el, !willShow);
+      if (v.el.classList.contains('is-expanded') !== isOpen) v.el.classList.toggle('is-expanded', isOpen);
       setLabel(v, isOpen, visible.length);
       setItems(v, visible, isOpen);
     });
@@ -284,7 +287,7 @@
         : SiteCopy.t('Nothing matches your search.');
     }
     settle(emptyEl);
-    emptyEl.hidden = !showEmpty;
+    setHidden(emptyEl, !showEmpty);
   }
 
   /* ---------- Offers ---------- */
@@ -325,13 +328,22 @@
     return chip;
   });
 
-  // the label of a chip opens (its width grows to the text) only while the chip is selected
-  function setLabelOpen(chip, open, instant) {
+  // the label of a chip opens (its width grows to the text) only while the chip is selected. The text widths are
+  // measured together, once (and again when the fonts or page finish loading): measuring each chip's text after
+  // writing the previous chip's width forced a full layout per chip on every tap.
+  const labelWidths = new Map();
+  const measureLabels = () => chipButtons.forEach((b) => labelWidths.set(b, b.querySelector('.chip-text').offsetWidth));
+  function setLabelOpen(chip, open) {
     const label = chip.querySelector('.chip-label');
-    const full = label.querySelector('.chip-text').offsetWidth;
-    if (instant) label.style.transition = 'none';
-    label.style.width = open ? `${full}px` : '0px';
-    if (instant) { void label.offsetWidth; label.style.transition = ''; }
+    const width = open ? `${labelWidths.get(chip) || 0}px` : '0px';
+    if (label.style.width !== width) label.style.width = width;
+  }
+  // sets every label at once with no motion (first paint, font load)
+  function placeLabels(openIndex) {
+    measureLabels();
+    chipButtons.forEach((b) => { b.querySelector('.chip-label').style.transition = 'none'; setLabelOpen(b, b === chipButtons[openIndex]); });
+    void chipsEl.offsetWidth;
+    chipButtons.forEach((b) => { b.querySelector('.chip-label').style.transition = ''; });
   }
 
   // the pill covers the photo's right edge and the label; it starts under the photo, so no sliver shows at its left
@@ -354,10 +366,10 @@
     },
   });
   const refreshChips = () => {
-    chipButtons.forEach((b, j) => setLabelOpen(b, j === chipIndex, true));
+    placeLabels(chipIndex);
     chipPill.place();
   };
-  chipButtons.forEach((b, j) => setLabelOpen(b, j === 0, true));
+  placeLabels(0);
   chipPill.place();
   window.addEventListener('load', refreshChips);
   if (document.fonts) document.fonts.ready.then(refreshChips);
@@ -384,9 +396,9 @@
 
   // e: 0 = the old list is in place, 1 = the new list is in place
   function paintWipe(w, e) {
-    const W = wrapEl.clientWidth;
-    wrapEl.style.overflow = 'hidden';
-    wrapEl.style.height = `${w.oldH + (w.newH - w.oldH) * e}px`;
+    const W = w.W;   // measured once per push: reading it each frame after the height write forced a layout per frame
+    if (wrapEl.style.overflow !== 'hidden') wrapEl.style.overflow = 'hidden';
+    if (w.newH !== w.oldH || e === 0) wrapEl.style.height = `${w.oldH + (w.newH - w.oldH) * e}px`;
     sectionsEl.style.transform = `translate3d(${(1 - e) * w.dir * W}px, 0, 0)`;   // the new list, coming in from the side (on its own layer)
     w.snap.style.transform = `translate3d(${-e * w.dir * W}px, 0, 0)`;           // the old list, pushed out
   }
@@ -421,44 +433,62 @@
   }
 
   // pushes the list on screen out, and renders the category in state.category in its place
+  // on screen, top to bottom (the lists slide sideways, so only this band is ever seen while they move)
+  const onScreen = (node) => {
+    const box = node.getBoundingClientRect();
+    return box.bottom > 0 && box.top < innerHeight;
+  };
+
+  // distance from the top of the list's frame, in layout pixels (offsets ignore the page zoom; boxes do not)
+  const topInWrap = (node) => {
+    let top = 0;
+    for (let n = node; n && n !== wrapEl; n = n.offsetParent) top += n.offsetTop;
+    return top;
+  };
+
   function startWipe() {
     const oldH = sectionsEl.offsetHeight;
-    sectionsEl.querySelectorAll('img.product-photo').forEach(steady);   // before the copy, so its photos copy the setting
-    const snap = sectionsEl.cloneNode(true);
+    // The frozen copy of the old list holds only the sections on screen, without their hidden cards: copying the whole
+    // catalog (every section and every hidden card) on each switch was the main cost of a switch, and it grew with the menu.
+    const snap = sectionsEl.cloneNode(false);
     snap.removeAttribute('id');
-    snap.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));   // the frozen copy has no ids
     snap.className = 'wipe-old';
     snap.setAttribute('aria-hidden', 'true');
     snap.inert = true;
     snap.style.height = `${oldH}px`;
-    // A copied <img> is a new image element: Safari draws it blank until it has loaded and decoded the photo again for
-    // that element, which was the blink on every switch. Each photo near the screen is copied as a canvas painted from
-    // the photo already on screen instead, so the old list looks exactly as it did in the frame before.
-    const copies = snap.querySelectorAll('img');
-    sectionsEl.querySelectorAll('img').forEach((img, i) => {
-      if (!img.complete || !img.naturalWidth || img.closest('[hidden]')) return;
-      const box = img.getBoundingClientRect();
-      if (box.bottom < -innerHeight || box.top > 2 * innerHeight) return;
-      const canvas = document.createElement('canvas');
-      canvas.className = img.className;
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      try { canvas.getContext('2d').drawImage(img, 0, 0); copies[i].replaceWith(canvas); } catch (_) { /* keep the copied img */ }
+    const seen = [...sectionsEl.children].filter((node) => !node.hidden && onScreen(node));
+    seen.forEach((node) => {
+      const copy = node.cloneNode(true);
+      // A copied <img> is a new image element: Safari draws it blank until it has loaded and decoded the photo again,
+      // which was the blink. Each photo on screen is copied as a canvas painted from the photo already shown instead.
+      const copies = copy.querySelectorAll('img');
+      node.querySelectorAll('img').forEach((img, i) => {
+        if (!img.complete || !img.naturalWidth || img.closest('[hidden]') || !onScreen(img)) return;
+        const canvas = document.createElement('canvas');
+        canvas.className = img.className;
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        try { canvas.getContext('2d').drawImage(img, 0, 0); copies[i].replaceWith(canvas); } catch (_) { /* keep the copied img */ }
+      });
+      copy.querySelectorAll('[hidden]').forEach((n) => n.remove());
+      copy.removeAttribute('id');
+      copy.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));   // the frozen copy has no ids
+      snap.appendChild(copy);
     });
     wrapEl.appendChild(snap);
+    // the copy starts where the first copied section was, so the sections skipped above it leave no jump
+    if (seen.length) snap.style.paddingTop = `${topInWrap(seen[0]) - topInWrap(snap.firstElementChild)}px`;
     const oldCat = shownCat;
     render();
     shownCat = state.category;
     const newH = sectionsEl.offsetHeight;
-    const w = { snap, oldH, newH, oldCat, e: 0, raf: null, dir: motionDir, started: false };
+    // The incoming photos on screen draw at once (steady) and are decoded before the push starts (a frame or two; never
+    // more than 150 ms). Read here, before the push writes any style, so no layout is forced twice.
+    const photos = [...snap.querySelectorAll('img'), ...[...sectionsEl.querySelectorAll('img.product-photo')].filter((img) => !img.closest('[hidden]') && onScreen(img))];
+    photos.forEach((img) => { steady(img); img.loading = 'eager'; });
+    const w = { snap, oldH, newH, oldCat, e: 0, raf: null, dir: motionDir, started: false, W: wrapEl.clientWidth };
     wipeRef = w;
     paintWipe(w, 0);
-    // The incoming cards may have been hidden: steady() makes their photos draw at once, and the push still waits for
-    // any copy left as an img and those photos to decode (a frame or two; never more than 150 ms) and for their layers
-    // to exist off screen.
-    const near = (img) => !img.closest('[hidden]');
-    const photos = [...snap.querySelectorAll('img'), ...sectionsEl.querySelectorAll('img.product-photo')].filter(near);
-    photos.forEach((img) => { img.loading = 'eager'; });
     const decoded = Promise.all(photos.map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
     const twoFrames = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const cap = new Promise((done) => setTimeout(done, 150));

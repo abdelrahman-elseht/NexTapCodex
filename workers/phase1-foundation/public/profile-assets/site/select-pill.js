@@ -48,10 +48,10 @@
       let cur = { l: 0, w: 0 };     // the pill's resting box (before the squeeze)
       let anim = null;
 
-      const updateInk = (left, width) => {
+      const updateInk = (left, width, boxes) => {
         const right = left + width;
         items.forEach((item, i) => {
-          const b = inkBox(item, inks[i]);
+          const b = boxes[i];
           const a = Math.max(left, b.left) - b.left;
           const z = Math.min(right, b.left + b.width) - b.left;
           inks[i].style.clipPath = z <= a ? 'inset(0px 0px 0px 100%)' : `inset(0px ${b.width - z}px 0px ${a}px)`;
@@ -59,11 +59,14 @@
       };
 
       // l, w: the resting box; s: squeeze around its centre
+      // Every position is read before anything is written: reading the copies' boxes after moving the pill forced a
+      // second full layout on every frame of the move.
       const paint = (l, w, s) => {
+        const boxes = items.map((item, i) => inkBox(item, inks[i]));
         pill.style.left = `${l}px`;
         pill.style.width = `${w}px`;
         pill.style.transform = `scaleX(${s})`;
-        updateInk(l + w * (1 - s) / 2, w * s);
+        updateInk(l + w * (1 - s) / 2, w * s, boxes);
       };
 
       const place = () => {
