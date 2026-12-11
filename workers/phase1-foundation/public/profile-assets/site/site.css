@@ -1344,6 +1344,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 24px; background: linear-gradient(rgb(248 244 236 / 0), var(--white)); pointer-events: none; }
   .price-row { display: flex; justify-content: space-between; align-items: center; height: 30px; }
   .sheet-total-value { display: inline-flex; align-items: baseline; gap: var(--space-1); color: var(--primary); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; --flow-drop: 0.15em; }
+  :is(.step-btn, .cart-qty-btn) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }   /* held to count fast: no callout or selection */
   .stepper { display: flex; align-items: center; justify-content: space-between; width: 82px; height: var(--control-sm); }
   .step-btn {
     width: var(--control-sm);

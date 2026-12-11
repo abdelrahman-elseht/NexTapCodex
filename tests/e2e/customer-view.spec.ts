@@ -524,18 +524,18 @@ test.describe("customer view (repo page)", () => {
     expect((await cartLine(page, 0)).qty, "merged quantity").toBe(2);
   });
 
-  test("cart edit: a merge past 9 keeps 9 and shows Max 9 per item", async ({ page }) => {
-    test.slow(); // 9 adds on a 4x-throttled CPU, like the stepper test
+  test("cart edit: a merge past 99 keeps 99 and shows Max 99 per item", async ({ page }) => {
+    test.slow(); // 99 adds on a 4x-throttled CPU, like the stepper test
     await prepare(page, { cpu: 4 });
     await loadHome(page);
-    const defaults = await addLine(page, { change: false, extraQuantity: 8 });
+    const defaults = await addLine(page, { change: false, extraQuantity: 98 });
     await addLine(page, { change: true, extraQuantity: 1 });
     await openEdit(page, 1);
     await selectChoices(page, defaults);
     await saveEdit(page);
-    expect(await cartState(page), "lines and badge at the cap").toEqual({ lines: 1, badge: 9 });
-    expect((await cartLine(page, 0)).qty, "capped quantity").toBe(9);
-    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 9 per item");
+    expect(await cartState(page), "lines and badge at the cap").toEqual({ lines: 1, badge: 99 });
+    expect((await cartLine(page, 0)).qty, "capped quantity").toBe(99);
+    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 99 per item");
     await expect(page.locator(".cart-item .cart-cap-note")).toBeVisible();
   });
 
@@ -569,32 +569,32 @@ test.describe("customer view (repo page)", () => {
     expect({ lines: await page.locator(".cart-item").count(), line: await cartLine(page, 0) }, "after reload").toEqual({ lines: 1, line: edited });
   });
 
-  test("cart stepper stops at 9", async ({ page }) => {
-    test.slow();   // nine taps and two window round trips on the 4x CPU throttle
+  test("cart stepper stops at 99", async ({ page }) => {
+    test.slow();   // 98 taps and two window round trips on the 4x CPU throttle
     await prepare(page, { cpu: 4 });
     await loadHome(page);
     await addLine(page, { change: false });
     const unit = (await cartLine(page, 0)).price;
     const plus = page.locator(".cart-item [data-step=\"1\"]").first();
     const minus = page.locator(".cart-item [data-step=\"-1\"]").first();
-    for (let i = 0; i < 8; i++) await plus.tap();
-    expect((await cartLine(page, 0)).qty, "quantity at 9").toBe(9);
+    for (let i = 0; i < 98; i++) await plus.tap();
+    expect((await cartLine(page, 0)).qty, "quantity at 99").toBe(99);
     await expect(plus, "+ at the cap").toHaveAttribute("aria-disabled", "true");
     // force: Playwright's tap treats aria-disabled as disabled; the + must still take the tap and show the note
     await plus.tap({ force: true });
     await plus.tap({ force: true });
     const capped = await cartLine(page, 0);
-    expect({ qty: capped.qty, badge: (await cartState(page)).badge }, "quantity and badge after two more taps").toEqual({ qty: 9, badge: 9 });
-    expect(capped.price, "line price at 9").toBeCloseTo(9 * unit, 2);
-    expect(Number(await page.locator(".cart-sum-row[data-sum=\"0\"] .cart-sum-price flow-number").getAttribute("value")), "summary line at 9").toBeCloseTo(9 * unit, 2);
-    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 9 per item");
+    expect({ qty: capped.qty, badge: (await cartState(page)).badge }, "quantity and badge after two more taps").toEqual({ qty: 99, badge: 99 });
+    expect(capped.price, "line price at 99").toBeCloseTo(99 * unit, 2);
+    expect(Number(await page.locator(".cart-sum-row[data-sum=\"0\"] .cart-sum-price flow-number").getAttribute("value")), "summary line at 99").toBeCloseTo(99 * unit, 2);
+    await expect(page.locator(".cart-item .cart-cap-note")).toHaveText("Max 99 per item");
     await expect(page.locator(".cart-item .cart-cap-note")).toBeVisible();
     await plus.focus();
     await expect(plus, "+ stays focusable at the cap").toBeFocused();
     await minus.tap();
-    expect((await cartLine(page, 0)).qty, "quantity after −").toBe(8);
-    await expect(plus, "+ back to normal below 9").not.toHaveAttribute("aria-disabled", "true");
+    expect((await cartLine(page, 0)).qty, "quantity after −").toBe(98);
+    await expect(plus, "+ back to normal below 99").not.toHaveAttribute("aria-disabled", "true");
     await plus.tap();
-    expect((await cartLine(page, 0)).qty, "quantity after + again").toBe(9);
+    expect((await cartLine(page, 0)).qty, "quantity after + again").toBe(99);
   });
 });

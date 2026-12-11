@@ -1171,7 +1171,32 @@
   }
 
   document.getElementById('qty-minus').addEventListener('click', () => { sheetState.qty = Math.max(1, sheetState.qty - 1); updatePrice(); });
-  document.getElementById('qty-plus').addEventListener('click', () => { sheetState.qty = Math.min(9, sheetState.qty + 1); updatePrice(); });
+  document.getElementById('qty-plus').addEventListener('click', () => { sheetState.qty = Math.min(99, sheetState.qty + 1); updatePrice(); });
+  // Hold + or - to count fast (owner, Dec 11: big orders, up to 99 a line): after .4s the button repeats, quicker as it
+  // goes, for the item window's counter and the cart's. The release that ends a hold adds nothing more.
+  let holdTimer = 0, held = false;
+  const STEPS = '.step-btn, .cart-qty-btn';
+  const stopHold = () => clearTimeout(holdTimer);
+  document.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest?.(STEPS);
+    held = false;
+    stopHold();
+    if (!b || b.disabled) return;
+    let step = 200;
+    const tick = () => {
+      held = true;
+      b.click();
+      if (!b.isConnected || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+      step = Math.max(50, step * 0.85);
+      holdTimer = setTimeout(tick, step);
+    };
+    holdTimer = setTimeout(tick, 400);
+  });
+  addEventListener('pointerup', stopHold, true);
+  addEventListener('pointercancel', stopHold, true);
+  document.addEventListener('click', (e) => {
+    if (held && e.isTrusted && e.target.closest?.(STEPS)) { held = false; e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
 
   // The photo the flight carries. A photo that has not decoded yet still flies, with its URL (final-next's flight never skips).
   function visiblePhotoUrl() {

@@ -57,7 +57,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "e.g. 12": "مثال: 12",
   "instagram.com/yourname": "instagram.com/اسمك",
   "Update item": "تحديث الصنف",
-  "Max 9 per item": "الحد الأقصى ٩ لكل صنف",
+  "Max 99 per item": "الحد الأقصى ٩٩ لكل صنف",
   "No items in {category} yet.": "لا توجد عناصر في {category} حتى الآن.",
   "Vodafone Cash": "فودافون كاش",
   "Enter the amount in EGP, then check the number before you send.": "أدخل المبلغ بالجنيه المصري، ثم تحقق من الرقم قبل الإرسال.",

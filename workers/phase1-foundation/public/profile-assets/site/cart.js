@@ -17,8 +17,8 @@
     const STORAGE_KEY = `nextap:cart:${SITE_RAW.catalog.pageId}`;
     const money = n => `${n.toFixed(2)} ${CURRENCY}`;
     const esc = SiteEscape.html;
-    const MAX_QTY = 9;   // a line never holds more; a merge or change past it keeps 9 and shows a note on that line
-    let capNoteKey = null;   // key of the line whose row shows the "Max 9 per item" note (set by the last add, merge or edit)
+    const MAX_QTY = 99;   // a line never holds more (owner, Dec 11; the order form takes up to 99); past it a line keeps 99 and shows a note
+    let capNoteKey = null;   // key of the line whose row shows the "Max 99 per item" note (set by the last add, merge or edit)
     // The customer's own entries for the details card (not kept after a reload). Labels and placeholders in EN and AR.
     // Name and address are remembered in this browser only ('nextap:guest', shared with the Wi-Fi form), never on the
     // server, so what the guest typed once is filled in next time; the phone's own autofill covers the first time.
@@ -99,7 +99,7 @@
             </div>
             <p class="cart-desc is-one-line">${it.options?.length ? esc(SiteCartOrder.optionSummary(it.options, { valueSeparator: SiteCopy.t(', ') })) : esc(it.desc)}</p>
           </div>
-          ${capNoteKey === it.key ? `<p class="cart-desc cart-cap-note" role="status">${SiteCopy.t('Max 9 per item')}</p>` : ''}
+          ${capNoteKey === it.key ? `<p class="cart-desc cart-cap-note" role="status">${SiteCopy.t('Max 99 per item')}</p>` : ''}
           <div class="cart-item-bottom">
             <div class="cart-qty">
               <button class="cart-qty-btn" type="button" data-step="-1" aria-label="${SiteCopy.t('Decrease quantity')}"${it.qty <= 1 ? ' disabled' : ''}><span class="step-mark minus" aria-hidden="true"></span></button>
@@ -751,7 +751,7 @@
         return;
       }
       if (step && !step.disabled) {
-        if (Number(step.dataset.step) > 0 && item.qty >= MAX_QTY) capNoteKey = item.key;   // + at the cap keeps 9 and shows the note
+        if (Number(step.dataset.step) > 0 && item.qty >= MAX_QTY) capNoteKey = item.key;   // + at the cap keeps 99 and shows the note
         else {
           capNoteKey = null;
           item.qty = Math.max(1, item.qty + Number(step.dataset.step));
