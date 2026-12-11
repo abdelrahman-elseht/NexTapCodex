@@ -73,23 +73,36 @@ describe("bound site profile body", () => {
     expect(css).toContain("animation: pl-rule 6s linear forwards;");
     expect(css).toContain("animation-delay: 4.48s;");
     expect(css).toContain("animation-duration: 1.04s;");
-    const fallback = Number(/setTimeout\(remove, (\d+)\)/.exec(sitePreloaderGateScript)?.[1]);
+    const fallback = Number(/setTimeout\(fallback, (\d{4,})\)/.exec(sitePreloaderGateScript)?.[1]);
     expect(fallback).toBeGreaterThan(6000);
   });
 
   // Runs the gate with a stored first-visit flag and a stylesheet that has or has not applied after the wait.
   const runGate = (seen: boolean, styled: boolean) => {
-    const el = { hidden: true, removed: false, remove() { this.removed = true; }, addEventListener() {} };
+    const listeners: Record<string, Array<(event: unknown) => void>> = {};
+    const el = {
+      hidden: true, removed: false, isConnected: true, style: {} as Record<string, string>,
+      remove() { this.removed = true; this.isConnected = false; },
+      addEventListener(type: string, fn: (event: unknown) => void) { (listeners[type] ??= []).push(fn); },
+      getAnimations: () => [] as Array<{ playState: string }>,
+    };
     const timers: Array<() => void> = [];
+    const delays: number[] = [];
+    const root = { dataset: {} as Record<string, string> };
+    const sheet = { styled };
     vm.runInNewContext(sitePreloaderGateScript, {
-      document: { getElementById: () => el, documentElement: { dataset: {} } },
+      document: { getElementById: () => el, documentElement: root, addEventListener() {}, removeEventListener() {} },
       localStorage: { getItem: () => (seen ? "1" : null), setItem() {} },
       location: { host: "example.test", pathname: "/b/demo" },
       matchMedia: () => ({ matches: false }),
-      getComputedStyle: () => ({ getPropertyValue: () => (styled ? " visible" : "") }),
-      setTimeout: (fn: () => void) => { timers.push(fn); },
+      getComputedStyle: () => ({ getPropertyValue: () => (sheet.styled ? " visible" : "") }),
+      setTimeout: (fn: () => void, ms: number) => { timers.push(fn); delays.push(ms); },
+      dispatchEvent() {},
+      Event: class { constructor(public type: string) {} },
+      performance: { now: () => 0 },
     });
-    return { el, timers };
+    const fire = (type: string, event: unknown) => (listeners[type] ?? []).forEach((fn) => fn(event));
+    return { el, timers, delays, root, fire };
   };
 
   it("plays the intro on a first visit, and on a later visit only when the page's files are still loading", () => {
@@ -101,6 +114,34 @@ describe("bound site profile body", () => {
     const slow = runGate(true, false);
     slow.timers[0]!();
     expect(slow.el.hidden).toBe(false);
+  });
+
+  it("counts the intro's touch and removal timers from its first animation, so a late stylesheet never cuts it short", () => {
+    const gate = runGate(false, false);
+    expect(gate.el.hidden).toBe(false);
+    expect(gate.root.dataset.intro).toBe("on");
+    // No timers while the stylesheet (and with it the CSS clock) has not started.
+    expect(gate.delays).toEqual([]);
+    gate.fire("animationstart", { animationName: "pl-rule" });
+    gate.fire("animationstart", { animationName: "pl-rows" });
+    expect(gate.root.dataset.intro).toBe("run");
+    expect(gate.delays).toEqual([4480, 6500]);
+    // The fallback waits while an intro animation still runs (a paused tab), and removes it once none does.
+    const running = [{ playState: "running" }];
+    gate.el.getAnimations = () => running;
+    gate.timers[1]!();
+    expect(gate.el.removed).toBe(false);
+    running[0]!.playState = "finished";
+    gate.timers[2]!();
+    expect(gate.el.removed).toBe(true);
+    expect(gate.root.dataset.intro).toBe("off");
+  });
+
+  it("removes the intro once its hide animation ends", () => {
+    const gate = runGate(false, true);
+    gate.fire("animationend", { target: gate.el, animationName: "pl-hide" });
+    expect(gate.el.removed).toBe(true);
+    expect(gate.root.dataset.intro).toBe("off");
   });
 
   it("renders the prototype profile sections from the northside fixture", () => {

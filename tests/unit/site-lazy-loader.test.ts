@@ -27,6 +27,7 @@ class Element extends Node {
     return this.selectors.some((s) => parts.includes(s)) ? this : null;
   }
   click() { this.clicks += 1; }
+  remove() { this.connected = false; }
 }
 class HTMLElement extends Element {}
 
@@ -41,6 +42,7 @@ function makeHarness() {
   const head = new Element(); const body = new Element();
 
   const document = {
+    documentElement: undefined as undefined | { dataset: Record<string, string> },
     readyState: "loading",
     head,
     body,
@@ -192,6 +194,38 @@ describe("customer lazy loader", () => {
     await settle(h);
     expect(groupsLoaded(h)).toEqual(expect.arrayContaining(["catalog", "windows", "cart"]));
     expect(h.context.__lazyLog).toEqual(expect.arrayContaining([expect.objectContaining({ reason: "idle" })]));
+  });
+});
+
+describe("customer lazy loader and the intro", () => {
+  it("waits for the intro gate's decision and the intro's end before the tab bar counts as visible", async () => {
+    const { h, catalogTab } = boot();
+    h.document.documentElement = { dataset: { intro: "wait" } };
+    await run(h);
+    h.timers.forEach((fn) => fn());
+    expect(h.observers.some((o) => o.targets.includes(catalogTab))).toBe(false);
+    h.document.documentElement.dataset.intro = "run";
+    h.windowListeners.dispatch("nextap:intro", {});
+    expect(h.observers.some((o) => o.targets.includes(catalogTab))).toBe(false);
+    h.document.documentElement.dataset.intro = "off";
+    h.windowListeners.dispatch("nextap:intro", {});
+    expect(h.observers.some((o) => o.targets.includes(catalogTab))).toBe(true);
+  });
+
+  it("tries a group again when one of its files fails, without waiting for a tap", async () => {
+    const { h, catalogTab } = boot();
+    await run(h);
+    h.documentListeners.dispatch("pointerover:capture", { target: catalogTab });
+    await new Promise((r) => setImmediate(r));
+    const sheet = h.appended.find((r) => r.href === "/profile-assets/site/site-overlay.css" && !r.loaded)!;
+    sheet.loaded = true;
+    (sheet.listeners.error ?? []).forEach((fn) => fn({}));
+    await new Promise((r) => setImmediate(r));
+    expect(groupsLoaded(h)).toEqual([]);
+    h.timers.forEach((fn) => fn());
+    await settle(h);
+    expect(groupsLoaded(h)).toContain("catalog");
+    expect(h.context.__lazyLog).toEqual(expect.arrayContaining([expect.objectContaining({ group: "catalog", reason: "retry" })]));
   });
 });
 

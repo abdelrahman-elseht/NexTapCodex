@@ -41,7 +41,8 @@
     link.href = `${base}site-overlay.css`;
     link.dataset.lazyOverlay = 'true';
     link.addEventListener('load', resolve, { once: true });
-    link.addEventListener('error', reject, { once: true });
+    // A failed sheet is taken out, so the retry adds a fresh link instead of waiting on this one forever.
+    link.addEventListener('error', () => { link.remove(); reject(new Error('Unable to load site-overlay.css')); }, { once: true });
     document.head.appendChild(link);
   });
 
@@ -51,7 +52,7 @@
     script.src = scriptUrl(name);
     script.async = false;
     script.addEventListener('load', () => { loadedScripts.add(name); resolve(); }, { once: true });
-    script.addEventListener('error', () => reject(new Error(`Unable to load ${name}`)), { once: true });
+    script.addEventListener('error', () => { script.remove(); reject(new Error(`Unable to load ${name}`)); }, { once: true });
     document.body.appendChild(script);
   });
 
@@ -65,14 +66,20 @@
   };
 
   // window.__lazyLog records each trigger that starts a group (reason, time); tests read it to show what loaded a module.
+  // A group whose file failed (a dropped request) is tried again after 1, 2, 4 and 8 s, and after that every 8 s while a tap
+  // waits for it; its trigger has already fired, so without this the group stayed missing until the next reload.
   window.__lazyLog = [];
+  const failures = {};
   const ensure = (name, reason = "dependency") => {
     if (loadedGroups.has(name)) return Promise.resolve();
     if (pendingGroups[name]) return pendingGroups[name];
     window.__lazyLog.push({ group: name, reason, at: Math.round(performance.now()) });
     const group = GROUPS[name];
     pendingGroups[name] = (async () => {
-      if (group.after) await ensure(group.after, "dependency");
+      if (group.after) {
+        await ensure(group.after, "dependency");
+        if (!loadedGroups.has(group.after)) throw new Error(`${group.after} is not loaded`);
+      }
       if (group.css) await loadStyle();
       for (const script of group.scripts) await loadScript(script);
       loadedGroups.add(name);
@@ -80,7 +87,8 @@
       flush();
     })().catch(() => {
       delete pendingGroups[name];
-      if (queued.length) setTimeout(() => ensure(name), 1000);
+      const attempt = (failures[name] = (failures[name] || 0) + 1);
+      if (attempt <= 4 || queued.length) setTimeout(() => ensure(name, 'retry'), Math.min(8000, 1000 * 2 ** (attempt - 1)));
     });
     return pendingGroups[name];
   };
@@ -124,13 +132,25 @@
     }));
   }
 
-  // The first-visit intro (about 6 s) covers the page: the tab bar counts as visible only after it ends.
-  const intro = document.getElementById('preloader');
-  const introPlays = Boolean(intro && !intro.hidden);
+  // The intro (about 6 s) covers the page: the tab bar counts as visible only after it ends. The inline preloader gate
+  // (site-body-preloader.ts) keeps html[data-intro] current: "wait" while a repeat visit decides (0.5 s), "on" once shown,
+  // "run" once its CSS clock has started (start time in data-intro-at), "off" when it is gone or never played; it fires
+  // nextap:intro at each change. Reading the state when this script runs was too early on a repeat visit (the gate decides
+  // 0.5 s later), and a fixed 6 s from here was wrong whenever the intro's clock started late.
+  const root = document.documentElement;
+  const introState = () => (root && root.dataset && root.dataset.intro) || 'off';
+  const whenIntro = (states, callback) => {
+    if (states.includes(introState())) return callback();
+    let done = false;
+    window.addEventListener('nextap:intro', () => {
+      if (done || !states.includes(introState())) return;
+      done = true;
+      callback();
+    });
+  };
   const tabs = [['.tab[data-index="1"]', 'catalog'], ['.tab[data-index="2"]', 'cart']].map(([selector, group]) => [document.querySelector(selector), group]).filter(([el]) => el);
-  const afterIntro = (callback) => setTimeout(callback, introPlays ? 6000 : 0);
   if (tabs.length && 'IntersectionObserver' in window) {
-    afterIntro(() => {
+    whenIntro(['off'], () => {
       const tabObserver = new IntersectionObserver((entries) => {
         entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
           tabObserver.unobserve(entry.target);
@@ -161,11 +181,23 @@
   // intro (its motion is all on the GPU), so the catalog is built before the panels open and the page answers touch
   // at once; building it as the intro ended is what kept the first swipe waiting. On repeat visits: soon after load.
   const DURING_INTRO = 1200;
+  // A load event held back by one slow file (a picture on a poor connection) does not hold the groups back past 8 s.
+  let fellBack = false;
   const fallback = () => {
+    if (fellBack) return;
+    fellBack = true;
     whenIdle(download);
-    setTimeout(() => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle'))), introPlays ? DURING_INTRO : 0);
+    const build = () => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle')));
+    whenIntro(['run', 'off'], () => {
+      const since = performance.now() - Number(root && root.dataset && root.dataset.introAt);
+      setTimeout(build, introState() === 'run' && since >= 0 ? Math.max(0, DURING_INTRO - since) : 0);
+    });
   };
-  if (document.readyState === 'complete') fallback(); else window.addEventListener('load', fallback, { once: true });
+  if (document.readyState === 'complete') fallback();
+  else {
+    window.addEventListener('load', fallback, { once: true });
+    setTimeout(fallback, 8000);
+  }
 
   globalThis.SiteLazyLoader = Object.freeze({ ensure, pending: () => queued.length, loaded: () => [...loadedGroups] });
 })();

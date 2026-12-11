@@ -29,29 +29,80 @@ export const sitePreloaderMarkup = String.raw`
 // the files are being downloaded (a cleared cache, a site update or a slow connection), so the intro plays over the wait.
 // A load whose files are on hand shows the page with no intro. The check reads the stylesheet's --app-css, so it works with
 // or without the service worker.
+// Once shown, the intro always runs to its end. Its CSS clock starts only when site.css applies, which on a slow load is seconds
+// after play(), so the touch timer and the removal fallback count from the intro's first animation, not from play(). Timers
+// counted from play() removed the intro part way (at "Welcome", before the panels opened) whenever the stylesheet came late,
+// which is exactly when a repeat visit replays it. The fallback also waits while any intro animation still runs (a hidden tab pauses them).
+// html[data-intro] tells lazy-loader.js where the intro stands: "wait" (deciding), "on" (shown, clock not started), "run"
+// (running, start time in data-intro-at) or "off" (gone or never shown), with a nextap:intro event on window at each change.
+// A page stylesheet or picture whose request fails (a dropped connection) is asked for once more, a second later for a picture,
+// so one lost request does not leave the page unstyled or a photo blank until a reload. lazy-loader.js retries its own files.
 // It never plays with reduced motion, and never in the owner's editor preview (the editor renders no #preloader markup, so the gate exits there).
 // The intro is always left-to-right (dir="ltr" on the markup), so the welcome letters and the counter read the same in Arabic.
-// The markup is removed only after the hide animation ends (animationend of pl-hide on #preloader), with a timer as a fallback.
+// The markup is removed after the hide animation ends (animationend of pl-hide on #preloader), with a timer as a fallback.
 export const sitePreloaderGateScript = String.raw`(() => {
   const el = document.getElementById("preloader");
   if (!el) return;
+  const root = document.documentElement;
+  const retryUrl = (url) => url + (url.includes("?") ? "&" : "?") + "retry=1";
+  document.addEventListener("error", (event) => {
+    const t = event.target;
+    if (t instanceof HTMLLinkElement && t.rel === "stylesheet" && !t.dataset.retried && !t.dataset.lazyOverlay) {
+      const again = t.cloneNode();
+      again.dataset.retried = "1";
+      again.href = retryUrl(t.href);
+      t.after(again);
+    } else if (t instanceof HTMLImageElement && !t.dataset.retried) {
+      const src = t.getAttribute("src"), set = t.getAttribute("srcset");
+      if (!src || /^(data|blob):/.test(src)) return;
+      t.dataset.retried = "1";
+      setTimeout(() => {
+        if (!t.isConnected || t.getAttribute("src") !== src || t.getAttribute("srcset") !== set) return;
+        if (set) t.srcset = set.split(",").map((c) => c.trim().replace(/^\S+/, retryUrl)).join(", ");
+        t.src = retryUrl(src);
+      }, 1000);
+    }
+  }, true);
   const REPLAY_AFTER = 500;
   const key = "nextap:intro-seen:" + location.host + location.pathname;
   let seen = false;
   try { seen = localStorage.getItem(key) === "1"; } catch (_) { /* storage blocked: the intro plays on each load */ }
-  if (document.documentElement.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
+  if (root.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
+  const state = (value) => { root.dataset.intro = value; dispatchEvent(new Event("nextap:intro")); };
+  const styled = () => getComputedStyle(root).getPropertyValue("--app-css").trim() !== "";
+  const remove = () => { if (el.isConnected) { el.remove(); state("off"); } };
   const play = () => {
     try { localStorage.setItem(key, "1"); } catch (_) { /* see above */ }
     el.hidden = false;
-    const remove = () => el.remove();
+    state("on");
     el.addEventListener("animationend", (event) => { if (event.target === el && event.animationName === "pl-hide") remove(); });
-    // Touch reaches the page the moment the panels start opening (4.48 s), not when the hidden intro is removed at 6 s.
-    setTimeout(() => { el.style.pointerEvents = "none"; }, 4480);
-    setTimeout(remove, 6500); // fallback only: the hide ends at 6 s
+    const running = () => Boolean(el.getAnimations) && el.getAnimations({ subtree: true }).some((a) => a.playState === "running");
+    const fallback = () => { if (running()) setTimeout(fallback, 500); else remove(); };
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      root.dataset.introAt = String(Math.round(performance.now()));
+      state("run");
+      // Touch reaches the page the moment the panels start opening (4.48 s), not when the hidden intro is removed at 6 s.
+      setTimeout(() => { el.style.pointerEvents = "none"; }, 4480);
+      setTimeout(fallback, 6500); // fallback only: the hide ends at 6 s
+    };
+    // The rule and the counter animate from 0 s, so the first animationstart inside the intro is its start.
+    el.addEventListener("animationstart", start);
+    // Safety net if that event never comes: one second after site.css applies.
+    const sheetIn = () => {
+      if (!styled()) return;
+      document.removeEventListener("load", sheetIn, true);
+      setTimeout(start, 1000);
+    };
+    document.addEventListener("load", sheetIn, true);
+    sheetIn();
   };
   if (!seen) { play(); return; }
+  state("wait");
   setTimeout(() => {
-    if (getComputedStyle(document.documentElement).getPropertyValue("--app-css").trim()) el.remove();
+    if (styled()) remove();
     else play();
   }, REPLAY_AFTER);
 })();`;
