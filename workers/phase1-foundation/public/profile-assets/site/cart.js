@@ -90,7 +90,7 @@
 
     const itemsHTML = () => ITEMS.length ? ITEMS.map((it, i) => `
       <article class="cart-item" data-index="${i}">
-        <div class="cart-photo" style="background-image: url('${esc(it.photo)}')"></div>
+        <div class="cart-photo" data-open-item data-md-trigger aria-controls="item-sheet" tabindex="-1" style="background-image: url('${esc(it.photo)}')"><img class="product-photo" data-part="image" src="${esc(it.photo)}" alt="" decoding="async"></div>
         <div class="cart-item-info">
           <div class="cart-item-top">
             <div class="cart-line">
@@ -107,7 +107,7 @@
               <button class="cart-qty-btn" type="button" data-step="1" aria-label="${SiteCopy.t('Increase quantity')}"><span class="step-mark plus" aria-hidden="true"></span></button>
             </div>
             <div class="cart-actions">
-              <button class="cart-act" type="button" data-edit data-md-trigger aria-controls="item-sheet"><svg class="ico ico-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>${SiteCopy.t('Edit')}</button>
+              <button class="cart-act" type="button" data-edit aria-haspopup="dialog"><svg class="ico ico-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>${SiteCopy.t('Edit')}</button>
               <button class="cart-act" type="button" data-remove><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Remove')}</button>
             </div>
           </div>
@@ -358,7 +358,9 @@
         if (it.qty >= MAX_QTY) up.setAttribute('aria-disabled', 'true');
         else up.removeAttribute('aria-disabled');
         // a line whose product left the catalog cannot be edited (a disabled button does not open the item window)
-        row.querySelector('[data-edit]').disabled = !SiteCartOrder.isValidLine(it, PRODUCTS);
+        const valid = SiteCartOrder.isValidLine(it, PRODUCTS);
+        row.querySelector('[data-edit]').disabled = !valid;
+        row.querySelector('[data-open-item]').toggleAttribute('data-md-trigger', valid);
         const srow = summaryEl.querySelector(`[data-sum="${i}"]`);
         setFlow(srow.querySelector('small'), it.qty);
         setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));
@@ -409,6 +411,10 @@
       } else Object.assign(item, next, { qty: Math.min(MAX_QTY, qty) });
       saveCart();
       paintOrder();
+      // Save repainted the list: the window closes back into the kept line's new photo, not a detached one (a snap close)
+      const photo = itemsEl.querySelector(`.cart-item[data-index="${ITEMS.indexOf(sameLine || item)}"] [data-open-item]`);
+      const sheet = document.getElementById('item-sheet');
+      if (photo && sheet) sheet._trigger = photo;
     };
     // the saved cart is restored before the first paint; an expired or malformed one is cleared
     const readSaved = () => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch { return null; } };
@@ -737,8 +743,11 @@
       if (!row) return;
       const item = ITEMS[Number(row.dataset.index)];
       const step = e.target.closest('[data-step]');
-      if (e.target.closest('[data-edit]')) {
-        window.editCartItem(item, window.Cart.edit);   // the item window opens from this button (data-md-trigger)
+      // The line's photo and its Edit button open the item window from the photo (data-md-trigger on the photo), so the
+      // window grows out of the photo and shrinks back into it like a catalog card (owner, Dec 11). Edit taps the photo.
+      if (e.target.closest('[data-edit]')) { row.querySelector('[data-open-item]').click(); return; }
+      if (e.target.closest('[data-open-item]')) {
+        if (row.querySelector('[data-open-item]').hasAttribute('data-md-trigger')) window.editCartItem(item, window.Cart.edit);
         return;
       }
       if (step && !step.disabled) {

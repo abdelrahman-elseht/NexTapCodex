@@ -11,7 +11,7 @@ describe("gallery limits", () => {
   it("counts each different photo once, extras included", () => {
     expect(galleryPhotoCount([{ ...photo(1), extras: [photo(2), photo(1)] }, { ...photo(2), extras: [photo(3)] }])).toBe(3);
     expect(galleryPhotoCount([{ src: "", alt: "", mediaAssetId: "a" }, { src: "", alt: "", mediaAssetId: "a" }])).toBe(1);
-    expect(galleryPhotoCount(northsideDemoProfile.gallery)).toBe(8);
+    expect(galleryPhotoCount(northsideDemoProfile.gallery)).toBe(12);
   });
 
   it(`takes ${MAX_GALLERY_EXTRAS} extras on a photo and ${MAX_GALLERY_PHOTOS} different photos, and no more`, () => {
@@ -34,7 +34,7 @@ describe("gallery photo window", () => {
     expect(html.match(/<button class="gallery-card" type="button" data-md-trigger aria-controls="gallery-view"/g)).toHaveLength(3);
     expect(html).toContain('<dialog class="md-dialog sheet-dialog" id="gallery-view"');
     const templates = [...html.matchAll(/<template>(.*?)<\/template>/g)].map((m) => (m[1] ?? "").match(/class="gallery-extra"/g)?.length ?? 0);
-    expect(templates).toEqual([4, 2, 4]);
-    expect(html).toContain('alt="Coffee at the bar" width="460" height="264" loading="lazy"');
+    expect(templates).toEqual([8, 2, 4]);
+    expect(html).toContain('alt="Coffee at the bar" width="460" height="264" decoding="async"');
   });
 });

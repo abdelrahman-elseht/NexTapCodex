@@ -47,7 +47,7 @@
 
   const measure = (d, t) => {
     const s = surfaceOf(d)
-    const close = d.querySelector("#sheet-close")
+    const close = d.querySelector("[data-md-lift]")
     const real = d.querySelector('[data-part="image"]')
     const bar = document.querySelector(".tabbar-bar")
     const picture = s.hasAttribute("data-md-picture") ? t.querySelector("img") : null
@@ -218,7 +218,7 @@
   // window's corner: it travels between the card's corner and the window's corner with the window's own easing, fades in
   // as an open lands and fades out early in a close, so it arrives and leaves with the window.
   const liftClose = (d, t, opening, ms, m) => {
-    const close = d.querySelector("#sheet-close")
+    const close = d.querySelector("[data-md-lift]")
     if (!close || !m.X) return
     unliftClose(d)
     const { z, D, X, SL, CS } = m

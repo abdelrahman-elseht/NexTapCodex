@@ -486,18 +486,31 @@
   });
 
   // Pull to refresh (owner, Dec 11): the open page itself is pulled down from the top and stretches like a rubber band;
-  // the space above it is the page colour (the html background), so nothing else is drawn. The fresh page is fetched as
-  // soon as the pull passes the threshold, before the finger lifts. Let go past it and the page bounces onto it, holds a
-  // moment (until the fetch is done: at least .4s, at most 1.2s), and springs back; the reload starts while it is still
-  // springing, so the new page comes the moment it is back. Let go before it and it springs back. Only the open page moves (its own layer, as in the tab slide), written at most
-  // once a frame with no layout read. The first 8px decide the direction from anywhere at the top of a page (offer cards,
-  // photo rows and chips included); only a pull down starts it, never inside a window.
+  // the space above it is the page colour (the html background), and a sign in the middle of it (.ptr, under the page)
+  // says what letting go will do: "Pull down to refresh", "Release to refresh" once past the threshold, "Release to cancel"
+  // if the page is pushed back above it, then "Refreshing" with a turning arrow. The fresh page is fetched as soon as the
+  // pull passes the threshold, before the finger lifts. Let go past it and the page bounces onto it, holds a moment (until
+  // the fetch is done: at least .4s, at most 1.2s), and springs back; the reload starts while it is still springing, so the
+  // new page comes the moment it is back. Let go before it and it springs back with nothing reloaded: the early fetch is
+  // aborted and dropped, so the next pull fetches afresh. Only the open page and the sign move (their own layers), written
+  // at most once a frame with no layout read. The first 8px decide the direction from anywhere at the top of a page (offer
+  // cards, photo rows and chips included); only a pull down starts it, never inside a window.
   (() => {
     const app = document.querySelector('.app');
     if (!app) return;
     const MAX = 200, AT = 80;
-    let pull = null, page = null, busy = false, raf = 0, g = 0, ready;
-    const move = (v, t) => { page.style.transition = t; page.style.transform = v ? `translate3d(0,${v}px,0)` : ''; };
+    const ptr = app.querySelector('.ptr'), icon = ptr?.querySelector('svg'), word = ptr?.querySelector('span');
+    let pull = null, page = null, busy = false, raf = 0, g = 0, ready, ctl, armed = false, state;
+    const move = (v, t, s) => {
+      page.style.transition = t;
+      page.style.transform = v ? `translate3d(0,${v}px,0)` : '';
+      if (!ptr) return;
+      ptr.style.transition = t === 'none' ? t : `${t}, opacity .3s`;
+      ptr.style.transform = `translate3d(0,${v / 2}px,0)`;
+      ptr.style.opacity = Math.min(1, v / AT);
+      if (s && ptr.dataset.state !== s) { ptr.dataset.state = s; word.textContent = ptr.dataset[s]; }
+      icon.style.transform = s === 'busy' ? '' : `rotate(${Math.min(v, AT) * 3}deg)`;   // the arrow turns with the pull
+    };
     const back = (then) => { move(0, 'transform .4s cubic-bezier(.3,0,.2,1)'); setTimeout(() => { page.style.transition = ''; then?.(); }, 400); };
     app.addEventListener('touchstart', (e) => {
       const p = e.target.closest('.page');
@@ -511,10 +524,15 @@
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
         if (Math.abs(dx) > Math.abs(dy) || dy < 0) { pull = null; return; }
         pull.on = page = pull.p;
+        armed = false;
       }
       g = MAX * (1 - Math.exp(-Math.max(0, dy - 8) / MAX));
-      if (g >= AT && !ready) ready = fetch(location.href, { credentials: 'same-origin' }).catch(() => {});
-      raf ||= requestAnimationFrame(() => { raf = 0; move(g, 'none'); });
+      if (g >= AT) {
+        armed = true;
+        if (!ready) { ctl = new AbortController(); ready = fetch(location.href, { credentials: 'same-origin', signal: ctl.signal }).catch(() => {}); }
+      }
+      state = g >= AT ? 'release' : armed ? 'cancel' : 'pull';
+      raf ||= requestAnimationFrame(() => { raf = 0; move(g, 'none', state); });
     }, { passive: true });
     const end = () => {
       const on = pull?.on;
@@ -522,9 +540,13 @@
       if (!on) return;
       cancelAnimationFrame(raf);
       raf = 0;
-      if (g < AT) return back();
+      if (g < AT) {   // cancelled: drop the early fetch so nothing of it is used
+        ctl?.abort();
+        ready = ctl = undefined;
+        return back();
+      }
       busy = true;
-      move(AT, 'transform .45s cubic-bezier(.3,1.5,.5,1)');
+      move(AT, 'transform .45s cubic-bezier(.3,1.5,.5,1)', 'busy');
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       // the old page stays on screen until the new one paints, so reloading 150ms into the spring lets it finish
       Promise.race([Promise.all([ready, wait(400)]), wait(1200)]).then(() => { back(); setTimeout(() => location.reload(), 150); });

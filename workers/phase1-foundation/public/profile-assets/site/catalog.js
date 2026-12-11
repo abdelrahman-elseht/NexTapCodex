@@ -839,15 +839,20 @@
 
   render(false);
   firstRender = false;
+  // The catalog page waits beside the screen until its tab opens, and iOS Safari does not start lazy photos there, so
+  // the offers at its top came in only after the visitor arrived. The first two offers now load with the first cards.
+  const eagerLow = (img) => { if (!img || img.loading === 'eager') return; img.fetchPriority = 'low'; img.loading = 'eager'; };
+  offersEl.querySelectorAll('img.offer-img').forEach((img, i) => { if (i < 2) eagerLow(img); });
   // Nothing a visitor can reach should still be loading when they tap it: once the first cards are in, the photos
-  // behind SEE MORE and the other categories follow at low priority while the browser is idle.
-  (window.requestIdleCallback || ((done) => setTimeout(done, 1500)))(() => views.forEach((v) => v.products.forEach((p) => {
-    warmWindow(p);
-    const img = p.node.querySelector('img.product-photo');
-    if (!img || img.loading === 'eager') return;
-    img.fetchPriority = 'low';
-    img.loading = 'eager';
-  })));
+  // behind SEE MORE, the other categories and the other offers follow at low priority while the browser is idle. Each
+  // is decoded as it arrives and then drawn in its card's own frame, so it never shows blank for a moment on first view.
+  const ready = (img) => (img.complete ? Promise.resolve() : new Promise((done) => img.addEventListener('load', done, { once: true })))
+    .then(() => img.decode?.()).then(() => steady(img), () => {});
+  (window.requestIdleCallback || ((done) => setTimeout(done, 1500)))(() => {
+    views.forEach((v) => v.products.forEach((p) => { warmWindow(p); eagerLow(p.node.querySelector('img.product-photo')); }));
+    document.querySelectorAll('#page-catalog img[loading="lazy"]').forEach(eagerLow);
+    document.querySelectorAll('#page-catalog img.product-photo, #page-catalog img.offer-img').forEach(ready);
+  });
   // The item window has its own wide photo (cut from the same upload as the card photo). It loads in the background
   // with the card photos, so the window opens on it; one not loaded yet takes over from the card photo once decoded.
   const windowImages = new Map();
@@ -1154,8 +1159,8 @@
     if (sheetDesc.textContent !== (p.longDesc ?? '')) sheetDesc.textContent = p.longDesc ?? '';
     renderDetails(p.details);
     renderGroups(p);
-    // a deal shows its original price struck through before the price (final-next's sheet-was)
-    sheetPrice.innerHTML = `${p.was ? `<s class="sheet-was">${SiteEscape.html(p.was.toFixed(2))}</s>` : ''}<span>${SiteEscape.html(p.price.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></span>`;
+    // a deal shows its original price struck through under the price (owner, Dec 11)
+    sheetPrice.innerHTML = `<span>${SiteEscape.html(p.price.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></span>${p.was ? `<s class="sheet-was">${SiteEscape.html(p.was.toFixed(2))}</s>` : ''}`;
     // a name wider than the room the price leaves steps down a size; the text is measured off-screen, so nothing is laid out
     const font = document.documentElement.dir === 'rtl' ? 'Tajawal' : 'Poppins';
     const room = 290 - textWidth(`${p.price.toFixed(2)} `, `600 18px ${font}`) - textWidth(CURRENCY, `600 14.4px ${font}`);

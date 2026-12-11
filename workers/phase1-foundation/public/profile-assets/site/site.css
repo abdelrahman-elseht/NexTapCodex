@@ -77,8 +77,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .flip-card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 750ms cubic-bezier(0.33, 0, 0.2, 1); }
   .flip:has(.flip-toggle:checked) .flip-card { transform: rotateY(180deg); }
   /* the flip hint (services.js): tips over and back, settling with a little give */
-  .flip-card.is-peek { animation: flip-peek 480ms cubic-bezier(0.33, 0, 0.2, 1); }
-  @keyframes flip-peek { 45% { transform: rotateY(20deg); } 75% { transform: rotateY(-3deg); } }
+  .flip-card.is-peek { animation: flip-peek 650ms cubic-bezier(0.33, 0, 0.2, 1); }
+  @keyframes flip-peek { 40% { transform: rotateY(32deg); } 72% { transform: rotateY(-5deg); } }
   .flip-face { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius-card); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .flip-front { transform: rotateY(0deg); visibility: visible; transition: visibility 0s linear 0s; }
   .flip-back { display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-3); padding: 20px 20px 72px; transform: rotateY(180deg); visibility: hidden; transition: visibility 0s linear 600ms; background: var(--primary); color: var(--white); }
@@ -108,7 +108,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-page.cart-is-empty .cart-block { flex: 1; }
   .cart-page.cart-is-empty .cart-items { flex: 1; justify-content: center; }
   /* the CTA sits above the tap layer, so it can be pressed on the flipped card (same pattern as FlipCard's cta) */
-  .flip-cta { text-decoration: none; position: absolute; left: 0; right: 0; bottom: 12px; margin: 0 auto; width: 200px; height: var(--control-lg); z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-button); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
+  .flip-cta { text-decoration: none; position: absolute; left: var(--space-4); right: var(--space-4); bottom: 12px; height: var(--control-lg); z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-button); background: var(--white); color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity 200ms ease-in, visibility 0s linear 200ms, transform 150ms var(--button-press-ease), filter 150ms ease; }
   .flip-cta:hover { background: var(--white); }
   .flip-cta svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; fill: none; stroke: currentColor; transition: transform 300ms; }
   .flip-cta:hover svg { transform: translateX(4px); }
@@ -630,7 +630,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .filter-btn :is(svg, img) { width: var(--icon-lg); height: var(--icon-lg); }
 
-  .offers-section { position: relative; margin-top: var(--space-4); display: flex; flex-direction: column; gap: 23px; }
+  .offers-section { position: relative; margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
   .offers-head {
     display: flex;
     justify-content: space-between;
@@ -655,8 +655,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
 
   .offers { padding-left: var(--space-4); height: 215px; }
-  /* dots sit in the 3px gap under the row, inside the hero's bottom padding; absolute so the hero's fixed height holds */
-  .offers-dots { position: absolute; left: 0; top: 281px; width: 390px; }
+  /* the dots sit under the row, centred in the room left above the hero's bottom edge (owner, Dec 11: the title gap was
+     11px tighter, which made that room); absolute so the hero's fixed height holds */
+  .offers-dots { position: absolute; left: 0; top: calc(100% + var(--space-2) + var(--space-05)); width: 390px; }
   .offers-dots .dot { background: rgba(248, 244, 236, 0.4); }
   .offers-dots .dot.is-active { background: var(--accent); }
 
@@ -1320,10 +1321,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-was { font-size: var(--fs-body); }
   /* The window's price column stays narrow so the name keeps one line (owner, Dec 11): the price is 18px and a name too
      long for the room left steps down to 18px (catalog.js measures the text, no layout). The price sits on the name's
-     first line (shared baseline); an old price hangs small above it, out of the flow, so it never pushes the name down. */
+     first line (shared baseline); an old price sits small under it, lined up with its end (owner, Dec 11). */
   .sheet-head { align-items: baseline; }
-  .sheet-price { position: relative; font-size: var(--fs-title); }
-  .sheet-price .sheet-was { position: absolute; inset-inline-end: 0; bottom: 100%; margin: 0; font-size: var(--fs-small); line-height: 1.2; white-space: nowrap; }
+  .sheet-price { display: flex; flex-direction: column; align-items: flex-end; font-size: var(--fs-title); }
+  .sheet-price .sheet-was { margin: 0; font-size: var(--fs-small); line-height: 1.2; white-space: nowrap; }
   .sheet-name.is-long { font-size: var(--fs-title); }
   .sheet-total-value { font-size: var(--fs-title); }
   .sheet-total-was { font-size: var(--fs-small); }
@@ -1491,6 +1492,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     will-change: transform;  /* a GPU layer ready before the first slide: a switch moves it, never repaints it */
   }
   .page::-webkit-scrollbar { display: none; }
+  /* pull-to-refresh sign (shell.js): a zero-height row at the top of the stage, under the page layer; the script moves it to
+     the middle of the gap the pull opens and sets its wording (pull, release to refresh, release to cancel, refreshing) */
+  .ptr { position: absolute; top: 0; left: 0; right: 0; height: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); color: var(--white); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; opacity: 0; pointer-events: none; }
+  .ptr svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ptr[data-state="busy"] svg { animation: ptr-spin .8s linear infinite; }
+  @keyframes ptr-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ptr[data-state="busy"] svg { animation: none; } }
   .scroll-thumb {
     position: absolute;
     right: 2px;
@@ -1518,7 +1526,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-heading { font: 600 var(--fs-price)/normal 'Poppins', sans-serif; color: var(--primary); }
 
   .cart-item { display: flex; height: 101px; background: var(--white); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; }
-  .cart-photo { flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; }
+  .cart-photo { position: relative; flex: 0 0 122px; width: 122px; background-size: cover; background-position: center; cursor: pointer; }
+  .cart-photo .product-photo { border-radius: 0; }   /* the row's card rounds the corner; the window's flying copy rounds its own */
   .cart-photo-honey {
     --photo-fallback: url("./assets/cat-cold.avif");
   }
@@ -1905,7 +1914,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .step-mark.plus::after, .close-mark::after { transform: rotate(90deg); }
   .close-mark { color: inherit; transform: rotate(45deg); }
   .sheet-close-copy { pointer-events: none; }
-  .sheet-dialog:has(.sheet-close-copy) #sheet-close { opacity: 0 !important; }
+  .sheet-dialog:has(.sheet-close-copy) [data-md-lift] { opacity: 0 !important; }
   .group-label { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; text-transform: uppercase; }
   /* Field labels keep the uppercase look but take the prototype's 18px label line, so fields are 74px tall and the windows match. */
   .pay-field > .group-label { line-height: 18px; }
@@ -2186,6 +2195,9 @@ button.gallery-card { padding: 0; border: 0; background: var(--secondary); curso
 .gallery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .gallery-grid:empty { display: none; }
 #gallery-view .md-photo-tint { display: none; }
+/* The extra photos come in with the window itself, not after it (owner, Dec 11): fading them in later left a large empty
+   panel under the main photo for the first part of the open. A photo still decoding shows its tinted box in place. */
+#gallery-view.md-opening .gallery-grid { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .search-field svg, .filter-btn .knob, .search-suggest { animation: none !important; transition: none !important; }
   .page { transition-duration: .01ms !important; }
