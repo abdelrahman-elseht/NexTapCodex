@@ -630,7 +630,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
   .filter-btn :is(svg, img) { width: var(--icon-lg); height: var(--icon-lg); }
 
-  .offers-section { position: relative; margin-top: var(--space-4); display: flex; flex-direction: column; gap: 23px; }
+  .offers-section { position: relative; margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
   .offers-head {
     display: flex;
     justify-content: space-between;
@@ -655,8 +655,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   }
 
   .offers { padding-left: var(--space-4); height: 215px; }
-  /* dots sit in the 3px gap under the row, inside the hero's bottom padding; absolute so the hero's fixed height holds */
-  .offers-dots { position: absolute; left: 0; top: 281px; width: 390px; }
+  /* the dots sit under the row, centred in the room left above the hero's bottom edge (owner, Dec 11: the title gap was
+     11px tighter, which made that room); absolute so the hero's fixed height holds */
+  .offers-dots { position: absolute; left: 0; top: calc(100% + var(--space-2) + var(--space-05)); width: 390px; }
   .offers-dots .dot { background: rgba(248, 244, 236, 0.4); }
   .offers-dots .dot.is-active { background: var(--accent); }
 
