@@ -1,5 +1,5 @@
 /* Spring carousel for the home rows marked data-carousel: Top picks, Services, Reviews, Locations and Gallery.
-   Drag or swipe moves one item at a time with a spring; the dots named by data-dots follow the position (Top picks and Services only).
+   Drag or swipe moves one item at a time with a spring (rows showing several cards glide on by the flick's speed); the dots named by data-dots follow the position (Top picks and Services only).
    data-autoplay advances every 3 s while the row is on screen and no finger is on it; a touch pauses it for 4 s (Top picks only).
    Arabic (dir=rtl) runs mirrored: forward is to the left. Reduced motion snaps and never auto-advances.
    Excludes the page swipe (shell.js skips .carousel). Mirrors final-next's makeCarousel (src/app.js). */
@@ -9,6 +9,10 @@
   const RESUME_MS = 4000;
   // Spring stiffness (k) and damping (c): taps and swipes are firm; auto-advance is softer.
   const FIRM = { k: 240, c: 22 };
+  // Rows that show more than one card (Reviews, Locations, Gallery) glide: a flick carries on by its speed and comes to
+  // rest on the nearest card without bouncing back, like a native scroll that snaps.
+  const GLIDE = { k: 150, c: 25 };
+  const GLIDE_S = 0.22;   // how far a flick carries: speed (px/s) times this many seconds
   const SOFT = { k: 70, c: 17 };
 
   const screenScale = () => Number(document.querySelector('.app')?.dataset.scale) || 1;
@@ -29,6 +33,7 @@
     const hooks = { hold() {}, resume() {} };   // set by the auto-advance timer, when the row has one
     let stops = [0];      // drawn offset (px) of each item, counted forward (towards the next item)
     let maxX = 0;
+    let wide = false;     // the row shows more than one card at a time
     let dir = 1;          // forward is the physical right in LTR and the physical left in Arabic (RTL)
     let index = 0;
     let x = 0;            // where the row is drawn now (px)
@@ -60,6 +65,7 @@
       for (const item of items) { left = Math.min(left, item.offsetLeft); right = Math.max(right, item.offsetLeft + item.offsetWidth); }
       maxX = Math.max(0, right - left - (row.clientWidth - padding));
       stops = [...items].map((item) => Math.min(Math.max(0, dir * (item.offsetLeft - first)), maxX));
+      wide = items[0].offsetWidth < (row.clientWidth - padding) * 0.7;
     };
 
     const makeDots = () => {
@@ -103,7 +109,7 @@
     const go = (next, soft = false) => {
       index = Math.max(0, Math.min(stops.length - 1, next));
       target = stops[index] ?? 0;
-      spring = soft ? SOFT : FIRM;
+      spring = soft ? SOFT : wide ? GLIDE : FIRM;
       markDot();
       settle();
     };
@@ -147,7 +153,15 @@
         if (!drag.moved) { settle(); return; }
         suppressClick = true;
         velocity = drag.speed;
-        go(landingIndex(drag.startIndex, x - drag.base, drag.speed));
+        let next = landingIndex(drag.startIndex, x - drag.base, drag.speed);
+        if (wide && next !== drag.startIndex) {
+          // the card nearest where the flick would carry the row, and at least one card on in the flick's direction
+          const ahead = x + drag.speed * GLIDE_S;
+          let nearest = 0;
+          stops.forEach((stop, n) => { if (Math.abs(stop - ahead) < Math.abs(stops[nearest] - ahead)) nearest = n; });
+          next = next > drag.startIndex ? Math.max(next, nearest) : Math.min(next, nearest);
+        }
+        go(next);
         hooks.resume();
       };
 

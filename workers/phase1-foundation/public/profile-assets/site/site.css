@@ -153,9 +153,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .pick-head { display: flex; flex-direction: column; width: 100%; }
 
   /* reviews */
+  /* at least the prototype's 168px, taller when a quote and note need it; the row stretches every card to the tallest */
   .review {
     width: 208px;
-    height: 168px;
+    min-height: 168px;
     border-radius: 14px;
     padding: 16px 40px 16px 16px;
     display: flex;

@@ -196,10 +196,11 @@ describe("customer lazy loader", () => {
 });
 
 describe("stored Wi-Fi QR image trigger", () => {
-  it("primes the stored image on the Wi-Fi control click or the first form input, not at page load", async () => {
+  it("primes the stored image and the QR animation script on the Wi-Fi control click or the first form input, not at page load", async () => {
     const source = await readFile(windowsPath, "utf8");
     expect(source).not.toContain('window.addEventListener("load", whenIdle');
-    expect(source).toContain('e.target.closest?.(\'[aria-controls="wifi-sheet"]\')) primeStoredQr()');
-    expect(source).toContain('wifiForm.addEventListener("input", primeStoredQr, { once: true })');
+    expect(source).toContain('e.target.closest?.(\'[aria-controls="wifi-sheet"]\')) primeQr()');
+    expect(source).toContain('wifiForm.addEventListener("input", primeQr, { once: true })');
+    expect(source).toMatch(/const primeQr = \(\) => \{\s*primeStoredQr\(\);\s*loadSwarm\(\)/);
   });
 });

@@ -123,6 +123,22 @@
     if (real) real.style.visibility = ""
   }
 
+  // The window sits above the page's bottom bar, but a card partly under that bar should fly in and out from under it,
+  // not over it. The window's clip line moves between the screen's bottom and the bar's top with the same easing as the
+  // flight, so the part of the card that the bar covers stays hidden, and nothing is cut while the window is at rest.
+  const underBar = (d, t, opening, ms) => {
+    const bar = document.querySelector(".tabbar-bar")
+    if (!bar || !bar.getClientRects().length) return
+    const line = bar.getBoundingClientRect().top
+    if (t.getBoundingClientRect().bottom <= line) return
+    const D = d.getBoundingClientRect()
+    const cut = `inset(0px 0px ${Math.max(0, D.bottom - line) / zoomOf()}px 0px)`
+    const keys = [{ clipPath: "inset(0px 0px 0px 0px)" }, { clipPath: cut }]
+    const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
+    d._clip = d.animate(opening ? keys.reverse() : keys, { duration: ms, easing: ease, fill: opening ? "none" : "forwards" })
+  }
+  const dropClip = (d) => { d._clip?.cancel(); d._clip = null }
+
   const liftClose = (d) => {
     const close = d.querySelector("#sheet-close")
     if (!close) return
@@ -143,6 +159,7 @@
     d._flight = null
     dropPhoto(d)
     unliftClose(d)
+    dropClip(d)
     d.classList.remove("md-snap", "md-flying", "md-opening", "md-closing")
     d._closeQueued = false
   }
@@ -157,6 +174,7 @@
     liftClose(d)
     place(d, t, zoomOf())                         // measured at rest, before any transform
     flyPhoto(d, t, true, msOf("--md-open"))       // also measured at rest
+    underBar(d, t, true, msOf("--md-open"))
     d.classList.add("md-snap", "md-flying")       // the card's place, drawn with no transition
     void d.offsetWidth
     d.classList.remove("md-snap", "md-flying")    // the parts now fly to their own places
@@ -183,6 +201,7 @@
     d.querySelector(".sheet-close-copy")?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "forwards" })
     place(d, t, zoomOf())                         // at rest, so these are the true boxes
     flyPhoto(d, t, false, msOf("--md-close"))
+    underBar(d, t, false, msOf("--md-close"))
     d.classList.add("md-closing", "md-flying")    // the parts fly back onto the card
     // the real card fades in under the window while the window shrinks onto it and fades out
     t.style.visibility = ""

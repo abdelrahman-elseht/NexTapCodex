@@ -152,10 +152,29 @@
       })
       .catch(() => { storedQr.src = WIFI.qrSvgPath; }); // the file as published, quiet zone and all
   };
-  document.addEventListener("click", (e) => { if (e.target.closest?.('[aria-controls="wifi-sheet"]')) primeStoredQr(); }, true);
-  wifiForm.addEventListener("input", primeStoredQr, { once: true });
+  // The gold QR script is requested with the stored code, so its animation can start the moment the card flips
+  // instead of after a download. A failed load is retried at the flip.
+  let swarmScript = null;
+  const loadSwarm = () => {
+    if (globalThis.GoldQrSwarm) return Promise.resolve();
+    if (swarmScript) return swarmScript;
+    swarmScript = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = WIFI_QR_SCRIPT;
+      script.onload = resolve;
+      script.onerror = () => { swarmScript = null; script.remove(); reject(new Error("QR script did not load")); };
+      document.head.append(script);
+    });
+    return swarmScript;
+  };
+  const primeQr = () => {
+    primeStoredQr();
+    loadSwarm().catch(() => {});
+  };
+  document.addEventListener("click", (e) => { if (e.target.closest?.('[aria-controls="wifi-sheet"]')) primeQr(); }, true);
+  wifiForm.addEventListener("input", primeQr, { once: true });
 
-  // The gold QR script loads once, when the details side first shows. The canvas label stays generic: the payload holds the password.
+  // The canvas label stays generic: the payload holds the password.
   let qrRequested = false;
   const showQr = () => {
     if (qrRequested) return;
@@ -195,11 +214,7 @@
       qr.update({ shown: true }); // Reduced motion is handled by the component: it settles without the swarm.
     };
     if (globalThis.GoldQrSwarm) return mount();
-    const script = document.createElement("script");
-    script.src = WIFI_QR_SCRIPT;
-    script.onload = mount;
-    script.onerror = () => { qrRequested = false; canvas.closest(".wifi-qr-fit")?.remove(); canvas.remove(); };
-    document.head.append(script);
+    loadSwarm().then(mount, () => { qrRequested = false; canvas.closest(".wifi-qr-fit")?.remove(); canvas.remove(); });
   };
   if (!WIFI.ssid) wifiQr.remove();
 
