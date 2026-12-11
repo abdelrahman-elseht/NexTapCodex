@@ -1,0 +1,99 @@
+# Customer site (demo) issues
+
+Parent: [known issues index](INDEX.md). Covers the customer page served from `workers/phase1-foundation/public/profile-assets/site/` and its server markup in `src/profile-ui/site/`. Every entry here was hit on an iPhone during the December 2026 demo rounds and is fixed. Causes were found by reading the code; no device trace was possible in the agent workspace.
+
+## Photos blank or blinking on a category switch
+
+- Symptom: after tapping or swiping to another category, a card showed its glass and text but no photo for a moment, or until the photo arrived (for example Iced caramel latte under Cold drinks). It came back several times.
+- Causes, in the order they were found:
+  1. Card photos used `decoding="async"`. Safari paints an already loaded async photo blank when its card is unhidden, and the frozen copy of the old list (`startWipe` uses `cloneNode`) is made of new `<img>` elements that paint blank the same way.
+  2. Native `loading="lazy"` never starts a photo in a hidden card (another category, or behind SEE MORE), and iOS Safari does not start lazy photos on the catalog page while it is parked off screen beside the stage.
+  3. On Dec 11 the idle "load everything" step was replaced by an IntersectionObserver that loads a card only as it nears the screen (to save the connection on slow lines). A hidden card never intersects, so other categories' photos loaded only when the switch unhid them.
+- Fix: `steady()` in `catalog.js` sets `decoding="sync"` on the photos on screen before the old list is copied and on every card unhidden after the first render. `warmPhoto` makes a shown card's photo eager. Once the page has loaded and the browser is idle, `warmAll` makes every catalog card and offer photo eager at low priority and decodes it (`ready()`), then warms the item window photos. A finger on a chip starts that category's photos before the tap lands.
+- Tried and removed: canvas copies of the on-screen photos and waiting up to 150 ms for decoding before the push. Both stopped the blink but made every switch feel slow.
+- Keep: no photo a visitor can reach by a switch may depend on lazy loading or on coming near the screen. A change to photo loading must keep `warmAll` (or an equal step) for hidden cards.
+
+## Lag when switching categories or tabs
+
+- Symptom: the category push and the tab slide stuttered on iPhone.
+- Cause: pages slid with 2D `translateX` and no layer; the navbar SVG re-blurred two drop shadows each frame; pages toggled `visibility`, so their layers were rebuilt on the first frame; each switch cloned the whole catalog; several reads of layout came right after writes; a variable list height was animated each frame; toggling the cards' backdrop blur during the push rebuilt every card's blur layer.
+- Fix: `translate3d` with `will-change` on pages, bar and badge; pages stay visible off screen and turn `inert`; only on-screen sections are copied for the push; reads come before writes; the list takes its new height once, at the end; the blur stays on. IntersectionObserver work that would run mid slide waits for `afterSlide`.
+- Keep: no per-frame layout reads, no class toggles on many glass cards during a motion.
+
+## + button blinked on a tab switch
+
+- Cause: the + icon was an `<img>` rebuilt on each render (a decode gap) and had no layer of its own under the glass.
+- Fix: inline SVG with `will-change`.
+
+## Intro cut short or touches blocked at its end
+
+- Symptom: on a slow load the intro did not play, or the page ignored taps until the intro had fully gone.
+- Cause: the fast-load check measured from when the script ran, not from navigation start; `#preloader` caught touches until 6 s although the panels opened at 4.48 s; catalog work started at the reveal.
+- Fix: fast-load check from `performance.now()`; `pointer-events: none` at 4480 ms; idle groups run 1.2 s into the intro, behind the panels. A returning visit replays the intro when `site.css` has not applied 500 ms after the gate (`REPLAY_AFTER`).
+
+## White or jumping refresh
+
+- Cause: `html` was white before `site.css`; the deferred `shell.js` set `.app` zoom and size after the first paint; fonts swapped in late; the footer was filled by the lazy `cart.js`.
+- Fix: the gate paints the page colour; an inline fit script runs inside `.app`; the first-view fonts block briefly; the footer fill moved to `shell.js`.
+
+## Gallery photo disappeared when tapped
+
+- Symptom: tapping a gallery photo opened an empty viewer and the photo vanished from the gallery.
+- Cause: the shared photo viewer opened on photos that had not been drawn yet, and the tapped photo was hidden for the flight.
+- Fix: `morph-dialog.js` opens the viewer only on a drawn photo and keeps the tapped photo visible in its window.
+
+## Gallery extra photos loaded late on slow lines
+
+- Cause: `carousel.js` skipped the gallery warm-up when the connection reported `2g`, and Chrome's slow-3G profile reports `2g`. Its observer also watched the wrong box (the dialog sits inside the gallery section).
+- Fix: only Save-Data skips the warm-up; the observer watches the gallery section with a 100% margin below.
+
+## Item window photo jumped in size or came late
+
+- Cause: the window loaded a different file (1x) from the card (2x on a phone), and the flying copy was swapped for the window photo without a crossfade.
+- Fix: the window reuses the card's loaded photo or the warmed window photo; the flying copy crossfades into it; a late photo fades in.
+
+## Quantity slider hid the size options
+
+- Cause: the slider made the sticky `.sheet-foot` (`bottom: -16px`) taller, and the foot covers the options under it.
+- Fix: the slider was removed. A tap on the quantity number turns it into a small number field (`editQty` in `catalog.js`, used by the item window and the cart), 1 to 99.
+- Keep: anything added to `.sheet-foot` changes how much of the options it covers.
+
+## Offers autoplay waited 7 seconds after a swipe
+
+- Cause: the carousel resumed 4 s after the finger lifted, then waited its usual 3 s.
+- Fix: a finger on the row holds it; on release it resumes at once, so the next move comes 3 s later.
+
+## An extra font file downloaded on first view
+
+- Cause: the basic Latin subsets left out U+2212 (the minus in the deal badge "−20%") and the thin spaces, so the browser fetched the full Poppins file for one character.
+- Fix: the basic subsets include U+2009-200A, U+2011 and U+2212. When text with a new symbol is added to the first view, check that its character is in the `*-basic-*.woff2` subsets.
+
+## Tax ignored a flat service fee
+
+- Cause: tax was worked out on the subtotal only when the service fee was a flat amount.
+- Fix: `domain/order-charges.ts` and `profile-cart-routing.js` tax the subtotal plus the service fee in both modes. The demo uses a 12% service fee.
+
+## Category photos blank on first view (iOS lazy loading)
+
+- Cause: native lazy loading skips cards that are unhidden or slide in from the side on iOS Safari.
+- Fix: `warmPhoto`/`warmCategory` in `catalog.js` and the `nearRows` observer in `carousel.js`. See also the category switch entry above.
+
+## Category swipe replayed the push on release
+
+- Cause: the drag painted the push but did not store how far it had gone, so the release restarted it from the start.
+- Fix: the drag stores its progress and `runWipe` eases out from there, at a speed taken from the flick.
+
+## Chip showed an empty pill while held
+
+- Cause: the light-press `:active` scale on `.chip` made a new stacking context, so the photo and label went under the pill.
+- Fix: chips are left out of the light press.
+
+## Thin photo line at the bottom edge of offer cards
+
+- Cause: Safari draws the glass blur layer without its gradient on the last two device pixels, so raw photo showed there.
+- Fix: the glass ends 3 px early, a strip in the page colour covers the edge, and the offer photo is masked away from the edges.
+
+## Footer reveal replayed during tab slides
+
+- Cause: the footer's IntersectionObserver fired mid slide as pages crossed the screen.
+- Fix: observer work that lands during a slide waits until it ends (`afterSlide` in `shell.js`).

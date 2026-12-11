@@ -870,6 +870,19 @@
     productOf.forEach((p, node) => nearBy(node));
     offersEl.querySelectorAll('img.offer-img').forEach(nearBy);
   }
+  // Every category's photos must be in before the visitor switches to it: a hidden card (another category, or behind
+  // SEE MORE) never comes near the screen, so the observer above never starts it, and a switch then showed an empty card
+  // until its photo arrived (Dec 11, 20:25; the same blink as Dec 11 morning). Once the page has finished loading and the
+  // browser is idle, all card and offer photos load at low priority and are decoded, then the window photos follow. This
+  // waits for the page's own files, so it does not slow the first view on a slow line.
+  const warmAll = () => {
+    const imgs = [...document.querySelectorAll('#page-catalog img.product-photo, #page-catalog img.offer-img')];
+    imgs.forEach(eagerLow);
+    Promise.all(imgs.map(ready)).then(() => productOf.forEach(warmWindow));
+  };
+  const idle = () => (window.requestIdleCallback || ((done) => setTimeout(done, 300)))(warmAll, { timeout: 2000 });
+  if (document.readyState === 'complete') idle();
+  else window.addEventListener('load', idle, { once: true });
   document.addEventListener('pointerdown', (e) => {
     const card = e.target.closest?.('[data-md-trigger][aria-controls="item-sheet"]');
     if (card && productOf.has(card)) warmWindow(productOf.get(card));
