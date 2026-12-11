@@ -510,11 +510,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   [hidden] { display: none !important; }
 
-  /* ---------- Screen (390 wide, 1564 tall when collapsed, Figma 813:1194) ---------- */
+  /* ---------- Screen (390 wide, Figma 813:1194) ---------- */
+  /* At least one screen tall, so the footer rests at the bottom; a short category ends near its last card instead of
+     the prototype's fixed 1564px, which left a large empty area above the footer. */
   .cat-screen {
     position: relative;
     width: 390px;
-    min-height: 1564px;
+    min-height: calc(100% - var(--navbar-space));
     flex: 0 0 auto;
     background: var(--secondary);
     color: var(--primary);
@@ -1355,23 +1357,25 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-back { transform: rotateY(180deg); background: var(--primary); color: var(--white); align-items: center; visibility: hidden; }
   .wifi-sheet.is-flipped .wifi-back { visibility: visible; }
   .wifi-sheet.is-flipped .wifi-front { visibility: hidden; }
-  .wifi-flip-back { margin-top: auto; padding: 6px 12px; border-radius: var(--radius-button); color: rgba(248, 244, 236, 0.85); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; text-decoration: underline; text-underline-offset: 3px; }
-  .wifi-flip-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wifi-card { cursor: pointer; }   /* a tap on the card flips it either way (windows.js); its fields and buttons keep their own taps */
+  .wifi-front input, .wifi-front label { cursor: auto; }
+  /* the code's face: Copy name, Copy password and the X are filled in the cream, with burgundy text and mark */
+  .wifi-sheet.is-flipped .sheet-close { background: var(--white); color: var(--primary); }
   .wifi-front .pay-title { padding-right: 44px; }
   .wifi-back .pay-title { color: var(--white); }
   .wifi-back .pay-desc { color: rgba(248, 244, 236, 0.75); text-align: center; }
   .wifi-back .group-label { color: rgba(248, 244, 236, 0.7); }
   .wifi-form { display: flex; flex-direction: column; gap: 16px; }
   .wifi-fields { display: flex; flex-direction: column; gap: 12px; }
-  .wifi-qr { width: 200px; height: 200px; padding: 12px; border-radius: 16px; background: var(--white); }
+  .wifi-qr { width: 200px; height: 200px; padding: 12px; }   /* the gold code on the card's burgundy; the 12px and the space around it are the quiet zone */
   .wifi-qr svg { display: block; width: 176px; height: 176px; }
   .wifi-qr img { display: block; width: 176px; height: 176px; }
   /* the drawn code's own margin is clipped off, so the modules reach the box's 12px padding (windows.js) */
   .wifi-qr-fit { width: 176px; height: 176px; overflow: hidden; }
   .wifi-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .wifi-value { color: var(--white); font: 600 var(--fs-body-lg)/normal 'Poppins', sans-serif; }
-  .wifi-copy { flex: none; height: 36px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid rgba(248, 244, 236, 0.5); color: var(--white); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; }
-  .wifi-copy:hover { background: rgba(255, 255, 255, 0.1); }
+  .wifi-copy { flex: none; height: 36px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--white); color: var(--primary); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; }
+  .wifi-copy:hover { background: var(--secondary); }
   @media (prefers-reduced-motion: reduce) { .wifi-card, .wifi-face { transition: none !important; } }
   /* the 390px design lives in .app; a small script scales it to the screen width */
   /* fixed to the screen: nothing can scroll the app away from the navbar and leave the page colour showing below it */
@@ -1410,7 +1414,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .scroll-thumb.is-visible { opacity: 0.6; }
   #page-home { visibility: visible; opacity: 1; }
   /* ---------- Cart: three screens (Figma 838:994 on-site, 844:1144 delivery, 835:498 pickup) ---------- */
-  .cart-page { min-height: calc(100% - var(--navbar-space)); }   /* the footer stays at the bottom, above the navbar's space */
   /* one cart page: sections stack with 16px between them; only the details slot grows and shrinks */
   .cart-screen { width: 390px; padding: 16px; display: flex; flex-direction: column; }
   .cart-part { margin-top: 16px; }

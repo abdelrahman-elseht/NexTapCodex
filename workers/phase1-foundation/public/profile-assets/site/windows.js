@@ -252,11 +252,18 @@
     showDetails();
     submitLead().catch(() => {});
   });
-  // closing the window shows the form again; so does Back to details, with the same flip
+  // closing the window shows the form again
   wifiDlg.addEventListener("close", () => wifiSheet.classList.remove("is-flipped"));
-  document.getElementById("wifi-flip-back")?.addEventListener("click", () => {
-    wifiSheet.classList.remove("is-flipped");
-    wifiGet.focus({ preventScroll: true });
+  // A tap anywhere on the card flips it, like a real card: the code's side back to the form, and the form back to the
+  // code once the visitor has got it. Taps on the fields, Get Wi-Fi, the copy buttons and the X keep their own jobs.
+  let shownOnce = false;
+  wifiForm.addEventListener("submit", () => { shownOnce = wifiSheet.classList.contains("is-flipped"); });
+  wifiSheet.querySelector(".wifi-card").addEventListener("click", (e) => {
+    if (e.target.closest("button, input, select, textarea, label, a")) return;
+    if (wifiSheet.classList.contains("is-flipped")) {
+      shownOnce = true;
+      wifiSheet.classList.remove("is-flipped");
+    } else if (shownOnce || WIFI_FIELDS.length === 0) showDetails();
   });
   document.getElementById("wifi-ssid").textContent = WIFI.ssid;
   document.getElementById("wifi-copy-name").addEventListener("click", (e) => copyText(WIFI.ssid, e.currentTarget));

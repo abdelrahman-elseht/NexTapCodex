@@ -145,7 +145,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
   </div>
 </dialog>
 
-<!-- Wi-Fi window: the form asks for the details the business chooses; Get Wi-Fi flips the window to the QR code and the network details -->
+<!-- Wi-Fi window: the form asks for the details the business chooses; Get Wi-Fi flips the window to the QR code and the network details, and a tap on the card flips it back and forth -->
 <dialog class="md-dialog is-center" id="wifi-sheet" aria-labelledby="wifi-title">
   <div class="md-overlay"></div>
   <div class="md-surface wifi-sheet" data-part="surface">
@@ -173,7 +173,6 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
           <div><span class="group-label">Password</span><p class="wifi-value" id="wifi-pass"></p></div>
           <button class="wifi-copy" id="wifi-copy-pass" type="button">Copy password</button>
         </div>
-        <button class="wifi-flip-back" id="wifi-flip-back" type="button">Back to details</button>
       </div>
     </div>
   </div>
