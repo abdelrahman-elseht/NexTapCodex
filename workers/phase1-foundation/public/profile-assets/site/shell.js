@@ -489,15 +489,17 @@
     };
     app.addEventListener('touchstart', (e) => {
       const page = e.target.closest('.page');
-      pull = !ring.classList.contains('is-loading') && e.touches.length === 1 && page && page.scrollTop <= 0 && !e.target.closest('dialog, [role=dialog], .cf-overlay, .scroll-row, .carousel, .chips')
+      pull = !ring.classList.contains('is-loading') && e.touches.length === 1 && page && page.scrollTop <= 0 && !e.target.closest('dialog, [role=dialog], .cf-overlay')
         ? { x: e.touches[0].clientX, y: e.touches[0].clientY, z: Number(app.dataset.scale) || 1, on: false, y1: 0 } : null;
     }, { passive: true });
     app.addEventListener('touchmove', (e) => {
       if (!pull) return;
-      const dx = e.touches[0].clientX - pull.x, dy = (e.touches[0].clientY - pull.y) / pull.z;
+      const dx = (e.touches[0].clientX - pull.x) / pull.z, dy = (e.touches[0].clientY - pull.y) / pull.z;
       if (!pull.on) {
+        // the first 8px decide, wherever the finger started (offer cards, photo rows and chips included): sideways
+        // belongs to the row under it, up is a scroll, and only a pull down becomes a refresh
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
         if (Math.abs(dx) > Math.abs(dy) || dy < 0) { pull = null; return; }
-        if (dy < 8) return;
         pull.on = true;
         ring.classList.add('is-drag');
       }

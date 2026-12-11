@@ -121,12 +121,15 @@
       if (stops.length < 2) return;
       if (frame) { cancelAnimationFrame(frame); frame = 0; }
       suppressClick = false;
-      const drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastT: event.timeStamp,
+      const drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastT: event.timeStamp,
         base: x, startIndex: index, speed: 0, moved: false, scale: screenScale() };
 
       const move = (e) => {
         if (e.pointerId !== drag.id) return;
         if (!drag.moved) {
+          // a finger going up or down is the page's (a scroll, or a pull to refresh): the row lets it go untouched
+          const dy = Math.abs(e.clientY - drag.startY);
+          if (dy > 6 && dy > Math.abs(e.clientX - drag.startX)) { end(e); return; }
           if (Math.abs(e.clientX - drag.startX) < 6) return;
           // the drag starts here: the row takes over from any spring, and auto-advance pauses
           drag.moved = true;
