@@ -11,7 +11,7 @@ export type CompressionResponse =
   | { type: "complete"; buffer: ArrayBuffer; width: number; height: number; quality: number; format?: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim?: number }
   | { type: "error"; message: string; code?: "no_fit" };
 
-import { PHOTO_SLOT_PIXELS, companionSlotOf, photoSlotByteCap, type PhotoSlot } from "../domain/media-slots";
+import { PHOTO_SLOT_PIXELS, companionSlotOf, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots";
 export { COMPANION_SLOTS, PHOTO_SLOT_PIXELS, type PhotoSlot } from "../domain/media-slots";
 
 type Crop = { x: number; y: number; w: number; h: number };
@@ -36,12 +36,40 @@ export async function preparePhoto(file: File, slot: PhotoSlot, crop?: Crop, win
   return { photo, companion, slot };
 }
 
+// A worker that finished a slot file waits here for the next one, so the encoder loads once per session instead of once per
+// file. Each worker runs one file at a time; idle workers close after 30 seconds. An idle worker keeps its encoder memory
+// (about 120 MB), so only two wait, or four on a device that reports 8 GB of memory. A worker made by another Worker class
+// (a test stub) is never reused.
+const IDLE_WORKER_MS = 30_000;
+const maxIdleWorkers = () => ((globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory ?? 0) >= 8 ? 4 : 2;
+const idleWorkers: Array<{ worker: Worker; maker: typeof Worker }> = [];
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+function takeWorker(): Worker {
+  for (let entry = idleWorkers.pop(); entry; entry = idleWorkers.pop()) {
+    if (entry.maker === Worker) return entry.worker;
+    entry.worker.terminate();
+  }
+  return new Worker(new URL("./automatic-compression-worker.js", import.meta.url), { type: "module" });
+}
+
+function returnWorker(worker: Worker) {
+  worker.onmessage = null; worker.onerror = null; worker.onmessageerror = null;
+  if (idleWorkers.length >= maxIdleWorkers()) { worker.terminate(); return; }
+  idleWorkers.push({ worker, maker: Worker });
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { for (const entry of idleWorkers.splice(0)) entry.worker.terminate(); }, IDLE_WORKER_MS);
+}
+
 async function slotRendition(file: File, slot: PhotoSlot, crop?: Crop, focus?: { x: number; y: number }): Promise<PhotoRendition> {
   const size = PHOTO_SLOT_PIXELS[slot];
-  const worker = new Worker(new URL("./automatic-compression-worker.js", import.meta.url), { type: "module" });
+  const worker = takeWorker();
+  let reusable = false;
   try {
     const value = await new Promise<Extract<CompressionResponse, { type: "complete" }>>((resolve, reject) => {
       worker.onmessage = (event: MessageEvent<CompressionResponse>) => {
+        // A worker that answered, even with an error, is still healthy and can take the next file.
+        reusable = event.data?.type === "error" || event.data?.type === "complete";
         if (event.data?.type === "error") reject(Object.assign(new Error(event.data.message), { code: event.data.code }));
         else if (event.data?.type === "complete" && event.data.buffer instanceof ArrayBuffer && event.data.buffer.byteLength > 0) resolve(event.data);
         else reject(new Error("Photo preparation returned an invalid response."));
@@ -56,11 +84,12 @@ async function slotRendition(file: File, slot: PhotoSlot, crop?: Crop, focus?: {
       fileName: `${file.name.replace(/(?<=.)\.[^.]+$/, "")}-${slot}.${format.split("/")[1]}`,
       width: value.width, height: value.height, quality: value.quality, contentType: format,
     };
-    if (rendition.blob.size === 0 || rendition.blob.size > photoSlotByteCap(slot) || rendition.width !== size.width || rendition.height !== size.height) {
+    // Up to the rescue size: only a photo that cannot reach the quality floor within the slot's cap goes above the cap.
+    if (rendition.blob.size === 0 || rendition.blob.size > photoSlotRescueCap(slot) || rendition.width !== size.width || rendition.height !== size.height) {
       throw new Error("Photo rendition failed its size or dimensions check.");
     }
     return rendition;
-  } finally { worker.terminate(); }
+  } finally { if (reusable) returnWorker(worker); else worker.terminate(); }
 }
 
 export async function compressForUpload(file: File, slot: PhotoSlot = "gallery", kind: "photo" | "logo" = "photo", focus?: { x: number; y: number }): Promise<CompressedImage> {

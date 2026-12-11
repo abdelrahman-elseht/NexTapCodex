@@ -320,6 +320,20 @@ describe("owner photo pipeline through the real worker", () => {
   });
 });
 
+describe("owner slot photo rescue size", () => {
+  it("lets an owner slot photo that cannot reach SSIM 0.95 within its cap use up to the 25 KiB rescue size", async () => {
+    let seed = 0x9e3779b9;
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed & 0xff; };
+    const png = await solidOrPatternPng(900, 600, () => [random(), random(), random(), 255]);
+    const reply = await runWorker({ type: "photo", file: asFile(png, "noise.png", "image/png"), slot: "gallery" });
+
+    expect(reply.type).toBe("complete");
+    expect(reply.degraded).toBe(true);
+    expect(reply.buffer!.byteLength).toBeGreaterThan(PHOTO_SLOT_POLICY.gallery.capKiB * 1024);
+    expect(reply.buffer!.byteLength).toBeLessThanOrEqual(25 * 1024);
+  });
+});
+
 describe("owner photo slot measurement through the real worker", () => {
   it("runs every slot and bundled PNG, and writes quality evidence", async () => {
     const pngNames = (await readdir(assetFolder)).filter((name) => name.endsWith(".png")).sort();

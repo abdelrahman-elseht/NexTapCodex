@@ -4,7 +4,7 @@ import { sha256Hex } from "./digests";
 import { getEntitlements } from "./entitlements";
 import { validateCompressedImage } from "./image-processing";
 import { verifyR2Object } from "./operations";
-import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, companionSlotOf, isCompanionSlot, isPhotoSlot, photoSlotByteCap } from "./media-slots";
+import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, companionSlotOf, isCompanionSlot, isPhotoSlot, photoSlotRescueCap } from "./media-slots";
 
 export interface MediaScope {
   actorId: string;
@@ -146,7 +146,7 @@ export async function uploadOwnerPhoto(
   if (files.some(({ file }) => !(file.contentType === "image/avif" || file.contentType === "image/webp"))) {
     throw new DomainError("unsupported_or_mismatched_media_type", 415);
   }
-  if (files.some(({ file, slot: fileSlot }) => file.bytes.byteLength > photoSlotByteCap(fileSlot))) throw new DomainError("invalid_media_size", 413);
+  if (files.some(({ file, slot: fileSlot }) => file.bytes.byteLength > photoSlotRescueCap(fileSlot))) throw new DomainError("invalid_media_size", 413);
   const images = await Promise.all(files.map(({ file }) => validatePrivatePhoto(file)));
   if (images.some((image, index) => {
     const size = PHOTO_SLOT_PIXELS[files[index]!.slot];

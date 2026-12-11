@@ -46,6 +46,15 @@ export function photoSlotByteCap(slot: PhotoSlot): number {
   return PHOTO_SLOT_POLICY[slot].capKiB * 1024;
 }
 
+/** A photo that cannot reach the quality floor (SSIM 0.95) within its slot's cap may be stored up to this size instead of
+ * losing quality. Photos that reach the floor within the cap never use it. */
+export const OWNER_PHOTO_RESCUE_BYTES = 25 * 1024;
+
+/** The largest stored file a slot accepts: its cap, or the rescue size when that is larger. */
+export function photoSlotRescueCap(slot: PhotoSlot): number {
+  return Math.max(photoSlotByteCap(slot), OWNER_PHOTO_RESCUE_BYTES);
+}
+
 export function isPhotoSlot(slot: string): slot is PhotoSlot {
   return Object.hasOwn(PHOTO_SLOT_PIXELS, slot);
 }

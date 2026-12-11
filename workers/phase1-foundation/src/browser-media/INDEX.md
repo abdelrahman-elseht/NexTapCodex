@@ -4,6 +4,6 @@ Purpose: Owns browser-side media compression and upload preparation modules used
 
 Boundary: Authored TypeScript source only; generated encoder bundles are intentionally excluded under `public/browser-media`.
 
-Important files: `automatic-compression-worker.ts` (one file per slot, cropped and encoded at the slot's exact size under its cap) and `compress-for-upload.ts` (upload adapters; `preparePhoto` also makes the companion file for a product photo or a logo). SSIM measurements belong to unit tests.
+Important files: `automatic-compression-worker.ts` (one file per slot, cropped and encoded at the slot's exact size under its cap; a photo that cannot reach SSIM 0.95 within the cap may use up to the 25 KiB rescue size, `photoSlotRescueCap`), `quality-search.ts` (the early-stop quality search: the same file as encoding every quality level, with fewer encodes) and `compress-for-upload.ts` (upload adapters; `preparePhoto` also makes the companion file for a product photo or a logo, and reuses idle compression workers). SSIM measurements belong to unit tests.
 
 Navigation: Parent [source index](../INDEX.md).

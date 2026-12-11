@@ -1,7 +1,8 @@
 import type { CompressionResponse } from "./compress-for-upload.js";
 import type encodeAvif from "@jsquash/avif/encode.js";
-import { PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotByteCap, type PhotoSlot } from "../domain/media-slots.js";
+import { PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotByteCap, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots.js";
 import { structuralSimilarity } from "./compress-for-upload.js";
+import { SSIM_FLOOR, searchQuality } from "./quality-search.js";
 
 type Kind = "photo" | "logo";
 type Focus = { x: number; y: number };
@@ -23,12 +24,13 @@ worker.onmessage = async (event: MessageEvent<Request | File>) => {
       // A source smaller than the slot is scaled up: the slot file always has the slot's exact size.
       const reference = cropAndResize(bitmap, width, height, request.focus, request.crop);
       const kind = request.kind ?? policy.kind;
-      const soft = 1024 * policy.softKiB;
       const cap = photoSlotByteCap(request.slot);
       let selected: Candidate | undefined;
-      try { selected = await search(reference, kind, soft, cap, 10, false, request.slot); } catch { /* Codec failure is eligible for WebP fallback. */ }
-      if (!selected) selected = await search(reference, kind, soft, cap, 6, true, request.slot).catch(() => undefined);
+      try { selected = await search(reference, kind, cap, 10, false, request.slot); } catch { /* Codec failure is eligible for WebP fallback. */ }
+      if (!selected) selected = await search(reference, kind, cap, 6, true, request.slot).catch(() => undefined);
       if (!selected) selected = await searchWebp(reference, cap).catch(() => undefined);
+      // An owner slot photo that cannot reach 0.95 within its cap may use up to the rescue cap instead of losing quality.
+      if (!selected && request.type === "photo") selected = await searchRescue(reference, kind, photoSlotRescueCap(request.slot)).catch(() => undefined);
       // Never block the owner on size: if nothing passed the SSIM gate, take the first AVIF under the cap.
       if (!selected) selected = await searchDegraded(reference, kind, cap).catch(() => undefined);
       const original = await keepOriginal(request.file, bitmap, reference, cap, selected, request.focus, request.crop);
@@ -44,33 +46,36 @@ worker.onmessage = async (event: MessageEvent<Request | File>) => {
   }
 };
 
-async function search(reference: ImageData, kind: Kind, soft: number, cap: number, speed: number, rescue: boolean, slot: PhotoSlot): Promise<Candidate | undefined> {
+async function search(reference: ImageData, kind: Kind, cap: number, speed: number, rescue: boolean, slot: PhotoSlot): Promise<Candidate | undefined> {
   const logo = kind === "logo";
   const start = rescue ? logo ? 30 : 45 : logo ? 40 : slot === "cover" ? 45 : 50;
   const floor = rescue ? logo ? 20 : 30 : logo ? 20 : 35;
   const ceiling = rescue ? start : logo ? 70 : 70;
   const encode = await getEncoder();
-  const qualities = [start, ...Array.from({ length: Math.floor((ceiling - floor) / 5) + 1 }, (_, index) => floor + index * 5).filter((q) => q !== start)];
-  const attempts: Candidate[] = [];
-  let first: Candidate | undefined;
-  for (const quality of qualities) {
+  const grid = Array.from({ length: Math.floor((ceiling - floor) / 5) + 1 }, (_, index) => floor + index * 5);
+  // Encodes only the levels around the answer: the same file as encoding every level of the grid (see quality-search.ts).
+  const found = await searchQuality(grid, start, cap, async (quality) => {
     const buffer = await encode(reference, { quality, speed, qualityAlpha: -1, bitDepth: 8, subsample: logo ? 3 : 1, enableSharpYUV: true, tune: 2 });
     const ssim = structuralSimilarity(reference, await decodePixels(buffer));
+    return { quality, bytes: buffer.byteLength, ssim, value: buffer };
+  });
+  return found && { buffer: found.value, width: reference.width, height: reference.height, quality: found.quality, format: "image/avif", ssim: found.ssim };
+}
+
+// Only for a photo that cannot reach SSIM 0.95 within its slot's cap: the smallest AVIF that reaches 0.95 up to the
+// rescue cap (25 KB), or, when none does, the best AVIF that fits it. Every other photo never gets here.
+async function searchRescue(reference: ImageData, kind: Kind, cap: number): Promise<Candidate | undefined> {
+  const encode = await getEncoder();
+  let low = 0, high = 90, best: Candidate | undefined, fit: Candidate | undefined;
+  while (low <= high) {
+    const quality = (low + high) >> 1;
+    const buffer = await encode(reference, { quality, speed: 6, qualityAlpha: -1, bitDepth: 8, subsample: kind === "logo" ? 3 : 1, enableSharpYUV: true, tune: 2 });
+    if (buffer.byteLength > cap) { high = quality - 1; continue; }
+    const ssim = structuralSimilarity(reference, await decodePixels(buffer));
     const attempt: Candidate = { buffer, width: reference.width, height: reference.height, quality, format: "image/avif", ssim };
-    if (!first) first = attempt;
-    if (buffer.byteLength <= cap && ssim >= 0.95) attempts.push(attempt);
-    if (quality === start && ssim < 0.95 && buffer.byteLength <= cap) {
-      for (const next of qualities.filter((q) => q > start)) {
-        const nextBuffer = await encode(reference, { quality: next, speed, qualityAlpha: -1, bitDepth: 8, subsample: logo ? 3 : 1, enableSharpYUV: true, tune: 2 });
-        const nextSsim = structuralSimilarity(reference, await decodePixels(nextBuffer));
-        if (nextBuffer.byteLength <= cap && nextSsim >= 0.95) attempts.push({ buffer: nextBuffer, width: reference.width, height: reference.height, quality: next, format: "image/avif", ssim: nextSsim });
-      }
-    }
+    if (ssim >= SSIM_FLOOR) { best = attempt; high = quality - 1; } else { if (!fit || quality > fit.quality) fit = attempt; low = quality + 1; }
   }
-  if (first && first.ssim >= 0.95 && first.buffer.byteLength > soft) {
-    for (const attempt of attempts) if (attempt.buffer.byteLength <= soft) return attempts.sort((a, b) => a.buffer.byteLength - b.buffer.byteLength)[0];
-  }
-  return attempts.sort((a, b) => a.buffer.byteLength - b.buffer.byteLength)[0];
+  return best ?? (fit && { ...fit, degraded: true });
 }
 
 // Last resort: ignores the SSIM gate and steps quality down from the floor until an AVIF fits the cap.

@@ -131,8 +131,8 @@ describe("private AVIF media service", () => {
     const fixture = mediaEnv();
     await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "logo", photo: { bytes: validAvif, contentType: "image/png" } }))
       .rejects.toMatchObject({ code: "unsupported_or_mismatched_media_type" });
-    // The logo cap (12 KiB) is below the server max, so a file between the two is still refused for the logo slot.
-    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "logo", photo: { bytes: new Uint8Array(13 * 1024), contentType: "image/avif" } }))
+    // A logo above its 12 KiB cap is accepted up to the 25 KiB rescue size (for a logo that cannot reach the quality floor), never above it.
+    await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "logo", photo: { bytes: new Uint8Array(25 * 1024 + 1), contentType: "image/avif" } }))
       .rejects.toMatchObject({ code: "invalid_media_size" });
     await expect(uploadOwnerPhoto(fixture.env, scope, { slot: "logo", photo: imageInput }))
       .rejects.toMatchObject({ code: "media_dimensions_mismatch" });

@@ -114,14 +114,18 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel }: Props) {
     const uploads: Array<{ productId: string; assetId: string }> = [];
     const uploadedFiles = new Set<File>();
     const failed: string[] = [];
-    for (const photo of assigned) {
-      try {
-        uploads.push({ productId: photo.productId, assetId: await uploadProductPhoto(photo.file) });
-        uploadedFiles.add(photo.file);
-      } catch {
-        failed.push(photo.name);
+    const assetIds: Array<string | undefined> = [];
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(importConcurrency(), assigned.length) }, async () => {
+      while (next < assigned.length) {
+        const index = next++;
+        assetIds[index] = await uploadProductPhoto(assigned[index]!.file).catch(() => undefined);
       }
-    }
+    }));
+    assigned.forEach((photo, index) => {
+      const assetId = assetIds[index];
+      if (assetId) { uploads.push({ productId: photo.productId, assetId }); uploadedFiles.add(photo.file); } else failed.push(photo.name);
+    });
     try {
       if (uploads.length) {
         const products = attachPhotoAssets(catalog.products, uploads);
@@ -231,4 +235,12 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel }: Props) {
       <Button type="button" variant="outline" onClick={onCancel}>{pick(ctx.locale, "Cancel", "إلغاء")}</Button>
     </div>
   </div>;
+}
+
+/** Photos prepared at once by the bulk import. Each photo already runs two workers (card and item window), about 120 MB
+ * each plus the decoded photo, so two photos at once (about 700 MB at peak) only on a device that reports 8 GB of memory
+ * (the most a browser reports) and at least 4 cores. One at a time otherwise, including on a browser that does not
+ * report its memory. */
+export function importConcurrency(device: { deviceMemory?: number; hardwareConcurrency?: number } = globalThis.navigator ?? {}): number {
+  return (device.deviceMemory ?? 0) >= 8 && (device.hardwareConcurrency ?? 0) >= 4 ? 2 : 1;
 }

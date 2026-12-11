@@ -5,7 +5,7 @@ import { prepareOwnerPhoto, PHOTO_SLOT_PIXELS } from "../../apps/owner/media-upl
 import decodeAvif, { init as initDecodeAvif } from "@jsquash/avif/decode.js";
 import encodeAvif, { init as initEncodeAvif } from "@jsquash/avif/encode.js";
 import { validateCompressedImage } from "../../workers/phase1-foundation/src/domain/image-processing";
-import { OWNER_PHOTO_MAX_BYTES, photoSlotByteCap } from "../../workers/phase1-foundation/src/domain/media-slots";
+import { OWNER_PHOTO_MAX_BYTES, photoSlotByteCap, photoSlotRescueCap } from "../../workers/phase1-foundation/src/domain/media-slots";
 import { readFileSync } from "node:fs";
 
 const jpeg = () => new File([new Uint8Array([1, 2, 3])], "portrait.jpeg", { type: "image/jpeg" });
@@ -138,8 +138,8 @@ describe("owner media upload preprocessing", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it("rejects a prepared file over its slot cap or off the slot size", async () => {
-    vi.stubGlobal("Worker", slotWorker([], () => ({ bytes: photoSlotByteCap("logo") + 1, width: 222, height: 222 })));
+  it("rejects a prepared file over its slot's rescue size or off the slot size", async () => {
+    vi.stubGlobal("Worker", slotWorker([], () => ({ bytes: photoSlotRescueCap("logo") + 1, width: 222, height: 222 })));
     try { await expect(prepareOwnerPhoto(jpeg(), "logo")).rejects.toThrow("size or dimensions"); }
     finally { vi.unstubAllGlobals(); }
     vi.stubGlobal("Worker", slotWorker([], () => ({ bytes: 100, width: 99, height: 99 })));

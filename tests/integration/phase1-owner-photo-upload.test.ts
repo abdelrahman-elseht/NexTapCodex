@@ -20,7 +20,8 @@ const owner = { "x-local-test-owner": "owner-subject", "x-local-test-owner-email
 const gallerySize = { width: 460, height: 264 };
 const cardSize = { width: 350, height: 440 };
 const windowSize = { width: 604, height: 302 };
-const GALLERY_CAP_BYTES = 12 * 1024;
+// A gallery photo is capped at 12 KiB, but one that cannot reach the quality floor there may use the 25 KiB rescue size.
+const GALLERY_RESCUE_CAP_BYTES = 25 * 1024;
 
 // Solid-colour AVIF encoded in the test itself, so no binary fixtures are committed.
 function encoderWasm(): ArrayBuffer {
@@ -140,8 +141,8 @@ describe("owner photo upload and delete routes", () => {
     expect(link).toEqual({ role: "logo-view", rendition_asset_id: body.companionAssetId });
   });
 
-  it("rejects a file above its slot's cap before validating it", async () => {
-    const oversized = new Uint8Array(GALLERY_CAP_BYTES + 1);
+  it("rejects a file above its slot's largest size (the rescue size) before validating it", async () => {
+    const oversized = new Uint8Array(GALLERY_RESCUE_CAP_BYTES + 1);
     const response = await postMedia("nb", "np", photoForm({ photo: avifBlob(oversized), slot: "gallery" }));
 
     expect(response.status).toBe(413);
