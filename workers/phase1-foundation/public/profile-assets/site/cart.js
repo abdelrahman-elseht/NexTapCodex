@@ -185,7 +185,7 @@
       </section>`;
       return `
       <section class="cart-card">
-        <div class="cart-head"><span class="slot"><svg class="ico ico-location" aria-hidden="true"><use href="#site-icon-cart-location"/></svg></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
+        <div class="cart-head"><span class="slot"><svg class="ico ico-bag" aria-hidden="true"><use href="#site-icon-bag"/></svg></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
         ${box('calendar', `<label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span>${errorLine('pickupAt')}`, `
           <svg class="ico ico-chevron pick-chev" aria-hidden="true"><use href="#site-icon-chevron"/></svg>
           <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">`)}
@@ -195,7 +195,7 @@
 
     // Special instructions: a free text box; what the customer writes goes in the WhatsApp order text.
     const noteHTML = `
-        <div class="cart-head"><span class="slot"><svg class="ico ico-comment" aria-hidden="true"><use href="#site-icon-comment"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
+        <div class="cart-head"><span class="slot"><svg class="ico ico-chat" aria-hidden="true"><use href="#site-icon-chat"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
         <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="300" autocomplete="off" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
 
     // the summary's rows; its fee row and button text are set by paintOrder (pickup has no fee row)

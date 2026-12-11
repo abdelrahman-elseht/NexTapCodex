@@ -1529,11 +1529,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .ico-delete { width: 14px; height: 14px; background-image: url("./assets/ic-delete.svg"); }
   .ico-knife { width: 14px; height: 22px; background-image: url("./assets/ic-knife-primary.svg"); }
   .ico-moped { width: 20px; height: 20px; background-image: url("./assets/ic-moped-primary.svg"); }
-  .ico-bag { width: 24px; height: 24px; background-image: url("./assets/ic-bag-primary.svg"); }
+  /* Pickup (its tab and its card title) is a shopping bag; Special instructions is a chat bubble (owner, Dec 11) */
+  .ico-bag { width: 20px; height: 22px; }
   .cart-seg-ink .ico-knife { background-image: url("./assets/ic-knife-white.svg"); }
   .cart-seg-ink .ico-moped { background-image: url("./assets/ic-moped-white.svg"); }
-  .cart-seg-ink .ico-bag { background-image: url("./assets/ic-bag-white.svg"); }
-  .ico-comment { width: 20px; height: 22px; }
+  .ico-chat { width: 22px; height: 22px; }
   .ico-note { width: 20px; height: 20px; }
   .ico-location { width: 20px; height: 20px; background-image: url("./assets/ic-location.svg"); }
   .ico-building { width: 20px; height: 20px; }
