@@ -262,7 +262,11 @@
   wifiForm.addEventListener("submit", () => { shownOnce = wifiSheet.classList.contains("is-flipped"); });
   wifiSheet.querySelector(".wifi-card").addEventListener("click", (e) => {
     if (e.target.closest("button, input, select, textarea, label, a")) return;
-    if (wifiSheet.classList.contains("is-flipped")) {
+    // a tap that just misses the X never flips the card: within 40px of its centre it is taken as a missed close (owner)
+    const flipped = wifiSheet.classList.contains("is-flipped");
+    const x = e.currentTarget.querySelector(flipped ? ".wifi-back .sheet-close" : ".wifi-front .sheet-close")?.getBoundingClientRect();
+    if (x && Math.hypot(e.clientX - x.left - x.width / 2, e.clientY - x.top - x.height / 2) < x.width * 1.25) return;
+    if (flipped) {
       if (e.clientY >= wifiQr.getBoundingClientRect().bottom) return;
       shownOnce = true;
       wifiSheet.classList.remove("is-flipped");

@@ -1419,7 +1419,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .wifi-card { cursor: pointer; }   /* a tap on the card flips it either way (windows.js); its fields and buttons keep their own taps */
   .wifi-front input, .wifi-front label { cursor: auto; }
   /* the code's face: Copy name, Copy password and the X are filled in the cream, with burgundy text and mark */
-  .wifi-sheet.is-flipped .sheet-close { background: var(--white); color: var(--primary); }
+  /* each face has its own X, inside the face that turns, so it turns with the window and never shows on its own */
+  .wifi-back .sheet-close { background: var(--white); color: var(--primary); }
   .wifi-front .pay-title { padding-right: 44px; }
   .wifi-back .pay-title { color: var(--white); }
   .wifi-back .pay-desc { color: var(--on-dark-muted); text-align: center; }

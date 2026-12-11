@@ -145,15 +145,13 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
   </div>
 </dialog>
 
-<!-- Wi-Fi window: the form asks for the details the business chooses; Get Wi-Fi flips the window to the QR code and the network details, and a tap on the card flips it back and forth -->
+<!-- Wi-Fi window: the form asks for the details the business chooses; Get Wi-Fi flips the window to the QR code and the network details, and a tap on the card above the code flips it back. Each face carries its own X, so the X turns with the face it is on. -->
 <dialog class="md-dialog is-center" id="wifi-sheet" aria-labelledby="wifi-title">
   <div class="md-overlay"></div>
   <div class="md-surface wifi-sheet" data-part="surface">
-    <button class="sheet-close" type="button" aria-label="Close" data-md-close>
-      <span class="close-mark" aria-hidden="true"></span>
-    </button>
     <div class="wifi-card">
       <div class="wifi-face wifi-front">
+        <button class="sheet-close" type="button" aria-label="Close" data-md-close><span class="close-mark" aria-hidden="true"></span></button>
         <form class="wifi-form" id="wifi-form" novalidate>
           <p class="pay-title" id="wifi-title">Wi-Fi access</p>
           <p class="pay-desc">Fill in your details to get the Wi-Fi.</p>
@@ -162,6 +160,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
         </form>
       </div>
       <div class="wifi-face wifi-back">
+        <button class="sheet-close" type="button" aria-label="Close" data-md-close><span class="close-mark" aria-hidden="true"></span></button>
         <p class="pay-title">Connect to Wi-Fi</p>
         <p class="pay-desc">Scan the code, or copy the details below.</p>
         <div class="wifi-qr" id="wifi-qr" role="img" aria-label="Wi-Fi QR code"></div>

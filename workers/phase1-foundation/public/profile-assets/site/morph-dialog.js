@@ -361,7 +361,14 @@
       return
     }
     const closer = e.target.closest?.("[data-md-close]")
-    if (closer) { beginClose(closer.closest("dialog")); return }
+    // The X squishes first (the page's tap wobble, at its deepest after about 130 ms), then the window leaves, so the
+    // tap reads as a button press. Escape and the backdrop close at once.
+    if (closer) {
+      const d = closer.closest("dialog")
+      if (closer.classList.contains("sheet-close") && !reduced()) setTimeout(() => beginClose(d), 140)
+      else beginClose(d)
+      return
+    }
     // Backdrop: a press and release on the dialog itself, outside the surface.
     if (e.target instanceof HTMLDialogElement && e.target === pressed) beginClose(e.target)
   })
