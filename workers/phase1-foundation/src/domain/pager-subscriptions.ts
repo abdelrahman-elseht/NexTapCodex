@@ -1,12 +1,46 @@
 // Owns D1 persistence for branch page push subscriptions; excludes push delivery and credential handling.
 import type { D1Database } from "@cloudflare/workers-types";
+import { clipStoredTables } from "./pager-tables";
 
-export type PagerSubscriptionSummary = { id: string; createdAt: string };
+// `tables` is the phone's waiter section as ranges ("1-5,8"); null means every table. See pager-tables.ts.
+export type PagerSubscriptionSummary = { id: string; createdAt: string; label: string | null; tables: string | null };
 
 export async function listPagerSubscriptions(db: D1Database, pageId: string): Promise<PagerSubscriptionSummary[]> {
-  const rows = await db.prepare(`SELECT id, created_at AS createdAt FROM pager_push_subscriptions
-    WHERE page_id=? ORDER BY id`).bind(pageId).all<PagerSubscriptionSummary>();
+  const rows = await db.prepare(`SELECT id, created_at AS createdAt, label, tables FROM pager_push_subscriptions
+    WHERE page_id=? ORDER BY created_at, id`).bind(pageId).all<PagerSubscriptionSummary>();
   return rows.results ?? [];
+}
+
+export async function pagerTableCount(db: D1Database, pageId: string): Promise<number | null> {
+  const row = await db.prepare("SELECT table_count AS tableCount FROM page_pager_settings WHERE page_id=?").bind(pageId).first<{ tableCount: number }>();
+  return row?.tableCount ?? null;
+}
+
+/** Sets or clears the page's table count. Sections are clipped to the new count in the same batch; returns how many
+ * phones changed. */
+export async function setPagerTableCount(db: D1Database, pageId: string, tableCount: number | null, now: string): Promise<{ clipped: number }> {
+  if (tableCount === null) {
+    await db.prepare("DELETE FROM page_pager_settings WHERE page_id=?").bind(pageId).run();
+    return { clipped: 0 };
+  }
+  const rows = (await db.prepare("SELECT id, tables FROM pager_push_subscriptions WHERE page_id=? AND tables IS NOT NULL")
+    .bind(pageId).all<{ id: string; tables: string }>()).results ?? [];
+  const changes = rows.map((row) => ({ id: row.id, tables: clipStoredTables(row.tables, tableCount), before: row.tables }))
+    .filter((row) => row.tables !== row.before);
+  await db.batch([
+    db.prepare(`INSERT INTO page_pager_settings (page_id, table_count, updated_at) VALUES (?,?,?)
+      ON CONFLICT(page_id) DO UPDATE SET table_count=excluded.table_count, updated_at=excluded.updated_at`).bind(pageId, tableCount, now),
+    ...changes.map((row) => db.prepare("UPDATE pager_push_subscriptions SET tables=?, updated_at=? WHERE page_id=? AND id=?")
+      .bind(row.tables, now, pageId, row.id)),
+  ]);
+  return { clipped: changes.length };
+}
+
+/** Names a phone and sets its section; returns false when the phone is not on this page. */
+export async function updatePagerSubscription(db: D1Database, pageId: string, id: string, input: { label: string | null; tables: string | null; now: string }): Promise<boolean> {
+  const result = await db.prepare("UPDATE pager_push_subscriptions SET label=?, tables=?, updated_at=? WHERE page_id=? AND id=?")
+    .bind(input.label, input.tables, input.now, pageId, id).run();
+  return (result.meta?.changes ?? 0) > 0;
 }
 
 export async function upsertPagerSubscription(db: D1Database, input: {

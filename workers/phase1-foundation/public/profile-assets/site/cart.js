@@ -644,6 +644,7 @@
         const error = detailsEl.querySelector('#table-number-error');
         details.tableNumber = input.value.trim();   // trimmed like the Confirm check above, so "12 " is accepted
         if (!/^\d{1,4}$/.test(details.tableNumber)) {
+          error.textContent = SiteCopy.t('Enter your table number');
           error.hidden = false;
           input.setAttribute('aria-invalid', 'true');
           input.focus();
@@ -672,6 +673,17 @@
               status.textContent = SiteCopy.t('Please wait a moment and try again');
               status.hidden = false;
               return;
+            }
+            // The restaurant set how many tables it has: say the range under the table field and let the guest fix it.
+            if (response.status === 422) {
+              const reply = await response.json().catch(() => ({}));
+              if (reply.error === 'table_out_of_range' && Number(reply.tableCount) > 0) {
+                error.textContent = SiteCopy.t('Table numbers here go from 1 to {max}', { max: Number(reply.tableCount) });
+                error.hidden = false;
+                input.setAttribute('aria-invalid', 'true');
+                input.focus();
+                return;
+              }
             }
             sent = response.status === 202;
           }

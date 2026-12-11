@@ -3,7 +3,8 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { deletePagerSubscription, listPagerSubscriptions, upsertPagerSubscription } from "../domain/pager-subscriptions";
+import { deletePagerSubscription, listPagerSubscriptions, pagerTableCount, setPagerTableCount, updatePagerSubscription, upsertPagerSubscription } from "../domain/pager-subscriptions";
+import { formatTableList, maxTableCount, parseTableList } from "../domain/pager-tables";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import { pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
@@ -28,7 +29,9 @@ async function authorizeBranch(context: Context<App>): Promise<Response | null> 
 router.get(owner + "/pager/subscriptions", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
-  return context.json({ subscriptions: await listPagerSubscriptions(context.env.DB, context.req.param("pageId") ?? ""), vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });
+  const pageId = context.req.param("pageId") ?? "";
+  const [subscriptions, tableCount] = await Promise.all([listPagerSubscriptions(context.env.DB, pageId), pagerTableCount(context.env.DB, pageId)]);
+  return context.json({ subscriptions, tableCount, vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });
 });
 
 router.post(owner + "/pager/test-ring", async (context) => {
@@ -61,6 +64,39 @@ router.delete(owner + "/pager/subscriptions/:subscriptionId", async (context) =>
   await deletePagerSubscription(context.env.DB, context.req.param("pageId") ?? "", context.req.param("subscriptionId") ?? "");
   pagerPublicKeyCacheBust(context.req.param("pageId") ?? "");
   return context.body(null, 204);
+});
+
+// The table count: guests can order for tables 1 to this number; null removes the limit. Lowering it trims sections.
+router.put(owner + "/pager/settings", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const body = await input(context, z.object({ tableCount: z.number().int().min(1).max(maxTableCount).nullable() }).strict());
+  const pageId = context.req.param("pageId") ?? "";
+  const result = await setPagerTableCount(context.env.DB, pageId, body.tableCount, new Date().toISOString());
+  pagerPublicKeyCacheBust(pageId);
+  return context.json({ tableCount: body.tableCount, clipped: result.clipped });
+});
+
+// A phone's name and waiter section; `tables` null means the phone takes every table.
+router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const body = await input(context, z.object({
+    label: z.string().trim().max(40).regex(/^[^\p{Cc}]*$/u).nullable(),
+    tables: z.string().max(600).nullable(),
+  }).strict());
+  const pageId = context.req.param("pageId") ?? "";
+  let tables: string | null = null;
+  if (body.tables !== null) {
+    const parsed = parseTableList(body.tables, await pagerTableCount(context.env.DB, pageId));
+    if (!parsed.ok) return context.json({ error: parsed.error === "out_of_range" ? "tables_out_of_range" : "tables_invalid" }, 422);
+    tables = formatTableList(parsed.tables);
+  }
+  const updated = await updatePagerSubscription(context.env.DB, pageId, context.req.param("subscriptionId") ?? "",
+    { label: body.label ? body.label : null, tables, now: new Date().toISOString() });
+  if (!updated) return context.notFound();
+  pagerPublicKeyCacheBust(pageId);
+  return context.json({ id: context.req.param("subscriptionId"), label: body.label ? body.label : null, tables });
 });
 
 export default router;

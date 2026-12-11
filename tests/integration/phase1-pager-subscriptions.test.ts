@@ -58,7 +58,7 @@ describe("owner pager subscriptions", () => {
   it("lists, connects, updates, and disconnects without exposing endpoint keys", async () => {
     const empty = await app.request(base, { headers: ownerHeaders }, env);
     expect(empty.status).toBe(200);
-    expect(await empty.json()).toEqual({ subscriptions: [], vapidPublicKey: null });
+    expect(await empty.json()).toEqual({ subscriptions: [], tableCount: null, vapidPublicKey: null });
     const body = { endpoint: "https://push.example.test/device", keys: { p256dh: "abc_DEF-123", auth: "secret_123" } };
     const created = await app.request(base, { method: "POST", headers: ownerHeaders, body: JSON.stringify(body) }, env);
     expect(created.status).toBe(201);
@@ -73,7 +73,7 @@ describe("owner pager subscriptions", () => {
     const listing = await listed.json() as { subscriptions: Array<Record<string, unknown>> };
     expect(listing).toHaveProperty("vapidPublicKey", "configured-vapid-public-key");
     expect(listing.subscriptions).toHaveLength(1);
-    expect(listing.subscriptions[0]).toEqual({ id, createdAt: expect.any(String) });
+    expect(listing.subscriptions[0]).toEqual({ id, createdAt: expect.any(String), label: null, tables: null });
     const listingText = JSON.stringify(listing);
     expect(listingText).not.toContain(body.endpoint);
     expect(listingText).not.toContain(body.keys.p256dh);

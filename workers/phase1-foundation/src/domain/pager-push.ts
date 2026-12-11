@@ -1,6 +1,7 @@
 // Owns ephemeral pager payload formatting, subscription cache, and concurrent Web Push delivery.
 import type { D1Database } from "@cloudflare/workers-types";
 import { encryptPush, vapidAuthorization } from "./pager-crypto";
+import { pagerRecipients } from "./pager-tables";
 export type PagerItem = { name: string; quantity: number; options?: string[] };
 // businessId/pageId (sent as `b`/`p`) let a notification tap open the owner app on that page; the app checks the owner's access.
 export type PagerMessage = { kind?: "pager" | "test"; businessId?: string; pageId?: string; tableNumber?: string; customerName?: string; note?: string; items?: PagerItem[] };
@@ -19,17 +20,27 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
   }
   return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
 }
-type Subscription = { id: string; endpoint: string; p256dh: string; auth: string };
+type Subscription = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null };
 const cache = new Map<string, { expires: number; rows: Subscription[] }>();
-export async function sendPager(db: D1Database, pageId: string, message: PagerMessage, credentials: { publicKey: string; privateKey: string; subject: string }, fetcher: typeof fetch = fetch): Promise<{ delivered: number; failed: number }> {
+/** Rings the page's phones. `table` picks the waiter section (see pager-tables.ts); a test ring passes null and rings
+ * every phone. When no phone of the section takes the ring, the other phones are rung so the order is not missed. */
+export async function sendPager(db: D1Database, pageId: string, message: PagerMessage, credentials: { publicKey: string; privateKey: string; subject: string }, fetcher: typeof fetch = fetch, table: number | null = null): Promise<{ delivered: number; failed: number }> {
   let entry = cache.get(pageId);
   if (!entry || entry.expires <= Date.now()) {
-    const result = await db.prepare("SELECT id,endpoint,p256dh,auth FROM pager_push_subscriptions WHERE page_id=? ORDER BY id").bind(pageId).all<Subscription>();
+    const result = await db.prepare("SELECT id,endpoint,p256dh,auth,tables FROM pager_push_subscriptions WHERE page_id=? ORDER BY id").bind(pageId).all<Subscription>();
     entry = { rows: result.results ?? [], expires: Date.now() + 60_000 }; cache.set(pageId, entry);
   }
   if (!entry.rows.length) return { delivered: 0, failed: 0 };
   const payload = formatPagerPayload(message);
-  const rows = entry.rows;
+  const { first, fallback } = pagerRecipients(entry.rows, table);
+  const tally = await deliver(db, pageId, entry, first, payload, credentials, fetcher);
+  if (tally.delivered || !fallback.length) return tally;
+  const backup = await deliver(db, pageId, entry, fallback, payload, credentials, fetcher);
+  return { delivered: backup.delivered, failed: tally.failed + backup.failed };
+}
+
+async function deliver(db: D1Database, pageId: string, entry: { rows: Subscription[] }, rows: Subscription[], payload: Uint8Array,
+  credentials: { publicKey: string; privateKey: string; subject: string }, fetcher: typeof fetch): Promise<{ delivered: number; failed: number }> {
   const settled = await Promise.allSettled(rows.map(async (row) => {
     const body = await encryptPush(payload, row.p256dh, row.auth);
     const authorization = await vapidAuthorization(row.endpoint, credentials.publicKey, credentials.privateKey, credentials.subject);

@@ -3,8 +3,9 @@ import { ownerGet, ownerPost, ownerPath, ownerRequest } from "@/apps/owner/api";
 
 export type PagerSupport = "ok" | "unsupported" | "ios-needs-home-screen" | "denied";
 
-type PagerDevice = { id: string; createdAt: string; thisDevice: boolean };
-type PagerListResponse = { subscriptions: Array<{ id: string; createdAt: string }>; vapidPublicKey: string | null };
+// `tables` is the phone's waiter section ("1-5,8"); null means it rings for every table.
+export type PagerDevice = { id: string; createdAt: string; label: string | null; tables: string | null; thisDevice: boolean };
+type PagerListResponse = { subscriptions: Array<Omit<PagerDevice, "thisDevice">>; tableCount: number | null; vapidPublicKey: string | null };
 const storageKey = (pageId: string) => `nextap.pager.deviceId.${pageId}`;
 
 function isIos(): boolean {
@@ -63,10 +64,23 @@ function endpointFor(pageId: string): string | null {
   return id ? id : null;
 }
 
-export async function listPagerDevices(businessId: string, pageId: string): Promise<{ vapidPublicKey: string; devices: PagerDevice[] }> {
+export async function listPagerDevices(businessId: string, pageId: string): Promise<{ vapidPublicKey: string; tableCount: number | null; devices: PagerDevice[] }> {
   const result = await withPagerApiErrors(() => ownerGet<PagerListResponse>(businessId, pageId, "/pager/subscriptions"));
   const localId = endpointFor(pageId);
-  return { vapidPublicKey: result.vapidPublicKey ?? "", devices: result.subscriptions.map((device) => ({ ...device, thisDevice: device.id === localId })) };
+  return { vapidPublicKey: result.vapidPublicKey ?? "", tableCount: result.tableCount ?? null,
+    devices: result.subscriptions.map((device) => ({ ...device, label: device.label ?? null, tables: device.tables ?? null, thisDevice: device.id === localId })) };
+}
+
+/** Sets how many tables the page has (guests can order for 1 to this number); null removes the limit. */
+export async function saveTableCount(businessId: string, pageId: string, tableCount: number | null): Promise<{ clipped: number }> {
+  return withPagerApiErrors(() => ownerRequest<{ clipped: number }>(ownerPath(businessId, pageId, "/pager/settings"),
+    { method: "PUT", body: JSON.stringify({ tableCount }), headers: { "content-type": "application/json" } }));
+}
+
+/** Names a phone and sets the tables it rings for; tables null means every table. */
+export async function savePagerDevice(businessId: string, pageId: string, id: string, value: { label: string | null; tables: string | null }): Promise<void> {
+  await withPagerApiErrors(() => ownerRequest<unknown>(ownerPath(businessId, pageId, `/pager/subscriptions/${encodeURIComponent(id)}`),
+    { method: "PATCH", body: JSON.stringify(value), headers: { "content-type": "application/json" } }));
 }
 
 export async function connectThisDevice(businessId: string, pageId: string): Promise<{ id: string }> {

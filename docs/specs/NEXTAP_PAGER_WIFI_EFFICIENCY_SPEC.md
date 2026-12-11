@@ -65,6 +65,8 @@ Schema: UUID idempotency key; table number is a trimmed 1–12 character string 
 
 Success: `202 {"accepted":true}` once dispatch to all currently subscribed push services has completed or timed out. No subscriptions: `503 {"error":"staff_unavailable"}` and guest UI displays the request details with “If no one comes, show this screen to staff”. Invalid JSON/schema: `400 {"error":"invalid_request"}`. Missing/unpublished/unavailable slug: `404 {"error":"not_found"}`. Rate limit: `429 {"error":"rate_limited","retryAfterSeconds":60}` with `Retry-After: 60`. Push failure after at least one accepted delivery still returns 202; if every device fails/times out, return `503 {"error":"staff_unavailable"}`. Retries with the same idempotency key are rate-limited for 60 seconds; no durable dedupe record is written.
 
+Table count and waiter sections (owner decision 2026-12-11): when the operating page has a table count (`page_pager_settings`), the table number must be a whole number from 1 to that count, otherwise `422 {"error":"table_out_of_range","tableCount":N}` and the guest page shows "Table numbers here go from 1 to N" under the table field. Without a count any table text above is accepted. The order rings the phones whose waiter section has that table plus the phones with every table; if no phone has the table, or none of those phones accept the push, every other phone is rung, so an order is never missed. Section changes reach other Worker isolates within the 60-second subscription cache.
+
 Apply Cloudflare Workers Rate Limiting binding(s): per-IP+page and per-page limits, with an initial limit of 10 requests per 60 seconds; separately key the idempotency key at 1 per 60 seconds. Use 429 consistently. Final binding names, limits, and billing must be checked against current Cloudflare capabilities before rollout.
 
 ### Staff subscription management and test ring
@@ -74,9 +76,11 @@ Waiters receive no edit rights and have no NexTap login. An owner/manager with t
 - `GET /owner/businesses/:businessId/pages/:pageId/pager/subscriptions` → `{ "subscriptions": [{"id":"...","createdAt":"..."}], "vapidPublicKey":"..." }`; `vapidPublicKey` is null when unconfigured. Never return endpoints or subscription keys.
 - `POST /owner/businesses/:businessId/pages/:pageId/pager/subscriptions` body `{ "endpoint": "https URL", "keys": {"p256dh":"base64url","auth":"base64url"} }` → 201 created or 200 updated, `{ "id":"..." }`. Validate HTTPS endpoint, max 2,048 characters, p256dh max 128 characters, auth max 64 characters; upsert on `(page_id, endpoint)`.
 - `DELETE /owner/businesses/:businessId/pages/:pageId/pager/subscriptions/:subscriptionId` → 204; repeat deletion also 204.
+- `PATCH /owner/businesses/:businessId/pages/:pageId/pager/subscriptions/:subscriptionId` body `{ "label": "Ahmed" | null, "tables": "1-5, 8" | null }` → 200 with the stored, normalized values; `tables` null means every table; 422 `tables_invalid` or `tables_out_of_range`; 404 for another page's device.
+- `PUT /owner/businesses/:businessId/pages/:pageId/pager/settings` body `{ "tableCount": 1–500 | null }` → 200 `{ "tableCount", "clipped" }`; lowering the count trims every section to it in the same batch, and a section left empty becomes every table. The GET listing also returns `tableCount` and each device's `label` and `tables`.
 - `POST /owner/businesses/:businessId/pages/:pageId/pager/test-ring` body `{}` → 202 when any delivery succeeds, otherwise 503 with `no_devices` (none connected), `ring_failed` (every connected device failed) or `pager_not_configured` (push keys missing); the owner screen turns each code into a plain sentence. The guest route keeps the single `staff_unavailable` code. This endpoint was implemented in slice 1b. Payload is a fixed localized test message and contains no guest/order data.
 
-All four paths require the existing `page:edit` authorization and verify the page belongs to the business and runs in-store operations (`operatingPageCondition`: every branch, or the main page while the business has no live branches).
+All six paths require the existing `page:edit` authorization and verify the page belongs to the business and runs in-store operations (`operatingPageCondition`: every branch, or the main page while the business has no live branches).
 
 ### Web Push payload
 

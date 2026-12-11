@@ -174,6 +174,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Not sent": "لم يُرسل",
   "Request sent. Staff will be with you soon.": "تم إرسال الطلب. سيأتيك أحد الموظفين قريبًا.",
   "Please wait a moment and try again": "يرجى الانتظار قليلًا ثم المحاولة مرة أخرى",
+  "Table numbers here go from 1 to {max}": "أرقام الطاولات هنا من 1 إلى {max}",
   "This receipt lists everything you ordered. Show it to the waiter or any staff member so they know what to bring.": "يتضمن هذا الإيصال كل ما طلبته. أرِه للنادل أو لأي موظف ليعرفوا ما يجب إحضاره.",
   "Thank you, your order is confirmed": "شكرًا، تم تأكيد طلبك",
   "What happens next": "ماذا يحدث بعد ذلك؟",

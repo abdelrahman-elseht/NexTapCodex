@@ -170,4 +170,68 @@ describe("guest pager submission", () => {
     const collaborator = { ...ownerHeaders, "x-local-test-owner": "pager-collab", "x-local-test-owner-email": "pager-collab@example.test" };
     expect((await app.request(path, { method: "POST", headers: collaborator, body: "{}" }, env)).status).toBe(403);
   });
+
+  describe("table count and waiter sections", () => {
+    const tableBody = (table: string, key: string) => ({ ...goodBody, tableNumber: table, idempotencyKey: key });
+    const owner = (path: string, method: string, body: unknown) => app.request(`${ownerBase}${path}`, { method, headers: ownerHeaders, body: JSON.stringify(body) }, env);
+    const rung = () => fetchMock.mock.calls.map(([input]) => String(input).split("/").pop()).sort();
+
+    it("accepts only tables 1 to the owner's count", async () => {
+      await addSubscription("s1");
+      expect((await owner("/settings", "PUT", { tableCount: 10 })).status).toBe(200);
+      const outside = await submit(tableBody("11", "a1111111-1111-4111-8111-111111111111"));
+      expect(outside.status).toBe(422);
+      expect(await outside.json()).toEqual({ error: "table_out_of_range", tableCount: 10 });
+      expect((await submit(tableBody("A3", "a2222222-2222-4222-8222-222222222222"))).status).toBe(422);
+      expect((await submit(tableBody("10", "a3333333-3333-4333-8333-333333333333"))).status).toBe(202);
+      expect((await owner("/settings", "PUT", { tableCount: null })).status).toBe(200);
+      expect((await submit(tableBody("A3", "a4444444-4444-4444-8444-444444444444"))).status).toBe(202);
+    });
+
+    it("rings the waiter for that table, phones with every table, and everyone for a table no one has", async () => {
+      for (const id of ["w1", "w2", "all"]) await addSubscription(id);
+      await owner("/settings", "PUT", { tableCount: 20 });
+      expect((await owner("/subscriptions/w1", "PATCH", { label: "Ahmed", tables: "1-5" })).status).toBe(200);
+      expect((await owner("/subscriptions/w2", "PATCH", { label: "Mona", tables: "4-8, 10" })).status).toBe(200);
+      fetchMock.mockClear();
+      await submit(tableBody("2", "b1111111-1111-4111-8111-111111111111"));
+      expect(rung()).toEqual(["all", "w1"]);
+      fetchMock.mockClear();
+      await submit(tableBody("5", "b2222222-2222-4222-8222-222222222222"));
+      expect(rung()).toEqual(["all", "w1", "w2"]);
+      // Only sections left: a table no section has rings every phone.
+      await owner("/subscriptions/all", "PATCH", { label: null, tables: "11-12" });
+      fetchMock.mockClear();
+      await submit(tableBody("15", "b3333333-3333-4333-8333-333333333333"));
+      expect(rung()).toEqual(["all", "w1", "w2"]);
+    });
+
+    it("rings the other phones when the waiter's phone cannot be reached", async () => {
+      for (const id of ["w1", "w2"]) await addSubscription(id);
+      await owner("/subscriptions/w1", "PATCH", { label: null, tables: "1-5" });
+      await owner("/subscriptions/w2", "PATCH", { label: null, tables: "6-10" });
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => new Response(null, { status: String(input).endsWith("/w1") ? 410 : 201 }));
+      expect((await submit(tableBody("3", "c1111111-1111-4111-8111-111111111111"))).status).toBe(202);
+      expect(rung()).toEqual(["w1", "w2"]);
+      // The unreachable phone was removed, so table 3 now has no waiter and rings everyone.
+      expect(((await (await owner("/subscriptions", "GET", undefined)).json()) as { subscriptions: Array<{ id: string }> }).subscriptions.map((row) => row.id)).toEqual(["w2"]);
+    });
+
+    it("validates sections and trims them when the table count goes down", async () => {
+      await addSubscription("w1"); await addSubscription("w2");
+      await owner("/settings", "PUT", { tableCount: 12 });
+      expect((await owner("/subscriptions/w1", "PATCH", { label: null, tables: "13" })).status).toBe(422);
+      expect((await owner("/subscriptions/w1", "PATCH", { label: null, tables: "2-x" })).status).toBe(422);
+      expect((await owner("/subscriptions/missing", "PATCH", { label: null, tables: null })).status).toBe(404);
+      await owner("/subscriptions/w1", "PATCH", { label: " Ahmed ", tables: "\u0661-\u0663, 9 10" });
+      await owner("/subscriptions/w2", "PATCH", { label: null, tables: "11-12" });
+      const lowered = await owner("/settings", "PUT", { tableCount: 9 });
+      expect(await lowered.json()).toEqual({ tableCount: 9, clipped: 2 });
+      const list = await (await app.request(`${ownerBase}/subscriptions`, { headers: ownerHeaders }, env)).json() as { tableCount: number; subscriptions: Array<{ id: string; label: string | null; tables: string | null }> };
+      expect(list.tableCount).toBe(9);
+      expect(list.subscriptions.map(({ id, label, tables }) => ({ id, label, tables }))).toEqual([
+        { id: "w1", label: "Ahmed", tables: "1-3,9" }, { id: "w2", label: null, tables: null }]);
+      expect((await owner("/settings", "PUT", { tableCount: 0 })).status).toBe(400);
+    });
+  });
 });

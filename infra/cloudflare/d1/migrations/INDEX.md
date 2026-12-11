@@ -4,7 +4,7 @@ Purpose: Stores the ordered SQL migration series that creates and evolves the lo
 
 Boundary: Migrations are append-only schema changes; application queries, seed fixtures, and runtime recovery scripts live elsewhere.
 
-Important files: `0001_local_phase1_foundation.sql` through `0009_wifi_leads_entitlements.sql`, `0010_invitation_delivery_outbox.sql`, `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, `0015_pager_push_subscriptions.sql`, `0016_catalog_product_details.sql`, `0017_media_asset_renditions.sql`, and `0018_media_companion_renditions.sql`.
+Important files: `0001_local_phase1_foundation.sql` through `0009_wifi_leads_entitlements.sql`, `0010_invitation_delivery_outbox.sql`, `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, `0015_pager_push_subscriptions.sql`, `0016_catalog_product_details.sql`, `0017_media_asset_renditions.sql`, `0018_media_companion_renditions.sql`, and `0019_pager_tables.sql`.
 
 - `0013_catalog_product_descriptions.sql`: adds bounded bilingual `catalog_products.description_json` (default `'{}'`, 32 KiB SQL cap).
 - `0014_staff_lifecycle.sql`: adds `businesses.archived_at`, and `business_pages.revision`, `archived_at`, `archived_availability_state`, and `business_archive_availability_state` for reversible staff archive/restore.
@@ -15,3 +15,4 @@ Navigation: Parent [D1 index](../INDEX.md).
 
 - `0017_media_asset_renditions.sql`: links a media asset's 1x upload to its 2x rendition (superseded by 0018).
 - `0018_media_companion_renditions.sql`: retires 2x renditions (one stored file per slot) and recreates `media_asset_renditions` with a `role` (`item-window` or `logo-view`) linking a slot photo to its companion file.
+- `0019_pager_tables.sql`: adds `page_pager_settings` (an operating page's table count) and `label`/`tables` on `pager_push_subscriptions` (a phone's name and waiter section; NULL tables means every table).

@@ -21,14 +21,17 @@ import {
   pagerErrorCode,
   pagerSupport,
   removePagerDevice,
+  saveTableCount,
+  savePagerDevice,
   testRing,
+  type PagerDevice,
   type PagerSupport,
 } from "../pager-devices";
+import { DeviceSection, SectionNote, TableCountForm, sectionCopy } from "./pager-sections";
 import type { ContextProps } from "../types";
 
-type PagerDevice = { id: string; createdAt: string; thisDevice: boolean };
 type Notice = { text: string; error: boolean };
-type Busy = "connect" | "remove" | "test" | null;
+type Busy = "connect" | "remove" | "test" | "tables" | "device" | null;
 
 const en = {
   title: "Pager devices",
@@ -129,6 +132,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const t = copy[locale];
   const [support, setSupport] = useState<PagerSupport | null>(null);
   const [devices, setDevices] = useState<PagerDevice[] | null>(null);
+  const [tableCount, setTableCount] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<Busy>(null);
@@ -142,12 +146,15 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     if (code === "pager_not_configured") return t.notConfigured;
     if (code === "ring_failed") return t.ringFailed;
     if (code === "staff_unavailable") return t.ringUnavailable;
+    if (code === "tables_out_of_range") return sectionCopy(locale).tablesOutOfRange(tableCount);
+    if (code === "tables_invalid") return sectionCopy(locale).tablesInvalid;
     return asError(e).message;
   }
   async function fetchDevices() {
     try {
       const result = await listPagerDevices(businessId, pageId);
       setDevices(result.devices);
+      setTableCount(result.tableCount);
       setLoadError(null);
     } catch (e) {
       setLoadError(asError(e));
@@ -198,6 +205,33 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       setBusy(null);
     }
   }
+  async function changeTableCount(value: number | null) {
+    setBusy("tables");
+    setNotice(null);
+    try {
+      const result = await saveTableCount(businessId, pageId, value);
+      setNotice({ text: sectionCopy(locale).savedCount(value, result.clipped), error: false });
+    } catch (e) {
+      setNotice({ text: errorText(e), error: true });
+    } finally {
+      await fetchDevices();
+      setBusy(null);
+    }
+  }
+  async function changeDevice(id: string, value: { label: string | null; tables: string | null }) {
+    setBusy("device");
+    setNotice(null);
+    try {
+      await savePagerDevice(businessId, pageId, id, value);
+      await fetchDevices();
+      return true;
+    } catch (e) {
+      setNotice({ text: errorText(e), error: true });
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
   async function sendTestRing() {
     setBusy("test");
     setNotice(null);
@@ -238,18 +272,22 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
           </p>
         )}
         <ul className="grid">
-          {devices.map((device) => {
+          {devices.map((device, index) => {
             const addedOn = `${t.added} ${formatDate(device.createdAt, locale)}`;
             return (
               <li
                 key={device.id}
-                className="flex flex-wrap items-center justify-between gap-3 border-b py-3 last:border-b-0"
+                className="flex flex-wrap items-start justify-between gap-3 border-b py-3 last:border-b-0"
               >
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span>{addedOn}</span>
-                  {device.thisDevice && (
-                    <Badge variant="secondary">{t.thisDevice}</Badge>
-                  )}
+                <div className="grid min-w-0 flex-1 gap-1">
+                  <DeviceSection locale={locale} device={device} index={index} tableCount={tableCount} busy={busy !== null}
+                    onSave={(value) => changeDevice(device.id, value)} />
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span>{addedOn}</span>
+                    {device.thisDevice && (
+                      <Badge variant="secondary">{t.thisDevice}</Badge>
+                    )}
+                  </div>
                 </div>
                 <Button
                   type="button"
@@ -264,6 +302,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             );
           })}
         </ul>
+        <SectionNote locale={locale} devices={devices} tableCount={tableCount} />
       </div>
     );
   }
@@ -295,6 +334,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               {busy === "connect" ? t.connecting : t.connect}
             </Button>
           </div>
+        </Frame>
+        <Frame title={sectionCopy(locale).tables}>
+          <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />
         </Frame>
         <Frame
           title={t.devices}
