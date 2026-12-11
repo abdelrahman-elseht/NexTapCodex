@@ -67,6 +67,10 @@
     };
     fit();
     window.addEventListener('resize', fit);
+    // Safari can come back from another app with a new height and no resize event: fit again then, and once more as its bars settle.
+    const refit = () => { if (!document.hidden) { fit(); setTimeout(fit, 300); } };
+    window.addEventListener('pageshow', refit);
+    document.addEventListener('visibilitychange', refit);
   })();
 
   // The footer and the brand bar are one component each: every [data-footer] and [data-brandbar] slot gets a copy.

@@ -417,6 +417,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      does not count, so this strip sits behind the bar's solid lower part (below the home notch) in the same colour.
      Without it Safari tints from the beige page after the intro (whose dark cover gave the right colour on a first visit). */
   .tabbar-tint { position: fixed; left: 0; right: 0; bottom: 0; height: 24px; z-index: -1; background: var(--primary); pointer-events: none; }
+  /* iPhone, back from another app: the bar's bottom edge and its shadow showed as a thin line above Safari's toolbar.
+     A strip in the bar's colour starts 1px inside its solid bottom and runs on below it, covering the edge and any gap. */
+  .tabbar::after { content: ""; position: absolute; left: 0; top: 99px; width: 390px; height: 120px; background: var(--primary); pointer-events: none; }
   .tab-bubble {
     position: absolute;
     left: 0;

@@ -117,3 +117,8 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 
 - Cause: opening or closing an answer animated the answer slot (`grid-template-rows`) and the FAQ section's height, so the tall, zoomed page was laid out again on every frame, and each step wrote a class and a custom property on `<html>`, which restyled the whole document. On a phone a frame took longer than its slot, so the fast start of the ease showed as jumps and only the slow end looked smooth.
 - Fix: on the bound page the new layout is applied once and `faq.js` glides the questions and sections below from their old place with a transform (FLIP), uncovering the answer with a clip on the same curve; a closing answer fades first. Nothing is written on `<html>`. The raw prototype page keeps its CSS transitions.
+
+## Thin line above Safari's toolbar after switching apps (iPhone)
+
+- Cause: coming back to Safari 26 from another app, the page could get a new height with no resize event, so the bottom bar sat off the screen's real bottom and its lower edge and shadow showed as a thin line over the brand colour below it (owner's screenshot, Dec 11).
+- Fix: `shell.js` fits the page again on `pageshow` and when the page becomes visible, and once more 300 ms later as Safari's bars settle. In `site.css`, `.tabbar::after` is a strip in the bar's colour that starts 1 px inside the bar's solid bottom and runs 120 px below it, so the edge and any gap are covered wherever the bar sits. Not yet confirmed on the owner's iPhone.
