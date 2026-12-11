@@ -198,4 +198,23 @@ describe("owner profile settings: Wi-Fi network, order types, sparse drafts", ()
     expect(publish.status).toBe(422);
     expect(await publish.json()).toEqual({ error: "profile_view_invalid", missing: ["contact-actions"] });
   });
+
+  it("shows the Northside demo on the local demo slug, with the pager target, and the saved page elsewhere", async () => {
+    await app.request(`${base}/sections/profile-view`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ expectedRevision: (await env.DB.prepare("SELECT draft_revision AS r FROM business_pages WHERE id='np'").first<{ r: number }>())!.r,
+        content: { ...northsideDemoProfile, businessName: "Saved cafe" } }) }, env);
+    const revision = (await env.DB.prepare("SELECT draft_revision AS r FROM business_pages WHERE id='np'").first<{ r: number }>())!.r;
+    const published = await app.request(`${base}/publish`, { method: "POST", headers: owner,
+      body: JSON.stringify({ expectedDraftRevision: revision, operationId: "publish-demo-slug", idempotencyKey: "publish-demo-slug" }) }, env);
+    expect(published.status).toBe(200);
+    expect(await (await app.request("/local/live/b/main", {}, env)).text()).toContain("Saved cafe");
+
+    const demoEnv = { ...env, LOCAL_DEMO_PAGE_SLUG: "main" };
+    const html = await (await app.request("/local/live/b/main", {}, demoEnv)).text();
+    expect(html).toContain(northsideDemoProfile.businessName);
+    expect(html).not.toContain("Saved cafe");
+    const json = html.match(/<script type="application\/json" id="nextap-site-data">([\s\S]*?)<\/script>/)?.[1];
+    expect(JSON.parse(json!).publicPageSlug).toBe("main");
+    expect((await app.request("/local/live/b/missing", {}, demoEnv)).status).toBe(404);
+  });
 });

@@ -8,6 +8,8 @@ export interface Env {
   LOCAL_OWNER_DEMO?: string;
   // Local demo only (dev:staff): /local/preview/site loads the minified first-view bundle that the demo asset build writes.
   SITE_SCRIPT_BUNDLE?: string;
+  /** Local demo only (dev-local-app.mjs): this published slug shows the Northside demo content (the preview's) instead of its saved content. */
+  LOCAL_DEMO_PAGE_SLUG?: string;
   LOCAL_OWNER_DEMO_DATABASE_NAME?: string;
   LOCAL_OWNER_DEMO_PERSIST_DIRECTORY?: string;
   SUPABASE_ENABLED: string;
