@@ -1253,12 +1253,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .og-req.is-required { border-color: var(--primary); background: var(--primary); color: var(--white); }
   .og-help { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; }
   /* Three choices to a row, always (owner). The column gap is --space-2 and the circle-to-name gap is --space-15 (the
-     scale's icon-to-label step), leaving each name 67px. A word never breaks: if a word in an item's choices is wider
-     than that at --fs-body, that window's choices step down to --fs-small (catalog.js measures off-screen, once). */
+     scale's icon-to-label step), leaving each name 67px. Every item's choices use --fs-small, one size everywhere
+     (owner), so the longest demo word (Cappuccino, about 65px) fits. A word never breaks inside (see catalog.js). */
   .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-2); }
   .options > * { min-width: 0; width: 100%; }
-  .options .sel-row { gap: var(--space-15); }
-  .option-group.is-compact .sel-row { font-size: var(--fs-small); }
+  .options .sel-row { gap: var(--space-15); font-size: var(--fs-small); }
 
   /* ---------- Selection row component: radio and checkbox choices. Rows are div elements, not buttons, so no
      button depth, jelly or press effects reach them. The fill and check timings are shared tokens. ---------- */
