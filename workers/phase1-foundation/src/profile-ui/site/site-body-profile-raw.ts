@@ -34,7 +34,7 @@ export const siteBodyProfileRawMarkup = String.raw`
 
   <!-- Hero: cover photo, logo, name, location, hours, rating -->
   <div class="abs" style="left:0; top:66px; width:390px; height:394px; background:var(--primary);"></div>
-  <img class="abs" src="/profile-assets/site/assets/cover.avif" alt="" style="left:0; top:271px; width:390px; height:189px; object-fit:cover;">
+  <img class="abs" src="/profile-assets/site/assets/morning-bun-cover.avif" alt="" style="left:0; top:271px; width:390px; height:189px; object-fit:cover;">
   <div class="abs" style="left:0; top:271px; width:390px; height:189px; background:rgba(32,7,19,0.48);"></div>
 
   <img class="abs" src="/profile-assets/site/assets/logo.svg" alt="Northside Coffee logo" style="left:145.5px; top:79px; width:99px; height:99px;">
@@ -112,7 +112,7 @@ export const siteBodyProfileRawMarkup = String.raw`
         <a class="flip-cta" href="#" data-book="Thoughtful brews, from 60.00 EGP" target="_blank" rel="noopener" style="--i:5"><span>Book now</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="flip-card">
           <div class="flip-face flip-front">
-            <img class="flip-img" src="/profile-assets/site/assets/coffee.avif" alt="">
+            <img class="flip-img" src="/profile-assets/site/assets/espresso-bar-service.avif" alt="">
             <div class="tint"></div>
             <div class="flip-ptxt">
               <p class="os-sb body-lg">Thoughtful brews</p>
@@ -135,7 +135,7 @@ export const siteBodyProfileRawMarkup = String.raw`
         <a class="flip-cta" href="#" data-book="Bring the bar, from 2500.00 EGP" target="_blank" rel="noopener" style="--i:5"><span>Book now</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="flip-card">
           <div class="flip-face flip-front">
-            <img class="flip-img" src="/profile-assets/site/assets/catering.avif" srcset="/profile-assets/site/assets/catering-2x.avif 2x" alt="">
+            <img class="flip-img" src="/profile-assets/site/assets/catering-service.avif" alt="">
             <div class="tint"></div>
             <div class="flip-ptxt">
               <p class="os-sb body-lg">Bring the bar</p>
@@ -158,7 +158,7 @@ export const siteBodyProfileRawMarkup = String.raw`
         <a class="flip-cta" href="#" data-book="Make it a moment, from 1200.00 EGP" target="_blank" rel="noopener" style="--i:5"><span>Book now</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="flip-card">
           <div class="flip-face flip-front">
-            <img class="flip-img" src="/profile-assets/site/assets/events.avif" srcset="/profile-assets/site/assets/events-2x.avif 2x" alt="">
+            <img class="flip-img" src="/profile-assets/site/assets/events-service.avif" alt="">
             <div class="tint"></div>
             <div class="flip-ptxt">
               <p class="os-sb body-lg">Make it a moment</p>
@@ -186,7 +186,7 @@ export const siteBodyProfileRawMarkup = String.raw`
     </div>
     <div class="carousel" style="height:212px;" aria-label="Top picks">
       <article class="photo-card" style="width:251px; height:212px;">
-        <img class="photo" src="/profile-assets/site/assets/flat-white.avif" alt="Northside Flat White">
+        <img class="photo" src="/profile-assets/site/assets/flat-white-card.avif" alt="Northside Flat White">
         <div class="tint"></div>
         <div class="ptxt" style="left:12px; top:137px; width:227px;">
           <div class="pick-head">
@@ -200,7 +200,7 @@ export const siteBodyProfileRawMarkup = String.raw`
         </div>
       </article>
       <article class="photo-card" style="width:251px; height:212px;">
-        <img class="photo" src="/profile-assets/site/assets/cover.avif" alt="Cardamom Morning Bun">
+        <img class="photo" src="/profile-assets/site/assets/morning-bun-card.avif" alt="Cardamom Morning Bun">
         <div class="tint"></div>
         <div class="ptxt" style="left:12px; top:137px; width:227px;">
           <div class="pick-head">
@@ -214,7 +214,7 @@ export const siteBodyProfileRawMarkup = String.raw`
         </div>
       </article>
       <article class="photo-card" style="width:251px; height:212px;">
-        <img class="photo" src="/profile-assets/site/assets/pour-over.avif" alt="Single-Origin Pour-over">
+        <img class="photo" src="/profile-assets/site/assets/pour-over-card.avif" alt="Single-Origin Pour-over">
         <div class="tint"></div>
         <div class="ptxt" style="left:12px; top:137px; width:227px;">
           <div class="pick-head">
@@ -266,9 +266,9 @@ export const siteBodyProfileRawMarkup = String.raw`
   <section class="band" style="top:1727px; height:216px; padding-bottom:24px; background:var(--accent);">
     <h2 class="h2 pop-sb" style="color:var(--primary);">Gallery</h2>
     <div class="carousel" style="height:132px;" aria-label="Gallery">
-      <div class="gallery-card"><img src="/profile-assets/site/assets/the-bar.avif" alt="The Bar"></div>
-      <div class="gallery-card"><img src="/profile-assets/site/assets/the-bar.avif" alt="The Bar"></div>
-      <div class="gallery-card"><img src="/profile-assets/site/assets/the-bar.avif" alt="The Bar"></div>
+      <div class="gallery-card"><img src="/profile-assets/site/assets/the-bar-gallery.avif" alt="The Bar"></div>
+      <div class="gallery-card"><img src="/profile-assets/site/assets/the-bar-gallery.avif" alt="The Bar"></div>
+      <div class="gallery-card"><img src="/profile-assets/site/assets/the-bar-gallery.avif" alt="The Bar"></div>
     </div>
   </section>
 
@@ -308,7 +308,7 @@ export const siteBodyProfileRawMarkup = String.raw`
     <h2 class="h2 pop-sb" style="color:var(--primary);">Locations</h2>
     <div class="carousel" style="height:226px;" aria-label="Locations">
       <article class="photo-card" style="width:323px; height:226px;">
-        <img class="photo" src="/profile-assets/site/assets/coffee.avif" alt="">
+        <img class="photo" src="/profile-assets/site/assets/espresso-bar-service.avif" alt="">
         <div class="tint"></div>
         <div class="ptxt" style="left:12px; top:171px;">
           <p class="os-sb body-lg">Queen Street West</p>
@@ -316,7 +316,7 @@ export const siteBodyProfileRawMarkup = String.raw`
         </div>
       </article>
       <article class="photo-card" style="width:323px; height:226px;">
-        <img class="photo" src="/profile-assets/site/assets/catering.avif" srcset="/profile-assets/site/assets/catering-2x.avif 2x" alt="">
+        <img class="photo" src="/profile-assets/site/assets/catering-service.avif" alt="">
         <div class="tint"></div>
         <div class="ptxt" style="left:12px; top:171px;">
           <p class="os-sb body-lg">Kensington Market</p>
@@ -324,7 +324,7 @@ export const siteBodyProfileRawMarkup = String.raw`
         </div>
       </article>
       <article class="photo-card" style="width:323px; height:226px;">
-        <img class="photo" src="/profile-assets/site/assets/events.avif" srcset="/profile-assets/site/assets/events-2x.avif 2x" alt="">
+        <img class="photo" src="/profile-assets/site/assets/events-service.avif" alt="">
         <div class="tint"></div>
         <div class="ptxt" style="left:12px; top:171px;">
           <p class="os-sb body-lg">The Junction</p>

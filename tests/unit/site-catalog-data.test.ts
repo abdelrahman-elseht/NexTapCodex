@@ -23,12 +23,12 @@ const NOW = Date.parse("2026-12-08T18:35:00Z");
 
 // The prototype's catalog.js constants, written out: the demo fixture must map to exactly these.
 const PROTOTYPE_CHIPS: Chip[] = [
-  { label: "All", image: "/profile-assets/site/assets/cat-coffee.avif", size: 44, category: null },
-  { label: "Cold drinks", image: "/profile-assets/site/assets/cat-cold.avif", size: 44, category: "cold" },
-  { label: "Pastries", image: "/profile-assets/site/assets/offer-2.avif", size: 44, category: "bakery" },
-  { label: "Breakfast", image: "/profile-assets/site/assets/cat-breakfast.avif", size: 44, category: "breakfast" },
-  { label: "Beans", image: "/profile-assets/site/assets/offer-1.avif", size: 44, category: "beans" },
-  { label: "Combos", image: "/profile-assets/site/assets/offer-2.avif", size: 44, category: "combos" },
+  { label: "All", image: "/profile-assets/site/assets/latte-art-card.avif", size: 44, category: null },
+  { label: "Cold drinks", image: "/profile-assets/site/assets/pistachio-cloud-card.avif", size: 44, category: "cold" },
+  { label: "Pastries", image: "/profile-assets/site/assets/croissant-card.avif", size: 44, category: "bakery" },
+  { label: "Breakfast", image: "/profile-assets/site/assets/focaccia-card.avif", size: 44, category: "breakfast" },
+  { label: "Beans", image: "/profile-assets/site/assets/iced-caramel-card.avif", size: 44, category: "beans" },
+  { label: "Combos", image: "/profile-assets/site/assets/croissant-card.avif", size: 44, category: "combos" },
 ];
 const PROTOTYPE_SECTIONS = [
   { id: "coffee", title: "Recommended in Coffee", lead: "Recommended in", name: "Coffee" },
@@ -39,33 +39,33 @@ const PROTOTYPE_SECTIONS = [
   { id: "combos", title: "Combos" },
 ];
 const PROTOTYPE_PRODUCTS: Array<[string, string, string, number, string, string]> = [
-  ["cappuccino", "coffee", "House cappuccino", 4.75, "Double espresso · silky milk", "/profile-assets/site/assets/cat-coffee.avif"],
-  ["honey-oat-latte", "coffee", "Honey oat latte", 5.8, "Oat milk · wildflower honey", "/profile-assets/site/assets/cat-cold.avif"],
-  ["flat-white", "coffee", "Northside Flat White", 5.5, "Double espresso, silky oat milk", "/profile-assets/site/assets/flat-white.avif"],
-  ["pour-over", "coffee", "Single-Origin Pour-over", 6, "Rotating beans, brewed to order", "/profile-assets/site/assets/pour-over.avif"],
-  ["iced-caramel-latte", "cold", "Iced caramel latte", 5.4, "Espresso · milk · caramel", "/profile-assets/site/assets/offer-1.avif"],
-  ["pistachio-cloud", "cold", "Pistachio cloud", 5.9, "Pistachio · rose · cold milk", "/profile-assets/site/assets/cat-cold.avif"],
-  ["cold-brew", "cold", "Cold brew", 4.5, "Placeholder item", "/profile-assets/site/assets/cat-cold.avif"],
-  ["iced-matcha", "cold", "Iced matcha", 5.2, "Placeholder item", "/profile-assets/site/assets/offer-1.avif"],
-  ["butter-croissant", "bakery", "Butter croissant", 3.6, "Baked in small batches", "/profile-assets/site/assets/offer-2.avif"],
-  ["market-focaccia", "bakery", "Market focaccia", 8.5, "Vegetables · mozzarella", "/profile-assets/site/assets/cat-breakfast.avif"],
-  ["cardamom-bun", "bakery", "Cardamom Morning Bun", 4.25, "Laminated in-house, every morning", "/profile-assets/site/assets/cover.avif"],
-  ["avocado-toast", "breakfast", "Avocado toast", 9, "Sourdough · avocado · chili", "/profile-assets/site/assets/cat-breakfast.avif"],
-  ["halloumi-eggs", "breakfast", "Eggs and halloumi", 12, "Two eggs · grilled halloumi", "/profile-assets/site/assets/cover.avif"],
-  ["ethiopia-beans", "beans", "Ethiopia Yirgacheffe", 18, "Whole bean · floral · citrus", "/profile-assets/site/assets/coffee.avif"],
-  ["house-blend", "beans", "House blend 500 g", 22, "Whole bean · chocolate · nut", "/profile-assets/site/assets/coffee.avif"],
-  ["combo-breakfast-duo", "combos", "Breakfast duo", 11, "Avocado toast · cappuccino", "/profile-assets/site/assets/offer-1.avif"],
-  ["combo-family-box", "combos", "Family box", 17.5, "Four items to share", "/profile-assets/site/assets/cover.avif"],
-  ["combo-beans-brew", "combos", "Beans and brew", 19.2, "Pour-over · Ethiopia beans", "/profile-assets/site/assets/pour-over.avif"],
+  ["cappuccino", "coffee", "House cappuccino", 4.75, "Double espresso · silky milk", "/profile-assets/site/assets/latte-art-card.avif"],
+  ["honey-oat-latte", "coffee", "Honey oat latte", 5.8, "Oat milk · wildflower honey", "/profile-assets/site/assets/pistachio-cloud-card.avif"],
+  ["flat-white", "coffee", "Northside Flat White", 5.5, "Double espresso, silky oat milk", "/profile-assets/site/assets/flat-white-card.avif"],
+  ["pour-over", "coffee", "Single-Origin Pour-over", 6, "Rotating beans, brewed to order", "/profile-assets/site/assets/pour-over-card.avif"],
+  ["iced-caramel-latte", "cold", "Iced caramel latte", 5.4, "Espresso · milk · caramel", "/profile-assets/site/assets/iced-caramel-card.avif"],
+  ["pistachio-cloud", "cold", "Pistachio cloud", 5.9, "Pistachio · rose · cold milk", "/profile-assets/site/assets/pistachio-cloud-card.avif"],
+  ["cold-brew", "cold", "Cold brew", 4.5, "Placeholder item", "/profile-assets/site/assets/pistachio-cloud-card.avif"],
+  ["iced-matcha", "cold", "Iced matcha", 5.2, "Placeholder item", "/profile-assets/site/assets/iced-caramel-card.avif"],
+  ["butter-croissant", "bakery", "Butter croissant", 3.6, "Baked in small batches", "/profile-assets/site/assets/croissant-card.avif"],
+  ["market-focaccia", "bakery", "Market focaccia", 8.5, "Vegetables · mozzarella", "/profile-assets/site/assets/focaccia-card.avif"],
+  ["cardamom-bun", "bakery", "Cardamom Morning Bun", 4.25, "Laminated in-house, every morning", "/profile-assets/site/assets/morning-bun-card.avif"],
+  ["avocado-toast", "breakfast", "Avocado toast", 9, "Sourdough · avocado · chili", "/profile-assets/site/assets/focaccia-card.avif"],
+  ["halloumi-eggs", "breakfast", "Eggs and halloumi", 12, "Two eggs · grilled halloumi", "/profile-assets/site/assets/morning-bun-card.avif"],
+  ["ethiopia-beans", "beans", "Ethiopia Yirgacheffe", 18, "Whole bean · floral · citrus", "/profile-assets/site/assets/espresso-bar-card.avif"],
+  ["house-blend", "beans", "House blend 500 g", 22, "Whole bean · chocolate · nut", "/profile-assets/site/assets/espresso-bar-card.avif"],
+  ["combo-breakfast-duo", "combos", "Breakfast duo", 11, "Avocado toast · cappuccino", "/profile-assets/site/assets/iced-caramel-card.avif"],
+  ["combo-family-box", "combos", "Family box", 17.5, "Four items to share", "/profile-assets/site/assets/morning-bun-card.avif"],
+  ["combo-beans-brew", "combos", "Beans and brew", 19.2, "Pour-over · Ethiopia beans", "/profile-assets/site/assets/pour-over-card.avif"],
 ];
 const PROTOTYPE_OFFERS = [
-  { variant: "glass", title: "A little extra", price: "20.00 EGP", detail: "Add a pastry to any latte, save 2.00 EGP", image: "/profile-assets/site/assets/offer-1.avif", cta: "GET OFFER" },
-  { variant: "glass", title: "A better morning", price: "8.00 EGP", detail: "Coffee and pastry", image: "/profile-assets/site/assets/offer-2.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "A little extra", price: "20.00 EGP", detail: "Add a pastry to any latte, save 2.00 EGP", image: "/profile-assets/site/assets/iced-caramel-offer.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "A better morning", price: "8.00 EGP", detail: "Coffee and pastry", image: "/profile-assets/site/assets/croissant-offer.avif", cta: "GET OFFER" },
   // the bundle image is the first product photo; final-next shows offer-1 and offer-2 here (flagged in the missing-fields list)
-  { variant: "glass", title: "Breakfast duo", price: "11.00 EGP", detail: "Avocado toast and a cappuccino", image: "/profile-assets/site/assets/offer-1.avif", cta: "GET OFFER" },
-  { variant: "glass", title: "Sweet pair", price: "8.00 EGP", detail: "Iced caramel latte and a cardamom bun", image: "/profile-assets/site/assets/offer-2.avif", cta: "GET OFFER" },
-  { variant: "glass", title: "Family box", price: "17.50 EGP", detail: "Four items to share", image: "/profile-assets/site/assets/cover.avif", cta: "GET OFFER" },
-  { variant: "glass", title: "Beans and brew", price: "19.20 EGP", detail: "Pour-over and Ethiopia beans", image: "/profile-assets/site/assets/pour-over.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "Breakfast duo", price: "11.00 EGP", detail: "Avocado toast and a cappuccino", image: "/profile-assets/site/assets/iced-caramel-offer.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "Sweet pair", price: "8.00 EGP", detail: "Iced caramel latte and a cardamom bun", image: "/profile-assets/site/assets/croissant-offer.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "Family box", price: "17.50 EGP", detail: "Four items to share", image: "/profile-assets/site/assets/morning-bun-offer.avif", cta: "GET OFFER" },
+  { variant: "glass", title: "Beans and brew", price: "19.20 EGP", detail: "Pour-over and Ethiopia beans", image: "/profile-assets/site/assets/pour-over-offer.avif", cta: "GET OFFER" },
 ];
 
 describe("site catalog adapter", () => {

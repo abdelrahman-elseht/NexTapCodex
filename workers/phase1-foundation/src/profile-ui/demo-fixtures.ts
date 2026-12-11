@@ -19,7 +19,7 @@ export const northsideProfile: BusinessProfileViewModel = {
   brandName: "Northside Coffee",
   businessName: "Northside Coffee",
   logo: { src: "/profile-assets/site/assets/logo-photo.avif", srcLarge: "/profile-assets/site/assets/logo-photo-view.avif", alt: "Northside Coffee logo" },
-  cover: { src: "/profile-assets/site/assets/cover-2x.avif", alt: "" },
+  cover: { src: "/profile-assets/site/assets/morning-bun-cover.avif", alt: "" },
   location: "Queen Street West",
   openStatus: "Open now · until 5:00 PM",
   rating: "4.9",
@@ -45,7 +45,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       description: "Espresso, batch brew and rotating single origins.",
       points: ["Espresso and batch brew", "Rotating single origins", "Brewed to order"],
       price: "60.00 EGP",
-      image: { src: "/profile-assets/site/assets/coffee-2x.avif", alt: "" },
+      image: { src: "/profile-assets/site/assets/espresso-bar-service.avif", alt: "" },
     },
     {
       id: "bring-the-bar",
@@ -53,7 +53,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       description: "Coffee and pastry service for your next gathering.",
       points: ["Barista and espresso bar", "Pastries from our bakery", "Set up for up to 50 guests"],
       price: "2500.00 EGP",
-      image: { src: "/profile-assets/site/assets/catering-2x.avif", alt: "" },
+      image: { src: "/profile-assets/site/assets/catering-service.avif", alt: "" },
     },
     {
       id: "make-it-a-moment",
@@ -61,7 +61,7 @@ export const northsideProfile: BusinessProfileViewModel = {
       description: "Book our sunny back room for a small event.",
       points: ["Seats up to 20 guests", "Coffee and pastry package", "Booked in advance"],
       price: "1200.00 EGP",
-      image: { src: "/profile-assets/site/assets/events-2x.avif", alt: "" },
+      image: { src: "/profile-assets/site/assets/events-service.avif", alt: "" },
     },
   ],
   testimonials: [
@@ -76,18 +76,18 @@ export const northsideProfile: BusinessProfileViewModel = {
   // Three main photos with their extra photos (the photo window shows them two to a row); the first has 8 extras, so its
   // window scrolls (owner, Dec 11). 12 different photos in all.
   gallery: [
-    { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar", extras: [
-      { src: "/profile-assets/site/assets/coffee.avif", alt: "Coffee at the bar" }, { src: "/profile-assets/site/assets/pour-over.avif", alt: "Pour over" },
-      { src: "/profile-assets/site/assets/flat-white.avif", alt: "Flat white" }, { src: "/profile-assets/site/assets/events.avif", alt: "An evening at Northside" },
-      { src: "/profile-assets/site/assets/cat-breakfast.avif", alt: "Breakfast" }, { src: "/profile-assets/site/assets/cat-coffee.avif", alt: "Our coffee" },
-      { src: "/profile-assets/site/assets/cat-cold.avif", alt: "Cold drinks" }, { src: "/profile-assets/site/assets/offer-2.avif", alt: "Weekend offer" },
+    { src: "/profile-assets/site/assets/the-bar-gallery.avif", alt: "The Bar", extras: [
+      { src: "/profile-assets/site/assets/espresso-bar-gallery.avif", alt: "Coffee at the bar" }, { src: "/profile-assets/site/assets/pour-over-gallery.avif", alt: "Pour over" },
+      { src: "/profile-assets/site/assets/flat-white-gallery.avif", alt: "Flat white" }, { src: "/profile-assets/site/assets/events-gallery.avif", alt: "An evening at Northside" },
+      { src: "/profile-assets/site/assets/focaccia-gallery.avif", alt: "Breakfast" }, { src: "/profile-assets/site/assets/latte-art-gallery.avif", alt: "Our coffee" },
+      { src: "/profile-assets/site/assets/pistachio-cloud-gallery.avif", alt: "Cold drinks" }, { src: "/profile-assets/site/assets/croissant-gallery.avif", alt: "Weekend offer" },
     ] },
-    { src: "/profile-assets/site/assets/cover.avif", alt: "Queen Street West", extras: [
-      { src: "/profile-assets/site/assets/catering.avif", alt: "Catering" }, { src: "/profile-assets/site/assets/the-bar.avif", alt: "The Bar" },
+    { src: "/profile-assets/site/assets/morning-bun-gallery.avif", alt: "Queen Street West", extras: [
+      { src: "/profile-assets/site/assets/catering-gallery.avif", alt: "Catering" }, { src: "/profile-assets/site/assets/the-bar-gallery.avif", alt: "The Bar" },
     ] },
-    { src: "/profile-assets/site/assets/events.avif", alt: "Events", extras: [
-      { src: "/profile-assets/site/assets/flat-white.avif", alt: "Flat white" }, { src: "/profile-assets/site/assets/pour-over.avif", alt: "Pour over" },
-      { src: "/profile-assets/site/assets/offer-1.avif", alt: "Seasonal offer" }, { src: "/profile-assets/site/assets/catering.avif", alt: "Catering" },
+    { src: "/profile-assets/site/assets/events-gallery.avif", alt: "Events", extras: [
+      { src: "/profile-assets/site/assets/flat-white-gallery.avif", alt: "Flat white" }, { src: "/profile-assets/site/assets/pour-over-gallery.avif", alt: "Pour over" },
+      { src: "/profile-assets/site/assets/iced-caramel-gallery.avif", alt: "Seasonal offer" }, { src: "/profile-assets/site/assets/catering-gallery.avif", alt: "Catering" },
     ] },
   ],
   socialLinks: [
@@ -113,9 +113,9 @@ export const northsideProfile: BusinessProfileViewModel = {
     { day: "SUNDAY", hours: "8:00 AM — 4:00 PM" },
   ],
   branches: [
-    { name: "Queen Street West", address: "1148 Queen St W", directionsHref: "https://maps.google.com/?q=1148+Queen+Street+West+Toronto", image: { src: "/profile-assets/site/assets/coffee-2x.avif", alt: "" } },
-    { name: "Kensington Market", address: "31 Baldwin Street", directionsHref: "https://maps.google.com/?q=31+Baldwin+Street+Toronto", tapTo: "link", linkHref: "https://www.instagram.com/northside/", image: { src: "/profile-assets/site/assets/catering.avif", alt: "" } },
-    { name: "The Junction", address: "2705 Dundas St W", directionsHref: "https://maps.google.com/?q=2705+Dundas+Street+West+Toronto", image: { src: "/profile-assets/site/assets/events.avif", alt: "" } },
+    { name: "Queen Street West", address: "1148 Queen St W", directionsHref: "https://maps.google.com/?q=1148+Queen+Street+West+Toronto", image: { src: "/profile-assets/site/assets/espresso-bar-service.avif", alt: "" } },
+    { name: "Kensington Market", address: "31 Baldwin Street", directionsHref: "https://maps.google.com/?q=31+Baldwin+Street+Toronto", tapTo: "link", linkHref: "https://www.instagram.com/northside/", image: { src: "/profile-assets/site/assets/catering-service.avif", alt: "" } },
+    { name: "The Junction", address: "2705 Dundas St W", directionsHref: "https://maps.google.com/?q=2705+Dundas+Street+West+Toronto", image: { src: "/profile-assets/site/assets/events-service.avif", alt: "" } },
   ],
   faqs: [
     { question: "Do you have plant-based milk?", answer: "Yes. Oat and almond milk are always available." },

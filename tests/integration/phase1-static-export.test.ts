@@ -50,7 +50,7 @@ async function createFixtureDatabase(path: string, objectBytes: Map<string, Buff
   const profile: BusinessProfileViewModel = {
     language: "en", direction: "ltr", brandName: "Synthetic brand", businessName: "Synthetic business",
     logo: { src: "/profile-assets/site/assets/logo.svg", alt: "Synthetic business" },
-    cover: { src: "/profile-assets/site/assets/cover.avif", alt: "Synthetic cover" },
+    cover: { src: "/profile-assets/site/assets/morning-bun-cover.avif", alt: "Synthetic cover" },
     location: "Synthetic location", openStatus: "Open", rating: "5.0", contact: { phone: "+15551234567" },
     actions: { directions: "https://example.invalid/directions" }, services: [], testimonials: [],
     about: { heading: "About", body: "Synthetic profile" },
@@ -169,8 +169,8 @@ describe("local static publication export", () => {
     const stylesheet = /href="(\/profile-assets\/site\/site\.[a-f0-9]{16}\.css)"/.exec(canonical)?.[1] ?? "";
     const stylesheetBytes = await readFile(join(outputDirectory, stylesheet));
     expect(stylesheetBytes.byteLength).toBeGreaterThan(0);
-    const coverPhoto = /("\/profile-assets\/site\/assets\/cover\.[a-f0-9]{16}\.avif")/.exec(canonical)?.[1]?.slice(1, -1) ?? "";
-    expect(coverPhoto).toMatch(/^\/profile-assets\/site\/assets\/cover\.[a-f0-9]{16}\.avif$/);
+    const coverPhoto = /("\/profile-assets\/site\/assets\/morning-bun-cover\.[a-f0-9]{16}\.avif")/.exec(canonical)?.[1]?.slice(1, -1) ?? "";
+    expect(coverPhoto).toMatch(/^\/profile-assets\/site\/assets\/morning-bun-cover\.[a-f0-9]{16}\.avif$/);
     expect((await readFile(join(outputDirectory, coverPhoto))).byteLength).toBeGreaterThan(0);
     const headers = await readFile(join(outputDirectory, "_headers"), "utf8");
     expect(headers).toContain(`${stylesheet}\n  Cache-Control: public, max-age=31536000, immutable`);

@@ -44,7 +44,7 @@ function bookNowHref(data: Record<string, unknown>, service: string): string {
 describe("item window photos", () => {
   it("gives an item with one photo no further photos, and an item with a list the photos after its own", () => {
     const products = loadAdapter().map(siteDataFixture, NOW).PRODUCTS;
-    expect(products.find((p) => p.id === "cappuccino")?.morePhotos).toEqual(["/profile-assets/site/assets/coffee.avif", "/profile-assets/site/assets/flat-white.avif"]);
+    expect(products.find((p) => p.id === "cappuccino")?.morePhotos).toEqual(["/profile-assets/site/assets/espresso-bar-window.avif", "/profile-assets/site/assets/flat-white-window.avif"]);
     expect(products.find((p) => p.id === "flat-white")?.morePhotos).toEqual([]);
   });
 });

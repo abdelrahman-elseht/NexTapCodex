@@ -47,7 +47,7 @@ describe("owner media upload preprocessing", () => {
   it("measures the Worker encoder's AVIF size and quality against resized photo fixtures", async () => {
     await initDecodeAvif({ wasmBinary: wasmBytes("dec", "avif_dec") } as never);
     await initEncodeAvif({ wasmBinary: wasmBytes("enc", "avif_enc") } as never);
-    for (const [fixture, slot] of [["catering", "gallery"], ["coffee", "logo"]] as const) {
+    for (const [fixture, slot] of [["catering-gallery", "gallery"], ["espresso-bar-card", "logo"]] as const) {
       const path = `../../workers/phase1-foundation/public/profile-assets/site/assets/${fixture}.avif`;
       const source = await decodeFixture(readBinary(path));
       const largeSource = resizePixels(source, 4000, 3000);
