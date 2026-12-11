@@ -20,6 +20,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [notice, setNotice] = useState("");
+  // Where the page opens for customers after the last successful publish; null before that or when unknown.
+  const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [publishIssue, setPublishIssue] = useState<PublishIssue | null>(null);
 
@@ -103,11 +105,12 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
   const publish = useCallback(async () => {
     setPublishing(true);
     setNotice("");
+    setLiveUrl(null);
     setPublishIssue(null);
     try {
       await queueRef.current;
-      await publishEverything(businessId, pageId, revisionRef.current);
-      setNotice(pick(locale, "Publication request accepted.", "تم قبول طلب النشر."));
+      setLiveUrl(await publishEverything(businessId, pageId, revisionRef.current));
+      setNotice(pick(locale, "Your page is published.", "تم نشر صفحتك."));
     } catch (error) {
       setPublishIssue(publishIssueFrom(error, locale));
     } finally {
@@ -120,5 +123,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
     revisionRef.current = revision;
   }, []);
 
-  return { draft, model, loading, loadError, status, notice, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision };
+  const dismissNotice = useCallback(() => { setNotice(""); setLiveUrl(null); }, []);
+
+  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision };
 }

@@ -1,4 +1,5 @@
 // Owns authenticated owner business-page routes and owner authorization fences; excludes staff/public routes.
+import { publicPageUrl } from "../domain/public-page-url";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -251,7 +252,7 @@ router.post(owner + "/publish", async (context) => {
   const result = await publishPage(context.env, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
     ...body });
-  return context.json(result);
+  return context.json({ ...result, publicUrl: await publicPageUrl(context.env, context.req.param("businessId") ?? "", context.req.param("pageId") ?? "") });
 });
 
 router.get(owner + "/media", async (context) => {

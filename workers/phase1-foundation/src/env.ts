@@ -25,6 +25,8 @@ export interface Env {
   RESEND_FROM?: string;
   INVITATION_TOKEN_ENCRYPTION_KEY?: string;
   OWNER_INVITATION_URL_TEMPLATE?: string;
+  // https origin that serves published profiles at /b/{slug}; when unset, owners get no live-page link (domain/public-page-url.ts).
+  PUBLIC_PROFILE_ORIGIN?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;

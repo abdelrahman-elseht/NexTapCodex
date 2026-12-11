@@ -1,0 +1,22 @@
+// Owns the address where a page's published profile opens; excludes publication, rendering and slug changes.
+import type { D1Database } from "@cloudflare/workers-types";
+
+/**
+ * The live profile address for a page, or null when this environment has no public address configured.
+ * Local development serves published pages under /local/live/b/{slug} on the app origin; elsewhere the
+ * PUBLIC_PROFILE_ORIGIN variable (an https origin such as https://nextap.example) is required.
+ */
+export async function publicPageUrl(
+  env: { DB: D1Database; APP_ENV: string; PUBLIC_PROFILE_ORIGIN?: string },
+  businessId: string,
+  pageId: string,
+): Promise<string | null> {
+  const row = await env.DB.prepare("SELECT slug FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
+    .bind(pageId, businessId).first<{ slug: string }>();
+  if (!row) return null;
+  const slug = encodeURIComponent(row.slug);
+  if (env.APP_ENV === "local") return `/local/live/b/${slug}`;
+  const origin = env.PUBLIC_PROFILE_ORIGIN?.trim().replace(/\/$/, "");
+  if (!origin || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) return null;
+  return `${origin}/b/${slug}`;
+}

@@ -134,6 +134,9 @@ export interface StaffAnalyticsReport {
   actions: Array<{ utcDay: string; whatsapp: number; phone: number; directions: number }>;
 }
 
+/** One owner URL request as the staff list shows it; page fields are null when the page is gone. */
+export interface StaffSlugRequest { id: string; pageId: string; proposedSlug: string; reason: string; status: string; decisionReason: string | null; createdAt: string; decidedAt: string | null; pageTitle: string | null; currentSlug: string | null; pageRevision: number | null }
+
 export const staffApi = {
   staffAccess(signal?: AbortSignal) {
     return api.get<{ staff: StaffAccessRecord[] }>("/admin/staff-access", requestOptions(signal)).then(unwrap);
@@ -290,7 +293,7 @@ export const staffApi = {
     return api.get<{ events: Array<{ id: string; actorId: string; operation: string; entityType: string; entityId: string; outcome: string; createdAt: string }> }>(`${businessPath(businessId)}/audit?${query}`, requestOptions(signal)).then(unwrap);
   },
   slugRequests(businessId: string, signal?: AbortSignal) {
-    return api.get<{ requests: Record<string, unknown>[] }>(`${businessPath(businessId)}/slug-change-requests`, requestOptions(signal)).then(unwrap);
+    return api.get<{ requests: StaffSlugRequest[] }>(`${businessPath(businessId)}/slug-change-requests`, requestOptions(signal)).then(unwrap);
   },
   page(businessId: string, pageId: string, signal?: AbortSignal) {
     return api.get<StaffPage>(pagePath(businessId, pageId), requestOptions(signal)).then(unwrap);
