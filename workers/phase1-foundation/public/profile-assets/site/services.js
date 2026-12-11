@@ -20,7 +20,7 @@
 })();
 
 /* Flip hint (owner, Dec 11): a services card in view tips over about 20 degrees and back, as if peeking at its back,
-   so visitors learn the cards turn. It repeats about every 7 seconds while a card is on screen and nobody is touching
+   so visitors learn the cards turn. The first comes 2 seconds after the page opens, then it repeats every 5 seconds while a card is on screen and nobody is touching
    or scrolling, waits while the page is hidden or the cards are off screen, and stops for good (saved on the phone)
    once the visitor turns a card. Timers only: nothing runs between hints, and the hint itself is one CSS animation. */
 (() => {
@@ -33,7 +33,7 @@
   let timer = 0, quiet = 0, shown = 0;
   const schedule = () => {
     clearTimeout(timer);
-    if (inView.size && !document.hidden) timer = setTimeout(peek, shown ? 7000 : 1200);
+    if (inView.size && !document.hidden) timer = setTimeout(peek, shown ? 5000 : 2000 - performance.now());   // first 2s after the page opens, then every 5s (owner)
   };
   const peek = () => {
     if (performance.now() - quiet < 1500) { timer = setTimeout(peek, 1500); return; }   // the visitor is busy: wait
