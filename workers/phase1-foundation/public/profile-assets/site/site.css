@@ -1252,8 +1252,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .og-req { padding: var(--space-05) var(--space-2); border: 1px solid var(--secondary); border-radius: var(--radius-pill); color: var(--small-txt); font: 400 var(--fs-caption)/1.4 'Open Sans', sans-serif; }
   .og-req.is-required { border-color: var(--primary); background: var(--primary); color: var(--white); }
   .og-help { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; }
-  .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-3); }
+  /* Three choices to a row, always (owner). The column gap is --space-2 and the circle-to-name gap is --space-15 (the
+     scale's icon-to-label step), leaving each name 67px. A word never breaks: if a word in an item's choices is wider
+     than that at --fs-body, that window's choices step down to --fs-small (catalog.js measures off-screen, once). */
+  .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-2); }
   .options > * { min-width: 0; width: 100%; }
+  .options .sel-row { gap: var(--space-15); }
+  .option-group.is-compact .sel-row { font-size: var(--fs-small); }
 
   /* ---------- Selection row component: radio and checkbox choices. Rows are div elements, not buttons, so no
      button depth, jelly or press effects reach them. The fill and check timings are shared tokens. ---------- */
@@ -1280,7 +1285,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sel-row[aria-checked="true"] .sel-ctl { border-color: var(--primary); }
   .sel-row[aria-disabled="true"] .sel-ctl { opacity: .45; }
   .sel-text { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-  .sel-name { min-width: 0; hyphens: none; }  /* words wrap only at spaces, never inside a word: a choice whose longest word is wider than its column spans two (catalog.js) */
+  .sel-name { min-width: 0; hyphens: none; }  /* words wrap only at spaces, never inside a word (see .options) */
   .sel-row[aria-disabled="true"] .sel-name { color: var(--small-txt); }
   .sel-price, .sel-state { color: var(--small-txt); font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) {
@@ -1310,11 +1315,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-price { flex: none; color: var(--primary); font: 600 var(--fs-price)/normal 'Poppins', sans-serif; }
   .sheet-was, .sheet-total-was { color: var(--small-txt); font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; text-decoration: line-through; text-decoration-thickness: 1px; margin-right: var(--space-15); }
   .sheet-was { font-size: var(--fs-body); }
-  /* The window's price column stays narrow so the name keeps one line (owner, Dec 11): the price is 18px, an old price sits
-     small above it, and a name too long for the room left steps down to 18px (catalog.js measures the text, no layout). */
-  .sheet-head { align-items: flex-end; }
-  .sheet-price { display: flex; flex-direction: column; align-items: flex-end; font-size: var(--fs-title); line-height: 1.2; }
-  .sheet-price .sheet-was { margin: 0; font-size: var(--fs-small); line-height: 1.2; }
+  /* The window's price column stays narrow so the name keeps one line (owner, Dec 11): the price is 18px and a name too
+     long for the room left steps down to 18px (catalog.js measures the text, no layout). The price sits on the name's
+     first line (shared baseline); an old price hangs small above it, out of the flow, so it never pushes the name down. */
+  .sheet-head { align-items: baseline; }
+  .sheet-price { position: relative; font-size: var(--fs-title); }
+  .sheet-price .sheet-was { position: absolute; inset-inline-end: 0; bottom: 100%; margin: 0; font-size: var(--fs-small); line-height: 1.2; white-space: nowrap; }
   .sheet-name.is-long { font-size: var(--fs-title); }
   .sheet-total-value { font-size: var(--fs-title); }
   .sheet-total-was { font-size: var(--fs-small); }

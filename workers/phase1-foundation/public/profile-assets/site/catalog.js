@@ -651,11 +651,6 @@
     const text = el('span', 'sel-text');
     const name = el('span', 'sel-name', choice.label);
     name.dir = 'auto';
-    // A word never breaks (owner): a choice whose longest word is wider than its column (about 66px of text beside the
-    // circle) takes two columns, or all three. The words are measured off-screen once, when the item's rows are built.
-    const font = document.documentElement.dir === 'rtl' ? 'Tajawal' : '"Open Sans"';
-    const widest = Math.max(...choice.label.split(/\s+/).map((word) => textWidth(word, `400 14px ${font}`)));
-    if (widest > 66) button.style.gridColumn = `span ${widest > 170 ? 3 : 2}`;
     text.appendChild(name);
     if (choice.soldOut) text.appendChild(el('span', 'sel-state', SiteCopy.t('Sold out')));
     else if (choice.price > 0) text.appendChild(el('span', 'sel-price', `+${choice.price} ${CURRENCY}`));
@@ -710,6 +705,18 @@
       wrap.appendChild(row);
       optionsHost.appendChild(wrap);
       group.choices.forEach((choice) => renderChoice(choice, group, row));
+    });
+    // Three choices to a row, always, and a word never breaks (owner). A name has 67px beside its circle (site.css,
+    // .options). If any word here is wider than that at 14px (--fs-body), the window's choices step down to 12px
+    // (--fs-small). Words are measured off-screen once, when the rows are built; a hyphen is a break point too. Only a
+    // word too wide even at 12px (none in the demo menu) lets its own choice take two columns, so it never breaks.
+    const font = document.documentElement.dir === 'rtl' ? 'Tajawal' : '"Open Sans"';
+    const widest = (label) => Math.max(0, ...label.replace(/-/g, '- ').split(/\s+/).map((word) => textWidth(word, `400 14px ${font}`)));
+    const wide = new Map(product.options.flatMap((group) => group.choices.map((choice) => [choice, widest(choice.label)])));
+    const compact = Math.max(0, ...wide.values()) > 67;
+    [...optionsHost.children].forEach((wrap, i) => {
+      wrap.classList.toggle('is-compact', compact);
+      product.options[i].choices.forEach((choice, j) => { if (wide.get(choice) * 12 / 14 > 67) wrap.querySelector('.options').children[j].style.gridColumn = 'span 2'; });
     });
     builtGroups.set(product, [...optionsHost.children]);
     syncOptionGroups();
