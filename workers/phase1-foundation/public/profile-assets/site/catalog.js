@@ -1154,8 +1154,8 @@
     if (sheetDesc.textContent !== (p.longDesc ?? '')) sheetDesc.textContent = p.longDesc ?? '';
     renderDetails(p.details);
     renderGroups(p);
-    // a deal shows its original price struck through before the price (final-next's sheet-was)
-    sheetPrice.innerHTML = `${p.was ? `<s class="sheet-was">${SiteEscape.html(p.was.toFixed(2))}</s>` : ''}<span>${SiteEscape.html(p.price.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></span>`;
+    // a deal shows its original price struck through under the price (owner, Dec 11)
+    sheetPrice.innerHTML = `<span>${SiteEscape.html(p.price.toFixed(2))} <span class="cur">${SiteEscape.html(CURRENCY)}</span></span>${p.was ? `<s class="sheet-was">${SiteEscape.html(p.was.toFixed(2))}</s>` : ''}`;
     // a name wider than the room the price leaves steps down a size; the text is measured off-screen, so nothing is laid out
     const font = document.documentElement.dir === 'rtl' ? 'Tajawal' : 'Poppins';
     const room = 290 - textWidth(`${p.price.toFixed(2)} `, `600 18px ${font}`) - textWidth(CURRENCY, `600 14.4px ${font}`);

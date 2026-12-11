@@ -1320,10 +1320,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-was { font-size: var(--fs-body); }
   /* The window's price column stays narrow so the name keeps one line (owner, Dec 11): the price is 18px and a name too
      long for the room left steps down to 18px (catalog.js measures the text, no layout). The price sits on the name's
-     first line (shared baseline); an old price hangs small above it, out of the flow, so it never pushes the name down. */
+     first line (shared baseline); an old price sits small under it, lined up with its end (owner, Dec 11). */
   .sheet-head { align-items: baseline; }
-  .sheet-price { position: relative; font-size: var(--fs-title); }
-  .sheet-price .sheet-was { position: absolute; inset-inline-end: 0; bottom: 100%; margin: 0; font-size: var(--fs-small); line-height: 1.2; white-space: nowrap; }
+  .sheet-price { display: flex; flex-direction: column; align-items: flex-end; font-size: var(--fs-title); }
+  .sheet-price .sheet-was { margin: 0; font-size: var(--fs-small); line-height: 1.2; white-space: nowrap; }
   .sheet-name.is-long { font-size: var(--fs-title); }
   .sheet-total-value { font-size: var(--fs-title); }
   .sheet-total-was { font-size: var(--fs-small); }
@@ -1905,7 +1905,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .step-mark.plus::after, .close-mark::after { transform: rotate(90deg); }
   .close-mark { color: inherit; transform: rotate(45deg); }
   .sheet-close-copy { pointer-events: none; }
-  .sheet-dialog:has(.sheet-close-copy) #sheet-close { opacity: 0 !important; }
+  .sheet-dialog:has(.sheet-close-copy) [data-md-lift] { opacity: 0 !important; }
   .group-label { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; text-transform: uppercase; }
   /* Field labels keep the uppercase look but take the prototype's 18px label line, so fields are 74px tall and the windows match. */
   .pay-field > .group-label { line-height: 18px; }

@@ -35,6 +35,6 @@ describe("gallery photo window", () => {
     expect(html).toContain('<dialog class="md-dialog sheet-dialog" id="gallery-view"');
     const templates = [...html.matchAll(/<template>(.*?)<\/template>/g)].map((m) => (m[1] ?? "").match(/class="gallery-extra"/g)?.length ?? 0);
     expect(templates).toEqual([4, 2, 4]);
-    expect(html).toContain('alt="Coffee at the bar" width="460" height="264" loading="lazy"');
+    expect(html).toContain('alt="Coffee at the bar" width="460" height="264" decoding="async"');
   });
 });

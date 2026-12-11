@@ -76,7 +76,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 <dialog class="md-dialog sheet-dialog" id="item-sheet" aria-labelledby="sheet-name">
   <div class="md-overlay"></div>
   <div class="md-surface sheet" data-part="surface">
-    <button class="sheet-close" id="sheet-close" type="button" aria-label="Close" data-md-close>
+    <button class="sheet-close" id="sheet-close" type="button" aria-label="Close" data-md-close data-md-lift>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5333 1.52C13.8 1.25333 14.2133 1.25333 14.48 1.52C14.7467 1.78667 14.7467 2.2 14.48 2.46667L8.94933 7.99067L14.48 13.52C14.7467 13.7867 14.7467 14.2 14.48 14.4667C14.3467 14.6 14.1733 14.6667 14.0133 14.6667H14C13.9126 14.6677 13.8259 14.6505 13.7455 14.616C13.6651 14.5816 13.5929 14.5307 13.5333 14.4667L8 8.936L2.46667 14.4667C2.33333 14.6 2.16 14.6667 2 14.6667C1.91234 14.6679 1.8254 14.6508 1.74478 14.6163C1.66417 14.5819 1.59168 14.5309 1.532 14.4667C1.26533 14.2 1.26533 13.7867 1.532 13.52L7.05733 7.99333L1.53333 2.46667C1.26667 2.2 1.26667 1.78667 1.53333 1.52C1.8 1.25333 2.21333 1.25333 2.48 1.52L8.00533 7.04667L13.5333 1.52Z" fill="currentColor"/></svg>
     </button>
 

@@ -315,15 +315,30 @@
   });
 
   // Gallery: a tap on a photo fills the photo window before it opens (morph-dialog.js grows it out of the photo): the
-  // photo across the top, already on screen, and the card's extra photos copied from its template, two to a row.
+  // photo across the top, already on screen, and the card's extra photos, two to a row. The extras start downloading
+  // and decoding before the tap: when a photo sits in view (unless the phone asks to save data) and again on the
+  // finger's first touch, so they are drawn when the window opens. Each card keeps its loaded extras for the next open.
   const view = document.getElementById('gallery-view');
-  if (view) document.addEventListener('click', (e) => {
-    const card = e.target.closest?.('.gallery-card[aria-controls="gallery-view"]');
-    if (!card || view.open) return;
-    const photo = card.querySelector('img'), main = view.querySelector('.gallery-main');
-    main.src = photo.currentSrc || photo.src;
-    main.alt = photo.alt;
-    view.setAttribute('aria-label', photo.alt || view.getAttribute('aria-label'));
-    view.querySelector('.gallery-grid').replaceChildren(card.querySelector('template').content.cloneNode(true));
-  }, true);
+  if (view) {
+    const cardOf = (t) => t.closest?.('.gallery-card[aria-controls="gallery-view"]');
+    const warm = (card) => card._extras || (card._extras = [...document.importNode(card.querySelector('template').content, true).children]
+      .map((img) => { img.decode?.().catch(() => {}); return img; }));
+    const net = navigator.connection;
+    if (!net?.saveData && !/2g/.test(net?.effectiveType || '') && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+        if (en.isIntersecting) { io.unobserve(en.target); warm(en.target); }
+      }), { threshold: 0.6 });
+      document.querySelectorAll('.gallery-card[aria-controls="gallery-view"]').forEach((card) => io.observe(card));
+    }
+    document.addEventListener('pointerdown', (e) => { const card = cardOf(e.target); if (card) warm(card); }, { capture: true, passive: true });
+    document.addEventListener('click', (e) => {
+      const card = cardOf(e.target);
+      if (!card || view.open) return;
+      const photo = card.querySelector('img'), main = view.querySelector('.gallery-main');
+      main.src = photo.currentSrc || photo.src;
+      main.alt = photo.alt;
+      view.setAttribute('aria-label', photo.alt || view.getAttribute('aria-label'));
+      view.querySelector('.gallery-grid').replaceChildren(...warm(card));
+    }, true);
+  }
 })();
