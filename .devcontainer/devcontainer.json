@@ -1,0 +1,15 @@
+{
+  "name": "NexTap demo",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "hostRequirements": { "cpus": 2 },
+  "containerEnv": {
+    "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS": ".app.github.dev"
+  },
+  "postCreateCommand": "npm install --no-audit --no-fund",
+  "postStartCommand": "bash .devcontainer/start-demo.sh",
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": { "label": "NexTap demo (open /local/preview/site)", "onAutoForward": "notify" },
+    "8789": { "label": "Local worker", "onAutoForward": "silent" }
+  }
+}
