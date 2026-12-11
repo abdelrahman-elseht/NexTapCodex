@@ -6,7 +6,7 @@ import { sha256Hex } from "../digests";
 import { DomainError } from "../errors";
 import { verifyR2Object } from "../operations";
 import type { PublicationMediaRow } from "./index";
-import { putStaticOnce, staticMediaKey } from "../public-static-host";
+import { putStatic, staticMediaKey, storedCopyMatches } from "../public-static-host";
 
 export function derivativeObjectKey(asset: Pick<PublicationMediaRow, "business_id" | "page_id" | "sha256" | "content_type"> & { object_key?: string }): string {
   const extension = asset.content_type === "image/webp" ? "webp" : "avif";
@@ -20,6 +20,15 @@ export async function writePublicDerivatives(
   media: PublicationMediaRow[],
 ): Promise<void> {
   await Promise.all(media.map(async (asset) => {
+    // Both public files are named by the photo's SHA-256, so a file R2 already holds with that SHA-256 and size is this photo.
+    // Two head() calls then replace reading the private original, hashing it, writing it and reading it back. A new photo
+    // has no derivative yet, so it costs one head(), as before. The static host serves the page's /media/<publicId>.<ext>
+    // address straight from the second key (public-static-host.ts).
+    const derivativeKey = derivativeObjectKey(asset);
+    const staticKey = staticMediaKey(asset.publicId, asset.content_type);
+    const hasDerivative = storedCopyMatches(await env.PUBLIC_OUTPUT.head(derivativeKey), asset.sha256, asset.byte_length);
+    const hasStaticCopy = hasDerivative && storedCopyMatches(await env.PUBLIC_OUTPUT.head(staticKey), asset.sha256, asset.byte_length);
+    if (hasStaticCopy) return;
     const object = await env.PRIVATE_MEDIA.get(asset.object_key);
     if (!object) throw new DomainError("publication_media_source_missing", 409);
     const sourceBytes = new Uint8Array(await object.arrayBuffer());
@@ -27,9 +36,8 @@ export async function writePublicDerivatives(
     if (sourceHash !== asset.sha256 || sourceBytes.byteLength !== asset.byte_length) {
       throw new DomainError("publication_media_source_invalid", 409);
     }
-    await writeAndVerify(env.PUBLIC_OUTPUT, derivativeObjectKey(asset), sourceBytes, asset.sha256, asset.content_type);
-    // The static host serves the page's /media/<publicId>.<ext> address straight from this key (public-static-host.ts).
-    await putStaticOnce(env.PUBLIC_OUTPUT, staticMediaKey(asset.publicId, asset.content_type), sourceBytes, asset.sha256, asset.content_type);
+    if (!hasDerivative) await writeAndVerify(env.PUBLIC_OUTPUT, derivativeKey, sourceBytes, asset.sha256, asset.content_type);
+    if (!hasStaticCopy) await putStatic(env.PUBLIC_OUTPUT, staticKey, sourceBytes, asset.sha256, asset.content_type);
   }));
 }
 

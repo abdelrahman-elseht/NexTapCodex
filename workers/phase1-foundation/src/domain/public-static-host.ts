@@ -4,7 +4,7 @@
 // Excludes rendering, publication activation (publication.ts), hashed site files (publication-site-assets.ts) and the
 // private-to-public photo copy (publication-media/derivatives.ts).
 //
-// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticMediaKey, putStaticOnce, queueStaticPageStatement,
+// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
 // queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
@@ -30,13 +30,24 @@ export const staticPageKey = (slug: string) => `b/${slug}`;
 export const staticMediaKey = (publicId: string, contentType: string) =>
   `media/${publicId}.${contentType === "image/webp" ? "webp" : "avif"}`;
 
-/** Writes a content-addressed file unless R2 already holds it. R2 itself checks the SHA-256 before it stores the bytes. */
-export async function putStaticOnce(bucket: R2Bucket, key: string, bytes: Uint8Array<ArrayBuffer>, sha256: string,
-  contentType: string, cacheControl = IMMUTABLE): Promise<boolean> {
-  const existing = await bucket.head(key);
-  if (existing && existing.customMetadata?.sha256 === sha256 && existing.size === bytes.byteLength) return false;
+/** True when a head() result is a stored copy of exactly these bytes (the SHA-256 recorded at write time and the size). */
+export function storedCopyMatches(object: { size: number; customMetadata?: Record<string, string> } | null,
+  sha256: string, byteLength: number): boolean {
+  return Boolean(object && object.customMetadata?.sha256 === sha256 && object.size === byteLength);
+}
+
+/** Writes a content-addressed file. R2 itself checks the SHA-256 before it stores the bytes. */
+export async function putStatic(bucket: R2Bucket, key: string, bytes: Uint8Array<ArrayBuffer>, sha256: string,
+  contentType: string, cacheControl = IMMUTABLE): Promise<void> {
   await bucket.put(key, bytes, { sha256, httpMetadata: { contentType, cacheControl },
     customMetadata: { sha256, byteLength: String(bytes.byteLength) } });
+}
+
+/** Writes a content-addressed file unless R2 already holds it. */
+export async function putStaticOnce(bucket: R2Bucket, key: string, bytes: Uint8Array<ArrayBuffer>, sha256: string,
+  contentType: string, cacheControl = IMMUTABLE): Promise<boolean> {
+  if (storedCopyMatches(await bucket.head(key), sha256, bytes.byteLength)) return false;
+  await putStatic(bucket, key, bytes, sha256, contentType, cacheControl);
   return true;
 }
 
