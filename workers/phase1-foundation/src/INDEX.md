@@ -4,6 +4,6 @@ Purpose: Contains the worker entry point, environment typing, template registrat
 
 Boundary: Source modules own runtime behavior; SQL schema and test-only fixtures are maintained in `infra` and `tests`.
 
-Important child folders: [browser-media](browser-media/INDEX.md), [domain](domain/INDEX.md), [profile-ui](profile-ui/INDEX.md), [routes](routes/INDEX.md), and [security](security/INDEX.md). Entry points include `index.ts`, `env.ts`, and `profile-templates.ts`. `cron-schedules.ts` holds the scheduled handler's cron expressions (kept out of `index.ts`: Wrangler rejects non-handler exports of the Worker entry).
+Important child folders: [browser-media](browser-media/INDEX.md), [domain](domain/INDEX.md), [profile-ui](profile-ui/INDEX.md), [routes](routes/INDEX.md), and [security](security/INDEX.md). Entry points include `index.ts`, `env.ts`, and `profile-templates.ts`. `cron-schedules.ts` holds the scheduled handler's cron expressions (kept out of `index.ts`: Wrangler rejects non-handler exports of the Worker entry). `scheduled-work.ts` runs the cron jobs and stops each run before the subrequest limit.
 
 Navigation: Parent [Phase 1 foundation index](../INDEX.md).

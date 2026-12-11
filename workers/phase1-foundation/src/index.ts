@@ -12,23 +12,21 @@ import { renderSitePage, renderSitePageRaw } from "./profile-ui/site/render-site
 import { northsideDemoProfileAr } from "./profile-ui/site/site-demo-ar";
 import { getProfileTemplate } from "./profile-templates";
 import { DomainError } from "./domain/errors";
-import { expireWifiLeads, trackingSelectionForPublication } from "./domain/owner-features";
+import { trackingSelectionForPublication } from "./domain/owner-features";
 import { createBusiness, createPage, renamePage } from "./domain/pages";
 import { updateSection } from "./domain/drafts";
 import { getEntitlements } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
 import { hashedSiteAsset, siteAssetContentType } from "./domain/publication-site-assets";
-import { refreshQueuedStaticPages, refreshStaticPage } from "./domain/public-static-host";
+import { refreshStaticPage } from "./domain/public-static-host";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows } from "./domain/publication-media";
 import { resolveProfilePresentation } from "./domain/profile-presentation";
 import { resolveQuickActionsPerRow } from "./domain/profile-quick-actions";
 import { getBusinessBrandSettings } from "./domain/staff-brand";
-import { repairCatalogReference } from "./domain/catalog-publication";
 import { getDraftCatalogPreview } from "./domain/catalog";
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "./domain/schedule-effects";
-import { claimDueScheduleWork, finishScheduleTransition } from "./domain/schedules";
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
-import { SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "./cron-schedules";
+import { processScheduledWork } from "./scheduled-work";
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -383,67 +381,6 @@ export const scheduled: ExportedHandlerScheduledHandler<Env> = async (controller
 
 // Workers dispatches cron events to the default export's scheduled handler, so the named export alone never runs.
 export default Object.assign(app, { scheduled });
-
-async function processScheduledWork(env: Env, scheduledAt: number, cron: string): Promise<void> {
-  const db = env.DB;
-  const now = new Date(scheduledAt).toISOString();
-  if (cron === WIFI_LEAD_EXPIRY_CRON) {
-    try {
-      await expireWifiLeads(db, now);
-    } catch {
-      console.error(JSON.stringify({ code: "wifi_lead_expiry_failed" }));
-    }
-    return;
-  }
-  if (cron !== SCHEDULE_CATALOG_CRON) {
-    console.error(JSON.stringify({ code: "unknown_cron" }));
-    return;
-  }
-  const due = await db.prepare(`SELECT EXISTS(SELECT 1 FROM page_schedule_work
-      WHERE state IN ('pending','failed') AND due_at_utc <= ?) OR
-    EXISTS(SELECT 1 FROM catalog_reference_reconciliation) OR
-    EXISTS(SELECT 1 FROM static_page_sync) AS due`).bind(now).first<{ due: number }>();
-  if (!due?.due) return;
-  const catalogRepairs = await db.prepare(`SELECT page_id AS pageId FROM catalog_reference_reconciliation
-    ORDER BY updated_at LIMIT 50`).all<{ pageId: string }>();
-  for (const repair of catalogRepairs.results ?? []) {
-    await repairCatalogReference(env, repair.pageId, now);
-  }
-  // Static copies a publish or other change could not refresh at the time (its own request refreshes them at once).
-  await refreshQueuedStaticPages(env, 20, staleBefore(scheduledAt));
-  const work = await claimDueScheduleWork(db, { nowUtc: now, limit: 50 });
-  for (const item of work) {
-    try {
-      const target = await db.prepare(`SELECT p.business_id, p.id AS page_id, p.draft_revision FROM page_schedules s
-        JOIN business_pages p ON p.id = s.page_id
-        JOIN page_schedule_work w ON w.schedule_id = s.id AND w.page_id = s.page_id AND w.generation = s.generation
-        WHERE w.id = ? AND w.generation = ? AND w.state = 'claimed' AND s.state IN ('scheduled','active')`)
-        .bind(item.id, item.generation).first<{ business_id: string; page_id: string; draft_revision: number }>();
-      if (!target) throw new Error("stale_schedule_generation");
-      if (item.transition !== "start" && item.transition !== "end") throw new Error("invalid_schedule_transition");
-      await publishPage(env, {
-        actorId: "system:scheduler", businessId: target.business_id, pageId: target.page_id,
-        expectedDraftRevision: target.draft_revision, operationId: `schedule:${item.operationId}`,
-        idempotencyKey: item.operationId,
-        scheduledTransition: {
-          workId: item.id, scheduleId: item.scheduleId, generation: item.generation,
-          transition: item.transition,
-        },
-      });
-    } catch (error) {
-      await finishScheduleTransition(db, {
-        workId: item.id, generation: item.generation, completedAt: new Date().toISOString(),
-        success: false, errorCode: error instanceof Error ? error.name : "transition_failed",
-      });
-    }
-  }
-}
-
-
-// A queue row younger than a minute belongs to a request that is still refreshing it.
-function staleBefore(scheduledAt: number): string {
-  return new Date(scheduledAt - 60_000).toISOString();
-}
 
 function validateProfileModel(value: BusinessProfileViewModel): void {
   if (!value || typeof value !== "object" || !["en", "ar"].includes(value.language) ||

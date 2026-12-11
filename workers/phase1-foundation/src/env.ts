@@ -35,6 +35,9 @@ export interface Env {
   // URLs (domain/public-static-host.ts). Unset locally, so nothing is purged there.
   CACHE_PURGE_ZONE_ID?: string;
   CACHE_PURGE_API_TOKEN?: string;
+  // The plan's subrequest limit per invocation, which the cron stops under (domain/subrequest-budget.ts). Unset: the free
+  // plan (1,000 to Cloudflare services, 50 to the internet). Paid plan: 10000.
+  CRON_SUBREQUEST_LIMIT?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;

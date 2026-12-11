@@ -200,7 +200,7 @@ export async function claimDueScheduleWork(db: D1Database, input: { nowUtc: stri
   if (!Number.isFinite(Date.parse(input.nowUtc))) throw new DomainError("invalid_schedule_time", 400);
   const candidates = await db.prepare(`SELECT w.* FROM page_schedule_work w JOIN page_schedules s
       ON s.id = w.schedule_id AND s.page_id = w.page_id AND s.generation = w.generation AND s.state IN ('scheduled','active')
-    WHERE w.state IN ('pending','failed') AND w.due_at_utc <= ? ORDER BY w.due_at_utc LIMIT ?`)
+    WHERE w.state IN ('pending','failed') AND w.due_at_utc <= ? ORDER BY w.attempts, w.due_at_utc LIMIT ?`)
     .bind(new Date(input.nowUtc).toISOString(), input.limit).all<WorkRow>();
   const claimed: ScheduleWork[] = [];
   for (const work of candidates.results ?? []) {
@@ -211,6 +211,14 @@ export async function claimDueScheduleWork(db: D1Database, input: { nowUtc: stri
     if (update.meta.changes === 1) claimed.push({ ...mapWork(work), state: "claimed", attempts: work.attempts + 1 });
   }
   return claimed;
+}
+
+/** Puts claimed work that a cron run stopped before back to pending, without counting it as an attempt, so the next run
+ *  takes it first. One D1 batch, whatever the number of items. */
+export async function releaseScheduleWork(db: D1Database, items: Array<{ id: string; generation: number }>): Promise<void> {
+  if (items.length === 0) return;
+  await db.batch(items.map((item) => db.prepare(`UPDATE page_schedule_work SET state = 'pending', attempts = MAX(attempts - 1, 0)
+    WHERE id = ? AND generation = ? AND state = 'claimed'`).bind(item.id, item.generation)));
 }
 
 export async function finishScheduleTransition(db: D1Database, input: {

@@ -24,6 +24,8 @@ export interface StaticHostEnvironment {
   /** Cloudflare zone of that origin, and an API token that may only purge its cache. Both unset: nothing is purged. */
   CACHE_PURGE_ZONE_ID?: string;
   CACHE_PURGE_API_TOKEN?: string;
+  /** fetch() for the purge call. The cron passes a metered one (subrequest-budget.ts); requests use the global fetch. */
+  fetchExternal?: typeof fetch;
 }
 
 export const staticPageKey = (slug: string) => `b/${slug}`;
@@ -139,11 +141,16 @@ export async function refreshBusinessStaticPages(env: StaticHostEnvironment, bus
 }
 
 /** Cron: repairs pages whose static copies a crash or an error left out of date. */
-export async function refreshQueuedStaticPages(env: StaticHostEnvironment, limit = 20, queuedBefore = new Date().toISOString()): Promise<number> {
+export async function refreshQueuedStaticPages(env: StaticHostEnvironment, limit = 20, queuedBefore = new Date().toISOString(),
+  canStart: () => boolean = () => true): Promise<number> {
   const rows = await env.DB.prepare("SELECT page_id AS pageId FROM static_page_sync WHERE queued_at <= ? ORDER BY queued_at LIMIT ?")
     .bind(queuedBefore, limit).all<{ pageId: string }>();
   let done = 0;
-  for (const row of rows.results ?? []) if (await refreshStaticPage(env, row.pageId)) done += 1;
+  // A row the run stops before stays queued (oldest first), so the next run starts with it.
+  for (const row of rows.results ?? []) {
+    if (!canStart()) break;
+    if (await refreshStaticPage(env, row.pageId)) done += 1;
+  }
   return done;
 }
 
@@ -178,7 +185,7 @@ export async function storeSharedStaticFiles(env: StaticHostEnvironment, source:
  * Purges these paths of the static host from Cloudflare's cache, by URL (never everything). Does nothing when the zone or
  * token is not configured, which is the case locally. Throws when Cloudflare refuses, so the caller keeps its retry.
  */
-export async function purgePublicUrls(env: StaticHostEnvironment, paths: string[], send: typeof fetch = fetch): Promise<number> {
+export async function purgePublicUrls(env: StaticHostEnvironment, paths: string[], send: typeof fetch = env.fetchExternal ?? fetch): Promise<number> {
   const origin = env.PUBLIC_PROFILE_ORIGIN?.trim().replace(/\/$/, "");
   const zone = env.CACHE_PURGE_ZONE_ID?.trim();
   const token = env.CACHE_PURGE_API_TOKEN?.trim();
