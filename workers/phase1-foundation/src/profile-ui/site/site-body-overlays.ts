@@ -173,6 +173,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
           <div><span class="group-label">Password</span><p class="wifi-value" id="wifi-pass"></p></div>
           <button class="wifi-copy" id="wifi-copy-pass" type="button">Copy password</button>
         </div>
+        <button class="wifi-flip-back" id="wifi-flip-back" type="button">Back to details</button>
       </div>
     </div>
   </div>

@@ -105,6 +105,8 @@
     real.style.visibility = "hidden"
     const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
     fly.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
+    // a close hands over to the real card (blurred glass and all, faded in underneath) as the copy lands
+    if (!opening) fly.animate([{ opacity: 1 }, { opacity: 1, offset: 0.72 }, { opacity: 0 }], { duration: ms, fill: "both" })
     // the card's layers over the photo (blur, name, price, +): they fade out early in an open and fade in during the
     // last part of a close, while the copy shrinks, so they arrive together with the photo
     const layers = opening ? [{ opacity: 1 }, { opacity: 0, offset: 0.25 }, { opacity: 0 }]
@@ -139,18 +141,38 @@
   }
   const dropClip = (d) => { d._clip?.cancel(); d._clip = null }
 
-  const liftClose = (d) => {
+  // The X is copied out of the window during the morph, so it is not stretched with the surface. The copy rides the
+  // window's corner: it travels between the card's corner and the window's corner with the window's own easing, fades in
+  // as an open lands and fades out early in a close, so it arrives and leaves with the window.
+  const liftClose = (d, t, opening, ms) => {
     const close = d.querySelector("#sheet-close")
     if (!close) return
     unliftClose(d)
-    // Copy the close control during the morph so it remains fixed to the sheet corner.
     const surface = surfaceOf(d)
     const copy = document.createElement("span")
     copy.className = "sheet-close sheet-close-copy"
     copy.setAttribute("aria-hidden", "true")
-    copy.style.inset = `${surface.offsetTop + close.offsetTop}px auto auto ${surface.offsetLeft + close.offsetLeft}px`
+    const left = surface.offsetLeft + close.offsetLeft
+    const top = surface.offsetTop + close.offsetTop
+    copy.style.inset = `${top}px auto auto ${left}px`
     copy.appendChild(close.firstElementChild.cloneNode())
     d.appendChild(copy)
+    if (!t) return
+    // where the X's corner lands on the card when the surface is scaled onto it (screen pixels, then the dialog's own)
+    const z = zoomOf()
+    const SL = surface.getBoundingClientRect()
+    const CS = t.getBoundingClientRect()
+    const sx = CS.width / SL.width, sy = CS.height / SL.height
+    const X = close.getBoundingClientRect()
+    const dx = (CS.left + (X.left - SL.left) * sx - X.left) / z
+    const dy = (CS.top + (X.top - SL.top) * sy - X.top) / z
+    const atCard = { transform: `translate(${dx}px, ${dy}px) scale(${Math.min(1, Math.min(sx, sy))})` }
+    const atWindow = { transform: "translate(0px, 0px) scale(1)" }
+    const ease = getComputedStyle(root).getPropertyValue("--md-ease").trim() || "ease-out"
+    copy.style.transformOrigin = "0 0"
+    copy.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
+    copy.animate(opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }]
+                         : [{ opacity: 1 }, { opacity: 0, offset: 0.35 }, { opacity: 0 }], { duration: ms, fill: "both" })
   }
 
   const unliftClose = (d) => clear(d, ".sheet-close-copy")
@@ -171,7 +193,7 @@
     reset(d)                                      // clear anything a previous close left behind before this open
     surfaceOf(d).scrollTop = 0                    // the window's surface is its scroll box (final-next .sheet)
     if (reduced()) return
-    liftClose(d)
+    liftClose(d, t, true, msOf("--md-open"))      // measured at rest, like place()
     place(d, t, zoomOf())                         // measured at rest, before any transform
     flyPhoto(d, t, true, msOf("--md-open"))       // also measured at rest
     underBar(d, t, true, msOf("--md-open"))
@@ -196,9 +218,8 @@
     const t = triggerFor(d)
     // no live card to fly back to (reduced motion, or a cart line re-rendered by Save): close without a flight to a detached node
     if (!t || !t.isConnected || reduced()) { d.close(); return }
-    liftClose(d)
-    // the X goes first (owner): it fades out at once instead of waiting at the corner while the window flies back
-    d.querySelector(".sheet-close-copy")?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "forwards" })
+    // the X leaves with the window: it rides the corner back toward the card and fades out early
+    liftClose(d, t, false, msOf("--md-close"))
     place(d, t, zoomOf())                         // at rest, so these are the true boxes
     flyPhoto(d, t, false, msOf("--md-close"))
     underBar(d, t, false, msOf("--md-close"))

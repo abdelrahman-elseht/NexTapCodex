@@ -252,8 +252,12 @@
     showDetails();
     submitLead().catch(() => {});
   });
-  // closing the window shows the form again
+  // closing the window shows the form again; so does Back to details, with the same flip
   wifiDlg.addEventListener("close", () => wifiSheet.classList.remove("is-flipped"));
+  document.getElementById("wifi-flip-back")?.addEventListener("click", () => {
+    wifiSheet.classList.remove("is-flipped");
+    wifiGet.focus({ preventScroll: true });
+  });
   document.getElementById("wifi-ssid").textContent = WIFI.ssid;
   document.getElementById("wifi-copy-name").addEventListener("click", (e) => copyText(WIFI.ssid, e.currentTarget));
   const passCopy = document.getElementById("wifi-copy-pass");

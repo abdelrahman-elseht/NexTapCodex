@@ -103,7 +103,7 @@
         <p dir="auto" class="product-desc">${SiteEscape.html(p.desc)}</p>
       </div>
       <button class="product-add" type="button" aria-label="${SiteEscape.html(SiteCopy.t('Add {name}', { name: p.name }))}">
-        <img src="/profile-assets/site/assets/icon-plus.svg" alt="">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="#2D0917" stroke-width="1.33333" stroke-linecap="round" aria-hidden="true"><path d="M8 3.3333v9.3334M3.3333 8h9.3334"/></svg>
       </button>`;
     if (sticker) card.querySelector('.glass').after(document.createRange().createContextualFragment(sticker));
     // The click fills the item window before the morphing dialog opens from this card.

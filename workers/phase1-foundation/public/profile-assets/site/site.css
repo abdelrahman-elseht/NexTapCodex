@@ -895,6 +895,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     display: flex;
     align-items: center;
     justify-content: center;
+    /* its own layer, like .product-info: iOS Safari otherwise drops it under the glass for a moment while a page
+       slides or a category is swapped. The plus is inline SVG, so a newly built card has nothing left to decode. */
+    will-change: transform;
   }
   .product-add svg { width: 16px; height: 16px; }
 
@@ -1071,7 +1074,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-dialog.md-closing [data-part="surface"] > :not(.sheet-photos), .md-dialog.md-closing [data-part="surface"] .photo-dots { opacity: 0 !important; }
   .md-dialog.md-closing [data-part], .md-dialog.md-closing .md-overlay { transition-duration: var(--md-close); }
   .md-dialog.md-snap [data-part], .md-dialog.md-snap .md-overlay { transition: none !important; }
-  .md-photo-fly { position: absolute; margin: 0; pointer-events: none; }
+  .md-photo-fly { position: absolute; margin: 0; pointer-events: none; contain: layout paint; }
+  /* The flying card's box changes size every frame; a live blur on it is redrawn each frame and made the flight
+     stutter on iPhones. The copy shows the glass shade without the blur, and a close crossfades it to the real card. */
+  .md-photo-fly .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
   /* the window's X while a morph flight runs: a copy above the flying photo (see liftClose in app.js) */
   .md-close-lift { position: absolute; left: 0; top: 0; width: 32px; height: 32px; margin: 0; border-radius: 105px; background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; transform-origin: 0 0; pointer-events: none; z-index: 3; }
   .md-close-lift svg { width: 16px; height: 16px; }
@@ -1330,13 +1336,21 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .pay-note, .wifi-error { color: var(--small-txt); font: 400 var(--fs-small)/normal 'Open Sans', sans-serif; }
 
   /* Wi-Fi window: the window itself flips (same timing as the services flip cards) */
-  .md-surface.wifi-sheet { position: relative; width: 358px; height: 470px; padding: 0; perspective: 1200px; }
+  /* The surface is see-through and each face has the window's rounded corners: a white surface showed as a sliver
+     beside the dark back face while the card turned. */
+  .md-surface.wifi-sheet { position: relative; width: 358px; height: 470px; padding: 0; perspective: 1200px; background: transparent; }
   .wifi-card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 750ms cubic-bezier(0.33, 0, 0.2, 1); }
   .wifi-sheet.is-flipped .wifi-card { transform: rotateY(180deg); }
-  .wifi-face { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 16px 20px; background: var(--white); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: visibility 0s linear 600ms; }
+  /* Each face is shown only while it faces the guest: the faces swap at 240ms, when the card is edge-on (the halfway
+     point of this easing), in both directions. Before, the front stayed visible until 600ms, and on iPhones a button
+     that had its own layer (the tap wobble) ignored the hidden backface and showed mirrored on the back. */
+  .wifi-face { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 16px 20px; border-radius: 28px; overflow: hidden; background: var(--white); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: visibility 0s linear 240ms; }
+  .wifi-face * { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .wifi-back { transform: rotateY(180deg); background: var(--primary); color: var(--white); align-items: center; visibility: hidden; }
-  .wifi-sheet.is-flipped .wifi-back { visibility: visible; transition: visibility 0s linear 0s; }
+  .wifi-sheet.is-flipped .wifi-back { visibility: visible; }
   .wifi-sheet.is-flipped .wifi-front { visibility: hidden; }
+  .wifi-flip-back { margin-top: auto; padding: 6px 12px; border-radius: var(--radius-button); color: rgba(248, 244, 236, 0.85); font: 600 var(--fs-small)/normal 'Open Sans', sans-serif; text-decoration: underline; text-underline-offset: 3px; }
+  .wifi-flip-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .wifi-front .pay-title { padding-right: 44px; }
   .wifi-back .pay-title { color: var(--white); }
   .wifi-back .pay-desc { color: rgba(248, 244, 236, 0.75); text-align: center; }

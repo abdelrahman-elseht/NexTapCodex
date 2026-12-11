@@ -55,6 +55,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Network name": "اسم الشبكة",
   "Password": "كلمة المرور",
   "Copy name": "نسخ الاسم",
+  "Back to details": "العودة إلى البيانات",
   "Copy password": "نسخ كلمة المرور",
   "Wi-Fi QR code": "رمز QR للواي فاي",
   "Wi-Fi network QR code": "رمز QR لشبكة الواي فاي",
