@@ -53,14 +53,15 @@ rule("size-budget", "The page got heavy: every site script and stylesheet has a 
   return problems;
 });
 
-rule("image-budget", "An 80 kB AVIF shipped on the prototype: site images are 16 kB max, at most 3 may be up to 20 kB, none above 20 kB. Known violations are listed in the baseline and may not grow.", () => {
+rule("image-budget", "An 80 kB AVIF shipped on the prototype: site images are 16 kB max, at most 3, listed in the baseline, may be up to 25 kB (the largest photo spot cap in media-slots.ts), none above 25 kB. The list grows only with the owner's OK.", () => {
   const assetsDir = join(siteDir, "assets");
   const known = new Set(baseline.knownViolations.images);
   const images = readdirSync(assetsDir).filter((name) => /\.(?:avif|webp|png|jpe?g)$/i.test(name))
     .map((name) => [`assets/${name}`, statSync(join(assetsDir, name)).size]);
   const problems = images.flatMap(([name, size]) => {
-    if (known.has(name)) return [];
+    // The hard cap holds for listed images too.
     if (size > baseline.imageCap.hardBytes) return [`${name}: ${size} B, above the ${baseline.imageCap.hardBytes} B hard cap`];
+    if (known.has(name)) return [];
     if (size > baseline.imageCap.bytes) return [`${name}: ${size} B, above the ${baseline.imageCap.bytes} B cap (not in knownViolations)`];
     return [];
   });

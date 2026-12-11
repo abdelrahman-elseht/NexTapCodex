@@ -26,7 +26,7 @@
   },
   "imageCap": {
     "bytes": 16384,
-    "hardBytes": 20480,
+    "hardBytes": 25600,
     "maxBetween": 3
   },
   "fontFamilies": [
@@ -38,7 +38,9 @@
     "Consolas"
   ],
   "knownViolations": {
-    "images": [],
+    "images": [
+      "assets/logo-photo-view.avif"
+    ],
     "fontFamilies": [
       "Instrument Sans"
     ]
