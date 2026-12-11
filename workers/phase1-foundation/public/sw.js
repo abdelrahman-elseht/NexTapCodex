@@ -82,6 +82,31 @@ async function cacheProfileResources(cache, html, pageUrl) {
   await Promise.all(paths.map((url) => cacheSharedResource(cache, url)));
 }
 
+// A file already saved is not fetched again; a new one may come from the browser's own cache, so no data is spent twice.
+async function cacheIfMissing(cache, url) {
+  const request = new Request(url);
+  if (await cache.match(request)) return;
+  const response = await fetch(request);
+  if (response.ok) await cache.put(request, response);
+}
+
+const PHOTO_DELAY_MS = 8000;   // after the intro and first-view loading, so the saved photos never slow the first screen
+const PHOTO_LIMIT = 200;       // a very large menu stops here; photos the visitor opens are still saved as they load
+
+// The Wi-Fi QR is saved at once (one small file and its script). Menu and item-window photos the visitor has not opened
+// follow later, two at a time, and not at all when the visitor asked the browser to save data.
+async function cacheOfflineExtras(cache, html, pageUrl) {
+  const { qr, photos } = profileSwRouting.offlineExtras(html, pageUrl);
+  await Promise.all(qr.map((url) => cacheIfMissing(cache, url).catch(() => {})));
+  if (photos.length === 0 || self.navigator.connection?.saveData) return;
+  await new Promise((resolve) => setTimeout(resolve, PHOTO_DELAY_MS));
+  const queue = photos.slice(0, PHOTO_LIMIT);
+  const next = async () => {
+    for (let url = queue.shift(); url; url = queue.shift()) await cacheIfMissing(cache, url).catch(() => {});
+  };
+  await Promise.all([next(), next()]);
+}
+
 async function fallbackHtml(response) {
   const html = await response.text();
   const arabic = /<html[^>]*lang=["']ar["']/i.test(html);
@@ -171,5 +196,6 @@ self.addEventListener("message", (event) => {
     await cache.put(request, await withFetchTime(response));
     await cacheProfileResources(cache, html, request.url);
     await trimProfiles(cache);
+    await cacheOfflineExtras(cache, html, request.url);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
 });

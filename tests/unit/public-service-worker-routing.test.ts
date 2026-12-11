@@ -9,6 +9,7 @@ interface Routing {
   shouldPurgeProfile(pathname: string, status: number): boolean;
   purgePaths(paths: string[], slug: string, catalogPageId: string): string[];
   catalogWarmupPaths(html: string, pageUrl: string): string[];
+  offlineExtras(html: string, pageUrl: string): { qr: string[]; photos: string[] };
 }
 
 const context = createContext({ URL });
@@ -26,6 +27,10 @@ describe("public service-worker routing", () => {
     expect(routing.classify("GET", "/profile-assets/site/catalog-data.0123456789abcdef.js")).toBe("immutable");
     expect(routing.classify("GET", "/profile-assets/fonts/tajawal-700.js")).toBe("pass");
     expect(routing.classify("GET", "/profile-assets/bundles/not-a-hash.css")).toBe("pass");
+    expect(routing.classify("GET", "/profile-assets/site/assets/croissant-card.0123456789abcdef.avif")).toBe("immutable");
+    expect(routing.classify("GET", `/publications/biz/page/v3/wifi-qr/${"b".repeat(64)}.svg`)).toBe("immutable");
+    expect(routing.classify("GET", "/publications/biz/page/v3/other.svg")).toBe("pass");
+    expect(routing.classify("GET", "/profile-assets/site/assets/vendor/gold-qr-swarm.js")).toBe("stable");
     expect(routing.classify("GET", "/media/id.avif")).toBe("stable");
     expect(routing.classify("GET", "/catalogs/page/current.json")).toBe("stable");
     expect(routing.classify("GET", `/catalogs/page/${"c".repeat(64)}.json`)).toBe("immutable");
@@ -41,6 +46,29 @@ describe("public service-worker routing", () => {
       "https://example.test/b/cafe/",
     );
     expect(paths).toEqual(["https://example.test/profile-assets/site/site.0123456789abcdef.css"]);
+  });
+
+  it("lists the Wi-Fi QR and the menu photos named only in the page's embedded data", () => {
+    const qrPath = `/publications/biz/page/v3/wifi-qr/${"b".repeat(64)}.svg`;
+    const data = {
+      wifi: { ssid: "Cafe", qrSvgPath: qrPath },
+      media: { "choice-1": "/media/choice-1.webp" },
+      catalog: { products: [
+        { imageAssetId: "prod 1", imageWindowSrc: "/media/prod-1-window.avif", photos: ["/media/prod-1-extra.avif"] },
+        { imageAssetId: null },
+      ], choices: [{ imageAssetId: "choice-1" }] },
+      links: ["/owner/secret", "https://elsewhere.test/a.avif", "/profile-assets/site/assets/demo.0123456789abcdef.avif"],
+    };
+    const html = `<div class="wifi-qr" id="wifi-qr"></div><script type="application/json" id="nextap-site-data">${JSON.stringify(data)}</script>`;
+    const origin = "https://example.test";
+    expect(routing.offlineExtras(html, `${origin}/b/cafe/`)).toEqual({
+      qr: [`${origin}/profile-assets/site/assets/vendor/gold-qr-swarm.js`, `${origin}${qrPath}`],
+      photos: [
+        `${origin}/media/choice-1.webp`, `${origin}/media/prod%201.avif`, `${origin}/media/prod-1-window.avif`,
+        `${origin}/media/prod-1-extra.avif`, `${origin}/profile-assets/site/assets/demo.0123456789abcdef.avif`,
+      ],
+    });
+    expect(routing.offlineExtras("<p>no data</p>", `${origin}/b/cafe/`)).toEqual({ qr: [], photos: [] });
   });
 
   it("expires cached pages after seven days and purges on takedown", () => {

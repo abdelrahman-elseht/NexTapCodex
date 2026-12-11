@@ -11,7 +11,7 @@ function fingerprintedAssets() {
     for (const entry of readdirSync(join(publicRoot, directory), { withFileTypes: true })) {
       const source = `${prefix}${entry.name}`;
       if (entry.isDirectory()) collect(join(directory, entry.name), `${source}/`);
-      else if (/\.(?:css|js|woff2|png|jpe?g|webp|svg)$/.test(entry.name)) files.push(source);
+      else if (/\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(entry.name)) files.push(source);
     }
   };
   collect("site", "site/");
@@ -52,9 +52,22 @@ test("published prototype profile and cart reopen from cache offline", {
     await route.fulfill({ contentType, body: asset.bytes });
   }));
 
+  // A site AVIF photo and the owner's Wi-Fi QR file must also come back offline once the page has loaded them.
+  const avif = [...assets.entries()].find(([name]) => name.endsWith(".avif"));
+  if (!avif) throw new Error("No AVIF file under the site assets");
+  const [avifName, { bytes: avifBytes }] = avif;
+  const avifPath = `/profile-assets/${avifName}`;
+  const qrPath = `/publications/synthetic/page/v1/wifi-qr/${"d".repeat(64)}.svg`;
+  await context.route(`http://127.0.0.1:8787${avifPath}`, online((route) => route.fulfill({ contentType: "image/avif", body: avifBytes })));
+  await context.route(`http://127.0.0.1:8787${qrPath}`, online((route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>' })));
+  const statuses = () => page.evaluate((paths) => Promise.all(paths.map((path) =>
+    fetch(path).then((response) => response.status, () => 0))), [avifPath, qrPath]);
+
   await page.goto("http://127.0.0.1:8787/b/synthetic-profile/");
   await page.evaluate(async () => { await navigator.serviceWorker?.ready; });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
+  expect(await statuses()).toEqual([200, 200]);
   await page.getByRole("button", { name: "Catalog" }).click();
   const product = page.locator(".product").first();
   await expect(product).toBeVisible();
@@ -70,4 +83,5 @@ test("published prototype profile and cart reopen from cache offline", {
   await page.reload();
   await page.getByRole("button", { name: "Cart", exact: true }).click();
   await expect(cartItems.locator(".cart-item").first()).toBeVisible();
+  expect(await statuses()).toEqual([200, 200]);
 });
