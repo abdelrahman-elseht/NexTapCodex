@@ -19,7 +19,7 @@ Both use the demo's own resources and nothing else: D1 `nextap-public-demo`, R2 
 
 1. Cloudflare: **My Profile > API Tokens > Create Token**, template **Edit Cloudflare Workers**, add the permission **Account > D1 > Edit**, limit it to this account. Copy the token.
 2. Cloudflare: copy the **Account ID** (Workers & Pages overview, right side).
-3. GitHub repository: **Settings > Secrets and variables > Actions > New repository secret**: `DEMO_CLOUDFLARE_API_TOKEN` (the token) and `DEMO_CLOUDFLARE_ACCOUNT_ID` (the account id).
+3. GitHub repository: **Settings > Environments > staging > Add environment secret** (the deploy job runs in the `staging` environment; repository secrets of the same names work too): `DEMO_CLOUDFLARE_API_TOKEN` (the token) and `DEMO_CLOUDFLARE_ACCOUNT_ID` (the account id).
 4. GitHub: **Actions > Public demo**, open the latest run (it stopped at its first step while the secrets were missing) and press **Re-run all jobs**. The next push does the same. The first run that has the secrets creates the four demo resources.
 5. Links, with `<sub>` your workers.dev subdomain (Workers & Pages overview): `https://nextap-public-demo-staff.<sub>.workers.dev/` (staff), `.../local/preview/site` (customer page), `https://nextap-public-demo-owner.<sub>.workers.dev/owner/` (owner).
 

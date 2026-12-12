@@ -26,6 +26,8 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # The two demo secrets live in the repository's "staging" environment (owner, Dec 12).
+    environment: staging
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
