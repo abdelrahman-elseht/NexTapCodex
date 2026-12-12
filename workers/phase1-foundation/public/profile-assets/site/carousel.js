@@ -344,6 +344,11 @@
       const later = () => (window.requestIdleCallback ? requestIdleCallback(all, { timeout: 2000 }) : setTimeout(all, 1000));
       if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
     }
+    // The first card's extras start the moment the intro ends (a page with no intro: at once), ahead of the hidden catalog photos
+    // (catalog.js waits for the same moment), so the first card opened after the intro finds them in.
+    const introEnd = () => document.documentElement.dataset.intro === 'off' && !net?.saveData && (removeEventListener('nextap:intro', introEnd), warm(band.querySelector('.gallery-card')));
+    addEventListener('nextap:intro', introEnd);
+    introEnd();
     document.addEventListener('pointerdown', (e) => { const card = cardOf(e.target); if (card) warm(card); }, { capture: true, passive: true });
     document.addEventListener('click', (e) => {
       const card = cardOf(e.target);

@@ -253,12 +253,15 @@
   // Card photos: native lazy loading is not reliable for cards that are unhidden or slid in from the side (iOS Safari
   // leaves them blank until the next scroll), so a card that is shown, or about to be, has its photo requested here.
   // The first render runs while the visitor is still on the home page, so those photos ask for low priority.
-  // The first 6 photos the catalog opens on load first, at normal priority, while the intro still plays; the rest ask
-  // for low priority.
+  // While the intro still plays the visitor is on Home, so these hidden photos wait (they would share the line with the first
+  // screen and the gallery); they start when the intro ends (warmAll below), or when the visitor opens the catalog. A page with no
+  // intro opens its first 6 photos at normal priority on load and the rest at low priority.
+  const introOver = () => (document.documentElement.dataset.intro || 'off') === 'off';
+  const afterIntro = (run) => (introOver() ? run() : addEventListener('nextap:intro', () => introOver() && run()));
   let firstRender = true, firstPhotos = 0;
   function warmPhoto(p) {
     const img = p.node && p.node.querySelector('img.product-photo');
-    if (!img) return;
+    if (!img || (firstRender && !introOver())) return;
     if (!firstRender) steady(img);
     if (img.loading === 'eager') return;
     if (firstRender && ++firstPhotos > 6) img.fetchPriority = 'low';
@@ -880,14 +883,17 @@
   // until its photo arrived (Dec 11, 20:25; the same blink as Dec 11 morning). Once the page has finished loading and the
   // browser is idle, all card and offer photos load at low priority and are decoded, then the window photos follow. This
   // waits for the page's own files, so it does not slow the first view on a slow line.
+  // The first gallery card's extras (carousel.js starts them as the intro ends) come in first, for at most 6 s.
   const warmAll = () => {
-    const imgs = [...document.querySelectorAll('#page-catalog img.product-photo, #page-catalog img.offer-img')];
-    imgs.forEach(eagerLow);
-    Promise.all(imgs.map(ready)).then(() => productOf.forEach(warmWindow));
+    const extras = document.querySelector('.gallery-card')?._extras || [];
+    Promise.race([Promise.all(extras.map(ready)), new Promise((wait) => setTimeout(wait, 6000))]).then(() => {
+      const imgs = [...document.querySelectorAll('#page-catalog img.product-photo, #page-catalog img.offer-img')];
+      imgs.forEach(eagerLow);
+      return Promise.all(imgs.map(ready));
+    }).then(() => productOf.forEach(warmWindow));
   };
   const idle = () => (window.requestIdleCallback || ((done) => setTimeout(done, 300)))(warmAll, { timeout: 2000 });
-  if (document.readyState === 'complete') idle();
-  else window.addEventListener('load', idle, { once: true });
+  afterIntro(() => (document.readyState === 'complete' ? idle() : window.addEventListener('load', idle, { once: true })));
   document.addEventListener('pointerdown', (e) => {
     const card = e.target.closest?.('[data-md-trigger][aria-controls="item-sheet"]');
     if (card && productOf.has(card)) warmWindow(productOf.get(card));

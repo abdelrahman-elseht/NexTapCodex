@@ -201,7 +201,7 @@
   const fallback = () => {
     if (fellBack) return;
     fellBack = true;
-    download();
+    whenIntro(['off'], download);   // the cart and windows files wait for the end of the intro, which the first screen and Top picks need the line for
     const all = () => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle'));
     whenIntro(['run', 'off'], () => {
       const since = performance.now() - Number(root && root.dataset && root.dataset.introAt);

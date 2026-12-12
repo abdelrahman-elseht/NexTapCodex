@@ -42,7 +42,7 @@ function heroRows(model: BusinessProfileViewModel): string {
 // image in the owner preview, where a tap opens the business details editor instead.
 function heroLogo(model: BusinessProfileViewModel, ed: EditorMarks): string {
   if (!model.logo.src && !model.logo.mediaAssetId) return "";
-  const logo = `<img class="site-hero-logo"${siteImageSources(model.mediaBasePath, model.logo)} alt="${escapeHtml(model.logo.alt)}">`;
+  const logo = `<img class="site-hero-logo"${siteImageSources(model.mediaBasePath, model.logo)} fetchpriority="high" alt="${escapeHtml(model.logo.alt)}">`;
   if (ed.on) return logo;
   const copy = siteCopy(model.language);
   return `<button class="site-hero-logo-btn" type="button" data-md-trigger aria-controls="logo-view" aria-haspopup="dialog" aria-label="${escapeHtml(copy("Show the logo larger"))}">${logo}</button>`;
@@ -137,7 +137,7 @@ function quickTiles(model: BusinessProfileViewModel, ed: EditorMarks): string[] 
     const left = `${edge}:${index * quickSlot}px;`;
     const body = tile.label === "DIRECTIONS"
       ? `<span class="abs" style="${edge}:22px; top:7.5px; width:24px; height:24px; overflow:hidden;"><span class="abs" style="${edge}:4px; top:2px; width:16px; height:20px;"><span class="abs" style="${edge}:-1px; top:-1px; width:18px; height:22px;">${siteGlyph("directions", "qa-directions")}</span></span></span>`
-      : tile.action === "phone" ? siteGlyph("call", "qa-icon") : `<img class="qa-icon" src="${siteAssetBase}/${tile.icon}" alt="">`;
+      : tile.action === "phone" ? siteGlyph("call", "qa-icon") : `<img class="qa-icon" src="${siteAssetBase}/${tile.icon}" fetchpriority="high" alt="">`;
     return `<a class="qa" href="${escapeHtml(safeHref(tile.href))}" style="${left}" aria-label="${copy(tile.aria)}"${analyticsAttr(model.analyticsActions, tile.action)}>${body}<span class="qa-label">${copy(tile.label)}</span></a>`;
   }).concat(model.wifi ? [wifiTile(model, tiles.length, ed)] : []);
 }

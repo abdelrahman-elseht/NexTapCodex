@@ -20,6 +20,7 @@ import { withEditorSamples } from "./site-editor-samples";
 import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
 import { siteMessages } from "./site-messages";
+import { siteFirstScreenPreloads, siteRevealPreloads } from "./site-reveal-preloads";
 import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
 
 const siteAssetBase = "/profile-assets/site";
@@ -86,7 +87,7 @@ const editorScripts = ["catalog-data", "select-pill", "catalog", "editor-cart-sa
 // "basic" files (the characters the English copy uses): body text (Open Sans 400) and headings (Poppins 600). Open Sans 600
 // and Poppins 500 load from fonts.css when the page uses them, so the first view asks for two fonts, not three.
 const selfHostedFontsCss = `${siteAssetBase}/fonts/fonts.css`;
-const preloadedFonts = [`${siteAssetBase}/fonts/open-sans-basic-400.woff2`, `${siteAssetBase}/fonts/poppins-basic-600.woff2`];
+const preloadedFonts = ["open-sans-basic-400", "poppins-basic-600", "open-sans-basic-600"].map((name) => `${siteAssetBase}/fonts/${name}.woff2`);
 // The prototype uses Open Sans 400/600 and Poppins 500/600; both bound and raw pages use the local font sheet.
 const selfHostedFontPreloads = preloadedFonts.map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`);
 const selfHostedFontLinks = [...selfHostedFontPreloads, `<link rel="stylesheet" href="${selfHostedFontsCss}">`];
@@ -97,7 +98,8 @@ const arabicFontLinks = ["/profile-assets/fonts/tajawal-400-500.454b613ecb352497
 const arabicStylesheet = `${siteAssetBase}/site-rtl.css`;
 
 // a name starting with "/" is a shared public script (path as given); any other name is a file of the site folder
-const scriptTag = (name: string) => `<script src="${name.startsWith("/") ? name : `${siteAssetBase}/${name}.js`}"></script>`;
+const scriptHref = (name: string) => (name.startsWith("/") ? name : `${siteAssetBase}/${name}.js`);
+const scriptTag = (name: string) => `<script src="${scriptHref(name)}"></script>`;
 // Deferred scripts keep their document order and run after parsing, before DOMContentLoaded.
 // fetchpriority="high": Chrome gives deferred scripts Low priority, so on a 3G line (2 s a request, 400 kbps) the first-view
 // code (lazy loader, carousels) queued behind the photos and arrived at 11 s, after the intro, leaving Top picks empty.
@@ -110,6 +112,10 @@ interface ShellOptions {
   body: string;
   siteData: SiteData;
   fontLinks: string[];
+  /** Head links that start the catalog files and the first Top picks photo early (site-reveal-preloads.ts); public pages with a catalog only. */
+  revealPreloads?: string[];
+  /** Preloads of the first-screen photos (site-reveal-preloads.ts), placed after the fonts (the text must be right when the panels open) and before the page scripts. */
+  firstScreenPreload?: string[];
   scripts: string[];
   language?: SiteCopyLanguage;
   editor?: boolean;
@@ -123,8 +129,11 @@ interface ShellOptions {
   head?: string[];
 }
 
-function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts }: ShellOptions): string {
+function documentShell({ title, bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts }: ShellOptions): string {
   const rtl = language === "ar";
+  // The page scripts sit at the end of the body, after the embedded site data (about 100 KB in), so the browser met them only
+  // when the whole page had arrived; a preload in the head starts them with the first bytes (they still run in order, after parsing).
+  const firstViewPreloads = deferScripts ? scripts.map((name) => `<link rel="preload" href="${scriptHref(name)}" as="script" fetchpriority="high">`) : [];
   return [
     "<!DOCTYPE html>",
     `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${sitePageColor}">`,
@@ -135,8 +144,14 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, l
     `<meta name="theme-color" content="${sitePageColor}">`,
     `<title>${title}</title>`,
     firstPaintGate,
-    ...fontLinks,
+    // The two stylesheets sit in the body (about 16 KB in) and block the first paint, so they are asked for before the fonts and photos: on a
+    // 3G line six requests run at a time, and the stylesheet found later waited a round trip (2 s) behind the preloads.
+    ...(fontSheetInBody ? [`<link rel="preload" href="${selfHostedFontsCss}" as="style">`] : []),
     `<link rel="preload" href="${siteAssetBase}/site.css" as="style">`,
+    ...fontLinks,
+    ...firstScreenPreload,
+    ...firstViewPreloads,
+    ...revealPreloads,
     ...(rtl ? [`<link rel="stylesheet" href="${arabicStylesheet}">`] : []),
     ...(editor ? ['<link rel="stylesheet" href="/profile-assets/editor/editor-bridge.css">'] : []),
     ...(editor ? ['<script src="/profile-assets/editor/editor-bridge.js" defer></script>'] : []),
@@ -194,13 +209,16 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')
     .replace('<button class="tab" type="button" data-index="2"', '<button class="tab" type="button" hidden data-index="2"');
+  const siteData = options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
   const profileTitle = language === "ar" ? copy("Profile") : "Profile";
   return documentShell({
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
     bodyClass: "",
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays,
-    siteData: options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null)),
+    siteData,
     fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
+    ...(editor ? {} : { firstScreenPreload: siteFirstScreenPreloads(pageModel) }),
+    ...(editor || !catalogEnabled ? {} : { revealPreloads: siteRevealPreloads(siteData) }),
     scripts: editor ? editorScripts : bundle ? [FIRST_VIEW_BUNDLE] : customerFirstViewScripts,
     ...(bundle ? { head: [] } : {}),
     deferScripts: !editor,
