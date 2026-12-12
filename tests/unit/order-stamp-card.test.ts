@@ -114,7 +114,7 @@ describe("order card layout", () => {
     expect(shown).toMatch(/<input id="stamp-guest-phone" type="tel" inputMode="tel"[^>]*dir="ltr"/);
     expect(shown).toContain("Stamp loyalty card");
     // Done and Ignore stay for a table order that is not stamped.
-    expect(shown).toContain(">Done<");
+    expect(shown).toContain(">Confirm order<");
     expect(render(table, "ar")).toContain("بطاقة الولاء: رقم واتساب الضيف");
     // Loyalty off when the order came (no mark), or no stamp route: no number box.
     expect(render({ ...table, stampByPhone: false })).not.toContain("stamp-guest-phone");
