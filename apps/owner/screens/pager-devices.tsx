@@ -33,6 +33,7 @@ import { DeviceSection, SectionNote, TableCountForm, sectionCopy } from "./pager
 import type { ContextProps } from "../types";
 import { CounterRingCard } from "../counter-ring/counter-ring-card";
 import { CounterOrdersChoice } from "../counter-ring/counter-orders-choice";
+import { LateMinutesChoice } from "../counter-ring/late-minutes-choice";
 import { ringCopy } from "../counter-ring/copy";
 
 type Notice = { text: string; error: boolean };
@@ -353,6 +354,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
               try { await saveCounterRingRemote(businessId, pageId, value); setRingRemote(value); return true; } catch { return false; }
             }} />
+            <LateMinutesChoice locale={locale} businessId={businessId} pageId={pageId} />
           </div>
         </Frame>
         <Frame title={sectionCopy(locale).tables}>

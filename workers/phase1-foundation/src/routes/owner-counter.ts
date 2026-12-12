@@ -15,6 +15,7 @@ import { input, type OwnerContext } from "./owner-route-helpers";
 import { markPagerOrder } from "../domain/pager-order-guard";
 import { claimOrderByPhone, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, orderStampAnswer } from "./owner-loyalty";
+import { getLateMinutes } from "../domain/late-order-settings";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -135,6 +136,14 @@ router.get(counter + "/state", async (context) => {
   return context.json({ program, label: lock.label, pageTitle: page?.title ?? "",
     cashiers: cashiers.map(({ id, name, role }) => ({ id, name, role })),
     signedIn: lock.cashierId ? { id: lock.cashierId, name: lock.cashierName } : null, lockedUntil: lock.lockedUntil });
+});
+
+// How long an incoming order may wait before the cashier screen marks it Late (the owner's setting, domain/late-order.ts).
+router.get(counter + "/late-orders", async (context) => {
+  const denied = await requireCounter(context, false);
+  if (denied) return denied;
+  context.header("cache-control", "private, no-store");
+  return context.json({ minutes: await getLateMinutes(context.env.DB, context.get("counterLock")!.businessId) });
 });
 
 router.post(counter + "/sign-in", async (context) => {

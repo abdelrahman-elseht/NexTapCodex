@@ -198,7 +198,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
 
   return (
     <div className="grid gap-4">
-      <PagerOrderCard locale={ar ? "ar" : "en"} onMark={async (orderId, action) => { const answer = await counterCall<{ already?: MarkAlready }>(`${base}/orders/${encodeURIComponent(orderId)}`, { action });
+      <PagerOrderCard locale={ar ? "ar" : "en"} pageUrl={base} onMark={async (orderId, action) => { const answer = await counterCall<{ already?: MarkAlready }>(`${base}/orders/${encodeURIComponent(orderId)}`, { action });
         return answer.ok ? answer.data.already ?? true : false; }}
         onStamp={async (orderId, idempotencyKey, guest) => {
           const answer = await counterCall<OrderStampAnswer>(`${base}/orders/${encodeURIComponent(orderId)}/stamp`, { idempotencyKey, ...guest });

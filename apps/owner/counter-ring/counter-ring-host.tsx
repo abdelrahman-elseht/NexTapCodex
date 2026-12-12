@@ -13,6 +13,8 @@ import { isCounterPhone } from "../counter-mode";
 import { OrderKind, OrderLines } from "../screens/order-lines";
 import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
 import { ringCopy } from "./copy";
+import { isLate, useLateMinutes, useLateTick } from "./late";
+import { LateBadge } from "./late-badge";
 import { dismissOrders, queueOf, retrySound, silence, useCounterRing, type CounterOrder } from "./store";
 
 /** The order's details from its `#order=` link (null for a test ring or an order from an older app version). */
@@ -42,12 +44,20 @@ function OrderBody({ order, locale, large, max }: { order: CounterOrder; locale:
 }
 
 /** Where the order goes (coloured tag) and the guest's name, or the notification's title for a test or older order. */
-function Heading({ order, size, locale }: { order: CounterOrder; size: string; locale: "en" | "ar" }) {
+function Heading({ order, size, locale, late = false, onRed = false }: { order: CounterOrder; size: string; locale: "en" | "ar"; late?: boolean; onRed?: boolean }) {
   const t = ringCopy[locale];
   const lines = linesOf(order);
-  if (!lines) return <span className={`min-w-0 break-words font-bold ${size}`}>{order.test ? t.test : order.title || t.newOrder}</span>;
+  if (!lines) {
+    return (
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className={`min-w-0 break-words font-bold ${size}`}>{order.test ? t.test : order.title || t.newOrder}</span>
+        {late && <LateBadge locale={locale} onRed={onRed} />}
+      </span>
+    );
+  }
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
+      {late && <LateBadge locale={locale} onRed={onRed} />}
       <OrderKind order={lines} locale={locale} />
       {lines.name && <span className={`min-w-0 break-words font-bold ${size}`} dir="auto">{lines.name}</span>}
       {lines.repeat && <Badge className="bg-amber-100 text-amber-950">{locale === "ar" ? "قد يكون مكررًا" : "Possible repeat"}</Badge>}
@@ -65,6 +75,11 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
   const [tall, setTall] = useState(false);
   const t = ringCopy[locale];
   const dir = locale === "ar" ? "rtl" : "ltr";
+  // Late: one shared timer for every listed order (late.ts); the rule is the Worker's domain/late-order.ts.
+  const everyOrder = [...state.orders, ...state.handled];
+  const minutesOf = useLateMinutes(everyOrder.map((order) => order.url));
+  useLateTick(everyOrder, minutesOf);
+  const lateOf = (order: CounterOrder) => isLate(order, minutesOf(order.url));
   if (!state.wanted) return null;
   const time = (at: number) => new Date(at).toLocaleTimeString(locale === "ar" ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
   const queue = queueOf(state.orders);
@@ -88,7 +103,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
         <p id="counter-ring-title" className="text-center text-3xl font-bold leading-tight">{single ? t.newOrder : t.orders(queue.length)}</p>
         {single ? (
           <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain rounded-2xl bg-white/10 p-4" data-testid="counter-ring-lines">
-            <Heading order={queue[0]!} size="text-2xl" locale={locale} />
+            <Heading order={queue[0]!} size="text-2xl" locale={locale} late={lateOf(queue[0]!)} onRed />
             <OrderBody order={queue[0]!} locale={locale} large />
           </div>
         ) : (
@@ -98,7 +113,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
                 <span className="flex items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white text-sm font-bold text-red-700 tabular-nums">{index + 1}</span>
-                    <Heading order={order} size="text-xl" locale={locale} />
+                    <Heading order={order} size="text-xl" locale={locale} late={lateOf(order)} onRed />
                   </span>
                   <span className="shrink-0 text-sm opacity-80" dir="ltr">{time(order.at)}</span>
                 </span>
@@ -160,7 +175,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
         {current ? (
           <div key={current.tag} ref={slideIn} className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain p-3" data-testid="counter-current">
             <div className="flex items-center justify-between gap-3">
-              <Heading order={current} size="text-lg" locale={locale} />
+              <Heading order={current} size="text-lg" locale={locale} late={lateOf(current)} />
               <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{t.position(1, list.length)} · {time(current.at)}</span>
             </div>
             <OrderBody order={current} locale={locale} large />
@@ -173,7 +188,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2">
                     {shown === "new" && <span className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-xs font-bold text-background tabular-nums">{index + 1}</span>}
-                    <Heading order={order} size="text-base" locale={locale} />
+                    <Heading order={order} size="text-base" locale={locale} late={lateOf(order)} />
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{time(order.at)}</span>
                 </div>

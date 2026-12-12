@@ -73,6 +73,17 @@ export function markKeptOrder(orderId: string, state: KeptState): Promise<void> 
   });
 }
 
+/** The Done / Ignored / Stamped mark this phone kept for one order (undefined when unmarked or not kept). */
+export function keptOrderState(orderId: string): Promise<KeptState | undefined> {
+  return withStore<KeptState | undefined>("readonly", (store, finish) => {
+    finish(undefined);
+    store.get(orderId).onsuccess = (event) => {
+      const state = ((event.target as IDBRequest<Record<string, unknown> | undefined>).result ?? {}).state;
+      finish(state === "done" || state === "ignored" || state === "stamped" ? state : undefined);
+    };
+  });
+}
+
 /** Deletes this page's kept orders on this phone and returns how many went. */
 export function clearKeptOrders(pageId: string): Promise<number> {
   return withStore<number>("readwrite", (store, finish) => {
