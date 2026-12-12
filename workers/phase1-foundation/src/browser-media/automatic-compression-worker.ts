@@ -3,6 +3,7 @@ import type encodeAvif from "@jsquash/avif/encode.js";
 import { PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotByteCap, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots.js";
 import { structuralSimilarity } from "./compress-for-upload.js";
 import { SSIM_FLOOR, searchQuality } from "./quality-search.js";
+import { makeBlurPreview } from "./blur-preview.js";
 
 type Kind = "photo" | "logo";
 type Focus = { x: number; y: number };
@@ -36,7 +37,9 @@ worker.onmessage = async (event: MessageEvent<Request | File>) => {
       const original = await keepOriginal(request.file, bitmap, reference, cap, selected, request.focus, request.crop);
       if (original) selected = original;
       if (!selected) throw Object.assign(new Error("No eligible rendition. Crop or replace this image."), { code: "no_fit" });
-      worker.postMessage({ type: "complete", ...selected }, [selected.buffer]);
+      // The blurred preview comes from the same decoded pixels; a browser that cannot make one sends none (never blocks the photo).
+      const preview = await makeBlurPreview(reference).catch(() => undefined);
+      worker.postMessage({ type: "complete", ...selected, ...(preview ? { preview } : {}) }, [selected.buffer]);
     } finally { bitmap.close(); }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Image compression failed. Try a different image.";

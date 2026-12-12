@@ -11,6 +11,7 @@ import encodeAvif, { init as initEncodeAvif } from "@jsquash/avif/encode.js";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+import { demoPhotoPreviews } from "../../workers/phase1-foundation/src/profile-ui/site/demo-photo-previews";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const staff = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
@@ -39,11 +40,12 @@ async function solidAvif(width: number, height: number): Promise<Uint8Array> {
 
 const avifBlob = (bytes: Uint8Array) => new Blob([bytes as BlobPart], { type: "image/avif" });
 
-function photoForm(parts: { photo?: Blob; companion?: Blob; slot?: string }): FormData {
+function photoForm(parts: { photo?: Blob; companion?: Blob; slot?: string; preview?: string }): FormData {
   const body = new FormData();
   if (parts.photo) body.append("photo", parts.photo, "photo.avif");
   if (parts.companion) body.append("companion", parts.companion, "companion.avif");
   if (parts.slot !== undefined) body.append("slot", parts.slot);
+  if (parts.preview !== undefined) body.append("preview", parts.preview);
   return body;
 }
 
@@ -139,6 +141,34 @@ describe("owner photo upload and delete routes", () => {
     const body = await response.json() as { id: string; companionAssetId: string };
     const link = await env.DB.prepare("SELECT role, rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=?").bind(body.id).first();
     expect(link).toEqual({ role: "logo-view", rendition_asset_id: body.companionAssetId });
+  });
+
+  it("stores the blurred preview sent with a photo; a bad or missing one is stored empty and never fails the upload", async () => {
+    const good = demoPhotoPreviews["the-bar-gallery"]!;
+    const photo = avifBlob(await solidAvif(gallerySize.width, gallerySize.height));
+    const preview = async (id: string) => (await env.DB.prepare("SELECT preview FROM media_assets WHERE id=?").bind(id).first<{ preview: string | null }>())?.preview;
+
+    const bad = await postMedia("nb", "np", photoForm({ photo, slot: "gallery", preview: "data:image/png;base64,iVBORw0KGgo=" }));
+    expect(bad.status).toBe(201);
+    const { id } = await bad.json() as { id: string };
+    expect(await preview(id)).toBeNull();
+
+    const missing = await postMedia("nb", "np", photoForm({ photo, slot: "gallery" }));
+    expect(missing.status).toBe(201);
+    expect(await preview(id)).toBeNull();
+
+    // The same photo sent again with a good preview is the same asset and gains the preview.
+    const good201 = await postMedia("nb", "np", photoForm({ photo, slot: "gallery", preview: good }));
+    expect(good201.status).toBe(201);
+    expect((await good201.json() as { id: string }).id).toBe(id);
+    expect(await preview(id)).toBe(good);
+
+    // A new photo with a good preview stores it with the card file only, never on its companion.
+    const card = await postMedia("nb", "np", photoForm({ photo: avifBlob(await solidAvif(cardSize.width, cardSize.height)), slot: "catalog",
+      companion: avifBlob(await solidAvif(windowSize.width, windowSize.height)), preview: good }));
+    const body = await card.json() as { id: string; companionAssetId: string };
+    expect(await preview(body.id)).toBe(good);
+    expect(await preview(body.companionAssetId)).toBeNull();
   });
 
   it("rejects a file above its slot's largest size (the rescue size) before validating it", async () => {

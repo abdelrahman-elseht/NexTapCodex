@@ -4,6 +4,7 @@ import type {
 } from "./profile-view-model";
 import { defaultProgram } from "../domain/loyalty";
 import { pageLoyalty } from "../domain/loyalty-page-line";
+import { demoPhotoPreviews } from "./site/demo-photo-previews";
 import { siteDataFixture } from "./site/site-data-fixture";
 
 const asset = (name: string, alt: string) => ({ src: name, alt });
@@ -131,8 +132,16 @@ export const northsideProfile: BusinessProfileViewModel = {
   navigation,
 };
 
+// The demo photos carry the blurred previews the owner's browser would have made at upload (generated, scripts/build-demo-photo-previews.mjs).
+const withPreview = <T extends { src: string }>(image: T): T & { preview?: string } => {
+  const preview = demoPhotoPreviews[image.src.replace(/^.*\//, "").replace(/\.avif$/, "")];
+  return preview ? { ...image, preview } : image;
+};
+
 export const northsideDemoProfile: BusinessProfileViewModel = {
   ...northsideProfile,
+  services: northsideProfile.services.map((service) => ({ ...service, image: withPreview(service.image) })),
+  gallery: northsideProfile.gallery.map((card) => ({ ...withPreview(card), ...(card.extras ? { extras: card.extras.map(withPreview) } : {}) })),
   // Loyalty on, as a business with stamps: the checkout shows the optional WhatsApp number and the program line under it.
   loyalty: pageLoyalty({ ...defaultProgram, enabled: true, rewardEn: "A free coffee", rewardAr: "قهوة مجانية" }),
   // The six live bundle offers of final-next's Top picks; the same data the catalog reads from site-data-fixture.

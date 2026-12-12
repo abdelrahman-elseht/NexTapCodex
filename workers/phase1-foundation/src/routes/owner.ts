@@ -301,7 +301,7 @@ router.post(owner + "/media", async (context) => {
     if (photo.size > OWNER_PHOTO_MAX_BYTES || (companion instanceof File && companion.size > OWNER_PHOTO_MAX_BYTES)) throw new DomainError("invalid_media_size", 413);
     const stored = await uploadOwnerPhoto(context.env, { actorId: context.get("ownerActor")!.identityId,
       businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, {
-      slot,
+      slot, preview: form.get("preview"),
       photo: { bytes: new Uint8Array(await photo.arrayBuffer()), contentType: photo.type },
       ...(companion instanceof File ? { companion: { bytes: new Uint8Array(await companion.arrayBuffer()), contentType: companion.type } } : {}),
     });

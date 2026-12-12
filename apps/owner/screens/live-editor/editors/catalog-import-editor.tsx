@@ -153,6 +153,7 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel }: Props) {
     const body = new FormData();
     body.set("slot", prepared.slot);
     body.set("photo", prepared.photo.blob, prepared.photo.fileName);
+    if (prepared.photo.preview) body.set("preview", prepared.photo.preview);
     if (prepared.companion) body.set("companion", prepared.companion.blob, prepared.companion.fileName);
     const asset = await ownerRequest<{ id: string }>(ownerPath(ctx.businessId, ctx.pageId, "/media"), { method: "POST", body });
     return asset.id;

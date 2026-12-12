@@ -2103,3 +2103,5 @@ button.gallery-card { padding: 0; border: 0; background: var(--secondary); curso
   .search-field svg, .filter-btn .knob, .search-suggest { animation: none !important; transition: none !important; }
   .page { transition-duration: .01ms !important; }
 }
+/* A photo with a blurred preview (inline background-image) shows it, scaled to the photo box, until the file paints over it. */
+.pv { background-size: cover; background-position: center; }

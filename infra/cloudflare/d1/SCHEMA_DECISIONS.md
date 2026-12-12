@@ -8,7 +8,7 @@ Topic tags: cloudflare, d1, schema, migration, publication, owner-service
 
 # D1 Schema Decisions
 
-This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0018_media_companion_renditions.sql` under `migrations/`. These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
+This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0031_media_preview.sql` under `migrations/` (the file table below lists the media migrations; the others are described in migrations/INDEX.md and the sections that follow). These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
 
 ## Local schema and migration provenance
 
@@ -40,6 +40,7 @@ Apply the numbered files in order to reproduce the local schema. Migrations are 
 | [0016_catalog_product_details.sql](migrations/0016_catalog_product_details.sql) | Bounded bilingual product details JSON on catalog products. |
 | [0017_media_asset_renditions.sql](migrations/0017_media_asset_renditions.sql) | Links one private photo asset to its 2x rendition (superseded by 0018). |
 | [0018_media_companion_renditions.sql](migrations/0018_media_companion_renditions.sql) | One stored file per slot; links a slot photo to its companion file by role. |
+| [0031_media_preview.sql](migrations/0031_media_preview.sql) | `media_assets.preview`: the photo's tiny blurred preview (data URI, at most 1,200 characters, NULL when none). |
 
 For exact table definitions and constraints, the SQL files are authoritative. The schema includes `business_feature_entitlements`, `page_tracking_settings`, `page_feature_assignments`, `wifi_forms`, `wifi_leads`, `slug_change_requests`, `staff_slug_capabilities`, `invitation_delivery_outbox`, and `pager_push_subscriptions`; these are part of the checked-in chain, not proposed additions.
 
@@ -128,6 +129,8 @@ Decision recorded 2026-12-07.
 Migration 0017 adds `media_asset_renditions` to associate a private photo's 1x media asset with its 2x asset. Both renditions must be valid AVIF files at the exact slot dimensions and each may use up to 16,000 bytes. The upload boundary validates both files before storing either. The pair digest keeps independent uploads from changing an existing pair when one rendition happens to have identical bytes. Publication preserves both renditions for customer `srcset`. Older assets without a relation remain valid.
 
 Migration 0018 replaces the 1x/2x pair with one stored file per slot, at the slot's exact size and under that slot's byte cap (`media-slots.ts`, at most 25 KiB). Former 2x assets are soft-deleted (development data only). `media_asset_renditions` is recreated with `role` in (`item-window`, `logo-view`): a product card photo (slot `catalog`, 350×440) links to its item-window file (604×302, the owner's second crop), and a logo (222×222) links to its logo-view file (480×480) for the customer page's tap-to-enlarge window. Both files of an upload are validated before either is stored; the pair digest keeps a slot file with a different companion a separate asset. A companion slot is never uploaded on its own.
+
+Migration 0031 adds nullable `media_assets.preview` (CHECK length <= 1200): a blurred preview: about 16 px on the long side, a WebP data URI of at most 900 characters, made in the owner's browser from the decoded pixels at upload (`browser-media/blur-preview.ts`) and sent as the `preview` form field. The Worker never decodes or encodes it; `domain/media-preview.ts` checks the string only (data URI prefix, at most 1,200 characters, base64 that decodes, matching WebP or AVIF signature) and a missing or invalid preview is stored as NULL without failing the upload. Only the slot photo carries one (never its companion). The customer page paints it under gallery, gallery-window and services photos (`.pv` class, inline `background-image`) and carries it once per media id for catalog cards (`SiteData.previews`); the cover, logo, icons and item-window photo never use it. Photos uploaded before 0031 have none and show as before; there is no backfill job.
 
 ## Migration 0020: static page sync queue
 

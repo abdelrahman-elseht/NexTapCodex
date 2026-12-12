@@ -133,6 +133,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       const payload = new FormData();
       payload.set("slot", prepared.slot);
       payload.set("photo", prepared.photo.blob, prepared.photo.fileName);
+      if (prepared.photo.preview) payload.set("preview", prepared.photo.preview);
       if (prepared.companion) payload.set("companion", prepared.companion.blob, prepared.companion.fileName);
       const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
         method: "POST",

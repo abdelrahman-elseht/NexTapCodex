@@ -8,14 +8,14 @@ type CompressedImage = {
 };
 
 export type CompressionResponse =
-  | { type: "complete"; buffer: ArrayBuffer; width: number; height: number; quality: number; format?: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim?: number }
+  | { type: "complete"; buffer: ArrayBuffer; width: number; height: number; quality: number; format?: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim?: number; preview?: string }
   | { type: "error"; message: string; code?: "no_fit" };
 
 import { PHOTO_SLOT_PIXELS, companionSlotOf, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots";
 export { COMPANION_SLOTS, PHOTO_SLOT_PIXELS, type PhotoSlot } from "../domain/media-slots";
 
 type Crop = { x: number; y: number; w: number; h: number };
-export type PhotoRendition = { blob: Blob; fileName: string; width: number; height: number; quality: number; contentType: "image/avif" | "image/webp" | "image/jpeg" | "image/png" };
+export type PhotoRendition = { blob: Blob; fileName: string; width: number; height: number; quality: number; contentType: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; /** Blurred preview data URI (blur-preview.ts); absent when the browser made none. */ preview?: string };
 // companion is the second file cut from the same source: a product photo's item-window file (slot "catalog") and a logo's
 // larger logo-view file (slot "logo"). Other slots have none.
 export type PreparedPhoto = { photo: PhotoRendition; companion?: PhotoRendition; slot: PhotoSlot };
@@ -83,6 +83,7 @@ async function slotRendition(file: File, slot: PhotoSlot, crop?: Crop, focus?: {
       blob: new Blob([value.buffer], { type: format }),
       fileName: `${file.name.replace(/(?<=.)\.[^.]+$/, "")}-${slot}.${format.split("/")[1]}`,
       width: value.width, height: value.height, quality: value.quality, contentType: format,
+      ...(value.preview ? { preview: value.preview } : {}),
     };
     // Up to the rescue size: only a photo that cannot reach the quality floor within the slot's cap goes above the cap.
     if (rendition.blob.size === 0 || rendition.blob.size > photoSlotRescueCap(slot) || rendition.width !== size.width || rendition.height !== size.height) {

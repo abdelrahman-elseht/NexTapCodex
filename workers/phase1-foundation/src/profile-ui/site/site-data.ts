@@ -96,6 +96,14 @@ export interface SiteData {
   liveOffers: { products: Record<string, SiteProductOffer>; offers: SiteBundleOffer[] } | null;
   /** Asset id to photo URL for the demo. Real pages leave it empty and use the published /media/<id>.avif route. */
   media: Record<string, string>;
+  /**
+   * Blurred preview of a photo while it downloads: media id (the same id as SiteCatalogProduct.imageAssetId) to a tiny WebP
+   * data URI the owner's browser made at upload (domain/media-preview.ts). One entry per media id, however many cards use
+   * it; ids without a preview (older photos) are absent, and the field is absent when no photo has one. Carries only
+   * catalog card photos (the catalog's own cards, Top picks); gallery and service photos carry theirs in the markup.
+   * The scripts paint it as the card photo's background (the .pv rule in site.css: background-size cover, centred) and never fail without it.
+   */
+  previews?: Record<string, string>;
   presentation: {
     /** Recommendation heading per category id; absent means "Recommended in {category}". */
     sectionHeadings?: Record<string, LocalizedText>;
@@ -128,7 +136,7 @@ export function renderSiteDataScript(data: SiteData): string {
 }
 
 /** Maps the publication catalog and its live schedule effects to the prototype data contract. */
-export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation"> {
+export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation" | "previews"> {
   const source: PublishedCatalog = catalog ?? { pageId: "", revision: 0, categories: [], products: [] };
   return {
     catalog: {
@@ -152,8 +160,16 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
     },
     liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map(siteBundleOffer) } : null,
     media: choicePhotoMedia(source.products, mediaBasePath),
+    ...catalogPreviews(source.products),
     presentation: {},
   };
+}
+
+/** SiteData.previews of the products' card photos, once per media id; nothing when no product photo has a preview. */
+function catalogPreviews(products: PublishedCatalog["products"]): Pick<SiteData, "previews"> {
+  const previews: Record<string, string> = {};
+  for (const product of products) if (product.imageAssetId && product.imagePreview) previews[product.imageAssetId] = product.imagePreview;
+  return Object.keys(previews).length ? { previews } : {};
 }
 
 /** A choice's own photo by public id, with its file type (a WebP photo would not load from the page's default .avif address). */

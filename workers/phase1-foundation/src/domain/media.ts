@@ -3,6 +3,7 @@ import { DomainError } from "./errors";
 import { sha256Hex } from "./digests";
 import { getEntitlements } from "./entitlements";
 import { validateCompressedImage } from "./image-processing";
+import { validMediaPreview } from "./media-preview";
 import { verifyR2Object } from "./operations";
 import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, companionSlotOf, isCompanionSlot, isPhotoSlot, photoSlotRescueCap } from "./media-slots";
 
@@ -42,6 +43,7 @@ interface MediaRow {
   width: number | null;
   height: number | null;
   deleted_at: string | null;
+  preview?: string | null;
 }
 
 export async function uploadPrivateMedia(
@@ -63,6 +65,7 @@ async function storePrivateMedia(
   scope: MediaScope,
   image: Awaited<ReturnType<typeof validatePrivatePhoto>>,
   pairKey?: string,
+  preview?: string | null,
 ): Promise<MediaAsset> {
   const page = await env.DB.prepare(`SELECT id FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL`)
     .bind(scope.pageId, scope.businessId).first<{ id: string }>();
@@ -72,7 +75,7 @@ async function storePrivateMedia(
   const objectKey = `private/${scope.businessId}/${scope.pageId}/${objectName}.${extension}`;
   const assetId = scopedMediaId("original", scope, objectName);
   const existing = await env.DB.prepare(`SELECT id, business_id, page_id, privacy, media_role, object_key,
-    content_type, byte_length, sha256, width, height, deleted_at FROM media_assets
+    content_type, byte_length, sha256, width, height, deleted_at, preview FROM media_assets
     WHERE business_id = ? AND page_id = ? AND object_key = ?`)
     .bind(scope.businessId, scope.pageId, objectKey).first<MediaRow>();
 
@@ -81,6 +84,8 @@ async function storePrivateMedia(
       sha256: existing.sha256, byteLength: existing.byte_length,
     });
     if (!checked.matches) throw new DomainError("media_object_integrity_failed", 502);
+    // The same photo uploaded again by a browser that made a preview gives an older photo its preview.
+    if (preview && !existing.preview) await env.DB.prepare(`UPDATE media_assets SET preview = ? WHERE id = ? AND preview IS NULL`).bind(preview, existing.id).run();
     return toAsset(existing);
   }
 
@@ -104,12 +109,12 @@ async function storePrivateMedia(
   const now = new Date().toISOString();
   const result = existing
     ? await env.DB.prepare(`UPDATE media_assets SET deleted_at = NULL, content_type = ?, byte_length = ?,
-        width = ?, height = ?, created_at = ? WHERE id = ? AND deleted_at IS NOT NULL`)
-      .bind(image.contentType, image.byteLength, image.width, image.height, now, existing.id).run()
+        width = ?, height = ?, created_at = ?, preview = ? WHERE id = ? AND deleted_at IS NOT NULL`)
+      .bind(image.contentType, image.byteLength, image.width, image.height, now, preview ?? null, existing.id).run()
     : await env.DB.prepare(`INSERT INTO media_assets
-        (id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256, created_at, width, height)
-        VALUES (?, ?, ?, 'private', 'original', ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(assetId, scope.businessId, scope.pageId, objectKey, image.contentType, image.byteLength, image.sha256, now, image.width, image.height).run();
+        (id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256, created_at, width, height, preview)
+        VALUES (?, ?, ?, 'private', 'original', ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(assetId, scope.businessId, scope.pageId, objectKey, image.contentType, image.byteLength, image.sha256, now, image.width, image.height, preview ?? null).run();
   if (!result.success || result.meta.changes !== 1) {
     const concurrent = await env.DB.prepare(`SELECT id, business_id, page_id, privacy, media_role, object_key,
       content_type, byte_length, sha256, width, height, deleted_at FROM media_assets
@@ -135,7 +140,7 @@ async function storePrivateMedia(
 export async function uploadOwnerPhoto(
   env: MediaEnvironment,
   scope: MediaScope,
-  input: { photo: { bytes: Uint8Array; contentType: string }; companion?: { bytes: Uint8Array; contentType: string }; slot: string },
+  input: { photo: { bytes: Uint8Array; contentType: string }; companion?: { bytes: Uint8Array; contentType: string }; slot: string; /** The browser's blurred preview of the photo (not its companion); stored only when it passes validMediaPreview. */ preview?: unknown },
 ): Promise<{ photo: MediaAsset; companion?: MediaAsset }> {
   assertScope(scope);
   if (!isPhotoSlot(input.slot) || isCompanionSlot(input.slot)) throw new DomainError("unsupported_media_slot", 400);
@@ -155,7 +160,7 @@ export async function uploadOwnerPhoto(
   const [first, second] = images;
   // The pair key keeps a slot file with a different companion a separate asset from the same slot file alone.
   const pairKey = second ? await sha256Hex(new TextEncoder().encode(first!.sha256 + second.sha256)) : undefined;
-  const photo = await storePrivateMedia(env, scope, first!, pairKey);
+  const photo = await storePrivateMedia(env, scope, first!, pairKey, validMediaPreview(input.preview));
   if (!second || !companionSlot) return { photo };
   const companion = await storePrivateMedia(env, scope, second, pairKey);
   const linked = await env.DB.prepare(`INSERT INTO media_asset_renditions (media_asset_id, role, rendition_asset_id)

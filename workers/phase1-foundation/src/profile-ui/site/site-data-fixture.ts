@@ -3,6 +3,7 @@
 // Final-next fields with no matching SiteData field (offer and item badges, item was-prices, offer images) are listed in
 // E:/nextap-tmp/rebase/step0b-missing-fields.md, not invented here.
 import type { SiteData } from "./site-data";
+import { demoPhotoPreviews } from "./demo-photo-previews";
 
 // Iced has its own photo: picking it turns the item window to the iced caramel photo.
 const coffeeOptions = [
@@ -41,7 +42,7 @@ const combo = (id: string, position: number, name: string, priceMinor: number, s
   return { ...base, options: comboOptions, details: { ...base.details, includes } };
 };
 
-export const siteDataFixture = {
+const fixtureBase = {
   publicPageSlug: null,
   currency: "EGP",
   catalog: {
@@ -140,3 +141,11 @@ export const siteDataFixture = {
     business: { name: "Northside Coffee", area: "Queen Street West, Cairo" },
   },
 } as unknown as SiteData;
+
+// Blurred previews of the card and offer photos by media id (SiteData.previews); the same demo photo files as media above.
+const demoCatalogPreviews = Object.fromEntries(Object.entries(fixtureBase.media).flatMap(([id, src]) => {
+  const preview = demoPhotoPreviews[src.replace(/^.*\//, "").replace(/\.avif$/, "")];
+  return preview ? [[id, preview]] : [];
+}));
+
+export const siteDataFixture: SiteData = { ...fixtureBase, previews: demoCatalogPreviews };

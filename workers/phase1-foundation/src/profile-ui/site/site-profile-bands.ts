@@ -5,7 +5,7 @@
 import { branchHref, escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel, ProfileImage, ProfileService } from "../profile-view-model";
 import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
-import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, starCount } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, sitePreviewClass, sitePreviewStyle, starCount } from "./site-profile-helpers";
 import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy } from "./site-copy";
 import { groupOpeningHours } from "./opening-hours-groups";
@@ -46,7 +46,7 @@ function serviceCard(service: ProfileService, index: number, bookingAction: stri
     `<a class="flip-cta" href="#" data-book="${escapeHtml(bookLabel)}" target="_blank" rel="noopener" style="--i:${points.length + 2}"${analyticsAttr(model.analyticsActions, bookingAction)}><span>${copy("Book now")}</span></a>`,
     '<div class="flip-card">',
     '<div class="flip-face flip-front">',
-    hasImage(service.image) ? `<img class="flip-img"${siteImageSources(model.mediaBasePath, service.image)} alt="${escapeHtml(service.image.alt)}"${index < 2 ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">` : "",
+    hasImage(service.image) ? `<img class="flip-img${sitePreviewClass(service.image)}"${siteImageSources(model.mediaBasePath, service.image)}${sitePreviewStyle(service.image)} alt="${escapeHtml(service.image.alt)}"${index < 2 ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">` : "",
     '<div class="tint"></div>',
     `<div class="flip-ptxt"><p dir="auto" class="os-sb body-lg text-1">${title}</p>${description}</div>`,
     "</div>",
@@ -121,9 +121,9 @@ function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
   if (!model.gallery.length && !ed.on) return "";
   const cards = model.gallery.map((image, index) => {
-    const picture = `<img class="product-photo"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`;
+    const picture = `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`;
     if (ed.on) return `<div class="gallery-card"${itemAttr(ed, index)}>${picture}</div>`;
-    const extras = (image.extras ?? []).slice(0, 14).map((extra) => `<img class="gallery-extra"${siteImageSources(model.mediaBasePath, extra)} alt="${escapeHtml(extra.alt)}" width="460" height="264" decoding="async">`).join("");
+    const extras = (image.extras ?? []).slice(0, 14).map((extra) => `<img class="gallery-extra${sitePreviewClass(extra)}"${siteImageSources(model.mediaBasePath, extra)}${sitePreviewStyle(extra)} alt="${escapeHtml(extra.alt)}" width="460" height="264" decoding="async">`).join("");
     return `<button class="gallery-card" type="button" data-md-trigger aria-controls="gallery-view" aria-haspopup="dialog">${picture}<template>${extras}</template></button>`;
   }).join("");
   const view = ed.on ? "" : `<dialog class="md-dialog sheet-dialog" id="gallery-view" aria-label="${copy("Gallery")}"><div class="md-overlay"></div><div class="md-surface sheet gallery-view" data-part="surface"><button class="sheet-close" type="button" aria-label="${copy("Close")}" data-md-close data-md-lift><span class="close-mark" aria-hidden="true"></span></button><img class="gallery-main" data-part="image" alt=""><div class="gallery-grid"></div></div></dialog>`;

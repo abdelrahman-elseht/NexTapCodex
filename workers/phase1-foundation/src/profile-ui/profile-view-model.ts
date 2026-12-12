@@ -12,6 +12,8 @@ export interface ProfileImage {
   alt: string;
   mediaAssetId?: string;
   mediaContentType?: "image/avif" | "image/webp";
+  /** Blurred preview data URI the owner's browser made at upload (domain/media-preview.ts); shown under gallery and service photos while they load. */
+  preview?: string;
   /** The logo's larger file for the tap-to-enlarge view: srcLarge for a bundled asset, or the private companion media file. */
   srcLarge?: string;
   mediaLargeAssetId?: string;
