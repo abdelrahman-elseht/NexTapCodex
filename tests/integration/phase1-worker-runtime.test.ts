@@ -67,6 +67,17 @@ describe("Phase 1 Worker runtime boundary", () => {
     expect(await preview.text()).toContain('"publicPageSlug":"synthetic-profile"');
   });
 
+  it("shows the local demo's hours as a weekly schedule, grouped, with ?hours=weekly", async () => {
+    const sample = await (await app.request("/local/preview/site", { headers: authHeaders }, env)).text();
+    expect(sample).toContain("MON — FRI");
+    const weekly = await (await app.request("/local/preview/site?hours=weekly", { headers: authHeaders }, env)).text();
+    expect(weekly).toContain('class="day">Mon – Fri</span><span dir="auto" class="time">07:00–18:00</span>');
+    expect(weekly).toContain('class="day">Saturday</span>');
+    expect(weekly).not.toContain("MON — FRI");
+    const arabic = await (await app.request("/local/preview/site?lang=ar&hours=weekly", { headers: authHeaders }, env)).text();
+    expect(arabic).toContain("الاثنين – الجمعة");
+  });
+
   it("creates, edits, previews, and publishes a granted synthetic business profile", async () => {
     const noIdentity = await app.request("/admin/businesses", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}),

@@ -25,7 +25,7 @@ import { resolveProfilePresentation } from "./domain/profile-presentation";
 import { resolveQuickActionsPerRow } from "./domain/profile-quick-actions";
 import { getBusinessBrandSettings } from "./domain/staff-brand";
 import { getDraftCatalogPreview } from "./domain/catalog";
-import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "./domain/schedule-effects";
+import { applyOfferEffectsToCatalog, applyScheduleEffectsToSnapshot, liveOffersOf, loadLiveOfferEffects } from "./domain/schedule-effects";
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
 import { processScheduledWork } from "./scheduled-work";
 
@@ -112,7 +112,10 @@ app.get("/local/preview/site", authenticateStaff, (context) => {
   // dev:staff sets SITE_SCRIPT_BUNDLE: the page then loads its first-view scripts as one minified file (scripts/build-demo-public.mjs)
   // and LOCAL_DEMO_PAGE_SLUG: an on-site order from this preview then rings that page's pager devices, as on /b/<slug>.
   // Without it the preview has no page to send to and every on-site order shows the "not sent" receipt.
-  return context.html(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile,
+  // ?hours=weekly shows the hours as a published weekly schedule would, through the same schedule code, so the grouped
+  // rows ("Mon – Fri") can be seen locally without publishing anything.
+  const demo = context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile;
+  return context.html(renderSitePage(context.req.query("hours") === "weekly" ? withDemoWeeklySchedule(demo) : demo,
     { scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true", publicPageSlug: context.env.LOCAL_DEMO_PAGE_SLUG || null }));
 });
 
@@ -400,3 +403,9 @@ function domainErrorResponse(context: Context<{ Bindings: Env; Variables: AppVar
   throw error;
 }
 
+/** The demo page with its own week (openingWeek) applied as a live weekly-hours schedule. */
+function withDemoWeeklySchedule(profile: typeof northsideDemoProfile): typeof northsideDemoProfile {
+  if (!profile.openingWeek) return profile;
+  return applyScheduleEffectsToSnapshot({ profile, catalog: null, effects: [{ kind: "weekly_hours", generation: 1,
+    payload: profile.openingWeek.intervals, timezone: profile.openingWeek.timezone, endsAtUtc: "" }] }).profile;
+}
