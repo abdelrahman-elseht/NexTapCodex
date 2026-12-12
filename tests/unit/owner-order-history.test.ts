@@ -258,14 +258,21 @@ describe("keeping the order history safe on the phone", () => {
     expect(await keepOnPhone(undefined)).toBe("unsupported");
   });
 
-  it("warns only in an iPhone or iPad Safari tab, not in the Home Screen app or on Android", async () => {
-    const { inIphoneSafariTab } = await import("@/apps/owner/order-history/safety");
-    const phone = (userAgent: string, extra: Record<string, unknown> = {}) => ({ userAgent, platform: "", maxTouchPoints: 5, ...extra }) as unknown as Navigator;
-    expect(inIphoneSafariTab(phone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), false)).toBe(true);
-    expect(inIphoneSafariTab(phone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), true)).toBe(false);
-    expect(inIphoneSafariTab(phone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", { standalone: true }), false)).toBe(false);
-    expect(inIphoneSafariTab(phone("Mozilla/5.0 (Macintosh)", { platform: "MacIntel" }), false)).toBe(true);
-    expect(inIphoneSafariTab(phone("Mozilla/5.0 (Linux; Android 14)"), false)).toBe(false);
+  it("tells iPhone, Android and computer apart, installed or in a tab, and names the browser", async () => {
+    const { whereOpen } = await import("@/apps/owner/order-history/safety");
+    const nav = (userAgent: string, extra: Record<string, unknown> = {}) => ({ userAgent, platform: "", maxTouchPoints: 0, ...extra }) as unknown as Navigator;
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
+    expect(whereOpen(nav(iphone), false)).toEqual({ device: "iphone", installed: false, browser: "Safari" });
+    expect(whereOpen(nav(iphone), true)).toEqual({ device: "iphone", installed: true, browser: "Safari" });
+    expect(whereOpen(nav(iphone, { standalone: true }), false).installed).toBe(true);
+    expect(whereOpen(nav("Mozilla/5.0 (iPhone) CriOS/131.0 Mobile Safari/604.1"), false).browser).toBe("Chrome");
+    expect(whereOpen(nav("Mozilla/5.0 (Macintosh) Version/18.0 Safari/605.1.15", { platform: "MacIntel", maxTouchPoints: 5 }), false).device).toBe("iphone");
+    expect(whereOpen(nav("Mozilla/5.0 (Linux; Android 14; SM-S918B) SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36"), true))
+      .toEqual({ device: "android", installed: true, browser: "Samsung Internet" });
+    expect(whereOpen(nav("Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36"), false).browser).toBe("Chrome");
+    expect(whereOpen(nav("Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36 Edg/131.0"), false)).toEqual({ device: "computer", installed: false, browser: "Edge" });
+    expect(whereOpen(nav("Mozilla/5.0 (Macintosh) Version/18.0 Safari/605.1.15", { platform: "MacIntel" }), false).browser).toBe("Safari");
+    expect(whereOpen(nav("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"), false).browser).toBe("Firefox");
   });
 
   it("reminds once a day while orders wait that were never downloaded", async () => {

@@ -1,16 +1,16 @@
-// The in-app reminder to download this phone's orders: a small bar, at most once a day, while orders wait that were
+// The in-app reminder to download this device's orders: a small bar, at most once a day, while orders wait that were
 // never downloaded. Loaded by workspace.tsx after first paint on pager pages only; nothing is sent anywhere.
 import { useEffect, useState } from "react";
 import type { KeptOrder } from "./store";
 import { Button } from "@/apps/shared/components/ui/button";
 import { countKeptSince, listKeptOrders } from "./store";
 import { buildOrderCsv, localStamp } from "./csv";
-import { dismissReminder, lastExportAt, markExported, prefersShare, reminderDue, remindedToday, saveCsv } from "./safety";
+import { whereOpenSafe, dismissReminder, lastExportAt, markExported, prefersShare, reminderDue, remindedToday, saveCsv } from "./safety";
 
 const words = {
-  en: { body: (n: number) => `${n} ${n === 1 ? "order on this phone isn't" : "orders on this phone aren't"} downloaded yet. They are saved only on this phone and can be lost.`,
+  en: { body: (n: number, device: string) => `${n} ${n === 1 ? `order on this ${device} isn't` : `orders on this ${device} aren't`} downloaded yet. They are saved only on this ${device} and can be lost.`,
     save: "Download CSV", later: "Later", done: "Saved. Keep the file somewhere safe." },
-  ar: { body: (n: number) => `${n} طلب على هذا الهاتف لم يتم تنزيلها بعد. هي محفوظة على هذا الهاتف فقط وقد تُفقد.`,
+  ar: { body: (n: number, device: string) => `${n} طلب على هذا ${device} لم يتم تنزيلها بعد. هي محفوظة على هذا ${device} فقط وقد تُفقد.`,
     save: "تنزيل CSV", later: "لاحقًا", done: "تم الحفظ. احتفظ بالملف في مكان آمن." },
 };
 
@@ -30,6 +30,8 @@ export default function ExportReminder({ pageId, locale }: { pageId: string; loc
   }, [pageId]);
   if (!waiting.length && !saved) return null;
   const t = words[locale];
+  const computer = whereOpenSafe()?.device === "computer";
+  const device = locale === "ar" ? (computer ? "الكمبيوتر" : "الهاتف") : (computer ? "computer" : "phone");
   const later = () => { dismissReminder(pageId); setWaiting([]); };
   const save = async () => {
     const now = Date.now();
@@ -42,7 +44,7 @@ export default function ExportReminder({ pageId, locale }: { pageId: string; loc
   };
   return (
     <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-      <p className="min-w-0 flex-1">{saved ? t.done : t.body(waiting.length)}</p>
+      <p className="min-w-0 flex-1">{saved ? t.done : t.body(waiting.length, device)}</p>
       {saved ? <Button type="button" size="sm" variant="ghost" onClick={() => setSaved(false)}>{locale === "ar" ? "إغلاق" : "Close"}</Button> : (
         <div className="flex gap-2">
           <Button type="button" size="sm" onClick={() => void save()}>{t.save}</Button>

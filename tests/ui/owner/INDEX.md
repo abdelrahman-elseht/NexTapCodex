@@ -4,7 +4,7 @@ Parent: [UI test index](../INDEX.md). This folder owns focused owner browser-sid
 
 It excludes Worker route/domain acceptance, shared runtime tests, and cross-role browser journeys owned by the integration suite.
 - `live-editor-contract.test.ts`: bridge message parsing, sparse draft normalization, offer form conversion, and publish issue mapping for the live editor.
-- `order-history.test.tsx`: one row of the on-phone order history (table, delivery with number and address, Done/Stamped and Check marks, Arabic words), and the "saved only on this phone" note (last download, keep status, Safari tab warning, Arabic).
+- `order-history.test.tsx`: one row of the on-phone order history (table, delivery with number and address, Done/Stamped and Check marks, Arabic words), and the "saved only on this phone" note (last download, keep status and its undo, wording per iPhone, Android and computer, the iPhone tab warning, Arabic).
 - `counter-ring-host.test.tsx`: counter mode screens (paused bar after reopening, full-screen ring with one button, order list after silencing, Arabic words).
 - `test-pass-fixes.test.tsx`: fixes from the Dec 12 phone test pass (update bar at the bottom, Schedules editor closed on open, plain labels for roles, media, errors, page access and invite results, the action menu listing every menu page, and analytics numbers).
 - `quick-actions.test.ts`: the + quick actions follow the screen (own entries per screen, none for the screen itself, pager screens hidden off in-store pages, every pressed control marked on a screen) and the Media library names each photo by the spot it was cropped for.

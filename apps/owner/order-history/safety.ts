@@ -1,5 +1,5 @@
-// Owns what keeps this phone's order history from being lost: asking the browser to keep its storage, the iPhone
-// Safari-tab check, the last-download date and the once-a-day download reminder (both in localStorage, on this phone),
+// Owns what keeps this phone's order history from being lost: asking the browser to keep its storage, which device
+// and browser the app is open in, the last-download date and the once-a-day download reminder (both in localStorage, on this phone),
 // and saving a CSV by share or download. Nothing here talks to a server.
 
 export type KeepAnswer = "kept" | "not_kept" | "unsupported";
@@ -16,12 +16,29 @@ export async function keepOnPhone(storage: StorageLike | undefined = globalThis.
   }
 }
 
-/** True on an iPhone or iPad when the app is open in a Safari tab: its storage is not the Home Screen app's, so the
- * orders the pager saved are not here. Android keeps one storage for the tab and the installed app. */
-export function inIphoneSafariTab(nav: Navigator & { standalone?: boolean } = navigator, standalone = matchMedia("(display-mode: standalone)").matches): boolean {
-  const iphone = /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
-  return iphone && !standalone && nav.standalone !== true;
+export type Device = "iphone" | "android" | "computer";
+export type WhereOpen = { device: Device; installed: boolean; browser: string };
+
+/** Which kind of device and browser the owner app runs in, and whether it was opened as the installed app. Storage,
+ * and how it is lost, differ: an iPhone's Home Screen app keeps its own storage apart from any browser tab; on Android
+ * the installed app and that browser's tab share one; on a computer each browser and profile has its own. */
+export function whereOpen(nav: Navigator & { standalone?: boolean } = navigator, standalone = matchMedia("(display-mode: standalone)").matches): WhereOpen {
+  const ua = nav.userAgent;
+  const installed = standalone || nav.standalone === true;
+  if (/iPhone|iPad|iPod/.test(ua) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1)) {
+    const browser = /CriOS/.test(ua) ? "Chrome" : /FxiOS/.test(ua) ? "Firefox" : /EdgiOS/.test(ua) ? "Edge" : "Safari";
+    return { device: "iphone", installed, browser };
+  }
+  if (/Android/.test(ua)) {
+    const browser = /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Firefox/.test(ua) ? "Firefox" : /EdgA/.test(ua) ? "Edge" : /OPR/.test(ua) ? "Opera" : "Chrome";
+    return { device: "android", installed, browser };
+  }
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox/.test(ua) ? "Firefox" : /OPR/.test(ua) ? "Opera" : /Chrome|Chromium/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "this browser";
+  return { device: "computer", installed, browser };
 }
+
+/** Where the owner app is, or null when the page can't tell (it then shows the general note). */
+export function whereOpenSafe(): WhereOpen | null { try { return whereOpen(); } catch { return null; } }
 
 const exportedKey = (pageId: string) => `nextap-orders-exported:${pageId}`;
 const remindedKey = (pageId: string) => `nextap-orders-reminded:${pageId}`;

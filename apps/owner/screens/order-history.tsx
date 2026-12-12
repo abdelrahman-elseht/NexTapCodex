@@ -21,7 +21,7 @@ import { clearKeptOrders, KEEP_DAYS, KEEP_MAX, listKeptOrders, type KeptOrder } 
 import { buildOrderCsv, itemsText, localStamp } from "../order-history/csv";
 import { pagerOrderHash } from "./pager-order";
 import { KeepNotice } from "../order-history/keep-notice";
-import { canShareFiles, inIphoneSafariTab, keepOnPhone, lastExportAt, markExported, saveCsv, type KeepAnswer } from "../order-history/safety";
+import { canShareFiles, keepOnPhone, lastExportAt, markExported, saveCsv, whereOpenSafe, type KeepAnswer } from "../order-history/safety";
 
 type Range = "today" | "7" | "30" | "all";
 const PAGE = 30;
@@ -71,7 +71,7 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
   const [confirming, setConfirming] = useState(false);
   const [keep, setKeep] = useState<KeepAnswer | null>(null);
   const [lastExport, setLastExport] = useState(() => lastExportAt(pageId));
-  const [safariTab] = useState(() => { try { return inIphoneSafariTab(); } catch { return false; } });
+  const [where] = useState(whereOpenSafe);
   // Asks once per visit that the phone keeps this storage when space runs low (no prompt on iPhone or Android Chrome).
   useEffect(() => { void keepOnPhone().then(setKeep); }, []);
   useEffect(() => setLastExport(lastExportAt(pageId)), [pageId]);
@@ -108,7 +108,7 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
     setConfirming(false);
   };
 
-  if (failed) return <div data-testid="owner-main" data-page="owner-order-history"><PageHeader title={t.title} description={t.description} /><KeepNotice locale={locale} keep={keep} lastExport={null} safariTab={safariTab} /><p role="alert" className="text-sm text-destructive">{t.unavailable}</p></div>;
+  if (failed) return <div data-testid="owner-main" data-page="owner-order-history"><PageHeader title={t.title} description={t.description} /><KeepNotice locale={locale} keep={keep} lastExport={null} where={where} /><p role="alert" className="text-sm text-destructive">{t.unavailable}</p></div>;
   if (!orders) return <LoadingState />;
   const itemCount = visible.reduce((sum, order) => sum + order.items.reduce((n, item) => n + item.q, 0), 0);
   return (
@@ -120,7 +120,7 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
           <Button type="button" variant="ghost" onClick={() => setConfirming(true)}>{t.clear}</Button>
         </div>
       ) : undefined} />
-      <KeepNotice locale={locale} keep={keep} lastExport={lastExport ? localStamp(lastExport) : null} safariTab={safariTab} />
+      <KeepNotice locale={locale} keep={keep} lastExport={lastExport ? localStamp(lastExport) : null} where={where} />
       {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
       {!orders.length ? <EmptyState title={t.empty} description={t.emptyBody} /> : (
         <>
