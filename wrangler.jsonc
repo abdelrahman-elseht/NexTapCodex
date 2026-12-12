@@ -22,6 +22,8 @@
     "LOCAL_TEST_AUTH": "false",
     "SUPABASE_ENABLED": "false",
     "DIAGNOSTICS_ENABLED": "false",
+    // Workers Paid plan's per-run subrequest limit; the cron stops at 90% of it (scheduled-work.ts).
+    "CRON_SUBREQUEST_LIMIT": "10000",
   },
   "d1_databases": [
     {

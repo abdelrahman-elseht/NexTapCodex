@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   budgetLimits, createSubrequestBudget, meterBindings, SubrequestBudgetExceeded,
@@ -10,6 +11,13 @@ describe("cron subrequest budget", () => {
     // Nonsense or tiny values fall back to the free plan rather than a budget the run cannot work with.
     expect(budgetLimits("abc")).toEqual(budgetLimits(undefined));
     expect(budgetLimits("500")).toEqual(budgetLimits(undefined));
+  });
+
+  it("reads the paid plan's limit from the Worker config the deploy uses", () => {
+    const config = readFileSync("wrangler.jsonc", "utf8");
+    const value = /"CRON_SUBREQUEST_LIMIT":\s*"([^"]*)"/.exec(config)?.[1];
+    expect(value).toBe("10000");
+    expect(budgetLimits(value).bookkeepingStop).toBeLessThan(10_000);
   });
 
   it("refuses work past the stop line but lets bookkeeping use the reserve, and never the platform margin", () => {
