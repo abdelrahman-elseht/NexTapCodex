@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { OwnerApplication } from "./workspace";
 import "@/components/styles.css";
+import "./phone.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -1,7 +1,7 @@
 // Owns owner workspace navigation and route composition.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BellRing, Building2, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, QrCode, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
+import { BellRing, Building2, CircleHelp, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, QrCode, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
 import { LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
@@ -37,6 +37,7 @@ const PagerDevices = lazy(() => import("./screens/pager-devices"));
 const OrderHistory = lazy(() => import("./screens/order-history"));
 const UrlRequests = lazy(() => import("./screens/url-requests"));
 const Collaborators = lazy(() => import("./screens/collaborators"));
+const Help = lazy(() => import("./screens/help"));
 // Counter mode (looping ring for new orders, counter-ring/) loads only on a phone that turned it on.
 const CounterRingHost = lazy(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
@@ -49,8 +50,17 @@ export function navGroups(
   showPagerDevices: boolean,
 ): NavigationGroup[] {
   const text = labels[locale];
+  // Daily counter work comes first, in its own group, on a page that takes orders: a busy cashier finds it at the top.
+  const orders: Array<[string, Array<[string, string, LucideIcon]>]> = showPagerDevices
+    ? [[locale === "en" ? "Orders" : "الطلبات", [
+      ["order-history", locale === "en" ? "Order history" : "سجل الطلبات", ReceiptText],
+      ["loyalty", locale === "en" ? "Loyalty stamps" : "أختام الولاء", Stamp],
+      ["pager-devices", locale === "en" ? "Pager devices" : "أجهزة الاستدعاء", BellRing],
+    ]]]
+    : [];
   const groups: Array<[string, Array<[string, string, LucideIcon]>]> = [
-    [text.groups[0], [["overview", text.overview, LayoutDashboard], ["share", locale === "en" ? "Share & QR code" : "المشاركة ورمز QR", QrCode]]],
+    ...orders,
+    [text.groups[0], [["overview", text.overview, LayoutDashboard], ["share", locale === "en" ? "Share & QR code" : "المشاركة ورمز QR", QrCode], ["help", locale === "en" ? "How to use" : "طريقة الاستخدام", CircleHelp]]],
     [
       text.groups[1],
       [
@@ -66,11 +76,6 @@ export function navGroups(
         ["analytics", text.analytics, ChartNoAxesCombined],
         ["leads", text.leads, Users],
         ["wifi", text.wifi, Wifi],
-        ...(showPagerDevices
-          ? [["pager-devices", locale === "en" ? "Pager devices" : "أجهزة الاستدعاء", BellRing] as [string, string, LucideIcon],
-            ["order-history", locale === "en" ? "Order history" : "سجل الطلبات", ReceiptText] as [string, string, LucideIcon],
-            ["loyalty", locale === "en" ? "Loyalty stamps" : "أختام الولاء", Stamp] as [string, string, LucideIcon]]
-          : []),
       ],
     ],
     [
@@ -201,6 +206,7 @@ function OwnerWorkspace({
   [navigation, navigate, locale, t.switchLanguage, setLocale]);
   // The live editor shows the customer page full height; its own bar carries the language toggle.
   const liveEditorRoute = /\/pages\/[^/]+\/pages(?:\/|$)/.test(location.pathname);
+  const screenKey = /\/pages\/[^/]+\/([^/]+)/.exec(location.pathname)?.[1] ?? "";
   return (
     <AppShell
       applicationName="NexTap Owner"
@@ -256,6 +262,8 @@ function OwnerWorkspace({
           { method: "POST", body: JSON.stringify({ idempotencyKey }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
           (error: unknown) => ({ ok: false as const, error: error instanceof ApiRequestError ? error.code : "offline" }))} />}
       {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
+      {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key. */}
+      <div key={screenKey} className={liveEditorRoute ? undefined : "nx-screen"}>
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />
         <Route
@@ -369,8 +377,13 @@ function OwnerWorkspace({
           path="usage"
           element={<Suspense fallback={<LoadingState />}><OwnerPlanUsage businessId={businessId} locale={locale} /></Suspense>}
         />
+        <Route
+          path="help"
+          element={<Suspense fallback={<LoadingState />}><Help locale={locale} /></Suspense>}
+        />
         <Route path="*" element={<Navigate to="overview" replace />} />
       </Routes>
+      </div>
       {/* Room under the last card so the floating Quick actions button never covers it on a phone. */}
       {!liveEditorRoute && <div aria-hidden="true" className="h-20 md:hidden" />}
     </AppShell>

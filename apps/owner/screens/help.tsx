@@ -1,0 +1,85 @@
+// Owner route screen "How to use": the plain-words guide for the cashier and the owner, in the phone's language.
+// Words live in ../help/content.ts so every feature adds its topic there. Its own lazy chunk; nothing loads before it opens.
+// `#cashier` or `#owner` in the address opens that part, so other screens can link straight to it.
+import { useState } from "react";
+import { useLocation } from "react-router-dom";
+import { ChevronDown, Lightbulb, Play, TriangleAlert } from "lucide-react";
+import { Button } from "@/apps/shared/components/ui/button";
+import { PageHeader } from "../ui";
+import { helpParts, type HelpPart } from "../help/content";
+import type { ContextProps } from "../types";
+
+export default function Help({ locale }: Pick<ContextProps, "locale">) {
+  const en = locale === "en";
+  const parts = helpParts(locale);
+  const { hash } = useLocation();
+  const [partId, setPartId] = useState<HelpPart["id"]>(hash === "#owner" ? "owner" : "cashier");
+  const part = parts.find((p) => p.id === partId) ?? parts[0]!;
+  return (
+    <div data-testid="owner-main" data-page="owner-help">
+      <PageHeader
+        title={en ? "How to use" : "طريقة الاستخدام"}
+        description={en ? "Short steps for every job. Tap a topic to open it." : "خطوات قصيرة لكل مهمة. اضغط على أي موضوع لفتحه."}
+      />
+      <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label={en ? "Who is reading" : "من يقرأ"}>
+        {parts.map((p) => (
+          <Button key={p.id} type="button" size="touch" variant={p.id === part.id ? "default" : "outline"} aria-pressed={p.id === part.id} onClick={() => setPartId(p.id)}>
+            {p.title}
+          </Button>
+        ))}
+      </div>
+      {/* Keyed so the chosen part rises in like a new screen (phone.css .nx-screen). */}
+      <div key={part.id} className="nx-screen grid gap-3">
+        <p className="text-sm text-muted-foreground">{part.intro}</p>
+        {part.topics.map((topic) => (
+          <details key={topic.id} id={topic.id} className="group rounded-xl border bg-card">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 text-base font-medium [&::-webkit-details-marker]:hidden">
+              {topic.title}
+              <ChevronDown aria-hidden="true" className="ms-auto size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="grid gap-3 px-4 pb-4">
+              {topic.video && <HelpVideo id={topic.video} title={topic.title} en={en} />}
+              <ol className="grid list-decimal gap-2 ps-5 text-base">
+                {topic.steps.map((step) => <li key={step}>{step}</li>)}
+              </ol>
+              {topic.careful?.map((line) => (
+                <p key={line} className="flex gap-2 rounded-lg bg-muted p-3 text-sm">
+                  <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+                  <span><strong>{en ? "Careful: " : "انتبه: "}</strong>{line}</span>
+                </p>
+              ))}
+              {topic.tips?.map((line) => (
+                <p key={line} className="flex gap-2 text-sm text-muted-foreground">
+                  <Lightbulb aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  <span><strong>{en ? "Tip: " : "نصيحة: "}</strong>{line}</span>
+                </p>
+              ))}
+            </div>
+          </details>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Nothing from YouTube loads until the tap (no thumbnail, no script), so the guide stays light on 3G and private.
+function HelpVideo({ id, title, en }: { id: string; title: string; en: boolean }) {
+  const [playing, setPlaying] = useState(false);
+  if (!playing) {
+    return (
+      <Button type="button" size="touch" variant="secondary" className="justify-self-start" onClick={() => setPlaying(true)}>
+        <Play aria-hidden="true" />
+        {en ? "Watch video" : "شاهد الفيديو"}
+      </Button>
+    );
+  }
+  return (
+    <iframe
+      className="aspect-video w-full rounded-lg border-0"
+      src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`}
+      title={title}
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+      allowFullScreen
+    />
+  );
+}
