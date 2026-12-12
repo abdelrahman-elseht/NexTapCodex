@@ -1,13 +1,14 @@
 // Owner "Share & QR" screen for one page (the main page or one branch): the page's own /b/ address, its QR in the look
 // NexTap staff set for the business, and Share, Copy, Print, PNG and SVG. Each branch has its own screen; the branch list
 // comes from the owner's discovery, so only pages this person can open are offered. On the owner's phone the code forms
-// with the Wi-Fi QR's gold animation, then the exact printed QR takes its place. Owners cannot change the look here.
-import { useEffect, useRef, useState } from "react";
+// with the Wi-Fi QR's gold animation and the settled animation stays as the code (no swap). Share sends the QR as a PNG
+// with the link where the phone can share files, else the link alone. Owners cannot change the look here.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Copy, Download, Printer, Share2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { ErrorState, LoadingState } from "@/apps/shared/data-state";
-import { renderBrandedQrSvg, type QrLogoImage } from "@/apps/shared/qr/branded-qr";
+import { qrSymbol, renderBrandedQrSvg, type QrLogoImage } from "@/apps/shared/qr/branded-qr";
 import { absoluteProfileUrl, downloadFile, logoForQr, printQrSheet, qrFileName, svgBlob, svgToPng } from "@/apps/shared/qr/profile-qr-files";
 import type { QrStyle } from "@/workers/phase1-foundation/src/domain/qr-style";
 import { ownerGet, ownerRaw } from "../../api";
@@ -31,6 +32,7 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
   const [error, setError] = useState<Error | null>(null);
   const [status, setStatus] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [sharePng, setSharePng] = useState<File | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -56,15 +58,42 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
   const address = details?.page.url ? absoluteProfileUrl(details.page.url) : null;
   const title = details?.page.title ?? "";
   const otherPages = pages.length > 1 ? pages : [];
+  const slug = details?.page.slug ?? "";
+
+  // The PNG is made ahead, when the phone is idle, only where the phone can share files: iPhones only open the share sheet
+  // straight from the tap, so there is no time to draw it then.
+  useEffect(() => {
+    setSharePng(null);
+    if (!svg || typeof navigator.canShare !== "function") return;
+    let live = true;
+    const make = () => {
+      svgToPng(svg, 1024).then((blob) => {
+        const file = new File([blob], qrFileName(slug || "nextap", "png"), { type: "image/png" });
+        if (live && navigator.canShare({ files: [file] })) setSharePng(file);
+      }, () => undefined);
+    };
+    // Safari has no requestIdleCallback; a short delay keeps the drawing clear of the animation's start there.
+    const idle = typeof window.requestIdleCallback === "function";
+    const timer = idle ? window.requestIdleCallback(make, { timeout: 2500 }) : window.setTimeout(make, 1600);
+    return () => {
+      live = false;
+      if (idle) window.cancelIdleCallback(timer); else window.clearTimeout(timer);
+    };
+  }, [svg, slug]);
 
   async function share() {
     if (!address) return;
-    if (navigator.share) {
-      // The person closing the share sheet is not an error.
-      await navigator.share({ title, url: address }).catch(() => undefined);
+    if (!navigator.share) {
+      await copy();
       return;
     }
-    await copy();
+    try {
+      // With a picture, many apps keep only the text beside it and drop a separate url, so the link goes in the text.
+      await navigator.share(sharePng ? { title, text: `${title}\n${address}`, files: [sharePng] } : { title, url: address });
+    } catch (reason) {
+      // Closing the share sheet is not an error. Some apps refuse a file; the link alone still goes.
+      if (sharePng && (reason as Error)?.name !== "AbortError") await navigator.share({ title, url: address }).catch(() => undefined);
+    }
   }
   async function copy() {
     if (!address) return;
@@ -136,30 +165,32 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
   );
 }
 
-/** The gold animation once per code where it fits, then the exact QR that prints and downloads. */
+/** The gold animation once per code where it fits; the settled animation stays as the code. Elsewhere the static QR. */
 function QrPicture({ svg, address, style, label }: { svg: string; address: string; style: QrStyle; label: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [animate, setAnimate] = useState(() => swarmFits(style));
-  const [settled, setSettled] = useState(false);
+  const symbol = useMemo(() => qrSymbol(address, style), [address, style]);
+  const smallest = useMemo(() => qrSymbol(address, { ...style, logo: "none" }).version, [address, style]);
+  const [animate, setAnimate] = useState(() => swarmFits(style, address, symbol, smallest));
   const [src, setSrc] = useState("");
+  useEffect(() => { setAnimate(swarmFits(style, address, symbol, smallest)); }, [style, address, symbol, smallest]);
   useEffect(() => {
+    if (animate) return;
     const url = URL.createObjectURL(svgBlob(svg));
     setSrc(url);
     return () => URL.revokeObjectURL(url);
-  }, [svg]);
+  }, [svg, animate]);
   useEffect(() => {
     if (!animate || !canvas.current) return;
     let handle: { destroy?: () => void } | null = null;
     let live = true;
-    playSwarm(canvas.current, address, QR_SIZE, style, "#ffffff", label, () => { if (live) setSettled(true); })
+    playSwarm(canvas.current, address, QR_SIZE, style, symbol, "#ffffff", label, () => undefined)
       .then((value) => { if (live) handle = value; else value.destroy?.(); }, () => { if (live) setAnimate(false); });
     return () => { live = false; handle?.destroy?.(); };
-  }, [animate, address, style, label]);
-  const showStatic = !animate || settled;
+  }, [animate, address, style, symbol, label]);
   return (
     <div className="relative" style={{ width: QR_SIZE, height: QR_SIZE }}>
-      {animate && <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 transition-opacity duration-500" style={{ opacity: settled ? 0 : 1 }} />}
-      {src && <img src={src} alt={label} width={QR_SIZE} height={QR_SIZE} className="absolute inset-0 transition-opacity duration-500" style={{ opacity: showStatic ? 1 : 0 }} />}
+      {animate ? <canvas ref={canvas} className="absolute inset-0" />
+        : src && <img src={src} alt={label} width={QR_SIZE} height={QR_SIZE} className="absolute inset-0" />}
     </div>
   );
 }

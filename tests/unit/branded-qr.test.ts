@@ -50,7 +50,7 @@ function damage(payload: string, style: QrStyle) {
 
 const style = (overrides: Partial<QrStyle>): QrStyle => ({ ...DEFAULT_QR_STYLE, ...overrides });
 /** Profile links with slugs of 1 to 32 characters: up to 58 bytes, the most a version 6 code holds at level H. Longer links
- * need version 7 or more, whose centre alignment pattern leaves no room for a logo, so they are drawn without one. */
+ * need version 7 or more, where the logo covers the centre alignment pattern (the profile rule; the Wi-Fi QR keeps off it). */
 const profileUrls = Array.from({ length: 32 }, (_, i) => `https://nextap.services/b/${"cafe-branch-name-long".repeat(4).slice(0, i + 1)}`);
 
 describe("Wi-Fi QR is unchanged by the shared drawing", () => {
@@ -92,8 +92,25 @@ describe("profile QR stays readable with every logo size and shape", () => {
     expect(bigger).toBeGreaterThan(profileUrls.length / 2);
   });
 
-  it("draws a link too long for a logo as a plain code", () => {
-    expect(qrSymbol(`https://nextap.services/b/${"a".repeat(40)}`, style({ logoSize: 5 })).logo).toBeNull();
+  it("keeps the logo on long links (version 7 to 13) by covering only the centre alignment pattern, at the smallest version", () => {
+    const demo = "https://super-dollop-pj7wpv995pxqfr4jp-5174.app.github.dev/b/synthetic-profile";
+    for (const url of [demo, `https://nextap.services/b/${"a".repeat(40)}`, `https://nextap.services/b/${"a".repeat(150)}`]) {
+      for (let logoSize = 1; logoSize <= QR_LOGO_SIZE_STEPS.length; logoSize++) {
+        const drawn = qrSymbol(url, style({ logoSize }));
+        expect(drawn.version).toBeGreaterThanOrEqual(7);
+        expect(drawn.logo).not.toBeNull();
+        expect(drawn.version).toBe(qrSymbol(url, style({ logo: "none" })).version);
+        const middle = (drawn.n - 1) / 2;
+        const off = coveredModules(drawn.logo!).filter(([row, col]) => isFunctionModule(row, col, drawn.n, drawn.version)
+          && (Math.abs(row - middle) > 2 || Math.abs(col - middle) > 2));
+        expect(off).toEqual([]);
+      }
+    }
+    expect(qrSymbol(demo, DEFAULT_QR_STYLE, { coverCentreAlignment: false }).logo).toBeNull();
+  });
+
+  it("draws a link too long for any logo version as a plain code", () => {
+    expect(qrSymbol(`https://nextap.services/b/${"a".repeat(300)}`, style({ logoSize: 5 })).logo).toBeNull();
   });
 
   it("a circle clears fewer modules than the square of the same pad", () => {

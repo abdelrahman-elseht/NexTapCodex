@@ -23,6 +23,13 @@ export const LOGO_MAX_VERSION = 13;
 export type QrLogoImage = { href: string; width: number; height: number };
 export type QrLogoPlacement = { start: number; pad: number; size: number; circle: boolean };
 export type QrSymbol = { qr: ReturnType<typeof qrcode>; version: number; n: number; logo: QrLogoPlacement | null };
+/**
+ * coverCentreAlignment: from version 7 a code has an alignment pattern in its very centre, so a centred logo can only fit by
+ * covering it. Readers find the code by its three corner eyes and the other alignment patterns, so the profile QR lets the
+ * logo cover that one pattern (its data blocks are still checked). The Wi-Fi QR keeps its original rule (false), so its
+ * codes stay exactly as they were.
+ */
+export type QrDrawOptions = { coverCentreAlignment?: boolean };
 
 /** Alignment pattern centres per version (ISO/IEC 18004, Annex E). Index is version minus one. */
 const ALIGNMENT_CENTRES: number[][] = [
@@ -65,13 +72,13 @@ export function inLogoPad(logo: QrLogoPlacement | null, row: number, col: number
  * patterns where the larger one cannot, and covers fewer codewords (qr-damage.ts keeps a fifth of every block's correction
  * free). Returns null when no size fits, so the caller moves to the next version.
  */
-function logoPlacement(n: number, version: number, share: number, circle: boolean): QrLogoPlacement | null {
+function logoPlacement(n: number, version: number, share: number, circle: boolean, coverCentre: boolean): QrLogoPlacement | null {
   let size = Math.floor(Math.sqrt(share) * n) - 2;
   if (size % 2 === 0) size -= 1;
   for (; size >= MIN_LOGO_MODULES; size -= 2) {
     const pad = size + 2;
     const placement = { start: (n - pad) / 2, pad, size, circle };
-    if (padIsFree(placement, n, version) && padIsReadable(padDamage(version, coveredModules(placement), (row, col) => isFunctionModule(row, col, n, version)))) return placement;
+    if (padIsFree(placement, n, version, coverCentre) && padIsReadable(padDamage(version, coveredModules(placement), (row, col) => isFunctionModule(row, col, n, version)))) return placement;
   }
   return null;
 }
@@ -84,10 +91,19 @@ export function coveredModules(logo: QrLogoPlacement): Array<[number, number]> {
   return covered;
 }
 
-function padIsFree(logo: QrLogoPlacement, n: number, version: number): boolean {
+/** True for the five-by-five alignment pattern in the exact centre of the code (versions with an odd number of centres). */
+function inCentreAlignment(row: number, col: number, version: number): boolean {
+  const centres = ALIGNMENT_CENTRES[version - 1] ?? [];
+  if (centres.length < 3 || centres.length % 2 === 0) return false;
+  const middle = centres[(centres.length - 1) / 2]!;
+  return Math.abs(row - middle) <= 2 && Math.abs(col - middle) <= 2;
+}
+
+function padIsFree(logo: QrLogoPlacement, n: number, version: number, coverCentre: boolean): boolean {
   for (let row = logo.start; row < logo.start + logo.pad; row++) {
     for (let col = logo.start; col < logo.start + logo.pad; col++) {
-      if (inLogoPad(logo, row, col) && isFunctionModule(row, col, n, version)) return false;
+      if (!inLogoPad(logo, row, col) || (coverCentre && inCentreAlignment(row, col, version))) continue;
+      if (isFunctionModule(row, col, n, version)) return false;
     }
   }
   return true;
@@ -97,7 +113,9 @@ function padIsFree(logo: QrLogoPlacement, n: number, version: number): boolean {
  * Picks the code and logo placement at error correction level H. The logo is kept only when it fits a version up to
  * LOGO_MAX_VERSION; otherwise (or with no logo) the code is the smallest version that holds the payload.
  */
-export function qrSymbol(payload: string, style: Pick<QrStyle, "logo" | "logoSize" | "logoShape"> = DEFAULT_QR_STYLE): QrSymbol {
+export function qrSymbol(payload: string, style: Pick<QrStyle, "logo" | "logoSize" | "logoShape"> = DEFAULT_QR_STYLE,
+  options: QrDrawOptions = {}): QrSymbol {
+  const coverCentre = options.coverCentreAlignment ?? true;
   const share = QR_LOGO_SIZE_STEPS[style.logoSize - 1] ?? QR_LOGO_SIZE_STEPS[2];
   let smallest: QrSymbol | null = null;
   for (let version = 1; version <= 40; version++) {
@@ -111,7 +129,7 @@ export function qrSymbol(payload: string, style: Pick<QrStyle, "logo" | "logoSiz
     const n = qr.getModuleCount();
     smallest ??= { qr, version, n, logo: null };
     if (style.logo === "none" || version > LOGO_MAX_VERSION) break;
-    const logo = logoPlacement(n, version, share, style.logoShape === "circle");
+    const logo = logoPlacement(n, version, share, style.logoShape === "circle", coverCentre);
     if (logo) return { qr, version, n, logo };
   }
   if (!smallest) throw new Error("No QR version holds the payload.");
@@ -130,9 +148,10 @@ function dotGradient(style: QrStyle): string {
  * row's dark runs are one rectangle each, and the three finder eyes are one even-odd path. The logo sits on a white pad
  * of whole modules. A "business" logo needs `image`; without one the code is drawn with no logo.
  */
-export function renderBrandedQrSvg(payload: string, style: QrStyle = DEFAULT_QR_STYLE, image: QrLogoImage | null = null): string {
+export function renderBrandedQrSvg(payload: string, style: QrStyle = DEFAULT_QR_STYLE, image: QrLogoImage | null = null,
+  options: QrDrawOptions = {}): string {
   const logoKind = style.logo === "business" ? (image ? "image" : "none") : style.logo;
-  const { qr, n, logo } = qrSymbol(payload, { ...style, logo: logoKind === "none" ? "none" : "nextap" });
+  const { qr, n, logo } = qrSymbol(payload, { ...style, logo: logoKind === "none" ? "none" : "nextap" }, options);
   const isEye = (row: number, col: number) => (row < 8 && col < 8) || (row < 8 && col >= n - 8) || (row >= n - 8 && col < 8);
   const isDark = (row: number, col: number) => !inLogoPad(logo, row, col) && qr.isDark(row, col);
 
