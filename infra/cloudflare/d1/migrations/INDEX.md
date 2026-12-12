@@ -18,3 +18,4 @@ Navigation: Parent [D1 index](../INDEX.md).
 - `0019_pager_tables.sql`: adds `page_pager_settings` (an operating page's table count) and `label`/`tables` on `pager_push_subscriptions` (a phone's name and waiter section; NULL tables means every table).
 - `0020_static_page_sync.sql`: adds `static_page_sync`, the pages whose static-host copies (`b/<slug>` in R2) still need refreshing.
 - `0021_schedule_work_claimed_at.sql`: adds `claimed_at` on `page_schedule_work`, when a cron run took the transition, so a claim left by a run that died is taken again after 15 minutes.
+- `0022_loyalty_counter.sql`: adds loyalty stamps and cashier mode: `loyalty_programs` (one per business), `counter_cashiers` (staff names and hashed PINs), `counter_locks` (phones in cashier mode, by a hashed cookie), `loyalty_cards` (keyed hash of the guest's phone, its last 3 digits, optional first name, stamp counts) and `loyalty_events` (stamps and free items, kept 90 days).

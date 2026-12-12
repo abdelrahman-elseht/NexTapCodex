@@ -1,5 +1,5 @@
 // The Worker's cron jobs. Every five minutes: scheduled starts and ends (offers, notices, hours), then catalog pointer
-// repairs, then static page repairs. Hourly: expired Wi-Fi leads. Each five-minute run counts its subrequests and stops
+// repairs, then static page repairs. Hourly: expired Wi-Fi leads and loyalty history older than 90 days (500 rows a run). Each five-minute run counts its subrequests and stops
 // before Cloudflare's per-invocation limit (domain/subrequest-budget.ts); whatever it did not reach stays queued, and the
 // next run starts with it. Nothing a run stops before is lost or counted as a failed attempt, and nothing is done twice.
 //
@@ -11,6 +11,7 @@ import { publishPage } from "./domain/publication";
 import { refreshQueuedStaticPages } from "./domain/public-static-host";
 import { repairCatalogReference } from "./domain/catalog-publication";
 import { claimDueScheduleWork, finishScheduleTransition, releaseScheduleWork, staleClaimBefore } from "./domain/schedules";
+import { pruneLoyaltyEvents } from "./domain/loyalty";
 import { budgetLimits, createSubrequestBudget, meterBindings, type SubrequestBudget } from "./domain/subrequest-budget";
 
 type Job = "publish" | "catalog" | "static";
@@ -35,6 +36,11 @@ export async function processScheduledWork(rawEnv: Env, scheduledAt: number, cro
       await expireWifiLeads(rawEnv.DB, now);
     } catch {
       console.error(JSON.stringify({ code: "wifi_lead_expiry_failed" }));
+    }
+    try {
+      await pruneLoyaltyEvents(rawEnv.DB, new Date(scheduledAt));
+    } catch {
+      console.error(JSON.stringify({ code: "loyalty_event_prune_failed" }));
     }
     return;
   }

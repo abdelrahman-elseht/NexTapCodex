@@ -1,0 +1,30 @@
+// Owns the cashier screen's requests to the Worker's cashier routes (routes/owner-counter.ts). Plain fetch keeps this
+// part small, and keeps error details (the card on too_soon, the time on pin_locked) that the shared owner client drops.
+export type CardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
+  rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
+export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number };
+export type CounterState = { program: Program; label: string | null; pageTitle: string;
+  cashiers: Array<{ id: string; name: string; role: "cashier" | "manager" }>; signedIn: { id: string; name: string } | null; lockedUntil: string | null };
+export type Lock = { locked: false } | { locked: true; otherAccount: true } | { locked: true; otherAccount?: undefined; businessId: string; pageId: string; label: string | null };
+export type Answer<T> = { ok: true; data: T } | { ok: false; status: number; error: string; body: Record<string, unknown> };
+
+export async function counterCall<T>(path: string, body?: unknown): Promise<Answer<T>> {
+  let response: Response;
+  try {
+    response = await fetch(path, { method: body === undefined ? "GET" : "POST", credentials: "same-origin",
+      headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  } catch {
+    return { ok: false, status: 0, error: "offline", body: {} };
+  }
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (response.ok) return { ok: true, data: data as T };
+  return { ok: false, status: response.status, error: typeof data.error === "string" ? data.error : "request_failed", body: data };
+}
+
+export const counterBase = (lock: { businessId: string; pageId: string }) =>
+  `/owner/businesses/${encodeURIComponent(lock.businessId)}/pages/${encodeURIComponent(lock.pageId)}/counter`;
+
+/** Digits only, Arabic digits turned into 0-9, for showing what was typed. The Worker does the real check. */
+export const typedDigits = (value: string) => value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+
+export const newKey = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");

@@ -17,7 +17,8 @@ const subscriptionInput = z.object({
   keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]+$/).max(128), auth: z.string().regex(/^[A-Za-z0-9_-]+$/).max(64) }).strict(),
 }).strict();
 
-async function authorizeBranch(context: Context<App>): Promise<Response | null> {
+/** Owner routes for in-store operations (pager, loyalty): page:edit on an operating page. */
+export async function authorizeBranch(context: Context<App>): Promise<Response | null> {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
   const page = await context.env.DB.prepare(`SELECT 1 AS found FROM business_pages p

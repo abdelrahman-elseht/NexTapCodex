@@ -1,0 +1,250 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import app from "../../workers/phase1-foundation/src/index";
+import type { Env } from "../../workers/phase1-foundation/src/env";
+import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
+
+const migrations = resolve("infra/cloudflare/d1/migrations");
+const headersFor = (subject: string) => ({ "content-type": "application/json", "x-local-test-owner": subject,
+  "x-local-test-owner-email": `${subject}@example.test`, "x-owner-grant-revision": "1", "x-owner-service-revision": "1",
+  "x-owner-assignment-revision": "1", "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0" });
+const owner = headersFor("loyal-owner");
+const page = "/owner/businesses/loyal-business/pages/loyal-branch";
+const settings = page + "/loyalty";
+const counter = page + "/counter";
+const phone = "+20 101 234 5678";
+const old = "2000-01-01T00:00:00.000Z";
+
+describe("loyalty stamps and cashier mode", () => {
+  let miniflare: Miniflare;
+  let env: Env;
+  let DB: Env["DB"];
+
+  const call = (path: string, init: { method?: string; body?: unknown; cookie?: string; headers?: Record<string, string> } = {}) =>
+    app.request(path, { method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      headers: { ...(init.headers ?? owner), ...(init.cookie ? { cookie: `nextap_counter=${init.cookie}` } : {}) },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }) }, env);
+  // Response bodies are checked field by field below.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const json = async (response: Response) => response.json() as Promise<Record<string, any>>;
+
+  /** Program on (3 stamps per free item), a cashier and a manager, and this phone in cashier mode. Returns the cookie value. */
+  async function lockedPhone(program: Record<string, unknown> = {}): Promise<{ cookie: string; mona: string; omar: string }> {
+    expect((await call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded: 3, rewardEn: "A free drink",
+      rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200, ...program } })).status).toBe(200);
+    const mona = (await json(await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } }))).id as string;
+    const omar = (await json(await call(settings + "/cashiers", { body: { name: "Omar", role: "manager", pin: "9876" } }))).id as string;
+    const locked = await call(settings + "/counter-phones", { body: { label: "Front counter" } });
+    expect(locked.status).toBe(201);
+    const cookie = /nextap_counter=([^;]+)/.exec(locked.headers.get("set-cookie") ?? "")?.[1];
+    expect(locked.headers.get("set-cookie")).toMatch(/HttpOnly/i);
+    expect(locked.headers.get("set-cookie")).toMatch(/Path=\/owner/);
+    expect(cookie).toBeTruthy();
+    return { cookie: cookie!, mona, omar };
+  }
+
+  beforeEach(async () => {
+    miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
+      d1Databases: { DB: "phase1-loyalty-counter" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
+    DB = await miniflare.getD1Database("DB") as unknown as Env["DB"];
+    for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
+      const source = (await readFile(join(migrations, name), "utf8")).replace(/^\s*--.*$/gm, "");
+      for (const statement of source.split(";").map((part) => part.trim()).filter(Boolean)) {
+        if (!/^PRAGMA\s+foreign_keys\s*=\s*ON$/i.test(statement)) await DB.prepare(statement).run();
+      }
+    }
+    env = { APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false",
+      OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience", DB,
+      PUBLIC_OUTPUT: await miniflare.getR2Bucket("PUBLIC_OUTPUT") as unknown as Env["PUBLIC_OUTPUT"],
+      PRIVATE_MEDIA: await miniflare.getR2Bucket("PRIVATE_MEDIA") as unknown as Env["PRIVATE_MEDIA"],
+      LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
+      ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
+    await DB.batch([
+      DB.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES ('loyal-business','Loyal','now','now')"),
+      DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-main','loyal-business','Main','loyal-main','main','now','now')"),
+      DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-branch','loyal-business','loyal-main','Zamalek','loyal-branch','branch','now','now')"),
+      DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('loyal-business',1,'now')"),
+      ...["loyal-owner", "loyal-other"].map((subject) => DB.prepare(`INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES (?,'https://owner.cloudflareaccess.com',?,?,?,'now','now')`).bind(subject + "-id", subject, `${subject}@example.test`, `${subject}@example.test`)),
+      DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('loyal-owner-member','loyal-owner-id','loyal-business','owner',1,'now','now')"),
+      DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('loyal-other-member','loyal-other-id','loyal-business','owner',1,'now','now')"),
+      DB.prepare("INSERT INTO owner_service_settings (business_id,enabled,grant_revision,updated_at) VALUES ('loyal-business',1,1,'now')"),
+      ...["loyal-branch", "loyal-main"].flatMap((pageId) => [
+        DB.prepare("INSERT INTO owner_page_assignment_state (page_id,revision,updated_at) VALUES (?,1,'now')").bind(pageId),
+        DB.prepare("INSERT INTO owner_page_module_assignments (page_id,module_id,assigned,revision,updated_at) VALUES (?,'profile',1,1,'now')").bind(pageId),
+      ]),
+    ]);
+  });
+
+  afterEach(async () => miniflare?.dispose());
+
+  it("keeps program defaults, refuses duplicate cashier names and PINs, and needs a manager before cashier mode", async () => {
+    const empty = await json(await call(settings + "/settings"));
+    expect(empty.program).toMatchObject({ enabled: false, stampsNeeded: 8, cooldownMinutes: 30 });
+    expect((await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "١٢٣٤" } })).status).toBe(201);
+    expect(await json(await call(settings + "/cashiers", { body: { name: "mona", role: "cashier", pin: "5555" } }))).toEqual({ error: "cashier_name_taken" });
+    expect(await json(await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "1234" } }))).toEqual({ error: "cashier_pin_taken" });
+    expect((await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "12" } })).status).toBe(400);
+    const refused = await call(settings + "/counter-phones", { body: { label: null } });
+    expect(refused.status).toBe(409);
+    expect(refused.headers.get("set-cookie")).toBeNull();
+    const listed = await json(await call(settings + "/settings"));
+    expect(JSON.stringify(listed)).not.toMatch(/pin_hash|pin_salt|1234/);
+  });
+
+  it("keeps a cashier-mode phone to discovery and its own cashier routes", async () => {
+    const { cookie } = await lockedPhone();
+    expect(await json(await call("/owner/counter", { cookie }))).toEqual({ locked: true, businessId: "loyal-business", pageId: "loyal-branch", label: "Front counter" });
+    expect((await call("/owner/discovery", { cookie })).status).toBe(200);
+    expect((await call(counter + "/state", { cookie })).status).toBe(200);
+    for (const path of [settings + "/settings", page + "/pager/subscriptions", page + "/order-modes", "/owner/businesses/loyal-business/plan-usage",
+      "/owner/businesses/loyal-business/pages/loyal-main/counter/state"]) {
+      const blocked = await call(path, { cookie });
+      expect(blocked.status, path).toBe(423);
+      expect(await json(blocked)).toEqual({ error: "counter_locked" });
+    }
+    expect((await call(settings + "/counter-phones", { body: { label: null }, cookie })).status).toBe(423);
+    // Another owner signed in on this phone cannot use its lock.
+    expect((await call(counter + "/state", { cookie, headers: headersFor("loyal-other") })).status).toBe(403);
+    expect(await json(await call("/owner/counter", { cookie, headers: headersFor("loyal-other") }))).toEqual({ locked: true, otherAccount: true });
+    // Without the cookie the same owner is a normal owner.
+    expect((await call(settings + "/settings")).status).toBe(200);
+    expect(await json(await call("/owner/counter"))).toEqual({ locked: false });
+  });
+
+  it("stamps by phone with a gap between stamps, replays a double tap, and undoes only the latest stamp", async () => {
+    const { cookie, mona } = await lockedPhone();
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "cashier_sign_in_required" });
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).toBe(200);
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ card: null, last3: "678" });
+    expect((await call(counter + "/lookup", { body: { phone: "hello" }, cookie })).status).toBe(422);
+
+    const first = await call(counter + "/stamp", { body: { phone, firstName: "Ali", idempotencyKey: "stamp-0001" }, cookie });
+    expect(first.status).toBe(201);
+    const stamped = await json(first);
+    expect(stamped.card).toMatchObject({ last3: "678", firstName: "Ali", stamps: 1, stampsNeeded: 3, rewardsReady: 0, lastStampEventId: stamped.eventId });
+    expect(stamped.card.nextStampAt).toEqual(expect.any(String));
+    const again = await call(counter + "/stamp", { body: { phone: "01012345678", idempotencyKey: "stamp-0001" }, cookie });
+    expect(again.status).toBe(200);
+    expect((await json(again)).eventId).toBe(stamped.eventId);
+    const soon = await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0002" }, cookie });
+    expect(soon.status).toBe(409);
+    expect(await json(soon)).toMatchObject({ error: "too_soon", card: { stamps: 1 } });
+    const stored = await DB.prepare("SELECT phone_key, phone_last3, first_name FROM loyalty_cards").first<Record<string, string>>();
+    expect(stored).toMatchObject({ phone_last3: "678", first_name: "Ali" });
+    expect(stored!.phone_key).not.toContain("1012345678");
+
+    const undone = await json(await call(counter + "/undo", { body: { phone, eventId: stamped.eventId }, cookie }));
+    expect(undone.card).toMatchObject({ stamps: 0, nextStampAt: null, lastStampEventId: null });
+    expect(await json(await call(counter + "/undo", { body: { phone, eventId: stamped.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
+
+    // Undo frees the gap, so the corrected stamp goes straight in; an older stamp cannot be undone once a newer one exists.
+    const second = await json(await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0003" }, cookie }));
+    expect(second.card.stamps).toBe(1);
+    await DB.prepare("UPDATE loyalty_cards SET last_stamp_at=?").bind(old).run();
+    const third = await json(await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0004" }, cookie }));
+    expect(third.card.stamps).toBe(2);
+    expect(await json(await call(counter + "/undo", { body: { phone, eventId: second.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
+    // Past the undo window the latest stamp stays.
+    await DB.prepare("UPDATE loyalty_events SET created_at=? WHERE id=?").bind(new Date(Date.now() - 11 * 60_000).toISOString(), third.eventId).run();
+    expect(await json(await call(counter + "/undo", { body: { phone, eventId: third.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
+  });
+
+  it("gives a free item once, even on a double tap, and keeps the name editable", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect(await json(await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-0001" }, cookie })))
+      .toEqual({ error: "card_not_found" });
+    let card: Record<string, unknown> = {};
+    for (const n of [1, 2, 3]) {
+      await DB.prepare("UPDATE loyalty_cards SET last_stamp_at=?").bind(old).run();
+      card = (await json(await call(counter + "/stamp", { body: { phone, idempotencyKey: `stamp-000${n}` }, cookie }))).card;
+    }
+    expect(card).toMatchObject({ stamps: 3, rewardsReady: 1, rewardsRedeemed: 0 });
+    const tap = { phone, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-0001" };
+    const [one, two] = await Promise.all([call(counter + "/redeem", { body: tap, cookie }), call(counter + "/redeem", { body: { ...tap, idempotencyKey: "redeem-0002" }, cookie })]);
+    const statuses = [one.status, two.status].sort();
+    expect(statuses).toEqual([200, 409]);
+    const after = await json(await call(counter + "/lookup", { body: { phone }, cookie }));
+    expect(after.card).toMatchObject({ stamps: 0, rewardsReady: 0, rewardsRedeemed: 1 });
+    expect(await json(await call(counter + "/redeem", { body: { ...tap, idempotencyKey: "redeem-0003" }, cookie }))).toMatchObject({ error: "already_redeemed" });
+    expect(await json(await call(counter + "/redeem", { body: { ...tap, expectedRewardsRedeemed: 1, idempotencyKey: "redeem-0004" }, cookie }))).toMatchObject({ error: "not_enough_stamps" });
+
+    expect(await json(await call(counter + "/name", { body: { phone, firstName: "Aly" }, cookie }))).toEqual({ firstName: "Aly" });
+    expect((await json(await call(counter + "/lookup", { body: { phone }, cookie }))).card.firstName).toBe("Aly");
+    expect(await json(await call(counter + "/name", { body: { phone, firstName: null }, cookie }))).toEqual({ firstName: null });
+    expect(await json(await call(counter + "/name", { body: { phone: "01099999999", firstName: "X" }, cookie }))).toEqual({ error: "card_not_found" });
+
+    const summary = await json(await call(settings + "/summary?days=7"));
+    expect(summary.cards).toBe(1);
+    expect(summary.days).toHaveLength(1);
+    expect(summary.days[0]).toMatchObject({ stamps: 3, rewards: 1, undone: 0 });
+    expect(summary.cashiers).toEqual([{ name: "Mona", stamps: 3, rewards: 1, undone: 0 }]);
+
+    expect(await json(await call(settings + "/remove-guest", { body: { phone: "01012345678" } }))).toEqual({ removed: true });
+    expect(await DB.prepare("SELECT (SELECT COUNT(*) FROM loyalty_cards) + (SELECT COUNT(*) FROM loyalty_events) AS n").first("n")).toBe(0);
+    expect(await json(await call(settings + "/remove-guest", { body: { phone } }))).toEqual({ error: "card_not_found" });
+  });
+
+  it("stops a cashier at the daily cap and refuses everything while the program is off", async () => {
+    const { cookie, mona } = await lockedPhone({ cashierDailyCap: 1 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0001" }, cookie })).status).toBe(201);
+    expect(await json(await call(counter + "/stamp", { body: { phone: "01198765432", idempotencyKey: "stamp-0002" }, cookie }))).toEqual({ error: "cashier_daily_cap", cap: 1 });
+    await call(settings + "/settings", { method: "PUT", body: { enabled: false, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 1 } });
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "loyalty_off" });
+  });
+
+  it("locks a cashier after 5 wrong PINs, and leaves cashier mode only with a manager PIN", async () => {
+    const { cookie, mona, omar } = await lockedPhone();
+    for (let n = 0; n < 5; n += 1) expect(await json(await call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie }))).toEqual({ error: "wrong_pin" });
+    const locked = await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect(locked.status).toBe(429);
+    expect(await json(locked)).toMatchObject({ error: "pin_locked", lockedUntil: expect.any(String) });
+    // The manager is not locked by the cashier's tries; a cashier's own right PIN cannot leave cashier mode.
+    await DB.prepare("UPDATE counter_cashiers SET failed_attempts=0, locked_until=NULL WHERE id=?").bind(mona).run();
+    expect(await json(await call(counter + "/unlock", { body: { cashierId: mona, pin: "1234" }, cookie }))).toEqual({ error: "manager_pin_required" });
+    expect((await call(counter + "/unlock", { body: { cashierId: omar, pin: "1111" }, cookie })).status).toBe(403);
+    const left = await call(counter + "/unlock", { body: { cashierId: omar, pin: "9876" }, cookie });
+    expect(left.status).toBe(200);
+    expect(left.headers.get("set-cookie")).toMatch(/nextap_counter=;/);
+    expect((await call(settings + "/settings", { cookie })).status).toBe(200);
+  });
+
+  it("locks the phone after 10 wrong PINs across cashiers, and the owner can end cashier mode from another phone", async () => {
+    const { cookie, mona, omar } = await lockedPhone();
+    for (let n = 0; n < 4; n += 1) await call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie });
+    for (let n = 0; n < 4; n += 1) await call(counter + "/sign-in", { body: { cashierId: omar, pin: "0000" }, cookie });
+    const sara = (await json(await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "2468" } }))).id as string;
+    for (let n = 0; n < 2; n += 1) await call(counter + "/sign-in", { body: { cashierId: sara, pin: "0000" }, cookie });
+    expect(await json(await call(counter + "/sign-in", { body: { cashierId: sara, pin: "2468" }, cookie }))).toMatchObject({ error: "pin_locked" });
+
+    const phones = (await json(await call(settings + "/settings"))).phones as Array<{ id: string }>;
+    expect(phones).toHaveLength(1);
+    expect((await call(settings + "/counter-phones/" + phones[0]!.id, { method: "DELETE" })).status).toBe(204);
+    const freed = await call(settings + "/settings", { cookie });
+    expect(freed.status).toBe(200);
+    expect(freed.headers.get("set-cookie")).toMatch(/nextap_counter=;/);
+  });
+
+  it("signs a cashier out of the phone when the owner turns the cashier off", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await json(await call(counter + "/state", { cookie }))).signedIn).toEqual({ id: mona, name: "Mona" });
+    expect((await call(settings + "/cashiers/" + mona, { method: "PATCH", body: { active: false } })).status).toBe(200);
+    const state = await json(await call(counter + "/state", { cookie }));
+    expect(state.signedIn).toBeNull();
+    expect(state.cashiers.map((cashier: { name: string }) => cashier.name)).toEqual(["Omar"]);
+  });
+
+  it("deletes stamp history older than 90 days and keeps the card's counts", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0001" }, cookie });
+    await DB.prepare("UPDATE loyalty_events SET created_at=?").bind(old).run();
+    expect(await pruneLoyaltyEvents(DB, new Date())).toBe(1);
+    expect(await DB.prepare("SELECT stamps FROM loyalty_cards").first("stamps")).toBe(1);
+  });
+});

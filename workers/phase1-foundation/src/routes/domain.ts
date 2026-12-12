@@ -27,6 +27,7 @@ import staffAdminRouter from "./staff-admin";
 import staffTrackingRouter from "./staff-tracking";
 import staffInvitationRouter from "./staff-invitations";
 import pagerRouter from "./pager";
+import { counterGate } from "./owner-counter";
 import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../profile-ui/site/render-site-page";
@@ -68,6 +69,8 @@ app.use("/local/live/*", async (context, next) => {
   await next();
 });
 
+// A phone in cashier mode reaches only discovery and its cashier routes (routes/owner-counter.ts).
+app.use("/owner/*", counterGate);
 app.use("/owner/discovery", ownerDiscoveryFenceHeaders);
 app.route('/', ownerRouter);
 app.route('/', ownerProfileSettingsRouter);

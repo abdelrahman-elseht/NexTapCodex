@@ -1,0 +1,284 @@
+// Owns the cashier screen a phone in cashier mode shows instead of the owner app: cashier sign-in by PIN, the pager order
+// opened from a notification, finding a guest's card by phone number, stamp, undo, free item (with a confirm step), the
+// guest's first name, and leaving cashier mode with a manager's PIN. Rules live in the Worker (domain/loyalty.ts,
+// domain/counter.ts); requests in counter-api.ts. Loaded only on a phone in cashier mode.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { Button } from "@/apps/shared/components/ui/button";
+import { Input } from "@/apps/shared/components/ui/input";
+import { PagerOrderCard, readPagerOrder } from "../pager-order";
+import { setCounterPhone } from "../../counter-mode";
+import { tap } from "../../haptic";
+import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardView, type CounterState, type Lock } from "./counter-api";
+import { PinPad } from "./pin-pad";
+
+type Locale = "en" | "ar";
+type Props = { locale: Locale; setLocale: (value: Locale) => void; onLeave: () => void };
+type Found = { phone: string; last3: string; card: CardView | null };
+
+const clock = (iso: string, ar: boolean) => new Date(iso).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+
+function problem(answer: Answer<unknown>, ar: boolean, rewardName: string): string {
+  if (answer.ok) return "";
+  const at = typeof answer.body.lockedUntil === "string" ? clock(answer.body.lockedUntil, ar) : "";
+  const card = answer.body.card as CardView | undefined;
+  const messages: Record<string, [string, string]> = {
+    wrong_pin: ["Wrong PIN.", "الرقم السري غير صحيح."],
+    pin_locked: [`Too many wrong PINs. Try again at ${at}.`, `محاولات خاطئة كثيرة. حاول مرة أخرى الساعة ${at}.`],
+    manager_pin_required: ["Only a manager's PIN can leave cashier mode.", "الخروج من وضع الكاشير يحتاج رقم المدير السري."],
+    too_soon: [`Already stamped. Next stamp from ${card?.nextStampAt ? clock(card.nextStampAt, false) : "later"}.`,
+      `تم الختم بالفعل. الختم التالي من ${card?.nextStampAt ? clock(card.nextStampAt, true) : "لاحقًا"}.`],
+    cashier_daily_cap: [`You reached today's limit of ${String(answer.body.cap ?? "")} stamps.`, `وصلت لحد اليوم وهو ${String(answer.body.cap ?? "")} ختم.`],
+    loyalty_off: ["Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها."],
+    invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],
+    undo_unavailable: ["That stamp can no longer be undone.", "لم يعد ممكنًا إلغاء هذا الختم."],
+    already_redeemed: [`This ${rewardName} was already given.`, `تم تسليم ${rewardName} بالفعل.`],
+    not_enough_stamps: ["Not enough stamps for a free item yet.", "الأختام لا تكفي لهدية بعد."],
+    offline: ["No connection, or your sign-in expired. Try again.", "لا يوجد اتصال، أو انتهى تسجيل الدخول. حاول مرة أخرى."],
+  };
+  const pair = messages[answer.error];
+  return pair ? pair[ar ? 1 : 0] : ar ? "حدث خطأ. حاول مرة أخرى." : "Something went wrong. Try again.";
+}
+
+export default function CashierApp({ locale, setLocale, onLeave }: Props) {
+  const ar = locale === "ar";
+  const tr = (en: string, arabic: string) => (ar ? arabic : en);
+  const [lock, setLock] = useState<Lock | null>(null);
+  const [state, setState] = useState<CounterState | null>(null);
+  const [loadError, setLoadError] = useState<Answer<unknown> | null>(null);
+  const [leaving, setLeaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    const found = await counterCall<Lock>("/owner/counter");
+    if (!found.ok) { setLoadError(found); return; }
+    if (!found.data.locked) { setCounterPhone(false); onLeave(); return; }
+    setLock(found.data);
+    if (found.data.otherAccount) return;
+    const answer = await counterCall<CounterState>(counterBase(found.data) + "/state");
+    if (answer.ok) setState(answer.data); else setLoadError(answer);
+  }, [onLeave]);
+  useEffect(() => { void load(); }, [load]);
+
+  const header = (
+    <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold">{state?.signedIn?.name ?? tr("Cashier mode", "وضع الكاشير")}</p>
+        <p className="truncate text-xs text-muted-foreground">{[state?.pageTitle, state?.label].filter(Boolean).join(" · ")}</p>
+      </div>
+      <Button type="button" variant="outline" size="sm" lang={ar ? "en" : "ar"} onClick={() => setLocale(ar ? "en" : "ar")}>{ar ? "English" : "العربية"}</Button>
+    </header>
+  );
+
+  let body: React.ReactNode;
+  if (loadError) {
+    body = <div className="grid gap-3"><p role="alert" className="text-sm">{problem(loadError, ar, "")}</p><Button type="button" onClick={() => void load()}>{tr("Try again", "حاول مرة أخرى")}</Button></div>;
+  } else if (lock?.locked && lock.otherAccount) {
+    body = <p className="text-sm">{tr("This phone is in cashier mode for another account. Sign in with that account, or turn cashier mode off from the owner's phone.",
+      "هذا الهاتف في وضع الكاشير لحساب آخر. سجّل الدخول بذلك الحساب، أو أوقف وضع الكاشير من هاتف المالك.")}</p>;
+  } else if (!state || !lock?.locked) {
+    body = <p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>;
+  } else if (leaving) {
+    body = <LeavePanel ar={ar} base={counterBase(lock)} managers={state.cashiers.filter((c) => c.role === "manager")}
+      onCancel={() => setLeaving(false)} onLeft={() => { setCounterPhone(false); onLeave(); }} />;
+  } else if (!state.signedIn) {
+    body = <SignInPanel ar={ar} base={counterBase(lock)} state={state} onSignedIn={() => void load()} onLeave={() => setLeaving(true)} />;
+  } else {
+    body = <StampPanel ar={ar} base={counterBase(lock)} state={state} onSignedOut={() => void load()} onLeave={() => setLeaving(true)} />;
+  }
+  return (
+    <div className="min-h-dvh bg-background text-foreground" data-testid="cashier-app">
+      {header}
+      <main className="mx-auto grid max-w-md gap-4 p-4">{body}</main>
+    </div>
+  );
+}
+
+function SignInPanel({ ar, base, state, onSignedIn, onLeave }: { ar: boolean; base: string; state: CounterState; onSignedIn: () => void; onLeave: () => void }) {
+  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const tr = (en: string, arabic: string) => (ar ? arabic : en);
+  if (!state.cashiers.length) return <p className="text-sm">{tr("No cashiers yet. The owner adds them in Loyalty stamps.", "لا يوجد كاشير بعد. يضيفهم المالك من أختام الولاء.")}</p>;
+  if (!picked) {
+    return (
+      <section className="grid gap-3" aria-label={tr("Who is at the counter?", "من على الكاشير؟")}>
+        <h1 className="text-lg font-semibold">{tr("Who is at the counter?", "من على الكاشير؟")}</h1>
+        {state.cashiers.map((cashier) => (
+          <Button key={cashier.id} type="button" variant="outline" className="h-12 justify-start text-base" onClick={() => { setMessage(""); setPicked(cashier); }}>{cashier.name}</Button>
+        ))}
+        <Button type="button" variant="ghost" className="mt-4" onClick={onLeave}>{tr("Leave cashier mode", "الخروج من وضع الكاشير")}</Button>
+      </section>
+    );
+  }
+  return (
+    <PinPad ar={ar} title={tr(`PIN for ${picked.name}`, `الرقم السري لـ ${picked.name}`)} message={message} busy={busy}
+      onCancel={() => setPicked(null)}
+      onSubmit={async (pin) => {
+        setBusy(true);
+        const answer = await counterCall(base + "/sign-in", { cashierId: picked.id, pin });
+        setBusy(false);
+        if (answer.ok) onSignedIn(); else setMessage(problem(answer, ar, ""));
+      }} />
+  );
+}
+
+function LeavePanel({ ar, base, managers, onCancel, onLeft }: { ar: boolean; base: string; managers: Array<{ id: string; name: string }>; onCancel: () => void; onLeft: () => void }) {
+  const [picked, setPicked] = useState(managers.length === 1 ? managers[0]! : null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const tr = (en: string, arabic: string) => (ar ? arabic : en);
+  if (!picked) {
+    return (
+      <section className="grid gap-3">
+        <h1 className="text-lg font-semibold">{tr("Which manager?", "أي مدير؟")}</h1>
+        {managers.length ? managers.map((manager) => (
+          <Button key={manager.id} type="button" variant="outline" className="h-12 justify-start text-base" onClick={() => setPicked(manager)}>{manager.name}</Button>
+        )) : <p className="text-sm">{tr("No manager is set up. The owner can turn cashier mode off from another phone.", "لا يوجد مدير. يمكن للمالك إيقاف وضع الكاشير من هاتف آخر.")}</p>}
+        <Button type="button" variant="ghost" onClick={onCancel}>{tr("Back", "رجوع")}</Button>
+      </section>
+    );
+  }
+  return (
+    <PinPad ar={ar} title={tr(`Manager PIN for ${picked.name}`, `رقم المدير السري لـ ${picked.name}`)} message={message} busy={busy} onCancel={onCancel}
+      onSubmit={async (pin) => {
+        setBusy(true);
+        const answer = await counterCall(base + "/unlock", { cashierId: picked.id, pin });
+        setBusy(false);
+        if (answer.ok) onLeft(); else setMessage(problem(answer, ar, ""));
+      }} />
+  );
+}
+
+function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; base: string; state: CounterState; onSignedOut: () => void; onLeave: () => void }) {
+  const tr = (en: string, arabic: string) => (ar ? arabic : en);
+  const reward = ar ? state.program.rewardAr : state.program.rewardEn;
+  const location = useLocation();
+  const orderName = readPagerOrder(location.hash)?.name ?? "";
+  const [phone, setPhone] = useState("");
+  const [found, setFound] = useState<Found | null>(null);
+  const [firstName, setFirstName] = useState(orderName);
+  const [editingName, setEditingName] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState("");
+  const [done, setDone] = useState("");
+  const [busy, setBusy] = useState(false);
+  // One key per press: a retry after a dropped connection sends the same key, so the guest still gets one stamp.
+  const stampKey = useRef(newKey());
+  const redeemKey = useRef(newKey());
+  useEffect(() => { if (orderName && !found) setFirstName(orderName); }, [orderName, found]);
+
+  const run = async <T,>(path: string, payload: unknown, onOk: (data: T) => void, keyRef?: { current: string }) => {
+    setBusy(true); setMessage(""); setDone("");
+    const answer = await counterCall<T>(base + path, payload);
+    setBusy(false);
+    if (keyRef && (answer.ok || answer.error !== "offline")) keyRef.current = newKey();
+    if (answer.ok) { onOk(answer.data); return; }
+    // Signed out, or cashier mode was turned off from another phone: start again from the phone's state.
+    if (answer.status === 401 || answer.error === "counter_required") { onSignedOut(); return; }
+    const card = answer.body.card as CardView | undefined;
+    if (card && found) setFound({ ...found, card });
+    setMessage(problem(answer, ar, reward));
+  };
+  const reset = () => { setFound(null); setPhone(""); setFirstName(""); setMessage(""); setDone(""); setConfirming(false); setEditingName(false); };
+  const card = found?.card ?? null;
+  const waitUntil = card?.nextStampAt && Date.parse(card.nextStampAt) > Date.now() ? card.nextStampAt : null;
+
+  return (
+    <div className="grid gap-4">
+      <PagerOrderCard locale={ar ? "ar" : "en"} />
+      {!state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
+      {!found ? (
+        <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void run<{ card: CardView | null; last3: string }>("/lookup", { phone }, (data) => {
+          setFound({ phone, last3: data.last3, card: data.card }); setFirstName(data.card?.firstName ?? orderName);
+        }); }}>
+          <label htmlFor="guest-phone" className="text-sm font-medium">{tr("Guest's phone number", "رقم هاتف الضيف")}</label>
+          <Input id="guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" className="h-12 text-lg" value={phone}
+            onChange={(event) => setPhone(typedDigits(event.target.value))} placeholder="01x xxxx xxxx" />
+          <Button type="submit" className="h-12 text-base" disabled={busy || phone.replace(/\D/g, "").length < 7}>{tr("Find card", "ابحث عن البطاقة")}</Button>
+        </form>
+      ) : (
+        <section className="grid gap-3 rounded-xl border bg-card p-4" aria-live="polite">
+          <div className="flex items-baseline justify-between gap-2">
+            <h1 className="truncate text-lg font-semibold">{card?.firstName ?? tr("New guest", "ضيف جديد")}</h1>
+            <span className="shrink-0 text-sm text-muted-foreground" dir="ltr">•••{found.last3}</span>
+          </div>
+          {card ? (
+            <>
+              <Stamps card={card} />
+              <p className="text-sm">{tr(`${card.stamps} of ${card.stampsNeeded} stamps`, `${card.stamps} من ${card.stampsNeeded} أختام`)}
+                {card.rewardsReady > 0 && <strong> · {tr(`${card.rewardsReady} ${reward} ready`, `${reward} جاهز (${card.rewardsReady})`)}</strong>}</p>
+            </>
+          ) : (
+            <label className="grid gap-1 text-sm">
+              {tr("First name (optional)", "الاسم الأول (اختياري)")}
+              <Input value={firstName} maxLength={40} onChange={(event) => setFirstName(event.target.value)} autoComplete="off" />
+            </label>
+          )}
+          {confirming ? (
+            <div className="grid gap-2 rounded-lg border p-3">
+              <p className="text-sm font-medium">{tr(`Give 1 ${reward} to ${card?.firstName ?? "this guest"}?`, `تسليم ${reward} إلى ${card?.firstName ?? "هذا الضيف"}؟`)}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant="outline" onClick={() => setConfirming(false)}>{tr("Cancel", "إلغاء")}</Button>
+                <Button type="button" disabled={busy} onClick={() => void run<{ card: CardView }>("/redeem",
+                  { phone: found.phone, expectedRewardsRedeemed: card?.rewardsRedeemed ?? 0, idempotencyKey: redeemKey.current },
+                  (data) => { tap(); setFound({ ...found, card: data.card }); setConfirming(false); setDone(tr(`${reward} given.`, `تم تسليم ${reward}.`)); }, redeemKey)}>
+                  {tr("Give it", "سلّم")}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <Button type="button" className="h-12 text-base" disabled={busy || Boolean(waitUntil)} onClick={() => void run<{ card: CardView }>("/stamp",
+                { phone: found.phone, idempotencyKey: stampKey.current, ...(!card && firstName.trim() ? { firstName: firstName.trim() } : {}) },
+                (data) => { tap(); setFound({ ...found, card: data.card }); setDone(tr("Stamp added.", "تمت إضافة الختم.")); }, stampKey)}>
+                {waitUntil ? tr(`Next stamp from ${clock(waitUntil, false)}`, `الختم التالي من ${clock(waitUntil, true)}`) : card ? tr("Add stamp", "أضف ختمًا") : tr("Add first stamp", "أضف أول ختم")}
+              </Button>
+              {card && card.rewardsReady > 0 && (
+                <Button type="button" variant="secondary" className="h-12 text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
+                  {tr(`Give ${reward}`, `سلّم ${reward}`)}
+                </Button>
+              )}
+              {card?.lastStampEventId && (
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => void run<{ card: CardView }>("/undo", { phone: found.phone, eventId: card.lastStampEventId },
+                  (data) => { setFound({ ...found, card: data.card }); setDone(tr("Last stamp undone.", "تم إلغاء آخر ختم.")); })}>
+                  {tr("Undo last stamp", "إلغاء آخر ختم")}
+                </Button>
+              )}
+            </>
+          )}
+          {card && (editingName ? (
+            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const name = firstName.trim() || null;
+              void run<{ firstName: string | null }>("/name", { phone: found.phone, firstName: name }, (data) => {
+                setFound({ ...found, card: { ...card, firstName: data.firstName } }); setEditingName(false); }); }}>
+              <Input value={firstName} maxLength={40} onChange={(event) => setFirstName(event.target.value)} aria-label={tr("First name", "الاسم الأول")} autoComplete="off" />
+              <Button type="submit" variant="outline" disabled={busy}>{tr("Save", "حفظ")}</Button>
+            </form>
+          ) : (
+            <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => { setFirstName(card.firstName ?? orderName); setEditingName(true); }}>
+              {card.firstName ? tr("Change name", "تغيير الاسم") : tr("Add name", "إضافة اسم")}
+            </Button>
+          ))}
+          {done && <p role="status" className="text-sm text-[var(--text-success,inherit)]">{done}</p>}
+          <Button type="button" variant="outline" onClick={reset}>{tr("Next guest", "الضيف التالي")}</Button>
+        </section>
+      )}
+      {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
+      <div className="mt-6 flex justify-between gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={() => void counterCall(base + "/sign-out", {}).then(onSignedOut)}>{tr("Sign out", "تسجيل الخروج")}</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onLeave}>{tr("Leave cashier mode", "الخروج من وضع الكاشير")}</Button>
+      </div>
+    </div>
+  );
+}
+
+function Stamps({ card }: { card: CardView }) {
+  const filled = card.stamps % card.stampsNeeded === 0 && card.stamps > 0 ? card.stampsNeeded : card.stamps % card.stampsNeeded;
+  return (
+    <div className="flex flex-wrap gap-1.5" aria-hidden="true">
+      {Array.from({ length: card.stampsNeeded }, (_, index) => (
+        <span key={index} className={`size-6 rounded-full border-2 ${index < filled ? "border-primary bg-primary" : "border-muted-foreground/40"}`} />
+      ))}
+    </div>
+  );
+}

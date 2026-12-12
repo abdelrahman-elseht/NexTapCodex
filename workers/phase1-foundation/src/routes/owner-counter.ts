@@ -1,0 +1,171 @@
+// Owns cashier mode's HTTP side: the gate that keeps a locked phone to discovery and cashier routes, the cookie, and the
+// cashier routes (state, sign in/out, look up, stamp, undo, free item, rename, leave cashier mode). Rules live in
+// domain/counter.ts and domain/loyalty.ts. The owner's settings routes are in owner-loyalty.ts.
+import { Hono } from "hono";
+import type { MiddlewareHandler } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
+import type { AppVariables, Env } from "../env";
+import { checkPin, findLock, listCashiers, revokeLock, signInCashier } from "../domain/counter";
+import { counterTokenHash, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
+import { DomainError } from "../domain/errors";
+import { authenticateOwner } from "../security/identity";
+import { input, type OwnerContext } from "./owner-route-helpers";
+
+type App = { Bindings: Env; Variables: AppVariables };
+export const COUNTER_COOKIE = "nextap_counter";
+const counter = "/owner/businesses/:businessId/pages/:pageId/counter";
+const router = new Hono<App>();
+
+export function setCounterCookie(context: OwnerContext, token: string) {
+  setCookie(context, COUNTER_COOKIE, token, { httpOnly: true, secure: true, sameSite: "Strict", path: "/owner", maxAge: 365 * 86_400 });
+}
+
+/**
+ * Runs before every /owner route. A phone whose cookie matches an active lock reaches only discovery, /owner/counter and
+ * its own page's cashier routes; anything else answers 423 counter_locked. A cookie that matches no active lock (the
+ * owner turned cashier mode off from another phone) is dropped and the phone is a normal owner phone again.
+ */
+export const counterGate: MiddlewareHandler<App> = async (context, next) => {
+  const token = getCookie(context, COUNTER_COOKIE);
+  if (!token) return next();
+  const lock = /^[A-Za-z0-9_-]{20,100}$/.test(token) ? await findLock(context.env.DB, await counterTokenHash(token)) : null;
+  if (!lock) {
+    deleteCookie(context, COUNTER_COOKIE, { path: "/owner", secure: true });
+    return next();
+  }
+  const path = context.req.path;
+  const own = `/owner/businesses/${lock.businessId}/pages/${lock.pageId}/counter/`;
+  if (path !== "/owner/discovery" && path !== "/owner/counter" && !path.startsWith(own)) return context.json({ error: "counter_locked" }, 423);
+  context.set("counterLock", lock);
+  return next();
+};
+
+/** A cashier route needs this phone's lock for this page, made by the same signed-in identity, still a member. */
+async function requireCounter(context: OwnerContext, needsCashier: boolean): Promise<Response | null> {
+  const lock = context.get("counterLock");
+  const actor = context.get("ownerActor");
+  if (!lock || !actor) return context.json({ error: "counter_required" }, 403);
+  if (lock.businessId !== context.req.param("businessId") || lock.pageId !== context.req.param("pageId") || lock.identityId !== actor.identityId) {
+    return context.json({ error: "forbidden" }, 403);
+  }
+  const member = await context.env.DB.prepare(`SELECT 1 AS ok FROM owner_memberships m JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
+    WHERE m.identity_id=? AND m.business_id=? AND m.active=1`).bind(actor.identityId, lock.businessId).first();
+  if (!member) return context.json({ error: "forbidden" }, 403);
+  if (needsCashier && !lock.cashierId) return context.json({ error: "cashier_sign_in_required" }, 401);
+  return null;
+}
+
+async function cardKey(context: OwnerContext, rawPhone: string): Promise<{ key: string; last3: string }> {
+  const phone = normalizePhone(rawPhone);
+  if (!phone) throw new DomainError("invalid_phone", 422);
+  return { key: await phoneKey(loyaltyPhoneSecret(context.env), context.req.param("businessId") ?? "", phone), last3: phone.slice(-3) };
+}
+
+const phone = z.string().min(1).max(40);
+const firstName = z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u);
+const key = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+const pin = z.string().min(4).max(12);
+const actorOf = (context: OwnerContext) => {
+  const lock = context.get("counterLock")!;
+  return { businessId: lock.businessId, pageId: lock.pageId, cashierId: lock.cashierId!, cashierName: lock.cashierName! };
+};
+
+// Tells the owner app whether this phone is in cashier mode, and where.
+router.get("/owner/counter", authenticateOwner, async (context) => {
+  context.header("cache-control", "private, no-store");
+  const lock = context.get("counterLock");
+  if (!lock) return context.json({ locked: false });
+  // Locked by another account signed in on this phone: only that account (or the owner, from another phone) can end it.
+  if (lock.identityId !== context.get("ownerActor")?.identityId) return context.json({ locked: true, otherAccount: true });
+  return context.json({ locked: true, businessId: lock.businessId, pageId: lock.pageId, label: lock.label });
+});
+
+router.get(counter + "/state", async (context) => {
+  const denied = await requireCounter(context, false);
+  if (denied) return denied;
+  const lock = context.get("counterLock")!;
+  const [program, cashiers, page] = await Promise.all([getProgram(context.env.DB, lock.businessId), listCashiers(context.env.DB, lock.businessId, true),
+    context.env.DB.prepare("SELECT title FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string }>()]);
+  return context.json({ program, label: lock.label, pageTitle: page?.title ?? "",
+    cashiers: cashiers.map(({ id, name, role }) => ({ id, name, role })),
+    signedIn: lock.cashierId ? { id: lock.cashierId, name: lock.cashierName } : null, lockedUntil: lock.lockedUntil });
+});
+
+router.post(counter + "/sign-in", async (context) => {
+  const denied = await requireCounter(context, false);
+  if (denied) return denied;
+  const body = await input(context, z.object({ cashierId: z.string().min(1).max(64), pin }).strict());
+  const lock = context.get("counterLock")!;
+  const cashier = await checkPin(context.env.DB, lock, body.cashierId, body.pin, new Date());
+  await signInCashier(context.env.DB, lock.id, cashier.id, new Date().toISOString());
+  return context.json({ signedIn: { id: cashier.id, name: cashier.name } });
+});
+
+router.post(counter + "/sign-out", async (context) => {
+  const denied = await requireCounter(context, false);
+  if (denied) return denied;
+  await signInCashier(context.env.DB, context.get("counterLock")!.id, null, new Date().toISOString());
+  return context.json({ signedIn: null });
+});
+
+router.post(counter + "/lookup", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone }).strict());
+  const card = await cardKey(context, body.phone);
+  const result = await lookupCard(context.env.DB, context.req.param("businessId") ?? "", card.key, new Date());
+  return context.json({ card: result.card, last3: card.last3 });
+});
+
+router.post(counter + "/stamp", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone, firstName: firstName.optional(), idempotencyKey: key }).strict());
+  const card = await cardKey(context, body.phone);
+  const result = await stampCard(context.env.DB, actorOf(context), { key: card.key, last3: card.last3, idempotencyKey: body.idempotencyKey,
+    ...(body.firstName ? { firstName: body.firstName } : {}) }, new Date());
+  return context.json({ card: result.card, eventId: result.eventId }, result.replayed ? 200 : 201);
+});
+
+router.post(counter + "/undo", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone, eventId: z.string().uuid() }).strict());
+  const card = await cardKey(context, body.phone);
+  return context.json({ card: await undoStamp(context.env.DB, context.req.param("businessId") ?? "", card.key, body.eventId, new Date()) });
+});
+
+router.post(counter + "/redeem", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
+  const card = await cardKey(context, body.phone);
+  return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: card.key, expectedRewardsRedeemed: body.expectedRewardsRedeemed,
+    idempotencyKey: body.idempotencyKey }, new Date()) });
+});
+
+// The guest asked to change (or drop, with null) the first name on their card.
+router.post(counter + "/name", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone, firstName: firstName.nullable() }).strict());
+  const card = await cardKey(context, body.phone);
+  if (!await renameCard(context.env.DB, context.req.param("businessId") ?? "", card.key, body.firstName, new Date())) return context.json({ error: "card_not_found" }, 404);
+  return context.json({ firstName: body.firstName });
+});
+
+// Leaves cashier mode: a manager's PIN, then the lock ends and the cookie goes.
+router.post(counter + "/unlock", async (context) => {
+  const denied = await requireCounter(context, false);
+  if (denied) return denied;
+  const body = await input(context, z.object({ cashierId: z.string().min(1).max(64), pin }).strict());
+  const lock = context.get("counterLock")!;
+  await checkPin(context.env.DB, lock, body.cashierId, body.pin, new Date(), true);
+  await revokeLock(context.env.DB, lock.businessId, lock.id, new Date().toISOString());
+  deleteCookie(context, COUNTER_COOKIE, { path: "/owner", secure: true });
+  return context.json({ locked: false });
+});
+
+export default router;

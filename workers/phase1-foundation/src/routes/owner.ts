@@ -22,6 +22,8 @@ import collaboratorsRoutes from "./owner-collaborators";
 import catalogRoutes from "./owner-catalog";
 import scheduleRoutes from "./owner-schedules";
 import pagerRoutes from "./owner-pager";
+import loyaltyRoutes from "./owner-loyalty";
+import counterRoutes from "./owner-counter";
 import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview } from "./owner-route-helpers";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { assignBusinessPalette, listProfilePalettes } from "../domain/palettes";
@@ -56,6 +58,8 @@ router.route("/", catalogRoutes);
 router.route("/", collaboratorsRoutes);
 router.route("/", scheduleRoutes);
 router.route("/", pagerRoutes);
+router.route("/", loyaltyRoutes);
+router.route("/", counterRoutes);
 
 router.get("/owner/businesses/:businessId/plan-usage", async (context) => {
   context.header("cache-control", "private, no-store");

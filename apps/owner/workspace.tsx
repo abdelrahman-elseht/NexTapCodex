@@ -1,7 +1,7 @@
 // Owns owner workspace navigation and route composition.
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BellRing, Building2, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
+import { BellRing, Building2, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
 import { LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
@@ -15,6 +15,10 @@ import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
 import { QuickActions } from "./quick-actions";
 import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
+import { isCounterPhone } from "./counter-mode";
+// A phone in cashier mode loads only this screen (and never the rest of the owner app).
+const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
+const LoyaltySettings = lazy(() => import("./screens/loyalty"));
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
@@ -56,7 +60,8 @@ function navGroups(
         ["leads", text.leads, Users],
         ["wifi", text.wifi, Wifi],
         ...(showPagerDevices
-          ? [["pager-devices", locale === "en" ? "Pager devices" : "أجهزة الاستدعاء", BellRing] as [string, string, LucideIcon]]
+          ? [["pager-devices", locale === "en" ? "Pager devices" : "أجهزة الاستدعاء", BellRing] as [string, string, LucideIcon],
+            ["loyalty", locale === "en" ? "Loyalty stamps" : "أختام الولاء", Stamp] as [string, string, LucideIcon]]
           : []),
       ],
     ],
@@ -83,6 +88,9 @@ function navGroups(
 
 export function OwnerApplication() {
   const [locale, setLocale] = useState<"en" | "ar">("en");
+  const [counterPhone, setCounterPhoneOn] = useState(isCounterPhone);
+  const navigate = useNavigate();
+  const leaveCounter = useCallback(() => { setCounterPhoneOn(false); navigate("/owner/", { replace: true }); }, [navigate]);
   usePagerOpenMessages();
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -91,6 +99,11 @@ export function OwnerApplication() {
   return (
     <LocaleProvider locale={locale}>
       <AppUpdateBanner locale={locale} />
+      {counterPhone ? (
+        <Suspense fallback={<LoadingState />}>
+          <CashierApp locale={locale} setLocale={setLocale} onLeave={leaveCounter} />
+        </Suspense>
+      ) : (
       <Routes>
         <Route
           path="/owner/businesses/:businessId/pages/:pageId/*"
@@ -105,6 +118,7 @@ export function OwnerApplication() {
           element={<Suspense fallback={<LoadingState />}><AccessLanding locale={locale} setLocale={setLocale} /></Suspense>}
         />
       </Routes>
+      )}
     </LocaleProvider>
   );
 }
@@ -319,6 +333,10 @@ function OwnerWorkspace({
               locale={locale}
             /></Suspense>
           }
+        />
+        <Route
+          path="loyalty"
+          element={<Suspense fallback={<LoadingState />}><LoyaltySettings businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
         />
         <Route
           path="requests"

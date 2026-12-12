@@ -1,0 +1,134 @@
+// Owns cashier mode: the cashiers and their PINs that the owner sets, the phones locked into cashier mode (found by the
+// hash of their cookie), which cashier is signed in on a locked phone, wrong-PIN limits, and leaving cashier mode with a
+// manager PIN. Route wiring and the cookie live in routes/owner-counter.ts; hashing in loyalty-keys.ts.
+import type { D1Database } from "@cloudflare/workers-types";
+import { DomainError } from "./errors";
+import { hashPin, newCounterToken, verifyPin } from "./loyalty-keys";
+
+export type CashierRole = "cashier" | "manager";
+export type CashierSummary = { id: string; name: string; role: CashierRole; active: boolean; lockedUntil: string | null };
+export type CounterLock = { id: string; businessId: string; pageId: string; identityId: string; label: string | null;
+  cashierId: string | null; cashierName: string | null; lockedUntil: string | null };
+
+/** Wrong PINs before a cashier's PIN is refused for PIN_LOCK_MINUTES; a phone has its own, higher limit across cashiers. */
+export const CASHIER_PIN_TRIES = 5;
+export const PHONE_PIN_TRIES = 10;
+export const PIN_LOCK_MINUTES = 15;
+
+export async function listCashiers(db: D1Database, businessId: string, activeOnly = false): Promise<CashierSummary[]> {
+  const rows = await db.prepare(`SELECT id,name,role,active,locked_until AS lockedUntil FROM counter_cashiers WHERE business_id=?
+    ${activeOnly ? "AND active=1" : ""} ORDER BY active DESC, name`).bind(businessId).all<{ id: string; name: string; role: CashierRole; active: number; lockedUntil: string | null }>();
+  return (rows.results ?? []).map((row) => ({ ...row, active: row.active === 1 }));
+}
+
+async function nameTaken(db: D1Database, businessId: string, name: string, exceptId?: string): Promise<boolean> {
+  return !!await db.prepare("SELECT 1 AS found FROM counter_cashiers WHERE business_id=? AND active=1 AND lower(name)=lower(?) AND id!=?")
+    .bind(businessId, name, exceptId ?? "").first();
+}
+
+/** PINs must differ between a business's active cashiers, so a PIN never signs in as someone else by mistake. */
+async function pinTaken(db: D1Database, businessId: string, pin: string, exceptId?: string): Promise<boolean> {
+  const rows = await db.prepare("SELECT id,pin_salt,pin_hash FROM counter_cashiers WHERE business_id=? AND active=1 AND id!=?")
+    .bind(businessId, exceptId ?? "").all<{ id: string; pin_salt: string; pin_hash: string }>();
+  for (const row of rows.results ?? []) if (await verifyPin(pin, row.pin_salt, row.pin_hash)) return true;
+  return false;
+}
+
+export async function createCashier(db: D1Database, businessId: string, input: { name: string; role: CashierRole; pin: string }, now: string): Promise<string> {
+  const count = await db.prepare("SELECT COUNT(*) AS n FROM counter_cashiers WHERE business_id=? AND active=1").bind(businessId).first<{ n: number }>();
+  if ((count?.n ?? 0) >= 50) throw new DomainError("too_many_cashiers", 409);
+  if (await nameTaken(db, businessId, input.name)) throw new DomainError("cashier_name_taken", 409);
+  if (await pinTaken(db, businessId, input.pin)) throw new DomainError("cashier_pin_taken", 409);
+  const id = crypto.randomUUID();
+  const { salt, hash } = await hashPin(input.pin);
+  await db.prepare(`INSERT INTO counter_cashiers (id,business_id,name,role,pin_salt,pin_hash,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)`)
+    .bind(id, businessId, input.name, input.role, salt, hash, now, now).run();
+  return id;
+}
+
+/** Changes a cashier; a new PIN also clears wrong tries. Removing (active false) signs them out of every locked phone. */
+export async function updateCashier(db: D1Database, businessId: string, id: string, input: { name?: string | undefined; role?: CashierRole | undefined; pin?: string | undefined; active?: boolean | undefined }, now: string): Promise<void> {
+  const current = await db.prepare("SELECT id,active FROM counter_cashiers WHERE id=? AND business_id=?").bind(id, businessId).first<{ id: string; active: number }>();
+  if (!current) throw new DomainError("cashier_not_found", 404);
+  if (input.name !== undefined && await nameTaken(db, businessId, input.name, id)) throw new DomainError("cashier_name_taken", 409);
+  if (input.pin !== undefined && await pinTaken(db, businessId, input.pin, id)) throw new DomainError("cashier_pin_taken", 409);
+  const pin = input.pin === undefined ? null : await hashPin(input.pin);
+  const statements = [db.prepare(`UPDATE counter_cashiers SET name=COALESCE(?,name), role=COALESCE(?,role),
+    pin_salt=COALESCE(?,pin_salt), pin_hash=COALESCE(?,pin_hash),
+    failed_attempts=CASE WHEN ? IS NULL THEN failed_attempts ELSE 0 END, locked_until=CASE WHEN ? IS NULL THEN locked_until ELSE NULL END,
+    active=COALESCE(?,active), updated_at=? WHERE id=? AND business_id=?`)
+    .bind(input.name ?? null, input.role ?? null, pin?.salt ?? null, pin?.hash ?? null, pin?.hash ?? null, pin?.hash ?? null,
+      input.active === undefined ? null : input.active ? 1 : 0, now, id, businessId)];
+  if (input.active === false || input.role === "cashier") statements.push(db.prepare("UPDATE counter_locks SET cashier_id=NULL, cashier_since=NULL WHERE business_id=? AND cashier_id=?").bind(businessId, id));
+  await db.batch(statements);
+}
+
+export async function hasActiveManager(db: D1Database, businessId: string): Promise<boolean> {
+  return !!await db.prepare("SELECT 1 AS found FROM counter_cashiers WHERE business_id=? AND active=1 AND role='manager'").bind(businessId).first();
+}
+
+/** Puts this phone in cashier mode; returns the cookie value (shown once, stored only as a hash). */
+export async function createLock(db: D1Database, input: { businessId: string; pageId: string; identityId: string; label: string | null }, now: string): Promise<{ id: string; token: string }> {
+  if (!await hasActiveManager(db, input.businessId)) throw new DomainError("manager_pin_required", 409);
+  const active = await db.prepare("SELECT COUNT(*) AS n FROM counter_locks WHERE business_id=? AND revoked_at IS NULL").bind(input.businessId).first<{ n: number }>();
+  if ((active?.n ?? 0) >= 20) throw new DomainError("too_many_counter_phones", 409);
+  const { token, tokenHash } = await newCounterToken();
+  const id = crypto.randomUUID();
+  await db.prepare(`INSERT INTO counter_locks (token_hash,id,business_id,page_id,identity_id,label,created_at) VALUES (?,?,?,?,?,?,?)`)
+    .bind(tokenHash, id, input.businessId, input.pageId, input.identityId, input.label, now).run();
+  return { id, token };
+}
+
+export async function findLock(db: D1Database, tokenHash: string): Promise<CounterLock | null> {
+  const row = await db.prepare(`SELECT l.id,l.business_id AS businessId,l.page_id AS pageId,l.identity_id AS identityId,l.label,
+    l.cashier_id AS cashierId,c.name AS cashierName,l.locked_until AS lockedUntil FROM counter_locks l
+    LEFT JOIN counter_cashiers c ON c.id=l.cashier_id AND c.active=1 WHERE l.token_hash=? AND l.revoked_at IS NULL`).bind(tokenHash).first<CounterLock>();
+  if (!row) return null;
+  return row.cashierName ? row : { ...row, cashierId: null };
+}
+
+export async function listLocks(db: D1Database, businessId: string) {
+  const rows = await db.prepare(`SELECT l.id,l.page_id AS pageId,l.label,l.created_at AS createdAt,c.name AS cashierName FROM counter_locks l
+    LEFT JOIN counter_cashiers c ON c.id=l.cashier_id AND c.active=1 WHERE l.business_id=? AND l.revoked_at IS NULL ORDER BY l.created_at`).bind(businessId)
+    .all<{ id: string; pageId: string; label: string | null; createdAt: string; cashierName: string | null }>();
+  return rows.results ?? [];
+}
+
+export async function revokeLock(db: D1Database, businessId: string, lockId: string, now: string): Promise<boolean> {
+  const result = await db.prepare("UPDATE counter_locks SET revoked_at=? WHERE id=? AND business_id=? AND revoked_at IS NULL").bind(now, lockId, businessId).run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+/**
+ * Checks a PIN on a locked phone. Counts wrong tries on the cashier and on the phone, and refuses while either is
+ * locked. With `managerOnly` only a manager's PIN passes (leaving cashier mode).
+ */
+export async function checkPin(db: D1Database, lock: CounterLock, cashierId: string, pin: string, now: Date, managerOnly = false): Promise<{ id: string; name: string; role: CashierRole }> {
+  const at = now.toISOString();
+  if (lock.lockedUntil && lock.lockedUntil > at) throw new DomainError("pin_locked", 429, undefined, { lockedUntil: lock.lockedUntil });
+  const cashier = await db.prepare(`SELECT id,name,role,pin_salt,pin_hash,locked_until FROM counter_cashiers WHERE id=? AND business_id=? AND active=1`)
+    .bind(cashierId, lock.businessId).first<{ id: string; name: string; role: CashierRole; pin_salt: string; pin_hash: string; locked_until: string | null }>();
+  if (!cashier) throw new DomainError("cashier_not_found", 404);
+  if (cashier.locked_until && cashier.locked_until > at) throw new DomainError("pin_locked", 429, undefined, { lockedUntil: cashier.locked_until });
+  if (await verifyPin(pin, cashier.pin_salt, cashier.pin_hash)) {
+    if (managerOnly && cashier.role !== "manager") throw new DomainError("manager_pin_required", 403);
+    await db.batch([
+      db.prepare("UPDATE counter_cashiers SET failed_attempts=0, locked_until=NULL WHERE id=?").bind(cashier.id),
+      db.prepare("UPDATE counter_locks SET failed_attempts=0, locked_until=NULL WHERE id=?").bind(lock.id),
+    ]);
+    return { id: cashier.id, name: cashier.name, role: cashier.role };
+  }
+  const until = new Date(now.getTime() + PIN_LOCK_MINUTES * 60_000).toISOString();
+  await db.batch([
+    db.prepare(`UPDATE counter_cashiers SET locked_until=CASE WHEN failed_attempts+1>=? THEN ? ELSE locked_until END,
+      failed_attempts=CASE WHEN failed_attempts+1>=? THEN 0 ELSE failed_attempts+1 END WHERE id=?`)
+      .bind(CASHIER_PIN_TRIES, until, CASHIER_PIN_TRIES, cashier.id),
+    db.prepare(`UPDATE counter_locks SET locked_until=CASE WHEN failed_attempts+1>=? THEN ? ELSE locked_until END,
+      failed_attempts=CASE WHEN failed_attempts+1>=? THEN 0 ELSE failed_attempts+1 END WHERE id=?`).bind(PHONE_PIN_TRIES, until, PHONE_PIN_TRIES, lock.id),
+  ]);
+  throw new DomainError("wrong_pin", 403);
+}
+
+export async function signInCashier(db: D1Database, lockId: string, cashierId: string | null, now: string): Promise<void> {
+  await db.prepare("UPDATE counter_locks SET cashier_id=?, cashier_since=? WHERE id=? AND revoked_at IS NULL").bind(cashierId, cashierId ? now : null, lockId).run();
+}

@@ -1,5 +1,6 @@
 // Owns owner endpoint paths, revision fences and typed transport; excludes identity issuance and Worker policy.
 import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
+import { noteCounterLocked } from "./counter-mode";
 
 export class OwnerAccessError extends Error {
   /** `code` carries the Worker error code, such as `catalog_not_entitled`, when screens need to tell denials apart. */
@@ -128,6 +129,7 @@ const api = createApiClient({
     const response = await fetch(input, init);
     lastFailureBody = response.ok ? null : await response.clone().json().catch(() => null);
     learnFences(input, response);
+    noteCounterLocked(response.status);
     return response;
   },
 });

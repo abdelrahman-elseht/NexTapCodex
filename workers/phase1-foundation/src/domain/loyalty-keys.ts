@@ -1,0 +1,76 @@
+// Owns the loyalty card's phone key (normalizing a typed number and its keyed hash), cashier PIN hashing, and the
+// cashier-mode cookie token. No phone number, PIN or token is stored or logged in plain form; see domain/loyalty.ts and
+// domain/counter.ts for their use.
+import { DomainError } from "./errors";
+
+const encoder = new TextEncoder();
+const hex = (bytes: ArrayBuffer | Uint8Array) => Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/** Arabic-Indic (٠-٩) and Eastern Arabic-Indic (۰-۹) digits become 0-9, so a number typed on an Arabic keyboard matches. */
+export function asciiDigits(value: string): string {
+  return value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+}
+
+/**
+ * One canonical form per phone number: digits only; a leading + or 00 is dropped; an Egyptian number written with the
+ * country code (+20 1x xxxx xxxx) becomes its local form (01x xxxx xxxx), so both ways of typing it find the same card.
+ * Returns null when the result is not 7 to 15 digits.
+ */
+export function normalizePhone(raw: string): string | null {
+  const trimmed = asciiDigits(raw).trim();
+  if (trimmed.length > 40 || /[^0-9+\s().-]/.test(trimmed) || trimmed.lastIndexOf("+") > 0) return null;
+  let digits = trimmed.replace(/[^0-9]/g, "");
+  let international = trimmed.startsWith("+");
+  if (!international && digits.startsWith("00")) { digits = digits.slice(2); international = true; }
+  // Egypt: +20 1x xxxx xxxx (or 20 1x... without the +, or +20 01x... with the local 0 kept) is 01x xxxx xxxx.
+  if ((international || digits.length === 12) && /^201\d{9}$/.test(digits)) digits = "0" + digits.slice(2);
+  else if (international && /^2001\d{9}$/.test(digits)) digits = digits.slice(2);
+  return /^\d{7,15}$/.test(digits) ? digits : null;
+}
+
+/** The key that signs phone hashes. Local runs without a secret use a fixed demo key; elsewhere it must be configured. */
+export function loyaltyPhoneSecret(env: { APP_ENV: string; LOYALTY_PHONE_KEY?: string }): string {
+  if (env.LOYALTY_PHONE_KEY && env.LOYALTY_PHONE_KEY.length >= 32) return env.LOYALTY_PHONE_KEY;
+  if (env.APP_ENV === "local") return "nextap-local-demo-loyalty-phone-key-not-for-production";
+  throw new DomainError("loyalty_not_configured", 503);
+}
+
+/** HMAC-SHA256 of the business and the canonical number: the same guest has unrelated keys in two businesses. */
+export async function phoneKey(secret: string, businessId: string, canonicalPhone: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", key, encoder.encode(`${businessId}\n${canonicalPhone}`)));
+}
+
+/** A cashier PIN: 4 to 6 digits (Arabic digits accepted). */
+export function normalizePin(raw: string): string | null {
+  const pin = asciiDigits(raw).trim();
+  return /^\d{4,6}$/.test(pin) ? pin : null;
+}
+
+const PIN_ITERATIONS = 20_000;
+
+export async function hashPin(pin: string, saltHex?: string): Promise<{ salt: string; hash: string }> {
+  const salt = saltHex ?? hex(crypto.getRandomValues(new Uint8Array(16)));
+  const material = await crypto.subtle.importKey("raw", encoder.encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: PIN_ITERATIONS }, material, 256);
+  return { salt, hash: hex(bits) };
+}
+
+export async function verifyPin(pin: string, salt: string, expectedHash: string): Promise<boolean> {
+  const { hash } = await hashPin(pin, salt);
+  if (hash.length !== expectedHash.length) return false;
+  let difference = 0;
+  for (let index = 0; index < hash.length; index += 1) difference |= hash.charCodeAt(index) ^ expectedHash.charCodeAt(index);
+  return difference === 0;
+}
+
+/** A new cashier-mode cookie value and the hash stored for it. */
+export async function newCounterToken(): Promise<{ token: string; tokenHash: string }> {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return { token, tokenHash: await counterTokenHash(token) };
+}
+
+export async function counterTokenHash(token: string): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", encoder.encode(token)));
+}

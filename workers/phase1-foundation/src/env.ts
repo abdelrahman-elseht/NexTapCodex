@@ -1,3 +1,4 @@
+import type { CounterLock } from "./domain/counter";
 import type { D1Database, Fetcher, KVNamespace, R2Bucket, RateLimit } from "@cloudflare/workers-types";
 
 export type StaffRole = "administrator" | "publisher" | "editor" | "inventory" | "auditor";
@@ -44,6 +45,9 @@ export interface Env {
   PAGER_IP_LIMITER?: RateLimit;
   PAGER_PAGE_LIMITER?: RateLimit;
   PAGER_DEDUPE_LIMITER?: RateLimit;
+  // Secret (at least 32 characters) that signs loyalty phone hashes (domain/loyalty-keys.ts). Local runs use a fixed demo
+  // key when unset; anywhere else loyalty answers loyalty_not_configured until it is set.
+  LOYALTY_PHONE_KEY?: string;
 }
 
 export interface StaffActor {
@@ -63,6 +67,8 @@ export interface OwnerActor {
 export interface AppVariables {
   actor: StaffActor;
   ownerActor?: OwnerActor;
+  // Set by routes/owner-counter.ts when this phone is in cashier mode (its cookie matches an active lock).
+  counterLock?: CounterLock;
   requestId: string;
   requestStartedAt: number;
   requestFailed: boolean;
