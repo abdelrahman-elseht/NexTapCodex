@@ -1235,7 +1235,6 @@
     input.className = 'qty-input';
     input.type = 'text';
     input.inputMode = 'numeric';
-    input.pattern = '[0-9]*';
     input.maxLength = 2;
     input.autocomplete = 'off';
     input.enterKeyHint = 'done';
@@ -1254,7 +1253,8 @@
       host.classList.remove('is-editing');
       if (keep && n >= 1 && n !== value) apply(Math.min(99, n));
     };
-    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 2); });
+    // Arabic-Indic and Persian digits (an Arabic phone's number pad, owner, Dec 12) turn into 0-9: \D alone dropped them
+    input.addEventListener('input', () => { input.value = input.value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => d.charCodeAt() & 15).replace(/\D/g, '').slice(0, 2); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
       else if (e.key === 'Escape') finish(false);
@@ -1279,7 +1279,7 @@
     const tick = () => {
       held = true;
       b.click();
-      navigator.vibrate?.(10 + (200 - step) / 10 | 0);
+      navigator.vibrate?.(30 - step / 10 | 0);   // 10 ms at the start, 25 ms at full speed
       if (!b.isConnected || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
       step = Math.max(50, step * 0.85);
       holdTimer = setTimeout(tick, step);
@@ -1288,12 +1288,14 @@
   });
   addEventListener('pointerup', stopHold, true);
   addEventListener('pointercancel', stopHold, true);
+  // A real press of a choice, + or -, or the order type taps (siteTap, below; nothing on iPhone, whose tap is the label's).
   document.addEventListener('click', (e) => {
-    if (held && e.isTrusted && e.target.closest?.(STEPS)) {
+    const c = e.isTrusted && e.target.closest?.(STEPS + ', .sel-row, .cart-seg');
+    if (held && c?.matches(STEPS)) {
       held = false;
       e.stopImmediatePropagation();
       if (e.target.closest('.tap-hit')) skipTap = 1; else e.preventDefault();
-    }
+    } else if (c && c.getAttribute('aria-disabled') !== 'true') window.siteTap();
   }, true);
 
   // The photo the flight carries. A photo that has not decoded yet still flies, with its URL (final-next's flight never skips).
@@ -1342,21 +1344,17 @@
   let tapAt = 0;
   window.siteTap = () => { if (Date.now() - tapAt > 120) { tapAt = Date.now(); navigator.vibrate?.(10); } };
   const TAPS = '#add-cart, #vf-copy, .wifi-copy, .cart-confirm:not(.cart-browse), .sel-row, .step-btn, .cart-qty-btn, .cart-seg';
-  if (navigator.vibrate) document.addEventListener('click', (e) => {
-    const c = e.isTrusted && e.target.closest?.('.sel-row, .step-btn, .cart-qty-btn, .cart-seg');
-    if (c && c.getAttribute('aria-disabled') !== 'true') window.siteTap();
-  }, true);
-  else {
+  if (!navigator.vibrate) {
     let queued = 0;
     const label = () => {
       queued = 0;
       for (const btn of document.querySelectorAll(TAPS)) {
-        if (btn.querySelector(':scope > .tap-hit')) continue;
+        if (btn.querySelector('.tap-hit')) continue;
         const hit = el('label', 'tap-hit');
         hit.ariaHidden = 'true';
         hit.innerHTML = '<input type="checkbox" switch tabindex="-1">';
         hit.onclick = (e) => e.stopPropagation();
-        hit.firstChild.onchange = () => { if (skipTap) skipTap = 0; else btn.click(); };
+        hit.firstChild.onchange = () => skipTap ? skipTap = 0 : btn.click();
         btn.append(hit);
       }
     };
