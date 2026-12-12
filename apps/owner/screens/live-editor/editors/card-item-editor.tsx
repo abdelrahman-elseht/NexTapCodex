@@ -9,25 +9,16 @@ import { replaceItem } from "../model-updates";
 import type { ProfileService } from "../profile-model";
 import { TEXT_LIMITS, MAX_SERVICE_BULLETS } from "../text-limits";
 import { AutoTextarea, Field } from "./controls";
+import { cardPrice, cardPriceAmount, pageCurrency } from "./currency";
 import { PhotoPicker } from "./photo-picker";
 import type { EditorProps } from "./types";
 
-const CURRENCY = "EGP";
-
-/** "60.00 EGP" to "60" for the numeric price input. */
-function numericText(price: string | undefined): string {
-  return (price ?? "").replace(new RegExp(` ${CURRENCY}$`), "");
-}
-
-function toStoredPrice(raw: string): string {
-  const amount = Number(raw);
-  return raw && Number.isFinite(amount) ? `${amount.toFixed(2)} ${CURRENCY}` : "";
-}
 
 export function CardItemEditor({ section, ctx, model, index, onChange }: EditorProps & { section: "services" }) {
   const { locale } = ctx;
   const item: ProfileService | undefined = index === null ? undefined : model.services[index];
-  const [priceText, setPriceText] = useState(() => numericText(item?.price));
+  const [priceText, setPriceText] = useState(() => cardPriceAmount(item?.price));
+  const currency = pageCurrency(model);
   const [showDescription, setShowDescription] = useState(() => Boolean(item?.description));
   const [showBack, setShowBack] = useState(() => Boolean(item?.detail || item?.points?.length));
   if (index === null || !item) return null;
@@ -78,10 +69,10 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
             onChange={(event) => {
               const raw = event.target.value.replace(/[^0-9.]/g, "");
               setPriceText(raw);
-              patch({ price: toStoredPrice(raw) });
+              patch({ price: cardPrice(raw, currency) });
             }}
           />
-          <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm text-muted-foreground">{CURRENCY}</span>
+          <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-sm text-muted-foreground">{currency}</span>
         </div>
       </Field>
       <div className="grid gap-2">

@@ -1,4 +1,4 @@
-// Owns the order charges editor: tax (applied to the order types the owner picks, default all enabled ones), on-site service as a percent or a flat amount, and the delivery fee, with a 100 EGP example per enabled order type.
+// Owns the order charges editor: the page currency (every price on the page), tax (applied to the order types the owner picks, default all enabled ones), on-site service as a percent or a flat amount, and the delivery fee, with a 100-unit example per enabled order type.
 // Excludes saving the profile (the screen commits the profile model) and the total math (Worker calculateOrderCharges). Storage stays per order type (orderCharges.onsite/delivery/pickup).
 import { useEffect, useState } from "react";
 import { calculateOrderCharges, type OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
@@ -7,6 +7,7 @@ import { ownerGet } from "@/apps/owner/api";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { Chips, Field, Segmented } from "./controls";
+import { CURRENCY_CHOICES, CURRENCY_NAMES, currencyLabel, pageCurrency, withCurrency } from "./currency";
 import type { EditorProps } from "./types";
 
 type Mode = "onsite" | "delivery" | "pickup";
@@ -18,7 +19,7 @@ type ServiceForm = "percent" | "flat";
 const ORDER: Mode[] = ["onsite", "delivery", "pickup"];
 const LABELS: Record<Mode, [string, string]> = { onsite: ["On-site", "في المكان"], delivery: ["Delivery", "توصيل"], pickup: ["Pickup", "استلام"] };
 const EXAMPLE_MINOR = 10_000;
-const MAX_FEE_EGP = 1_000_000;
+const MAX_FEE = 1_000_000;
 
 /** Removes absent keys so the stored object matches the Worker's optional-field shape. */
 function compact<T extends Record<string, unknown>>(value: T): T {
@@ -32,11 +33,11 @@ function parsePercent(text: string): number | undefined | null {
   return Number.isFinite(value) && value >= 0.01 && value <= 100 ? value : null;
 }
 
-/** Egyptian pounds typed, minor units stored. Same empty and invalid rules as parsePercent. */
+/** Whole units of the page currency typed, minor units stored. Same empty and invalid rules as parsePercent. */
 function parseFee(text: string): number | undefined | null {
   if (text.trim() === "") return undefined;
   const value = Number(text);
-  return Number.isFinite(value) && value >= 0 && value <= MAX_FEE_EGP ? Math.round(value * 100) : null;
+  return Number.isFinite(value) && value >= 0 && value <= MAX_FEE ? Math.round(value * 100) : null;
 }
 
 /** The field that holds an invalid value, or null when every field parses. */
@@ -80,11 +81,13 @@ function serviceFormFrom(charges: OrderCharges): ServiceForm {
   return charges.onsite?.serviceFeeMinor !== undefined ? "flat" : "percent";
 }
 
-const money = (minor: number, locale: Locale) =>
-  `${(minor / 100).toLocaleString(locale === "ar" ? "ar-EG" : "en-US", { maximumFractionDigits: 2 })} ${pick(locale, "EGP", "ج.م")}`;
+const money = (minor: number, locale: Locale, unit: string) =>
+  `${(minor / 100).toLocaleString(locale === "ar" ? "ar-EG" : "en-US", { maximumFractionDigits: 2 })} ${unit}`;
 
 export function OrderChargesEditor({ ctx, model, onChange }: EditorProps) {
   const { locale } = ctx;
+  const currency = pageCurrency(model);
+  const unit = currencyLabel(currency, locale);
   const stored = (model.orderCharges as OrderCharges | undefined) ?? {};
   const [enabled, setEnabled] = useState<Mode[]>(ORDER);
   const [texts, setTexts] = useState<Texts>(() => textsFrom(stored));
@@ -120,7 +123,7 @@ export function OrderChargesEditor({ ctx, model, onChange }: EditorProps) {
     commit(next, taxModes, serviceForm);
   }
 
-  // Switching the form keeps the typed number; the stored amount is that number as a percent or as EGP.
+  // Switching the form keeps the typed number; the stored amount is that number as a percent or in the page currency.
   function chooseServiceForm(form: ServiceForm) {
     setServiceForm(form);
     setInvalid(null);
@@ -145,6 +148,16 @@ export function OrderChargesEditor({ ctx, model, onChange }: EditorProps) {
 
   return (
     <div className="grid gap-4">
+      <Field id="page-currency" label={pick(locale, "Currency", "العملة")} hint={pick(locale, "Used for every price on your page. Amounts are not converted.", "تُستخدم لكل الأسعار في صفحتك. لا يتم تحويل المبالغ.")}>
+        <select
+          id="page-currency"
+          className="h-11 rounded-md border bg-background px-3 text-base"
+          value={currency}
+          onChange={(event) => onChange(withCurrency(model, event.target.value as typeof currency))}
+        >
+          {CURRENCY_CHOICES.map((code) => <option key={code} value={code}>{`${CURRENCY_NAMES[code][locale]} (${currencyLabel(code, locale)})`}</option>)}
+        </select>
+      </Field>
       <Chips
         label={pick(locale, "Tax applies to", "تُطبَّق الضريبة على")}
         selected={taxModes}
@@ -159,12 +172,12 @@ export function OrderChargesEditor({ ctx, model, onChange }: EditorProps) {
             value={serviceForm}
             options={[
               { value: "percent", label: pick(locale, "Percent (%)", "نسبة (%)") },
-              { value: "flat", label: pick(locale, "Flat amount (EGP)", "مبلغ ثابت (ج.م)") },
+              { value: "flat", label: pick(locale, `Flat amount (${unit})`, `مبلغ ثابت (${unit})`) },
             ]}
             onChange={chooseServiceForm}
           />
           <Field id="charge-onsite-service" label={serviceForm === "flat"
-            ? pick(locale, "Service fee (EGP), on-site only", "رسوم الخدمة (ج.م)، في المكان فقط")
+            ? pick(locale, `Service fee (${unit}), on-site only`, `رسوم الخدمة (${unit})، في المكان فقط`)
             : pick(locale, "Service (%), on-site only", "الخدمة (%)، في المكان فقط")}
             {...(errorFor("service") ? { error: errorFor("service")! } : {})}>
             <Input id="charge-onsite-service" inputMode="decimal" value={texts.service} onChange={(event) => edit("service", event.target.value.replace(/[^\d.]/g, ""))} className="min-h-11" />
@@ -172,15 +185,15 @@ export function OrderChargesEditor({ ctx, model, onChange }: EditorProps) {
         </>
       )}
       {enabled.includes("delivery") && (
-        <Field id="charge-delivery-fee" label={pick(locale, "Delivery fee (EGP)", "رسوم التوصيل (ج.م)")} {...(errorFor("deliveryFee") ? { error: errorFor("deliveryFee")! } : {})}>
+        <Field id="charge-delivery-fee" label={pick(locale, `Delivery fee (${unit})`, `رسوم التوصيل (${unit})`)} {...(errorFor("deliveryFee") ? { error: errorFor("deliveryFee")! } : {})}>
           <Input id="charge-delivery-fee" inputMode="decimal" value={texts.deliveryFee} onChange={(event) => edit("deliveryFee", event.target.value.replace(/[^\d.]/g, ""))} className="min-h-11" />
         </Field>
       )}
       <div className="grid gap-1 rounded-lg bg-muted p-3 text-sm" aria-live="polite">
-        <p className="font-medium">{pick(locale, "Example: an order of 100 EGP", "مثال: طلب بقيمة 100 ج.م")}</p>
+        <p className="font-medium">{pick(locale, `Example: an order of 100 ${unit}`, `مثال: طلب بقيمة 100 ${unit}`)}</p>
         {enabled.map((mode) => {
           const example = calculateOrderCharges([{ amountMinor: EXAMPLE_MINOR }], charges[mode] ?? {});
-          return <p key={mode} className="tabular-nums">{label(mode)}: {pick(locale, "total", "الإجمالي")} {money(example.totalMinor, locale)}</p>;
+          return <p key={mode} className="tabular-nums">{label(mode)}: {pick(locale, "total", "الإجمالي")} {money(example.totalMinor, locale, unit)}</p>;
         })}
         {enabled.length === 0 && <p className="text-muted-foreground">{pick(locale, "Turn on an order type to add charges.", "فعّل نوع طلب لإضافة الرسوم.")}</p>}
       </div>

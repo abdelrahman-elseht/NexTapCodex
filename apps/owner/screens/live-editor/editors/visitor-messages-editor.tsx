@@ -8,6 +8,7 @@ import { pick } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { AutoTextarea, Field } from "./controls";
 import type { EditorProps } from "./types";
+import { currencyLabel, pageCurrency } from "./currency";
 import { BOOK_NOW_PART, ORDER_PARTS, exampleBookNow, exampleOrder, withPart, wordsFor, type MessagePart } from "./visitor-messages";
 
 export function VisitorMessagesEditor({ ctx, model, onChange }: EditorProps) {
@@ -60,7 +61,7 @@ export function VisitorMessagesEditor({ ctx, model, onChange }: EditorProps) {
       <section className="grid gap-4" aria-labelledby="visitor-messages-order">
         <h3 id="visitor-messages-order" className="text-sm font-semibold">{pick(locale, "Order from the cart", "الطلب من السلة")}</h3>
         {ORDER_PARTS.map(field)}
-        {example(pick(locale, "Example: a delivery order", "مثال: طلب توصيل"), exampleOrder(language, words))}
+        {example(pick(locale, "Example: a delivery order", "مثال: طلب توصيل"), exampleOrder(language, words, "1024", currencyLabel(pageCurrency(model), language)))}
       </section>
     </div>
   );

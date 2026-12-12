@@ -11,6 +11,7 @@ import type { SelectContext } from "../bridge-messages";
 import { loadCatalog, saveCatalog, type CatalogState } from "./catalog-api";
 import { AutoTextarea, Chips, Field, SwitchRow } from "./controls";
 import { EditorFooter } from "./editor-footer";
+import { currencyLabel } from "./currency";
 import { OfferFields, choiceFrom, draftFromChoice, windowFromChoice, NO_OFFER, type OfferChoice } from "./offer-fields";
 import { PhotoPicker, type EditorContext } from "./photo-picker";
 import { endOffer, listOffers, saveOffer, type OfferDraft, type OfferSchedule, type OfferWindow } from "./offers-api";
@@ -40,6 +41,7 @@ export function blankProduct(id: string, category: string | undefined, known: Re
 
 export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }: Props) {
   const { locale } = ctx;
+  const unit = currencyLabel(ctx.currency, locale);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [productId] = useState(() => item ?? crypto.randomUUID());
@@ -175,7 +177,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         <Field id="product-description" label={pick(locale, "Description", "الوصف")} hint={pick(locale, "Optional. Shown when a customer opens the product.", "اختياري. يظهر عندما يفتح العميل المنتج.")}>
           <AutoTextarea id="product-description" rows={3} maxLength={DESCRIPTION_MAX} value={description} onChange={(event) => setDescription(event.target.value)} />
         </Field>
-        <Field id="product-price" label={pick(locale, "Price (EGP)", "السعر (ج.م)")} hint={pick(locale, "Leave empty to hide the price.", "اتركه فارغًا لإخفاء السعر.")}>
+        <Field id="product-price" label={pick(locale, `Price (${unit})`, `السعر (${unit})`)} hint={pick(locale, "Leave empty to hide the price.", "اتركه فارغًا لإخفاء السعر.")}>
           <Input id="product-price" inputMode="decimal" value={priceText} onChange={(event) => setPriceText(decimalText(event.target.value))} className="min-h-11 text-lg tabular-nums" />
         </Field>
         <Chips
@@ -187,7 +189,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         {categorySelectionError(categoryIds, locale) && <p role="status" className="text-sm text-destructive">{pick(locale, "Choose at least one category before saving.", "اختر فئة واحدة على الأقل قبل الحفظ.")}</p>}
         <ProductTagsPicker locale={locale} tags={tags} onChange={setTags} />
         <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} items={catalog.products} excludeId={productId} photoCtx={ctx} />
-        <OfferFields locale={locale} value={offer} onChange={setOffer} dates />
+        <OfferFields locale={locale} unit={unit} value={offer} onChange={setOffer} dates />
         <SwitchRow checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
         {!isNew && <SoldOutSwitch businessId={ctx.businessId} pageId={ctx.pageId} productId={productId} until={existing?.soldOutUntilUtc} locale={locale} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

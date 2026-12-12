@@ -14,6 +14,7 @@ import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
 import { endOffer, listOffers, saveOffer, type OfferBadge, type OfferSchedule } from "./offers-api";
+import { currencyLabel } from "./currency";
 import { PhotoPicker } from "./photo-picker";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
 import { OFFER_STICKER_TEXT_MAX, defaultOfferStickerText, isOfferStickerKind, parseOfferStickerText, type OfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
@@ -90,6 +91,7 @@ function readyMinutesOf(offer: OfferSchedule | null): string {
 
 export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
   const { locale } = ctx;
+  const unit = currencyLabel(ctx.currency, locale);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [offers, setOffers] = useState<OfferSchedule[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -208,8 +210,8 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
             options={shown.map((product) => ({ value: product.id, label: productName(product.id) }))}
             onToggle={toggleProduct}
           />
-          <Field id="bundle-price" label={pick(locale, "Bundle price (EGP)", "سعر الحزمة (ج.م)")}><Input id="bundle-price" inputMode="decimal" value={editing.price} onChange={(event) => setEditing({ ...editing, price: decimalText(event.target.value) })} className="min-h-11" /></Field>
-          <Field id="bundle-price-before" label={pick(locale, "Original price (EGP, optional)", "السعر الأصلي (ج.م، اختياري)")} hint={pick(locale, "Shown crossed out with the discount. Leave empty for no discount.", "يظهر مشطوبًا مع نسبة الخصم. اتركه فارغًا بلا خصم.")}><Input id="bundle-price-before" inputMode="decimal" value={editing.priceBefore} onChange={(event) => setEditing({ ...editing, priceBefore: decimalText(event.target.value) })} className="min-h-11" /></Field>
+          <Field id="bundle-price" label={pick(locale, `Bundle price (${unit})`, `سعر الحزمة (${unit})`)}><Input id="bundle-price" inputMode="decimal" value={editing.price} onChange={(event) => setEditing({ ...editing, price: decimalText(event.target.value) })} className="min-h-11" /></Field>
+          <Field id="bundle-price-before" label={pick(locale, `Original price (${unit}, optional)`, `السعر الأصلي (${unit}، اختياري)`)} hint={pick(locale, "Shown crossed out with the discount. Leave empty for no discount.", "يظهر مشطوبًا مع نسبة الخصم. اتركه فارغًا بلا خصم.")}><Input id="bundle-price-before" inputMode="decimal" value={editing.priceBefore} onChange={(event) => setEditing({ ...editing, priceBefore: decimalText(event.target.value) })} className="min-h-11" /></Field>
           <Chips
             label={pick(locale, "Tags in the item window", "الوسوم في نافذة العنصر")}
             selected={editing.tags}

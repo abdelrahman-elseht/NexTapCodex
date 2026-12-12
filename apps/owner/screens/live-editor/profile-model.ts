@@ -72,6 +72,8 @@ export type ProfileModel = {
   footerLogo: ProfileImage;
   sectionOrder?: string[];
   hiddenSections?: string[];
+  /** Page currency code (EGP, SAR, ...); editors/currency.ts reads it, EGP when unset. */
+  currency?: string | undefined;
   [extra: string]: unknown;
 };
 

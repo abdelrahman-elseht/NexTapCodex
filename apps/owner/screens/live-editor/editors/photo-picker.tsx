@@ -10,8 +10,10 @@ import { cn } from "@/apps/shared/utils";
 import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
 import { pick, type Locale } from "../copy";
 import type { ProfileImage } from "../profile-model";
+import type { PageCurrency } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
 
-export type EditorContext = { businessId: string; pageId: string; locale: Locale };
+/** `currency` is the page currency for price labels (editors/currency.ts); absent means EGP. */
+export type EditorContext = { businessId: string; pageId: string; locale: Locale; currency?: PageCurrency };
 
 /** A library photo. Each upload is made for one spot, so the library shows only photos of the spot's exact size. */
 type LibraryAsset = { id: string; contentType: string; companionAssetId?: string | null; width?: number | null; height?: number | null };

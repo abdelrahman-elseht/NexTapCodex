@@ -16,6 +16,7 @@ import { MorphDialog } from "./morph-dialog";
 import { ownerPath } from "@/apps/owner/api";
 import { PreviewFrame, type PreviewHandle } from "./preview-frame";
 import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setSectionHidden } from "./model-updates";
+import { pageCurrency } from "./editors/currency";
 import { isMovableSection, type ProfileModel } from "./profile-model";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
@@ -230,7 +231,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           {isExternalSection(active.section) ? (
             <ExternalEditor
               section={active.section}
-              ctx={{ businessId, pageId, locale }}
+              ctx={{ businessId, pageId, locale, currency: pageCurrency(model) }}
               item={active.item}
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}

@@ -57,10 +57,10 @@ export const EXAMPLE_ORDER = {
   ar: { address: "١٢ شارع النيل", item: "كابتشينو", currency: "ج.م" },
 } as const;
 
-/** The example delivery order message, line for line as cart-order.js orderMessage builds it (2 items at 60, 20 delivery). */
-export function exampleOrder(language: "en" | "ar", words: Record<VisitorMessageKey, string>, orderNo = "1024"): string {
+/** The example delivery order message, line for line as cart-order.js orderMessage builds it (2 items at 60, 20 delivery), in the page currency label. */
+export function exampleOrder(language: "en" | "ar", words: Record<VisitorMessageKey, string>, orderNo = "1024", currency?: string): string {
   const sample = EXAMPLE_ORDER[language];
-  const money = (minor: number) => `${(minor / 100).toFixed(2)} ${sample.currency}`;
+  const money = (minor: number) => `${(minor / 100).toFixed(2)} ${currency ?? sample.currency}`;
   return [
     `${words.hello}\n${words.mode}: ${words.delivery}`,
     `${words.orderNo}: #${orderNo}`,

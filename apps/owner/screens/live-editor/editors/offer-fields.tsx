@@ -83,7 +83,8 @@ const BADGES: Array<{ value: OfferBadge; en: string; ar: string }> = [
   { value: "bestseller", en: "Best seller", ar: "الأكثر مبيعًا" },
 ];
 
-export function OfferFields({ locale, value, onChange, dates = false }: { locale: Locale; value: OfferChoice; onChange: (next: OfferChoice) => void; dates?: boolean }) {
+/** `unit` is the page currency label for the new-price field. */
+export function OfferFields({ locale, unit, value, onChange, dates = false }: { locale: Locale; unit: string; value: OfferChoice; onChange: (next: OfferChoice) => void; dates?: boolean }) {
   return (
     <div className="grid gap-3">
       <Segmented
@@ -97,7 +98,7 @@ export function OfferFields({ locale, value, onChange, dates = false }: { locale
         onChange={(mode) => onChange({ ...value, mode })}
       />
       {value.mode !== "none" && (
-        <Field id="offer-amount" label={value.mode === "percent" ? pick(locale, "Percent off", "نسبة الخصم") : pick(locale, "New price for the chosen products (EGP)", "السعر الجديد للمنتجات المختارة (ج.م)")}>
+        <Field id="offer-amount" label={value.mode === "percent" ? pick(locale, "Percent off", "نسبة الخصم") : pick(locale, `New price for the chosen products (${unit})`, `السعر الجديد للمنتجات المختارة (${unit})`)}>
           <Input id="offer-amount" inputMode="decimal" value={value.amount} onChange={(event) => onChange({ ...value, amount: decimalText(event.target.value) })} className="min-h-11" />
         </Field>
       )}
