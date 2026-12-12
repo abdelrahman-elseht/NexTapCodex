@@ -7,7 +7,8 @@ import { DomainError } from "./errors";
 export type LoyaltyProgram = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number };
 export type LoyaltyCardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
-export type StampActor = { businessId: string; pageId: string; cashierId: string; cashierName: string };
+/** cashierId is null for a stamp from the owner app (no cashier signed in): the per-cashier daily cap does not apply. */
+export type StampActor = { businessId: string; pageId: string; cashierId: string | null; cashierName: string };
 
 export const defaultProgram: LoyaltyProgram = { enabled: false, stampsNeeded: 8, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200 };
 export const UNDO_MINUTES = 10;
@@ -80,9 +81,9 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
     WHERE e.business_id=? AND e.idempotency_key=? AND e.kind='stamp' AND c.phone_key=?`).bind(actor.businessId, input.idempotencyKey, input.key).first<{ id: string }>();
   if (replay) return { card: await view(db, (await cardRow(db, actor.businessId, input.key))!, program, now), eventId: replay.id, replayed: true };
   const day = localDay(now, await pageTimezone(db, actor.pageId));
-  const given = await db.prepare(`SELECT COUNT(*) AS n FROM loyalty_events WHERE cashier_id=? AND local_day=? AND kind='stamp' AND undone_at IS NULL`)
-    .bind(actor.cashierId, day).first<{ n: number }>();
-  if ((given?.n ?? 0) >= program.cashierDailyCap) throw new DomainError("cashier_daily_cap", 409, undefined, { cap: program.cashierDailyCap });
+  const given = actor.cashierId ? await db.prepare(`SELECT COUNT(*) AS n FROM loyalty_events WHERE cashier_id=? AND local_day=? AND kind='stamp' AND undone_at IS NULL`)
+    .bind(actor.cashierId, day).first<{ n: number }>() : null;
+  if (actor.cashierId && (given?.n ?? 0) >= program.cashierDailyCap) throw new DomainError("cashier_daily_cap", 409, undefined, { cap: program.cashierDailyCap });
   const existing = await cardRow(db, actor.businessId, input.key);
   const at = now.toISOString();
   const cutoff = new Date(now.getTime() - program.cooldownMinutes * 60_000).toISOString();
@@ -159,11 +160,12 @@ export async function renameCard(db: D1Database, businessId: string, key: string
   return (result.meta.changes ?? 0) > 0;
 }
 
-/** A guest's request to be forgotten: the card and its history go. */
+/** A guest's request to be forgotten: the card, its history and its private card links go (a saved link stops working). */
 export async function removeCard(db: D1Database, businessId: string, key: string): Promise<boolean> {
   const card = await db.prepare("SELECT id FROM loyalty_cards WHERE business_id=? AND phone_key=?").bind(businessId, key).first<{ id: string }>();
   if (!card) return false;
   await db.batch([
+    db.prepare("DELETE FROM loyalty_card_links WHERE card_id=?").bind(card.id),
     db.prepare("DELETE FROM loyalty_events WHERE card_id=?").bind(card.id),
     db.prepare("DELETE FROM loyalty_cards WHERE id=?").bind(card.id),
   ]);
@@ -187,9 +189,17 @@ export async function loyaltySummary(db: D1Database, businessId: string, pageId:
     cards: ((cards!.results ?? [])[0] as { n: number } | undefined)?.n ?? 0 };
 }
 
-/** Cron: deletes events older than EVENT_RETENTION_DAYS, a small batch per run (cards keep their counts). One subrequest. */
+/** Order claims (loyalty-guest.ts) are kept this long; an order is stamped within a day. */
+export const ORDER_CLAIM_RETENTION_DAYS = 2;
+
+/** Cron: deletes events older than EVENT_RETENTION_DAYS and order claims older than ORDER_CLAIM_RETENTION_DAYS, a small
+ * batch each per run (cards keep their counts). One subrequest (one batch). Returns the events deleted. */
 export async function pruneLoyaltyEvents(db: D1Database, now: Date, limit = 500): Promise<number> {
   const before = new Date(now.getTime() - EVENT_RETENTION_DAYS * 86_400_000).toISOString();
-  const result = await db.prepare("DELETE FROM loyalty_events WHERE rowid IN (SELECT rowid FROM loyalty_events WHERE created_at<? LIMIT ?)").bind(before, limit).run();
-  return result.meta.changes ?? 0;
+  const claimsBefore = new Date(now.getTime() - ORDER_CLAIM_RETENTION_DAYS * 86_400_000).toISOString();
+  const [events] = await db.batch([
+    db.prepare("DELETE FROM loyalty_events WHERE rowid IN (SELECT rowid FROM loyalty_events WHERE created_at<? LIMIT ?)").bind(before, limit),
+    db.prepare("DELETE FROM loyalty_order_claims WHERE rowid IN (SELECT rowid FROM loyalty_order_claims WHERE created_at<? LIMIT ?)").bind(claimsBefore, limit),
+  ]);
+  return events?.meta.changes ?? 0;
 }

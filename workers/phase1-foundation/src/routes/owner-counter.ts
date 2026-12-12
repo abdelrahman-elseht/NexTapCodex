@@ -1,5 +1,5 @@
 // Owns cashier mode's HTTP side: the gate that keeps a locked phone to discovery and cashier routes, the cookie, and the
-// cashier routes (state, sign in/out, look up, stamp, undo, free item, rename, leave cashier mode). Rules live in
+// cashier routes (state, sign in/out, look up, stamp, undo, free item, rename, order stamp, card link, leave cashier mode). Rules live in
 // domain/counter.ts and domain/loyalty.ts. The owner's settings routes are in owner-loyalty.ts.
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
@@ -13,6 +13,8 @@ import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
 import { markPagerOrder } from "../domain/pager-order-guard";
+import { stampOrder } from "../domain/loyalty-guest";
+import { cardLink } from "./owner-loyalty";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -82,6 +84,24 @@ router.post(counter + "/orders/:orderId", async (context) => {
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const changed = await markPagerOrder(context.env.DB, context.get("counterLock")!.pageId, orderId, body.action);
   return changed ? context.body(null, 204) : context.notFound();
+});
+
+// One-tap stamp from an order card: the order's own phone number (domain/loyalty-guest.ts), by the signed-in cashier.
+router.post(counter + "/orders/:orderId/stamp", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ idempotencyKey: key }).strict());
+  const orderId = context.req.param("orderId") ?? "";
+  if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
+  return context.json(await stampOrder(context.env.DB, actorOf(context), orderId, body.idempotencyKey, new Date()), 201);
+});
+
+// A private link to the guest's card: the QR code the guest scans to save it, and the WhatsApp message with the count.
+router.post(counter + "/card-link", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone }).strict());
+  return context.json(await cardLink(context, body.phone), 201);
 });
 
 // Tells the owner app whether this phone is in cashier mode, and where.

@@ -1,15 +1,18 @@
 // Owns the owner's loyalty and cashier-mode settings routes: the program, cashiers and their PINs, phones in cashier mode
-// (turning this phone on, turning another off), the daily view, and removing a guest's card on request. A phone in
+// (turning this phone on, turning another off), the daily view, removing a guest's card on request, and the owner app's
+// one-tap order stamp and private card link. A phone in
 // cashier mode cannot reach these (routes/owner-counter.ts gate). Rules live in domain/loyalty.ts and domain/counter.ts.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { getProgram, loyaltySummary, removeCard, saveProgram } from "../domain/loyalty";
+import { createCardLink, stampOrder } from "../domain/loyalty-guest";
+import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
 import { authorizeBranch } from "./owner-pager";
-import { input } from "./owner-route-helpers";
+import { input, type OwnerContext } from "./owner-route-helpers";
 import { setCounterCookie } from "./owner-counter";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -93,5 +96,34 @@ router.post(owner + "/remove-guest", async (context) => {
   const removed = await removeCard(context.env.DB, businessOf(context), await phoneKey(loyaltyPhoneSecret(context.env), businessOf(context), phone));
   return removed ? context.json({ removed: true }) : context.json({ error: "card_not_found" }, 404);
 });
+
+// One-tap stamp from an order card in the owner app (no cashier signed in: the stamp is recorded as "Owner app").
+router.post(owner + "/orders/:orderId/stamp", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).strict());
+  const orderId = context.req.param("orderId") ?? "";
+  if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
+  const result = await stampOrder(context.env.DB, { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
+    orderId, body.idempotencyKey, new Date());
+  return context.json(result, 201);
+});
+
+// A private link to a guest's card, for the WhatsApp message with their count (owner app order card).
+router.post(owner + "/card-link", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone: z.string().min(1).max(40) }).strict());
+  return context.json(await cardLink(context, body.phone), 201);
+});
+
+/** Makes a private card link for the guest with this number on this page; shared with the cashier routes. */
+export async function cardLink(context: OwnerContext, rawPhone: string): Promise<{ token: string; url: string | null }> {
+  const phone = normalizePhone(rawPhone);
+  if (!phone) throw new DomainError("invalid_phone", 422);
+  const businessId = businessOf(context);
+  const token = await createCardLink(context.env.DB, businessId, await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone), new Date());
+  return { token, url: await publicPageUrl(context.env, businessId, context.req.param("pageId") ?? "") };
+}
 
 export default router;

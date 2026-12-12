@@ -5,9 +5,13 @@ import { pagerRecipients } from "./pager-tables";
 export type PagerItem = { name: string; quantity: number; options?: string[] };
 // businessId/pageId (sent as `b`/`p`) let a notification tap open the owner app on that page; the app checks the owner's access.
 // orderId (`o`) lets staff mark the order done or fake; flagged (`f`) marks a phone staff ignored before or that kept hitting the limits.
-export type PagerMessage = { kind?: "pager" | "test"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; items?: PagerItem[] };
+// mode (`m`: "delivery" or "pickup"; absent for a table order), phone (`ph`, the guest's WhatsApp number), details (`ad`,
+// the address or pickup time) and stamp (`s`: the order can be stamped with one tap) come with delivery and pickup orders.
+export type PagerMessage = { kind?: "pager" | "test"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; items?: PagerItem[];
+  mode?: "delivery" | "pickup"; phone?: string; details?: string; stamp?: boolean };
 const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};
-const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: message.orderId } : {}), ...(message.flagged ? { f: 1 } : {}) });
+const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: message.orderId } : {}), ...(message.flagged ? { f: 1 } : {}),
+  ...(message.mode ? { m: message.mode } : {}), ...(message.phone ? { ph: message.phone } : {}), ...(message.details ? { ad: message.details } : {}), ...(message.stamp ? { s: 1 } : {}) });
 export function formatPagerPayload(message: PagerMessage): Uint8Array {
   const items = [...(message.items ?? [])];
   const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[] }> }), ...(message.note ? { note: message.note } : {}) };
