@@ -2104,4 +2104,4 @@ button.gallery-card { padding: 0; border: 0; background: var(--secondary); curso
   .page { transition-duration: .01ms !important; }
 }
 /* A photo with a blurred preview (inline background-image) shows it, scaled to the photo box, until the file paints over it. */
-.pv { background-size: cover; background-position: center; }
+.pv { background-size: 100% 100%; }

@@ -1,6 +1,7 @@
 // Small text and path helpers for the bound site profile: name splitting, paragraphs, icon paths, and status text.
 // Owns shared image source attributes and small presentation helpers.
 import { validMediaPreview } from "../../domain/media-preview";
+import { previewBackground } from "./photo-preview-svg";
 import { escapeHtml, type ProfileImage } from "../profile-view-model";
 import type { SiteCopyLanguage } from "./site-copy";
 
@@ -36,7 +37,7 @@ export function sitePreviewClass(image: ProfileImage): string {
 /** The style attribute that paints the photo's blurred preview under it while the file downloads (with sitePreviewClass); nothing without a preview. */
 export function sitePreviewStyle(image: ProfileImage): string {
   const preview = validMediaPreview(image.preview);
-  return preview ? ` style="background-image:url(${preview})"` : "";
+  return preview ? ` style="background-image:${previewBackground(preview)}"` : "";
 }
 
 /** The larger file of an image (the logo's enlarged view); the image's own file when it has none. */

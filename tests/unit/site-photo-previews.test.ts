@@ -26,9 +26,10 @@ describe("blurred photo previews in the page markup", () => {
     expect([cards.length, extras.length, services.length]).toEqual([3, 14, 3]);
     for (const tag of [...cards, ...extras, ...services]) {
       expect(tag).toMatch(/class="[a-z-]+ pv"/);
-      expect(tag).toMatch(/style="background-image:url\(data:image\/webp;base64,[A-Za-z0-9+/=]+\)"/);
+      expect(tag).toMatch(/style="background-image:url\('data:image\/svg\+xml;charset=utf-8,%3Csvg[^"<>]*'\)"/);
+      expect(tag).toContain("feGaussianBlur");
     }
-    expect(cards[0]).toContain(demoPhotoPreviews["the-bar-gallery"]);
+    expect(cards[0]).toContain(demoPhotoPreviews["the-bar-gallery"]!.replace(/%/g, "%25"));
   });
 
   it("emits no preview markup for the cover, the logo or the locations, whatever they carry", () => {
