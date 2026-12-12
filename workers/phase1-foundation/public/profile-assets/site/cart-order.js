@@ -68,13 +68,13 @@
   };
 
   // A cart item (what cart.js paints) from a stored line. Price and photo come from the catalog when the product still exists.
-  // Option labels are the page language's: a line saved on the other language's page is read by its saved group and
-  // choice positions (at), so it still counts after a language switch. Its name follows the page language too.
+  // Option labels are the page language's: a line saved on the other language's page is matched by that language's
+  // labels (alt, from catalog-data.js), so it still counts after a language switch. Its name follows the page language too.
   const itemFromLine = (line, products) => {
-    const product = products.find((candidate) => candidate.id === line.productId);
+    const product = products.find((candidate) => candidate.id === line.productId), groups = product?.options || [];
     const options = line.options.map((option) => {
-      const group = product?.options[option.at?.[0]], choice = group?.choices[option.at[1]];
-      return !choice || product.options.some((g) => g.label === option.name) ? option : { ...option, name: group.label, value: choice.label };
+      const group = groups.find((g) => g.alt === option.name), choice = group?.choices.find((c) => c.alt === option.value);
+      return !choice || groups.some((g) => g.label === option.name) ? option : { ...option, name: group.label, value: choice.label };
     });
     const values = options.map((option) => option.value);
     return {
@@ -103,7 +103,7 @@
       .filter((line) => line && typeof line.productId === 'string' && Number.isSafeInteger(line.quantity)
         && line.quantity > 0 && line.quantity <= MAX_LINE_QUANTITY && Number.isSafeInteger(line.priceMinor)
         && Array.isArray(line.options) && line.options.every((option) => typeof option?.name === 'string' && typeof option?.value === 'string'))
-      .map((line) => ({ productId: line.productId, name: String(line.name ?? ''), qty: line.quantity, options: line.options.map(({ name, value, at }) => ({ name, value, at })), priceMinor: line.priceMinor }));
+      .map((line) => ({ productId: line.productId, name: String(line.name ?? ''), qty: line.quantity, options: line.options.map(({ name, value }) => ({ name, value })), priceMinor: line.priceMinor }));
   };
 
   // The Details line of an order: the address for delivery, otherwise the old cart's wording for the order type.

@@ -391,7 +391,7 @@
     // The cart line for an item window's choice set (the same shape for a new line and an edited one)
     const lineFrom = ({ key, name, desc, price, photo, options: selected = [], showOptions = false }) => {
       const { productId, options: keyedOptions } = SiteCartOrder.optionsFromKey(key, PRODUCTS);
-      const options = selected.length ? selected.map(option => ({ name: option.group || option.name, value: option.label || option.value, priceMinorDelta: Math.round((option.price || 0) * 100), at: option.at })) : keyedOptions;
+      const options = selected.length ? selected.map(option => ({ name: option.group || option.name, value: option.label || option.value, priceMinorDelta: Math.round((option.price || 0) * 100) })) : keyedOptions;
       return { key, productId, name, desc, price, photo, options, showOptions, priceMinor: Math.round(price * 100) };
     };
     // Add to cart (item window): the same product with the same options adds to its quantity

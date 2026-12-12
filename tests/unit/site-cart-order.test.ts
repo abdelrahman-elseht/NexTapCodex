@@ -11,10 +11,10 @@ const context = createContext({ URL });
 runInContext(readFileSync(new URL("profile-cart-routing.js", publicDir), "utf8"), context);
 runInContext(readFileSync(new URL("site/cart-order.js", publicDir), "utf8"), context);
 
-interface Line { productId: string; name: string; qty: number; options: Array<{ name: string; value: string; at?: number[] }>; priceMinor: number }
+interface Line { productId: string; name: string; qty: number; options: Array<{ name: string; value: string; priceMinorDelta?: number }>; priceMinor: number }
 interface Choice { id: string; label: string }
 interface Group { id: string; label: string; choices: Choice[]; defaultId: string }
-interface Product { id: string; name: string; price: number; photo: string; options: Group[] }
+interface Product { id: string; name: string; price: number; photo: string; options: Array<Group & { alt?: string; choices: Array<{ id: string; label: string; alt?: string }> }> }
 interface Rows { tax: { percent: number; minor: number } | null; service: { percent?: number; minor: number } | null; deliveryFee: { minor: number } | null }
 interface Helpers {
   segments(modes: Array<{ id: string; label: { en?: string; ar?: string } }>, language: string): Array<{ id: string; label: string; icon: string }>;
@@ -161,25 +161,34 @@ describe("cart order helpers", () => {
   });
 
   it("keeps a line added on the English page counted and editable after switching to Arabic", () => {
+    // catalog-data.js gives each group and choice the other language's label (alt)
+    const honeyOatEn: Product = { ...honeyOat, options: [
+      { ...honeyOat.options[0]!, alt: "الحليب", choices: [{ id: "Oat milk", label: "Oat milk", alt: "حليب الشوفان" }, { id: "Whole milk", label: "Whole milk", alt: "حليب عادي" }] },
+      { ...honeyOat.options[1]!, alt: "الحرارة", choices: [{ id: "Hot", label: "Hot", alt: "ساخن" }, { id: "Iced", label: "Iced", alt: "مثلج" }] },
+    ] };
     const honeyOatAr: Product = { ...honeyOat, name: "لاتيه الشوفان بالعسل", options: [
-      { id: "milk", label: "الحليب", choices: [{ id: "حليب الشوفان", label: "حليب الشوفان" }, { id: "حليب عادي", label: "حليب عادي" }], defaultId: "حليب الشوفان" },
-      { id: "temp", label: "الحرارة", choices: [{ id: "ساخن", label: "ساخن" }, { id: "مثلج", label: "مثلج" }], defaultId: "مثلج" },
+      { id: "milk", label: "الحليب", alt: "Milk", choices: [{ id: "حليب الشوفان", label: "حليب الشوفان", alt: "Oat milk" }, { id: "حليب عادي", label: "حليب عادي", alt: "Whole milk" }], defaultId: "حليب الشوفان" },
+      { id: "temp", label: "الحرارة", alt: "Temperature", choices: [{ id: "ساخن", label: "ساخن", alt: "Hot" }, { id: "مثلج", label: "مثلج", alt: "Iced" }], defaultId: "مثلج" },
     ] };
     const now = 1_000;
-    // the item window gives each chosen option its group and choice positions (at)
-    const english = { productId: "honey-oat-latte", name: "Honey oat latte", qty: 2, priceMinor: 580, options: [{ name: "Milk", value: "Oat milk", at: [0, 0] }, { name: "Temperature", value: "Iced", at: [1, 1] }] };
-    const [line] = helpers.fromStored(JSON.parse(JSON.stringify(helpers.toStored([english], now))), now)!;
+    // a cart saved on the English page by the code before this fix: exactly what is in the guest's storage
+    const savedBeforeFix = { updatedAt: now, lines: [{ productId: "honey-oat-latte", name: "Honey oat latte", quantity: 2, priceMinor: 580,
+      options: [{ name: "Milk", value: "Oat milk", priceMinorDelta: 0 }, { name: "Temperature", value: "Iced", priceMinorDelta: 0 }] }] };
+    const [line] = helpers.fromStored(JSON.parse(JSON.stringify(savedBeforeFix)), now)!;
     const arabic = helpers.itemFromLine(line!, [honeyOatAr]);
     expect(arabic.name).toBe("لاتيه الشوفان بالعسل");
     expect(arabic.options.map(({ name, value }) => [name, value])).toEqual([["الحليب", "حليب الشوفان"], ["الحرارة", "مثلج"]]);
     expect(arabic.key).toBe("honey-oat-latte|حليب الشوفان|مثلج");
     expect(helpers.isValidLine({ ...arabic, productId: "honey-oat-latte" } as Line, [honeyOatAr])).toBe(true);
-    // back on the English page, the same line reads in English again
-    const back = helpers.itemFromLine(helpers.fromStored(JSON.parse(JSON.stringify(helpers.toStored([{ ...arabic, productId: "honey-oat-latte" }], now))), now)![0]!, products);
+    // back on the English page, the same line (now saved in Arabic) reads in English again
+    const back = helpers.itemFromLine(helpers.fromStored(JSON.parse(JSON.stringify(helpers.toStored([{ ...arabic, productId: "honey-oat-latte" }], now))), now)![0]!, [honeyOatEn]);
     expect(back.options.map(({ value }) => value)).toEqual(["Oat milk", "Iced"]);
     expect(back.name).toBe("Honey oat latte");
-    // a line saved before this change (no positions) and a line already in this language stay as they are
-    expect(helpers.itemFromLine(honeyLine, products).options).toEqual(honeyLine.options);
+    expect(helpers.isValidLine({ ...back, productId: "honey-oat-latte" } as Line, [honeyOatEn])).toBe(true);
+    // a line already in the page's language, and one whose option is no longer in the catalog, stay as they are
+    expect(helpers.itemFromLine(honeyLine, [honeyOatEn]).options).toEqual(honeyLine.options);
+    const gone = { ...line!, options: [{ name: "Milk", value: "Soy milk" }] };
+    expect(helpers.itemFromLine(gone, [honeyOatAr]).options).toEqual(gone.options);
   });
 
   it("drops stored lines that are malformed or out of the quantity limit", () => {

@@ -927,8 +927,7 @@
   let editing = null;   // { item, commit } while the window edits a cart line; null when adding
 
   const selectedFor = (group) => sheetState.choices[group.id] || [];
-  // at: the group and choice positions, the same on the English and Arabic pages (the cart reads a line by them after a language switch)
-  const selectedOptions = () => current.options.flatMap((group, g) => group.choices.map((choice, c) => ({ ...choice, group: group.label, at: [g, c] })).filter((choice) => selectedFor(group).includes(choice.id)));
+  const selectedOptions = () => current.options.flatMap((group) => group.choices.filter((choice) => selectedFor(group).includes(choice.id)).map((choice) => ({ ...choice, group: group.label })));
   const optionDelta = () => selectedOptions().reduce((sum, choice) => sum + choice.price, 0);
 
   const missingChoice = () => current.options.some((group) => group.required && !selectedFor(group).length);

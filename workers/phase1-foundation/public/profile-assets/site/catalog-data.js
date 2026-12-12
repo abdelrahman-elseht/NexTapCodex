@@ -18,9 +18,10 @@
 
   // the page language's text first, then the other language (English pages keep English first)
   let lang = 'en';
-  const text = (value) => {
+  // other: the other language's text first (alt below: a cart line saved on the other language's page is matched by it)
+  const text = (value, other) => {
     if (typeof value === 'string') return value.trim();
-    const order = lang === 'ar' ? ['ar', 'en'] : ['en', 'ar'];
+    const order = (lang === 'ar') === !other ? ['ar', 'en'] : ['en', 'ar'];
     return value?.[order[0]]?.trim() || value?.[order[1]]?.trim() || '';
   };
   const photoUrl = (assetId, media) => (assetId ? media[assetId] ?? `/media/${encodeURIComponent(assetId)}.avif` : '');
@@ -40,7 +41,7 @@
     const stored = [];   // each choice's saved name: a default saved before a linked item was renamed still matches
     const choices = (group.values || []).map((value) => {
       const record = typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label');
-      const saved = text(record ? value.label : value);
+      const raw = record ? value.label : value, saved = text(raw);
       const item = record && typeof value.productId === 'string' ? linkedItem(value.productId) : null;
       const label = item?.name || saved;
       stored.push(saved);
@@ -48,6 +49,7 @@
       return {
         id: label,
         label,
+        alt: item?.alt || text(raw, 1),
         price: set ? value.priceMinorDelta / 100 : item?.price || 0,
         soldOut: record ? value.soldOut === true || (typeof value.productId === 'string' && !item?.orderable) : false,
         ...(item?.photo ? { photo: item.photo } : {}),
@@ -64,6 +66,7 @@
     return {
       id: group.id,
       label: text(group.title),
+      alt: text(group.title, 1),
       choices,
       defaultId: defaults[0] || fallback,
       defaultIds: defaults.length ? defaults : (selection === 'multi' ? [] : undefined),
@@ -123,7 +126,7 @@
       const live = liveProductOffer(p);
       const minor = live && Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : p.priceMinor;
       const orderable = p.visible !== false && p.priceVisible !== false && Number.isSafeInteger(minor);
-      return { name: text(p.title), orderable, price: orderable ? minor / 100 : 0, photo: photoUrl(p.imageAssetId, media) };
+      return { name: text(p.title), alt: text(p.title, 1), orderable, price: orderable ? minor / 100 : 0, photo: photoUrl(p.imageAssetId, media) };
     };
 
     // a product appears in each category it belongs to; categories without products get no section

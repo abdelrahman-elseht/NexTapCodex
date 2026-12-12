@@ -111,6 +111,19 @@ describe("site catalog adapter", () => {
     ]);
   });
 
+  it("gives each option group and choice the other language's label, so the cart can read a line saved on the other page", () => {
+    const options = [{ id: "milk", title: { en: "Milk", ar: "الحليب" }, values: [{ label: { en: "Oat milk", ar: "حليب الشوفان" } }, "Whole"] }];
+    const data = siteCatalogData({
+      pageId: "menu", revision: 1,
+      categories: [{ id: "drinks", title: { en: "Drinks" }, position: 0 }],
+      products: [{ id: "latte", productCode: "LATTE", title: { en: "Latte", ar: "لاتيه" }, priceMinor: 900, imageAssetId: null, categoryIds: ["drinks"], statusLabels: {}, position: 0, options }],
+    }, undefined);
+    const en = adapter.map({ ...siteDataFixture, ...data }, NOW).PRODUCTS[0];
+    const ar = adapter.map({ ...siteDataFixture, ...data, language: "ar" } as SiteData, NOW).PRODUCTS[0];
+    expect(en?.options[0]).toMatchObject({ label: "Milk", alt: "الحليب", choices: [{ label: "Oat milk", alt: "حليب الشوفان" }, { label: "Whole", alt: "Whole" }] });
+    expect(ar?.options[0]).toMatchObject({ label: "الحليب", alt: "Milk", choices: [{ label: "حليب الشوفان", alt: "Oat milk" }, { label: "Whole", alt: "Whole" }] });
+  });
+
   it("falls back to English when an Arabic catalog label is empty", () => {
     const data = structuredClone(siteDataFixture) as unknown as SiteData;
     data.language = "ar";
@@ -131,7 +144,7 @@ describe("site catalog adapter", () => {
       { label: "Regular", price: 0, soldOut: false }, { label: "Large", price: 2.5, soldOut: false }, { label: "Sold out", price: 1, soldOut: true },
     ]);
     expect(product.options[1]).toMatchObject({ selection: "multi", max: 2, defaultIds: [] });
-    expect(product.options[1]?.choices).toEqual([{ id: "Shot", label: "Shot", price: 1.25, soldOut: false }, { id: "Cinnamon", label: "Cinnamon", price: 0, soldOut: false }]);
+    expect(product.options[1]?.choices).toEqual([{ id: "Shot", label: "Shot", alt: "Shot", price: 1.25, soldOut: false }, { id: "Cinnamon", label: "Cinnamon", alt: "Cinnamon", price: 0, soldOut: false }]);
   });
 
   it("shows a choice linked to another item with that item's name, photo and price, and as sold out once it is gone", () => {
@@ -144,9 +157,9 @@ describe("site catalog adapter", () => {
     ];
     const [extras, side] = adapter.map(data, NOW).PRODUCTS[0]!.options as Array<{ choices: Array<{ label: string; price: number; soldOut: boolean; photo?: string }>; defaultId?: string }>;
     expect(extras!.choices).toEqual([
-      { id: "Nitro cold brew", label: "Nitro cold brew", price: 4.5, soldOut: false, photo: expect.stringContaining("/") },
-      { id: "Butter croissant", label: "Butter croissant", price: 0, soldOut: false, photo: expect.stringContaining("/") },
-      { id: "Gone", label: "Gone", price: 0, soldOut: true },
+      { id: "Nitro cold brew", label: "Nitro cold brew", alt: "Nitro cold brew", price: 4.5, soldOut: false, photo: expect.stringContaining("/") },
+      { id: "Butter croissant", label: "Butter croissant", alt: expect.any(String), price: 0, soldOut: false, photo: expect.stringContaining("/") },
+      { id: "Gone", label: "Gone", alt: "Gone", price: 0, soldOut: true },
     ]);
     // a default saved under the item's old name still picks it
     expect(side!.defaultId).toBe("Nitro cold brew");
