@@ -1,0 +1,64 @@
+// Owns the owner app's plain-language schedule wording: type and state names, a row's date line, and the checks that
+// stop a draft the server would refuse (no dates, no announcement text) before it is sent.
+import type { OwnerScheduleKind } from "@/apps/owner/schedule-editor";
+
+type Locale = "en" | "ar";
+
+const kindNames: Record<OwnerScheduleKind, { en: string; ar: string }> = {
+  weekly_hours: { en: "Weekly hours", ar: "ساعات العمل الأسبوعية" },
+  availability_override: { en: "Open or closed for dates", ar: "مفتوح أو مغلق في تواريخ" },
+  announcement: { en: "Announcement", ar: "إعلان" },
+  offer: { en: "Offer", ar: "عرض" },
+};
+const stateNames: Record<string, { en: string; ar: string }> = {
+  draft: { en: "Draft", ar: "مسودة" },
+  scheduled: { en: "Scheduled", ar: "مجدول" },
+  active: { en: "Live", ar: "منشور" },
+  cancelled: { en: "Cancelled", ar: "ملغى" },
+  completed: { en: "Ended", ar: "انتهى" },
+};
+
+export function scheduleKindLabel(kind: OwnerScheduleKind, locale: Locale): string {
+  return kindNames[kind]?.[locale] ?? kind;
+}
+
+export function scheduleStateLabel(state: string, locale: Locale): string {
+  return stateNames[state]?.[locale] ?? state;
+}
+
+/** Cancelled and ended schedules are kept as a record only: they can't be edited, published or cancelled again. */
+export function scheduleIsClosed(state: string): boolean {
+  return state === "cancelled" || state === "completed";
+}
+
+/** A row's second line: the date range in the schedule's own time zone, or what applies when it has no dates. */
+export function scheduleWhenLabel(item: { kind: OwnerScheduleKind; timezone: string; startsAtUtc: string | null; endsAtUtc: string | null }, locale: Locale): string {
+  if (item.kind === "weekly_hours") return locale === "ar" ? "كل أسبوع" : "Every week";
+  if (!item.startsAtUtc || !item.endsAtUtc) return locale === "ar" ? "بلا تاريخ انتهاء" : "No end date";
+  const format = (value: string) => {
+    try {
+      return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: item.timezone, day: "numeric", month: "short",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value));
+    } catch { return value; }
+  };
+  return `${format(item.startsAtUtc)} – ${format(item.endsAtUtc)}`;
+}
+
+/** Why the draft can't be saved yet, in the owner's language, or "" when it can. Mirrors the server's save rules. */
+export function scheduleSaveProblem(input: { kind: OwnerScheduleKind; startsAtUtc: string; endsAtUtc: string; draft: unknown }, locale: Locale): string {
+  const ar = locale === "ar";
+  const start = input.startsAtUtc.trim();
+  const end = input.endsAtUtc.trim();
+  if ((input.kind === "availability_override" || input.kind === "offer") && (!start || !end)) {
+    return ar ? "أدخل وقتي البدء والانتهاء أولاً." : "Enter a start and an end first.";
+  }
+  if (input.kind !== "weekly_hours" && Boolean(start) !== Boolean(end)) {
+    return ar ? "أدخل وقتي البدء والانتهاء معاً، أو اتركهما فارغين." : "Enter both a start and an end, or leave both empty.";
+  }
+  if (input.kind === "announcement") {
+    const message = (input.draft as { message?: { en?: unknown; ar?: unknown } } | null)?.message;
+    const text = [message?.en, message?.ar].some((value) => typeof value === "string" && value.trim());
+    if (!text) return ar ? "اكتب نص الإعلان أولاً." : "Write the announcement text first.";
+  }
+  return "";
+}

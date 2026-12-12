@@ -13,6 +13,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerScheduleDraftFields, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
 import { validateOfferDraft } from "@/apps/shared/offer-fields";
+import { scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 
 export default function Schedules({ businessId, pageId, locale }: ContextProps) {
@@ -74,7 +75,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setDraft(nextDraft);
     setNotice("");
   }
+  const saveProblem = scheduleSaveProblem({ kind, startsAtUtc, endsAtUtc, draft }, locale);
   async function save() {
+    if (saveProblem) { setNotice(saveProblem); return; }
     if (kind === "offer" && validateOfferDraft(draft).length) { setNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
     setBusy(true);
     setNotice("");
@@ -146,7 +149,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setBusy(true);
     setNotice("");
     try {
-      await ownerPost(
+      const result = await ownerPost<{ publication?: unknown }>(
         businessId,
         pageId,
         `/schedules/${encodeURIComponent(schedule.id)}/cancel`,
@@ -157,7 +160,10 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         },
       );
       setCancelId("");
-      setNotice(locale === "en" ? "Schedule cancelled." : "تم إلغاء الجدول.");
+      if (selected?.id === schedule.id) setSelected(null);
+      setNotice(result?.publication
+        ? (locale === "en" ? "Schedule cancelled. The live page no longer shows it." : "تم إلغاء الجدول ولم يعد يظهر في الصفحة المنشورة.")
+        : (locale === "en" ? "Schedule cancelled." : "تم إلغاء الجدول."));
       await load();
     } catch (e) {
       setNotice(asError(e).message);
@@ -224,27 +230,25 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               >
                 <div>
                   <p className="text-sm font-medium">
-                    {item.kind.replaceAll("_", " ")} · {item.timezone}
+                    {scheduleKindLabel(item.kind, locale)}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {item.startsAtUtc ??
-                      (locale === "en"
-                        ? "Weekly schedule"
-                        : "جدول أسبوعي")}{" "}
-                    · r{item.revision}
+                    {scheduleWhenLabel(item, locale)}
                   </p>
                 </div>
-                <Badge variant="secondary">{item.state}</Badge>
+                <Badge variant="secondary">{scheduleStateLabel(item.state, locale)}</Badge>
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="touch"
-                    variant="outline"
-                    onClick={() => edit(item)}
-                  >
-                    {locale === "en" ? "Edit draft" : "تحرير المسودة"}
-                  </Button>
-                  {item.state !== "cancelled" && item.state !== "completed" && (
+                  {!scheduleIsClosed(item.state) && (
+                    <Button
+                      type="button"
+                      size="touch"
+                      variant="outline"
+                      onClick={() => edit(item)}
+                    >
+                      {locale === "en" ? "Edit" : "تحرير"}
+                    </Button>
+                  )}
+                  {!scheduleIsClosed(item.state) && (
                     <Button
                       type="button"
                       size="touch"
@@ -286,7 +290,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                     />
                   }
                 >
-                  {kind.replaceAll("_", " ")}
+                  {scheduleKindLabel(kind, locale)}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   {([
@@ -306,7 +310,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                         }
                       }}
                     >
-                      {item.replaceAll("_", " ")}
+                      {scheduleKindLabel(item, locale)}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -377,11 +381,14 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               ? "The Worker validates schedule kind, time zone, daylight-saving offsets, interval rules and revision before accepting the draft."
               : "يتحقق الخادم من نوع الجدول والمنطقة الزمنية وتغييرات التوقيت الصيفي والفترات والمراجعة قبل قبول المسودة."}
           </p>
+          {saveProblem && (
+            <p className="text-sm text-muted-foreground" data-testid="schedule-save-problem">{saveProblem}</p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="touch"
-              disabled={busy || !timezone.trim() || (kind === "offer" && validateOfferDraft(draft).length > 0)}
+              disabled={busy || !timezone.trim() || Boolean(saveProblem) || (kind === "offer" && validateOfferDraft(draft).length > 0)}
               onClick={() => void save()}
             >
               {locale === "en" ? "Save draft" : "حفظ المسودة"}
@@ -391,7 +398,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
                 type="button"
                 size="touch"
                 variant="outline"
-                disabled={busy || selected.state === "cancelled"}
+                disabled={busy || scheduleIsClosed(selected.state)}
                 onClick={() => void publish()}
               >
                 {locale === "en" ? "Publish schedule" : "نشر الجدول"}
