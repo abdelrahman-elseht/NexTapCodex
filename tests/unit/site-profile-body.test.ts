@@ -190,6 +190,12 @@ describe("bound site profile body", () => {
     expect(first.root.dataset.loading).toBeUndefined();
   });
 
+  it("waits only on top pictures that are <img> elements, so an inline icon never holds a repeat visit", () => {
+    const selector = /querySelectorAll\("([^"]+)"\)\)\.every\(\(img\) => img\.complete\)/.exec(sitePreloaderGateScript)?.[1];
+    expect(selector).toBeDefined();
+    for (const part of selector!.split(",").map((p) => p.trim())) expect(part).toMatch(/(^|\s)img(\.[\w-]+)*$/);
+  });
+
   it("counts the intro's touch and removal timers from its first animation, so a late stylesheet never cuts it short", () => {
     const gate = runGate(false, false);
     expect(gate.el.hidden).toBe(false);

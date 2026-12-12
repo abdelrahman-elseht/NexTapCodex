@@ -136,7 +136,9 @@ export const sitePreloaderGateScript = String.raw`(() => {
     fonts.forEach((face) => { if (face.status === "loaded") loaded = true; });
     return fonts.status === "loaded" && loaded;
   };
-  const picturesIn = () => Array.from(document.querySelectorAll(".site-hero-logo, .site-hero-cover img, .qa-icon, .tabbar img")).every((img) => img.complete);
+  // Only <img> elements: an inline <svg> (the Call and Wi-Fi tiles, the tab bar) has no .complete, which would read as
+  // "still loading" and hold every repeat visit until REPLAY_AFTER plays the intro.
+  const picturesIn = () => Array.from(document.querySelectorAll("img.site-hero-logo, .site-hero-cover img, img.qa-icon")).every((img) => img.complete);
   const ready = () => styled() && document.readyState !== "loading" && fontsIn() && picturesIn();
   const holding = () => root.dataset.loading !== undefined;
   const check = () => { if (holding() && ready()) { release(); remove(); } };
