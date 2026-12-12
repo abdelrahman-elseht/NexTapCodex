@@ -33,7 +33,13 @@ jobs:
     steps:
       - name: Check the demo is set up
         id: ready
+        env:
+          # Only whether each is set, never a value: tells a secret saved as a variable (or under another name) apart.
+          TOKEN_AS_VARIABLE: ${{ vars.DEMO_CLOUDFLARE_API_TOKEN != '' }}
+          ACCOUNT_AS_VARIABLE: ${{ vars.DEMO_CLOUDFLARE_ACCOUNT_ID != '' }}
         run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || echo "::warning::Repository secret DEMO_CLOUDFLARE_API_TOKEN is not set for this run (variable with that name: $TOKEN_AS_VARIABLE)."
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || echo "::warning::Repository secret DEMO_CLOUDFLARE_ACCOUNT_ID is not set for this run (variable with that name: $ACCOUNT_AS_VARIABLE)."
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::notice::Demo secrets not added yet; nothing deployed (see infra/cloudflare/PUBLIC_DEMO.md)."
             echo "go=false" >> "$GITHUB_OUTPUT"
