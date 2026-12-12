@@ -1264,7 +1264,10 @@
   qtyEl.parentElement.addEventListener('click', () => window.editQty(qtyEl.parentElement, sheetState.qty, (qty) => { sheetState.qty = qty; updatePrice(); }));
   // Hold + or - to count fast (owner, Dec 11: big orders, up to 99 a line): after .4s the button repeats, quicker as it
   // goes, for the item window's counter and the cart's. The release that ends a hold adds nothing more.
-  let holdTimer = 0, held = false;
+  // Each step of a hold taps on Android, a little longer as it speeds up (owner, Dec 12: feel it grow, 10 to 25 ms).
+  // iPhone can't: from iOS 26.5 only a real tap on a switch ticks, so a hold ticks once, as the finger lifts (the
+  // release lands on the .tap-hit label: its switch flips and ticks, and skipTap stops it counting one more).
+  let holdTimer = 0, held = false, skipTap = 0;
   const STEPS = '.step-btn, .cart-qty-btn';
   const stopHold = () => clearTimeout(holdTimer);
   document.addEventListener('pointerdown', (e) => {
@@ -1276,6 +1279,7 @@
     const tick = () => {
       held = true;
       b.click();
+      navigator.vibrate?.(10 + (200 - step) / 10 | 0);
       if (!b.isConnected || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
       step = Math.max(50, step * 0.85);
       holdTimer = setTimeout(tick, step);
@@ -1285,7 +1289,11 @@
   addEventListener('pointerup', stopHold, true);
   addEventListener('pointercancel', stopHold, true);
   document.addEventListener('click', (e) => {
-    if (held && e.isTrusted && e.target.closest?.(STEPS)) { held = false; e.stopImmediatePropagation(); e.preventDefault(); }
+    if (held && e.isTrusted && e.target.closest?.(STEPS)) {
+      held = false;
+      e.stopImmediatePropagation();
+      if (e.target.closest('.tap-hit')) skipTap = 1; else e.preventDefault();
+    }
   }, true);
 
   // The photo the flight carries. A photo that has not decoded yet still flies, with its URL (final-next's flight never skips).
@@ -1348,7 +1356,7 @@
         hit.ariaHidden = 'true';
         hit.innerHTML = '<input type="checkbox" switch tabindex="-1">';
         hit.onclick = (e) => e.stopPropagation();
-        hit.firstChild.onchange = () => btn.click();
+        hit.firstChild.onchange = () => { if (skipTap) skipTap = 0; else btn.click(); };
         btn.append(hit);
       }
     };

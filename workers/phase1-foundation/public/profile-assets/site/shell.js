@@ -73,6 +73,40 @@
     document.addEventListener('visibilitychange', refit);
   })();
 
+  // Keep a typed count in view above the keyboard (owner, Dec 12): on iPhone the number pad, its Done bar and Safari's
+  // address pill covered the item window's quantity row. While a .qty-input (catalog.js editQty) has focus, its window
+  // (or the page, for the cart) slides up just enough, with the separate translate property so the window's own
+  // transform motion is left alone and nothing is laid out again. 56px of room clears Safari's floating address pill.
+  // Zoom changes how far a px of lift moves the field, so it measures again for a few frames until the field sits clear.
+  (() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let box = null, lift = 0;
+    const move = (px) => {
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate({ translate: [`0 ${-lift}px`, `0 ${-px}px`] }, { duration: 200, easing: 'ease-out' });
+      box.style.translate = px ? `0 ${-px}px` : '';
+      lift = px;
+    };
+    const fit = (n = 3) => {
+      const f = document.activeElement;
+      if (!box || !f.matches('.qty-input')) return;
+      const over = f.getBoundingClientRect().bottom + 56 - vv.offsetTop - vv.height;
+      if (over > 1 || (over < -1 && lift)) {
+        move(Math.max(0, lift + over));
+        if (n) setTimeout(() => fit(n - 1), 220);
+      }
+    };
+    vv.addEventListener('resize', () => fit());
+    document.addEventListener('focusin', (e) => {
+      if (!e.target.matches('.qty-input')) return;
+      box = e.target.closest('[data-part="surface"]') || document.querySelector('.app');
+      fit();
+    });
+    document.addEventListener('focusout', (e) => {
+      if (box && e.target.matches('.qty-input')) { move(0); box = null; }
+    });
+  })();
+
   // The footer and the brand bar are one component each: every [data-footer] and [data-brandbar] slot gets a copy.
   // Filled here, with the first view, rather than by the lazily loaded cart script: that left the home page without its
   // footer until the cart code arrived (and for good on a page with the catalog switched off).

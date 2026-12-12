@@ -1371,7 +1371,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .qty { display: flex; justify-content: center; width: 25px; color: var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
   /* Tap the count to type one (owner, Dec 11): a field takes the number's place, with the phone's number pad. It is 16px
      and drawn at 14px, so iOS does not zoom the page in when it takes focus. */
-  .qty-num, .cart-qty-num { position: relative; cursor: text; -webkit-tap-highlight-color: transparent; }
+  /* the count sits above the + and - buttons' wider touch areas (their ::before and the iPhone .tap-hit spill 7 to 11px
+     sideways onto it), and its own touch area runs 11px up and down, so a tap anywhere on the number types (owner, Dec 12) */
+  .qty-num, .cart-qty-num { position: relative; z-index: 2; cursor: text; -webkit-tap-highlight-color: transparent; }
+  :is(.qty-num, .cart-qty-num)::before { content: ""; position: absolute; inset: -11px 0; }
+  :is(.stepper, .cart-qty) { isolation: isolate; }   /* those z-indexes stay inside the counter: sticky bars still cover it */
   .qty-num { display: flex; }
   .qty-num.is-editing > flow-number, .cart-qty-num.is-editing > flow-number { visibility: hidden; }
   .qty-input { position: absolute; top: 50%; left: 50%; width: calc(25px * 16 / 14); height: var(--control-xs); margin: 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: var(--secondary); color: var(--primary); font: 600 var(--fs-body-lg)/normal 'Open Sans', sans-serif; text-align: center; caret-color: var(--primary); outline: none; transform: translate(-50%, -50%) scale(calc(14 / 16)); -webkit-appearance: none; appearance: none; }
