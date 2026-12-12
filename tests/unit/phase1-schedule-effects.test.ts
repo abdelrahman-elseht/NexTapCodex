@@ -84,6 +84,17 @@ describe("scheduled availability effects against local D1", () => {
     expect(snapshot.profile.update?.message).toBe("مغلق");
   });
 
+  it("reads the editors' announcement shape and falls back to the other language", () => {
+    const announce = (language: "en" | "ar", payload: unknown) => applyScheduleEffectsToSnapshot({
+      profile: { ...northsideProfile, language }, catalog: null,
+      effects: [{ kind: "announcement", generation: 1, timezone: "UTC", endsAtUtc: "", payload }],
+    }).profile.update?.message;
+    expect(announce("en", { message: { en: "Holiday hours", ar: "ساعات العطلة" } })).toBe("Holiday hours");
+    expect(announce("ar", { message: { en: "Holiday hours", ar: "ساعات العطلة" } })).toBe("ساعات العطلة");
+    expect(announce("ar", { message: { en: "Only English", ar: "  " } })).toBe("Only English");
+    expect(() => announce("en", { message: { en: "", ar: "" } })).toThrow("invalid_announcement");
+  });
+
   async function addOverride(id: string, generation: number, transition: string, dueAt: string): Promise<void> {
     await db.prepare(`INSERT INTO page_schedules
       (id,page_id,schedule_kind,revision,generation,state,timezone,all_day,draft_json,published_json,created_at,updated_at)

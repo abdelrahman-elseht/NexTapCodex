@@ -3,6 +3,7 @@ import type { CatalogProductDetails, PublicCatalogProduct, PublishedCatalog, Pub
 import type { ScheduleKind } from "./schedules";
 import type { BusinessProfileViewModel, LiveOffers } from "../profile-ui/profile-view-model";
 import { offerStickerTextFor, parseOfferStickerText, type OfferStickerText } from "./offer-stickers";
+import { announcementText } from "./schedule-validation";
 
 export interface ScheduleSnapshotEffect {
   kind: ScheduleKind;
@@ -156,10 +157,11 @@ function overrideStatus(payload: unknown, language: BusinessProfileViewModel["la
   return language === "ar" ? (state === "open" ? "مفتوح" : "مغلق") : state === "open" ? "Open" : "Closed";
 }
 
+/** The page-language text, or the other language when only that one was written; both editor payload shapes are read. */
 function announcementUpdate(payload: unknown, language: BusinessProfileViewModel["language"]): NonNullable<BusinessProfileViewModel["update"]> {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("invalid_announcement");
-  const message = (payload as Record<string, unknown>)[language];
-  if (typeof message !== "string" || !message.trim()) throw new Error("invalid_announcement");
+  const text = announcementText(payload);
+  const message = (language === "ar" ? text.ar || text.en : text.en || text.ar);
+  if (!message) throw new Error("invalid_announcement");
   return { label: "UPDATE", age: "Scheduled", message };
 }
 
