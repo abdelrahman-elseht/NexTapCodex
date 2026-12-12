@@ -35,7 +35,7 @@ import { getEntitlements } from "../domain/entitlements";
 import { getProfileTemplate } from "../profile-templates";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
-import { getDraftCatalogPreview, productImageIds } from "../domain/catalog";
+import { getDraftCatalogPreview, productImageIds, publishedShapeOfPreview } from "../domain/catalog";
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
 export { input, identifier, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
@@ -209,10 +209,14 @@ router.get(owner + "/preview", async (context) => {
     model.analyticsActions = tracking.actions;
     const draftCatalog = getEntitlements(row.plan_tier).catalog
       ? await getDraftCatalogPreview(context.env.DB, { businessId, pageId }) : null;
-    const catalog = draftCatalog ? await attachPreviewWindows(context.env.DB, businessId, draftCatalog) : null;
+    // ?view=customer: the draft rendered exactly as publishing renders a page (no pills or examples; intro and customer
+    // scripts), with the catalog in its published shape. No pager target, so an on-site order from it rings nobody.
+    const customer = context.req.query("view") === "customer";
+    const previewCatalog = draftCatalog ? await attachPreviewWindows(context.env.DB, businessId, draftCatalog) : null;
+    const catalog = previewCatalog && customer ? publishedShapeOfPreview(previewCatalog) : previewCatalog;
     if (catalog) model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
     if (catalog) model.catalogMedia = await previewCatalogMedia(context.env.DB, businessId, catalog.products.flatMap(productImageIds), model.mediaBasePath);
-    return context.html(template.renderProfile(model, { editor: true, catalog }), 200, { "cache-control": "private, no-store" });
+    return context.html(template.renderProfile(model, { editor: !customer, catalog }), 200, { "cache-control": "private, no-store" });
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }

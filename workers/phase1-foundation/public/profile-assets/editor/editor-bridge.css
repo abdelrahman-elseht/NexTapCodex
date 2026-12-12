@@ -1,11 +1,12 @@
 /* Owner preview affordances; the public page layout is unchanged. Pills, chips and the toolbar are fixed overlays in body, so they never move the page.
    Sit below the bottom navigation (z-index 4) so tabs stay clickable. Add cards are real page elements, so they keep the prototype's card sizes. */
-.nextap-editor-pill,.nextap-editor-example,.nextap-editor-toolbar{position:fixed;z-index:3;box-sizing:border-box}
-.nextap-editor-pill[hidden],.nextap-editor-example[hidden],.nextap-editor-toolbar[hidden]{display:none}
+.nextap-editor-pill,.nextap-editor-toolbar{position:fixed;z-index:3;box-sizing:border-box}
+.nextap-editor-pill[hidden],.nextap-editor-toolbar[hidden]{display:none}
 .nextap-editor-hidden{margin-inline-start:3px;color:#64748b;font-weight:500}
+/* "Example" tag inside an Edit pill whose section shows sample content (set apart by a thin rule, not a second floating chip). */
+.nextap-editor-sample-tag{margin-inline-start:2px;padding-inline-start:7px;border-inline-start:1px solid #e2e8f0;color:#64748b;font-weight:500}
 .nextap-editor-pill{display:flex;align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#1f2937;box-shadow:0 2px 8px #0f172a24;font:600 12px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .nextap-editor-pill.is-hidden{opacity:.45}
-.nextap-editor-example{height:22px;padding:4px 8px;border-radius:999px;background:#fff;color:#475569;box-shadow:0 1px 5px #0f172a24;font:600 11px/14px system-ui,sans-serif}
 .nextap-editor-toolbar{display:flex;gap:4px;padding:4px;border:1px solid #dbe3ee;border-radius:12px;background:#fff;color:#172033;box-shadow:0 2px 10px #0f172a24;font:600 13px/1 system-ui,sans-serif}
 .nextap-editor-toolbar-label{align-self:center;padding:0 8px;color:#475569;white-space:nowrap}
 .nextap-editor-toolbar button{display:grid;place-items:center;min-width:32px;min-height:30px;padding:0 7px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}

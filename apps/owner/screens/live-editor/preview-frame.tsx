@@ -13,12 +13,11 @@ export type PreviewHandle = {
 type Props = {
   src: string;
   title: string;
-  interactive: boolean;
   onMessage: (message: BridgeMessage) => void;
 };
 
 export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFrame(
-  { src, title, interactive, onMessage },
+  { src, title, onMessage },
   ref,
 ) {
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -74,7 +73,7 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
       title={title}
       onLoad={handleLoad}
       data-testid="live-editor-preview"
-      className={interactive ? "block h-full w-full bg-background" : "pointer-events-none block h-full w-full bg-background"}
+      className="block h-full w-full bg-background"
     />
   );
 });

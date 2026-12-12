@@ -17,7 +17,7 @@ import { ownerPath } from "@/apps/owner/api";
 import { PreviewFrame, type PreviewHandle } from "./preview-frame";
 import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setSectionHidden } from "./model-updates";
 import { isMovableSection, type ProfileModel } from "./profile-model";
-import { TopBar } from "./top-bar";
+import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { pick } from "./copy";
 
@@ -42,13 +42,15 @@ type DialogState = {
 export default function LiveEditor({ businessId, pageId, locale, onToggleLocale }: ContextProps & { onToggleLocale: () => void }) {
   const previewRef = useRef<PreviewHandle>(null);
   const frameBoxRef = useRef<HTMLDivElement>(null);
-  const [previewing, setPreviewing] = useState(false);
+  const [mode, setMode] = useState<PreviewMode>("edit");
   const [dialog, setDialog] = useState<DialogState | null>(null);
   /** Section ids that show example cards in the preview (from the ready message). */
   const [samples, setSamples] = useState<ReadonlySet<string>>(new Set());
   const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => previewRef.current?.reload() });
   const { model, commit } = draft;
-  const previewSrc = ownerPath(businessId, pageId, "/preview");
+  // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
+  // published page renders it (the Worker's ?view=customer), so it can be tapped through like a customer would.
+  const previewSrc = ownerPath(businessId, pageId, mode === "customer" ? "/preview?view=customer" : "/preview");
 
   /** Converts a rect in preview CSS pixels to viewport pixels, using the iframe's on-screen size. */
   function viewportRect(rect: PreviewRect): PreviewRect | null {
@@ -130,6 +132,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
 
   /** Scrolls the preview to a section the publish check reported and opens its editor. */
   function openSectionFromIssue(section: string) {
+    setMode("edit");
     const frame = frameBoxRef.current?.querySelector("iframe");
     frame?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
     if (model) openEditor(section, null, null, model, false);
@@ -148,11 +151,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
         locale={locale}
         title={model?.businessName || labels[locale].pages}
         status={draft.status}
-        previewing={previewing}
+        mode={mode}
         publishing={draft.publishing}
         disabled={!model}
         onToggleLocale={onToggleLocale}
-        onTogglePreview={() => setPreviewing((value) => !value)}
+        onModeChange={(next) => { setSamples(new Set()); setMode(next); }}
         onPublish={() => void draft.publish()}
       />
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
@@ -206,8 +209,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             <PreviewFrame
               ref={previewRef}
               src={previewSrc}
-              title={pick(locale, "Your page as customers see it", "صفحتك كما يراها العملاء")}
-              interactive={!previewing}
+              title={mode === "customer" ? pick(locale, "Your page as customers will see it", "صفحتك كما سيراها العملاء") : pick(locale, "Your page, ready to edit", "صفحتك جاهزة للتعديل")}
               onMessage={handleBridge}
             />
           </div>

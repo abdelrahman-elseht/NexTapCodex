@@ -9,8 +9,8 @@ Route entry: `live-editor-screen.tsx` (default export, lazy-loaded from `apps/ow
 - `profile-normalize.ts`: fills a sparse saved profile with the Worker preview defaults so editors never read missing arrays or objects.
 - `editor-error-boundary.tsx`: shows one plain sentence if an open editor throws, instead of blanking the app.
 - `morph-dialog.css` + `morph-dialog.tsx`: port of the owner prototype morph (surface flies from the tapped rect; content fades separately; reduced motion fades only).
-- `preview-frame.tsx`: same-origin iframe, origin-checked message intake, scroll-preserving reload, and restores the active panel (home, catalog, cart) after a reload.
-- `top-bar.tsx`: title, saved state, preview toggle, publish whole page.
+- `preview-frame.tsx`: same-origin iframe (always tappable; the bridge decides what a tap does in Edit), origin-checked message intake, scroll-preserving reload, and restores the active panel (home, catalog, cart) after a reload.
+- `top-bar.tsx`: title, saved state, the Edit / Customer view switch, publish whole page. Customer view loads `/preview?view=customer`: the draft rendered exactly as a published page (intro, customer scripts, catalog without hidden products, no pills or examples, no pager target), and it can be tapped through.
 - `profile-model.ts`: local mirror of the profile-view content and movable section ids. Mirror of `workers/phase1-foundation/src/profile-ui/profile-view-model.ts`; keep field names in sync.
 - `model-updates.ts`: pure list, order, and visibility edits, and blank item factories.
 - `bridge-messages.ts`: parsing of bridge postMessage events (select item is a profile index or catalog id; optional context).

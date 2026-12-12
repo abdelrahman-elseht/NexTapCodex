@@ -119,6 +119,38 @@ describe("owner-facing feature routes", () => {
     expect(previewHtml).not.toContain('id="preloader"');
   });
 
+  it("serves the owner's Customer view: the draft rendered as the published page, with no editor parts", async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO catalog_categories(id,page_id,title_json,position) VALUES ('owner-secret','owner-page',?,1)").bind(JSON.stringify({ en: "Secret shelf", ar: "رف سري" })),
+      env.DB.prepare("INSERT INTO catalog_product_categories(product_id,category_id,page_id,position) VALUES ('hidden-owner-product','owner-secret','owner-page',0)"),
+    ]);
+    const path = "/owner/businesses/owner-business/pages/owner-page/preview?view=customer";
+    expect((await app.request(path, {}, env)).status).toBe(401);
+    expect((await app.request("/owner/businesses/other-business/pages/owner-page/preview?view=customer", { headers: ownerHeaders }, env)).status).toBe(403);
+    const owner = { "x-local-test-owner": "owner-subject", "x-local-test-owner-email": "Owner@example.test" };
+    const response = await app.request(path, { headers: owner }, env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const html = await response.text();
+    // The customer page: intro, deferred first-view scripts and lazy loader, no editor bridge, pills or example content.
+    expect(html).not.toContain("data-nextap-editor");
+    expect(html).not.toContain("/profile-assets/editor/");
+    expect(html).not.toContain("data-edit-section");
+    expect(html).not.toContain("editor-cart-sample");
+    expect(html).toContain('id="preloader"');
+    expect(html).toContain('/profile-assets/site/lazy-loader.js" defer');
+    // Unpublished draft content, with the catalog as publishing shapes it: hidden products and their only category are left out.
+    expect(html).toContain("Tea");
+    expect(html).not.toContain("hidden-owner-product");
+    expect(html).not.toContain("Secret shelf");
+    expect(html).toContain('"publicPageSlug":null');
+    // The Edit view of the same draft still shows the hidden product and its category, so the owner can edit them.
+    const edit = await (await app.request("/owner/businesses/owner-business/pages/owner-page/preview", { headers: owner }, env)).text();
+    expect(edit).toContain('data-nextap-editor="true"');
+    expect(edit).toContain("hidden-owner-product");
+    expect(edit).toContain("Secret shelf");
+  });
+
   it("serves the draft catalog JSON only to its owner with the published catalog shape", async () => {
     const path = "/owner/businesses/owner-business/pages/owner-page/preview/catalog.json";
     expect((await app.request(path, {}, env)).status).toBe(401);

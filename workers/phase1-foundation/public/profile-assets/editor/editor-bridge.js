@@ -1,4 +1,4 @@
-/* Owner preview editor bridge for the prototype page: edit pills, Example chips, the section toolbar, and parent messaging.
+/* Owner preview editor bridge for the prototype page: edit pills (with their Example and Hidden tags), the section toolbar, and parent messaging.
    Loaded only when html[data-nextap-editor]; it never mutates profile data. The markers it reads are set by
    src/profile-ui/site/site-editor-marks.ts (server) and public/profile-assets/site/editor-marks.js (catalog).
    Message contract: apps/owner/screens/live-editor/bridge-messages.ts (do not change without the owner app). */
@@ -26,7 +26,7 @@
   if ("scrollRestoration" in globalThis.history) globalThis.history.scrollRestoration = "manual";
   globalThis.scrollTo(0, globalThis.scrollY);
 
-  // Each editable section owns one pill (and an Example chip when it shows sample content). Pills and chips are fixed-position
+  // Each editable section owns one pill (tagged "Example" when it shows sample content). Pills are fixed-position
   // overlays in body, outside the zoomed .app, so they never change the page layout and are measured in screen pixels.
   const marks = new Map();
   let selected = null;
@@ -121,7 +121,7 @@
       choose(section, null, primaryAction(section.dataset.editSection), null, contextOf(section));
     });
     document.body.append(pill);
-    const mark = { pill, chip: null };
+    const mark = { pill };
     marks.set(section, mark);
     return mark;
   }
@@ -138,12 +138,16 @@
     } else if (!isHidden && label) label.remove();
   }
 
-  function createChip() {
-    const chip = document.createElement("span");
-    chip.className = "nextap-editor-example";
-    chip.textContent = labels.example;
-    document.body.append(chip);
-    return chip;
+  // "Example" sits inside the section's Edit pill (like "Hidden"), so it never floats over the section's own cards.
+  function syncSampleLabel(mark, section) {
+    const label = mark.pill.querySelector(".nextap-editor-sample-tag");
+    const isSample = section.dataset.editSample === "true";
+    if (isSample && !label) {
+      const tag = document.createElement("span");
+      tag.className = "nextap-editor-sample-tag";
+      tag.textContent = labels.example;
+      mark.pill.append(tag);
+    } else if (!isSample && label) label.remove();
   }
 
   function refresh() {
@@ -151,30 +155,17 @@
     for (const [section, mark] of marks) {
       if (section.isConnected) continue;
       mark.pill.remove();
-      mark.chip?.remove();
       marks.delete(section);
     }
     for (const section of targets()) {
       const mark = marks.get(section) ?? createMark(section);
+      // Tags first: the pill's width decides where it fits.
+      syncHiddenLabel(mark, section);
+      syncSampleLabel(mark, section);
       const rect = rectOf(section);
       const box = isShown(section) ? pillBox(mark.pill, rect, section) : null;
       mark.pill.hidden = !box;
-      if (box) {
-        syncHiddenLabel(mark, section);
-        place(mark.pill, box.left, box.top);
-      }
-      if (section.dataset.editSample === "true") {
-        mark.chip ??= createChip();
-        mark.chip.hidden = !box;
-        if (box) {
-          // Under the Edit pill, aligned to its outer edge, so the chip never covers a section heading.
-          const chipLeft = rtl() ? box.left : box.left + mark.pill.offsetWidth - mark.chip.offsetWidth;
-          place(mark.chip, chipLeft, box.top + mark.pill.offsetHeight + 4);
-        }
-      } else if (mark.chip) {
-        mark.chip.remove();
-        mark.chip = null;
-      }
+      if (box) place(mark.pill, box.left, box.top);
     }
     if (selected) {
       const rect = rectOf(selected);
