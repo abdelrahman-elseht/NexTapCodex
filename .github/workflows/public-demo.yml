@@ -1,0 +1,69 @@
+# Public demo (owner decision 2026-12-12): every push to the branch deploys two open Workers on the demo's own D1, R2
+# and KV, with demo data only: nextap-public-demo-staff (staff app and customer page) and nextap-public-demo-owner
+# (owner app). It never names a production resource (scripts/build-demo-hosted.mjs stops if it would). Until the two
+# repository secrets below are added, each run stops at its first step and deploys nothing.
+# Guide: infra/cloudflare/PUBLIC_DEMO.md.
+name: Public demo
+
+on:
+  push:
+    branches: [claude/project-thread-yl8kz5]
+  workflow_dispatch:
+    inputs:
+      reset:
+        description: Empty the demo database and load the demo data again
+        type: boolean
+        default: false
+
+concurrency:
+  group: public-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the demo is set up
+        id: ready
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Demo secrets not added yet; nothing deployed (see infra/cloudflare/PUBLIC_DEMO.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        if: steps.ready.outputs.go == 'true'
+        run: npm ci
+      - name: Build the owner and staff apps
+        if: steps.ready.outputs.go == 'true'
+        run: npm run build:apps
+      - name: Find or create the demo's own database, cache and storage
+        if: steps.ready.outputs.go == 'true'
+        run: node scripts/build-demo-hosted.mjs --resources >> "$GITHUB_ENV"
+      - name: Build the two demo Workers
+        if: steps.ready.outputs.go == 'true'
+        run: node scripts/build-demo-hosted.mjs
+      - name: Update the demo database
+        if: steps.ready.outputs.go == 'true'
+        run: node scripts/build-demo-hosted.mjs --data ${{ inputs.reset && 'reset' || 'migrate' }} --remote
+      - name: Deploy the staff demo
+        if: steps.ready.outputs.go == 'true'
+        run: npx wrangler deploy --config .wrangler/demo-hosted/staff/wrangler.json
+      - name: Deploy the owner demo
+        if: steps.ready.outputs.go == 'true'
+        run: npx wrangler deploy --config .wrangler/demo-hosted/owner/wrangler.json

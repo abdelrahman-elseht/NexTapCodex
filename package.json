@@ -33,6 +33,7 @@
     "db:backup": "node scripts/local-backup.mjs",
     "db:restore": "node scripts/local-restore.mjs",
     "build:browser-media": "node scripts/build-browser-media.mjs",
+    "build:demo-hosted": "npm run build:apps && node scripts/build-demo-hosted.mjs",
     "build:site-assets": "node scripts/build-site-assets.mjs"
   },
   "devDependencies": {

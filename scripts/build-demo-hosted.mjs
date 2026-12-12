@@ -1,0 +1,183 @@
+// Owns the hosted public demo's build: two Workers that serve the same demo database, one with the staff app and one
+// with the owner app, both open with no sign-in (owner decision 2026-12-12). For each it writes, under
+// .wrangler/demo-hosted/<app>/, the asset folder (the demo's minified public folder, build-demo-public.mjs, plus the
+// built app from dist/apps/<app>) and wrangler.json. Run `npm run build:apps` first.
+//   node scripts/build-demo-hosted.mjs            builds both
+//   node scripts/build-demo-hosted.mjs --data <migrate|reset> (--local|--remote)
+//     migrate: applies the D1 migrations and the synthetic seed (safe to repeat); reset: empties the demo database first.
+//   node scripts/build-demo-hosted.mjs --resources
+//     finds the demo's D1, KV and R2 by name on the Cloudflare account, creates any that is missing, and prints
+//     DEMO_D1_ID=... and DEMO_KV_ID=... lines (the deploy workflow adds them to its environment). Needs
+//     CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it only ever names nextap-public-demo resources.
+// Resource ids come from DEMO_D1_ID and DEMO_KV_ID; without them the config is for `wrangler dev --local` only.
+// Excludes production: every resource name is the demo's own (nextap-public-demo-*), and the build stops if any is not.
+import { cp, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildDemoPublic } from "./build-demo-public.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const outRoot = join(root, ".wrangler/demo-hosted");
+export const DEMO_PREFIX = "nextap-public-demo";
+export const demoResources = {
+  database: `${DEMO_PREFIX}`,
+  publicBucket: `${DEMO_PREFIX}-public-output`,
+  privateBucket: `${DEMO_PREFIX}-private-media`,
+  kv: `${DEMO_PREFIX}-cache`,
+};
+export const DEMO_APPS = ["staff", "owner"];
+// The Worker answers these paths first, as the local demo's Vite proxy sends them to the Worker
+// (apps/shared/dev-worker-proxy.ts); every other path is the app's files, with its index.html for app pages.
+const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/health", "/diagnostics"];
+
+async function compatibilityDate() {
+  const date = /"compatibility_date":\s*"([\d-]+)"/.exec(await readFile(join(root, "wrangler.jsonc"), "utf8"))?.[1];
+  if (!date) throw new Error("build-demo-hosted: compatibility_date not found in wrangler.jsonc");
+  return date;
+}
+
+/** The wrangler config of one demo Worker; paths are relative to the folder it is written to. */
+export function demoWranglerConfig(app, { date, d1Id = "local-demo-only", kvId = "local-demo-only", configDir }) {
+  if (!DEMO_APPS.includes(app)) throw new Error(`build-demo-hosted: unknown app ${app}`);
+  const rel = (path) => relative(configDir, join(root, path)).split("\\").join("/");
+  const config = {
+    name: `${DEMO_PREFIX}-${app}`,
+    main: rel("workers/phase1-foundation/src/demo-host.ts"),
+    compatibility_date: date,
+    workers_dev: true,
+    preview_urls: false,
+    observability: { enabled: false },
+    assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: WORKER_FIRST },
+    vars: {
+      DEMO_APP: app,
+      APP_ENV: "local",
+      LOCAL_TEST_AUTH: "true",
+      SITE_SCRIPT_BUNDLE: "true",
+      LOCAL_DEMO_PAGE_SLUG: "synthetic-profile",
+      SUPABASE_ENABLED: "false",
+      DIAGNOSTICS_ENABLED: "false",
+      OWNER_ACCESS_ISSUER: "https://nextap.cloudflareaccess.com",
+      OWNER_INVITATION_URL_TEMPLATE: "https://owner.localhost/owner/invitations/{{token}}",
+      INVITATION_TOKEN_ENCRYPTION_KEY: "public-demo-only-invitation-key",
+    },
+    d1_databases: [{ binding: "DB", database_name: demoResources.database, database_id: d1Id, migrations_dir: rel("infra/cloudflare/d1/migrations") }],
+    r2_buckets: [
+      { binding: "PUBLIC_OUTPUT", bucket_name: demoResources.publicBucket },
+      { binding: "PRIVATE_MEDIA", bucket_name: demoResources.privateBucket },
+    ],
+    kv_namespaces: [{ binding: "LOOKUP_CACHE", id: kvId }],
+    // Own namespace ids, so the demo's pager limits never share counters with another Worker on the account.
+    ratelimits: [
+      { name: "PAGER_IP_LIMITER", namespace_id: "7101", simple: { limit: 15, period: 60 } },
+      { name: "PAGER_PAGE_LIMITER", namespace_id: "7102", simple: { limit: 30, period: 60 } },
+      { name: "PAGER_DEDUPE_LIMITER", namespace_id: "7103", simple: { limit: 1, period: 60 } },
+    ],
+  };
+  assertDemoOnly(config);
+  return config;
+}
+
+/** Stops on any resource that is not the demo's own, or on a secret-bearing setting the demo must not have. */
+export function assertDemoOnly(config) {
+  const names = [config.name, ...config.d1_databases.map((d) => d.database_name), ...config.r2_buckets.map((b) => b.bucket_name)];
+  const bad = names.filter((name) => !name.startsWith(DEMO_PREFIX));
+  if (bad.length) throw new Error(`build-demo-hosted: not a demo resource: ${bad.join(", ")}`);
+  for (const key of ["RESEND_API_KEY", "RESEND_FROM", "CACHE_PURGE_API_TOKEN", "CACHE_PURGE_ZONE_ID", "PUBLIC_PROFILE_ORIGIN", "LOCAL_OWNER_DEMO"]) {
+    if (key in config.vars) throw new Error(`build-demo-hosted: the demo must not set ${key}`);
+  }
+  if (config.triggers || config.services) throw new Error("build-demo-hosted: the demo has no crons and no service bindings");
+}
+
+async function copyNoClash(from, to) {
+  for (const entry of await readdir(from, { withFileTypes: true })) {
+    const source = join(from, entry.name), target = join(to, entry.name);
+    if (entry.isDirectory()) {
+      await mkdir(target, { recursive: true });
+      await copyNoClash(source, target);
+    } else {
+      const exists = await stat(target).then(() => true, () => false);
+      if (exists) throw new Error(`build-demo-hosted: ${relative(root, source)} would replace a public file`);
+      await cp(source, target);
+    }
+  }
+}
+
+export async function buildDemoHosted({ d1Id = process.env.DEMO_D1_ID, kvId = process.env.DEMO_KV_ID } = {}) {
+  const date = await compatibilityDate();
+  for (const app of DEMO_APPS) {
+    const appDist = join(root, "dist/apps", app);
+    if (!(await stat(join(appDist, "index.html")).then(() => true, () => false))) {
+      throw new Error(`build-demo-hosted: ${relative(root, appDist)}/index.html is missing; run npm run build:apps first`);
+    }
+    const dir = join(outRoot, app);
+    await buildDemoPublic({ outputRoot: join(dir, "public") });
+    await copyNoClash(appDist, join(dir, "public"));
+    const config = demoWranglerConfig(app, { date, configDir: dir, ...(d1Id ? { d1Id } : {}), ...(kvId ? { kvId } : {}) });
+    await writeFile(join(dir, "wrangler.json"), `${JSON.stringify(config, null, 2)}\n`);
+    console.log(`Built ${config.name} in ${relative(root, dir)}`);
+  }
+}
+
+function wrangler(args, cwd = root) {
+  const run = spawnSync("npx", ["wrangler", ...args], { cwd, encoding: "utf8", shell: process.platform === "win32" });
+  if (run.status !== 0) throw new Error(`wrangler ${args.join(" ")} failed:\n${run.stdout}\n${run.stderr}`);
+  return run.stdout;
+}
+
+/** Applies migrations and the synthetic seed to the demo database; reset first drops every table the app made. */
+export async function demoData(mode, where) {
+  if (!["migrate", "reset"].includes(mode) || !["--local", "--remote"].includes(where)) {
+    throw new Error("build-demo-hosted: --data takes migrate or reset, then --local or --remote");
+  }
+  const config = join(outRoot, "staff/wrangler.json");
+  const target = ["--config", config, where];
+  if (mode === "reset") {
+    // Views and triggers first, then tables newest first, so no table is dropped while a later one still points at it.
+    const listed = JSON.parse(wrangler(["d1", "execute", demoResources.database, ...target, "--json", "--command",
+      "SELECT type, name FROM sqlite_master WHERE type IN ('view','trigger','table') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' "
+      + "ORDER BY CASE type WHEN 'view' THEN 0 WHEN 'trigger' THEN 1 ELSE 2 END, rowid DESC"]));
+    const objects = listed.flatMap((result) => result.results ?? []);
+    if (objects.length) {
+      const quote = (name) => `"${String(name).replaceAll('"', '""')}"`;
+      const sql = ["PRAGMA defer_foreign_keys = on;", ...objects.map((row) => `DROP ${row.type.toUpperCase()} IF EXISTS ${quote(row.name)};`)].join("\n");
+      const file = join(outRoot, "reset.sql");
+      await writeFile(file, `${sql}\n`);
+      wrangler(["d1", "execute", demoResources.database, ...target, "--yes", `--file=${file}`]);
+    }
+  }
+  wrangler(["d1", "migrations", "apply", demoResources.database, ...target]);
+  for (const file of ["tests/fixtures/phase1-d1/seed.sql", "tests/fixtures/public-demo/owner-link.sql"]) {
+    wrangler(["d1", "execute", demoResources.database, ...target, "--yes", `--file=${join(root, file)}`]);
+  }
+  console.log(`Demo data ${mode === "reset" ? "reset and " : ""}migrated (${where.slice(2)})`);
+}
+
+const jsonOut = (text) => JSON.parse(text.slice(text.search(/[[{]/)));
+
+/** Finds (or creates) the demo's own resources on the account; logs go to stderr, the id lines to stdout. */
+export async function demoResourcesOnAccount() {
+  await mkdir(outRoot, { recursive: true });
+  // Run outside the repository so no wrangler config there is read.
+  const cf = (args) => wrangler(args, outRoot);
+  const findDb = () => jsonOut(cf(["d1", "list", "--json"])).find((db) => db.name === demoResources.database);
+  let db = findDb();
+  if (!db) { console.error(`Creating D1 ${demoResources.database}`); cf(["d1", "create", demoResources.database]); db = findDb(); }
+  const findKv = () => jsonOut(cf(["kv", "namespace", "list"])).find((ns) => ns.title === demoResources.kv);
+  let kv = findKv();
+  if (!kv) { console.error(`Creating KV ${demoResources.kv}`); cf(["kv", "namespace", "create", demoResources.kv]); kv = findKv(); }
+  const buckets = new Set([...cf(["r2", "bucket", "list"]).matchAll(/^name:\s+(\S+)/gm)].map((m) => m[1]));
+  for (const bucket of [demoResources.publicBucket, demoResources.privateBucket]) {
+    if (!buckets.has(bucket)) { console.error(`Creating R2 ${bucket}`); cf(["r2", "bucket", "create", bucket]); }
+  }
+  const dbId = db?.uuid ?? db?.id;
+  if (!dbId || !kv?.id) throw new Error("build-demo-hosted: the demo database or cache was not found after creating it");
+  console.log(`DEMO_D1_ID=${dbId}\nDEMO_KV_ID=${kv.id}`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const dataAt = process.argv.indexOf("--data");
+  if (process.argv.includes("--resources")) await demoResourcesOnAccount();
+  else if (dataAt >= 0) await demoData(process.argv[dataAt + 1], process.argv[dataAt + 2]);
+  else await buildDemoHosted();
+}

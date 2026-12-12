@@ -4,6 +4,7 @@ This directory preserves Cloudflare environment decisions and operating records.
 
 ## Resource and operational records
 
+- [Public demo](PUBLIC_DEMO.md) is the open, no-sign-in demo of the customer page and the owner and staff apps (two Workers on demo-only resources, deployed from the branch by `.github/workflows/public-demo.yml`).
 - [Phase 1 environments](PHASE_1_ENVIRONMENTS.md) records the intended development/staging resource names and bindings; it is not evidence that they are provisioned.
 - [Access and authorization controls](PHASE_1_CONTROLS.md) records the Access/application authorization split and boundary conditions.
 - [Operations](PHASE_1_OPERATIONS.md) records monitoring and on-call expectations.
