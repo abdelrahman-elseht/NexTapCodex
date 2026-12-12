@@ -176,7 +176,9 @@
                            : [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.72 }, { opacity: 1 }]
     const tinted = opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }]
                            : [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }]
-    if (wide) wide.animate(opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.7 }, { opacity: 1 }]
+    // An open shows the window's crop within the first 30%: a slower crossfade showed both crops at once for most of the
+    // flight, which read as the photo opening at the wrong shape (owner, Dec 12: change it).
+    if (wide) wide.animate(opening ? [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1 }]
                                    : [{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0, offset: 0.85 }, { opacity: 0 }], { duration: ms, fill: "both" })
     for (const el of fly.children) {
       if (el.classList.contains("product-photo")) continue
