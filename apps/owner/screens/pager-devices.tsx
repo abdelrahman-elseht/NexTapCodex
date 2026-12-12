@@ -188,6 +188,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     try {
       await connectThisDevice(businessId, pageId);
       setNotice({ text: t.connected, error: false });
+      // Orders start being saved on this phone now (order history), so ask the phone to keep that storage.
+      void import("../order-history/safety").then((safety) => safety.keepOnPhone()).catch(() => undefined);
     } catch (e) {
       setNotice({ text: errorText(e), error: true });
     } finally {

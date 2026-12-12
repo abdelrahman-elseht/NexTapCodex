@@ -47,6 +47,20 @@ export function listKeptOrders(pageId: string): Promise<KeptOrder[]> {
   });
 }
 
+/** How many of this page's kept orders arrived after `since` (ms). Reads only those rows, for the download reminder. */
+export function countKeptSince(pageId: string, since: number): Promise<number> {
+  return withStore<number>("readonly", (store, finish) => {
+    let count = 0;
+    finish(0);
+    store.index("at").openCursor(IDBKeyRange.lowerBound(since, true)).onsuccess = (event) => {
+      const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
+      if (!cursor) { finish(count); return; }
+      if ((cursor.value as { p?: unknown }).p === pageId) count += 1;
+      cursor.continue();
+    };
+  });
+}
+
 /** Marks this phone's copy of an order (kept under its server id). A missing order is left alone. */
 export function markKeptOrder(orderId: string, state: KeptState): Promise<void> {
   return withStore<void>("readwrite", (store) => {

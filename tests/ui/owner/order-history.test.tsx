@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { OrderRow } from "@/apps/owner/screens/order-history";
 import type { KeptOrder } from "@/apps/owner/order-history/store";
+import { KeepNotice } from "@/apps/owner/order-history/keep-notice";
 
 const at = new Date(2026, 11, 12, 9, 30).getTime();
 const order = (extra: Partial<KeptOrder>): KeptOrder => ({ key: "k", pageId: "p", table: "4", name: "Mona", items: [{ q: 2, n: "Latte", o: ["Oat"] }], note: "", truncated: 0, receivedAt: at, ...extra });
@@ -34,5 +35,23 @@ describe("owner order history row", () => {
     const html = render(<OrderRow order={order({ table: "", mode: "delivery", phone: "201012345678", details: "12 Nile St", instructions: "Gate code 55", note: "No sugar" })} locale="en" />);
     expect(html).toContain("12 Nile St · Gate code 55 · No sugar");
     expect(html).toContain(">Open<");
+  });
+});
+
+describe("order history safety note", () => {
+  it("always says the orders live only on this phone, how they can be lost, and the last download", () => {
+    const html = renderToStaticMarkup(<KeepNotice locale="en" keep="kept" lastExport="2026-12-11 22:10" safariTab={false} />);
+    expect(html).toContain("Saved only on this phone");
+    expect(html).toContain("removed from the Home Screen");
+    expect(html).toContain("Download the CSV regularly");
+    expect(html).toContain("Last downloaded on this phone: 2026-12-11 22:10. This phone agreed to keep them when space runs low.");
+    expect(html).not.toContain("Safari tab");
+  });
+
+  it("warns in an iPhone Safari tab and says when nothing was downloaded yet, in Arabic", () => {
+    const html = renderToStaticMarkup(<KeepNotice locale="ar" keep="not_kept" lastExport={null} safariTab />);
+    expect(html).toContain("تبويب Safari");
+    expect(html).toContain("لم يتم التنزيل على هذا الهاتف بعد.");
+    expect(html).toContain("محفوظة على هذا الهاتف فقط");
   });
 });

@@ -12,6 +12,10 @@ const origin = "https://owner.example";
 const later = (fn: () => void) => setTimeout(fn, 0);
 
 type Row = Record<string, unknown>;
+type Range = { upper?: number; lower?: number; lowerOpen?: boolean };
+const inRange = (value: number, range?: Range) => !range || ((range.upper === undefined || value <= range.upper)
+  && (range.lower === undefined || (range.lowerOpen ? value > range.lower : value >= range.lower)));
+const keyRange = { upperBound: (upper: number) => ({ upper }), lowerBound: (lower: number, lowerOpen = false) => ({ lower, lowerOpen }) };
 type Req = { result?: unknown; error?: unknown; onsuccess?: (e: unknown) => void; onerror?: (e: unknown) => void; onupgradeneeded?: () => void };
 
 /** Just enough IndexedDB for the order history: one database, object stores with a keyPath, single-field indexes. */
@@ -68,7 +72,8 @@ function fakeIndexedDb() {
           const field = store.indexes.get(indexName)!;
           return {
             getAll: () => request((req) => { req.result = sorted(field).map(([, row]) => structuredClone(row)); }),
-            openKeyCursor: (range?: { upper: number }) => cursorOver(sorted(field).filter(([, row]) => !range || Number(row[field]) <= range.upper), store.rows),
+            openKeyCursor: (range?: Range) => cursorOver(sorted(field).filter(([, row]) => inRange(Number(row[field]), range)), store.rows),
+            openCursor: (range?: Range) => cursorOver(sorted(field).filter(([, row]) => inRange(Number(row[field]), range)), store.rows),
           };
         },
       };
@@ -113,7 +118,7 @@ function loadWorker(indexedDB: unknown) {
     clients: { matchAll: async () => [], openWindow: async () => undefined },
   };
   runInNewContext(swSource, { self, caches: {}, fetch, Request, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout,
-    IDBKeyRange: { upperBound: (upper: number) => ({ upper }) } });
+    IDBKeyRange: keyRange });
   return {
     notifications,
     push: async (payload: unknown) => {
@@ -189,6 +194,7 @@ describe("order history in the owner app", () => {
     await sw.push({ ...tableOrder, table: "7", o: id(4) });
     await sw.push({ ...tableOrder, p: "page2", o: id(5) });
     vi.stubGlobal("indexedDB", idb);
+    vi.stubGlobal("IDBKeyRange", keyRange);
     const store = await import("@/apps/owner/order-history/store");
     let rows = await store.listKeptOrders("page1");
     expect(rows.map((row) => row.table)).toEqual(["7", "4"]);
@@ -198,6 +204,10 @@ describe("order history in the owner app", () => {
     await store.markKeptOrder("missing", "done");
     rows = await store.listKeptOrders("page1");
     expect(rows.map((row) => row.state)).toEqual(["ignored", "stamped"]);
+    const [newer, older] = rows;
+    expect(await store.countKeptSince("page1", 0)).toBe(2);
+    expect(await store.countKeptSince("page1", older!.receivedAt)).toBe(newer!.receivedAt > older!.receivedAt ? 1 : 0);
+    expect(await store.countKeptSince("page2", 0)).toBe(1);
     expect(await store.clearKeptOrders("page1")).toBe(2);
     expect(await store.listKeptOrders("page1")).toEqual([]);
     expect((await store.listKeptOrders("page2")).map((row) => row.id)).toEqual([id(5)]);
@@ -228,5 +238,53 @@ describe("order history CSV", () => {
     expect(csvCell("=HYPERLINK(\"x\")")).toBe("\"'=HYPERLINK(\"\"x\"\")\"");
     expect(csvCell(" +1")).toBe("\"' +1\"");
     expect(csvCell("Latte")).toBe("\"Latte\"");
+  });
+});
+
+describe("keeping the order history safe on the phone", () => {
+  const storage = new Map<string, string>();
+  const localStorageStub = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { storage.set(key, value); } };
+
+  it("asks the browser to keep its storage once and reports what it said", async () => {
+    const { keepOnPhone } = await import("@/apps/owner/order-history/safety");
+    const persist = vi.fn(async () => true);
+    expect(await keepOnPhone({ persisted: async () => false, persist })).toBe("kept");
+    expect(persist).toHaveBeenCalledTimes(1);
+    const again = vi.fn(async () => true);
+    expect(await keepOnPhone({ persisted: async () => true, persist: again })).toBe("kept");
+    expect(again).not.toHaveBeenCalled();
+    expect(await keepOnPhone({ persisted: async () => false, persist: async () => false })).toBe("not_kept");
+    expect(await keepOnPhone({ persist: async () => { throw new Error("x"); } })).toBe("unsupported");
+    expect(await keepOnPhone(undefined)).toBe("unsupported");
+  });
+
+  it("warns only in an iPhone or iPad Safari tab, not in the Home Screen app or on Android", async () => {
+    const { inIphoneSafariTab } = await import("@/apps/owner/order-history/safety");
+    const phone = (userAgent: string, extra: Record<string, unknown> = {}) => ({ userAgent, platform: "", maxTouchPoints: 5, ...extra }) as unknown as Navigator;
+    expect(inIphoneSafariTab(phone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), false)).toBe(true);
+    expect(inIphoneSafariTab(phone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), true)).toBe(false);
+    expect(inIphoneSafariTab(phone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", { standalone: true }), false)).toBe(false);
+    expect(inIphoneSafariTab(phone("Mozilla/5.0 (Macintosh)", { platform: "MacIntel" }), false)).toBe(true);
+    expect(inIphoneSafariTab(phone("Mozilla/5.0 (Linux; Android 14)"), false)).toBe(false);
+  });
+
+  it("reminds once a day while orders wait that were never downloaded", async () => {
+    vi.stubGlobal("localStorage", localStorageStub);
+    const safety = await import("@/apps/owner/order-history/safety");
+    const noon = new Date(2026, 11, 12, 12).getTime();
+    const yesterday = new Date(2026, 11, 11, 20).getTime();
+    expect(safety.reminderDue(3, null, false, noon)).toBe(true);
+    expect(safety.reminderDue(0, null, false, noon)).toBe(false);
+    expect(safety.reminderDue(3, yesterday, false, noon)).toBe(true);
+    expect(safety.reminderDue(3, noon - 3600_000, false, noon)).toBe(false);
+    expect(safety.reminderDue(3, null, true, noon)).toBe(false);
+    expect(safety.lastExportAt("page1")).toBeNull();
+    safety.markExported("page1", yesterday);
+    expect(safety.lastExportAt("page1")).toBe(yesterday);
+    expect(safety.lastExportAt("page2")).toBeNull();
+    expect(safety.remindedToday("page1", noon)).toBe(false);
+    safety.dismissReminder("page1", noon);
+    expect(safety.remindedToday("page1", noon + 3600_000)).toBe(true);
+    expect(safety.remindedToday("page1", noon + 864e5)).toBe(false);
   });
 });

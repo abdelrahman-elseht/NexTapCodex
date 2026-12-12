@@ -19,6 +19,7 @@ import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 import { isCounterPhone } from "./counter-mode";
 import { useCounterRingWanted } from "./counter-ring/flag";
+import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
 const LoyaltySettings = lazy(() => import("./screens/loyalty"));
@@ -35,6 +36,8 @@ const Leads = lazy(() => import("./screens/leads"));
 const WifiSettings = lazy(() => import("./screens/wifi"));
 const PagerDevices = lazy(() => import("./screens/pager-devices"));
 const OrderHistory = lazy(() => import("./screens/order-history"));
+// The once-a-day "download your orders" bar; loaded after first paint, on pager pages only.
+const ExportReminder = lazy(() => import("./order-history/export-reminder"));
 const UrlRequests = lazy(() => import("./screens/url-requests"));
 const Collaborators = lazy(() => import("./screens/collaborators"));
 const Help = lazy(() => import("./screens/help"));
@@ -207,6 +210,9 @@ function OwnerWorkspace({
   // The live editor shows the customer page full height; its own bar carries the language toggle.
   const liveEditorRoute = /\/pages\/[^/]+\/pages(?:\/|$)/.test(location.pathname);
   const screenKey = /\/pages\/[^/]+\/([^/]+)/.exec(location.pathname)?.[1] ?? "";
+  const [idle, setIdle] = useState(false);
+  useEffect(() => whenIdleAfterLoad(() => setIdle(true)), []);
+  const showExportReminder = idle && runsPager && !liveEditorRoute && !/\/order-history(?:\/|$)/.test(location.pathname);
   return (
     <AppShell
       applicationName="NexTap Owner"
@@ -261,6 +267,7 @@ function OwnerWorkspace({
         onStamp={(orderId, idempotencyKey) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
           { method: "POST", body: JSON.stringify({ idempotencyKey }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
           (error: unknown) => ({ ok: false as const, error: error instanceof ApiRequestError ? error.code : "offline" }))} />}
+      {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
       {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key. */}
       <div key={screenKey} className={liveEditorRoute ? undefined : "nx-screen"}>
