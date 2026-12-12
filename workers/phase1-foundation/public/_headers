@@ -1,0 +1,7 @@
+# Long cache only for files whose name carries their content hash (same rule as scripts/public-cache-policy.mjs); every
+# other file keeps the default, which revalidates. tests/unit/public-cache-policy.test.ts keeps this list equal to the
+# hashed files in this folder, so a renamed font cannot be left without its rule or a plain name given one.
+/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2
+  Cache-Control: public, max-age=31536000, immutable
+/profile-assets/fonts/tajawal-600-700.af75b068ceb5b62b.woff2
+  Cache-Control: public, max-age=31536000, immutable

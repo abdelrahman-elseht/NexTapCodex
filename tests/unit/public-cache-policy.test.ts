@@ -1,4 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { APP_ASSET_HEADERS } from "../../scripts/build-demo-hosted.mjs";
 import { cacheControlForPath, cacheControlFromHeaders, generateHeadersFile } from "../../scripts/public-cache-policy.mjs";
 
 const immutable = "public, max-age=31536000, immutable";
@@ -24,5 +27,21 @@ describe("public export cache policy", () => {
     expect(cacheControlFromHeaders("/catalogs/p/current.json", headers)).toBe(short);
     expect(cacheControlFromHeaders("/media/id.avif", headers)).toBe(short);
     expect(cacheControlFromHeaders("/sw.js", headers)).toBe("no-cache");
+  });
+
+  it("gives the Worker's own files a long cache only where the name carries the content hash", () => {
+    const publicRoot = "workers/phase1-foundation/public";
+    const headers = readFileSync(join(publicRoot, "_headers"), "utf8");
+    const files = readdirSync(publicRoot, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+      .map((entry) => `/${relative(publicRoot, join(entry.parentPath, entry.name)).split("\\").join("/")}`);
+    for (const path of files) expect(cacheControlFromHeaders(path, headers), path).toBe(cacheControlForPath(path) === immutable ? immutable : undefined);
+    const ruled = headers.split(/\r?\n/).filter((line) => line.startsWith("/"));
+    expect(ruled.every((path) => !path.includes("*") && files.includes(path) && cacheControlForPath(path) === immutable)).toBe(true);
+  });
+
+  it("long-caches the demo apps' assets folder, which holds only content-named files", () => {
+    expect(cacheControlFromHeaders("/assets/index-CoYQDLq0.js", APP_ASSET_HEADERS)).toBe(immutable);
+    expect(cacheControlFromHeaders("/index.html", APP_ASSET_HEADERS)).toBeUndefined();
+    expect(cacheControlFromHeaders("/pager-sw.js", APP_ASSET_HEADERS)).toBeUndefined();
   });
 });

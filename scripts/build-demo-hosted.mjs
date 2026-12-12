@@ -11,7 +11,7 @@
 //     CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it only ever names nextap-public-demo resources.
 // Resource ids come from DEMO_D1_ID and DEMO_KV_ID; without them the config is for `wrangler dev --local` only.
 // Excludes production: every resource name is the demo's own (nextap-public-demo-*), and the build stops if any is not.
-import { cp, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { appendFile, cp, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,9 @@ export const demoResources = {
   kv: `${DEMO_PREFIX}-cache`,
 };
 export const DEMO_APPS = ["staff", "owner"];
+// Vite names every file it writes to assets/ after its content (the app's index.html stays plain), so a phone keeps them
+// for a year instead of asking again on each visit. Added after the public folder's own _headers (hashed fonts).
+export const APP_ASSET_HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n";
 // The Worker answers these paths first, as the local demo's Vite proxy sends them to the Worker
 // (apps/shared/dev-worker-proxy.ts); every other path is the app's files, with its index.html for app pages.
 const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/health", "/diagnostics"];
@@ -113,6 +116,7 @@ export async function buildDemoHosted({ d1Id = process.env.DEMO_D1_ID, kvId = pr
     const dir = join(outRoot, app);
     await buildDemoPublic({ outputRoot: join(dir, "public") });
     await copyNoClash(appDist, join(dir, "public"));
+    await appendFile(join(dir, "public", "_headers"), APP_ASSET_HEADERS);
     const config = demoWranglerConfig(app, { date, configDir: dir, ...(d1Id ? { d1Id } : {}), ...(kvId ? { kvId } : {}) });
     await writeFile(join(dir, "wrangler.json"), `${JSON.stringify(config, null, 2)}\n`);
     console.log(`Built ${config.name} in ${relative(root, dir)}`);
