@@ -80,7 +80,8 @@ export function createLocalWorkerProxy(
       if (route === "/owner") {
         options.bypass = (request) => {
           const acceptsHtml = request.headers.accept?.includes("text/html");
-          if (request.url?.endsWith("/preview")) return;
+          // The page preview (Edit and ?view=customer) is the Worker's HTML, so test the path without its query string.
+          if (new URL(request.url ?? "/", "http://local").pathname.endsWith("/preview")) return;
           if (
             (request.method === "GET" || request.method === "HEAD") &&
             acceptsHtml

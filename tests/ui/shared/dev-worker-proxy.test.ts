@@ -136,6 +136,44 @@ describe("local Vite Worker proxy", () => {
     expect(forwarded).not.toContain("/sw.jsx");
   });
 
+  it("sends both owner page previews (Edit and ?view=customer) to the Worker and other owner page loads to the owner app", async () => {
+    const forwarded: string[] = [];
+    const upstream = createHttpServer((request, response) => {
+      forwarded.push(request.url ?? "");
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end("<!doctype html><title>worker preview</title>");
+    });
+    upstreamServers.push(upstream);
+    await new Promise<void>((resolveListen) => upstream.listen(0, "127.0.0.1", resolveListen));
+    const address = upstream.address();
+    if (!address || typeof address === "string") throw new Error("Expected an ephemeral Worker test port.");
+    const server = await createViteServer({
+      configFile: false,
+      root: resolve(process.cwd(), "apps/owner"),
+      appType: "spa",
+      server: { host: "127.0.0.1", port: 0, proxy: createLocalWorkerProxy(`http://127.0.0.1:${address.port}`) },
+      optimizeDeps: { noDiscovery: true, include: [] },
+    });
+    viteServers.push(server);
+    await server.listen();
+    const viteAddress = server.httpServer?.address();
+    if (!viteAddress || typeof viteAddress === "string") throw new Error("Expected an ephemeral Vite port.");
+    const page = (path: string) => fetch(`http://127.0.0.1:${viteAddress.port}${path}`, { headers: { accept: "text/html" } });
+
+    const pages = "/owner/businesses/demo/pages/page";
+    for (const path of [`${pages}/preview`, `${pages}/preview?view=customer`]) {
+      const response = await page(path);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("worker preview");
+    }
+    const appPage = await page(`${pages}/overview?tab=pages`);
+    expect(appPage.status).toBe(200);
+    expect(await appPage.text()).not.toContain("worker preview");
+    // A query that only mentions the preview is still an owner-app page.
+    expect(await (await page(`${pages}/overview?next=/preview`)).text()).not.toContain("worker preview");
+    expect(forwarded).toEqual([`${pages}/preview`, `${pages}/preview?view=customer`]);
+  });
+
   it("answers a page load in the site colour while the Worker is not answering, and leaves other requests to Vite", async () => {
     // A port that was open and is closed again: nothing answers there, as while wrangler reloads the Worker.
     const closed = createHttpServer();
