@@ -117,7 +117,9 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, scripts, l
 /** The bound page: profile sections and page values come from the view model. */
 export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: PublishedCatalog | null, publicPageSlug: string | null = null): SiteData {
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
-  const base = language === "ar" ? siteDataFixtureAr : siteDataFixture;
+  // The demo catalog carries both languages on both pages, as a published catalog does, so a cart saved on one page
+  // still counts on the other (the cart matches a saved option by the other language's label).
+  const base = language === "ar" ? siteDataFixtureAr : { ...siteDataFixture, catalog: siteDataFixtureAr.catalog };
   const copy = language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
   const settings = siteCartSettings(model);
