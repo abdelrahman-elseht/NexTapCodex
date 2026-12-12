@@ -336,6 +336,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             <Button
               type="button"
               className="relative"
+              data-quick-action="connect-device"
               onClick={() => { tap(); void connect(); }}
               disabled={support !== "ok" || busy !== null}
             >
@@ -345,7 +346,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
           </div>
         </Frame>
         <Frame title={ringCopy[locale].title}>
-          <div className="grid gap-4">
+          <div className="grid gap-4" data-quick-action="counter-mode">
             <CounterRingCard locale={locale} connected={devices?.some((device) => device.thisDevice) ?? false} />
             <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
               try { await saveCounterRingRemote(businessId, pageId, value); setRingRemote(value); return true; } catch { return false; }
@@ -362,6 +363,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               type="button"
               variant="outline"
               disabled={busy !== null || devices === null}
+              data-quick-action="test-ring"
               onClick={() => void sendTestRing()}
             >
               {busy === "test" ? t.testing : t.testRing}

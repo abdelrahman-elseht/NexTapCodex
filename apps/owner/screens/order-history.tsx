@@ -108,7 +108,7 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
       <PageHeader title={t.title} description={t.description} actions={orders.length ? (
         <div className="flex flex-wrap gap-2">
           {canShare && <Button type="button" variant="outline" disabled={!visible.length} onClick={share}>{t.share}</Button>}
-          <Button type="button" variant="outline" disabled={!visible.length} onClick={download}>{t.download}</Button>
+          <Button type="button" variant="outline" data-quick-action="export-csv" disabled={!visible.length} onClick={download}>{t.download}</Button>
           <Button type="button" variant="ghost" onClick={() => setConfirming(true)}>{t.clear}</Button>
         </div>
       ) : undefined} />
@@ -117,7 +117,7 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={t.title}>
             {(Object.keys(t.ranges) as Range[]).map((key) => (
-              <Button key={key} type="button" size="sm" variant={range === key ? "default" : "outline"} aria-pressed={range === key} onClick={() => setRange(key)}>{t.ranges[key]}</Button>
+              <Button key={key} type="button" size="sm" variant={range === key ? "default" : "outline"} aria-pressed={range === key} data-quick-action={key === "today" ? "today" : undefined} onClick={() => setRange(key)}>{t.ranges[key]}</Button>
             ))}
             <span className="text-sm text-muted-foreground">{t.summary(visible.length, itemCount)}</span>
           </div>

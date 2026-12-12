@@ -35,7 +35,7 @@ export function CategoriesPanel({ categories, products, locale, saving, onChange
       <label className="grid gap-1 text-sm">{text(locale, "Arabic category name", "اسم الفئة بالعربية")}<Input dir="rtl" value={category.title.ar} onChange={(event) => replace(index, { ar: event.target.value })} /></label>
       <div className="flex items-end gap-1"><Button type="button" variant="outline" aria-label="Move up" disabled={index === 0 || saving} onClick={() => move(index, -1)}>{text(locale, "Up", "لأعلى")}</Button><Button type="button" variant="outline" aria-label="Move down" disabled={index === categories.length - 1 || saving} onClick={() => move(index, 1)}>{text(locale, "Down", "لأسفل")}</Button><Button type="button" variant="destructive" disabled={saving} onClick={() => remove(category)}>{text(locale, "Delete", "حذف")}</Button></div>
     </div>)}
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid gap-2 sm:grid-cols-2" data-quick-action="add-category">
       <label className="grid gap-1 text-sm">{text(locale, "English category name", "اسم الفئة بالإنجليزية")}<Input value={name.en} onChange={(event) => setName({ ...name, en: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{text(locale, "Arabic category name", "اسم الفئة بالعربية")}<Input dir="rtl" value={name.ar} onChange={(event) => setName({ ...name, ar: event.target.value })} /></label>
     </div>

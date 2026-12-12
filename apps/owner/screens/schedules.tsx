@@ -188,7 +188,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             : "أدر تحديثات الملف الشخصي والتوفر المجدولة."
         }
         actions={
-          <Button type="button" size="touch" onClick={() => edit()}>
+          <Button type="button" size="touch" data-quick-action="new-schedule" onClick={() => edit()}>
             <Plus aria-hidden="true" />
             {locale === "en" ? "New schedule" : "جدول جديد"}
           </Button>

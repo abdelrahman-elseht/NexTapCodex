@@ -11,6 +11,7 @@ import { CategoriesPanel } from "./categories-panel";
 import { addSuggestedFieldRequest, duplicateProduct, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductCard } from "./product-card";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
+import { decimalText } from "@/apps/owner/number-text";
 
 type CatalogResponse = CatalogDraft & { revision: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
@@ -99,7 +100,7 @@ export default function Catalog({ businessId, pageId, locale }: ContextProps) {
     {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
     {loading ? <LoadingState label="Loading catalog" /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
       <Frame title={`${text(locale, "Products", "المنتجات")} · ${products.length}`}>
-        {products.length ? <div className="grid gap-2">{products.map((product, index) => <ProductCard key={product.id} businessId={businessId} pageId={pageId} product={product} index={index} count={products.length} categories={catalog!.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} locale={locale} errors={validationErrors} saving={saving}
+        {products.length ? <div className="grid gap-2" data-quick-action="sold-out">{products.map((product, index) => <ProductCard key={product.id} businessId={businessId} pageId={pageId} product={product} index={index} count={products.length} categories={catalog!.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} locale={locale} errors={validationErrors} saving={saving}
           onChange={(updated) => setCatalog((current) => {
             if (!current) return current;
             const next = { ...current, products: current.products.map((item) => item.id === updated.id ? updated : item) };
@@ -113,9 +114,9 @@ export default function Catalog({ businessId, pageId, locale }: ContextProps) {
           : <EmptyState title={text(locale, "No products in this catalog", "لا توجد منتجات في هذا الكتالوج")} description={text(locale, "Add the first product to this page’s catalog.", "أضف المنتج الأول إلى كتالوج هذه الصفحة.")} />}
       </Frame>
       <Frame title={text(locale, "Add product", "إضافة منتج")}>
-        <form aria-label={text(locale, "Add product", "إضافة منتج")} className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void createProduct(event)}>
+        <form aria-label={text(locale, "Add product", "إضافة منتج")} data-quick-action="add-product" className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void createProduct(event)}>
           <label className="grid gap-1 text-sm">{text(locale, "Product code", "رمز المنتج")}<Input required maxLength={80} value={newProduct.code} onChange={(event) => setNewProduct({ ...newProduct, code: event.target.value })} /></label>
-          <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input type="number" min="0" step="0.01" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: event.target.value })} /></label>
+          <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}<Input inputMode="decimal" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: decimalText(event.target.value) })} /></label>
           <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}<Input required maxLength={200} value={newProduct.titleEn} onChange={(event) => setNewProduct({ ...newProduct, titleEn: event.target.value })} /></label>
           <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}<Input required maxLength={200} dir="rtl" value={newProduct.titleAr} onChange={(event) => setNewProduct({ ...newProduct, titleAr: event.target.value })} /></label>
           {catalog && (catalog.categories.length ? <label className="grid gap-1 text-sm sm:col-span-2">{text(locale, "Category", "الفئة")}

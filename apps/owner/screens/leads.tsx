@@ -107,6 +107,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           <Button
             type="button"
             variant="outline"
+            data-quick-action="export-leads"
             onClick={() => void exportCsv()}
           >
             {locale === "en" ? "Export CSV" : "تصدير CSV"}

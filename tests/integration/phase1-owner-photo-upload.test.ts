@@ -285,6 +285,11 @@ describe("owner photo upload and delete routes", () => {
     await env.DB.prepare(`INSERT INTO business_brand_settings (business_id, logo_media_asset_id, updated_at) VALUES ('nb', ?, '2026-12-12T00:00:00.000Z')
       ON CONFLICT(business_id) DO UPDATE SET logo_media_asset_id = excluded.logo_media_asset_id`).bind(id).run();
 
+    // The Media library counts the logo as a use, so it offers no Delete for it.
+    const library = await app.request("/owner/businesses/nb/pages/np/media", { headers: owner }, env);
+    const { assets } = await library.json() as { assets: Array<{ id: string; referencesCount: number }> };
+    expect(assets.find((asset) => asset.id === id)?.referencesCount).toBe(1);
+
     const response = await app.request(`/owner/businesses/nb/pages/np/media/${id}`, { method: "DELETE", headers: owner }, env);
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "media_still_referenced" });

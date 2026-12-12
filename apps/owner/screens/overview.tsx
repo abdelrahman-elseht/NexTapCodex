@@ -46,6 +46,7 @@ export default function Overview({ businessId, pageId, locale, runsPager = false
               type="button"
               size="touch"
               variant="outline"
+              data-quick-action="copy-link"
               onClick={() =>
                 navigator.clipboard?.writeText(
                   window.location.origin + pathFor(businessId, pageId, "pages"),

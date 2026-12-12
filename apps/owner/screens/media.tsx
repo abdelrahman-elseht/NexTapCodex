@@ -1,44 +1,36 @@
 import { ownerRequest, ownerGet, ownerPath } from "../api";
-// Owner route screen; route behavior and markup are kept local to this module.
-// Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
-import { useEffect, useState, useRef } from "react";
-import { Image, Upload } from "lucide-react";
+// Owner route screen: the page's photo library. Photos are added from the place they belong (catalog item, cover, logo,
+// gallery, offer) through live-editor/editors/photo-picker.tsx, which crops them to that spot's fixed size; this screen
+// only shows them, says what each one is for, and deletes photos the page no longer uses.
+import { useEffect, useState } from "react";
+import { Image, Trash2 } from "lucide-react";
 import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
-
-
+import { Button } from "@/apps/shared/components/ui/button";
 import { labels, asError, PageHeader, Frame } from "../ui";
 import type { ContextProps } from "../types";
-import { buttonVariants } from "@/apps/shared/components/ui/button";
-import { OwnerMediaUploadError, prepareOwnerMediaUpload } from "@/apps/owner/media-upload";
+import { PHOTO_SLOT_PIXELS } from "@/apps/owner/media-upload";
+
+type LibraryAsset = {
+  id: string;
+  contentType: string;
+  byteLength: number;
+  referencesCount: number;
+  width?: number | null;
+  height?: number | null;
+};
 
 export default function Media({ businessId, pageId, locale }: ContextProps) {
-  const [assets, setAssets] = useState<
-    Array<{
-      id: string;
-      contentType: string;
-      byteLength: number;
-      referencesCount: number;
-    }>
-  >([]);
+  const en = locale === "en";
+  const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const uploadInProgress = useRef(false);
+  const [deleting, setDeleting] = useState("");
   const [notice, setNotice] = useState("");
-  const [selectedFileName, setSelectedFileName] = useState("");
   async function load() {
     setLoading(true);
     setError(null);
     try {
-      setAssets(
-        (
-          await ownerGet<{ assets: typeof assets }>(
-            businessId,
-            pageId,
-            "/media",
-          )
-        ).assets,
-      );
+      setAssets((await ownerGet<{ assets: LibraryAsset[] }>(businessId, pageId, "/media")).assets);
     } catch (e) {
       setError(asError(e));
     } finally {
@@ -48,121 +40,102 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
   useEffect(() => {
     void load();
   }, [businessId, pageId]);
-  async function upload(file?: File) {
-    if (!file || uploadInProgress.current) return;
-    uploadInProgress.current = true;
-    setBusy(true);
-    setNotice(locale === "en" ? "Preparing image…" : "جارٍ تجهيز الصورة…");
+  async function remove(asset: LibraryAsset, index: number) {
+    if (deleting) return;
+    if (!window.confirm(en ? `Delete ${mediaTitle(asset.contentType, index, locale)}? This can't be undone.` : `حذف ${mediaTitle(asset.contentType, index, locale)}؟ لا يمكن التراجع عن ذلك.`)) return;
+    setDeleting(asset.id);
+    setNotice("");
     try {
-      const uploadFile = await prepareOwnerMediaUpload(file);
-      setNotice(locale === "en" ? "Uploading image…" : "جارٍ رفع الصورة…");
-      await ownerRequest(ownerPath(businessId, pageId, "/media"), {
-        method: "POST",
-        headers: { "Content-Type": uploadFile.type },
-        body: uploadFile,
-      });
-      setNotice(locale === "en" ? "Upload complete." : "اكتمل الرفع.");
-      await load();
+      await ownerRequest<void>(ownerPath(businessId, pageId, `/media/${encodeURIComponent(asset.id)}`), { method: "DELETE" });
+      setAssets((current) => current.filter((item) => item.id !== asset.id));
+      setNotice(en ? "Photo deleted." : "تم حذف الصورة.");
     } catch (e) {
-      if (e instanceof OwnerMediaUploadError) {
-        setNotice(e.reason === "too_large"
-          ? locale === "en" ? "This photo couldn't be used. Choose another photo." : "تعذّر استخدام هذه الصورة. اختر صورة أخرى."
-          : e.reason === "unsupported"
-            ? locale === "en" ? "This browser cannot process the image. Try a supported browser or another image." : "هذا المتصفح لا يدعم معالجة الصورة. جرّب متصفحًا مدعومًا أو صورة أخرى."
-            : locale === "en" ? "Image processing failed. Your image was not uploaded; try another image." : "تعذّرت معالجة الصورة. لم يتم رفعها؛ جرّب صورة أخرى.");
-      } else {
-        setNotice(locale === "en" ? "Upload failed. Please try again." : "فشل رفع الصورة. حاول مرة أخرى.");
-      }
+      setNotice(asError(e).message);
     } finally {
-      uploadInProgress.current = false;
-      setBusy(false);
+      setDeleting("");
     }
   }
   return (
     <div data-testid="owner-main" data-page="owner-media">
       <PageHeader
         title={labels[locale].media}
-        description={
-          locale === "en"
-            ? "Private page media and where each asset is used."
-            : "وسائط الصفحة الخاصة ومواضع استخدام كل ملف."
-        }
-        actions={
-          <div className="grid max-w-64 gap-1">
-            {/* The real file input is hidden; the label looks like the app's other buttons instead of the browser's "Choose File". */}
-            <label className={buttonVariants({ size: "touch", className: busy ? "pointer-events-none opacity-50" : "cursor-pointer" })} aria-busy={busy}>
-              <Upload aria-hidden="true" />
-              {busy ? (locale === "en" ? "Uploading…" : "جارٍ الرفع…") : (locale === "en" ? "Upload photo" : "رفع صورة")}
-              <input
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.currentTarget.files?.[0];
-                  if (file) setSelectedFileName(file.name);
-                  // Clearing after capturing the File permits selecting the same
-                  // image again after preprocessing or upload fails.
-                  e.currentTarget.value = "";
-                  void upload(file);
-                }}
-              />
-            </label>
-            {selectedFileName && (
-              <span className="truncate text-xs text-muted-foreground">
-                {selectedFileName}
-              </span>
-            )}
-          </div>
-        }
+        description={en
+          ? "Add a photo from where it goes (an item, the cover, the logo) so it gets the right crop. Here you can see your photos and delete the ones you don't use."
+          : "أضف الصورة من مكانها (صنف، الغلاف، الشعار) لتأخذ القص المناسب. هنا ترى صورك وتحذف غير المستخدمة."}
       />
       {notice && (
         <p role="status" className="mb-3 text-sm">
           {notice}
         </p>
       )}
-      <Frame title={locale === "en" ? "Private library" : "المكتبة الخاصة"}>
+      <Frame title={en ? "Photo library" : "مكتبة الصور"}>
         {loading ? (
-          <LoadingState label={locale === "en" ? "Loading media library" : "جارٍ تحميل مكتبة الوسائط"} />
+          <LoadingState label={en ? "Loading photos" : "جارٍ تحميل الصور"} />
         ) : error ? (
-          <ErrorState
-            error={{ code: "media_load_failed", message: error.message }}
-            onRetry={() => void load()}
-          />
+          <ErrorState error={{ code: "media_load_failed", message: error.message }} onRetry={() => void load()} />
         ) : !assets.length ? (
           <EmptyState
-            title={locale === "en" ? "No media yet" : "لا توجد وسائط بعد"}
-            description={
-              locale === "en"
-                ? "Upload an image to use it on this page."
-                : "ارفع صورة لاستخدامها في هذه الصفحة."
-            }
+            title={en ? "No photos yet" : "لا توجد صور بعد"}
+            description={en
+              ? "Photos you add to items, the cover, the logo or the gallery show here."
+              : "الصور التي تضيفها للأصناف أو الغلاف أو الشعار أو المعرض تظهر هنا."}
           />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {assets.map((asset, index) => (
-              <div key={asset.id} className="grid gap-2 border-b p-3">
-                <div className="flex items-center gap-2">
-                  <Image
-                    aria-hidden="true"
-                    className="size-4 text-muted-foreground"
-                  />
-                  <span className="truncate text-sm font-medium">
-                    {mediaTitle(asset.contentType, index, locale)}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {mediaDetails(asset, locale)}
-                </p>
-              </div>
-            ))}
-          </div>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+            {assets.map((asset, index) => {
+              const thumb = thumbUrl(businessId, pageId, asset);
+              return (
+                <li key={asset.id} className="grid content-start gap-1.5" data-media-asset={asset.id}>
+                  <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md bg-muted">
+                    {thumb
+                      ? <img src={thumb} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
+                      : <Image aria-hidden="true" className="size-6 text-muted-foreground" />}
+                  </div>
+                  <span className="truncate text-sm font-medium">{mediaUse(asset, locale)}</span>
+                  <span className="text-xs text-muted-foreground">{mediaDetails(asset, locale)}</span>
+                  {asset.referencesCount === 0 && (
+                    <Button type="button" size="sm" variant="outline" className="justify-self-start" disabled={Boolean(deleting)}
+                      onClick={() => void remove(asset, index)}>
+                      <Trash2 aria-hidden="true" />
+                      {deleting === asset.id ? (en ? "Deleting…" : "جارٍ الحذف…") : (en ? "Delete" : "حذف")}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </Frame>
     </div>
   );
 }
 
+/** The small picture of a library photo, through the owner preview route (WebP and AVIF only). */
+function thumbUrl(businessId: string, pageId: string, asset: LibraryAsset): string {
+  const extension = asset.contentType === "image/webp" ? "webp" : asset.contentType === "image/avif" ? "avif" : "";
+  return extension ? ownerPath(businessId, pageId, `/preview/media/${encodeURIComponent(asset.id)}.${extension}`) : "";
+}
+
+const slotNames: Record<string, { en: string; ar: string }> = {
+  logo: { en: "Logo", ar: "الشعار" },
+  sticker: { en: "Offer sticker", ar: "ملصق العرض" },
+  cover: { en: "Cover photo", ar: "صورة الغلاف" },
+  service: { en: "Service or branch photo", ar: "صورة خدمة أو فرع" },
+  branch: { en: "Service or branch photo", ar: "صورة خدمة أو فرع" },
+  offer: { en: "Offer photo", ar: "صورة العرض" },
+  gallery: { en: "Gallery photo", ar: "صورة المعرض" },
+  catalog: { en: "Item photo", ar: "صورة صنف" },
+  "item-window": { en: "Item window photo", ar: "صورة نافذة الصنف" },
+  "logo-view": { en: "Large logo", ar: "الشعار الكبير" },
+};
+
+/** What a photo is for, from its fixed size: each spot on the page has its own size, set when the photo was cropped. */
+export function mediaUse(asset: { width?: number | null; height?: number | null }, locale: "en" | "ar"): string {
+  const slot = Object.entries(PHOTO_SLOT_PIXELS).find(([, size]) => size.width === asset.width && size.height === asset.height)?.[0];
+  const name = slot ? slotNames[slot] : undefined;
+  if (name) return name[locale];
+  return locale === "en" ? "Older upload (no fixed spot)" : "صورة قديمة (بلا مكان محدد)";
+}
 
 const formats: Record<string, string> = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP", "image/avif": "AVIF", "image/gif": "GIF" };
 

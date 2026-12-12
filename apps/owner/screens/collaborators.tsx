@@ -171,7 +171,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       />
       <div className="grid gap-4 xl:grid-cols-2">
         <Frame title={locale === "en" ? "Invite collaborator" : "دعوة متعاون"}>
-          <form className="grid gap-3" onSubmit={invite}>
+          <form className="grid gap-3" data-quick-action="invite" onSubmit={invite}>
             <label className="grid gap-1 text-sm">
               {locale === "en" ? "Email address" : "عنوان البريد الإلكتروني"}
               <Input

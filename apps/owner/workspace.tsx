@@ -193,8 +193,12 @@ function OwnerWorkspace({
     () => navGroups(businessId, pageId, locale, runsPager),
     [businessId, pageId, locale, runsPager],
   );
-  // The action menu offers every screen in the side menu, with the same names and groups in both languages.
-  const paletteActions = useMemo(() => paletteFromNavigation(navigation, navigate), [navigation, navigate]);
+  // The action menu is app-wide: every screen in the side menu, with the same names and groups in both languages, and the
+  // language switch. Actions for the screen you are on live in the + quick actions menu (quick-actions-menu.tsx).
+  const paletteActions = useMemo(() => [...paletteFromNavigation(navigation, navigate),
+    { id: "switch-language", group: locale === "en" ? "General" : "عام", label: t.switchLanguage,
+      onSelect: () => setLocale(locale === "en" ? "ar" : "en") }],
+  [navigation, navigate, locale, t.switchLanguage, setLocale]);
   // The live editor shows the customer page full height; its own bar carries the language toggle.
   const liveEditorRoute = /\/pages\/[^/]+\/pages(?:\/|$)/.test(location.pathname);
   return (
