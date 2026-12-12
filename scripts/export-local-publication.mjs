@@ -9,7 +9,7 @@ import { contactFileResponse } from "../workers/phase1-foundation/src/domain/con
 import { renderSitePage } from "../workers/phase1-foundation/src/profile-ui/site/render-site-page.ts";
 import { plainSiteAssetHtml } from "../workers/phase1-foundation/src/domain/publication-site-assets.ts";
 import { locateD1File, readR2Object, requireIntegrity, sha256, withLocalBindings } from "./local-backup.mjs";
-import { buildSiteAssets } from "./build-site-assets.mjs";
+import { buildSiteAssets, siteScriptTarget } from "./build-site-assets.mjs";
 import { generateHeadersFile } from "./public-cache-policy.mjs";
 
 const hashPattern = /^[a-f0-9]{64}$/;
@@ -91,7 +91,7 @@ async function bundleProfileAssets(html, bundles, assetsRoot) {
     for (const source of scripts) {
       jsSources.push(`;(()=>{\n${await readFile(join(assetsRoot, source), "utf8")}\n})();`);
     }
-    const js = (await transform(jsSources.join("\n"), { loader: "js", minify: true, target: "es2019" })).code;
+    const js = (await transform(jsSources.join("\n"), { loader: "js", minify: true, target: siteScriptTarget })).code;
     const jsName = `bundles/${sha256(Buffer.from(js)).slice(0, 16)}.js`;
     bundles.set(jsName, Buffer.from(js));
     bundled = replaceFirstOnly(bundled, profileComponentScriptPattern, `<script src="/profile-assets/${jsName}" defer></script>`);

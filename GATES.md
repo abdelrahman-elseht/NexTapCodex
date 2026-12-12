@@ -4,7 +4,7 @@ OWNS: AGENTS.md, AGENT_MEMORY.md, README.md, GATES.md, docs/**, infra/cloudflare
 
 Scope: Keep repository guidance reusable across tasks and route agents to the active, authoritative requirements without stale pointers.
 
-- `npm run check:bundle-budget` measures gzipped public profile and staff/owner initial JS/CSS against the checked-in baseline (+10% maximum) and reports the synthetic cover against the PRD limit.
+- `npm run check:bundle-budget` measures gzipped staff/owner initial JS/CSS against the checked-in baseline (+10% maximum) and reports the synthetic cover against the PRD limit. The customer page's site JS and CSS are budgeted per file, minified and Brotli, by `npm run check:customer-view`.
 
 - [ ] G1: Root guidance is general, indexed, and task-scoped; it does not impose a project-specific phase sequence or unconditional design-tool workflow.
   CHECK: Review AGENTS.md for relevant documentation routing, existing project patterns, focused verification, and authorization boundaries.

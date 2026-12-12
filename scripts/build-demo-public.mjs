@@ -9,7 +9,7 @@ import { watch } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
-import { buildSiteAssets, minifySiteFile } from "./build-site-assets.mjs";
+import { buildSiteAssets, minifySiteFile, siteScriptTarget } from "./build-site-assets.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const publicRoot = join(root, "workers/phase1-foundation/public");
@@ -36,7 +36,7 @@ async function writeFirstViewBundle(outputRoot) {
     const code = await readFile(join(publicRoot, "profile-assets/site", `${name}.js`), "utf8");
     parts.push(`/* ${name}.js */\ntry {\n${code}\n} catch (error) { setTimeout(() => { throw error; }); }`);
   }
-  const bundle = transformSync(parts.join("\n"), { loader: "js", minify: true, target: "es2019" }).code;
+  const bundle = transformSync(parts.join("\n"), { loader: "js", minify: true, target: siteScriptTarget }).code;
   await writeFile(join(outputRoot, "profile-assets/site/first-view.js"), bundle);
   return bundle.length;
 }

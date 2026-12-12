@@ -14,13 +14,19 @@ export const profileAssetsRoot = join(root, "workers/phase1-foundation/public/pr
 const defaultOutputRoot = join(root, "dist/profile-assets");
 const vendorPrefix = "site/assets/vendor/";
 
+// The syntax level customer-page scripts are minified to. es2020 keeps ?. and ?? as written (es2019 rewrote each into a
+// longer expression: about 1 kB more Brotli across the site scripts, Dec 12, owner OK). Every browser that runs
+// es2020 syntax (iOS Safari 13.4+, Chrome 80+) is older than what site.css already needs (:has and dvh, iOS 15.4).
+// The static export (export-local-publication.mjs) and the demo's first-view file (build-demo-public.mjs) use it too.
+export const siteScriptTarget = "es2020";
+
 // Synchronous so the budget check can measure minified bytes in memory.
 // CSS goes through esbuild too, not lightningcss: lightningcss rewrote translate3d(-50%, 0, 0) to translate(-50%) and
 // dropped -webkit-backdrop-filter, and those are iOS Safari fixes (the offer text vanished during a swipe, Dec 11).
 // check-customer-view.mjs (minify-keeps-ios-fixes) fails if the minified CSS loses either again.
 export function minifySiteFile(source, bytes) {
   const loader = source.endsWith(".js") ? "js" : "css";
-  return Buffer.from(transformSync(bytes.toString("utf8"), { loader, minify: true, ...(loader === "js" ? { target: "es2019" } : {}) }).code, "utf8");
+  return Buffer.from(transformSync(bytes.toString("utf8"), { loader, minify: true, ...(loader === "js" ? { target: siteScriptTarget } : {}) }).code, "utf8");
 }
 
 async function siteCodeSources(sourceRoot, directory = "site") {
