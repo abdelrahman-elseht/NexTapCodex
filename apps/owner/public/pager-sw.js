@@ -97,6 +97,19 @@ self.addEventListener("push", (event) => {
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
   const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة" }
     : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", delivery: "Delivery", pickup: "Pickup", note: "Note" };
+  // A guest said a waiter took the order by hand (routes/pager.ts /cancel): close that order's notification and say so.
+  // The tag does not start with "pager-", so counter mode neither rings for it nor lists it.
+  if (payload.kind === "cancel") {
+    const id = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
+    const where = payload.m === "delivery" || payload.m === "pickup" ? words[payload.m] : `${words.table} ${String(payload.table ?? "")}`;
+    event.waitUntil(self.registration.getNotifications().then((shown) => {
+      for (const shownOne of shown) if (id && shownOne.data?.order?.id === id) shownOne.close();
+      return self.registration.showNotification(ar ? `${where}: ألغى الضيف الطلب` : `${where}: guest cancelled`, {
+        body: ar ? "أخذ نادل هذا الطلب يدويًا. لا تحضّر طلب التطبيق." : "A waiter took this order by hand. Don't make the app order.",
+        tag: `nextap-cancel-${id || Date.now()}`, data: { url: "/owner/" } });
+    }));
+    return;
+  }
   // Delivery and pickup orders (`m`) carry the guest's WhatsApp number (`ph`), the address or pickup time (`ad`), and `s` when
   // staff can stamp the order with one tap. The number stays in the notification and the order card only.
   const mode = payload.m === "delivery" || payload.m === "pickup" ? payload.m : "";

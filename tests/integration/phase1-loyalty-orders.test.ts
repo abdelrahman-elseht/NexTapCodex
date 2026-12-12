@@ -111,7 +111,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     // Loyalty off: the order still goes, and no stamp claim or card token is made.
     const delivery = await order({ mode: "delivery", phone: "+20 101 234 5678", details: "12 Nile St, floor 3", customerName: "" });
     expect(delivery.status).toBe(202);
-    expect(await json(delivery)).toEqual({ accepted: true });
+    expect(await json(delivery)).toEqual({ accepted: true, orderId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(pushed).toHaveLength(1);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(0);
     const guard = await DB.prepare("SELECT table_key FROM pager_order_guard").first<{ table_key: string }>();

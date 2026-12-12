@@ -75,15 +75,18 @@ const actorOf = (context: OwnerContext) => {
   return { businessId: lock.businessId, pageId: lock.pageId, cashierId: lock.cashierId!, cashierName: lock.cashierName! };
 };
 
-// A cashier phone marks a guest order of its own page done or fake (domain/pager-order-guard.ts), like routes/owner-pager.ts.
+// A cashier phone confirms a guest order of its own page or marks it fake (domain/pager-order-guard.ts), like
+// routes/owner-pager.ts; a confirm is named after the signed-in cashier (or the phone's label).
 router.post(counter + "/orders/:orderId", async (context) => {
   const denied = await requireCounter(context, false);
   if (denied) return denied;
   const body = await input(context, z.object({ action: z.enum(["done", "ignore"]) }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
-  const changed = await markPagerOrder(context.env.DB, context.get("counterLock")!.pageId, orderId, body.action);
-  return changed ? context.body(null, 204) : context.notFound();
+  const lock = context.get("counterLock")!;
+  const result = await markPagerOrder(context.env.DB, lock.pageId, orderId, body.action, lock.cashierName ?? lock.label ?? "");
+  if (!result.ok) return context.notFound();
+  return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
 });
 
 // One-tap stamp from an order card: the order's own phone number (domain/loyalty-guest.ts), by the signed-in cashier.

@@ -112,15 +112,21 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
   return context.json({ id: context.req.param("subscriptionId"), label: body.label ? body.label : null, tables });
 });
 
-// Staff finished a guest order ("done", which frees its table's place) or marked it fake ("ignore", which flags the phone's next orders).
+// Staff confirmed a guest order ("done", which frees its table's place and closes the guest's order) or marked it fake
+// ("ignore", which flags the phone's next orders). The first confirm wins: a later one answers 200 with who confirmed it
+// (this phone's label, from deviceId, its pager subscription on this page) or that the guest cancelled it.
 router.post(owner + "/pager/orders/:orderId", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]) }).strict());
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
-  const changed = await markPagerOrder(context.env.DB, context.req.param("pageId") ?? "", orderId, body.action);
-  return changed ? context.body(null, 204) : context.notFound();
+  const pageId = context.req.param("pageId") ?? "";
+  const label = body.action === "done" && body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
+    .bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
+  const result = await markPagerOrder(context.env.DB, pageId, orderId, body.action, label?.label ?? "");
+  if (!result.ok) return context.notFound();
+  return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
 });
 
 export default router;

@@ -1,5 +1,6 @@
 // Owns public guest order submission (table, delivery and pickup orders), rate limiting, the order limits, the loyalty
-// order claim, and the guest's private stamp card route; excludes owner subscriptions and catalog validation.
+// order claim, the guest's order status and "Waiter took my order" routes, and the guest's private stamp card route;
+// excludes owner subscriptions and catalog validation.
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
@@ -7,7 +8,7 @@ import type { AppVariables, Env } from "../env";
 import { pagerBackground, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { tableNumberWithin } from "../domain/pager-tables";
-import { deviceKey, guardOrder, releaseOrder } from "../domain/pager-order-guard";
+import { cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { createOrderClaim, deleteOrderClaim, guestCard, isCardToken } from "../domain/loyalty-guest";
 type App = { Bindings: Env; Variables: AppVariables };
@@ -91,7 +92,8 @@ router.post("/api/pager/:slug", async (c) => {
     setCookie(c, deviceCookie, phoneId, { path: "/api/pager", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
   }
   const guardTable = remote ? await remoteKey(order.mode as "delivery" | "pickup", page.pageId, phone!) : order.tableNumber!;
-  const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip) });
+  const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip),
+    repeatKey: await repeatKey(page.pageId, guardTable, order.items) });
   if (!guard.ok) {
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
     const message = guard.reason === "table" ? "This table already has orders waiting. Please ask a staff member." : "You just sent an order. You can send another in {n} min.";
@@ -101,7 +103,7 @@ router.post("/api/pager/:slug", async (c) => {
   // With a number and loyalty on, the order can be stamped with one tap and the guest's phone gets its private card token
   // (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
   const cardToken = phone ? await orderClaim(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, phone, name: order.customerName ?? "" }) : null;
-  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}),
+  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}),
     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
     ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
@@ -111,9 +113,60 @@ router.post("/api/pager/:slug", async (c) => {
     ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}),
     items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
-  if (result.delivered) return c.json({ accepted: true, ...(cardToken ? { cardToken } : {}) }, 202);
+  // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it.
+  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}) }, 202);
   await Promise.all([releaseOrder(c.env.DB, page.pageId, guard.orderId), cardToken ? deleteOrderClaim(c.env.DB, guard.orderId) : null]);
   return c.json({ error: "staff_unavailable" }, 503);
+});
+
+const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).strict();
+/** A small JSON body with the order id (POST keeps it out of addresses and logs), under the IP limiter with its own key. */
+async function guestOrderRequest(c: { req: { header(name: string): string | undefined; param(name: string): string | undefined; json(): Promise<unknown> }; env: Env }):
+  Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
+  if (Number(c.req.header("Content-Length") ?? 0) > 256) return "invalid";
+  const parsed = orderRef.safeParse(await c.req.json().catch(() => null));
+  const slug = c.req.param("slug") ?? "";
+  if (!parsed.success || !slug || slug.length > 120) return "invalid";
+  const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  if (c.env.PAGER_IP_LIMITER && !(await c.env.PAGER_IP_LIMITER.limit({ key: `order:${ip}` })).success) return "limited";
+  return { slug, orderId: parsed.data.orderId };
+}
+
+// The guest's page asks a few times (and when the guest comes back to it) whether staff confirmed the order. One D1 read.
+router.post("/api/pager/:slug/status", async (c) => {
+  c.header("cache-control", "private, no-store");
+  const request = await guestOrderRequest(c);
+  if (request === "invalid") return c.json({ error: "invalid_request" }, 400);
+  if (request === "limited") return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
+  const state = await guestOrderState(c.env.DB, request.slug, request.orderId);
+  return state ? c.json({ state }) : c.json({ error: "not_found" }, 404);
+});
+
+// "Waiter took my order": a waiting order closes as cancelled by the guest, and staff phones get a notice so nobody makes
+// the app order too. The notice rings the table's section (every phone for delivery and pickup) after the answer.
+router.post("/api/pager/:slug/cancel", async (c) => {
+  c.header("cache-control", "private, no-store");
+  const request = await guestOrderRequest(c);
+  if (request === "invalid") return c.json({ error: "invalid_request" }, 400);
+  if (request === "limited") return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
+  const closed = await cancelGuestOrder(c.env.DB, request.slug, request.orderId);
+  if (!closed) {
+    const state = await guestOrderState(c.env.DB, request.slug, request.orderId);
+    return state ? c.json({ state }, 409) : c.json({ error: "not_found" }, 404);
+  }
+  if (c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT) {
+    const page = await c.env.DB.prepare(`SELECT p.business_id AS businessId,ps.table_count AS tableCount FROM business_pages p
+      LEFT JOIN page_pager_settings ps ON ps.page_id=p.id WHERE p.id=?`).bind(closed.pageId).first<{ businessId: string; tableCount: number | null }>();
+    const remote = /^[DP]:/.test(closed.table);
+    const work = sendPager(c.env.DB, closed.pageId, { kind: "cancel", ...(page ? { businessId: page.businessId } : {}), pageId: closed.pageId, orderId: request.orderId,
+      ...(remote ? { mode: closed.table.startsWith("D") ? "delivery" as const : "pickup" as const } : { tableNumber: closed.table }) },
+    { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch,
+    remote ? null : tableNumberWithin(closed.table, page?.tableCount ?? null), pagerBackground(() => c.executionCtx))
+      .catch((error: unknown) => console.warn("pager_cancel_notice_failed", error instanceof Error ? error.name : "unknown"));
+    const background = pagerBackground(() => c.executionCtx);
+    if (background) background(work); else await work;
+  }
+  return c.json({ state: "cancelled" });
 });
 
 async function orderClaim(env: Env, input: { orderId: string; businessId: string; pageId: string; phone: string; name: string }): Promise<string | null> {

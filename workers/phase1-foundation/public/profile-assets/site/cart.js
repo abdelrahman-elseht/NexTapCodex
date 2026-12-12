@@ -435,6 +435,9 @@
     }));
     else { try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage is optional */ } }
     window.Cart = { add: addItem, edit: updateItem };
+    // a table order sent earlier and not yet confirmed shows again (sent-order.js)
+    const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
+    try { if (localStorage.getItem(SENT_KEY)) window.SiteSentOrder?.(); } catch { /* storage is optional */ }
 
     paintOrder();
 
@@ -658,7 +661,7 @@
         error.hidden = true;
         input.removeAttribute('aria-invalid');
         button.disabled = true;
-        let sent = false;
+        let sent = false, saved = null;
         try {
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
           if (endpoint) {
@@ -695,10 +698,17 @@
               }
             }
             sent = response.status === 202;
+            // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the
+            // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
+            if (sent) saved = { id: (await response.json().catch(() => ({}))).orderId, at: Date.now(), body: { ...body, idempotencyKey: undefined } };
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }
         finally { button.disabled = false; }
         showConfirmReceipt(sent);
+        if (saved?.id) {
+          try { localStorage.setItem(SENT_KEY, JSON.stringify(saved)); } catch { /* storage is optional */ }
+          ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.();
+        }
         return;
       }
       showConfirmReceipt();

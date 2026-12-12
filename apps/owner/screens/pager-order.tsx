@@ -23,7 +23,9 @@ export type PagerOrder = { table: string; name: string; items: Array<{ n: string
   /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean;
   /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean };
 /** Marks the order on the server; true when it worked. The owner app and the cashier screen each pass their own route. */
-export type MarkPagerOrder = (orderId: string, action: "done" | "ignore") => Promise<boolean>;
+/** Another phone closed the order first: who confirmed it, or the guest said a waiter took it by hand. */
+export type MarkAlready = { by: string; guestCancelled: boolean };
+export type MarkPagerOrder = (orderId: string, action: "done" | "ignore") => Promise<boolean | MarkAlready>;
 export type OrderStampCard = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
 /** Stamps the order on the server with this retry key. `guest` is the number staff typed for a table order (it goes on a
  *  card with the order's name). `link` is the guest's private card address, when one could be made. */
@@ -104,7 +106,8 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
   const [order, setOrder] = useState<PagerOrder | null>(() => readPagerOrder(location.hash));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  useEffect(() => { setOrder(readPagerOrder(location.hash)); setFailed(false); }, [location.hash]);
+  const [already, setAlready] = useState<MarkAlready | null>(null);
+  useEffect(() => { setOrder(readPagerOrder(location.hash)); setFailed(false); setAlready(null); }, [location.hash]);
   const stampKey = useRef(newStampKey());
   const [stamping, setStamping] = useState(false);
   const [stamped, setStamped] = useState<{ card: OrderStampCard; link?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | null>(null);
@@ -122,9 +125,12 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
   const mark = async (action: "done" | "ignore") => {
     if (!order.id || !onMark || busy) return;
     setBusy(true); setFailed(false);
-    const ok = await onMark(order.id, action).catch(() => false);
+    const answer = await onMark(order.id, action).catch(() => false as const);
     setBusy(false);
-    if (ok) { markKeptOrder(order.id, action === "done" ? "done" : "ignored"); close(); } else setFailed(true);
+    if (answer === false) { setFailed(true); return; }
+    markKeptOrder(order.id, action === "done" ? "done" : "ignored");
+    // First tap wins: a later phone is told who confirmed it instead of closing silently.
+    if (answer === true) close(); else setAlready(answer);
   };
   const typed = latinDigits(guestPhone).replace(/[^\d+]/g, "");
   const stamp = async () => {
@@ -159,9 +165,12 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
           {chat ? <a className="underline" dir="ltr" href={chat} target="_blank" rel="noreferrer">{order.phone}</a> : <span dir="ltr">{order.phone}</span>}</p>
       )}
       {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
-      {order.id && onMark && !stamped && (
+      {already && <p role="status" className="rounded-md bg-muted p-2 text-sm">{already.guestCancelled
+        ? (ar ? "ألغى الضيف الطلب: أخذه نادل يدويًا. لا تحضّر طلب التطبيق." : "Guest cancelled: a waiter took this order by hand. Don't make the app order.")
+        : already.by ? (ar ? `تم التأكيد بالفعل من ${already.by}.` : `Already confirmed by ${already.by}.`) : (ar ? "تم التأكيد بالفعل من هاتف آخر." : "Already confirmed on another phone.")}</p>}
+      {order.id && onMark && !stamped && !already && (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={busy} onClick={() => void mark("done")}>{ar ? "تم" : "Done"}</Button>
+          <Button type="button" size="sm" disabled={busy} onClick={() => void mark("done")}>{ar ? "تأكيد الطلب" : "Confirm order"}</Button>
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>
         </div>
       )}

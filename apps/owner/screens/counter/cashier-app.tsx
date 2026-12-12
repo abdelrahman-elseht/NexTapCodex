@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
-import { PagerOrderCard, readPagerOrder } from "../pager-order";
+import { PagerOrderCard, readPagerOrder, type MarkAlready } from "../pager-order";
 import { setCounterPhone } from "../../counter-mode";
 import { tap } from "../../haptic";
 import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardView, type CounterState, type Lock } from "./counter-api";
@@ -198,7 +198,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
 
   return (
     <div className="grid gap-4">
-      <PagerOrderCard locale={ar ? "ar" : "en"} onMark={async (orderId, action) => (await counterCall(`${base}/orders/${encodeURIComponent(orderId)}`, { action })).ok}
+      <PagerOrderCard locale={ar ? "ar" : "en"} onMark={async (orderId, action) => { const answer = await counterCall<{ already?: MarkAlready }>(`${base}/orders/${encodeURIComponent(orderId)}`, { action });
+        return answer.ok ? answer.data.already ?? true : false; }}
         onStamp={async (orderId, idempotencyKey, guest) => {
           const answer = await counterCall<OrderStampAnswer>(`${base}/orders/${encodeURIComponent(orderId)}/stamp`, { idempotencyKey, ...guest });
           if (answer.ok) return readOrderStamp(answer.data, ar, state.pageTitle);

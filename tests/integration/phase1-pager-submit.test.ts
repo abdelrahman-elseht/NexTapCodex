@@ -466,6 +466,50 @@ describe("guest pager submission", () => {
       expect((await guardRows()).map((row) => row.state)).toEqual(["done"]);
     });
 
+    it("lets the guest read the status, the first confirm win, and the guest cancel a waiting order", async () => {
+      await addSubscription("s1");
+      const sent = await order("4", phoneA);
+      expect(sent.status).toBe(202);
+      const { orderId } = await sent.json() as { orderId: string };
+      expect(orderId).toBe(await lastOrderId());
+      const guest = (path: string, id = orderId) => app.request(`${submitUrl}/${path}`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify({ orderId: id }) }, env);
+      expect(await (await guest("status")).json()).toEqual({ state: "waiting" });
+      expect((await guest("status", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")).status).toBe(404);
+      // An order staff marked fake still reads waiting to the guest.
+      expect((await ownerMark(orderId, "ignore")).status).toBe(204);
+      expect(await (await guest("status")).json()).toEqual({ state: "waiting" });
+      await env.DB.prepare("UPDATE pager_push_subscriptions SET label='Ahmed' WHERE id='s1'").run();
+      const first = await app.request(`${ownerBase}/orders/${orderId}`, { method: "POST", headers: ownerHeaders, body: JSON.stringify({ action: "done", deviceId: "s1" }) }, env);
+      expect(first.status).toBe(204);
+      expect(await (await guest("status")).json()).toEqual({ state: "confirmed" });
+      const second = await ownerMark(orderId, "done");
+      expect(second.status).toBe(200);
+      expect(await second.json()).toEqual({ already: { by: "Ahmed", guestCancelled: false } });
+      // A confirmed order can no longer be cancelled by the guest.
+      expect((await guest("cancel")).status).toBe(409);
+      // A second, waiting order: the guest cancels it, staff get the notice, and a later confirm says so.
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      const again = await order("4", phoneA);
+      const next = (await again.json() as { orderId: string }).orderId;
+      const pushes = fetchMock.mock.calls.length;
+      expect(await (await guest("cancel", next)).json()).toEqual({ state: "cancelled" });
+      expect(fetchMock.mock.calls.length).toBe(pushes + 1);
+      expect(await (await guest("status", next)).json()).toEqual({ state: "cancelled" });
+      expect(await (await ownerMark(next, "done")).json()).toEqual({ already: { by: "", guestCancelled: true } });
+    });
+
+    it("marks the same items from the same table within 10 minutes as a possible repeat", async () => {
+      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      const lines = [{ name: "Falafel wrap", quantity: 2 }];
+      const key = await guard.repeatKey("pager-branch", "5", lines);
+      const send = async (repeatKey: string) => guard.guardOrder(env.DB, { pageId: "pager-branch", table: "5", device: await guard.deviceKey("pager-branch", crypto.randomUUID(), "192.0.2.10"), repeatKey });
+      expect(await send(key)).toMatchObject({ ok: true, repeat: false });
+      expect(await send(key)).toMatchObject({ ok: true, repeat: true });
+      expect(await send(await guard.repeatKey("pager-branch", "5", [{ name: "Falafel wrap", quantity: 3 }]))).toMatchObject({ ok: true, repeat: false });
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-660000").run();
+      expect(await send(key)).toMatchObject({ ok: true, repeat: false });
+    });
+
     it("the hourly cron removes rows older than 2 days", async () => {
       await addSubscription("s1");
       expect((await order("4", phoneA)).status).toBe(202);

@@ -64,7 +64,7 @@ export async function stampOrder(db: D1Database, secret: string, actor: StampAct
   const result = await stampCard(db, actor, { key: claim.phone_key, last3: claim.phone_last3, idempotencyKey, ...(claim.first_name ? { firstName: claim.first_name } : {}) }, now);
   await db.batch([
     db.prepare("UPDATE loyalty_order_claims SET stamped_at=? WHERE order_id=? AND stamped_at IS NULL").bind(now.toISOString(), orderId),
-    db.prepare("UPDATE pager_order_guard SET state='done' WHERE id=? AND page_id=? AND state='waiting'").bind(orderId, actor.pageId),
+    db.prepare("UPDATE pager_order_guard SET state='done',closed_by=? WHERE id=? AND page_id=? AND state='waiting'").bind(actor.cashierName.slice(0, 40), orderId, actor.pageId),
   ]);
   return { card: result.card, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, claim.phone_key),
     rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr };

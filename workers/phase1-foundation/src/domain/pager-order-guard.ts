@@ -20,8 +20,11 @@ const blockedLogGapMs = 60_000;
 /** Rows are kept this long, then the hourly cron removes them. */
 export const guardRetentionMs = 2 * 24 * 60 * 60_000;
 
+/** The same items again from the same table (or number) within this long reach staff as "Possible repeat" (flag, never block). */
+export const repeatWindowMs = 10 * 60_000;
+
 export type GuardResult =
-  | { ok: true; orderId: string; flagged: boolean }
+  | { ok: true; orderId: string; flagged: boolean; repeat: boolean }
   | { ok: false; reason: "device" | "table"; retryAfterSeconds: number };
 
 /** A table number as the guard counts it: "a3" and "A3" are the same table. */
@@ -35,10 +38,17 @@ export async function deviceKey(pageId: string, deviceId: string | undefined, ip
   return Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: number | null; ignored: number; blocked: number };
+/** 16 hex of SHA-256 over the page, the table (or the hashed number) and the ordered lines in order. No item names are kept. */
+export async function repeatKey(pageId: string, table: string, lines: Array<{ name: string; quantity: number; options?: string[] | undefined }>): Promise<string> {
+  const source = JSON.stringify([pageId, tableKey(table), lines.map((line) => [line.name.trim().toLowerCase(), line.quantity, line.options ?? []])]);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source)));
+  return Array.from(digest.slice(0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: number | null; ignored: number; blocked: number; repeats: number };
 
 /** One D1 round trip: reads this phone's and this table's recent rows, then writes the order (or one 'blocked' row). */
-export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; now?: number; newId?: () => string }): Promise<GuardResult> {
+export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; repeatKey?: string; now?: number; newId?: () => string }): Promise<GuardResult> {
   const now = input.now ?? Date.now();
   const newId = input.newId ?? (() => crypto.randomUUID());
   const orderId = newId();
@@ -53,14 +63,15 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND table_key=?4 AND state='waiting' AND created_at>?5) AS tableWaiting,
         (SELECT MIN(created_at) FROM pager_order_guard WHERE page_id=?1 AND table_key=?4 AND state='waiting' AND created_at>?5) AS oldestWaiting,
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state='ignored' AND created_at>?6) AS ignored,
-        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state='blocked' AND created_at>?6) AS blocked`)
-      .bind(pageId, device, deviceSince, table, waitingSince, flagSince),
-    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at)
-        SELECT ?1,?2,?3,?4,'waiting',?5
+        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state='blocked' AND created_at>?6) AS blocked,
+        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND table_key=?4 AND repeat_key=?7 AND state!='blocked' AND created_at>?8) AS repeats`)
+      .bind(pageId, device, deviceSince, table, waitingSince, flagSince, input.repeatKey ?? null, now - repeatWindowMs),
+    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,repeat_key)
+        SELECT ?1,?2,?3,?4,'waiting',?5,?9
         WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE page_id=?2 AND device_key=?4 AND state!='blocked' AND created_at>?6)
           AND (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?2 AND table_key=?3 AND state='waiting' AND created_at>?7) < ?8
         RETURNING id`)
-      .bind(orderId, pageId, table, device, now, deviceSince, waitingSince, tableWaitingMax),
+      .bind(orderId, pageId, table, device, now, deviceSince, waitingSince, tableWaitingMax, input.repeatKey ?? null),
     // Only when the order was refused, and at most once a minute per phone, so a script hammering the page writes little.
     db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at)
         SELECT ?1,?2,?3,?4,'blocked',?5
@@ -71,7 +82,7 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
   const stats = (statsResult?.results?.[0] ?? {}) as Partial<Stats>;
   if (insertResult?.results?.length) {
     const flagged = Number(stats.ignored ?? 0) >= flagAfterIgnored || Number(stats.blocked ?? 0) >= flagAfterBlocked;
-    return { ok: true, orderId, flagged };
+    return { ok: true, orderId, flagged, repeat: Number(stats.repeats ?? 0) > 0 };
   }
   if (stats.lastDevice != null) {
     return { ok: false, reason: "device", retryAfterSeconds: Math.max(1, Math.ceil((Number(stats.lastDevice) + deviceGapMs - now) / 1000)) };
@@ -85,13 +96,51 @@ export async function releaseOrder(db: D1Database, pageId: string, orderId: stri
   await db.prepare("DELETE FROM pager_order_guard WHERE id=? AND page_id=? AND state='waiting'").bind(orderId, pageId).run();
 }
 
-/** Staff finished an order ('done', which frees its table place) or marked it fake ('ignored', which flags the phone).
- * Either can be changed to the other. False when the order is not on this page or is too old to be kept. */
-export async function markPagerOrder(db: D1Database, pageId: string, orderId: string, action: "done" | "ignore"): Promise<boolean> {
-  const state = action === "ignore" ? "ignored" : "done";
-  const result = await db.prepare("UPDATE pager_order_guard SET state=? WHERE id=? AND page_id=? AND state IN ('waiting','done','ignored')")
-    .bind(state, orderId, pageId).run();
-  return (result.meta.changes ?? 0) > 0;
+/** How an order was closed before this tap: who confirmed it (a cashier's name or a phone's label, empty when it had
+ * none), or that the guest cancelled it because a waiter took it by hand. */
+export type ClosedBefore = { by: string; guestCancelled: boolean };
+export type MarkResult = { ok: true } | { ok: true; already: ClosedBefore } | { ok: false };
+
+/** Staff confirmed an order ('done', which frees its table place and closes the guest's order) or marked it fake
+ * ('ignored', which flags the phone). The first confirm wins: a later one changes nothing and answers who confirmed it
+ * (or that the guest cancelled it). Ignore still works on a confirmed order, and Confirm on an ignored one.
+ * { ok: false } when the order is not on this page or is too old to be kept. One D1 round trip. */
+export async function markPagerOrder(db: D1Database, pageId: string, orderId: string, action: "done" | "ignore", by = ""): Promise<MarkResult> {
+  if (action === "ignore") {
+    const result = await db.prepare("UPDATE pager_order_guard SET state='ignored' WHERE id=? AND page_id=? AND state IN ('waiting','done','ignored') AND guest_cancelled=0")
+      .bind(orderId, pageId).run();
+    return (result.meta.changes ?? 0) > 0 ? { ok: true } : { ok: false };
+  }
+  const [update, read] = await db.batch([
+    db.prepare("UPDATE pager_order_guard SET state='done',closed_by=? WHERE id=? AND page_id=? AND state IN ('waiting','ignored') RETURNING id")
+      .bind(by.slice(0, 40), orderId, pageId),
+    db.prepare("SELECT state,closed_by AS closedBy,guest_cancelled AS guestCancelled FROM pager_order_guard WHERE id=? AND page_id=?").bind(orderId, pageId),
+  ]);
+  if (update?.results?.length) return { ok: true };
+  const row = read?.results?.[0] as { state?: string; closedBy?: string | null; guestCancelled?: number } | undefined;
+  if (row?.state !== "done") return { ok: false };
+  return { ok: true, already: { by: row.closedBy ?? "", guestCancelled: Number(row.guestCancelled) === 1 } };
+}
+
+/** What the guest's page shows for its order: 'waiting' until staff confirm it (an order staff marked fake still reads
+ * 'waiting', so a spammer learns nothing), 'confirmed', or 'cancelled' after "Waiter took my order". null when the order
+ * is not on this page or was pruned. One D1 read; the order id (a random UUID only the guest's phone and staff phones
+ * know) is the guest's key. */
+export async function guestOrderState(db: D1Database, slug: string, orderId: string): Promise<"waiting" | "confirmed" | "cancelled" | null> {
+  const row = await db.prepare(`SELECT g.state,g.guest_cancelled AS guestCancelled FROM pager_order_guard g JOIN slug_registry s ON s.page_id=g.page_id
+    WHERE s.slug=? AND g.id=?`).bind(slug, orderId).first<{ state: string; guestCancelled: number }>();
+  if (!row || row.state === "blocked") return null;
+  if (row.state !== "done") return "waiting";
+  return Number(row.guestCancelled) === 1 ? "cancelled" : "confirmed";
+}
+
+/** The guest tapped "Waiter took my order": a waiting order closes ('done', so its table place frees) as cancelled by the
+ * guest. Returns the page and the table key for the staff notice, or null when the order is not waiting any more. */
+export async function cancelGuestOrder(db: D1Database, slug: string, orderId: string): Promise<{ pageId: string; table: string } | null> {
+  const row = await db.prepare(`UPDATE pager_order_guard SET state='done',guest_cancelled=1
+    WHERE id=?2 AND state='waiting' AND page_id=(SELECT page_id FROM slug_registry WHERE slug=?1) RETURNING page_id AS pageId,table_key AS tableKey`)
+    .bind(slug, orderId).first<{ pageId: string; tableKey: string }>();
+  return row ? { pageId: row.pageId, table: row.tableKey } : null;
 }
 
 /** Hourly cron: removes rows past retention until caught up, 2,000 a round and at most 20 rounds a run

@@ -11,7 +11,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { ownerPath, ownerRequest } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
-import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
+import { PagerOrderCard, usePagerOpenMessages, type MarkAlready } from "./screens/pager-order";
 import { readOrderStamp, type OrderStampAnswer } from "./screens/guest-card-share";
 import { ApiRequestError } from "@/apps/shared/api-client";
 import { QuickActions } from "./quick-actions";
@@ -260,8 +260,10 @@ function OwnerWorkspace({
       </div>
       )}
       {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
-      {activePage && <PagerOrderCard locale={locale} onMark={(orderId, action) => ownerRequest<void>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
-        { method: "POST", body: JSON.stringify({ action }) }).then(() => true, () => false)}
+      {activePage && <PagerOrderCard locale={locale} onMark={(orderId, action) => ownerRequest<{ already?: MarkAlready } | undefined>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
+        // This phone's pager id lets other phones see who confirmed it (pager-devices.ts keeps it under this key).
+        { method: "POST", body: JSON.stringify({ action, deviceId: localStorage.getItem(`nextap.pager.deviceId.${pageId}`) ?? undefined }) })
+        .then((answer) => answer?.already ?? true, () => false)}
         onStamp={(orderId, idempotencyKey, guest) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
           { method: "POST", body: JSON.stringify({ idempotencyKey, ...guest }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
           (error: unknown) => ({ ok: false as const, error: error instanceof ApiRequestError ? error.code : "offline" }))} />}
