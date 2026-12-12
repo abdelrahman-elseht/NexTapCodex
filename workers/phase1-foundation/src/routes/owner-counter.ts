@@ -12,6 +12,7 @@ import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp 
 import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
+import { markPagerOrder } from "../domain/pager-order-guard";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -71,6 +72,17 @@ const actorOf = (context: OwnerContext) => {
   const lock = context.get("counterLock")!;
   return { businessId: lock.businessId, pageId: lock.pageId, cashierId: lock.cashierId!, cashierName: lock.cashierName! };
 };
+
+// A cashier phone marks a guest order of its own page done or fake (domain/pager-order-guard.ts), like routes/owner-pager.ts.
+router.post(counter + "/orders/:orderId", async (context) => {
+  const denied = await requireCounter(context, false);
+  if (denied) return denied;
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]) }).strict());
+  const orderId = context.req.param("orderId") ?? "";
+  if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
+  const changed = await markPagerOrder(context.env.DB, context.get("counterLock")!.pageId, orderId, body.action);
+  return changed ? context.body(null, 204) : context.notFound();
+});
 
 // Tells the owner app whether this phone is in cashier mode, and where.
 router.get("/owner/counter", authenticateOwner, async (context) => {

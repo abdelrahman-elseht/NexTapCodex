@@ -8,7 +8,7 @@ import { LocaleProvider } from "@/apps/shared/locale";
 import type { NavigationGroup } from "@/apps/shared/types";
 import type { PaletteAction } from "@/apps/shared/action-palette";
 import { Button } from "@/apps/shared/components/ui/button";
-import { ownerRequest } from "./api";
+import { ownerPath, ownerRequest } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
 import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
@@ -261,7 +261,8 @@ function OwnerWorkspace({
       </div>
       )}
       {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
-      {activePage && <PagerOrderCard locale={locale} />}
+      {activePage && <PagerOrderCard locale={locale} onMark={(orderId, action) => ownerRequest<void>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
+        { method: "POST", body: JSON.stringify({ action }) }).then(() => true, () => false)} />}
       {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />

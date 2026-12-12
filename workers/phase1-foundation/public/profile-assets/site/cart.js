@@ -668,10 +668,13 @@
               })),
             });
             const response = await fetch(endpoint, {
-              method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+              // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits
+              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
             });
             if (response.status === 429) {
-              status.textContent = SiteCopy.t('Please wait a moment and try again');
+              // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
+              const reply = await response.json().catch(() => ({}));
+              status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);
               status.hidden = false;
               return;
             }

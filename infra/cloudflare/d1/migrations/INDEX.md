@@ -4,7 +4,7 @@ Purpose: Stores the ordered SQL migration series that creates and evolves the lo
 
 Boundary: Migrations are append-only schema changes; application queries, seed fixtures, and runtime recovery scripts live elsewhere.
 
-Important files: `0001_local_phase1_foundation.sql` through `0009_wifi_leads_entitlements.sql`, `0010_invitation_delivery_outbox.sql`, `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, `0015_pager_push_subscriptions.sql`, `0016_catalog_product_details.sql`, `0017_media_asset_renditions.sql`, `0018_media_companion_renditions.sql`, `0019_pager_tables.sql`, `0020_static_page_sync.sql`, and `0021_schedule_work_claimed_at.sql`.
+Important files: `0001_local_phase1_foundation.sql` through `0009_wifi_leads_entitlements.sql`, `0010_invitation_delivery_outbox.sql`, `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, `0015_pager_push_subscriptions.sql`, `0016_catalog_product_details.sql`, `0017_media_asset_renditions.sql`, `0018_media_companion_renditions.sql`, `0019_pager_tables.sql`, `0020_static_page_sync.sql`, `0021_schedule_work_claimed_at.sql`, `0022_loyalty_counter.sql`, and `0023_pager_order_guard.sql`.
 
 - `0013_catalog_product_descriptions.sql`: adds bounded bilingual `catalog_products.description_json` (default `'{}'`, 32 KiB SQL cap).
 - `0014_staff_lifecycle.sql`: adds `businesses.archived_at`, and `business_pages.revision`, `archived_at`, `archived_availability_state`, and `business_archive_availability_state` for reversible staff archive/restore.
@@ -19,3 +19,4 @@ Navigation: Parent [D1 index](../INDEX.md).
 - `0020_static_page_sync.sql`: adds `static_page_sync`, the pages whose static-host copies (`b/<slug>` in R2) still need refreshing.
 - `0021_schedule_work_claimed_at.sql`: adds `claimed_at` on `page_schedule_work`, when a cron run took the transition, so a claim left by a run that died is taken again after 15 minutes.
 - `0022_loyalty_counter.sql`: adds loyalty stamps and cashier mode: `loyalty_programs` (one per business), `counter_cashiers` (staff names and hashed PINs), `counter_locks` (phones in cashier mode, by a hashed cookie), `loyalty_cards` (keyed hash of the guest's phone, its last 3 digits, optional first name, stamp counts) and `loyalty_events` (stamps and free items, kept 90 days).
+- `0023_pager_order_guard.sql`: adds `pager_order_guard`, one small row per guest on-site order (table, hashed phone key, state, time; no items, name or note) for the order limits and spam flags; rows older than 2 days are pruned hourly.

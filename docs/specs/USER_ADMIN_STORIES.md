@@ -604,7 +604,7 @@ The values must never be copied into this catalog, tests, screenshots, PR descri
 
 **As a dine-in guest,** I want to enter my table number and name and send my order so staff can bring it to me.
 
-**Acceptance:** The guest submits the table number, their name (required), an optional note, and the cart items to the pager of that page (each branch, or the main page of a business with no branches). NexTap sends a push request and stores no order or pager payload.
+**Acceptance:** The guest submits the table number, their name (required), an optional note, and the cart items to the pager of that page (each branch, or the main page of a business with no branches). NexTap sends a push request and stores no order content or pager payload. Order limits (owner-approved 2026-12-12): one order per phone every 2 minutes and at most 3 waiting orders per table; a stopped guest sees why in English or Arabic. Staff can mark an order Done or Ignore it as fake; later orders from a phone with an ignored order, or one that kept hitting the limits, show a "check" flag. Only the table, a hashed phone key, the state and the time are kept, for 2 days.
 
 **Stage / coverage / risk / environment / fixture:** implemented locally / partial (integration tests and a manual browser check 2026-12-11) / high / local Worker and public browser / synthetic branch, single-location main page, cart, and subscribed device.
 

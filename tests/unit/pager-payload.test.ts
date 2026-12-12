@@ -26,4 +26,15 @@ describe("pager push payload", () => {
     expect(value.items.at(-1)?.n).toContain(`+${value.truncated} more items`);
     expect(payload.byteLength + 103).toBeLessThanOrEqual(4096);
   });
+
+  it("carries the order id and the spam flag for the staff's Done and Ignore", () => {
+    const read = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+    const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
+    expect(read(formatPagerPayload({ tableNumber: "3", orderId: id, flagged: true, items: [{ name: "Tea", quantity: 1 }] }))).toMatchObject({ o: id, f: 1 });
+    const plain = read(formatPagerPayload({ tableNumber: "3", orderId: id, items: [{ name: "Tea", quantity: 1 }] }));
+    expect(plain.o).toBe(id); expect(plain.f).toBeUndefined();
+    // Still there when the items had to be dropped to fit.
+    const huge = read(formatPagerPayload({ tableNumber: "3", orderId: id, flagged: true, items: Array.from({ length: 40 }, () => ({ name: "x".repeat(80), quantity: 1, options: Array(8).fill("y".repeat(60)) })) }));
+    expect(huge).toMatchObject({ o: id, f: 1 });
+  });
 });

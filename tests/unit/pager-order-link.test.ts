@@ -18,4 +18,11 @@ describe("pager order link", () => {
     const order = readPagerOrder(encode({ table: 5, items: [{ n: "x".repeat(500), q: -3 }, "bad"], truncated: 999 }));
     expect(order).toMatchObject({ table: "", items: [{ n: "x".repeat(120), q: 1 }], truncated: 40 });
   });
+
+  it("keeps a well-formed order id and the spam flag, and drops anything else", () => {
+    const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
+    expect(readPagerOrder(encode({ table: "7", items: [], id, flagged: true }))).toMatchObject({ id, flagged: true });
+    const odd = readPagerOrder(encode({ table: "7", items: [], id: "../x", flagged: "yes" }))!;
+    expect(odd.id).toBeUndefined(); expect(odd.flagged).toBeUndefined();
+  });
 });

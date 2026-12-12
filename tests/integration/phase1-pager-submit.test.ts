@@ -79,7 +79,9 @@ describe("guest pager submission", () => {
       VALUES (?, 'pager-branch', ?, ?, ?, 'now','now')`).bind(id, `https://push.example.test/${id}`, receiverPublic, authSecret).run();
     const push = await import("../../workers/phase1-foundation/src/domain/pager-push"); push.pagerPublicKeyCacheBust("pager-branch");
   }
-  const submit = (body: unknown = goodBody) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify(body) }, env);
+  // Each call is a new guest phone unless the body names one, so the one-order-per-phone limit stays out of the other tests.
+  const newPhone = () => ({ cookie: `nx_pager=${crypto.randomUUID()}` });
+  const submit = (body: unknown = goodBody) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() }, body: JSON.stringify(body) }, env);
 
   it("returns 202 when delivered and when one of several devices fails", async () => {
     await addSubscription("s1");
@@ -143,7 +145,7 @@ describe("guest pager submission", () => {
     expect(response.status).toBe(400);
   });
 
-  const submitTo = (slug: string) => app.request(`/api/pager/${slug}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(goodBody) }, env);
+  const submitTo = (slug: string) => app.request(`/api/pager/${slug}`, { method: "POST", headers: { "content-type": "application/json", ...newPhone() }, body: JSON.stringify(goodBody) }, env);
   const publish = (pageId: string, businessId: string) => env.DB.batch([
     env.DB.prepare(`INSERT INTO page_publications (id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at)
       VALUES (?,?,?,1,'{}','{}','main.html','${"b".repeat(64)}',0,'now','now')`).bind(`${pageId}-pub`, pageId, businessId),
@@ -251,6 +253,118 @@ describe("guest pager submission", () => {
       expect(list.subscriptions.map(({ id, label, tables }) => ({ id, label, tables }))).toEqual([
         { id: "w1", label: "Ahmed", tables: "1-3,9" }, { id: "w2", label: null, tables: null }]);
       expect((await owner("/settings", "PUT", { tableCount: 0 })).status).toBe(400);
+    });
+  });
+
+  describe("order limits and spam flags", () => {
+    const phoneA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const order = (table: string, deviceId: string | undefined, ip = "192.0.2.10") => app.request(submitUrl, { method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": ip, ...(deviceId ? { cookie: `nx_pager=${deviceId}` } : {}) },
+      body: JSON.stringify({ ...goodBody, tableNumber: table, idempotencyKey: crypto.randomUUID() }) }, env);
+    const pushedOrderIds = () => fetchMock.mock.calls.length;
+    const guardRows = async () => (await env.DB.prepare("SELECT state, table_key FROM pager_order_guard ORDER BY created_at, state").all<{ state: string; table_key: string }>()).results;
+    const ownerMark = (orderId: string, action: string) => app.request(`${ownerBase}/orders/${orderId}`, { method: "POST", headers: ownerHeaders, body: JSON.stringify({ action }) }, env);
+    const lastOrderId = async () => (await env.DB.prepare("SELECT id FROM pager_order_guard WHERE state!='blocked' ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ id: string }>())!.id;
+
+    it("lets one phone send one order, then asks it to wait about 2 minutes", async () => {
+      await addSubscription("s1");
+      expect((await order("4", phoneA)).status).toBe(202);
+      const second = await order("4", phoneA);
+      expect(second.status).toBe(429);
+      const reply = await second.json() as { error: string; reason: string; retryAfterSeconds: number };
+      expect(reply).toMatchObject({ error: "order_limit", reason: "device" });
+      expect(reply.retryAfterSeconds).toBeGreaterThan(100); expect(reply.retryAfterSeconds).toBeLessThanOrEqual(120);
+      expect(Number(second.headers.get("Retry-After"))).toBe(reply.retryAfterSeconds);
+      expect(pushedOrderIds()).toBe(1);
+      // Another phone on the same cafe Wi-Fi is not held back.
+      expect((await order("5", crypto.randomUUID())).status).toBe(202);
+    });
+
+    it("gives a phone without the cookie its own id, which then holds that phone's next order", async () => {
+      await addSubscription("s1");
+      const first = await order("4", undefined);
+      expect(first.status).toBe(202);
+      const cookie = first.headers.get("set-cookie") ?? "";
+      expect(cookie).toMatch(/^nx_pager=[0-9a-f-]{36};/);
+      expect(cookie).toMatch(/Path=\/api\/pager/); expect(cookie).toMatch(/HttpOnly/); expect(cookie).toMatch(/Secure/); expect(cookie).toMatch(/SameSite=Strict/);
+      const id = /^nx_pager=([0-9a-f-]{36})/.exec(cookie)![1]!;
+      expect((await order("6", id)).status).toBe(429);
+      // A phone that already has the cookie is not given a new one; another first-time guest on the same Wi-Fi is not held.
+      expect((await order("6", phoneA)).headers.get("set-cookie")).toBeNull();
+      expect((await order("6", undefined)).status).toBe(202);
+    });
+
+    it("holds a 4th waiting order on one table until staff mark one done", async () => {
+      await addSubscription("s1");
+      for (let i = 0; i < 3; i++) expect((await order("7", crypto.randomUUID())).status).toBe(202);
+      const fourth = await order("7", crypto.randomUUID());
+      expect(fourth.status).toBe(429);
+      expect(await fourth.json()).toMatchObject({ error: "order_limit", reason: "table" });
+      // "a7" is the same table key as "A7"; table 8 is unaffected.
+      expect((await order("8", crypto.randomUUID())).status).toBe(202);
+      expect((await ownerMark(await (await env.DB.prepare("SELECT id FROM pager_order_guard WHERE table_key='7' AND state='waiting' LIMIT 1").first<{ id: string }>())!.id, "done")).status).toBe(204);
+      expect((await order("7", crypto.randomUUID())).status).toBe(202);
+    });
+
+    it("does not hold the phone or the table when the ring reached nobody", async () => {
+      expect((await order("4", phoneA)).status).toBe(503);
+      expect(await guardRows()).toEqual([]);
+      await addSubscription("s1");
+      expect((await order("4", phoneA)).status).toBe(202);
+    });
+
+    // The flag travels inside the encrypted push, so these read the guard's answer for the phone's next order directly.
+    const nextOrderFlag = async (deviceId: string) => {
+      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      const result = await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "9", device: await guard.deviceKey("pager-branch", deviceId, "192.0.2.10") });
+      expect(result.ok).toBe(true);
+      return result.ok && result.flagged;
+    };
+
+    it("flags the next orders of a phone whose order staff ignored", async () => {
+      await addSubscription("s1");
+      expect((await order("4", phoneA)).status).toBe(202);
+      expect((await ownerMark(await lastOrderId(), "ignore")).status).toBe(204);
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      expect(await nextOrderFlag(phoneA)).toBe(true);
+      expect(await nextOrderFlag(crypto.randomUUID())).toBe(false);
+    });
+
+    it("flags a phone that kept hitting the limit, writing at most one stopped row a minute", async () => {
+      await addSubscription("s1");
+      expect((await order("4", phoneA)).status).toBe(202);
+      for (let i = 0; i < 5; i++) expect((await order("4", phoneA)).status).toBe(429);
+      expect((await guardRows()).filter((row) => row.state === "blocked")).toHaveLength(1);
+      // Two more stopped minutes: three in the last day.
+      for (let minute = 0; minute < 2; minute++) {
+        await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-61000 WHERE state='blocked'").run();
+        expect((await order("4", phoneA)).status).toBe(429);
+      }
+      expect((await guardRows()).filter((row) => row.state === "blocked")).toHaveLength(3);
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      expect(await nextOrderFlag(phoneA)).toBe(true);
+    });
+
+    it("lets only the page's staff mark its orders, and a cashier phone only its own page", async () => {
+      await addSubscription("s1");
+      expect((await order("4", phoneA)).status).toBe(202);
+      const id = await lastOrderId();
+      const collaborator = { ...ownerHeaders, "x-local-test-owner": "pager-collab", "x-local-test-owner-email": "pager-collab@example.test" };
+      expect((await app.request(`${ownerBase}/orders/${id}`, { method: "POST", headers: collaborator, body: JSON.stringify({ action: "done" }) }, env)).status).toBe(403);
+      expect((await ownerMark(id, "delete")).status).toBe(400);
+      expect((await ownerMark("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "done")).status).toBe(404);
+      expect((await app.request(`/owner/businesses/pager-other-business/pages/pager-other-main/pager/orders/${id}`, { method: "POST", headers: ownerHeaders, body: JSON.stringify({ action: "done" }) }, env)).status).not.toBe(204);
+      expect((await ownerMark(id, "ignore")).status).toBe(204);
+      expect((await ownerMark(id, "done")).status).toBe(204);
+      expect((await guardRows()).map((row) => row.state)).toEqual(["done"]);
+    });
+
+    it("the hourly cron removes rows older than 2 days", async () => {
+      await addSubscription("s1");
+      expect((await order("4", phoneA)).status).toBe(202);
+      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      expect(await guard.prunePagerOrderGuard(env.DB, new Date(Date.now() + 47 * 3_600_000))).toBe(0);
+      expect(await guard.prunePagerOrderGuard(env.DB, new Date(Date.now() + 49 * 3_600_000))).toBe(1);
     });
   });
 });

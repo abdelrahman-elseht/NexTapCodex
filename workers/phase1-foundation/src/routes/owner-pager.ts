@@ -8,6 +8,7 @@ import { formatTableList, maxTableCount, parseTableList } from "../domain/pager-
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
+import { markPagerOrder } from "../domain/pager-order-guard";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -98,6 +99,17 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
   if (!updated) return context.notFound();
   pagerPublicKeyCacheBust(pageId);
   return context.json({ id: context.req.param("subscriptionId"), label: body.label ? body.label : null, tables });
+});
+
+// Staff finished a guest order ("done", which frees its table's place) or marked it fake ("ignore", which flags the phone's next orders).
+router.post(owner + "/pager/orders/:orderId", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]) }).strict());
+  const orderId = context.req.param("orderId") ?? "";
+  if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
+  const changed = await markPagerOrder(context.env.DB, context.req.param("pageId") ?? "", orderId, body.action);
+  return changed ? context.body(null, 204) : context.notFound();
 });
 
 export default router;

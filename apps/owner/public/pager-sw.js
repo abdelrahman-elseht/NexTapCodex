@@ -57,14 +57,18 @@ self.addEventListener("push", (event) => {
   const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${item.o.join(", ")})` : ""}`).join("; ");
   // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
-  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد" } : { test: "Test ring", table: "Table", order: "New order" };
-  const body = isTest ? words.test : [summary, payload.note].filter(Boolean).join(" · ");
+  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا" } : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam" };
+  // `f`: this guest phone had an order ignored by staff, or kept hitting the order limits, in the last day.
+  const flagged = !isTest && payload.f === 1;
+  const body = isTest ? words.test : [flagged ? words.flag : "", summary, payload.note].filter(Boolean).join(" · ");
   // A tap opens this order on the page that sent it. Ids are checked so the address stays inside the owner app.
   const safeId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
   const pagePath = safeId(payload.b) && safeId(payload.p)
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
-  const order = isTest ? null : { table, name, items: items.slice(0, 40), note: typeof payload.note === "string" ? payload.note : "", truncated: Number(payload.truncated) || 0, receivedAt: Date.now() };
-  const title = isTest ? words.test : `${words.table} ${table}${name ? ` · ${name}` : ""}`;
+  const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
+  const order = isTest ? null : { table, name, items: items.slice(0, 40), note: typeof payload.note === "string" ? payload.note : "", truncated: Number(payload.truncated) || 0, receivedAt: Date.now(),
+    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}) };
+  const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${words.table} ${table}${name ? ` · ${name}` : ""}`;
   // one notification per request: two orders from the same table must not replace each other
   const tag = `pager-${table || "test"}-${Date.now()}`;
   const data = { url: pagePath, order };

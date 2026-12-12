@@ -200,7 +200,9 @@ describe("migrated scheduled publication lifecycle", () => {
     await runCron(hourlyEnv, Date.parse(startAt) + 3_600_000, WIFI_LEAD_EXPIRY_CRON);
     // The hourly run also deletes loyalty history older than 90 days (one bounded query each run).
     const loyaltyPrune = "DELETE FROM loyalty_events WHERE rowid IN (SELECT rowid FROM loyalty_events WHERE created_at<? LIMIT ?)";
-    expect(hourly.queries).toEqual([expiryQuery, loyaltyPrune, expiryQuery, loyaltyPrune]);
+    // ...and guest order-limit rows older than 2 days (domain/pager-order-guard.ts).
+    const guardPrune = "DELETE FROM pager_order_guard WHERE rowid IN (SELECT rowid FROM pager_order_guard WHERE created_at<? LIMIT ?)";
+    expect(hourly.queries).toEqual([expiryQuery, loyaltyPrune, guardPrune, expiryQuery, loyaltyPrune, guardPrune]);
     expect(await expiredLead.first()).toBeNull();
     expect(await DB.prepare("SELECT id FROM wifi_leads WHERE id = 'retained'").first()).toEqual({ id: "retained" });
     expect((await readActiveSnapshot(DB, output)).publicationId).toBe(activeSnapshot.publicationId);

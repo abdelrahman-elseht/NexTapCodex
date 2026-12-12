@@ -1,11 +1,16 @@
 // Owner card for one pager order opened from its notification. Owns reading the order from the address's `#order=`
 // part (put there by public/pager-sw.js; never sent to a server) and its copy. The workspace shows it only after the
-// owner's sign-in and access to the page are confirmed; NexTap stores no order.
+// owner's sign-in and access to the page are confirmed. NexTap stores no order content; Done and Ignore mark the
+// order's limit row (domain/pager-order-guard.ts) through the route the caller passes.
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 
-export type PagerOrder = { table: string; name: string; items: Array<{ n: string; q: number; o?: string[] }>; note: string; truncated: number; receivedAt: number };
+export type PagerOrder = { table: string; name: string; items: Array<{ n: string; q: number; o?: string[] }>; note: string; truncated: number; receivedAt: number;
+  /** Server id for Done / Ignore (orders sent before the order limits have none). */ id?: string;
+  /** The guest's phone had an order ignored, or kept hitting the order limits, in the last day. */ flagged?: boolean };
+/** Marks the order on the server; true when it worked. The owner app and the cashier screen each pass their own route. */
+export type MarkPagerOrder = (orderId: string, action: "done" | "ignore") => Promise<boolean>;
 
 const text = (value: unknown, max: number) => typeof value === "string" ? value.slice(0, max) : "";
 
@@ -25,7 +30,9 @@ export function readPagerOrder(hash: string): PagerOrder | null {
       return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}) }];
     }) : [];
     const receivedAt = Number(raw.receivedAt);
-    return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now() };
+    const id = typeof raw.id === "string" && /^[0-9a-f-]{36}$/.test(raw.id) ? raw.id : null;
+    return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
+      ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}) };
   } catch {
     return null;
   }
@@ -48,14 +55,24 @@ export function usePagerOpenMessages() {
   }, [navigate]);
 }
 
-export function PagerOrderCard({ locale }: { locale: "en" | "ar" }) {
+export function PagerOrderCard({ locale, onMark }: { locale: "en" | "ar"; onMark?: MarkPagerOrder }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [order, setOrder] = useState<PagerOrder | null>(() => readPagerOrder(location.hash));
-  useEffect(() => { setOrder(readPagerOrder(location.hash)); }, [location.hash]);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setOrder(readPagerOrder(location.hash)); setFailed(false); }, [location.hash]);
   if (!order) return null;
   const ar = locale === "ar";
   const close = () => { setOrder(null); navigate(`${location.pathname}${location.search}`, { replace: true }); };
+  // Done frees the table's place under the 3-waiting limit; Ignore marks it fake and flags that phone's next orders.
+  const mark = async (action: "done" | "ignore") => {
+    if (!order.id || !onMark || busy) return;
+    setBusy(true); setFailed(false);
+    const ok = await onMark(order.id, action).catch(() => false);
+    setBusy(false);
+    if (ok) close(); else setFailed(true);
+  };
   const time = new Date(order.receivedAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
   return (
     <section aria-labelledby="pager-order-title" className="mb-5 grid gap-3 rounded-lg border bg-card p-4">
@@ -77,6 +94,14 @@ export function PagerOrderCard({ locale }: { locale: "en" | "ar" }) {
       ) : <p className="text-sm text-muted-foreground">{ar ? "لا توجد أصناف في هذا الطلب." : "This order has no items."}</p>}
       {order.truncated > 0 && <p className="text-xs text-muted-foreground">{ar ? `و${order.truncated} أصناف أخرى لم تسعها الرسالة.` : `${order.truncated} more items did not fit in the notification.`}</p>}
       {order.note && <p className="text-sm"><span className="font-medium">{ar ? "ملاحظة: " : "Note: "}</span>{order.note}</p>}
+      {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
+      {order.id && onMark && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" disabled={busy} onClick={() => void mark("done")}>{ar ? "تم" : "Done"}</Button>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>
+        </div>
+      )}
+      {failed && <p role="alert" className="text-sm text-destructive">{ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again."}</p>}
     </section>
   );
 }

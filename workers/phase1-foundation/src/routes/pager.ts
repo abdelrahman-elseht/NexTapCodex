@@ -1,12 +1,15 @@
-// Owns public guest pager submission and rate limiting; excludes owner subscriptions and catalog validation.
+// Owns public guest pager submission, rate limiting and the order limits; excludes owner subscriptions and catalog validation.
 import { Hono } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { pagerBackground, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { tableNumberWithin } from "../domain/pager-tables";
+import { deviceKey, guardOrder, releaseOrder } from "../domain/pager-order-guard";
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
+const deviceCookie = "nx_pager";
 const schema = z.object({
   idempotencyKey: z.string().uuid(), tableNumber: z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9-]+$/),
   // The guest's name: required, one line, only passed on in the push (never stored).
@@ -43,9 +46,26 @@ router.post("/api/pager/:slug", async (c) => {
   if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
     console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
   }
-  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, tableNumber: parsed.data.tableNumber, customerName: parsed.data.customerName, ...(parsed.data.note ? { note: parsed.data.note } : {}),
+  // One order per phone every 2 minutes and at most 3 waiting per table (domain/pager-order-guard.ts). The phone is known by
+  // a random id in an HttpOnly cookie that only this route reads; a phone without one gets one now.
+  let phoneId = getCookie(c, deviceCookie) ?? "";
+  if (!/^[0-9a-f-]{36}$/.test(phoneId)) {
+    phoneId = crypto.randomUUID();
+    setCookie(c, deviceCookie, phoneId, { path: "/api/pager", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
+  }
+  const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: parsed.data.tableNumber, device: await deviceKey(page.pageId, phoneId, ip) });
+  if (!guard.ok) {
+    // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
+    const message = guard.reason === "table" ? "This table already has orders waiting. Please ask a staff member." : "You just sent an order. You can send another in {n} min.";
+    return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
+      429, { "Retry-After": String(guard.retryAfterSeconds) });
+  }
+  const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}),
+    tableNumber: parsed.data.tableNumber, customerName: parsed.data.customerName, ...(parsed.data.note ? { note: parsed.data.note } : {}),
     items: parsed.data.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
-  return result.delivered ? c.json({ accepted: true }, 202) : c.json({ error: "staff_unavailable" }, 503);
+  if (result.delivered) return c.json({ accepted: true }, 202);
+  await releaseOrder(c.env.DB, page.pageId, guard.orderId);
+  return c.json({ error: "staff_unavailable" }, 503);
 });
 export default router;

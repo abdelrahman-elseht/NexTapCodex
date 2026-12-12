@@ -190,7 +190,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
 
   return (
     <div className="grid gap-4">
-      <PagerOrderCard locale={ar ? "ar" : "en"} />
+      <PagerOrderCard locale={ar ? "ar" : "en"} onMark={async (orderId, action) => (await counterCall(`${base}/orders/${encodeURIComponent(orderId)}`, { action })).ok} />
       {!state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
       {!found ? (
         <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void run<{ card: CardView | null; last3: string }>("/lookup", { phone }, (data) => {
