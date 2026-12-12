@@ -57,6 +57,16 @@ describe("Phase 1 Worker runtime boundary", () => {
     await miniflare?.dispose();
   });
 
+  it("gives the local site preview the demo page's pager target only when LOCAL_DEMO_PAGE_SLUG is set", async () => {
+    // Without a target the preview's on-site orders never reach the pager and always show the "not sent" receipt.
+    const withoutSlug = await (await app.request("/local/preview/site", { headers: authHeaders }, env)).text();
+    expect(withoutSlug).toContain('"publicPageSlug":null');
+    const demoEnv = { ...env, LOCAL_DEMO_PAGE_SLUG: "synthetic-profile" } as Env;
+    const preview = await app.request("/local/preview/site", { headers: authHeaders }, demoEnv);
+    expect(preview.status).toBe(200);
+    expect(await preview.text()).toContain('"publicPageSlug":"synthetic-profile"');
+  });
+
   it("creates, edits, previews, and publishes a granted synthetic business profile", async () => {
     const noIdentity = await app.request("/admin/businesses", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}),

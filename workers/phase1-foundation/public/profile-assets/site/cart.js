@@ -187,7 +187,7 @@
       if (id === 'dine_in') return `
       <section class="cart-card">
         <div class="cart-head"><span class="slot"><svg class="ico ico-knife" aria-hidden="true"><use href="#site-icon-knife"/></svg></span><p class="cart-card-title">${SiteCopy.t('Table')}</p></div>
-        ${box('location', `<label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" name="table" type="text" enterkeyhint="next" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 12')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p>`)}
+        ${box('location', `<label class="cart-label" for="table-number">${SiteCopy.t('Table number')}</label><input class="cart-value table-number-input" id="table-number" name="table" type="text" enterkeyhint="next" value="${esc(details.tableNumber)}" placeholder="${SiteCopy.t('e.g. 1')}" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" autocomplete="off" aria-label="${SiteCopy.t('Table number')}"><p class="wifi-error pay-note" id="table-number-error" role="alert" hidden>${SiteCopy.t('Enter your table number')}</p>`)}
         ${field('name', 'user')}
       </section>`;
       if (id === 'delivery') return `

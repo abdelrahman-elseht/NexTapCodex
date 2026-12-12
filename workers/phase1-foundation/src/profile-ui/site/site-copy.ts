@@ -57,7 +57,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   ", ": "، ",
   "You save {amount}": "وفّرت {amount}",
   "{pct}% OFF": "خصم {pct}%",
-  "e.g. 12": "مثال: 12",
+  "e.g. 1": "مثال: 1",
   "instagram.com/yourname": "instagram.com/اسمك",
   "Update item": "تحديث الصنف",
   "Max 99 per item": "الحد الأقصى ٩٩ لكل صنف",

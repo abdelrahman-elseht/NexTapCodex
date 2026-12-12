@@ -109,8 +109,10 @@ app.get("/local/preview/site", authenticateStaff, (context) => {
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
   // ?lang=ar renders the Arabic (RTL) demo of the same page
   // dev:staff sets SITE_SCRIPT_BUNDLE: the page then loads its first-view scripts as one minified file (scripts/build-demo-public.mjs)
+  // and LOCAL_DEMO_PAGE_SLUG: an on-site order from this preview then rings that page's pager devices, as on /b/<slug>.
+  // Without it the preview has no page to send to and every on-site order shows the "not sent" receipt.
   return context.html(renderSitePage(context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile,
-    { scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true" }));
+    { scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true", publicPageSlug: context.env.LOCAL_DEMO_PAGE_SLUG || null }));
 });
 
 app.get("/local/preview/site-raw", authenticateStaff, (context) => {
