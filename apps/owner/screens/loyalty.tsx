@@ -8,7 +8,7 @@ import { ownerGet, ownerPath, ownerPost, ownerPut, ownerRequest, OwnerConflictEr
 import { setCounterPhone } from "../counter-mode";
 import { asError, PageHeader } from "../ui";
 import type { ContextProps } from "../types";
-import type { Program } from "./counter/counter-api";
+import { typedDigits, type Program } from "./counter/counter-api";
 
 type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null };
 type Phone = { id: string; label: string | null; cashierName: string | null; createdAt: string };
@@ -22,15 +22,34 @@ const codes: Record<string, [string, string]> = {
   too_many_cashiers: ["You can have up to 50 cashiers.", "الحد الأقصى ٥٠ كاشير."],
   too_many_counter_phones: ["Up to 20 phones can be in cashier mode.", "الحد الأقصى ٢٠ هاتفًا في وضع الكاشير."],
   loyalty_not_configured: ["Loyalty stamps are not set up on the server yet.", "أختام الولاء غير مُعدّة على الخادم بعد."],
-  invalid_request: ["Check the values: PINs are 4 to 6 digits.", "راجع القيم: الرقم السري من ٤ إلى ٦ أرقام."],
   invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],
   card_not_found: ["No card with this phone number.", "لا توجد بطاقة بهذا الرقم."],
 };
-function say(error: unknown, ar: boolean): string {
+// A refused form says what is wrong with that form, never another card's rule.
+const invalidBy: Record<Spot, [string, string]> = {
+  top: ["Check the values and try again.", "راجع القيم وحاول مرة أخرى."],
+  program: ["Check the program values and try again.", "راجع قيم البرنامج وحاول مرة أخرى."],
+  cashiers: ["Check the name and PIN: the PIN is 4 to 6 digits.", "راجع الاسم والرقم السري: من ٤ إلى ٦ أرقام."],
+  phones: ["Check the phone name.", "راجع اسم الهاتف."],
+  guest: ["Check the phone number.", "راجع رقم الهاتف."],
+};
+type Spot = "top" | "program" | "cashiers" | "phones" | "guest";
+function say(error: unknown, ar: boolean, at: Spot): string {
   const code = error instanceof OwnerConflictError ? error.code : (error as { code?: string } | null)?.code ?? "";
-  const pair = codes[code];
+  const pair = code === "invalid_request" ? invalidBy[at] : codes[code];
   return pair ? pair[ar ? 1 : 0] : asError(error).message;
 }
+
+type NumberKey = "stampsNeeded" | "cooldownMinutes" | "cashierDailyCap";
+const limits: Record<NumberKey, [number, number]> = { stampsNeeded: [2, 20], cooldownMinutes: [0, 1440], cashierDailyCap: [1, 2000] };
+/** Whole number in range from what was typed (Arabic digits too), or null. "01" reads as 1. */
+export function wholeIn(raw: string, [min, max]: [number, number]): number | null {
+  const digits = typedDigits(raw).trim();
+  if (!/^\d{1,5}$/.test(digits)) return null;
+  const value = Number(digits);
+  return value >= min && value <= max ? value : null;
+}
+export const pinOk = (raw: string) => /^\d{4,6}$/.test(typedDigits(raw).trim());
 
 export default function LoyaltySettings({ businessId, pageId, locale }: ContextProps) {
   const ar = locale === "ar";
@@ -38,8 +57,10 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
   const [settings, setSettings] = useState<Settings | null>(null);
   const [program, setProgram] = useState<Program | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const [notice, setNotice] = useState<{ at: Spot; text: string } | null>(null);
+  const [error, setErrorAt] = useState<{ at: Spot; text: string } | null>(null);
+  const [draft, setDraft] = useState<Record<NumberKey, string>>({ stampsNeeded: "", cooldownMinutes: "", cashierDailyCap: "" });
+  const [bad, setBad] = useState<Partial<Record<NumberKey | "rewardEn" | "rewardAr", true | undefined>>>({});
   const [busy, setBusy] = useState(false);
   const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "" });
   const [pinFor, setPinFor] = useState<{ id: string; pin: string } | null>(null);
@@ -51,38 +72,67 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
     try {
       const [loaded, daily] = await Promise.all([ownerGet<Settings>(businessId, pageId, "/loyalty/settings"), ownerGet<Summary>(businessId, pageId, "/loyalty/summary?days=14")]);
       setSettings(loaded); setProgram(loaded.program); setSummary(daily);
-    } catch (caught) { setError(say(caught, ar)); }
+      setDraft({ stampsNeeded: String(loaded.program.stampsNeeded), cooldownMinutes: String(loaded.program.cooldownMinutes), cashierDailyCap: String(loaded.program.cashierDailyCap) });
+    } catch (caught) { setErrorAt({ at: "top", text: say(caught, ar, "top") }); }
   };
   useEffect(() => { void load(); }, [businessId, pageId]);
 
-  const act = async (work: () => Promise<unknown>, done: string) => {
-    setBusy(true); setError(""); setNotice("");
-    try { await work(); setNotice(done); await load(); } catch (caught) { setError(say(caught, ar)); } finally { setBusy(false); }
+  const act = async (work: () => Promise<unknown>, done: string, at: Spot) => {
+    setBusy(true); setErrorAt(null); setNotice(null);
+    try { await work(); setNotice({ at, text: done }); await load(); return true; } catch (caught) { setErrorAt({ at, text: say(caught, ar, at) }); return false; } finally { setBusy(false); }
   };
+  // Each card shows its own result under it, so the owner sees it next to the button they pressed.
+  const errorAt = (at: Spot) => (error?.at === at ? <p role="alert" className="text-sm text-destructive">{error.text}</p>
+    : notice?.at === at ? <p role="status" className="text-sm">{notice.text}</p> : null);
   const field = "grid gap-1 text-sm";
   if (!settings || !program) {
-    return <div data-testid="owner-main" data-page="owner-loyalty"><PageHeader title={tr("Loyalty stamps", "أختام الولاء")} description="" />{error ? <p role="alert">{error}</p> : <p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>}</div>;
+    return <div data-testid="owner-main" data-page="owner-loyalty"><PageHeader title={tr("Loyalty stamps", "أختام الولاء")} description="" />{error ? <p role="alert">{error.text}</p> : <p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>}</div>;
   }
-  const number = (key: keyof Program, value: string) => setProgram({ ...program, [key]: Number(value) });
+  const typed = (key: NumberKey, value: string) => { setDraft({ ...draft, [key]: value }); setBad({ ...bad, [key]: undefined }); };
+  // On leaving the box, "01" becomes "1" and Arabic digits become Western ones, so the owner sees what will be saved.
+  const tidy = (key: NumberKey) => { const value = wholeIn(draft[key], [0, 99999]); if (value !== null) setDraft({ ...draft, [key]: String(value) }); };
+  const saveProgram = () => {
+    const next = { ...program, rewardEn: program.rewardEn.trim(), rewardAr: program.rewardAr.trim() };
+    const wrong: typeof bad = {};
+    for (const key of Object.keys(limits) as NumberKey[]) {
+      const value = wholeIn(draft[key], limits[key]);
+      if (value === null) wrong[key] = true; else next[key] = value;
+    }
+    if (!next.rewardEn) wrong.rewardEn = true;
+    if (!next.rewardAr) wrong.rewardAr = true;
+    setBad(wrong);
+    if (Object.keys(wrong).length) { setNotice(null); setErrorAt({ at: "program", text: tr("Fix the boxes marked in red above.", "صحّح الخانات المحددة بالأحمر أعلاه.") }); return; }
+    void act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), tr("Program saved.", "تم حفظ البرنامج."), "program");
+  };
+  const hint = (show: boolean | undefined, en: string, arabic: string) => (show ? <span className="text-xs text-destructive">{tr(en, arabic)}</span> : null);
+  const numberBox = (key: NumberKey, label: [string, string], rule: [string, string]) => (
+    <label className={field}>{tr(label[0], label[1])}
+      <Input type="text" inputMode="numeric" dir="ltr" value={draft[key]} aria-invalid={bad[key] ? true : undefined}
+        onChange={(event) => typed(key, event.target.value)} onBlur={() => tidy(key)} />
+      {hint(bad[key], rule[0], rule[1])}</label>
+  );
+  const newPinBad = newCashier.pin.length > 0 && !pinOk(newCashier.pin);
   return (
     <div data-testid="owner-main" data-page="owner-loyalty" className="grid gap-5">
       <PageHeader title={tr("Loyalty stamps", "أختام الولاء")}
         description={tr("Guests collect stamps by phone number at the counter. No SMS is sent; only the last 3 digits are shown to cashiers.",
           "يجمع الضيوف الأختام برقم الهاتف عند الكاشير. لا تُرسل رسائل؛ يرى الكاشير آخر ٣ أرقام فقط.")} />
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {errorAt("top")}
 
       <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Program", "البرنامج")}>
         <h2 className="font-semibold">{tr("Program", "البرنامج")}</h2>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={program.enabled} onChange={(event) => setProgram({ ...program, enabled: event.target.checked })} />{tr("Stamps are on", "الأختام مفعّلة")}</label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className={field}>{tr("Stamps for one free item", "أختام لكل هدية")}<Input type="number" min={2} max={20} value={program.stampsNeeded} onChange={(event) => number("stampsNeeded", event.target.value)} /></label>
-          <label className={field}>{tr("Minutes between stamps on one card", "دقائق بين ختمين لنفس البطاقة")}<Input type="number" min={0} max={1440} value={program.cooldownMinutes} onChange={(event) => number("cooldownMinutes", event.target.value)} /></label>
-          <label className={field}>{tr("Free item (English)", "الهدية (بالإنجليزية)")}<Input value={program.rewardEn} maxLength={60} onChange={(event) => setProgram({ ...program, rewardEn: event.target.value })} /></label>
-          <label className={field}>{tr("Free item (Arabic)", "الهدية (بالعربية)")}<Input value={program.rewardAr} maxLength={60} dir="rtl" onChange={(event) => setProgram({ ...program, rewardAr: event.target.value })} /></label>
-          <label className={field}>{tr("Most stamps one cashier can give a day", "أقصى أختام لكاشير في اليوم")}<Input type="number" min={1} max={2000} value={program.cashierDailyCap} onChange={(event) => number("cashierDailyCap", event.target.value)} /></label>
+          {numberBox("stampsNeeded", ["Stamps for one free item", "أختام لكل هدية"], ["Use 2 to 20 stamps.", "من ٢ إلى ٢٠ ختمًا."])}
+          {numberBox("cooldownMinutes", ["Minutes between stamps on one card", "دقائق بين ختمين لنفس البطاقة"], ["Use 0 to 1440 minutes.", "من ٠ إلى ١٤٤٠ دقيقة."])}
+          <label className={field}>{tr("Free item (English)", "الهدية (بالإنجليزية)")}<Input value={program.rewardEn} maxLength={60} aria-invalid={bad.rewardEn ? true : undefined} onChange={(event) => { setProgram({ ...program, rewardEn: event.target.value }); setBad({ ...bad, rewardEn: undefined }); }} />
+            {hint(bad.rewardEn, "Write the free item.", "اكتب الهدية.")}</label>
+          <label className={field}>{tr("Free item (Arabic)", "الهدية (بالعربية)")}<Input value={program.rewardAr} maxLength={60} dir="rtl" aria-invalid={bad.rewardAr ? true : undefined} onChange={(event) => { setProgram({ ...program, rewardAr: event.target.value }); setBad({ ...bad, rewardAr: undefined }); }} />
+            {hint(bad.rewardAr, "Write the free item.", "اكتب الهدية.")}</label>
+          {numberBox("cashierDailyCap", ["Most stamps one cashier can give a day", "أقصى أختام لكاشير في اليوم"], ["Use 1 to 2000.", "من ١ إلى ٢٠٠٠."])}
         </div>
-        <Button type="button" className="justify-self-start" disabled={busy} onClick={() => void act(() => ownerPut(businessId, pageId, "/loyalty/settings", program), tr("Program saved.", "تم حفظ البرنامج."))}>{tr("Save program", "حفظ البرنامج")}</Button>
+        {errorAt("program")}
+        <Button type="button" className="justify-self-start" disabled={busy} onClick={saveProgram}>{tr("Save program", "حفظ البرنامج")}</Button>
       </section>
 
       <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Cashiers", "الكاشير")}>
@@ -97,42 +147,47 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
                 <span className="flex gap-1">
                   <Button type="button" size="sm" variant="outline" onClick={() => setPinFor({ id: cashier.id, pin: "" })}>{tr("New PIN", "رقم جديد")}</Button>
                   <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
-                    { method: "PATCH", body: JSON.stringify({ active: !cashier.active }) }), cashier.active ? tr("Cashier turned off.", "تم إيقاف الكاشير.") : tr("Cashier turned on.", "تم تشغيل الكاشير."))}>
+                    { method: "PATCH", body: JSON.stringify({ active: !cashier.active }) }), cashier.active ? tr("Cashier turned off.", "تم إيقاف الكاشير.") : tr("Cashier turned on.", "تم تشغيل الكاشير."), "cashiers")}>
                     {cashier.active ? tr("Turn off", "إيقاف") : tr("Turn on", "تشغيل")}</Button>
                 </span>
               </div>
               {cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now() && <p className="text-xs">{tr("Locked after wrong PINs. Setting a new PIN unlocks.", "مقفول بعد محاولات خاطئة. الرقم الجديد يفتحه.")}</p>}
               {pinFor?.id === cashier.id && (
-                <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
-                  { method: "PATCH", body: JSON.stringify({ pin: pinFor.pin }) }), tr("PIN changed.", "تم تغيير الرقم السري.")).then(() => setPinFor(null)); }}>
+                <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); if (!pinOk(pinFor.pin)) return; void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
+                  { method: "PATCH", body: JSON.stringify({ pin: typedDigits(pinFor.pin).trim() }) }), tr("PIN changed.", "تم تغيير الرقم السري."), "cashiers").then((ok) => { if (ok) setPinFor(null); }); }}>
                   <Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinFor.pin} aria-label={tr("New PIN", "رقم جديد")}
                     onChange={(event) => setPinFor({ id: cashier.id, pin: event.target.value })} />
-                  <Button type="submit" disabled={busy}>{tr("Save", "حفظ")}</Button>
+                  <Button type="submit" disabled={busy || !pinOk(pinFor.pin)}>{tr("Save", "حفظ")}</Button>
+                  {pinFor.pin.length > 0 && !pinOk(pinFor.pin) && <span className="basis-full text-xs text-destructive">{tr("The PIN is 4 to 6 digits.", "الرقم السري من ٤ إلى ٦ أرقام.")}</span>}
                 </form>
               )}
             </li>
           ))}
         </ul>
         <form className="grid gap-2 sm:grid-cols-[1fr_auto_8rem_auto] sm:items-end" onSubmit={(event) => { event.preventDefault();
-          void act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", newCashier), tr("Cashier added.", "تمت إضافة الكاشير.")).then(() => setNewCashier({ name: "", role: "cashier", pin: "" })); }}>
+          if (!pinOk(newCashier.pin) || !newCashier.name.trim()) return;
+          void act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", { ...newCashier, name: newCashier.name.trim(), pin: typedDigits(newCashier.pin).trim() }), tr("Cashier added.", "تمت إضافة الكاشير."), "cashiers")
+            .then((ok) => { if (ok) setNewCashier({ name: "", role: "cashier", pin: "" }); }); }}>
           <label className={field}>{tr("Name", "الاسم")}<Input value={newCashier.name} maxLength={40} onChange={(event) => setNewCashier({ ...newCashier, name: event.target.value })} /></label>
           <label className={field}>{tr("Role", "الدور")}
             <select className="h-8 rounded-lg border bg-transparent px-2 text-sm" value={newCashier.role} onChange={(event) => setNewCashier({ ...newCashier, role: event.target.value as Cashier["role"] })}>
               <option value="cashier">{tr("Cashier", "كاشير")}</option><option value="manager">{tr("Manager", "مدير")}</option>
             </select></label>
-          <label className={field}>{tr("PIN", "الرقم السري")}<Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={newCashier.pin} onChange={(event) => setNewCashier({ ...newCashier, pin: event.target.value })} /></label>
-          <Button type="submit" disabled={busy || !newCashier.name.trim() || newCashier.pin.length < 4}>{tr("Add", "إضافة")}</Button>
+          <label className={field}>{tr("PIN", "الرقم السري")}<Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={newCashier.pin} aria-invalid={newPinBad ? true : undefined} onChange={(event) => setNewCashier({ ...newCashier, pin: event.target.value })} /></label>
+          <Button type="submit" disabled={busy || !newCashier.name.trim() || !pinOk(newCashier.pin)}>{tr("Add", "إضافة")}</Button>
+          {newPinBad && <span className="text-xs text-destructive sm:col-span-4">{tr("The PIN is 4 to 6 digits.", "الرقم السري من ٤ إلى ٦ أرقام.")}</span>}
         </form>
+        {errorAt("cashiers")}
       </section>
 
       <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Cashier mode", "وضع الكاشير")}>
         <h2 className="font-semibold">{tr("Cashier mode", "وضع الكاشير")}</h2>
         <p className="text-sm text-muted-foreground">{tr("On the counter phone, connect it in Pager devices first, then turn on cashier mode here. The phone then shows only orders and stamps; menu, offers and publishing are hidden until a manager's PIN is entered.",
           "على هاتف الكاشير، اربطه من أجهزة الاستدعاء أولًا، ثم شغّل وضع الكاشير هنا. بعدها يعرض الهاتف الطلبات والأختام فقط؛ وتختفي القائمة والعروض والنشر حتى يُدخل المدير رقمه السري.")}</p>
-        <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setBusy(true); setError("");
+        <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setBusy(true); setErrorAt(null);
           ownerPost(businessId, pageId, "/loyalty/counter-phones", { label: phoneLabel.trim() || null })
             .then(() => { setCounterPhone(true); window.location.replace("/owner/"); })
-            .catch((caught: unknown) => { setError(say(caught, ar)); setBusy(false); }); }}>
+            .catch((caught: unknown) => { setErrorAt({ at: "phones", text: say(caught, ar, "phones") }); setBusy(false); }); }}>
           <Input className="max-w-56" value={phoneLabel} maxLength={40} placeholder={tr("Phone name, e.g. Front counter", "اسم الهاتف، مثل الكاشير الأمامي")} onChange={(event) => setPhoneLabel(event.target.value)} />
           <Button type="submit" disabled={busy}>{tr("Turn on cashier mode on this phone", "شغّل وضع الكاشير على هذا الهاتف")}</Button>
         </form>
@@ -142,11 +197,12 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
               <li key={phone.id} className="flex items-center justify-between gap-2 rounded-lg border p-3">
                 <span>{phone.label ?? tr("Counter phone", "هاتف كاشير")}{phone.cashierName ? ` · ${phone.cashierName}` : ""}</span>
                 <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/counter-phones/${encodeURIComponent(phone.id)}`), { method: "DELETE" }),
-                  tr("Cashier mode turned off on that phone.", "تم إيقاف وضع الكاشير على ذلك الهاتف."))}>{tr("Turn off", "إيقاف")}</Button>
+                  tr("Cashier mode turned off on that phone.", "تم إيقاف وضع الكاشير على ذلك الهاتف."), "phones")}>{tr("Turn off", "إيقاف")}</Button>
               </li>
             ))}
           </ul>
         )}
+        {errorAt("phones")}
       </section>
 
       {summary && (
@@ -170,11 +226,12 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
           <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={guestPhone} onChange={(event) => { setGuestPhone(event.target.value); setConfirmRemove(false); }} aria-label={tr("Guest's phone number", "رقم هاتف الضيف")} />
           {confirmRemove ? (
             <Button type="button" variant="destructive" disabled={busy} onClick={() => void act(() => ownerPost(businessId, pageId, "/loyalty/remove-guest", { phone: guestPhone }),
-              tr("Guest removed.", "تم حذف الضيف.")).then(() => { setGuestPhone(""); setConfirmRemove(false); })}>{tr("Yes, delete the card", "نعم، احذف البطاقة")}</Button>
+              tr("Guest removed.", "تم حذف الضيف."), "guest").then((ok) => { setConfirmRemove(false); if (ok) setGuestPhone(""); })}>{tr("Yes, delete the card", "نعم، احذف البطاقة")}</Button>
           ) : (
             <Button type="button" variant="outline" disabled={!guestPhone.trim()} onClick={() => setConfirmRemove(true)}>{tr("Remove", "حذف")}</Button>
           )}
         </div>
+        {errorAt("guest")}
       </section>
     </div>
   );
