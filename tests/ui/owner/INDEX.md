@@ -6,5 +6,6 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `live-editor-contract.test.ts`: bridge message parsing, sparse draft normalization, offer form conversion, and publish issue mapping for the live editor.
 - `counter-ring-host.test.tsx`: counter mode screens (paused bar after reopening, full-screen ring with one button, order list after silencing, Arabic words).
 - `test-pass-fixes.test.tsx`: fixes from the Dec 12 phone test pass (update bar at the bottom, Schedules editor closed on open, plain labels for roles, media, errors, page access and invite results, the action menu listing every menu page, and analytics numbers).
+- `schedule-time.test.ts`: schedule date pickers in the page's time zone (Cairo winter and summer, a clock-change day, bad input).
 - `owner-api.test.ts`: owner API fences, including the business revision for people changes and the one retry after `stale_revision`.
 - `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs).

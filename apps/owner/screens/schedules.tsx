@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { ownerGet, ownerPost, ownerPut } from "../api";
 import { labels, asError, PageHeader, Frame } from "../ui";
+import { utcToLocalInput, localInputToUtc, utcOffsetAt } from "@/apps/owner/schedule-time";
 import type { ContextProps, Schedule } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerScheduleDraftFields, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
@@ -27,8 +28,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [timezone, setTimezone] = useState("Africa/Cairo");
   const [allDay, setAllDay] = useState(false);
   const [selectedUtcOffset, setSelectedUtcOffset] = useState("");
-  const [startsAtUtc, setStartsAtUtc] = useState("");
-  const [endsAtUtc, setEndsAtUtc] = useState("");
+  // Owners pick dates and times in the page's time zone; the API gets UTC instants.
+  const [startLocal, setStartLocal] = useState("");
+  const [endLocal, setEndLocal] = useState("");
   const [draft, setDraft] = useState<unknown>([]);
   const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
   const [busy, setBusy] = useState(false);
@@ -72,12 +74,14 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     setTimezone(schedule?.timezone ?? "Africa/Cairo");
     setAllDay(schedule?.allDay ?? false);
     setSelectedUtcOffset(schedule?.selectedUtcOffset ?? "");
-    setStartsAtUtc(schedule?.startsAtUtc ?? "");
-    setEndsAtUtc(schedule?.endsAtUtc ?? "");
+    setStartLocal(utcToLocalInput(schedule?.startsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
+    setEndLocal(utcToLocalInput(schedule?.endsAtUtc, schedule?.timezone ?? "Africa/Cairo"));
     const nextDraft = schedule?.draft ?? (nextKind === "weekly_hours" ? [] : {});
     setDraft(nextDraft);
     setNotice("");
   }
+  const startsAtUtc = localInputToUtc(startLocal, timezone);
+  const endsAtUtc = localInputToUtc(endLocal, timezone);
   const saveProblem = scheduleSaveProblem({ kind, startsAtUtc, endsAtUtc, draft }, locale);
   async function save() {
     if (saveProblem) { setNotice(saveProblem); return; }
@@ -98,7 +102,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           expectedGeneration: selected?.generation ?? 0,
           timezone,
           allDay,
-          selectedUtcOffset,
+          selectedUtcOffset: allDay && startsAtUtc ? utcOffsetAt(startsAtUtc, timezone) || selectedUtcOffset : selectedUtcOffset,
           startsAtUtc,
           endsAtUtc,
           draft,
@@ -331,39 +335,25 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           {kind !== "weekly_hours" && (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">
-                {locale === "en"
-                  ? "Starts at (ISO UTC)"
-                  : "وقت البدء (ISO UTC)"}
+                {locale === "en" ? "Starts" : "يبدأ"}
                 <Input
-                  value={startsAtUtc}
-                  onChange={(event) => setStartsAtUtc(event.target.value)}
-                  placeholder="2026-12-08T10:00:00+00:00"
+                  type="datetime-local"
+                  value={startLocal}
+                  onChange={(event) => setStartLocal(event.target.value)}
                 />
               </label>
               <label className="grid gap-1 text-sm">
-                {locale === "en"
-                  ? "Ends at (ISO UTC)"
-                  : "وقت الانتهاء (ISO UTC)"}
+                {locale === "en" ? "Ends" : "ينتهي"}
                 <Input
-                  value={endsAtUtc}
-                  onChange={(event) => setEndsAtUtc(event.target.value)}
-                  placeholder="2026-12-08T12:00:00+00:00"
+                  type="datetime-local"
+                  value={endLocal}
+                  min={startLocal || undefined}
+                  onChange={(event) => setEndLocal(event.target.value)}
                 />
               </label>
-              {allDay && (
-                <label className="grid gap-1 text-sm">
-                  {locale === "en"
-                    ? "Selected UTC offset"
-                    : "إزاحة التوقيت المختارة"}
-                  <Input
-                    value={selectedUtcOffset}
-                    onChange={(event) =>
-                      setSelectedUtcOffset(event.target.value)
-                    }
-                    placeholder="+02:00"
-                  />
-                </label>
-              )}
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                {locale === "en" ? `Times are in ${timezone}.` : `الأوقات بتوقيت ${timezone}.`}
+              </p>
             </div>
           )}
           <label className="flex min-h-11 items-center gap-2 text-sm">
