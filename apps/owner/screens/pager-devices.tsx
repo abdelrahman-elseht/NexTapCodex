@@ -51,8 +51,10 @@ const en = {
   denied:
     "Notifications are blocked for this site. Allow notifications in the browser's site settings, then reload this page.",
   connect: "Connect this device",
+  connectAgain: "Connect again",
   connecting: "Connecting…",
   connected: "This device is connected.",
+  ringsHere: "This device is connected and rings for new orders.",
   devices: "Connected devices",
   thisDevice: "This device",
   added: "Added",
@@ -90,8 +92,10 @@ const copy: Record<"en" | "ar", typeof en> = {
     denied:
       "الإشعارات محظورة لهذا الموقع. اسمح بالإشعارات من إعدادات الموقع في المتصفح، ثم أعد تحميل الصفحة.",
     connect: "ربط هذا الجهاز",
+    connectAgain: "ربط مرة أخرى",
     connecting: "جار الربط…",
     connected: "تم ربط هذا الجهاز.",
+    ringsHere: "هذا الجهاز مرتبط ويرن عند وصول طلب جديد.",
     devices: "الأجهزة المرتبطة",
     thisDevice: "هذا الجهاز",
     added: "أضيف في",
@@ -255,6 +259,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     }
   }
 
+  const thisConnected = devices?.some((device) => device.thisDevice) ?? false;
   const supportText: Partial<Record<PagerSupport, string>> = {
     unsupported: t.unsupported,
     "ios-needs-home-screen": t.iosHomeScreen,
@@ -336,21 +341,24 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             {support && supportText[support] && (
               <p className="text-sm">{supportText[support]}</p>
             )}
+            {thisConnected && <p className="text-sm font-medium">{t.ringsHere}</p>}
+            {/* Once connected, the button stays for a reconnect (new permission, new phone setup) but reads as the quiet choice. */}
             <Button
               type="button"
+              variant={thisConnected ? "outline" : "default"}
               className="relative"
               data-quick-action="connect-device"
               onClick={() => { tap(); void connect(); }}
               disabled={support !== "ok" || busy !== null}
             >
-              {busy === "connect" ? t.connecting : t.connect}
+              {busy === "connect" ? t.connecting : thisConnected ? t.connectAgain : t.connect}
               <TapHit />
             </Button>
           </div>
         </Frame>
         <Frame title={ringCopy[locale].title}>
           <div className="grid gap-4" data-quick-action="counter-mode">
-            <CounterRingCard locale={locale} connected={devices?.some((device) => device.thisDevice) ?? false} />
+            <CounterRingCard locale={locale} connected={thisConnected} />
             <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
               try { await saveCounterRingRemote(businessId, pageId, value); setRingRemote(value); return true; } catch { return false; }
             }} />

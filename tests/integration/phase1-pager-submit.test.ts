@@ -164,6 +164,18 @@ describe("guest pager submission", () => {
     expect((await submitTo("pager-other-main")).status).toBe(404);
   });
 
+  it("takes orders for the demo's own unpublished page only in a local or demo Worker", async () => {
+    // The hosted demo's customer page is /local/preview/site; its page is never published, and orders must still ring.
+    await env.DB.prepare("UPDATE business_pages SET published_publication_id=NULL WHERE id='pager-branch'").run();
+    await addSubscription("demo-phone");
+    const send = (key: string, overrides: Partial<Env>) => app.request(submitUrl, { method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10", ...newPhone() },
+      body: JSON.stringify({ ...goodBody, idempotencyKey: key }) }, { ...env, ...overrides });
+    expect((await send("55555555-5555-4555-8555-555555555551", { LOCAL_DEMO_PAGE_SLUG: "pager-other-main" })).status).toBe(404);
+    expect((await send("55555555-5555-4555-8555-555555555552", { APP_ENV: "production", LOCAL_DEMO_PAGE_SLUG: "pager-branch" })).status).toBe(404);
+    expect((await send("55555555-5555-4555-8555-555555555553", { LOCAL_DEMO_PAGE_SLUG: "pager-branch" })).status).toBe(202);
+  });
+
   it("returns 404 for a main page whose business has branches", async () => {
     await env.DB.prepare("INSERT INTO slug_registry(slug,page_id,kind,created_at) VALUES ('pager-main','pager-main','canonical','now')").run();
     await publish("pager-main", "pager-business");

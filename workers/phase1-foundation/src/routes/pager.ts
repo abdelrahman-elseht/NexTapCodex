@@ -70,12 +70,15 @@ router.post("/api/pager/:slug", async (c) => {
   if (order.phone && !phone) return c.json({ error: "invalid_phone" }, 422);
   const limiterResults = await Promise.all([c.env.PAGER_IP_LIMITER.limit({ key: `${ip}:${slug}` }), c.env.PAGER_PAGE_LIMITER.limit({ key: slug }), c.env.PAGER_DEDUPE_LIMITER.limit({ key: parsed.data.idempotencyKey })]);
   if (limiterResults.some((r) => !r.success)) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
+  // The local and hosted demo's own page (APP_ENV local, LOCAL_DEMO_PAGE_SLUG) takes orders from /local/preview/site before
+  // it is ever published, as that preview is its customer page; every other page must be published.
+  const demoPage = c.env.APP_ENV === "local" && Boolean(c.env.LOCAL_DEMO_PAGE_SLUG) && c.env.LOCAL_DEMO_PAGE_SLUG === slug;
   const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn FROM slug_registry s
     JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id
     LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN page_counter_settings cs ON cs.page_id=p.id
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id
-    WHERE s.slug=? AND ${operatingPageCondition("p")} AND p.published_publication_id IS NOT NULL AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null }>();
+    WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   // With a table count set, only tables 1 to that count can order; the guest page shows the range from tableCount.
   // A delivery or pickup order has no table: it rings every phone.

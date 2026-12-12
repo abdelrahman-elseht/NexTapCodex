@@ -39,6 +39,10 @@ keep it, so connected phones keep ringing. No key is printed or committed. To us
 `DEMO_VAPID_PUBLIC_KEY`, `DEMO_VAPID_PRIVATE_KEY` and `DEMO_VAPID_SUBJECT` as staging secrets (a new pair disconnects every
 connected phone).
 
+On-site orders from the customer demo (`/local/preview/site`) go to the seeded page `synthetic-profile`. That page is never
+published, so the order route accepts it unpublished only in a Worker with `APP_ENV=local` and `LOCAL_DEMO_PAGE_SLUG` naming
+it (routes/pager.ts); every real page still has to be published. The receipt says Sent once a connected phone took the push.
+
 On an iPhone the owner app has to be added to the Home Screen (Share > Add to Home Screen) and opened from there before
 it can connect, as on the real site.
 
