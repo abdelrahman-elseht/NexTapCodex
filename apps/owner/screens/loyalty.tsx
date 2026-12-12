@@ -13,6 +13,7 @@ import { typedDigits, type Program } from "./counter/counter-api";
 type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null };
 type Phone = { id: string; label: string | null; cashierName: string | null; createdAt: string };
 type Settings = { program: Program; cashiers: Cashier[]; phones: Phone[] };
+type GuestCard = { stamps: number; rewardsReady: number; stampsNeeded: number; firstName: string | null; last3: string };
 type Summary = { days: Array<{ day: string; stamps: number; rewards: number; undone: number }>; cashiers: Array<{ name: string; stamps: number; rewards: number; undone: number }>; cards: number };
 
 const codes: Record<string, [string, string]> = {
@@ -23,7 +24,8 @@ const codes: Record<string, [string, string]> = {
   too_many_counter_phones: ["Up to 20 phones can be in cashier mode.", "الحد الأقصى ٢٠ هاتفًا في وضع الكاشير."],
   loyalty_not_configured: ["Loyalty stamps are not set up on the server yet.", "أختام الولاء غير مُعدّة على الخادم بعد."],
   invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],
-  card_not_found: ["No card with this phone number.", "لا توجد بطاقة بهذا الرقم."],
+  card_not_found: ["No card for this number.", "لا توجد بطاقة لهذا الرقم."],
+  invalid_stamps: ["Choose a stamp count within the allowed range.", "اختر عدد أختام ضمن النطاق المسموح."],
 };
 // A refused form says what is wrong with that form, never another card's rule.
 const invalidBy: Record<Spot, [string, string]> = {
@@ -67,6 +69,10 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
   const [phoneLabel, setPhoneLabel] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [fixPhone, setFixPhone] = useState("");
+  const [fixCard, setFixCard] = useState<GuestCard | null>(null);
+  const [fixStamps, setFixStamps] = useState(0);
+  const [confirmFix, setConfirmFix] = useState(false);
 
   const load = async () => {
     try {
@@ -233,6 +239,32 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
         </div>
         {errorAt("guest")}
       </section>
+
+      {program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام ضيف")}>
+        <h2 className="font-semibold">{tr("Fix a guest's stamps", "تصحيح أختام ضيف")}</h2>
+        <div className="flex flex-wrap gap-2">
+          <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={fixPhone} aria-label={tr("Guest's phone number", "رقم هاتف الضيف")}
+            onChange={(event) => { setFixPhone(event.target.value); setFixCard(null); setConfirmFix(false); }} />
+          <Button type="button" variant="outline" disabled={busy || !fixPhone.trim()} onClick={() => void (async () => {
+            setErrorAt(null); setNotice(null); setConfirmFix(false);
+            try { const card = await ownerPost<GuestCard>(businessId, pageId, "/loyalty/guest-card", { phone: fixPhone }); setFixCard(card); setFixStamps(card.stamps); }
+            catch (caught) { setFixCard(null); setErrorAt({ at: "guest", text: say(caught, ar, "guest") }); }
+          })()}>{tr("Find", "بحث")}</Button>
+        </div>
+        {fixCard && <div className="grid gap-3">
+          <p className="text-sm">{`${fixCard.firstName ? `${fixCard.firstName} · ` : ""}•••${fixCard.last3} · ${fixCard.stamps} ${tr("stamps", "أختام")} · ${fixCard.rewardsReady} ${tr("rewards ready", "مكافآت جاهزة")}`}</p>
+          <div className="flex items-center gap-3">
+            <Button type="button" variant="outline" size="touch-icon" aria-label={tr("Remove one stamp", "إنقاص ختم")} disabled={busy || fixStamps <= 0 || confirmFix} onClick={() => setFixStamps(fixStamps - 1)}>−</Button>
+            <span className="min-w-12 text-center text-2xl font-semibold" aria-live="polite">{fixStamps}</span>
+            <Button type="button" variant="outline" size="touch-icon" aria-label={tr("Add one stamp", "إضافة ختم")} disabled={busy || fixStamps >= fixCard.stampsNeeded * 10 || confirmFix} onClick={() => setFixStamps(fixStamps + 1)}>+</Button>
+            {confirmFix ? <Button type="button" variant="destructive" disabled={busy} onClick={() => void act(() => ownerPost(businessId, pageId, "/loyalty/fix-count", { phone: fixPhone, stamps: fixStamps }), tr("Saved.", "تم الحفظ."), "guest").then((ok) => {
+              setConfirmFix(false); if (ok) setFixCard({ ...fixCard, stamps: fixStamps, rewardsReady: Math.floor(fixStamps / fixCard.stampsNeeded) });
+            })}>{tr("Confirm change", "تأكيد التغيير")}</Button> : <Button type="button" disabled={busy || fixStamps === fixCard.stamps} onClick={() => setConfirmFix(true)}>{tr("Save", "حفظ")}</Button>}
+          </div>
+          {confirmFix && <p role="alert">{tr(`Change stamps from ${fixCard.stamps} to ${fixStamps}?`, `تغيير الأختام من ${fixCard.stamps} إلى ${fixStamps}؟`)}</p>}
+        </div>}
+        {errorAt("guest")}
+      </section>}
     </div>
   );
 }

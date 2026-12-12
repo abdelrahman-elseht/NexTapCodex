@@ -2,6 +2,7 @@
 // ranges and the 4 to 6 digit PIN. Excludes the screen's layout and server rules, which the Worker tests own.
 import { describe, expect, it } from "vitest";
 import { pinOk, wholeIn } from "@/apps/owner/screens/loyalty";
+import { readFileSync } from "node:fs";
 
 describe("loyalty settings input", () => {
   it("reads 01 as 1 and Arabic digits as Western ones", () => {
@@ -25,5 +26,15 @@ describe("loyalty settings input", () => {
     expect(pinOk("123")).toBe(false);
     expect(pinOk("1234567")).toBe(false);
     expect(pinOk("12a4")).toBe(false);
+  });
+
+  it("shows the guest stamp correction flow in English and Arabic", () => {
+    const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
+    for (const label of ["Fix a guest's stamps", "تصحيح أختام ضيف", "Find", "بحث", "Save", "حفظ", "Confirm change", "تأكيد التغيير", "Saved.", "تم الحفظ.", "Change stamps from", "تغيير الأختام من"]) {
+      expect(screen).toContain(label);
+    }
+    expect(screen).toContain("/loyalty/guest-card");
+    expect(screen).toContain("/loyalty/fix-count");
+    expect(screen).toContain("fixStamps >= fixCard.stampsNeeded * 10");
   });
 });

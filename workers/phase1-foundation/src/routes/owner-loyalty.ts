@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
-import { getProgram, loyaltySummary, removeCard, saveProgram } from "../domain/loyalty";
+import { getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
 import { claimOrderByPhone, createCardLink, stampOrder } from "../domain/loyalty-guest";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
@@ -95,6 +95,30 @@ router.post(owner + "/remove-guest", async (context) => {
   if (!phone) throw new DomainError("invalid_phone", 422);
   const removed = await removeCard(context.env.DB, businessOf(context), await phoneKey(loyaltyPhoneSecret(context.env), businessOf(context), phone));
   return removed ? context.json({ removed: true }) : context.json({ error: "card_not_found" }, 404);
+});
+
+router.post(owner + "/guest-card", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone: z.string().min(1).max(40) }).strict());
+  const phone = normalizePhone(body.phone);
+  if (!phone) throw new DomainError("invalid_phone", 422);
+  const businessId = businessOf(context);
+  const { card } = await lookupCard(context.env.DB, businessId, await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone), new Date());
+  if (!card) return context.json({ error: "card_not_found" }, 404);
+  return context.json({ stamps: card.stamps, rewardsReady: card.rewardsReady, stampsNeeded: card.stampsNeeded, firstName: card.firstName, last3: card.last3 });
+});
+
+router.post(owner + "/fix-count", async (context) => {
+  const denied = await authorizeBranch(context);
+  if (denied) return denied;
+  const body = await input(context, z.object({ phone: z.string().min(1).max(40), stamps: z.number().int().min(0).max(200) }).strict());
+  const phone = normalizePhone(body.phone);
+  if (!phone) throw new DomainError("invalid_phone", 422);
+  const businessId = businessOf(context);
+  const result = await setStampCount(context.env.DB, { businessId, key: await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone),
+    stamps: body.stamps, actor: context.get("ownerActor")!.identityId }, new Date());
+  return context.json({ before: result.before, after: result.after });
 });
 
 // One-tap stamp from an order card in the owner app (no cashier signed in: the stamp is recorded as "Owner app"). It also

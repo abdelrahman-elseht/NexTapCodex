@@ -189,6 +189,28 @@ describe("loyalty stamps and cashier mode", () => {
     expect(await json(await call(settings + "/remove-guest", { body: { phone } }))).toEqual({ error: "card_not_found" });
   });
 
+  it("lets an owner find a card and correct its stamps with a private audit row", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    for (let n = 1; n <= 7; n += 1) {
+      await DB.prepare("UPDATE loyalty_cards SET last_stamp_at=?").bind(old).run();
+      await call(counter + "/stamp", { body: { phone, firstName: "Ali", idempotencyKey: `fixstamp-${String(n).padStart(4, "0")}` }, cookie });
+    }
+    const found = await call(settings + "/guest-card", { body: { phone } });
+    expect(found.status).toBe(200);
+    expect(await json(found)).toMatchObject({ stamps: 7, rewardsReady: 2, stampsNeeded: 3, firstName: "Ali", last3: "678" });
+    expect(await json(await call(settings + "/fix-count", { body: { phone, stamps: 5 } }))).toEqual({ before: 7, after: 5 });
+    expect((await json(await call(counter + "/lookup", { body: { phone }, cookie }))).card).toMatchObject({ stamps: 5, rewardsReady: 1 });
+    const audit = await DB.prepare("SELECT actor_id,metadata_json FROM audit_events WHERE operation='loyalty_stamp_count_corrected'").first<{ actor_id: string; metadata_json: string }>();
+    expect(audit?.actor_id).toBe("loyal-owner-id");
+    expect(JSON.parse(audit!.metadata_json)).toEqual({ phone_last3: "678", before: 7, after: 5 });
+    expect(audit!.metadata_json).not.toContain("1012345678");
+    expect((await call(settings + "/fix-count", { body: { phone, stamps: 31 } })).status).toBe(400);
+    expect((await call(settings + "/guest-card", { body: { phone: "01099999999" } })).status).toBe(404);
+    expect((await call(settings + "/fix-count", { headers: headersFor("stranger"), body: { phone, stamps: 4 } })).status).toBe(403);
+    expect((await call("/owner/businesses/loyal-business/pages/loyal-missing/loyalty/fix-count", { body: { phone, stamps: 4 } })).status).toBe(403);
+  });
+
   it("stops a cashier at the daily cap and refuses everything while the program is off", async () => {
     const { cookie, mona } = await lockedPhone({ cashierDailyCap: 1 });
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });

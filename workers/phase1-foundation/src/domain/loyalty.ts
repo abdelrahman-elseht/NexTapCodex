@@ -70,6 +70,24 @@ export async function lookupCard(db: D1Database, businessId: string, key: string
   return { card: card ? await view(db, card, program, now) : null, program };
 }
 
+/** Owner correction; the card update and its privacy-safe audit record commit together. */
+export async function setStampCount(db: D1Database, input: { businessId: string; key: string; stamps: number; actor: string }, now: Date): Promise<{ before: number; after: number; rewardsReady: number }> {
+  const program = await getProgram(db, input.businessId);
+  const card = await cardRow(db, input.businessId, input.key);
+  if (!card) throw new DomainError("card_not_found", 404);
+  if (!Number.isInteger(input.stamps) || input.stamps < 0 || input.stamps > program.stampsNeeded * 10) throw new DomainError("invalid_stamps", 400);
+  const at = now.toISOString();
+  const auditId = crypto.randomUUID();
+  const writes = await db.batch([
+    db.prepare("UPDATE loyalty_cards SET stamps=?,updated_at=? WHERE id=? AND stamps=?").bind(input.stamps, at, card.id, card.stamps),
+    db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
+      SELECT ?,?,'loyalty_stamp_count_corrected',?,'loyalty_card',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM loyalty_cards WHERE id=? AND stamps=? AND updated_at=?)`)
+      .bind(auditId, input.actor, input.businessId, card.id, JSON.stringify({ phone_last3: card.phone_last3, before: card.stamps, after: input.stamps }), at, card.id, input.stamps, at),
+  ]);
+  if ((writes[0]?.meta.changes ?? 0) !== 1 || (writes[1]?.meta.changes ?? 0) !== 1) throw new DomainError("card_changed", 409);
+  return { before: card.stamps, after: input.stamps, rewardsReady: Math.floor(input.stamps / program.stampsNeeded) };
+}
+
 /**
  * Adds one stamp, creating the card on its first stamp. Refused while the card waits out the program's gap between
  * stamps and once this cashier reached today's cap. The same idempotency key returns the first result again. The checks
