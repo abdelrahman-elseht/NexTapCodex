@@ -21,7 +21,8 @@ export const HANDLED_MS = 12 * 60 * 60 * 1000;
 const HANDLED_MAX = 30;
 export const HANDLED_KEY = "nextap.owner.counterHandled";
 
-export type CounterOrder = { tag: string; title: string; body: string; url: string | null; test: boolean; at: number };
+/** `answeredAt` is when staff confirmed or ignored the order on this phone; an unanswered order can turn Late (late.ts). */
+export type CounterOrder = { tag: string; title: string; body: string; url: string | null; test: boolean; at: number; answeredAt?: number };
 export type CounterState = {
   wanted: boolean;
   /** Sound was unlocked by a tap since this app was opened. */
@@ -45,7 +46,8 @@ function readHandled(now = Date.now()): CounterOrder[] {
       const at = Number(value.at);
       if (typeof value.tag !== "string" || !Number.isFinite(at) || now - at > HANDLED_MS) return [];
       const url = typeof value.url === "string" && value.url.startsWith("/owner/") ? value.url : null;
-      return [{ tag: value.tag.slice(0, 120), title: text(value.title, 80), body: text(value.body, 300), url, test: value.test === true, at }];
+      const answeredAt = typeof value.answeredAt === "number" && Number.isFinite(value.answeredAt) ? value.answeredAt : null;
+      return [{ tag: value.tag.slice(0, 120), title: text(value.title, 80), body: text(value.body, 300), url, test: value.test === true, at, ...(answeredAt === null ? {} : { answeredAt }) }];
     }).slice(0, HANDLED_MAX);
   } catch { return []; }
 }
@@ -104,6 +106,14 @@ export function dismissOrders(tags: string[]): void {
   if (moved.length) saveHandled(handled);
   update({ orders, handled, ...(orders.length ? {} : { ringing: false, blocked: false }) });
   void closeNotifications(gone);
+}
+
+/** Staff confirmed or ignored this order (its server id ends the notification tag): it stops being Late. */
+export function markOrderAnswered(orderId: string, now = Date.now()): void {
+  const answer = (list: CounterOrder[]) => list.map((order) => (order.tag.endsWith(`-${orderId}`) && order.answeredAt === undefined ? { ...order, answeredAt: now } : order));
+  const handled = answer(state.handled);
+  if (handled.some((order, index) => order !== state.handled[index])) saveHandled(handled);
+  update({ orders: answer(state.orders), handled });
 }
 
 /** After a refused start, a tap here plays the ring (the tap is what the browser asks for). */

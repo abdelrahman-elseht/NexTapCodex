@@ -12,4 +12,6 @@ Important files: `site-profile-body.test.ts` (bound site profile: empty sections
 
 `wifi-lead-values.test.ts` covers the Wi-Fi form rules checked again on the server (Egyptian mobile numbers, emails, Instagram links).
 
+`late-order.test.ts` covers the late-order rule (before, at and after the minutes, answered, missing setting means 5, the 1 to 60 limits) and counter mode marking an order answered.
+
 Navigation: Parent [tests index](../INDEX.md).

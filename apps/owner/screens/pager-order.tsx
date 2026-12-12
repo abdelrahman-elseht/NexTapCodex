@@ -12,6 +12,9 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { latinDigits, whatsappLink } from "./guest-card-share";
 import { ShareCard } from "./counter/share-card";
 import { OrderLines, orderHeading } from "./order-lines";
+import { isLate, useLateMinutes, useLateTick } from "../counter-ring/late";
+import { LateBadge } from "../counter-ring/late-badge";
+import { counterRingWanted } from "../counter-ring/flag";
 
 export type PagerOrder = { table: string; name: string; items: Array<{ n: string; q: number; o?: string[] }>; note: string; truncated: number; receivedAt: number;
   /** Server id for Done / Ignore (orders sent before the order limits have none). */ id?: string;
@@ -38,6 +41,12 @@ const newStampKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-$
 /** Puts Done, Ignored or Stamped on this phone's copy of the order; the history code loads only when it is used. */
 const markKeptOrder = (id: string, state: "done" | "ignored" | "stamped") =>
   void import("../order-history/store").then((history) => history.markKeptOrder(id, state)).catch(() => undefined);
+
+/** Tells counter mode (when this phone uses it) that the order was answered, so its list stops showing Late. */
+const markAnswered = (id: string) => { if (counterRingWanted()) void import("../counter-ring/store").then((store) => store.markOrderAnswered(id)).catch(() => undefined); };
+
+/** Orders this phone already marked Done, Ignored or Stamped (order history keeps the mark) are answered even when the card is opened later. */
+const keptAnswer = (id: string) => import("../order-history/store").then((history) => history.keptOrderState(id)).catch(() => undefined);
 
 const text = (value: unknown, max: number) => typeof value === "string" ? value.slice(0, max) : "";
 
@@ -101,7 +110,9 @@ export function usePagerOpenMessages() {
   }, [navigate]);
 }
 
-export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar"; onMark?: MarkPagerOrder; onStamp?: StampPagerOrder }) {
+/** `pageUrl` is any address under the order's `/owner/businesses/<id>/pages/<id>` (the cashier screen passes its route base), so the
+ * card reads that business's late-order minutes; it defaults to the current address. */
+export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "en" | "ar"; onMark?: MarkPagerOrder; onStamp?: StampPagerOrder; pageUrl?: string }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [order, setOrder] = useState<PagerOrder | null>(() => readPagerOrder(location.hash));
@@ -109,6 +120,20 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
   const [failed, setFailed] = useState(false);
   const [already, setAlready] = useState<MarkAlready | null>(null);
   useEffect(() => { setOrder(readPagerOrder(location.hash)); setFailed(false); setAlready(null); }, [location.hash]);
+  // Late: the order is unanswered (not marked on this phone, not just answered here) and waited past the owner's minutes.
+  const [answeredAt, setAnsweredAt] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    setAnsweredAt(undefined);
+    const id = readPagerOrder(location.hash)?.id;
+    if (!id) return;
+    let current = true;
+    void keptAnswer(id).then((state) => { if (current && state) setAnsweredAt(Date.now()); });
+    return () => { current = false; };
+  }, [location.hash]);
+  const lateUrl = pageUrl ?? location.pathname;
+  const minutesOf = useLateMinutes([lateUrl]);
+  const lateOrder = order ? { at: order.receivedAt, answeredAt, url: lateUrl } : null;
+  useLateTick(lateOrder ? [lateOrder] : [], minutesOf);
   const stampKey = useRef(newStampKey());
   const [stamping, setStamping] = useState(false);
   const [stamped, setStamped] = useState<{ card: OrderStampCard; link?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | null>(null);
@@ -130,6 +155,8 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
     setBusy(false);
     if (answer === false) { setFailed(true); return; }
     markKeptOrder(order.id, action === "done" ? "done" : "ignored");
+    markAnswered(order.id);
+    setAnsweredAt(Date.now());
     // First tap wins: a later phone is told who confirmed it instead of closing silently.
     if (answer === true) close(); else setAlready(answer);
   };
@@ -143,7 +170,7 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
     setStamping(false);
     // A dropped connection keeps the key, so a second tap still gives one stamp.
     if (answer.ok || answer.error !== "offline") stampKey.current = newStampKey();
-    if (answer.ok) { setStamped(answer); markKeptOrder(order.id, "stamped"); return; }
+    if (answer.ok) { setStamped(answer); markKeptOrder(order.id, "stamped"); markAnswered(order.id); setAnsweredAt(Date.now()); return; }
     setStampError(stampProblem(answer.error, ar, "nextStampAt" in answer ? answer.nextStampAt : null));
   };
   const chat = order.phone ? whatsappLink(order.phone) : null;
@@ -153,8 +180,9 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
     <section ref={card} aria-labelledby="pager-order-title" className="mb-5 grid scroll-mt-20 gap-3 rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="grid gap-0.5">
-          <h2 id="pager-order-title" className="text-base font-semibold">
+          <h2 id="pager-order-title" className="flex flex-wrap items-center gap-2 text-base font-semibold">
             {orderHeading(order, locale)}
+            {lateOrder && isLate(lateOrder, minutesOf(lateUrl)) && <LateBadge locale={locale} />}
           </h2>
           <p className="text-xs text-muted-foreground">{ar ? `وصل الساعة ${time}` : `Received at ${time}`}</p>
         </div>

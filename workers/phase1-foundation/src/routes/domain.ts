@@ -25,6 +25,7 @@ import ownerRouter, { input, identifier, revision, scope } from "./owner";
 import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
 import ownerProfileSettingsRouter from "./owner-profile-settings";
 import ownerShareRouter from "./owner-share";
+import ownerLateOrdersRouter from "./owner-late-orders";
 import staffAdminRouter from "./staff-admin";
 import staffTrackingRouter from "./staff-tracking";
 import staffInvitationRouter from "./staff-invitations";
@@ -77,6 +78,7 @@ app.use("/owner/discovery", ownerDiscoveryFenceHeaders);
 app.route('/', ownerRouter);
 app.route('/', ownerProfileSettingsRouter);
 app.route('/', ownerShareRouter);
+app.route('/', ownerLateOrdersRouter);
 
 app.post("/api/wifi-forms/:formId/leads", async (context) => {
   const body = await input(context, z.object({ idempotencyKey, values: z.record(z.string(), z.string().max(500)) }).strict());

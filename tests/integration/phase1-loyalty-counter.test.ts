@@ -320,4 +320,16 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await mark(own, "ignore", { cookie, headers: headersFor("loyal-other") })).status).toBe(403);
     expect(await state(own)).toBe("done");
   });
+
+  it("lets a cashier phone read the owner's late-order minutes (5 until saved), and nobody else without the lock", async () => {
+    const { cookie } = await lockedPhone();
+    expect(await json(await call(counter + "/late-orders", { cookie }))).toEqual({ minutes: 5 });
+    expect((await call(page + "/late-orders", { method: "PUT", body: { minutes: 12 } })).status).toBe(200);
+    expect(await json(await call(counter + "/late-orders", { cookie }))).toEqual({ minutes: 12 });
+    // A cashier phone cannot use the owner's routes for it; without the lock, or as another account, the cashier route refuses.
+    expect((await call(page + "/late-orders", { cookie })).status).toBe(423);
+    expect((await call(page + "/late-orders", { method: "PUT", body: { minutes: 1 }, cookie })).status).toBe(423);
+    expect((await call(counter + "/late-orders")).status).toBe(403);
+    expect((await call(counter + "/late-orders", { cookie, headers: headersFor("loyal-other") })).status).toBe(403);
+  });
 });

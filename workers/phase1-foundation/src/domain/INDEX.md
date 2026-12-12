@@ -8,6 +8,7 @@ Important files: `catalog.ts`, `catalog-validation.ts` (page-language-aware cata
 
 `profile-vodafone-cash.ts` validates the optional Egyptian Vodafone Cash wallet stored in the `profile-view` draft section.
 `profile-visitor-settings.ts` lists the currencies a business can choose (two-decimal ones, with their English and Arabic labels) and the parts of the visitor messages the owner can reword, and validates the optional `currency` and `visitorMessages` fields of the `profile-view` draft section.
+`late-order.ts` is the one rule for a Late order on the cashier screen (an unanswered order waiting at least the owner's minutes, 1 to 60, default 5; pure, used by the owner app) and `late-order-settings.ts` stores the per-business minutes (`business_counter_settings`, migration 0032).
 `order-modes.ts` owns owner reads and writes of order types on the draft (pure preset rules live in `profile-presentation.ts`). `wifi-network.ts` owns the Wi-Fi name, password, and the owner-generated QR SVG on the draft (`qrSvg`, validated as a shapes-only SVG). `wifi-payload.ts` owns the Wi-Fi join string the QR encodes (escaping rules shared with `windows.js`). `localized-text.ts` gives the render-time fallback to the page's primary language for optional second-language text.
 
 Navigation: Parent [source index](../INDEX.md).

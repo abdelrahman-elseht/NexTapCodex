@@ -8,7 +8,7 @@ Topic tags: cloudflare, d1, schema, migration, publication, owner-service
 
 # D1 Schema Decisions
 
-This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0031_media_preview.sql` under `migrations/` (the file table below lists the media migrations; the others are described in migrations/INDEX.md and the sections that follow). These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
+This record distinguishes checked-in local schema and implementation, behavior contracts, and historical/remote evidence. The local migration chain is `0001_local_phase1_foundation.sql` through `0032_business_counter_settings.sql` under `migrations/` (the file table below lists the media migrations; the others are described in migrations/INDEX.md and the sections that follow). These filenames and source files do not prove any migration was applied to a remote D1 database. No live database, R2 bucket, Pages deployment, DNS, or provider configuration is asserted by this document.
 
 ## Local schema and migration provenance
 
@@ -41,6 +41,7 @@ Apply the numbered files in order to reproduce the local schema. Migrations are 
 | [0017_media_asset_renditions.sql](migrations/0017_media_asset_renditions.sql) | Links one private photo asset to its 2x rendition (superseded by 0018). |
 | [0018_media_companion_renditions.sql](migrations/0018_media_companion_renditions.sql) | One stored file per slot; links a slot photo to its companion file by role. |
 | [0031_media_preview.sql](migrations/0031_media_preview.sql) | `media_assets.preview`: the photo's tiny blurred preview (data URI, at most 1,200 characters, NULL when none). |
+| [0032_business_counter_settings.sql](migrations/0032_business_counter_settings.sql) | `business_counter_settings.late_after_minutes`: per business, minutes an incoming order may wait for an answer before the cashier screen shows Late (1 to 60, no row means 5). |
 
 For exact table definitions and constraints, the SQL files are authoritative. The schema includes `business_feature_entitlements`, `page_tracking_settings`, `page_feature_assignments`, `wifi_forms`, `wifi_leads`, `slug_change_requests`, `staff_slug_capabilities`, `invitation_delivery_outbox`, and `pager_push_subscriptions`; these are part of the checked-in chain, not proposed additions.
 
@@ -157,3 +158,7 @@ The hourly cleanup of `loyalty_events`, `loyalty_order_claims` and `pager_order_
 ## Migration 0028: sold out today
 
 Owner-approved 2026-12-12. `catalog_sold_out` holds one row per branch page and product that has run out today, with `until_utc`, the next 04:00 in the branch's time zone. It is not part of the catalog draft: marking an item sold out must not need a catalog publish or bump the catalog revision, and a linked branch can run out of an item that its source branch still has. Publication and owner previews add `soldOutUntilUtc` to the product; the guest page compares it with the clock, so an item comes back at 04:00 with no cron write and no republish. Writing a row deletes the page's rows that already turned off, so the table stays the size of today's list. Schedules were not used: a new schedule kind needs a table rebuild for its CHECK constraint, and each mark would add scheduler work rows.
+
+## Migration 0032: late orders
+
+Owner decision 2026-12-12: an incoming order nobody answered (Confirm or Ignore) within X minutes shows a red Late badge on the cashier screen, and X is the owner's setting per business. `business_counter_settings(business_id, late_after_minutes, updated_at)` is one optional row per business, so a business that never chose carries no row and reads 5 (`domain/late-order.ts`). It is per business, not per branch like `page_counter_settings`: the wait is a house rule, and a cashier phone reads it through its own page's cashier route. The CHECK (1 to 60) repeats the Worker's validation so no write path can store another value. Orders are still not stored: the rule compares an order's arrival time on the phone with this number, and an order counts as answered when staff confirm, ignore or stamp it on that phone. The row is removed with its business (`ON DELETE CASCADE`).
