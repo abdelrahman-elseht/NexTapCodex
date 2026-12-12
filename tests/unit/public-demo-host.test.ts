@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ownerDelegableCapabilities } from "../../workers/phase1-foundation/src/domain/owner-grants";
 import demoHost, { asDemoIdentity, isOwnerAppPage } from "../../workers/phase1-foundation/src/demo-host";
 import { assertDemoOnly, demoWranglerConfig, DEMO_PREFIX } from "../../scripts/build-demo-hosted.mjs";
 
@@ -54,5 +56,12 @@ describe("public demo Workers' config", () => {
     expect(() => assertDemoOnly({ ...c, d1_databases: [{ ...c.d1_databases[0], database_name: "nextap-staging-core" }] })).toThrow(/not a demo resource/);
     expect(() => assertDemoOnly({ ...c, vars: { ...c.vars, RESEND_API_KEY: "x" } })).toThrow(/must not set/);
     expect(() => assertDemoOnly({ ...c, triggers: { crons: ["* * * * *"] } })).toThrow(/no crons/);
+  });
+
+  it("gives the demo owner every owner module on the seeded page, so no owner screen says it needs edit access", () => {
+    const seed = readFileSync("tests/fixtures/public-demo/owner-link.sql", "utf8");
+    const modules = seed.match(/FROM \(SELECT 'profile' AS module_id[^)]*\)/)?.[0] ?? "";
+    for (const moduleId of new Set(Object.values(ownerDelegableCapabilities))) expect(modules).toContain(`'${moduleId}'`);
+    expect(seed).toMatch(/INTO owner_page_assignment_state/);
   });
 });

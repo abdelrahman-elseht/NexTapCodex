@@ -11,3 +11,35 @@ WHERE EXISTS (SELECT 1 FROM businesses WHERE id='biz-test-001');
 INSERT INTO owner_service_settings(business_id,enabled,grant_revision,updated_at)
 SELECT 'biz-test-001',1,1,'2026-12-12T00:00:00.000Z' WHERE EXISTS (SELECT 1 FROM businesses WHERE id='biz-test-001')
 ON CONFLICT(business_id) DO NOTHING;
+
+-- The seeded business is a bare row (tests/fixtures/phase1-d1/seed.sql), so give it what a business and page made in the staff
+-- app get (domain/pages.ts createBusiness and createPage): every owner module on its page, so pager, loyalty, catalog,
+-- schedule, Wi-Fi leads and tracking open as the owner, plus the page's profile, contact and catalog rows.
+-- Top plan (T4) so catalog and cart are on; only while nobody changed the plan in the staff app, so a later choice stays.
+UPDATE businesses SET plan_tier='T4' WHERE id='biz-test-001' AND plan_tier='T1'
+  AND NOT EXISTS (SELECT 1 FROM audit_events WHERE business_id='biz-test-001' AND operation='business.plan_tier.change');
+
+INSERT OR IGNORE INTO owner_business_grant_state(business_id,revision,updated_at)
+SELECT 'biz-test-001',1,'2026-12-12T00:00:00.000Z' WHERE EXISTS (SELECT 1 FROM businesses WHERE id='biz-test-001');
+
+INSERT OR IGNORE INTO business_feature_entitlements(business_id,feature_id,revision,enabled,updated_at)
+SELECT 'biz-test-001','wifi_leads',1,1,'2026-12-12T00:00:00.000Z' WHERE EXISTS (SELECT 1 FROM businesses WHERE id='biz-test-001');
+
+INSERT INTO page_sections(id,page_id,section_kind,position,enabled,content_json,revision,updated_at)
+SELECT 'page-test-001:profile-view','page-test-001','profile-view',0,1,'{"businessName":"Synthetic Local Business"}',1,'2026-12-12T00:00:00.000Z'
+WHERE EXISTS (SELECT 1 FROM business_pages WHERE id='page-test-001')
+  AND NOT EXISTS (SELECT 1 FROM page_sections WHERE page_id='page-test-001' AND section_kind='profile-view');
+
+INSERT OR IGNORE INTO page_contacts(page_id,draft_json,revision,updated_at)
+SELECT 'page-test-001','{}',1,'2026-12-12T00:00:00.000Z' WHERE EXISTS (SELECT 1 FROM business_pages WHERE id='page-test-001');
+
+INSERT OR IGNORE INTO page_catalogs(page_id,revision,updated_at)
+SELECT 'page-test-001',1,'2026-12-12T00:00:00.000Z' WHERE EXISTS (SELECT 1 FROM business_pages WHERE id='page-test-001');
+
+INSERT OR IGNORE INTO owner_page_assignment_state(page_id,revision,updated_at)
+SELECT 'page-test-001',1,'2026-12-12T00:00:00.000Z' WHERE EXISTS (SELECT 1 FROM business_pages WHERE id='page-test-001');
+
+INSERT OR IGNORE INTO owner_page_module_assignments(page_id,module_id,assigned,revision,updated_at)
+SELECT 'page-test-001',m.module_id,1,1,'2026-12-12T00:00:00.000Z'
+FROM (SELECT 'profile' AS module_id UNION ALL SELECT 'catalog' UNION ALL SELECT 'analytics' UNION ALL SELECT 'wifi_leads' UNION ALL SELECT 'schedule') m
+WHERE EXISTS (SELECT 1 FROM business_pages WHERE id='page-test-001');

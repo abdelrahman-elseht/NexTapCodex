@@ -25,6 +25,25 @@ Both use the demo's own resources and nothing else: D1 `nextap-public-demo`, R2 
 
 Without the two secrets every run stops at its first step and changes nothing.
 
+## Owner access on the demo
+
+The demo owner is the owner of the seeded business (biz-test-001) with every owner module on its page, on the top plan (T4),
+so pages, catalog, pager, loyalty, schedule, Wi-Fi leads and tracking all open (tests/fixtures/public-demo/owner-link.sql,
+applied on every deploy). A business made in the demo staff app links to the same owner and gets every module, as locally.
+
+## Pager on the demo (optional)
+
+Without keys the Pager devices page opens, but no phone can connect and Test ring says the pager isn't set up. To turn it on:
+
+1. On your computer, in the repository folder: `npx web-push generate-vapid-keys`. It prints a public and a private key.
+2. GitHub: **Settings > Environments > staging**, add three secrets: `DEMO_VAPID_PUBLIC_KEY` (public key),
+   `DEMO_VAPID_PRIVATE_KEY` (private key) and `DEMO_VAPID_SUBJECT` (`https://nextap-public-demo-owner.<sub>.workers.dev`).
+   Use a pair made only for the demo, never the production pair.
+3. Re-run the latest Public demo run. Keep the same pair afterwards: a new pair disconnects every connected phone.
+
+On an iPhone the owner app has to be added to the Home Screen (Share > Add to Home Screen) and opened from there before
+it can connect, as on the real site.
+
 ## Risks of an open demo
 
 - Anyone with a link can act as the demo owner and as a staff administrator: edit, publish, delete, invite (no email goes out) and upload photos. Use demo content only; reset when it gets messy.
