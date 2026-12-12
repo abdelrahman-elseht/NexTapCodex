@@ -23,6 +23,40 @@ import { siteMessages } from "./site-messages";
 import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
 
 const siteAssetBase = "/profile-assets/site";
+
+// The published catalog keeps English and Arabic labels together. The demo fixtures are split by page language, so
+// the English demo needs the English display values plus the Arabic labels used to match a cart saved on the other page.
+const siteDataFixtureEn: SiteData = {
+  ...siteDataFixture,
+  catalog: {
+    ...siteDataFixture.catalog,
+    categories: siteDataFixtureAr.catalog.categories,
+    products: siteDataFixture.catalog.products.map((product) => {
+      const arabic = siteDataFixtureAr.catalog.products.find((candidate) => candidate.id === product.id);
+      if (!arabic) return product;
+      return {
+        ...product,
+        title: { ...product.title, ...(arabic.title.ar ? { ar: arabic.title.ar } : {}) },
+        options: product.options.map((group, index) => ({
+          ...group,
+          ...(arabic.options[index] ? {
+            title: { ...group.title, ...(arabic.options[index]!.title.ar ? { ar: arabic.options[index]!.title.ar } : {}) },
+            values: group.values.map((value, valueIndex) => {
+              const arabicValue = arabic.options[index]!.values[valueIndex];
+              if (!arabicValue || typeof arabicValue === "string") return value;
+              const arabicLabel = "label" in arabicValue ? arabicValue.label : arabicValue;
+              if (typeof arabicLabel !== "object" || !arabicLabel.ar) return value;
+              if (typeof value === "string") return { label: { en: value, ar: arabicLabel.ar } };
+              if (!("label" in value) || typeof value.label !== "object") return value;
+              return { ...value, label: { ...value.label, ar: arabicLabel.ar } };
+            }),
+          } : {}),
+        })),
+      };
+    }),
+  },
+};
+
 // Before site.css arrives the intro's cover is drawn inline, so the page cannot show under it. The letters wait for --app-css like the page does.
 // The page colour (site-page-color.ts) is on the html tag itself, in the first bytes, and again in this style, so a reload in
 // any browser shows that colour, never white, from its first paint until the page is styled (site.css sets the same).
@@ -119,7 +153,7 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
   // The demo catalog carries both languages on both pages, as a published catalog does, so a cart saved on one page
   // still counts on the other (the cart matches a saved option by the other language's label).
-  const base = language === "ar" ? siteDataFixtureAr : { ...siteDataFixture, catalog: siteDataFixtureAr.catalog };
+  const base = language === "ar" ? siteDataFixtureAr : siteDataFixtureEn;
   const copy = language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
   const settings = siteCartSettings(model);

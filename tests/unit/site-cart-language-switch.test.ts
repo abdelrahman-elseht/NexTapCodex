@@ -12,10 +12,11 @@ const context = createContext({ URL });
 for (const file of ["site/catalog-data.js", "profile-cart-routing.js", "site/cart-order.js"]) runInContext(readFileSync(new URL(file, publicDir), "utf8"), context);
 
 interface Option { name: string; value: string }
-interface Product { id: string; name: string; price: number; options: Array<{ label: string; choices: Array<{ label: string }> }> }
+interface Product { id: string; name: string; desc: string; longDesc: string; price: number; options: Array<{ label: string; choices: Array<{ label: string }> }>; details?: { tags: string[]; facts: Array<{ label: string; value: string }>; includes: string[] } }
+interface Offer { title: string; detail: string }
 interface Line { productId: string; name: string; qty: number; options: Option[]; priceMinor: number }
 const { SiteCatalogData: adapter, SiteCartOrder: cart } = context as unknown as {
-  SiteCatalogData: { map(data: SiteData, now: number): { PRODUCTS: Product[] } };
+  SiteCatalogData: { map(data: SiteData, now: number): { PRODUCTS: Product[]; OFFERS: Offer[] } };
   SiteCartOrder: {
     itemFromLine(line: Line, products: Product[]): Line & { key: string };
     isValidLine(line: Line, products: Product[]): boolean;
@@ -36,6 +37,15 @@ const pick = (products: Product[], id: string, choices: number[]): Line => {
 };
 
 describe("a demo cart moves between the English and Arabic pages", () => {
+  it("keeps English catalog text English while carrying Arabic labels for matching", () => {
+    const mapped = adapter.map(siteDataForProfile(northsideDemoProfile), NOW);
+    const shown = mapped.PRODUCTS.flatMap((product) => [product.name, product.desc, product.longDesc,
+      ...product.options.flatMap((group) => [group.label, ...group.choices.map((choice) => choice.label)]),
+      ...(product.details?.tags ?? []), ...(product.details?.facts ?? []).flatMap((fact) => [fact.label, fact.value]),
+      ...(product.details?.includes ?? [])]);
+    expect([...shown, ...mapped.OFFERS.flatMap((offer) => [offer.title, offer.detail])].some((text) => /[\u0600-\u06FF]/u.test(text))).toBe(false);
+  });
+
   it("counts a cart saved in Arabic, after an item was removed there, on the English page", () => {
     const onArabic = reopen([pick(arabic, "cappuccino", [1, 2, 1]), pick(arabic, "honey-oat-latte", [0, 0])], arabic);
     expect(onArabic.every((item) => cart.isValidLine(item, arabic))).toBe(true);
