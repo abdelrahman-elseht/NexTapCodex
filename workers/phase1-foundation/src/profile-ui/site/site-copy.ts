@@ -62,6 +62,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Update item": "تحديث الصنف",
   "Max 99 per item": "الحد الأقصى ٩٩ لكل صنف",
   "No items in {category} yet.": "لا توجد عناصر في {category} حتى الآن.",
+  "No items yet.": "لا توجد عناصر حتى الآن.",
   "Vodafone Cash": "فودافون كاش",
   "Enter the amount in EGP, then check the number before you send.": "أدخل المبلغ بالجنيه المصري، ثم تحقق من الرقم قبل الإرسال.",
   "Amount (EGP)": "المبلغ (جنيه)",

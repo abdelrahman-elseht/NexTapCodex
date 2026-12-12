@@ -324,7 +324,7 @@
       const chip = CHIPS.find((c) => c.category === state.category);
       emptyP.textContent = state.category
         ? SiteCopy.t('No items in {category} yet.', { category: chip ? chip.label : SiteCopy.t('this category') })
-        : SiteCopy.t('Nothing matches your search.');
+        : SiteCopy.t(state.query || state.filter ? 'Nothing matches your search.' : 'No items yet.');
     }
     settle(emptyEl);
     setHidden(emptyEl, !showEmpty);
