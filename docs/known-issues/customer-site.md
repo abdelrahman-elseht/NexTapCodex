@@ -132,7 +132,8 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 
 - Cause: the + and - buttons' wider touch areas (their `::before` and, on iPhone, the `.tap-hit` label) spilled over most of the 25px count, so a tap on it often counted instead of opening the field. In the item window the number pad, its Done bar and Safari's address pill covered the quantity row while typing.
 - Fix: the count sits above those areas (`z-index: 2` inside an isolated `.stepper` / `.cart-qty`) with its own touch area 11px up and down. When a `.qty-input` gets focus on a touch screen, `shell.js` slides the item window (or the page, in the cart) up with the `translate` property until the field ends at 42% of the screen height, before the keyboard opens. The first try measured against `visualViewport` with 56px of room and left the field under Safari's pill on iOS 26 (Dec 12), so it no longer reads keyboard numbers.
-- Keep: don't use `translate` on `[data-part="surface"]` or `.app` elsewhere; the lift writes it. A hold on + or - taps each step on Android; iPhone ticks once as the finger lifts (`skipTap` in `catalog.js`).
+- Page stuck high after the keyboard closed (Dec 12, f7bc724): `editQty` removes the field inside its own `blur` handler, so the `focusout` that should slide the page back never reached the document; the cart stayed lifted and the brand colour filled the lower half. The slide back now listens to `blur` in the capture phase, which runs before that handler and needs no viewport numbers.
+- Keep: don't use `translate` on `[data-part="surface"]` or `.app` elsewhere; the lift writes it. Don't move the slide back to `focusout`. A hold on + or - taps each step on Android; iPhone ticks once as the finger lifts (`skipTap` in `catalog.js`).
 
 ## Typing the count on an Arabic phone did nothing
 

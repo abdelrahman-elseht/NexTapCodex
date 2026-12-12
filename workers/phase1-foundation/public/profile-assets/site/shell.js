@@ -80,26 +80,28 @@
   // (the first try, measured against visualViewport, left the field under the pill on iOS 26). It uses the separate
   // translate property, so the window's own transform motion is left alone and nothing is laid out again; zoom is
   // handled by measuring how far a trial lift moved the field.
+  // Coming back (owner, Dec 12: the cart stayed lifted after the keyboard closed, the bar colour filling the lower half):
+  // editQty removes the field in its own blur handler, so a focusout after it never reached the document. The slide
+  // back now runs from blur in the capture phase, before that handler. It needs no keyboard or viewport numbers, so a
+  // late or missing viewport report from iOS can't leave the page up: Done, the tick, a tap outside all blur the field.
   (() => {
-    let box = null;
+    let box = null, lift = 0;
+    const move = (px) => {
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate({ translate: [`0 ${-lift}px`, `0 ${-px}px`] }, { duration: 200, easing: 'ease-out' });
+      box.style.translate = px ? `0 ${-px}px` : '';
+      lift = px;
+    };
     document.addEventListener('focusin', (e) => {
       const f = e.target;
       if (!f.matches('.qty-input') || !matchMedia('(pointer: coarse)').matches) return;
       box = f.closest('[data-part="surface"]') || document.querySelector('.app');
+      lift = 0;
       const bottom = f.getBoundingClientRect().bottom, over = bottom - innerHeight * 0.42;
       if (over < 1) return;
       box.style.translate = '0 -100px';
-      const lift = over * 100 / (bottom - f.getBoundingClientRect().bottom || 100);
-      box.style.translate = `0 ${-lift}px`;
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate({ translate: ['0 0', `0 ${-lift}px`] }, { duration: 200, easing: 'ease-out' });
+      move(over * 100 / (bottom - f.getBoundingClientRect().bottom || 100));
     });
-    document.addEventListener('focusout', (e) => {
-      if (!box || !e.target.matches('.qty-input')) return;
-      const lift = box.style.translate;
-      box.style.translate = '';
-      if (lift && !matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate({ translate: [lift, '0 0'] }, { duration: 200, easing: 'ease-out' });
-      box = null;
-    });
+    document.addEventListener('blur', (e) => { if (box && e.target.matches?.('.qty-input')) { if (lift) move(0); box = null; } }, true);
   })();
 
   // The footer and the brand bar are one component each: every [data-footer] and [data-brandbar] slot gets a copy.
