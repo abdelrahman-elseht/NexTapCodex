@@ -89,7 +89,7 @@ test("owner discovers an assigned page, edits and publishes its catalog, and rel
     const publishResponse = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/catalog/publish") && response.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "Publish catalog" }).click();
+    await page.getByRole("button", { name: "Publish products" }).click();
     expect((await publishResponse).ok()).toBeTruthy();
     await expect(page.getByRole("status")).toContainText("Catalog publication submitted");
 

@@ -98,8 +98,8 @@ export default function PagesEditor({ businessId, pageId, locale }: ContextProps
         title={labels[locale].pages}
         description={
           locale === "en"
-            ? "Edit existing page sections, keep changes private, then publish the whole page."
-            : "حرر أقسام الصفحة الحالية، واحفظ التغييرات كمسودة، ثم انشر الصفحة كاملة."
+            ? "Change what your page shows. Your changes stay hidden until you tap Publish."
+            : "غيّر ما تعرضه صفحتك. تبقى تغييراتك مخفية حتى تضغط نشر."
         }
         actions={
           <>
@@ -142,8 +142,8 @@ export default function PagesEditor({ businessId, pageId, locale }: ContextProps
           }
           description={
             locale === "en"
-              ? "Ask an administrator to assign a page with sections."
-              : "اطلب من المسؤول تعيين صفحة تحتوي على أقسام."
+              ? "Ask NexTap support to set up your page."
+              : "اطلب من دعم NexTap إعداد صفحتك."
           }
         />
       ) : (

@@ -100,8 +100,8 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
         title={labels[locale].leads}
         description={
           locale === "en"
-            ? "Wi-Fi form leads for this page. Expired records are excluded."
-            : "عملاء نموذج Wi-Fi لهذه الصفحة. تُستبعد السجلات المنتهية."
+            ? "People who filled in your Wi-Fi form. Old, expired sign-ups are not shown."
+            : "من ملأوا نموذج الواي فاي في صفحتك. لا تظهر التسجيلات القديمة المنتهية."
         }
         actions={
           <Button
@@ -233,8 +233,8 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
             title={locale === "en" ? "No active leads" : "لا يوجد عملاء نشطون"}
             description={
               locale === "en"
-                ? "Check Wi-Fi form setup to make sure the form is enabled."
-                : "تحقق من إعداد نموذج Wi-Fi للتأكد من تفعيله."
+                ? "Check that the form is turned on in Wi-Fi setup."
+                : "تأكد من تشغيل النموذج في إعداد الواي فاي."
             }
             action={
               <Link
@@ -286,8 +286,8 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
                     >
                       <span className="text-sm">
                         {locale === "en"
-                          ? "Delete this lead permanently?"
-                          : "هل تريد حذف هذا العميل نهائياً؟"}
+                          ? "Delete this sign-up for good?"
+                          : "هل تريد حذف هذا التسجيل نهائياً؟"}
                       </span>
                       <Button
                         type="button"

@@ -165,8 +165,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
         title={labels[locale].collaborators}
         description={
           locale === "en"
-            ? "Invite people to the business. Invitations start with no page grants."
-            : "ادعُ أشخاصاً إلى النشاط. تبدأ الدعوات دون صلاحيات صفحات."
+            ? "Invite people to help with your business. After they join, choose which pages they can use."
+            : "ادعُ أشخاصاً لمساعدتك في نشاطك. بعد انضمامهم، اختر الصفحات التي يمكنهم استخدامها."
         }
       />
       <div className="grid gap-4 xl:grid-cols-2">
@@ -345,8 +345,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
               }
               description={
                 locale === "en"
-                  ? "Sent invitations appear here with delivery and redemption status."
-                  : "تظهر الدعوات المرسلة هنا مع حالة التسليم والاسترداد."
+                  ? "Invites you send show here, with whether they arrived and were accepted."
+                  : "تظهر هنا الدعوات التي أرسلتها، وهل وصلت وقُبلت."
               }
             />
           ) : (

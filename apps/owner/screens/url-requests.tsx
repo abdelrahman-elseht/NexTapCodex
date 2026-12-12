@@ -75,17 +75,17 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
         title={labels[locale].requests}
         description={
           locale === "en"
-            ? "Request a canonical URL change. The current URL stays active until staff review."
-            : "اطلب تغيير الرابط الأساسي. يظل الرابط الحالي فعالاً حتى مراجعة الموظفين."
+            ? "Ask for a new web address for your page. Your current link keeps working until NexTap approves it."
+            : "اطلب عنواناً جديداً لصفحتك. يبقى رابطك الحالي يعمل حتى توافق NexTap."
         }
       />
       <div className="grid gap-4 xl:grid-cols-2">
         <Frame
-          title={locale === "en" ? "Request a URL change" : "طلب تغيير الرابط"}
+          title={locale === "en" ? "Ask for a new link" : "اطلب رابطاً جديداً"}
         >
           <form className="grid gap-3" onSubmit={submit}>
             <label className="grid gap-1 text-sm">
-              {locale === "en" ? "Proposed URL name" : "اسم الرابط المقترح"}
+              {locale === "en" ? "New link name" : "اسم الرابط الجديد"}
               <Input
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}

@@ -148,7 +148,7 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.keep}</AlertDialogCancel>
-            <AlertDialogAction onClick={(event) => { event.preventDefault(); void clear(); }}>{t.confirm}</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={(event) => { event.preventDefault(); void clear(); }}>{t.confirm}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

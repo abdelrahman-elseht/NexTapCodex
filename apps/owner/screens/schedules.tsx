@@ -184,8 +184,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         title={labels[locale].schedules}
         description={
           locale === "en"
-            ? "Manage scheduled profile updates and availability."
-            : "أدر تحديثات الملف الشخصي والتوفر المجدولة."
+            ? "Plan changes to your page ahead of time, so they go live on their own."
+            : "خطّط لتغييرات صفحتك مسبقاً لتظهر وحدها في وقتها."
         }
         actions={
           <Button type="button" size="touch" data-quick-action="new-schedule" onClick={() => edit()}>
@@ -218,8 +218,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
             }
             description={
               locale === "en"
-                ? "Create a schedule draft, validate its content, then publish or cancel it."
-                : "أنشئ مسودة جدول، وتحقق من محتواها، ثم انشرها أو ألغها."
+                ? "Tap New schedule, choose what changes and when, then publish it."
+                : "اضغط جدول جديد، واختر ما يتغير ومتى، ثم انشره."
             }
             action={
               <Button type="button" size="touch" onClick={() => edit()}>
@@ -436,6 +436,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               {locale === "en" ? "Keep schedule" : "الاحتفاظ بالجدول"}
             </AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               disabled={busy}
               onClick={(event) => {
                 event.preventDefault();

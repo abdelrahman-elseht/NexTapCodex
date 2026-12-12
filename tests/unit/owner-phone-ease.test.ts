@@ -35,4 +35,28 @@ describe("How to use guide", () => {
     }
     for (const topic of ar.flatMap((part) => part.topics)) expect(topic.title).toMatch(/[؀-ۿ]/);
   });
+
+  it("covers every platform where the steps differ, and says how to undo what the phone was asked to allow", () => {
+    for (const locale of ["en", "ar"] as const) {
+      const owner = helpParts(locale).find((part) => part.id === "owner")!;
+      for (const id of ["install", "pager", "undo"]) {
+        const platforms = owner.topics.find((topic) => topic.id === id)?.platforms ?? [];
+        expect(platforms).toHaveLength(5);
+        for (const row of platforms) expect(row.how.trim().length).toBeGreaterThan(10);
+      }
+    }
+  });
+
+  it("shows each business only the topics for features it has", () => {
+    const none = helpParts("en", () => false);
+    expect(none.map((part) => part.id)).toEqual(["owner"]);
+    const ids = none[0]!.topics.map((topic) => topic.id);
+    expect(ids).toEqual(expect.arrayContaining(["install", "edit", "share", "undo"]));
+    for (const id of ["pager", "cashiers", "history", "sold-out"]) expect(ids).not.toContain(id);
+    const undo = none[0]!.topics.find((topic) => topic.id === "undo")!;
+    expect(undo.steps.join(" ")).not.toMatch(/Pager devices|cashier mode/);
+    const noLoyalty = helpParts("ar", (feature) => feature !== "loyalty");
+    expect(noLoyalty.find((part) => part.id === "cashier")!.topics.map((topic) => topic.id)).toEqual(["new-order", "ring"]);
+    expect(helpParts("en", (feature) => feature !== "delivery")[0]!.topics[0]!.tips ?? []).toEqual([]);
+  });
 });

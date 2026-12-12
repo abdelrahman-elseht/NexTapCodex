@@ -44,7 +44,7 @@ test("Wi-Fi leads flow through owner and staff inboxes with safe CSV and access 
   const listItem = main.locator("div.grid").filter({ hasText: marker }).filter({ has: page.getByRole("button", { name: "Delete" }) }).last();
   await listItem.getByRole("button", { name: "Delete" }).click();
   const confirmation = main.getByRole("alert");
-  await expect(confirmation).toContainText("Delete this lead permanently?");
+  await expect(confirmation).toContainText("Delete this sign-up for good?");
   await confirmation.getByRole("button", { name: "Confirm delete" }).click();
   await expect(main).not.toContainText(marker, { timeout: 20_000 });
 

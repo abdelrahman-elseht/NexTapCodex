@@ -386,7 +386,7 @@ function OwnerWorkspace({
         />
         <Route
           path="help"
-          element={<Suspense fallback={<LoadingState />}><Help locale={locale} /></Suspense>}
+          element={<Suspense fallback={<LoadingState />}><Help businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} /></Suspense>}
         />
         <Route path="*" element={<Navigate to="overview" replace />} />
       </Routes>

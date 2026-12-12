@@ -389,6 +389,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy !== null}>{t.keep}</AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               disabled={busy !== null}
               onClick={(event) => {
                 event.preventDefault();

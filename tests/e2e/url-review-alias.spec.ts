@@ -9,7 +9,7 @@ test("approved canonical URL retains its alias and a colliding slug leaves state
   const base = "http://127.0.0.1:4194/owner/businesses/biz-test-001/pages/page-test-001/requests";
   const candidate = `e2e-alias-${Date.now()}`;
   await page.goto(base);
-  await page.getByLabel("Proposed URL name").fill(candidate);
+  await page.getByLabel("New link name").fill(candidate);
   await page.getByLabel("Reason").fill("Verify canonical URL and retained alias.");
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.getByRole("status").filter({ hasText: "URL change request sent." })).toBeVisible();
@@ -34,7 +34,7 @@ test("approved canonical URL retains its alias and a colliding slug leaves state
   await page.unrouteAll({ behavior: "wait" });
   await proxyLocalWorker(page, owner);
   await page.goto(base);
-  await page.getByLabel("Proposed URL name").fill("synthetic-profile");
+  await page.getByLabel("New link name").fill("synthetic-profile");
   await page.getByLabel("Reason").fill("This slug is already in use.");
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.getByRole("alert")).toContainText(/already|available|used|exists/i);

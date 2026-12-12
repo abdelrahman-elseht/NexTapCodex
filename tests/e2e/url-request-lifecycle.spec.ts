@@ -19,14 +19,14 @@ test("owner URL requests are reviewed, rejected or approved with the former URL 
   await page.goto(ownerRequestsUrl);
   const ownerRequests = page.getByTestId("owner-main");
   await expect(ownerRequests).toHaveAttribute("data-page", "owner-requests");
-  await page.getByLabel("Proposed URL name").fill(rejectedSlug);
+  await page.getByLabel("New link name").fill(rejectedSlug);
   await page.getByLabel("Reason").fill("The first URL request is a rejection-path acceptance check.");
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(ownerRequests).toContainText("URL change request sent.");
   await expect(ownerRequests).toContainText(rejectedSlug);
   await expect(ownerRequests).toContainText("pending");
 
-  await page.getByLabel("Proposed URL name").fill(approvedSlug);
+  await page.getByLabel("New link name").fill(approvedSlug);
   await page.getByLabel("Reason").fill("The second URL request is an approval-path acceptance check.");
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(ownerRequests).toContainText(approvedSlug);

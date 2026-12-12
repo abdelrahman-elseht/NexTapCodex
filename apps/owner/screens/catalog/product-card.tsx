@@ -102,7 +102,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     </div>
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text(locale, "Delete product?", "حذف المنتج؟")}</AlertDialogTitle><AlertDialogDescription>{text(locale, `Delete ${product.productCode} from this catalog?`, `حذف ${product.productCode} من هذا الكتالوج؟`)}</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction onClick={onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={onDelete}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </details>;
