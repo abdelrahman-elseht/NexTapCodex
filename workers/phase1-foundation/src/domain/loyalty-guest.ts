@@ -27,6 +27,20 @@ export async function createOrderClaim(db: D1Database, secret: string, input: Or
   return row ? cardToken(secret, input.businessId, input.key) : null;
 }
 
+/**
+ * A table order carries no number: staff type the guest's WhatsApp number on its card to stamp it. The claim is made
+ * only for an order that reached this page's staff in the last ORDER_STAMP_HOURS (not one a limit stopped or staff
+ * marked fake), with loyalty on, and only when the order has none yet, so one order still gives one stamp. Then
+ * stampOrder stamps it as for a delivery order.
+ */
+export async function claimOrderByPhone(db: D1Database, input: OrderClaimInput, now: Date): Promise<void> {
+  await db.prepare(`INSERT INTO loyalty_order_claims (order_id,business_id,page_id,phone_key,phone_last3,first_name,created_at)
+    SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE EXISTS (SELECT 1 FROM loyalty_programs WHERE business_id=?2 AND enabled=1)
+      AND EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1 AND page_id=?3 AND state IN ('waiting','done') AND created_at>=?8)
+      AND NOT EXISTS (SELECT 1 FROM loyalty_order_claims WHERE order_id=?1)`)
+    .bind(input.orderId, input.businessId, input.pageId, input.key, input.last3, input.firstName, now.toISOString(), now.getTime() - ORDER_STAMP_HOURS * 3_600_000).run();
+}
+
 /** The order never reached staff: its claim goes too. */
 export async function deleteOrderClaim(db: D1Database, orderId: string): Promise<void> {
   await db.prepare("DELETE FROM loyalty_order_claims WHERE order_id=? AND stamped_at IS NULL").bind(orderId).run();

@@ -150,6 +150,14 @@ describe("pager service worker and counter mode", () => {
     expect((pickup.options.data as { order: Record<string, unknown> }).order.phone).toBeUndefined();
   });
 
+  it("marks a table order for a stamp by typed number (`l`), and never a delivery order", async () => {
+    const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
+    const table = await loadWorker([]).push({ ...payload, o: id, l: 1 });
+    expect((table.options.data as { order: Record<string, unknown> }).order).toMatchObject({ stampByPhone: true, id });
+    const delivery = await loadWorker([]).push({ table: "", name: "Ali", items: [], o: id, m: "delivery", ph: "01012345678", l: 1 });
+    expect((delivery.options.data as { order: Record<string, unknown> }).order.stampByPhone).toBeUndefined();
+  });
+
   it("puts each item on its own line, the note on its own line, and keeps delivery instructions apart from the address", async () => {
     const shown = await loadWorker([]).push({ table: "", name: "Ali", items: [{ q: 2, n: "Latte", o: ["Milk: Oat"] }, { q: 1, n: "Tea" }], note: "Extra napkins",
       b: "biz1", p: "page1", m: "delivery", ph: "01012345678", ad: "12 Nile St, Maadi", bu: "Building 1, flat 4", di: "Gate code 55" });

@@ -13,7 +13,7 @@ import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
 import { markPagerOrder } from "../domain/pager-order-guard";
-import { stampOrder } from "../domain/loyalty-guest";
+import { claimOrderByPhone, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, orderStampAnswer } from "./owner-loyalty";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -91,9 +91,17 @@ router.post(counter + "/orders/:orderId", async (context) => {
 router.post(counter + "/orders/:orderId/stamp", async (context) => {
   const denied = await requireCounter(context, true);
   if (denied) return denied;
-  const body = await input(context, z.object({ idempotencyKey: key }).strict());
+  // A table order has no number: the cashier types the guest's WhatsApp number (`phone`) and the order's name goes on a
+  // new card (domain/loyalty-guest.ts claimOrderByPhone).
+  const body = await input(context, z.object({ idempotencyKey: key, phone: phone.optional(), firstName: firstName.optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
+  if (body.phone) {
+    const card = await cardKey(context, body.phone);
+    const lock = context.get("counterLock")!;
+    await claimOrderByPhone(context.env.DB, { orderId, businessId: lock.businessId, pageId: lock.pageId, key: card.key, last3: card.last3,
+      firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
+  }
   return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, loyaltyCardSecret(context.env), actorOf(context), orderId, body.idempotencyKey, new Date())), 201);
 });
 

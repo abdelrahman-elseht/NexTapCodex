@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { getProgram, loyaltySummary, removeCard, saveProgram } from "../domain/loyalty";
-import { createCardLink, stampOrder } from "../domain/loyalty-guest";
+import { claimOrderByPhone, createCardLink, stampOrder } from "../domain/loyalty-guest";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
@@ -102,9 +102,18 @@ router.post(owner + "/remove-guest", async (context) => {
 router.post(owner + "/orders/:orderId/stamp", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
-  const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).strict());
+  // A table order has no number: staff type the guest's WhatsApp number (`phone`) and the order's name goes on a new card.
+  const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), phone: z.string().min(1).max(40).optional(),
+    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
+  if (body.phone) {
+    const phone = normalizePhone(body.phone);
+    if (!phone) throw new DomainError("invalid_phone", 422);
+    await claimOrderByPhone(context.env.DB, { orderId, businessId: businessOf(context), pageId: context.req.param("pageId") ?? "",
+      key: await phoneKey(loyaltyPhoneSecret(context.env), businessOf(context), phone), last3: phone.slice(-3),
+      firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
+  }
   const result = await stampOrder(context.env.DB, loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
     orderId, body.idempotencyKey, new Date());
   return context.json(await orderStampAnswer(context, result), 201);

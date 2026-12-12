@@ -3,11 +3,14 @@
 // owner's sign-in and access to the page are confirmed. NexTap stores no order content; Done and Ignore mark the
 // order's limit row (domain/pager-order-guard.ts) through the route the caller passes. A delivery or pickup order shows the
 // guest's WhatsApp number from the notification, and a one-tap Stamp (domain/loyalty-guest.ts) when the business has loyalty on;
-// stamping also marks the order done on the server, so the card drops Done and Ignore (one write saved per stamped order).
+// a table order with no number (loyalty on) lets staff type the guest's WhatsApp number to stamp it. Stamping also marks the
+// order done on the server, so the card drops Done and Ignore (one write saved per stamped order). After a stamp, the
+// WhatsApp button (counter/share-card.tsx) opens a chat to the guest's number with the thank-you message typed in.
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
-import { countMessage, whatsappLink } from "./guest-card-share";
+import { Button } from "@/apps/shared/components/ui/button";
+import { latinDigits, whatsappLink } from "./guest-card-share";
+import { ShareCard } from "./counter/share-card";
 import { OrderLines, orderHeading } from "./order-lines";
 
 export type PagerOrder = { table: string; name: string; items: Array<{ n: string; q: number; o?: string[] }>; note: string; truncated: number; receivedAt: number;
@@ -17,12 +20,14 @@ export type PagerOrder = { table: string; name: string; items: Array<{ n: string
   mode?: "delivery" | "pickup"; phone?: string; details?: string;
   /** The delivery form's building / floor / apartment line, kept apart from the street and area in `details`. */ building?: string;
   /** The guest's delivery instructions (gate code, landmark), kept apart from the address. */ instructions?: string;
-  /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean };
+  /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean;
+  /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean };
 /** Marks the order on the server; true when it worked. The owner app and the cashier screen each pass their own route. */
 export type MarkPagerOrder = (orderId: string, action: "done" | "ignore") => Promise<boolean>;
 export type OrderStampCard = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
-/** Stamps the order on the server with this retry key. `link` is the guest's private card address, when one could be made. */
-export type StampPagerOrder = (orderId: string, idempotencyKey: string) => Promise<
+/** Stamps the order on the server with this retry key. `guest` is the number staff typed for a table order (it goes on a
+ *  card with the order's name). `link` is the guest's private card address, when one could be made. */
+export type StampPagerOrder = (orderId: string, idempotencyKey: string, guest?: { phone: string; firstName?: string }) => Promise<
   { ok: true; card: OrderStampCard; link?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | { ok: false; error: string; nextStampAt?: string | null }>;
 
 const newStampKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
@@ -58,13 +63,14 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const receivedAt = Number(raw.receivedAt);
   const id = typeof raw.id === "string" && /^[0-9a-f-]{36}$/.test(raw.id) ? raw.id : null;
   const mode = raw.mode === "delivery" || raw.mode === "pickup" ? raw.mode : null;
-  const phone = mode && typeof raw.phone === "string" && /^\d{7,15}$/.test(raw.phone) ? raw.phone : null;
+  const phone = typeof raw.phone === "string" && /^\d{7,15}$/.test(raw.phone) ? raw.phone : null;
   const details = mode ? text(raw.details, 200) : "";
   const building = mode === "delivery" ? text(raw.building, 100) : "";
   const instructions = mode === "delivery" ? text(raw.instructions, 100) : "";
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}),
-    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}) };
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}),
+    ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}) };
 }
 
 /** The `#order=` part for an order kept on this phone, so order history can open its card again (Done, Stamp). */
@@ -103,7 +109,9 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
   const [stamping, setStamping] = useState(false);
   const [stamped, setStamped] = useState<{ card: OrderStampCard; link?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | null>(null);
   const [stampError, setStampError] = useState("");
-  useEffect(() => { setStamped(null); setStampError(""); stampKey.current = newStampKey(); }, [location.hash]);
+  // The number staff type for a table order; after its stamp it is the number the WhatsApp button opens.
+  const [guestPhone, setGuestPhone] = useState("");
+  useEffect(() => { setStamped(null); setStampError(""); setGuestPhone(""); stampKey.current = newStampKey(); }, [location.hash]);
   // Opened from counter mode's list or order history further down the page: bring the card into view.
   const card = useRef<HTMLElement>(null);
   useEffect(() => { if (order) card.current?.scrollIntoView?.({ block: "start" }); }, [order]);
@@ -118,10 +126,13 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
     setBusy(false);
     if (ok) { markKeptOrder(order.id, action === "done" ? "done" : "ignored"); close(); } else setFailed(true);
   };
+  const typed = latinDigits(guestPhone).replace(/[^\d+]/g, "");
   const stamp = async () => {
     if (!order.id || !onStamp || stamping) return;
+    if (order.stampByPhone && !/^\+?\d{7,15}$/.test(typed)) { setStampError(stampProblem("invalid_phone", ar)); return; }
     setStamping(true); setStampError("");
-    const answer = await onStamp(order.id, stampKey.current).catch(() => ({ ok: false as const, error: "offline" }));
+    const guest = order.stampByPhone ? { phone: typed, ...(order.name ? { firstName: order.name } : {}) } : undefined;
+    const answer = await onStamp(order.id, stampKey.current, guest).catch(() => ({ ok: false as const, error: "offline" }));
     setStamping(false);
     // A dropped connection keeps the key, so a second tap still gives one stamp.
     if (answer.ok || answer.error !== "offline") stampKey.current = newStampKey();
@@ -129,8 +140,7 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
     setStampError(stampProblem(answer.error, ar, "nextStampAt" in answer ? answer.nextStampAt : null));
   };
   const chat = order.phone ? whatsappLink(order.phone) : null;
-  const countLink = stamped && order.phone ? whatsappLink(order.phone, countMessage({ ar, firstName: stamped.card.firstName ?? order.name, stamps: stamped.card.stamps,
-    stampsNeeded: stamped.card.stampsNeeded, rewardsReady: stamped.card.rewardsReady, reward: stamped.reward, place: stamped.place, link: stamped.link })) : null;
+  const sharePhone = order.phone ?? (order.stampByPhone ? typed : "");
   const time = new Date(order.receivedAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
   return (
     <section ref={card} aria-labelledby="pager-order-title" className="mb-5 grid scroll-mt-20 gap-3 rounded-lg border bg-card p-4">
@@ -155,13 +165,23 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>
         </div>
       )}
-      {order.stamp && onStamp && (stamped ? (
+      {(order.stamp || order.stampByPhone) && onStamp && (stamped ? (
         <div className="grid gap-2 rounded-md border p-3" aria-live="polite">
           <p className="text-sm font-medium">{ar ? `تم الختم: ${stamped.card.stamps} من ${stamped.card.stampsNeeded}` : `Stamped: ${stamped.card.stamps} of ${stamped.card.stampsNeeded}`}
             {stamped.card.rewardsReady > 0 ? (ar ? " · الهدية جاهزة" : " · free item ready") : ""}</p>
           <p className="text-xs text-muted-foreground">{ar ? "تم تسجيل الطلب كمكتمل." : "The order is marked done."}</p>
-          {countLink && <a className={buttonVariants({ size: "sm", variant: "outline", className: "justify-self-start" })} href={countLink} target="_blank" rel="noreferrer">{ar ? "إرسال العدد على واتساب" : "Send count on WhatsApp"}</a>}
+          {sharePhone && <ShareCard ar={ar} phone={sharePhone} card={{ ...stamped.card, firstName: stamped.card.firstName ?? (order.name || null) }}
+            reward={stamped.reward} place={stamped.place} link={stamped.link} />}
         </div>
+      ) : order.stampByPhone ? (
+        <form className="grid gap-1.5 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); void stamp(); }}>
+          <label htmlFor="stamp-guest-phone" className="text-sm font-medium">{ar ? "بطاقة الولاء: رقم واتساب الضيف" : "Loyalty card: guest's WhatsApp number"}</label>
+          <p className="text-xs text-muted-foreground">{ar ? "اسأل الضيف عن رقمه على واتساب لإضافة ختم لهذا الطلب." : "Ask the guest for their WhatsApp number to add a stamp for this order."}</p>
+          <input id="stamp-guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" maxLength={20} value={guestPhone}
+            onChange={(event) => setGuestPhone(event.target.value)} placeholder="01xxxxxxxxx"
+            className="h-11 rounded-md border bg-background px-3 text-base tabular-nums" />
+          <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={stamping || !typed}>{ar ? "ختم بطاقة الولاء" : "Stamp loyalty card"}</Button>
+        </form>
       ) : (
         <div className="grid gap-1.5 rounded-md border p-3">
           <p className="text-xs text-muted-foreground">{ar ? "اختم فقط إذا كان الرقم هو نفسه رقم محادثة الضيف على واتساب." : "Stamp only if this number matches the guest's WhatsApp chat."}</p>
@@ -182,6 +202,7 @@ function stampProblem(error: string, ar: boolean, nextStampAt?: string | null): 
       at ? `حصل هذا الضيف على ختم منذ قليل. الختم التالي من ${at}.` : "حصل هذا الضيف على ختم منذ قليل."],
     cashier_daily_cap: ["You reached today's stamp limit.", "وصلت لحد الأختام اليوم."],
     loyalty_off: ["Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها."],
+    invalid_phone: ["Check the number. Type it as the guest uses it on WhatsApp.", "تأكد من الرقم. اكتبه كما يستخدمه الضيف على واتساب."],
     order_not_found: ["This order can no longer be stamped. Orders can be stamped for 24 hours.", "لم يعد ممكنًا ختم هذا الطلب. يمكن ختم الطلبات خلال 24 ساعة."],
     offline: ["No connection. Try again.", "لا يوجد اتصال. حاول مرة أخرى."],
   };

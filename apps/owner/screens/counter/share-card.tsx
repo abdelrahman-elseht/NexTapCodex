@@ -1,17 +1,24 @@
-// Owns the cashier's way to tell a guest their count after a stamp: "Send count on WhatsApp", which opens WhatsApp with
-// the guest's number and the count typed in; the cashier presses send. The private card link and its QR code are off for
-// now (owner, Dec 12): the customer page has no room to open a card link, so the message carries the count as text only.
+// Owns the button staff use to tell a guest their count after a stamp: it shows the guest's WhatsApp number and opens
+// WhatsApp to that number with the thank-you message typed in (guest-card-share.ts countMessage); staff press send.
+// Used by the cashier screen and the order card (pager-order.tsx). The private card link and its QR code are off for now
+// (owner, Dec 12): the customer page has no room to open a card link, so the message carries the count as text only.
 import { buttonVariants } from "@/apps/shared/components/ui/button";
 import { countMessage, whatsappLink } from "../guest-card-share";
 
 type Card = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
-type Props = { ar: boolean; phone: string; card: Card; reward: string; place: string };
+type Props = { ar: boolean; phone: string; card: Card; reward?: string | undefined; place?: string | undefined; link?: string | null | undefined };
 
-export function ShareCard({ ar, phone, card, reward, place }: Props) {
+export function ShareCard({ ar, phone, card, reward, place, link }: Props) {
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
-  const whatsapp = whatsappLink(phone, countMessage({ ar, firstName: card.firstName, stamps: card.stamps, stampsNeeded: card.stampsNeeded,
-    rewardsReady: card.rewardsReady, reward, place }));
-  return whatsapp
-    ? <a className={buttonVariants({ variant: "outline" })} href={whatsapp} target="_blank" rel="noreferrer">{tr("Send count on WhatsApp", "إرسال العدد على واتساب")}</a>
-    : <p className="text-sm text-muted-foreground">{tr("WhatsApp needs the number with its country code.", "واتساب يحتاج الرقم مع كود الدولة.")}</p>;
+  const message = countMessage({ ar, firstName: card.firstName, stamps: card.stamps, stampsNeeded: card.stampsNeeded, rewardsReady: card.rewardsReady, reward, place, link });
+  const whatsapp = whatsappLink(phone, message);
+  if (!whatsapp) return <p className="text-sm text-muted-foreground">{tr("WhatsApp needs the number with its country code.", "واتساب يحتاج الرقم مع كود الدولة.")}</p>;
+  return (
+    <div className="grid gap-1.5">
+      <a className={buttonVariants({ size: "touch", className: "w-full justify-center gap-2 bg-emerald-700 text-white hover:bg-emerald-800" })} href={whatsapp} target="_blank" rel="noreferrer">
+        {tr("Send on WhatsApp", "إرسال على واتساب")} <span dir="ltr" className="font-semibold tabular-nums">{phone}</span>
+      </a>
+      <p dir="auto" className="whitespace-pre-line rounded-md bg-muted p-2 text-xs text-muted-foreground">{message}</p>
+    </div>
+  );
 }

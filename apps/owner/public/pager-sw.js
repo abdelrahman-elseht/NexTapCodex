@@ -1,5 +1,5 @@
 /* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
-/* global self, URL, TextEncoder, btoa, caches, fetch, Request, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
+/* global self, URL, TextEncoder, btoa, caches, fetch, Request, Response, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
 /* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files;
    an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
 
@@ -117,7 +117,7 @@ self.addEventListener("push", (event) => {
     ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
     ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: payload.bu.slice(0, 100) } : {}),
-    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}) };
+    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}) };
   const where = mode ? words[mode] : `${words.table} ${table}`;
   const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
   // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not

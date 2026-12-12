@@ -1,7 +1,8 @@
 // Shows one pager order so a cashier reads it at a glance on a phone: where it goes (table, delivery or pickup) and the
 // guest's name, then one item per line with its quantity, each option on its own line under the item, and the address,
 // delivery instructions and note set apart. Used by the order card (pager-order.tsx), counter mode (../counter-ring/)
-// and order history. Colours are inherited, so the same lines read on the red ringing screen and on a white card.
+// and order history. Item and option lines each take their own text direction (English left to right on an Arabic screen).
+// Colours are inherited, so the same lines read on the red ringing screen and on a white card.
 import type { PagerOrder } from "./pager-order";
 
 const words = {
@@ -47,11 +48,13 @@ export function OrderLines({ order, locale, large = false, max }: { order: Pager
       {items.length ? (
         <ul className={`grid ${large ? "gap-3" : "gap-1.5"}`}>
           {items.map((item, index) => (
-            <li key={index} className="min-w-0 break-words">
+            // Each item takes the direction of its own name: on an Arabic screen an English item reads left to right from the left
+            // edge, with its quantity first and its options indented under it; an Arabic item stays right to left.
+            <li key={index} dir="auto" className="min-w-0 break-words text-start">
               <p className="font-semibold"><span className="tabular-nums" dir="ltr">{item.q}×</span> {item.n}</p>
               {item.o?.length ? (
                 <ul className={`grid ps-5 ${large ? "text-base" : "text-xs"}`}>
-                  {item.o.map((option, at) => <li key={at}><Option text={option} /></li>)}
+                  {item.o.map((option, at) => <li key={at} dir="auto" className="text-start"><Option text={option} /></li>)}
                 </ul>
               ) : null}
             </li>

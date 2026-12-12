@@ -35,23 +35,40 @@ export function cardAddress(pageUrl: string | null, token: string, origin = glob
 export type CountMessage = { ar: boolean; firstName?: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   reward?: string | undefined; place?: string | undefined; link?: string | null | undefined };
 
-/** The message with the guest's count, in the staff phone's language. */
+/** "5 stamps" in Arabic: 1 ختم واحد, 2 ختمان, 3-10 أختام, 11 and up ختمًا. */
+function arabicStamps(n: number): string {
+  if (n === 1) return "ختم واحد";
+  if (n === 2) return "ختمان";
+  return n >= 3 && n <= 10 ? `${n} أختام` : `${n} ختمًا`;
+}
+
+/**
+ * The thank-you message with the guest's count, in the staff phone's language. Worded for any business (not only food):
+ * who thanks them, which stamp this is, and how many are left to the reward, or that the reward is ready.
+ */
 export function countMessage(input: CountMessage): string {
   const name = input.firstName?.trim();
   const place = input.place?.trim();
+  const reward = input.reward?.trim();
+  const left = Math.max(0, input.stampsNeeded - input.stamps);
   if (input.ar) {
     return [
-      `${name ? `أهلًا ${name}، ` : "أهلًا، "}معك ${input.stamps} من ${input.stampsNeeded} أختام${place ? ` في ${place}` : ""}.`,
-      input.rewardsReady > 0 ? `هديتك جاهزة${input.reward?.trim() ? `: ${input.reward.trim()}` : ""}.` : "",
+      `${name ? `أهلًا ${name}` : "أهلًا"}، شكرًا لك${place ? ` من ${place}` : ""}!`,
+      input.rewardsReady > 0 ? `هديتك جاهزة${reward ? `: ${reward}` : ""}. اعرض هذه الرسالة في زيارتك القادمة.`
+        : `هذا ختمك رقم ${input.stamps} من ${input.stampsNeeded}. باقي ${arabicStamps(left)} على ${reward ? reward : "هديتك"}.`,
       input.link ? `بطاقتك: ${input.link}` : "",
     ].filter(Boolean).join("\n");
   }
   return [
-    `${name ? `Hi ${name}, ` : "Hi, "}you have ${input.stamps} of ${input.stampsNeeded} stamps${place ? ` at ${place}` : ""}.`,
-    input.rewardsReady > 0 ? `Your ${input.reward?.trim() || "free item"} is ready.` : "",
+    `${name ? `Hi ${name}` : "Hi"}, thank you${place ? ` from ${place}` : ""}!`,
+    input.rewardsReady > 0 ? `Your ${reward || "reward"} is ready. Show this message on your next visit.`
+      : `This is your stamp ${input.stamps} of ${input.stampsNeeded}. ${left} more to your ${reward || "reward"}.`,
     input.link ? `Your card: ${input.link}` : "",
   ].filter(Boolean).join("\n");
 }
+
+/** Arabic or Persian digits typed by staff become 0-9, so the WhatsApp link works for a number typed on an Arabic keyboard. */
+export const latinDigits = (value: string) => value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String((d.charCodeAt(0) & 0xf) % 10));
 
 /** What the Worker's order-stamp routes answer (routes/owner-loyalty.ts orderStampAnswer). */
 export type OrderStampAnswer = { card: { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };

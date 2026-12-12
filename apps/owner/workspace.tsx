@@ -219,6 +219,12 @@ function OwnerWorkspace({
       navigation={navigation}
       identity={null}
       actions={paletteActions}
+      // The language switch sits in the top bar on every screen (the live editor's own bar carries its own).
+      headerEnd={liveEditorRoute ? null : (
+        <Button type="button" variant="outline" size="sm" onClick={() => setLocale(locale === "en" ? "ar" : "en")} lang={locale === "en" ? "ar" : "en"}>
+          {t.switchLanguage}
+        </Button>
+      )}
     >
       {isLocalDemoOwner && <LocalDemoOwnerNotice locale={locale} />}
       {!liveEditorRoute && (
@@ -249,14 +255,6 @@ function OwnerWorkspace({
             onRetry={() => void loadContextOptions()}
             placeholder={businessSwitcherTrigger(activeBusiness?.name, locale)}
           />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setLocale(locale === "en" ? "ar" : "en")}
-            lang={locale === "en" ? "ar" : "en"}
-          >
-            {t.switchLanguage}
-          </Button>
           <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} />
         </div>
       </div>
@@ -264,8 +262,8 @@ function OwnerWorkspace({
       {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
       {activePage && <PagerOrderCard locale={locale} onMark={(orderId, action) => ownerRequest<void>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
         { method: "POST", body: JSON.stringify({ action }) }).then(() => true, () => false)}
-        onStamp={(orderId, idempotencyKey) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
-          { method: "POST", body: JSON.stringify({ idempotencyKey }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
+        onStamp={(orderId, idempotencyKey, guest) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
+          { method: "POST", body: JSON.stringify({ idempotencyKey, ...guest }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
           (error: unknown) => ({ ok: false as const, error: error instanceof ApiRequestError ? error.code : "offline" }))} />}
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
       {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}

@@ -1575,6 +1575,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-name { font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--black); }
   .cart-price { font: 400 var(--fs-body)/normal 'Open Sans', sans-serif; color: var(--primary); }
   .cart-desc, .cart-label { font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--small-txt); }
+  /* Checkout details read at a glance (owner, Dec 12: the fields felt too thin): label 12px, typed value 14px. */
+  .cart-label { font-size: var(--fs-small); line-height: 1.3; }
   .cart-cap-note { color: var(--announcement); }
   .cart-desc.is-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cart-item-bottom { display: flex; align-items: center; justify-content: space-between; }
@@ -1602,14 +1604,14 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-head, .cart-box-left { display: grid; grid-template-columns: var(--icon-lg) minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
   .cart-box-left > .ico { justify-self: center; }
   .cart-detail-text { display: flex; flex-direction: column; min-width: 0; }
-  .cart-value { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
+  .cart-value { font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; color: var(--black); }
   .table-number-input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; }
   .cart-box { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-radius: var(--radius-card); }
   .cart-box-left { flex: 1; min-width: 0; }
   /* a filled box (every detail field, the note) keeps its text 16px in from its own edge */
   .cart-box-soft, .cart-note { background: var(--surface-soft); border-radius: var(--radius-card); padding: var(--space-2) var(--space-4); }
   /* the note is typed freely: two lines to start, growing with the text where the browser can (field-sizing) */
-  .cart-note { display: block; width: 100%; min-height: calc(2lh + var(--space-4)); max-height: calc(6lh + var(--space-4)); margin: 0; border: 0; resize: none; field-sizing: content; font: 400 var(--fs-caption)/1.4 'Open Sans', sans-serif; color: var(--black); }
+  .cart-note { display: block; width: 100%; min-height: calc(2lh + var(--space-4)); max-height: calc(6lh + var(--space-4)); margin: 0; border: 0; resize: none; field-sizing: content; font: 400 var(--fs-small)/1.4 'Open Sans', sans-serif; color: var(--black); }
 
   .cart-sum-group { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--secondary); }
   .cart-sum-row { display: flex; justify-content: space-between; align-items: center; padding: 0 var(--space-1); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--black); }
@@ -2189,7 +2191,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .text-1 { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .text-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; max-width: 100%; overflow: hidden; }
 .flip-list li > .text-1 { flex: 1 1 auto; }
-.cart-input { display: block; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--black); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; outline: none; }
+.cart-input { display: block; width: 100%; min-width: 0; margin: 0; padding: 2px 0; border: 0; border-radius: 0; background: transparent; color: var(--black); font: 600 var(--fs-body)/1.4 'Open Sans', sans-serif; outline: none; }
 .pickup-text.is-empty { color: var(--small-txt); font-weight: 400; opacity: .55; }
 .cart-box:has(.pickup-input) { position: relative; cursor: pointer; }
 .pickup-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }

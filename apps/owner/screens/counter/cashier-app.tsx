@@ -199,8 +199,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   return (
     <div className="grid gap-4">
       <PagerOrderCard locale={ar ? "ar" : "en"} onMark={async (orderId, action) => (await counterCall(`${base}/orders/${encodeURIComponent(orderId)}`, { action })).ok}
-        onStamp={async (orderId, idempotencyKey) => {
-          const answer = await counterCall<OrderStampAnswer>(`${base}/orders/${encodeURIComponent(orderId)}/stamp`, { idempotencyKey });
+        onStamp={async (orderId, idempotencyKey, guest) => {
+          const answer = await counterCall<OrderStampAnswer>(`${base}/orders/${encodeURIComponent(orderId)}/stamp`, { idempotencyKey, ...guest });
           if (answer.ok) return readOrderStamp(answer.data, ar, state.pageTitle);
           if (answer.status === 401 || answer.error === "counter_required") onSignedOut();
           const card = answer.body.card as CardView | undefined;

@@ -173,7 +173,8 @@ export function OrderRow({ order, locale }: { order: KeptOrder; locale: "en" | "
         {order.flagged && <Badge variant="outline">{t.flag}</Badge>}
         <Button type="button" size="sm" variant="outline" className="ms-auto" onClick={open}>{t.open}</Button>
       </div>
-      <p className="whitespace-pre-line text-muted-foreground">{itemsText(order, locale)}</p>
+      {/* One line per item, each in its own text direction (an English item reads from the left on an Arabic screen). */}
+      <div className="grid text-muted-foreground">{itemsText(order, locale).split("\n").map((line, at) => <p key={at} dir="auto" className="text-start">{line}</p>)}</div>
       {(order.phone || order.details || order.building || order.instructions || order.note) && (
         <div className="grid text-xs text-muted-foreground">
           {order.phone && <p>{t.whatsapp}: <span dir="ltr">{order.phone}</span></p>}

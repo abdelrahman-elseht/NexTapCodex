@@ -36,6 +36,9 @@ describe("pager push payload", () => {
     expect(read(bytes)).toMatchObject({ m: "delivery", ad: full.details, bu: full.building, di: full.instructions, note: full.note, q: 1, s: 1 });
     expect(bytes.byteLength + 103).toBeLessThanOrEqual(4096);
     expect(read(formatPagerPayload({ tableNumber: "3", items: [] }))).not.toHaveProperty("q");
+    // A table order with no number and loyalty on: `l`, so staff can type the guest's number to stamp it.
+    expect(read(formatPagerPayload({ tableNumber: "3", stampByPhone: true, items: [] }))).toMatchObject({ l: 1 });
+    expect(read(formatPagerPayload({ tableNumber: "3", items: [] }))).not.toHaveProperty("l");
   });
 
   it("carries the order id and the spam flag for the staff's Done and Ignore", () => {
