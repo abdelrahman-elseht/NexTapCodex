@@ -279,6 +279,40 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(2);
   });
 
+  it("stamps a table order that carries the guest's optional number with one tap, and a table order without a number still sends", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    // On-site checkout with the optional WhatsApp number filled in (Arabic digits are fine): same claim and card token as delivery.
+    const withNumber = await order({ tableNumber: "4", customerName: "Sara Adel", phone: "٠١٠١٢٣٤٥٦٧٨" });
+    expect(withNumber.status).toBe(202);
+    const { cardToken } = await json(withNumber);
+    expect(cardToken).toMatch(/^[A-Za-z0-9_-]{64}$/);
+    const claim = await DB.prepare("SELECT * FROM loyalty_order_claims").first<Record<string, string>>();
+    expect(claim).toMatchObject({ phone_last3: "678", first_name: "Sara" });
+    expect(JSON.stringify(claim)).not.toContain("1012345678");
+    const tableOrder = await orderIdOf();
+    expect(await DB.prepare("SELECT table_key FROM pager_order_guard WHERE id=?").bind(tableOrder).first("table_key")).toBe("4");
+    // The staff card needs no typing: one tap stamps, the order is done, a second tap gives no second stamp.
+    const stamped = await call(`${counter}/orders/${tableOrder}/stamp`, { body: { idempotencyKey: "number-0001" }, cookie });
+    expect(stamped.status).toBe(201);
+    expect((await json(stamped)).card).toMatchObject({ stamps: 1, stampsNeeded: 3, firstName: "Sara", last3: "678" });
+    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(tableOrder).first("state")).toBe("done");
+    expect((await call(`${counter}/orders/${tableOrder}/stamp`, { body: { idempotencyKey: "number-0002" }, cookie })).status).toBe(409);
+    // The guest's phone sees its stamp count like a delivery guest.
+    expect(await json(await guestCard(cardToken))).toMatchObject({ state: "card", stamps: 1, stampsNeeded: 3 });
+
+    // No number: the order sends exactly as before, with no card token and no claim, and staff can still type the number.
+    const without = await order({ tableNumber: "5", customerName: "Omar" });
+    expect(without.status).toBe(202);
+    expect(await json(without)).toEqual({ accepted: true, orderId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(1);
+    expect((await call(`${counter}/orders/${await orderIdOf()}/stamp`, { body: { idempotencyKey: "number-0003" }, cookie })).status).toBe(404);
+    // A number that cannot be one is refused before the order is saved.
+    const before = await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n");
+    expect((await order({ tableNumber: "6", customerName: "Omar", phone: "12" })).status).toBe(422);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n")).toBe(before);
+  });
+
   it("shows nothing when loyalty is turned off, and drops the claim when no staff phone took the order", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });

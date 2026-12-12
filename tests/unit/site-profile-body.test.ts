@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderSiteProfileBody } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-profile";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { sitePreloaderGateScript } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-preloader";
+import { sitePreloaderStyle } from "../../workers/phase1-foundation/src/profile-ui/site/site-preloader-style";
 import { sitePageColor } from "../../workers/phase1-foundation/src/profile-ui/site/site-page-color";
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
@@ -60,7 +61,9 @@ describe("bound site profile body", () => {
   it("paints the page colour from the first bytes in every language, and keeps it equal to site.css and the intro's panels", () => {
     const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
     expect(/:root\s*\{[^}]*--primary:\s*(#[0-9a-f]{6})/i.exec(css)?.[1]?.toLowerCase()).toBe(sitePageColor);
-    expect(/#preloader \.pl-shade \{[^}]*background-color: var\(--primary\)/.exec(css)).not.toBeNull();
+    expect(sitePreloaderStyle).toContain(`#preloader .pl-shade {\n    position: absolute;\n    background-color: ${sitePageColor};`);
+    expect(css).not.toContain("#preloader");
+    expect(css).not.toContain("@keyframes pl-");
     for (const html of [renderSitePage(northsideDemoProfile), renderSitePage(northsideDemoProfileAr)]) {
       const htmlTag = /<html[^>]*>/.exec(html)?.[0] ?? "";
       expect(htmlTag).toContain(`style="background-color:${sitePageColor}"`);
@@ -84,7 +87,7 @@ describe("bound site profile body", () => {
   });
 
   it("scales the intro to final-next x 0.8: hides at 6 s, the gate fallback waits past the hide", () => {
-    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
+    const css = sitePreloaderStyle;
     expect(css).toContain("animation: pl-hide 0s linear 6s forwards;");
     expect(css).toContain("animation: pl-rule 6s linear forwards;");
     expect(css).toContain("animation-delay: 4.48s;");
@@ -182,16 +185,47 @@ describe("bound site profile body", () => {
     gate.fire("animationstart", { animationName: "pl-rule" });
     gate.fire("animationstart", { animationName: "pl-rows" });
     expect(gate.root.dataset.intro).toBe("run");
-    expect(gate.delays).toEqual([4480, 6500]);
+    expect(gate.delays).toEqual([4480, 6500, 4300]);
     // The fallback waits while an intro animation still runs (a paused tab), and removes it once none does.
     const running = [{ playState: "running" }];
     gate.el.getAnimations = () => running;
     gate.timers[1]!();
     expect(gate.el.removed).toBe(false);
     running[0]!.playState = "finished";
-    gate.timers[2]!();
+    gate.timers[3]!();
     expect(gate.el.removed).toBe(true);
     expect(gate.root.dataset.intro).toBe("off");
+  });
+
+  it("holds the intro before its panels open while site.css has not applied, and resumes it when it does", () => {
+    const gate = runGate(false, false);
+    const anim = (playState: string, currentTime: number) => ({ playState, currentTime, paused: false, played: false, pause() { this.paused = true; }, play() { this.played = true; } });
+    const rolling = anim("running", 4310), late = anim("running", 4600), done = anim("finished", 6000);
+    gate.el.getAnimations = () => [rolling, late, done];
+    gate.fire("animationstart", { animationName: "pl-rule" });
+    gate.timers[2]!(); // the 4.3 s hold check; site.css is still missing
+    expect([rolling.paused, late.paused, done.paused]).toEqual([true, true, false]);
+    expect(late.currentTime).toBe(4470);
+    expect(rolling.currentTime).toBe(4310);
+    // Touch is not released and the fallback does not remove the paused intro while held.
+    gate.timers[0]!();
+    expect(gate.el.style.pointerEvents).toBeUndefined();
+    gate.timers[1]!();
+    expect(gate.el.removed).toBe(false);
+    gate.sheet.styled = true;
+    gate.fireDoc("load");
+    expect([rolling.played, late.played, done.played]).toEqual([true, true, false]);
+    expect(gate.el.style.pointerEvents).toBe("none");
+  });
+
+  it("does not hold the intro when site.css applied before the panels open", () => {
+    const gate = runGate(false, true);
+    const a = { playState: "running", currentTime: 4310, pause: () => { throw new Error("paused"); }, play() {} };
+    gate.el.getAnimations = () => [a];
+    gate.fire("animationstart", { animationName: "pl-rule" });
+    gate.timers[3]!(); // the hold check finds site.css applied (timers[0] is the 1 s safety net)
+    gate.timers[1]!();
+    expect(gate.el.style.pointerEvents).toBe("none");
   });
 
   it("removes the intro once its hide animation ends", () => {

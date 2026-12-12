@@ -39,7 +39,7 @@
   ],
   "kv_namespaces": [{ "binding": "LOOKUP_CACHE", "id": "local-only" }],
   "ratelimits": [
-    { "name": "PAGER_IP_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "PAGER_IP_LIMITER", "namespace_id": "1001", "simple": { "limit": 15, "period": 60 } },
     { "name": "PAGER_PAGE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
     { "name": "PAGER_DEDUPE_LIMITER", "namespace_id": "1003", "simple": { "limit": 1, "period": 60 } },
   ],

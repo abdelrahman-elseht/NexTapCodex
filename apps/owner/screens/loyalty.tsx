@@ -8,6 +8,7 @@ import { ownerGet, ownerPath, ownerPost, ownerPut, ownerRequest, OwnerConflictEr
 import { setCounterPhone } from "../counter-mode";
 import { asError, PageHeader } from "../ui";
 import type { ContextProps } from "../types";
+import { pageLoyalty } from "@/workers/phase1-foundation/src/domain/loyalty-page-line";
 import { typedDigits, type Program } from "./counter/counter-api";
 
 type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null };
@@ -62,7 +63,7 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
   const [notice, setNotice] = useState<{ at: Spot; text: string } | null>(null);
   const [error, setErrorAt] = useState<{ at: Spot; text: string } | null>(null);
   const [draft, setDraft] = useState<Record<NumberKey, string>>({ stampsNeeded: "", cooldownMinutes: "", cashierDailyCap: "" });
-  const [bad, setBad] = useState<Partial<Record<NumberKey | "rewardEn" | "rewardAr", true | undefined>>>({});
+  const [bad, setBad] = useState<Partial<Record<NumberKey | "rewardEn" | "rewardAr" | "lineEn" | "lineAr", true | undefined>>>({});
   const [busy, setBusy] = useState(false);
   const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "" });
   const [pinFor, setPinFor] = useState<{ id: string; pin: string } | null>(null);
@@ -98,7 +99,7 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
   // On leaving the box, "01" becomes "1" and Arabic digits become Western ones, so the owner sees what will be saved.
   const tidy = (key: NumberKey) => { const value = wholeIn(draft[key], [0, 99999]); if (value !== null) setDraft({ ...draft, [key]: String(value) }); };
   const saveProgram = () => {
-    const next = { ...program, rewardEn: program.rewardEn.trim(), rewardAr: program.rewardAr.trim() };
+    const next = { ...program, rewardEn: program.rewardEn.trim(), rewardAr: program.rewardAr.trim(), lineEn: program.lineEn.trim(), lineAr: program.lineAr.trim() };
     const wrong: typeof bad = {};
     for (const key of Object.keys(limits) as NumberKey[]) {
       const value = wholeIn(draft[key], limits[key]);
@@ -106,6 +107,7 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
     }
     if (!next.rewardEn) wrong.rewardEn = true;
     if (!next.rewardAr) wrong.rewardAr = true;
+    if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }
     setBad(wrong);
     if (Object.keys(wrong).length) { setNotice(null); setErrorAt({ at: "program", text: tr("Fix the boxes marked in red above.", "صحّح الخانات المحددة بالأحمر أعلاه.") }); return; }
     void act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), tr("Program saved.", "تم حفظ البرنامج."), "program");
@@ -117,7 +119,9 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
         onChange={(event) => typed(key, event.target.value)} onBlur={() => tidy(key)} />
       {hint(bad[key], rule[0], rule[1])}</label>
   );
-  const newPinBad = newCashier.pin.length > 0 && !pinOk(newCashier.pin);
+  // the program's own line: the saved stamp count and the free item as typed in the boxes
+  const defaultLine = pageLoyalty({ ...program, enabled: true, lineMode: "default" })!.line!;
+  const newPinBad =newCashier.pin.length > 0 && !pinOk(newCashier.pin);
   return (
     <div data-testid="owner-main" data-page="owner-loyalty" className="grid gap-5">
       <PageHeader title={tr("Loyalty stamps", "أختام الولاء")} help={{ topic: "cashiers", locale }}
@@ -137,6 +141,26 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
             {hint(bad.rewardAr, "Write the free item.", "اكتب الهدية.")}</label>
           {numberBox("cashierDailyCap", ["Most stamps one cashier can give a day", "أقصى أختام لكاشير في اليوم"], ["Use 1 to 2000.", "من ١ إلى ٢٠٠٠."])}
         </div>
+        <fieldset className="grid gap-2 text-sm">
+          <legend className="font-medium">{tr("Line under the guest's number at checkout", "السطر تحت رقم الضيف عند الطلب")}</legend>
+          <p className="text-muted-foreground">{tr("The number box shows when stamps are on. Under this line, guests always read: We only use your number for this order and your stamps.",
+            "يظهر مربع الرقم عند تفعيل الأختام. تحت هذا السطر يقرأ الضيف دائمًا: نستخدم رقمك لهذا الطلب وأختامك فقط.")}</p>
+          {(["default", "custom", "off"] as const).map((mode) => (
+            <label key={mode} className="flex items-start gap-2">
+              <input type="radio" name="loyalty-line" className="mt-1 size-4 shrink-0" checked={program.lineMode === mode} onChange={() => setProgram({ ...program, lineMode: mode })} />
+              <span>{mode === "default" ? tr("From my program", "من برنامجي") : mode === "custom" ? tr("My own text", "نص من عندي") : tr("No line", "بدون سطر")}
+                {mode === "default" && <span className="block text-muted-foreground">{tr(defaultLine.en, defaultLine.ar)}</span>}</span>
+            </label>
+          ))}
+          {program.lineMode === "custom" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={field}>{tr("Line (English)", "السطر (بالإنجليزية)")}<Input value={program.lineEn} maxLength={80} aria-invalid={bad.lineEn ? true : undefined} onChange={(event) => { setProgram({ ...program, lineEn: event.target.value }); setBad({ ...bad, lineEn: undefined }); }} />
+                <span className="text-xs text-muted-foreground">{program.lineEn.length}/80</span>{hint(bad.lineEn, "Write the line in English.", "اكتب السطر بالإنجليزية.")}</label>
+              <label className={field}>{tr("Line (Arabic)", "السطر (بالعربية)")}<Input value={program.lineAr} maxLength={80} dir="rtl" aria-invalid={bad.lineAr ? true : undefined} onChange={(event) => { setProgram({ ...program, lineAr: event.target.value }); setBad({ ...bad, lineAr: undefined }); }} />
+                <span className="text-xs text-muted-foreground">{program.lineAr.length}/80</span>{hint(bad.lineAr, "Write the line in Arabic.", "اكتب السطر بالعربية.")}</label>
+            </div>
+          )}
+        </fieldset>
         {errorAt("program")}
         <Button type="button" className="justify-self-start" disabled={busy} onClick={saveProgram}>{tr("Save program", "حفظ البرنامج")}</Button>
       </section>

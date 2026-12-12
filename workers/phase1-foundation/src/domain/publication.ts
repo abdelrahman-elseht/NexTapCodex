@@ -10,6 +10,8 @@ import { applySoldOut, loadSoldOut } from "./catalog-sold-out";
 import { derivativeObjectKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
 import { applyScheduleEffectsToSnapshot, liveOffersOf, type ScheduleSnapshotEffect } from "./schedule-effects";
 import { getEntitlements } from "./entitlements";
+import { getProgram } from "./loyalty";
+import { pageLoyalty } from "./loyalty-page-line";
 import { trackingSelectionForPublication } from "./owner-features";
 import { getBusinessBrandSettings } from "./staff-brand";
 import { validatePublishableProfile } from "./profile-validation";
@@ -157,6 +159,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   });
   effective.profile.analyticsPageId = page.id;
   effective.profile.analyticsActions = tracking.actions;
+  // The page carries the loyalty line as it is now; a later change on the Loyalty screen reaches the page at the next publish.
+  effective.profile.loyalty = pageLoyalty(await getProgram(env.DB, page.business_id));
   const presentation = await resolveProfilePresentation(env.DB, { businessTypePresetId: page.business_type_preset_id,
     orderModes: (effective.profile as { orderModes?: unknown }).orderModes }, brand);
   effective.profile.presentation = presentation;

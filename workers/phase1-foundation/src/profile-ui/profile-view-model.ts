@@ -1,5 +1,6 @@
 // Shared public profile data contracts and HTML boundary helpers. Page rendering lives in site/.
 import type { OrderCharges } from "../domain/order-charges";
+import type { PageLoyalty } from "../domain/loyalty-page-line";
 import type { CatalogProductDetails } from "../domain/catalog";
 import type { PageCurrency, VisitorMessages } from "../domain/profile-visitor-settings";
 
@@ -107,6 +108,8 @@ export interface BusinessProfileViewModel {
   analyticsPageId?: string;
   /** Action keys selected for analytics on this profile. */
   analyticsActions?: string[];
+  /** Set when the business has loyalty stamps on: the checkout shows the optional WhatsApp number and this line under it. Absent when off. */
+  loyalty?: PageLoyalty | null;
   paletteId?: ProfilePaletteId;
   presentation?: ProfilePresentation;
   language: ProfileLanguage;

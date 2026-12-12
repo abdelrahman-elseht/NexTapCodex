@@ -2,6 +2,8 @@ import type {
   BusinessProfileViewModel,
   LiveOffers,
 } from "./profile-view-model";
+import { defaultProgram } from "../domain/loyalty";
+import { pageLoyalty } from "../domain/loyalty-page-line";
 import { siteDataFixture } from "./site/site-data-fixture";
 
 const asset = (name: string, alt: string) => ({ src: name, alt });
@@ -131,6 +133,8 @@ export const northsideProfile: BusinessProfileViewModel = {
 
 export const northsideDemoProfile: BusinessProfileViewModel = {
   ...northsideProfile,
+  // Loyalty on, as a business with stamps: the checkout shows the optional WhatsApp number and the program line under it.
+  loyalty: pageLoyalty({ ...defaultProgram, enabled: true, rewardEn: "A free coffee", rewardAr: "قهوة مجانية" }),
   // The six live bundle offers of final-next's Top picks; the same data the catalog reads from site-data-fixture.
   liveOffers: siteDataFixture.liveOffers as unknown as LiveOffers,
   vodafoneCash: { number: "01004060919" },

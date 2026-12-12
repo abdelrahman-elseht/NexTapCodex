@@ -57,13 +57,14 @@ const siteDataFixtureEn: SiteData = {
   },
 };
 
-// Before site.css arrives the intro's cover is drawn inline, so the page cannot show under it. The letters wait for --app-css like the page does.
+// Before site.css arrives the intro's cover is drawn inline, so the page cannot show under it. The intro's own CSS is inline too
+// (site-preloader-style.ts), so its letters play from the first paint; only the panels' opening waits for site.css (the gate).
 // The page colour (site-page-color.ts) is on the html tag itself, in the first bytes, and again in this style, so a reload in
 // any browser shows that colour, never white, from its first paint until the page is styled (site.css sets the same).
 const firstPaintGate = '<style>html { background: ' + sitePageColor + '; } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
   + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: ' + sitePageColor + '; }'
   + 'html[data-loading] body > :not(#preloader) { opacity: 0 !important; }'
-  + '#preloader[hidden] { display: none; } #preloader p, #preloader .pl-rule { visibility: var(--app-css, hidden); }</style>';
+  + '#preloader[hidden] { display: none; }</style>';
 
 // Same order and placement as the prototype: head scripts run before the body is parsed, body scripts run at the end of the body.
 // Classic scripts without defer keep the prototype's synchronous execution order.
@@ -162,7 +163,7 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const settings = siteCartSettings(model);
   // The business's own currency (EGP when the owner has not chosen one), shown in the page language; never the demo's.
   const currencyCode = isPageCurrency(model.currency) ? model.currency : DEFAULT_PAGE_CURRENCY;
-  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages) };
+  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}) };
   if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug, ...owner };
   return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug, ...owner };
 }

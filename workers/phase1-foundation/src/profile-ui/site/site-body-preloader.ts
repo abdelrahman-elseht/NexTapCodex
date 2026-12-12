@@ -1,7 +1,8 @@
-// Prototype preloader markup (the letter-roll intro), verbatim from the owner prototype.
-// Shared by the bound profile body and the raw comparison page. Excludes the page sections and CSS/JS.
+// Prototype preloader markup (the letter-roll intro), verbatim from the owner prototype, with its CSS inline in front
+// (site-preloader-style.ts). Shared by the bound profile body and the raw comparison page. Excludes the page sections and page CSS/JS.
+import { sitePreloaderStyle } from "./site-preloader-style";
 
-export const sitePreloaderMarkup = String.raw`
+export const sitePreloaderMarkup = sitePreloaderStyle + String.raw`
 <div id="preloader" dir="ltr">
     <p>
         <span class="pl-col pl-letter" style="--i:0"><span class="pl-lift"><span class="pl-rows"><i></i><i>w</i><i></i></span></span></span>
@@ -22,7 +23,7 @@ export const sitePreloaderMarkup = String.raw`
 `;
 
 // Preloader gate: decides whether the intro (the #preloader markup, hidden by default) plays on this load.
-// The timeline is CSS (site.css, final-next's timing): the whole timeline is final-next's x 0.8: the four panels open from 4.48 s for 1.04 s, and #preloader hides at 6 s.
+// The timeline is CSS (inline with the markup, site-preloader-style.ts; final-next's timing): the whole timeline is final-next's x 0.8: the four panels open from 4.48 s for 1.04 s, and #preloader hides at 6 s.
 // It plays in full on the visitor's first visit to the site (a per-site localStorage flag; with storage blocked every load is a first visit).
 // On a later visit it plays only when the visitor would otherwise wait (owner, 2026-12-11: files missing): the page stays
 // covered in the bar colour (the first-paint gate, and html[data-loading] while the gate holds it) until its first view is
@@ -32,10 +33,11 @@ export const sitePreloaderMarkup = String.raw`
 // the intro plays over the wait (owner, 2026-12-11: a refresh with no intro showed the page without its text and logo).
 // A load whose files are on hand shows the page whole with no intro. The style check reads the stylesheet's --app-css, so
 // it works with or without the service worker.
-// Once shown, the intro always runs to its end. Its CSS clock starts only when site.css applies, which on a slow load is seconds
-// after play(), so the touch timer and the removal fallback count from the intro's first animation, not from play(). Timers
-// counted from play() removed the intro part way (at "Welcome", before the panels opened) whenever the stylesheet came late,
-// which is exactly when a repeat visit replays it. The fallback also waits while any intro animation still runs (a hidden tab pauses them).
+// Once shown, the intro always runs to its end. Its CSS is inline with the markup, so its clock starts at the first paint,
+// before site.css (a separate request) has arrived. The panels must not open onto an unstyled page, so if site.css has not
+// applied by 4.3 s the gate pauses every intro animation at its last pre-open frame (clamped to 4.47 s) and resumes them
+// the moment site.css applies. The touch timer and the removal fallback count from the intro's first animation, not from play(),
+// and the fallback also waits while the hold is on or any intro animation still runs (a hidden tab pauses them).
 // html[data-intro] tells lazy-loader.js where the intro stands: "wait" (deciding), "on" (shown, clock not started), "run"
 // (running, start time in data-intro-at) or "off" (gone or never shown), with a nextap:intro event on window at each change.
 // A page stylesheet or picture whose request fails (a dropped connection) is asked for once more, a second later for a picture,
@@ -80,16 +82,35 @@ export const sitePreloaderGateScript = String.raw`(() => {
     state("on");
     el.addEventListener("animationend", (event) => { if (event.target === el && event.animationName === "pl-hide") remove(); });
     const running = () => Boolean(el.getAnimations) && el.getAnimations({ subtree: true }).some((a) => a.playState === "running");
-    const fallback = () => { if (running()) setTimeout(fallback, 500); else remove(); };
+    const fallback = () => { if (held || running()) setTimeout(fallback, 500); else remove(); };
     let started = false;
+    let held = false;
+    let paused = [];
+    // Pause before the panels open (4.48 s) when site.css has not applied; sheetIn resumes the intro when it does.
+    const hold = () => {
+      if (styled() || !el.isConnected) return;
+      held = true;
+      paused = el.getAnimations({ subtree: true }).filter((a) => a.playState === "running");
+      paused.forEach((a) => {
+        a.pause();
+        if (Number(a.currentTime) > 4470) a.currentTime = 4470;
+      });
+    };
+    const resume = () => {
+      if (!held) return;
+      held = false;
+      el.style.pointerEvents = "none";
+      paused.forEach((a) => a.play());
+    };
     const start = () => {
       if (started) return;
       started = true;
       root.dataset.introAt = String(Math.round(performance.now()));
       state("run");
       // Touch reaches the page the moment the panels start opening (4.48 s), not when the hidden intro is removed at 6 s.
-      setTimeout(() => { el.style.pointerEvents = "none"; }, 4480);
+      setTimeout(() => { if (!held) el.style.pointerEvents = "none"; }, 4480);
       setTimeout(fallback, 6500); // fallback only: the hide ends at 6 s
+      setTimeout(hold, 4300);
     };
     // The rule and the counter animate from 0 s, so the first animationstart inside the intro is its start.
     el.addEventListener("animationstart", start);
@@ -97,6 +118,7 @@ export const sitePreloaderGateScript = String.raw`(() => {
     const sheetIn = () => {
       if (!styled()) return;
       document.removeEventListener("load", sheetIn, true);
+      resume();
       setTimeout(start, 1000);
     };
     document.addEventListener("load", sheetIn, true);

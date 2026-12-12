@@ -37,4 +37,15 @@ describe("loyalty settings input", () => {
     expect(screen).toContain("/loyalty/fix-count");
     expect(screen).toContain("fixStamps >= fixCard.stampsNeeded * 10");
   });
+
+  it("lets the owner choose the checkout line: the program's own, their own text in English and Arabic (80 characters each), or none", () => {
+    const screen = readFileSync("apps/owner/screens/loyalty.tsx", "utf8");
+    for (const label of ["Line under the guest's number at checkout", "السطر تحت رقم الضيف عند الطلب", "From my program", "من برنامجي", "My own text", "نص من عندي",
+      "No line", "بدون سطر", "Line (English)", "Line (Arabic)", "السطر (بالعربية)", "نستخدم رقمك لهذا الطلب وأختامك فقط."]) {
+      expect(screen).toContain(label);
+    }
+    expect(screen.match(/maxLength=\{80\}/g)).toHaveLength(2);
+    // custom text needs both languages before it is saved
+    expect(screen).toContain('if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }');
+  });
 });

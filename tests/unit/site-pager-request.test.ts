@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { siteCopy } from "../../workers/phase1-foundation/src/profile-ui/site/site-copy";
 
 // Exercises the browser request encoder without a DOM or transport.
 const script = new URL("../../workers/phase1-foundation/public/profile-assets/site/pager-request.js", import.meta.url);
@@ -50,5 +51,60 @@ describe("public pager request builder", () => {
     expect(result.items).toHaveLength(40);
     expect(result.items[0]?.name).toBe("Item 0");
     expect(result.items[0]?.options).toHaveLength(8);
+  });
+});
+
+describe("the network's order limit wait (rate_limited)", () => {
+  // a clock the test moves by hand, so a second is one step and nothing really waits
+  function clock() {
+    let timer: (() => void) | null = null;
+    let cleared = 0;
+    const scope = createContext({ crypto: { randomUUID: () => "k" }, setInterval: (fn: () => void) => { timer = fn; return 1; }, clearInterval: () => { cleared += 1; timer = null; } });
+    runInContext(readFileSync(script, "utf8"), scope);
+    const countdown = (scope as unknown as { SitePagerRequest: { countdown(seconds: number, show: (left: number) => void, done: () => void): () => void } }).SitePagerRequest.countdown;
+    return { countdown, second: () => timer?.(), running: () => timer !== null, cleared: () => cleared };
+  }
+
+  it("counts the server's 60 seconds down once a second on the phone, then finishes once", () => {
+    const c = clock();
+    const shown: number[] = [];
+    let done = 0;
+    c.countdown(60, (left) => shown.push(left), () => { done += 1; });
+    expect(shown).toEqual([60]);
+    for (let i = 0; i < 59; i += 1) c.second();
+    expect(shown.slice(0, 3)).toEqual([60, 59, 58]);
+    expect(shown.at(-1)).toBe(1);
+    expect(done).toBe(0);
+    c.second();
+    expect(done).toBe(1);
+    expect(c.running()).toBe(false);
+    expect(shown).toHaveLength(60);
+  });
+
+  it("can be stopped, and finishes at once for a wait of zero", () => {
+    const c = clock();
+    const shown: number[] = [];
+    const stop = c.countdown(5, (left) => shown.push(left), () => {});
+    c.second();
+    stop();
+    expect(c.running()).toBe(false);
+    expect(shown).toEqual([5, 4]);
+    let done = 0;
+    c.countdown(0, () => {}, () => { done += 1; });
+    expect(done).toBe(1);
+  });
+
+  it("is worded in English and Arabic with the seconds filled in", () => {
+    expect(siteCopy("en")("Too many orders from this network. Try again in {s} s", { s: 42 })).toBe("Too many orders from this network. Try again in 42 s");
+    expect(siteCopy("ar")("Too many orders from this network. Try again in {s} s", { s: 42 })).toBe("طلبات كثيرة من هذه الشبكة. حاول مرة أخرى بعد 42 ث");
+  });
+
+  it("is what cart.js shows for rate_limited, keeps Send off until 0, and leaves order_limit's own message alone", () => {
+    const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
+    expect(cart).toContain("if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }");
+    expect(cart).toContain("SitePagerRequest.countdown(seconds, left => show(SiteCopy.t('Too many orders from this network. Try again in {s} s', { s: left }), true)");
+    expect(cart).toContain("confirm.disabled = off;");
+    expect(cart).toContain("finally { button.disabled = waiting; }");
+    expect(cart).toContain("status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);");
   });
 });

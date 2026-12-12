@@ -94,6 +94,29 @@ describe("loyalty stamps and cashier mode", () => {
     expect(JSON.stringify(listed)).not.toMatch(/pin_hash|pin_salt|1234/);
   });
 
+  it("saves the line under the guest's number: the program's own, the owner's text in both languages (80 characters each), or none", async () => {
+    const program = { enabled: true, stampsNeeded: 8, rewardEn: "A free coffee", rewardAr: "قهوة مجانية", cooldownMinutes: 30, cashierDailyCap: 200 };
+    const put = (body: Record<string, unknown>) => call(settings + "/settings", { method: "PUT", body: { ...program, ...body } });
+    // Before the owner chooses, and for a request that leaves the line out, the program's own text is used.
+    expect((await json(await call(settings + "/settings"))).program).toMatchObject({ lineMode: "default", lineEn: "", lineAr: "" });
+    expect((await put({})).status).toBe(200);
+    expect((await json(await call(settings + "/settings"))).program).toMatchObject({ lineMode: "default" });
+    // Own text, English and Arabic, trimmed, exactly 80 characters allowed.
+    const en80 = "e".repeat(80);
+    const ar80 = "ع".repeat(80);
+    expect((await put({ lineMode: "custom", lineEn: ` ${en80} `, lineAr: ar80 })).status).toBe(200);
+    expect((await json(await call(settings + "/settings"))).program).toMatchObject({ lineMode: "custom", lineEn: en80, lineAr: ar80 });
+    // 81 characters, a missing language on custom, an unknown mode, or a control character: refused, and nothing changes.
+    for (const bad of [{ lineMode: "custom", lineEn: "e".repeat(81), lineAr: "x" }, { lineMode: "custom", lineEn: "Hello", lineAr: "ع".repeat(81) },
+      { lineMode: "custom", lineEn: "Hello", lineAr: "" }, { lineMode: "custom", lineEn: "", lineAr: "مرحبا" }, { lineMode: "loud" }, { lineMode: "custom", lineEn: "Hi\nthere", lineAr: "x" }]) {
+      expect((await put(bad)).status).toBe(400);
+    }
+    expect((await json(await call(settings + "/settings"))).program).toMatchObject({ lineMode: "custom", lineEn: en80, lineAr: ar80 });
+    // No line at all.
+    expect((await put({ lineMode: "off" })).status).toBe(200);
+    expect(await DB.prepare("SELECT phone_line_mode AS m FROM loyalty_programs").first("m")).toBe("off");
+  });
+
   it("keeps a cashier-mode phone to discovery and its own cashier routes", async () => {
     const { cookie } = await lockedPhone();
     expect(await json(await call("/owner/counter", { cookie }))).toEqual({ locked: true, businessId: "loyal-business", pageId: "loyal-branch", label: "Front counter" });

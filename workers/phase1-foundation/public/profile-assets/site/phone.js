@@ -1,20 +1,23 @@
-/* The WhatsApp number on delivery and pickup checkout ("for your order and your loyalty stamps"), the order sent to staff
-   phones, and the guest's stamp count under the number. Loaded by cart.js (lazy-loader.js's window.SitePhone) on the first tap in
-   the cart while delivery or pickup is chosen, so dine-in guests and people browsing never download it. Until it is in,
-   or if it never loads, the order goes by WhatsApp only, as before: nothing in the cart waits on this file.
+/* The WhatsApp number on checkout, the order sent to staff phones, and the guest's stamp count under the number. Required on
+   delivery and pickup; on-site it is optional and shows only when the page data says loyalty is on (data.loyalty), with the
+   owner's loyalty line under it. Loaded by cart.js (lazy-loader.js's window.SitePhone) on the first tap in the cart while
+   delivery or pickup is chosen, or on-site with loyalty on, so everyone else and people browsing never download it. Until it
+   is in, or if it never loads, the order goes as before (WhatsApp only, or the on-site order without a number): nothing in the
+   cart waits on this file.
    The count is kept on this phone ('nextap:stamps:<slug>') and read from the server at most once a day, or when the phone
    gets a new card token (the answer to an order). Exposes window.SitePhone (pure helpers, for tests). */
 (() => {
   const detailsEl = document.getElementById('cart-details');
   const rules = detailsEl?.rules;   // cart.js's REQUIRED, handed over on the tap that loaded this file
   const data = globalThis.__nextapSiteData;
+  const loyalty = data?.loyalty;   // present when the business has stamps on: { line: { en, ar } | null }
   const slug = data?.publicPageSlug;
   const esc = globalThis.SiteEscape?.html;
   const ar = document.documentElement.lang === 'ar';
   const DAY = 864e5;
   const words = ar
-    ? { label: 'رقم واتساب', note: 'لطلبك ولأختام الولاء', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}`, add: 'ختم هذا الطلب يضيفه الكاشير' }
-    : { label: 'WhatsApp number', note: 'For your order and your loyalty stamps', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready`, add: "Staff add this order's stamp" };
+    ? { label: 'رقم واتساب', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}`, add: 'ختم هذا الطلب يضيفه الكاشير' }
+    : { label: 'WhatsApp number', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready`, add: "Staff add this order's stamp" };
   // Arabic-Indic digits are taken as the same number; spaces, brackets and dashes are allowed as typed
   const digits = v => String(v).replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15)).trim();
   const valid = v => /^\+?[\d ()-]{7,20}$/.test(digits(v));
@@ -33,30 +36,42 @@
   // the kept count is read again once it is a day old, or when this phone got another card token since
   const stale = (kept, current, now) => !kept || kept.t !== current.slice(-8) || !(now - kept.at < DAY);
 
-  // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty note under it
-  const fieldHTML = (value, count) => `
+  // the notes under the number: with loyalty on, the owner's line (when there is one) and the privacy sentence; otherwise
+  // that the number is for the order only
+  const copy = key => globalThis.SiteCopy.t(key);   // the Arabic of these lines is in the page's copy map (site-copy.ts)
+  const noteLines = program => (program ? [program.line?.[ar ? 'ar' : 'en'], copy('We only use your number for this order and your stamps.')] : [copy('For your order only')]).filter(Boolean);
+  // what a saved order leaves on this phone: the number (it fills the field next time) and the card token the server answers with
+  const remember = (number, reply) => {
+    write('nextap:guest', { ...read('nextap:guest'), phone: number.trim() });
+    if (reply.cardToken) write(CARD_KEY, reply.cardToken);
+  };
+
+  // the same inset field as the cart's own (cart.js detailsHTML), with the loyalty notes under it; on-site it says optional
+  const fieldHTML = (value, count, optional = false) => `
         <div class="cart-box cart-box-soft">
           <div class="cart-box-left">
             <svg class="ico ico-call" aria-hidden="true"><use href="#site-icon-call"/></svg>
-            <div class="cart-detail-text"><label class="cart-label" for="cart-phone">${esc(words.label)}</label><input class="cart-value cart-input" id="cart-phone" data-field="phone" type="tel" name="tel" autocomplete="tel" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="done" value="${esc(value)}" placeholder="01x xxxx xxxx"><p class="wifi-error pay-note" id="cart-phone-error" role="alert" hidden>${esc(words.error)}</p><p class="pay-note">${esc(words.note)}</p><p class="pay-note" data-stamps${count ? '' : ' hidden'}>${esc(count)}</p></div>
+            <div class="cart-detail-text"><label class="cart-label" for="cart-phone">${esc(words.label)}${optional ? ` <span class="cart-small">${esc(copy('(optional)'))}</span>` : ''}</label><input class="cart-value cart-input" id="cart-phone" data-field="phone" type="tel" name="tel" autocomplete="tel" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="done" value="${esc(value)}" placeholder="01x xxxx xxxx"><p class="wifi-error pay-note" id="cart-phone-error" role="alert" hidden>${esc(words.error)}</p>${noteLines(loyalty).map(line => `<p class="pay-note">${esc(line)}</p>`).join('')}<p class="pay-note" data-stamps${count ? '' : ' hidden'}>${esc(count)}</p></div>
           </div>
         </div>`;
 
   // The order for staff phones: the guest's number, what they ordered and where it goes (the WhatsApp message stays the
   // copy the shop answers). Pickup names the guest; delivery sends the street and area, the building / floor / apartment, its instructions (gate
   // code, landmark) and the order's special instructions each in their own field, so staff read them apart.
+  // the number as the order carries it: digits and a leading +
+  const clean = v => digits(v).replace(/[^\d+]/g, '');
   const orderBody = ({ mode, phone, name, detail, building, instructions, note, lines }) => {
     const request = globalThis.SitePagerRequest;
     const extra = mode === 'delivery' ? request.line(instructions, 100) : '';
     const place = mode === 'delivery' ? request.line(building, 100) : '';
     return {
       ...request.body({ customerName: mode === 'pickup' ? name : '', note, items: lines.map(line => ({ name: line.name, quantity: line.qty, options: line.options.map(o => `${o.name}: ${o.value}`) })) }),
-      tableNumber: undefined, mode, phone: digits(phone).replace(/[^\d+]/g, ''), details: detail.replace(/\s+/g, ' ').trim().slice(0, 200),
+      tableNumber: undefined, mode, phone: clean(phone), details: detail.replace(/\s+/g, ' ').trim().slice(0, 200),
       ...(place ? { building: place } : {}), ...(extra ? { instructions: extra } : {}),
     };
   };
 
-  globalThis.SitePhone = Object.freeze({ valid, countText, stale, fieldHTML, orderBody });
+  globalThis.SitePhone = Object.freeze({ valid, clean, countText, stale, noteLines, remember, fieldHTML, orderBody });
   if (!detailsEl || !rules || !slug || !esc || rules.delivery.some(rule => rule.key === 'phone')) return;
 
   const guest = read('nextap:guest') || {};
@@ -68,17 +83,24 @@
   rules.delivery.push(rule);
   rules.pickup.push(rule);
 
-  // the cart redraws its details card on every change of order type: the field goes back at the card's end each time
+  // the cart redraws its details card on every change of order type: the field goes back at the card's end each time.
+  // On-site (the card has the table number) it is optional and only for a business with loyalty on.
   const mount = () => {
     const card = detailsEl.querySelector('.cart-card');
-    if (!card || detailsEl.querySelector('#table-number, #cart-phone')) return;
-    card.insertAdjacentHTML('beforeend', fieldHTML(phone, countText(kept?.card)));
+    const onsite = Boolean(detailsEl.querySelector('#table-number'));
+    if (!card || detailsEl.querySelector('#cart-phone') || (onsite && !loyalty)) return;
+    card.insertAdjacentHTML('beforeend', fieldHTML(phone, countText(kept?.card), onsite));
     // while the card's height animates (cart.js animateDetails), its end height takes the new field in
     if (detailsEl.style.height) detailsEl.style.height = `${detailsEl.scrollHeight}px`;
   };
   new MutationObserver(mount).observe(detailsEl, { childList: true });
   mount();
-  detailsEl.addEventListener('input', e => { if (e.target.id === 'cart-phone') phone = e.target.value; });
+  // typing takes the number's hint away (on-site it is shown by the cart's Confirm; delivery and pickup show it through their rule)
+  detailsEl.addEventListener('input', e => {
+    if (e.target.id !== 'cart-phone') return;
+    phone = e.target.value;
+    if (valid(phone) || !phone.trim()) { document.getElementById('cart-phone-error').hidden = true; e.target.removeAttribute('aria-invalid'); }
+  });
   // Confirm dims until the number is in: the cart's own input handler re-checks every rule
   detailsEl.dispatchEvent(new Event('input', { bubbles: true }));
 

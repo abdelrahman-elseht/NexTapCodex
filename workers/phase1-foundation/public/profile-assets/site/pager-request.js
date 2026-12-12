@@ -1,4 +1,4 @@
-/* Builds the public guest pager request body. Excludes transport and cart persistence. Exposes window.SitePagerRequest. */
+/* Builds the public guest pager request body. Also counts a wait down. Excludes transport and cart persistence. Exposes window.SitePagerRequest. */
 (() => {
   const limit = (value, max) => Array.from(String(value ?? '').trim()).slice(0, max).join('');
   const line = (value, max) => limit(String(value ?? '').replace(/[\s\u0000-\u001f\u007f]+/g, ' '), max);
@@ -19,5 +19,14 @@
     ? `/api/pager/${encodeURIComponent(siteData.publicPageSlug)}`
     : null;
 
-  globalThis.SitePagerRequest = Object.freeze({ body, endpoint, line });
+  // A wait counted down on this phone with no request: show(left) now and once a second, then done() when it reaches 0.
+  // Returns a function that stops it.
+  const countdown = (left, show, done) => {
+    const tick = () => (left > 0 ? show(left--) : (clearInterval(timer), done()));
+    const timer = setInterval(tick, 1000);
+    tick();
+    return () => clearInterval(timer);
+  };
+
+  globalThis.SitePagerRequest = Object.freeze({ body, endpoint, line, countdown });
 })();

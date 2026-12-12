@@ -19,6 +19,7 @@ type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId/loyalty";
 const router = new Hono<App>();
 const oneLine = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\p{Cc}]+$/u);
+const lineText = z.string().trim().max(80).regex(/^[^\p{Cc}]*$/u);
 const pinInput = z.string().max(12).transform((value, ctx) => {
   const pin = normalizePin(value);
   if (!pin) { ctx.addIssue({ code: "custom", message: "invalid_pin" }); return z.NEVER; }
@@ -39,7 +40,10 @@ router.put(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
   const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
-    cooldownMinutes: z.number().int().min(0).max(1440), cashierDailyCap: z.number().int().min(1).max(2000) }).strict());
+    cooldownMinutes: z.number().int().min(0).max(1440), cashierDailyCap: z.number().int().min(1).max(2000),
+    // the line under the guest's optional number at checkout: the program's default text, the owner's own (both languages), or none
+    lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default("") }).strict()
+    .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
   await saveProgram(context.env.DB, businessOf(context), body, new Date().toISOString());
   return context.json({ program: body });
 });

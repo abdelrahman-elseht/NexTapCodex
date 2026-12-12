@@ -328,10 +328,11 @@
     const noteEl = document.getElementById('cart-note');
     const badgeEl = document.getElementById('cart-badge');
     const cartPage = document.querySelector('.cart-page');
-    // The first tap in the cart while delivery or pickup is chosen loads phone.js (the WhatsApp number field, the order to
-    // staff phones, the stamp count) and hands it the details' rules; a later tap retries a failed load. Until it is in,
-    // the order goes by WhatsApp only.
-    cartPage.onclick = () => window.SitePhone && !detailsEl.querySelector('#table-number') && SitePhone(detailsEl.rules = REQUIRED);
+    // The first tap in the cart while delivery or pickup is chosen, or on-site with loyalty on, loads phone.js (the WhatsApp
+    // number field, the order to staff phones, the stamp count) and hands it the details' rules; a later tap retries a failed
+    // load (once it is in, window.SitePhone is its helpers, no longer the loader function). Until it is in, the order goes by
+    // WhatsApp only, or on-site without a number.
+    cartPage.onclick = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);
     let builtFor = null;   // the item names the list was built for
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
@@ -624,6 +625,21 @@
         host.querySelector('.cf-done').addEventListener('click', closeConfirmReceipt);
       }
     };
+    // The network's shared order limit: Confirm stays off and the line counts down once a second on this phone
+    // (SitePagerRequest.countdown, no request), then the line goes and Confirm is back.
+    let waiting = false, stopWait = () => {};
+    const startNetworkWait = seconds => {
+      stopWait();
+      waiting = true;
+      const show = (text, off) => {   // looked up each time: the summary may be rebuilt meanwhile
+        const status = summaryEl.querySelector('.cart-status'), confirm = summaryEl.querySelector('.cart-confirm');
+        status.textContent = text;
+        status.hidden = !text;
+        confirm.disabled = off;
+        if (off) confirm.setAttribute('aria-disabled', 'true'); else syncConfirm();
+      };
+      stopWait = SitePagerRequest.countdown(seconds, left => show(SiteCopy.t('Too many orders from this network. Try again in {s} s', { s: left }), true), () => { waiting = false; show('', false); });
+    };
     summaryEl.addEventListener('click', async e => {
       if (!e.target.closest('.cart-confirm')) return;
       const button = e.target.closest('.cart-confirm');
@@ -660,12 +676,21 @@
         }
         error.hidden = true;
         input.removeAttribute('aria-invalid');
+        // the optional WhatsApp number (phone.js, loyalty on): empty is fine; one that is filled in must look like a number
+        const phoneInput = detailsEl.querySelector('#cart-phone');
+        const phoneText = (phoneInput?.value || '').trim();
+        if (phoneText && !SitePhone.valid(phoneText)) {
+          detailsEl.querySelector('#cart-phone-error').hidden = false;
+          phoneInput.setAttribute('aria-invalid', 'true');
+          phoneInput.focus();
+          return;
+        }
         button.disabled = true;
         let sent = false, saved = null;
         try {
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
           if (endpoint) {
-            const body = SitePagerRequest.body({
+            const body = { ...SitePagerRequest.body({
               tableNumber: details.tableNumber,
               customerName: details.name,
               note: details.note,
@@ -674,7 +699,7 @@
                 quantity: item.qty,
                 options: item.options.map(option => `${option.name}: ${option.value}`),
               })),
-            });
+            }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}) };
             const response = await fetch(endpoint, {
               // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits
               method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -682,6 +707,8 @@
             if (response.status === 429) {
               // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
               const reply = await response.json().catch(() => ({}));
+              // rate_limited (the network's shared limit): count the server's wait down here, no more requests
+              if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }
               status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);
               status.hidden = false;
               return;
@@ -700,10 +727,14 @@
             sent = response.status === 202;
             // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the
             // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
-            if (sent) saved = { id: (await response.json().catch(() => ({}))).orderId, at: Date.now(), body: { ...body, idempotencyKey: undefined } };
+            if (sent) {
+              const reply = await response.json().catch(() => ({}));
+              saved = { id: reply.orderId, at: Date.now(), body: { ...body, idempotencyKey: undefined } };
+              if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
+            }
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }
-        finally { button.disabled = false; }
+        finally { button.disabled = waiting; }
         showConfirmReceipt(sent);
         if (saved?.id) {
           try { localStorage.setItem(SENT_KEY, JSON.stringify(saved)); } catch { /* storage is optional */ }

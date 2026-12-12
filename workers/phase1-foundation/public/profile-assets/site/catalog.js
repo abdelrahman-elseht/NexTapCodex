@@ -340,6 +340,10 @@
   // Home Top picks: the row, dots and auto-advance are carousel.js's (data-carousel); the cards are built here.
   const homeOffers = document.getElementById('home-offers');
   if (homeOffers) OFFERS.forEach((o) => homeOffers.appendChild(offerCard(o)));
+  // The first Top picks photo is on screen on Home: on a 3G line it shared the bandwidth evenly with the catalog tab's
+  // hidden photos started in the same moment, and came 6 s late. It goes first.
+  const firstPick = homeOffers?.querySelector('.offer-img');
+  if (firstPick) { firstPick.fetchPriority = 'high'; firstPick.loading = 'eager'; }
   if (OFFERS.length) [offersEl, homeOffers].forEach((row) => row && window.SiteCarousel?.mount(row));
   else homeOffers?.closest('section')?.setAttribute('hidden', '');
   document.getElementById('offers-count').textContent = `${SiteCopy.t('{count} AVAILABLE', { count: OFFERS.length })}`;

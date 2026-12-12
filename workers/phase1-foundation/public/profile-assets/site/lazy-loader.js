@@ -62,8 +62,8 @@
     document.body.appendChild(script);
   });
 
-  // phone.js is no group: cart.js asks for it (window.SitePhone) only on delivery or pickup checkout, so dine-in guests
-  // and people browsing never download it. A failed load is tried again on the next call.
+  // phone.js is no group: cart.js asks for it (window.SitePhone) on delivery or pickup checkout, or on-site with loyalty on, so
+  // other guests and people browsing never download it. A failed load is tried again on the next call.
   window.SitePhone = () => loadScript('phone').catch(() => {});
   // sent-order.js: a table order kept locked until staff confirm it; cart.js asks for it only when there is one.
   window.SiteSentOrder = () => loadScript('sent-order').then(() => globalThis.SiteSentOrder(), () => {});

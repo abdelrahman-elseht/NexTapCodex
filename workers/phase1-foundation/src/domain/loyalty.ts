@@ -5,32 +5,39 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { pruneOldest } from "./prune-oldest";
 
-export type LoyaltyProgram = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number };
+export type LoyaltyProgram = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number;
+  /** The line under the optional number at checkout: built from the program, the owner's own text (lineEn, lineAr), or none. */
+  lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string };
 export type LoyaltyCardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
 /** cashierId is null for a stamp from the owner app (no cashier signed in): the per-cashier daily cap does not apply. */
 export type StampActor = { businessId: string; pageId: string; cashierId: string | null; cashierName: string };
 
-export const defaultProgram: LoyaltyProgram = { enabled: false, stampsNeeded: 8, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200 };
+export const defaultProgram: LoyaltyProgram = { enabled: false, stampsNeeded: 8, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200,
+  lineMode: "default", lineEn: "", lineAr: "" };
 export const UNDO_MINUTES = 10;
 export const EVENT_RETENTION_DAYS = 90;
 
-type ProgramRow = { enabled: number; stamps_needed: number; reward_en: string; reward_ar: string; cooldown_minutes: number; cashier_daily_cap: number };
+type ProgramRow = { enabled: number; stamps_needed: number; reward_en: string; reward_ar: string; cooldown_minutes: number; cashier_daily_cap: number;
+  phone_line_mode: LoyaltyProgram["lineMode"]; phone_line_en: string; phone_line_ar: string };
 type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null };
 
 export async function getProgram(db: D1Database, businessId: string): Promise<LoyaltyProgram> {
-  const row = await db.prepare(`SELECT enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap FROM loyalty_programs WHERE business_id=?`)
+  const row = await db.prepare(`SELECT enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,phone_line_mode,phone_line_en,phone_line_ar FROM loyalty_programs WHERE business_id=?`)
     .bind(businessId).first<ProgramRow>();
   return row ? { enabled: row.enabled === 1, stampsNeeded: row.stamps_needed, rewardEn: row.reward_en, rewardAr: row.reward_ar,
-    cooldownMinutes: row.cooldown_minutes, cashierDailyCap: row.cashier_daily_cap } : { ...defaultProgram };
+    cooldownMinutes: row.cooldown_minutes, cashierDailyCap: row.cashier_daily_cap,
+    lineMode: row.phone_line_mode, lineEn: row.phone_line_en, lineAr: row.phone_line_ar } : { ...defaultProgram };
 }
 
 export async function saveProgram(db: D1Database, businessId: string, program: LoyaltyProgram, now: string): Promise<void> {
-  await db.prepare(`INSERT INTO loyalty_programs (business_id,enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,updated_at)
-    VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET enabled=excluded.enabled, stamps_needed=excluded.stamps_needed,
+  await db.prepare(`INSERT INTO loyalty_programs (business_id,enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,phone_line_mode,phone_line_en,phone_line_ar,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET enabled=excluded.enabled, stamps_needed=excluded.stamps_needed,
     reward_en=excluded.reward_en, reward_ar=excluded.reward_ar, cooldown_minutes=excluded.cooldown_minutes,
-    cashier_daily_cap=excluded.cashier_daily_cap, updated_at=excluded.updated_at`)
-    .bind(businessId, program.enabled ? 1 : 0, program.stampsNeeded, program.rewardEn, program.rewardAr, program.cooldownMinutes, program.cashierDailyCap, now).run();
+    cashier_daily_cap=excluded.cashier_daily_cap, phone_line_mode=excluded.phone_line_mode,
+    phone_line_en=excluded.phone_line_en, phone_line_ar=excluded.phone_line_ar, updated_at=excluded.updated_at`)
+    .bind(businessId, program.enabled ? 1 : 0, program.stampsNeeded, program.rewardEn, program.rewardAr, program.cooldownMinutes, program.cashierDailyCap,
+      program.lineMode, program.lineEn, program.lineAr, now).run();
 }
 
 /** The branch's calendar day (YYYY-MM-DD) for a moment, so the owner's daily view matches the cafe's day. */

@@ -14,6 +14,8 @@ import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
 import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwnerSectionEnabled } from "../domain/owner-pages";
 import { publishPage } from "../domain/publication";
+import { getProgram } from "../domain/loyalty";
+import { pageLoyalty } from "../domain/loyalty-page-line";
 import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
 import { OWNER_PHOTO_MAX_BYTES } from "../domain/media-slots";
 import { quoteCsvCell } from "./csv";
@@ -208,6 +210,7 @@ router.get(owner + "/preview", async (context) => {
     model.analyticsPageId = pageId;
     model.editorCatalogReference = `${owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId))}/preview/catalog.json`;
     model.analyticsActions = tracking.actions;
+    model.loyalty = pageLoyalty(await getProgram(context.env.DB, businessId));
     const draftCatalog = getEntitlements(row.plan_tier).catalog
       ? await getDraftCatalogPreview(context.env.DB, { businessId, pageId }) : null;
     // ?view=customer: the draft rendered exactly as publishing renders a page (no pills or examples; intro and customer

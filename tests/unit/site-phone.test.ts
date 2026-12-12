@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
+import { siteCopy } from "../../workers/phase1-foundation/src/profile-ui/site/site-copy";
+
 const site = "../../workers/phase1-foundation/public/profile-assets/site/";
 const read = (name: string) => readFileSync(new URL(`${site}${name}`, import.meta.url), "utf8");
 const phoneSource = read("phone.js");
@@ -16,6 +18,7 @@ type Rule = { key: string; input: string; ok: (value: string) => boolean };
 type Listener = (event: { target: unknown; defaultPrevented?: boolean }) => void;
 
 function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: boolean; store?: Record<string, string>; lang?: string;
+  loyalty?: { line: { en: string; ar: string } | null };
   answers?: Array<{ status: number; body?: unknown }>; now?: number } = {}) {
   const mode = options.mode ?? "delivery";
   const store = new Map(Object.entries(options.store ?? {}));
@@ -41,8 +44,9 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     addEventListener: (type: string, fn: Listener) => { (detailListeners[type] ??= []).push(fn); },
     dispatchEvent: (event: { type: string }) => { (detailListeners[event.type] ?? []).forEach((fn) => fn({ target: detailsEl })); return true; },
     querySelector: (selector: string) => {
-      if (selector === ".cart-card") return mode === "dine_in" ? null : card;
-      if (selector === "#table-number, #cart-phone") return mode === "dine_in" || inputs.has("cart-phone") ? {} : null;
+      if (selector === ".cart-card") return card;
+      if (selector === "#table-number") return mode === "dine_in" ? {} : null;
+      if (selector === "#cart-phone") return inputs.has("cart-phone") ? {} : null;
       if (selector === "#cart-address") return mode === "delivery" ? {} : null;
       if (selector === "#cart-pickup") return mode === "pickup" ? {} : null;
       if (selector === ".pickup-text") return { textContent: "Sat 12 Dec, 7:30 PM" };
@@ -74,7 +78,8 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
     },
     Date: { now: () => options.now ?? 1_000_000_000_000 },
     crypto: { randomUUID: () => "key-1" },
-    __nextapSiteData: { publicPageSlug: "cafe", catalog: { pageId: "p1" } },
+    SiteCopy: { t: (key: string) => siteCopy(options.lang ?? "en")(key) },
+    __nextapSiteData: { publicPageSlug: "cafe", catalog: { pageId: "p1" }, ...(options.loyalty ? { loyalty: options.loyalty } : {}) },
     SiteCartOrder: { fromStored: (saved: { lines?: unknown[] } | null) => (saved?.lines ?? null) },
     encodeURIComponent, JSON, Promise, String, Array, Object,
   };
@@ -99,7 +104,9 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
   };
   return { context, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
     helpers: context.SitePhone as { valid: (v: string) => boolean; countText: (c: unknown) => string; stale: (k: unknown, t: string, now: number) => boolean;
-      fieldHTML: (value: string, count: string) => string; orderBody: (o: Record<string, unknown>) => Record<string, unknown> } };
+      fieldHTML: (value: string, count: string, optional?: boolean) => string; orderBody: (o: Record<string, unknown>) => Record<string, unknown>;
+      clean: (v: string) => string; noteLines: (program: { line: { en: string; ar: string } | null } | null) => string[];
+      remember: (number: string, reply: unknown) => void } };
 }
 
 describe("phone.js helpers", () => {
@@ -134,7 +141,7 @@ describe("phone.js helpers", () => {
   it("escapes what the guest typed in the field", () => {
     const html = helpers.fieldHTML('0101"><img src=x>', "");
     expect(html).toContain('value="0101&quot;&gt;&lt;img src=x&gt;"');
-    expect(html).toContain("For your order and your loyalty stamps");
+    expect(html).toContain("For your order only");
     expect(html).toContain('type="tel"');
     expect(html).toContain("data-stamps hidden");
   });
@@ -159,6 +166,68 @@ describe("phone.js helpers", () => {
     const pickup = helpers.orderBody({ mode: "pickup", phone: "01012345678", name: "Mona", detail: "7:30 PM", instructions: "Gate code 55", note: " ", lines });
     expect(pickup).not.toHaveProperty("instructions");
     expect(pickup).toMatchObject({ note: "" });
+  });
+});
+
+describe("phone.js notes under the number", () => {
+  const line = { en: "Collect 8 stamps, get a free coffee", ar: "اجمع 8 أختام واحصل على قهوة مجانية" };
+
+  it("shows the owner's line then the privacy sentence with loyalty on, in English and Arabic", () => {
+    const { helpers } = harness({ rules: false, loyalty: { line } });
+    expect(helpers.noteLines({ line })).toEqual(["Collect 8 stamps, get a free coffee", "We only use your number for this order and your stamps."]);
+    const html = helpers.fieldHTML("", "");
+    expect(html).toContain("Collect 8 stamps, get a free coffee");
+    expect(html).toContain("We only use your number for this order and your stamps.");
+    const arabic = harness({ rules: false, lang: "ar", loyalty: { line } }).helpers;
+    expect(arabic.noteLines({ line })).toEqual([line.ar, "نستخدم رقمك لهذا الطلب وأختامك فقط."]);
+  });
+
+  it("shows only the privacy sentence when the owner turned the line off, and 'For your order only' when loyalty is off", () => {
+    const { helpers } = harness({ rules: false });
+    expect(helpers.noteLines({ line: null })).toEqual(["We only use your number for this order and your stamps."]);
+    expect(helpers.noteLines(null)).toEqual(["For your order only"]);
+    expect(harness({ rules: false, lang: "ar" }).helpers.noteLines(null)).toEqual(["لطلبك فقط"]);
+  });
+
+  it("escapes an owner's line", () => {
+    const { helpers } = harness({ rules: false, loyalty: { line: { en: "<b>Win</b> & more", ar: "x" } } });
+    const html = helpers.fieldHTML("", "");
+    expect(html).toContain("&lt;b&gt;Win&lt;/b&gt; &amp; more");
+    expect(html).not.toContain("<b>Win");
+  });
+});
+
+describe("phone.js on-site (optional number, loyalty on)", () => {
+  const loyalty = { line: { en: "Collect 8 stamps, get a free coffee", ar: "x" } };
+
+  it("adds an optional number field under the table card, with the line, and no rule", () => {
+    const h = harness({ mode: "dine_in", loyalty });
+    expect(h.html()).toContain('id="cart-phone"');
+    expect(h.html()).toContain("(optional)");
+    expect(h.html()).toContain("Collect 8 stamps, get a free coffee");
+    // required only on delivery and pickup: on-site stays empty-able
+    expect(h.rules.dine_in).toEqual([]);
+    expect(h.rules.delivery.map((r) => r.key)).toEqual(["address", "phone"]);
+  });
+
+  it("marks the label optional in Arabic", () => {
+    const h = harness({ mode: "dine_in", lang: "ar", loyalty });
+    expect(h.html()).toContain("(اختياري)");
+  });
+
+  it("keeps the number and the private card token an on-site order's answer brings", () => {
+    const h = harness({ mode: "dine_in", loyalty });
+    h.helpers.remember(" 010 1234 5678 ", { cardToken: "K".repeat(43) });
+    expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
+    expect(h.store.get("nextap:card:cafe")).toBe("K".repeat(43));
+    h.helpers.remember("01099999999", {});
+    expect(h.store.get("nextap:card:cafe")).toBe("K".repeat(43));
+  });
+
+  it("cleans a typed number to plain digits like the delivery order does", () => {
+    const { helpers } = harness({ mode: "dine_in", loyalty });
+    expect(helpers.clean("٠١٠ 1234-5678")).toBe("01012345678");
+    expect(helpers.clean("+20 (101) 234 5678")).toBe("+201012345678");
   });
 });
 
@@ -189,7 +258,7 @@ describe("phone.js on checkout", () => {
     expect(h.detailsEl.style.height).toBe("640px");
   });
 
-  it("does nothing on dine-in, and nothing without the cart's rules", () => {
+  it("does nothing on dine-in without loyalty, and nothing without the cart's rules", () => {
     const dine = harness({ mode: "dine_in" });
     expect(dine.html()).toBe("");
     expect(dine.rules.dine_in).toEqual([]);
@@ -272,13 +341,20 @@ describe("phone.js on checkout", () => {
 describe("the cart without phone.js", () => {
   const cart = read("cart.js");
 
-  it("loads it only from a tap in the cart while delivery or pickup is shown, handing over its rules", () => {
-    expect(cart).toContain("cartPage.onclick = () => window.SitePhone && !detailsEl.querySelector('#table-number') && SitePhone(detailsEl.rules = REQUIRED);");
+  it("loads it only from a tap in the cart while delivery or pickup is shown, or on-site with loyalty on, handing over its rules", () => {
+    expect(cart).toContain("cartPage.onclick = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);");
+  });
+
+  it("sends an on-site order's number only when filled in, after checking it, and keeps it for next time", () => {
+    expect(cart).toContain("if (phoneText && !SitePhone.valid(phoneText))");
+    expect(cart).toContain("...(phoneText ? { phone: SitePhone.clean(phoneText) } : {})");
+    expect(cart).toContain("SitePhone.remember(phoneText, reply)");
   });
 
   it("asks for no number by itself: until phone.js is in, or if it never loads, Confirm needs only the cart's own fields", () => {
     const required = cart.slice(cart.indexOf("const REQUIRED = {"), cart.indexOf("const rulesFor"));
     expect(required).not.toContain("phone");
-    expect(cart).not.toContain("cart-phone");
+    // on-site the number is optional and only read when phone.js put its field in
+    expect(cart.match(/cart-phone/g)).toHaveLength(2);
   });
 });

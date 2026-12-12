@@ -103,6 +103,8 @@ export interface SiteData {
     chips?: Array<{ label: string; imageAssetId: string | null; category: string | null }>;
   };
   settings: SiteCartSettings;
+  /** Present when loyalty stamps are on: on-site checkout offers the optional WhatsApp number; line is the text under it (null: none). */
+  loyalty?: { line: LocalizedText | null };
   /** Business values for the Book now links and the Vodafone and Wi-Fi windows (site-page-data.ts); absent in the demo fixture. */
   page?: SitePageData;
 }
