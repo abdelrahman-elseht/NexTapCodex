@@ -27,13 +27,18 @@ export default function ActionPaletteDialog({
 }) {
   const ar = useLocale() === "ar";
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange}>
+    <CommandDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={ar ? "قائمة الإجراءات" : "Actions"}
+      description={ar ? "ابحث عن إجراء لتشغيله." : "Search for an action to run."}
+    >
       <Command>
         <CommandInput
           placeholder={ar ? "ابحث عن إجراء…" : "Find an action…"}
           aria-label={ar ? "البحث عن إجراء" : "Find an action"}
         />
-        <CommandList>
+        <CommandList label={ar ? "الإجراءات المقترحة" : "Suggested actions"}>
           <CommandEmpty>
             {ar ? "لا توجد إجراءات مطابقة." : "No matching actions."}
           </CommandEmpty>
