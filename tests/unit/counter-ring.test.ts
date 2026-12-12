@@ -152,12 +152,13 @@ describe("pager service worker and counter mode", () => {
 
   it("puts each item on its own line, the note on its own line, and keeps delivery instructions apart from the address", async () => {
     const shown = await loadWorker([]).push({ table: "", name: "Ali", items: [{ q: 2, n: "Latte", o: ["Milk: Oat"] }, { q: 1, n: "Tea" }], note: "Extra napkins",
-      b: "biz1", p: "page1", m: "delivery", ph: "01012345678", ad: "12 Nile St, flat 4", di: "Gate code 55" });
+      b: "biz1", p: "page1", m: "delivery", ph: "01012345678", ad: "12 Nile St, Maadi", bu: "Building 1, flat 4", di: "Gate code 55" });
     expect(String(shown.options.body).split("\n")).toEqual(["2 × Latte (Milk: Oat)", "1 × Tea", "Note: Extra napkins"]);
-    expect((shown.options.data as { order: Record<string, unknown> }).order).toMatchObject({ details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins" });
+    expect((shown.options.data as { order: Record<string, unknown> }).order).toMatchObject({ details: "12 Nile St, Maadi", building: "Building 1, flat 4", instructions: "Gate code 55", note: "Extra napkins" });
     // instructions only belong to a delivery
-    const table = await loadWorker([]).push({ ...payload, di: "Gate code 55" });
+    const table = await loadWorker([]).push({ ...payload, di: "Gate code 55", bu: "Apt 4" });
     expect((table.options.data as { order: Record<string, unknown> }).order.instructions).toBeUndefined();
+    expect((table.options.data as { order: Record<string, unknown> }).order.building).toBeUndefined();
   });
 
   it("does not ask counter mode to ring for an order the owner set to table orders only, and keeps the normal sound", async () => {
@@ -181,33 +182,74 @@ describe("pager service worker and counter mode", () => {
     } finally { vi.restoreAllMocks(); }
   });
 
-  it("opens the saved app page when an owner page can't load offline, and leaves other pages alone", async () => {
+  // The codespace (and any host that answers the app page only to a page request) gives a plain fetch of /owner/ no page;
+  // the iPhone then had nothing saved and Safari showed "FetchEvent.respondWith received an error".
+  const offlineWorker = (options: { pageOnlyForHtml?: boolean } = {}) => {
     const built = swSource.replace('const PRECACHE = { version: "dev", files: [] };', 'const PRECACHE = { version: "v1", files: ["/owner/assets/index-abc.js"] };');
     const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
     const saved = new Map<string, Response>();
     const cache = { match: async (key: string) => saved.get(key), put: async (key: string, response: Response) => { saved.set(key, response); } };
-    let online = true;
+    const state = { online: true };
     const net = async (request: Request) => {
-      if (!online) throw new TypeError("Failed to fetch");
-      return new Response(`page ${new URL(request.url, origin).pathname}`, { status: 200 });
+      if (!state.online) throw new TypeError("Load failed");
+      const path = new URL(request.url, origin).pathname;
+      const accept = request.headers instanceof Headers ? request.headers.get("accept") ?? "" : "";
+      const asPage = request.mode === "navigate" || accept.includes("text/html");
+      if (options.pageOnlyForHtml && !asPage) return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+      return new Response(`page ${path}`, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
     };
     const self = { addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) => { handlers[name] = handler; }, location: { origin }, navigator: { language: "en" },
       registration: { showNotification: async () => undefined }, clients: { matchAll: async () => [] } };
     const RequestAt = class extends Request { constructor(input: string, init?: RequestInit) { super(new URL(input, origin), init); } };
-    runInNewContext(built, { self, caches: { open: async () => cache, keys: async () => [] }, fetch: net, Request: RequestAt, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout });
-    let installed: Promise<unknown> = Promise.resolve();
-    handlers.install!({ waitUntil: (work: Promise<unknown>) => { installed = work; } });
-    await installed;
-    expect(await saved.get("/owner/")?.clone().text()).toBe("page /owner/");
+    runInNewContext(built, { self, caches: { open: async () => cache, keys: async () => [] }, fetch: net, Request: RequestAt, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout, Boolean });
+    const install = async () => {
+      let installed: Promise<unknown> = Promise.resolve();
+      handlers.install!({ waitUntil: (work: Promise<unknown>) => { installed = work; } });
+      await installed;
+    };
     const open = async (path: string, mode = "navigate") => {
       let answer: Promise<Response> | undefined;
-      handlers.fetch!({ request: { method: "GET", mode, url: `${origin}${path}` }, respondWith: (work: Promise<Response>) => { answer = work; } });
-      return answer;
+      const later: Promise<unknown>[] = [];
+      handlers.fetch!({ request: { method: "GET", mode, url: `${origin}${path}` }, respondWith: (work: Promise<Response>) => { answer = work; },
+        waitUntil: (work: Promise<unknown>) => { later.push(work); } });
+      const response = await answer;
+      await Promise.all(later);
+      return response;
     };
-    expect(await (await open("/owner/businesses/b/pages/p/pager-devices"))!.text()).toBe("page /owner/businesses/b/pages/p/pager-devices");
-    online = false;
-    expect(await (await open("/owner/businesses/b/pages/p/pager-devices"))!.text()).toBe("page /owner/");
-    expect(await open("/elsewhere")).toBeUndefined();
+    return { saved, state, install, open };
+  };
+
+  it("opens the saved app page when an owner page can't load offline, and leaves other pages alone", async () => {
+    const worker = offlineWorker();
+    await worker.install();
+    expect(await worker.saved.get("/owner/")?.clone().text()).toBe("page /owner/");
+    expect(await (await worker.open("/owner/businesses/b/pages/p/pager-devices"))!.text()).toBe("page /owner/businesses/b/pages/p/pager-devices");
+    worker.state.online = false;
+    expect(await (await worker.open("/owner/businesses/b/pages/p/pager-devices"))!.text()).toBe("page /owner/businesses/b/pages/p/pager-devices");
+    expect(await worker.open("/elsewhere")).toBeUndefined();
+  });
+
+  it("saves the app page from a normal open when the install could not, so airplane mode still opens the app", async () => {
+    const worker = offlineWorker({ pageOnlyForHtml: true });
+    await worker.install();
+    expect(worker.saved.get("/owner/")).toBeDefined();
+    worker.saved.delete("/owner/");
+    expect(await (await worker.open("/owner/businesses/b/pages/p/preview"))!.text()).toBe("page /owner/businesses/b/pages/p/preview");
+    expect(worker.saved.get("/owner/")).toBeUndefined();
+    expect(await (await worker.open("/owner/businesses/b/pages/p/pager-devices"))!.text()).toBe("page /owner/businesses/b/pages/p/pager-devices");
+    worker.state.online = false;
+    const offline = await worker.open("/owner/businesses/b/pages/p/order-history");
+    expect(offline!.status).toBe(200);
+    expect(await offline!.text()).toBe("page /owner/businesses/b/pages/p/pager-devices");
+  });
+
+  it("never fails a page open offline: with nothing saved it shows a small no-connection page", async () => {
+    const worker = offlineWorker();
+    worker.state.online = false;
+    await worker.install();
+    const offline = await worker.open("/owner/businesses/b/pages/p/pager-devices");
+    expect(offline!.status).toBe(503);
+    expect(await offline!.text()).toContain("No connection");
   });
 
   it("makes the notification silent when the open app says it is ringing, and still shows it", async () => {

@@ -39,6 +39,7 @@ const copy = {
     clearTitle: "Clear this page's order history on this phone?", clearBody: "This removes the saved orders from this phone only. Other phones keep theirs. It can't be undone. Download the CSV first if you still need them.",
     keep: "Keep", confirm: "Clear", cleared: (n: number) => `${n} orders removed from this phone.`, failed: "That didn't work. Try again.",
     table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", state: { done: "Done", ignored: "Ignored", stamped: "Stamped" }, flag: "Check", open: "Open",
+    whatsapp: "WhatsApp", address: "Delivery address", pickupTime: "Pickup", building: "Building / floor / apartment", instructions: "Delivery instructions", note: "Note",
   },
   ar: {
     title: "سجل الطلبات",
@@ -52,6 +53,7 @@ const copy = {
     clearTitle: "مسح سجل طلبات هذه الصفحة من هذا الهاتف؟", clearBody: "يحذف هذا الطلبات المحفوظة من هذا الهاتف فقط. الهواتف الأخرى تحتفظ بطلباتها. لا يمكن التراجع. نزّل ملف CSV أولًا إذا كنت ما زلت تحتاجها.",
     keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${n} طلب من هذا الهاتف.`, failed: "لم ينجح ذلك. حاول مرة أخرى.",
     table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", state: { done: "تم", ignored: "تم تجاهله", stamped: "مختوم" }, flag: "تحقق", open: "فتح",
+    whatsapp: "واتساب", address: "عنوان التوصيل", pickupTime: "الاستلام", building: "المبنى / الطابق / الشقة", instructions: "تعليمات التوصيل", note: "ملاحظة",
   },
 };
 
@@ -171,9 +173,15 @@ export function OrderRow({ order, locale }: { order: KeptOrder; locale: "en" | "
         {order.flagged && <Badge variant="outline">{t.flag}</Badge>}
         <Button type="button" size="sm" variant="outline" className="ms-auto" onClick={open}>{t.open}</Button>
       </div>
-      <p className="text-muted-foreground">{itemsText(order, locale)}</p>
-      {(order.phone || order.details || order.instructions || order.note) && (
-        <p className="text-xs text-muted-foreground">{[order.phone && <span key="p" dir="ltr">{order.phone}</span>, order.details, order.instructions, order.note].filter(Boolean).flatMap((part, index) => index ? [" · ", part] : [part])}</p>
+      <p className="whitespace-pre-line text-muted-foreground">{itemsText(order, locale)}</p>
+      {(order.phone || order.details || order.building || order.instructions || order.note) && (
+        <div className="grid text-xs text-muted-foreground">
+          {order.phone && <p>{t.whatsapp}: <span dir="ltr">{order.phone}</span></p>}
+          {order.details && <p>{order.mode === "pickup" ? t.pickupTime : t.address}: <span dir="auto">{order.details}</span></p>}
+          {order.building && <p>{t.building}: <span dir="auto">{order.building}</span></p>}
+          {order.instructions && <p>{t.instructions}: <span dir="auto">{order.instructions}</span></p>}
+          {order.note && <p>{t.note}: <span dir="auto">{order.note}</span></p>}
+        </div>
       )}
     </li>
   );

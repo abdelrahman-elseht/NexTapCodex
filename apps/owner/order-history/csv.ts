@@ -15,22 +15,25 @@ export function localStamp(ms: number): string {
 }
 
 const copy = {
-  en: { head: ["Received", "Type", "Table", "Name", "WhatsApp", "Address or pickup time", "Delivery instructions", "Items", "Item count", "Note", "Status", "Check (possible spam)", "Order id"],
+  en: { head: ["Received", "Type", "Table", "Name", "WhatsApp", "Delivery address or pickup time", "Building / floor / apartment", "Delivery instructions", "Items", "Item count", "Note", "Status", "Check (possible spam)", "Order id"],
     type: { table: "Table", delivery: "Delivery", pickup: "Pickup" }, state: { open: "Open", done: "Done", ignored: "Ignored", stamped: "Stamped" }, yes: "Yes", more: (n: number) => `+${n} more` },
-  ar: { head: ["وقت الوصول", "النوع", "الطاولة", "الاسم", "واتساب", "العنوان أو وقت الاستلام", "تعليمات التوصيل", "الأصناف", "عدد القطع", "ملاحظة", "الحالة", "تحقق (قد يكون مزعجًا)", "رقم الطلب"],
+  ar: { head: ["وقت الوصول", "النوع", "الطاولة", "الاسم", "واتساب", "عنوان التوصيل أو وقت الاستلام", "المبنى / الطابق / الشقة", "تعليمات التوصيل", "الأصناف", "عدد القطع", "ملاحظة", "الحالة", "تحقق (قد يكون مزعجًا)", "رقم الطلب"],
     type: { table: "طاولة", delivery: "توصيل", pickup: "استلام" }, state: { open: "مفتوح", done: "تم", ignored: "تم تجاهله", stamped: "مختوم" }, yes: "نعم", more: (n: number) => `+${n} أخرى` },
 };
 
+/** One item per line: "2× Latte — Size: Large, Milk: Oat". Inside a CSV cell each line shows as its own line in Excel
+ * and Numbers (turn on Wrap Text in Excel to see them all). */
 export function itemsText(order: KeptOrder, locale: "en" | "ar"): string {
-  const parts = order.items.map((item) => `${item.q} × ${item.n}${item.o?.length ? ` (${item.o.join(", ")})` : ""}`);
+  const comma = locale === "ar" ? "، " : ", ";
+  const parts = order.items.map((item) => `${item.q}× ${item.n}${item.o?.length ? ` — ${item.o.join(comma)}` : ""}`);
   if (order.truncated > 0) parts.push(copy[locale].more(order.truncated));
-  return parts.join("; ");
+  return parts.join("\n");
 }
 
 export function buildOrderCsv(orders: KeptOrder[], locale: "en" | "ar"): string {
   const t = copy[locale];
   const rows = orders.map((order) => [
-    localStamp(order.receivedAt), t.type[order.mode ?? "table"], order.mode ? "" : order.table, order.name, order.phone ?? "", order.details ?? "", order.instructions ?? "",
+    localStamp(order.receivedAt), t.type[order.mode ?? "table"], order.mode ? "" : order.table, order.name, order.phone ?? "", order.details ?? "", order.building ?? "", order.instructions ?? "",
     itemsText(order, locale), String(order.items.reduce((sum, item) => sum + item.q, 0)), order.note, t.state[order.state ?? "open"], order.flagged ? t.yes : "", order.id ?? "",
   ]);
   return `\uFEFF${[t.head, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;

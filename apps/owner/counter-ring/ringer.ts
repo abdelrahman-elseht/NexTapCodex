@@ -22,16 +22,26 @@ export class Ringer {
     return audio;
   }
 
-  /** Call inside a tap. Plays one ring so the owner hears the volume; resolves false if the browser refused sound. */
-  async unlock(): Promise<boolean> {
+  /** Call inside a tap. Plays one ring so the owner hears the volume; resolves false if the browser refused sound.
+   * `quiet` plays it muted and stops at once: used for any tap after the app reopened, which unlocks sound for this
+   * element (the browser counts the tap) without a ring on every tap. */
+  async unlock(quiet = false): Promise<boolean> {
     const audio = this.element();
+    if (quiet && this.ringing) return true;
     try {
       audio.currentTime = 0;
+      audio.muted = quiet;
       await audio.play();
     } catch {
+      audio.muted = false;
       return false;
     }
     clearTimeout(this.preview);
+    if (quiet) {
+      if (!this.ringing) audio.pause();
+      audio.muted = false;
+      return true;
+    }
     this.preview = setTimeout(() => { if (!this.ringing) audio.pause(); }, RING_LOOP_SECONDS * 550);
     return true;
   }
@@ -46,6 +56,7 @@ export class Ringer {
       this.buzz = setInterval(() => navigator.vibrate?.([400, 150, 400]), RING_LOOP_SECONDS * 1000);
     }
     try {
+      audio.muted = false;
       if (audio.paused) { audio.currentTime = 0; await audio.play(); }
       return "ringing";
     } catch {

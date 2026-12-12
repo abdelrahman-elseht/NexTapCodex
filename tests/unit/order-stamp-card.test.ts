@@ -76,7 +76,7 @@ describe("order card layout", () => {
     const shown = html(async () => { throw new Error("not called"); });
     expect(shown).toContain("Delivery · Ali");
     expect(shown).toContain('href="https://wa.me/201012345678"');
-    expect(shown).toContain('Address: </span><span dir="auto">12 Nile St</span>');
+    expect(shown).toContain('Delivery address: </span><span dir="auto">12 Nile St</span>');
     expect(shown).toContain("Stamp only if this number matches the guest&#x27;s WhatsApp chat.");
     expect(shown).toContain("Stamp loyalty card");
     // Without a stamp route (or with loyalty off when the order came) there is no Stamp button.

@@ -29,11 +29,11 @@ describe("pager push payload", () => {
 
   it("keeps delivery instructions apart from the address, marks orders counter mode should not ring for, and still fits", () => {
     const read = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
-    const full = { tableNumber: "", customerName: "ع".repeat(40), mode: "delivery" as const, phone: "201012345678", details: "ع".repeat(200), instructions: "ع".repeat(100), note: "ع".repeat(100),
+    const full = { tableNumber: "", customerName: "ع".repeat(40), mode: "delivery" as const, phone: "201012345678", details: "ع".repeat(200), building: "ع".repeat(100), instructions: "ع".repeat(100), note: "ع".repeat(100),
       orderId: "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4", businessId: "b".repeat(36), pageId: "p".repeat(36), stamp: true, counterQuiet: true, flagged: true,
       items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1, options: ["حجم: كبير"] })) };
     const bytes = formatPagerPayload(full);
-    expect(read(bytes)).toMatchObject({ m: "delivery", ad: full.details, di: full.instructions, note: full.note, q: 1, s: 1 });
+    expect(read(bytes)).toMatchObject({ m: "delivery", ad: full.details, bu: full.building, di: full.instructions, note: full.note, q: 1, s: 1 });
     expect(bytes.byteLength + 103).toBeLessThanOrEqual(4096);
     expect(read(formatPagerPayload({ tableNumber: "3", items: [] }))).not.toHaveProperty("q");
   });

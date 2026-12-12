@@ -5,9 +5,9 @@
 import type { PagerOrder } from "./pager-order";
 
 const words = {
-  en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Address", pickupTime: "Pickup", instructions: "Delivery instructions",
+  en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
     note: "Note", none: "No items in this order.", more: (n: number) => `${n} more items did not fit in the notification.` },
-  ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "العنوان", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
+  ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
     note: "ملاحظة", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `و${n} أصناف أخرى لم تسعها الرسالة.` },
 };
 
@@ -16,6 +16,13 @@ export function orderHeading(order: Pick<PagerOrder, "mode" | "table" | "name">,
   const t = words[locale];
   const where = order.mode ? t[order.mode] : t.table(order.table);
   return order.name ? `${where} · ${order.name}` : where;
+}
+
+/** Where the order goes, as a coloured tag a cashier tells apart at a glance: green table, blue delivery, purple pickup. */
+export function OrderKind({ order, locale }: { order: Pick<PagerOrder, "mode" | "table">; locale: "en" | "ar" }) {
+  const t = words[locale];
+  const tone = order.mode === "delivery" ? "bg-sky-100 text-sky-950" : order.mode === "pickup" ? "bg-violet-100 text-violet-950" : "bg-emerald-100 text-emerald-950";
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-sm font-bold ${tone}`}>{order.mode ? t[order.mode] : t.table(order.table)}</span>;
 }
 
 /** "Choose your drink: Latte" shows the choice in bold after a lighter label. */
@@ -34,7 +41,7 @@ export function OrderLines({ order, locale, large = false, max }: { order: Pager
   const t = words[locale];
   const items = max ? order.items.slice(0, max) : order.items;
   const hidden = order.items.length - items.length + order.truncated;
-  const extras = order.details || order.instructions || order.note;
+  const extras = order.details || order.building || order.instructions || order.note;
   return (
     <div className={`grid min-w-0 gap-2 text-start ${large ? "text-xl" : "text-sm"}`}>
       {items.length ? (
@@ -55,6 +62,7 @@ export function OrderLines({ order, locale, large = false, max }: { order: Pager
       {extras && (
         <div className={`grid gap-1 rounded-md border border-current/25 p-2 ${large ? "text-base" : "text-xs"}`}>
           {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
+          {order.building && <Fact label={t.building} value={order.building} />}
           {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
           {order.note && <Fact label={t.note} value={order.note} />}
         </div>

@@ -224,14 +224,25 @@ describe("order history CSV", () => {
     expect(csv.startsWith("\uFEFF\"Received\",\"Type\"")).toBe(true);
     const lines = csv.slice(1).trim().split("\r\n");
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toBe(`"2026-12-12 14:05","Table","4","Mona","","","","2 × Latte (Oat)","2","No sugar","Done","","${id(1)}"`);
-    expect(lines[2]).toBe(`"2026-12-12 14:05","Pickup","","Mona","201012345678","8 pm","","2 × Latte (Oat); +3 more","2","","Open","Yes",""`);
+    expect(lines[1]).toBe(`"2026-12-12 14:05","Table","4","Mona","","","","","2× Latte — Oat","2","No sugar","Done","","${id(1)}"`);
+    // one item per line inside the Items cell (a line break inside the quotes), and the +3 on its own line
+    expect(lines[2]).toBe(`"2026-12-12 14:05","Pickup","","Mona","201012345678","8 pm","","","2× Latte — Oat\n+3 more","2","","Open","Yes",""`);
+  });
+
+  it("puts each delivery address part in its own column, in the form's order, and each item on its own line", () => {
+    const csv = buildOrderCsv([order({ table: "", mode: "delivery", phone: "201012345678", details: "١٢ شارع محب، المعادي", building: "عمارة ١، الدور ٣، شقة ٥", instructions: "Gate code 55",
+      items: [{ q: 2, n: "A better morning", o: ["Drink: Latte", "Side: Butter croissant", "Size: Large"] }, { q: 1, n: "Water" }] })], "en");
+    const head = csv.slice(1).split("\r\n")[0]!;
+    expect(head).toContain('"WhatsApp","Delivery address or pickup time","Building / floor / apartment","Delivery instructions","Items"');
+    expect(csv).toContain('"١٢ شارع محب، المعادي","عمارة ١، الدور ٣، شقة ٥","Gate code 55","2× A better morning — Drink: Latte, Side: Butter croissant, Size: Large\n1× Water","3"');
+    expect(buildOrderCsv([order({ items: [{ q: 1, n: "شاي", o: ["الحجم: كبير", "السكر: بدون"] }] })], "ar")).toContain('"1× شاي — الحجم: كبير، السكر: بدون"');
   });
 
   it("writes Arabic headers and words for an Arabic owner", () => {
     const csv = buildOrderCsv([order({ items: [{ q: 1, n: "شاي" }], state: "stamped" })], "ar");
     expect(csv).toContain("\"وقت الوصول\",\"النوع\"");
-    expect(csv).toContain("\"طاولة\",\"4\",\"Mona\",\"\",\"\",\"\",\"1 × شاي\",\"1\",\"\",\"مختوم\"");
+    expect(csv).toContain("\"المبنى / الطابق / الشقة\"");
+    expect(csv).toContain("\"طاولة\",\"4\",\"Mona\",\"\",\"\",\"\",\"\",\"1× شاي\",\"1\",\"\",\"مختوم\"");
   });
 
   it("never lets a guest's text run as a spreadsheet formula", () => {

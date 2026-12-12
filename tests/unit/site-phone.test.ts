@@ -141,10 +141,13 @@ describe("phone.js helpers", () => {
 
   it("builds the staff order: no table, the number in plain digits, one line of details, the name only for pickup", () => {
     const lines = [{ name: "Latte", qty: 2, options: [{ name: "Milk", value: "Oat" }] }];
-    const delivery = helpers.orderBody({ mode: "delivery", phone: "٠١٠١٢٣٤٥٦٧٨", name: "Ali", detail: "12 Nile St,\n  Apt 4", lines });
-    expect(delivery).toMatchObject({ mode: "delivery", phone: "01012345678", details: "12 Nile St, Apt 4", customerName: "", items: [{ name: "Latte", quantity: 2, options: ["Milk: Oat"] }] });
+    const delivery = helpers.orderBody({ mode: "delivery", phone: "٠١٠١٢٣٤٥٦٧٨", name: "Ali", detail: "12 Nile St,\n  Maadi", building: "Building 1,\n floor 3", lines });
+    // the street and area, and the building / floor / apartment, go apart so staff read each under its own label
+    expect(delivery).toMatchObject({ mode: "delivery", phone: "01012345678", details: "12 Nile St, Maadi", building: "Building 1, floor 3", customerName: "", items: [{ name: "Latte", quantity: 2, options: ["Milk: Oat"] }] });
     expect(delivery.tableNumber).toBeUndefined();
-    expect(helpers.orderBody({ mode: "pickup", phone: "01012345678", name: "Mona", detail: "7:30 PM", lines })).toMatchObject({ customerName: "Mona", details: "7:30 PM" });
+    const pickup = helpers.orderBody({ mode: "pickup", phone: "01012345678", name: "Mona", detail: "7:30 PM", building: "Apt 4", lines });
+    expect(pickup).toMatchObject({ customerName: "Mona", details: "7:30 PM" });
+    expect(pickup.building).toBeUndefined();
   });
 
   it("keeps delivery instructions and the special instructions out of the address, each in its own field and within its limit", () => {
@@ -208,7 +211,7 @@ describe("phone.js on checkout", () => {
     await h.flush();
     expect(h.requests).toHaveLength(1);
     expect(h.requests[0]).toMatchObject({ url: "/api/pager/cafe", keepalive: true,
-      body: { mode: "delivery", phone: "01012345678", details: "12 Nile St, Apt 4", instructions: "Gate code 55", note: "No onions, please", items: [{ name: "Latte", quantity: 1 }] } });
+      body: { mode: "delivery", phone: "01012345678", details: "12 Nile St", building: "Apt 4", instructions: "Gate code 55", note: "No onions, please", items: [{ name: "Latte", quantity: 1 }] } });
     expect(h.store.get("nextap:card:cafe")).toBe("T".repeat(43));
     expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
   });

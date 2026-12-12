@@ -268,19 +268,23 @@ describe("guest pager submission", () => {
       return vi.mocked(push.sendPager).mock.calls.map((call) => call[2]);
     };
     const delivery = (extra: Record<string, unknown> = {}) => ({ idempotencyKey: crypto.randomUUID(), mode: "delivery", phone: "01012345678",
-      details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins", items: [{ name: "Tea", quantity: 1 }], ...extra });
+      details: "12 Nile St, Maadi", building: "Building 1, floor 3, flat 4", instructions: "Gate code 55", note: "Extra napkins", items: [{ name: "Tea", quantity: 1 }], ...extra });
     const setRing = (ringRemote: unknown) => app.request(`${ownerBase}/counter-settings`, { method: "PUT", headers: ownerHeaders, body: JSON.stringify({ ringRemote }) }, env);
     const settings = async () => (await (await app.request(`${ownerBase}/subscriptions`, { headers: ownerHeaders }, env)).json() as { counterRingRemote: boolean }).counterRingRemote;
 
     beforeEach(async () => { vi.mocked((await import("../../workers/phase1-foundation/src/domain/pager-push")).sendPager).mockClear(); });
 
-    it("keeps the address, the delivery instructions and the note apart", async () => {
+    it("keeps the street and area, the building / floor / apartment, the delivery instructions and the note apart", async () => {
       await addSubscription("s1");
       expect((await submit(delivery())).status).toBe(202);
-      expect((await sent()).at(-1)).toMatchObject({ details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins" });
+      expect((await sent()).at(-1)).toMatchObject({ details: "12 Nile St, Maadi", building: "Building 1, floor 3, flat 4", instructions: "Gate code 55", note: "Extra napkins" });
+      expect((await submit(delivery({ building: "x".repeat(101) }))).status).toBe(400);
+      expect((await submit(delivery({ building: "Building 1\nfloor 3" }))).status).toBe(400);
       // instructions belong to a delivery only; a table order with them still goes, without them
       expect((await submit({ ...goodBody, idempotencyKey: crypto.randomUUID(), instructions: "Gate code 55" })).status).toBe(202);
       expect((await sent()).at(-1)).not.toHaveProperty("instructions");
+      expect((await submit({ ...goodBody, idempotencyKey: crypto.randomUUID(), building: "Apt 4" })).status).toBe(202);
+      expect((await sent()).at(-1)).not.toHaveProperty("building");
       expect((await submit(delivery({ instructions: "x".repeat(101) }))).status).toBe(400);
     });
 
@@ -332,6 +336,30 @@ describe("guest pager submission", () => {
       const other = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.7", ...newPhone() },
         body: JSON.stringify({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() }) }, env);
       expect(other.status).toBe(202);
+    });
+
+    it("sends fifteen orders that arrive together when guests are on different networks, and holds the 11th to 15th from one Wi-Fi", async () => {
+      const counts = new Map<string, number>();
+      const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
+      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      await addSubscription("s1"); await addSubscription("s2");
+      const tables = Array.from({ length: 15 }, (_, i) => String(i + 1));
+      const from = (table: string, ip: string) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip, ...newPhone() },
+        body: JSON.stringify({ ...goodBody, tableNumber: table, idempotencyKey: crypto.randomUUID() }) }, env);
+      // 10 guests on the restaurant's Wi-Fi and 5 on mobile data, all in the same moment
+      const replies = await Promise.all(tables.map((table, i) => from(table, i < 10 ? "192.0.2.10" : `198.51.100.${i}`)));
+      expect(replies.map((reply) => reply.status)).toEqual(tables.map(() => 202));
+      const pushes = fetchMock.mock.calls.map(([input]) => String(input).split("/").pop());
+      expect(pushes.filter((id) => id === "s1")).toHaveLength(15);
+      expect(pushes.filter((id) => id === "s2")).toHaveLength(15);
+      expect(new Set((await sent()).map((order) => order.orderId)).size).toBe(15);
+      // 15 guests all on one Wi-Fi in the same minute (another page's counts): the first 10 go through, the rest are asked to wait
+      counts.clear();
+      const sameWifi = await Promise.all(tables.map((table) => from(table, "203.0.113.5")));
+      const statuses = sameWifi.map((reply) => reply.status);
+      expect(statuses.filter((status) => status === 202)).toHaveLength(10);
+      expect(statuses.filter((status) => status === 429)).toHaveLength(5);
     });
   });
 

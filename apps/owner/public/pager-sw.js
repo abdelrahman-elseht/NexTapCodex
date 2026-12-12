@@ -13,6 +13,19 @@ const LISTED = new Set(PRECACHE.files);
 // because the phone has no connection: online, every open still asks the server which files are current.
 const SHELL = "/owner/";
 
+// The app's own page: a 200 HTML answer that was not redirected (a sign-in redirect or an error page is not the app).
+// The page preview (/preview) is the Worker's page of the guest site, not the app.
+const isAppPage = (path, response) => Boolean(response) && response.status === 200 && !response.redirected
+  && (response.type === "basic" || response.type === "default") && !path.endsWith("/preview")
+  && String(response.headers.get("content-type") || "").includes("text/html");
+
+// Shown only offline before the app page was ever saved on this phone.
+const offlinePage = () => new Response('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+  + '<title>NexTap</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box">'
+  + '<div><p><b>No connection</b><br>Open the app again once the phone is online.</p><p dir="rtl"><b>لا يوجد اتصال</b><br>افتح التطبيق مرة أخرى عند عودة الإنترنت.</p>'
+  + '<button onclick="location.reload()" style="font:inherit;padding:12px 20px;border-radius:12px;border:1px solid #999;background:#fff">Try again · حاول مرة أخرى</button></div></body></html>',
+{ status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+
 self.addEventListener("install", (event) => {
   if (!PRECACHE.files.length) return;
   // Each file is saved on its own and a failed one is skipped (fetched from the network when needed), so a dropped 3G
@@ -22,9 +35,10 @@ self.addEventListener("install", (event) => {
     cache.match(path).then((hit) => hit || fetch(new Request(path, { cache: "default", credentials: "same-origin" }))
       .then((response) => (response.ok ? cache.put(path, response) : undefined)))
       .catch(() => undefined)),
-  // A sign-in redirect is not the app's page, so it is not kept.
-  fetch(new Request(SHELL, { cache: "no-cache", credentials: "same-origin" }))
-    .then((response) => (response.ok && !response.redirected ? cache.put(SHELL, response) : undefined))
+  // Asked for as a page (Accept: text/html), the way the browser asks: a plain fetch reaches the API side instead and gets
+  // no page, which left nothing to open offline. A sign-in redirect or an error is not the app's page, so it is not kept.
+  fetch(new Request(SHELL, { cache: "no-cache", credentials: "same-origin", headers: { accept: "text/html" } }))
+    .then((response) => (isAppPage(SHELL, response) ? cache.put(SHELL, response) : undefined))
     .catch(() => undefined)])));
   // No skipWaiting here: an open app keeps its own version (and its files) until the owner taps "Update" or closes it.
 });
@@ -48,10 +62,18 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.mode === "navigate") {
     if (url.origin !== self.location.origin || !url.pathname.startsWith(SHELL)) return;
-    // Network as before; only a failed load (no connection) falls back to the saved page, so the app opens offline and
-    // shows what it can (order history is on the phone) instead of the browser's "not connected" page.
-    event.respondWith(fetch(request).catch((error) => caches.open(CACHE_NAME)
-      .then((cache) => cache.match(SHELL)).then((hit) => hit || Promise.reject(error))));
+    // Network as before; every app page that loads also refreshes the saved copy, so the phone has one even when the
+    // install could not fetch it. Only a failed load (no connection) uses the saved page, so the app opens offline and
+    // shows what it can (order history is on the phone). It never fails: with no saved page yet it shows a small
+    // "no connection" page instead of Safari's "can't open the page" error.
+    event.respondWith(fetch(request).then((response) => {
+      if (isAppPage(url.pathname, response)) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(SHELL, copy)).catch(() => undefined));
+      }
+      return response;
+    }).catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(SHELL)).catch(() => undefined)
+      .then((hit) => hit || offlinePage())));
     return;
   }
   if (url.origin !== self.location.origin || !LISTED.has(url.pathname)) return;
@@ -94,6 +116,7 @@ self.addEventListener("push", (event) => {
   const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Date.now(),
     ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
+    ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: payload.bu.slice(0, 100) } : {}),
     ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}) };
   const where = mode ? words[mode] : `${words.table} ${table}`;
   const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;

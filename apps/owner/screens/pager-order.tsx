@@ -15,6 +15,7 @@ export type PagerOrder = { table: string; name: string; items: Array<{ n: string
   /** The guest's phone had an order ignored, or kept hitting the order limits, in the last day. */ flagged?: boolean;
   /** A delivery or pickup order (a table order has none), with the guest's WhatsApp number and the address or pickup time. */
   mode?: "delivery" | "pickup"; phone?: string; details?: string;
+  /** The delivery form's building / floor / apartment line, kept apart from the street and area in `details`. */ building?: string;
   /** The guest's delivery instructions (gate code, landmark), kept apart from the address. */ instructions?: string;
   /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean };
 /** Marks the order on the server; true when it worked. The owner app and the cashier screen each pass their own route. */
@@ -59,10 +60,11 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const mode = raw.mode === "delivery" || raw.mode === "pickup" ? raw.mode : null;
   const phone = mode && typeof raw.phone === "string" && /^\d{7,15}$/.test(raw.phone) ? raw.phone : null;
   const details = mode ? text(raw.details, 200) : "";
+  const building = mode === "delivery" ? text(raw.building, 100) : "";
   const instructions = mode === "delivery" ? text(raw.instructions, 100) : "";
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}),
-    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}) };
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}) };
 }
 
 /** The `#order=` part for an order kept on this phone, so order history can open its card again (Done, Stamp). */

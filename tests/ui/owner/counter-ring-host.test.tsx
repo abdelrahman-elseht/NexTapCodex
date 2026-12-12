@@ -17,7 +17,7 @@ async function load(wanted: boolean) {
   const { default: Host } = await import("@/apps/owner/counter-ring/counter-ring-host");
   const { CounterRingButton } = await import("@/apps/owner/counter-ring/ring-button");
   const button = () => renderToStaticMarkup(<CounterRingButton locale="en" />);
-  const render = (locale: "en" | "ar" = "en") => renderToStaticMarkup(<MemoryRouter><Host locale={locale} /></MemoryRouter>);
+  const render = (locale: "en" | "ar" = "en", at = "/owner/x") => renderToStaticMarkup(<MemoryRouter initialEntries={[at]}><Host locale={locale} /></MemoryRouter>);
   const order = (tag: string, title: string) => store.readOrderMessage({ type: "nextap-pager-order", tag, title, body: "2 × Latte", url: `${origin}/owner/x#order=a` }, origin)!;
   return { store, render, order, button };
 }
@@ -31,11 +31,11 @@ describe("counter mode screen", () => {
 
   it("asks for one tap after the app reopens, because sound needs a tap", async () => {
     const markup = (await load(true)).render();
-    expect(markup).toContain("Counter mode is paused. Tap to turn the ring on.");
+    expect(markup).toContain("The ring is off because the app was reopened. Tap anywhere on the screen to turn it back on.");
     expect(markup).toContain("Turn ring on");
   });
 
-  it("fills the screen with one big button while an order rings, then lists orders once silenced", async () => {
+  it("fills the screen with one big button while an order rings, then queues orders oldest first once silenced", async () => {
     const { store, render, order } = await load(true);
     await store.turnCounterRingOn();
     await store.receiveOrder(order("a", "Table 4 · Mona"), () => undefined);
@@ -47,17 +47,32 @@ describe("counter mode screen", () => {
     await store.receiveOrder(order("b", "Table 5"), () => undefined);
     markup = render();
     expect(markup).toContain("2 new orders");
-    expect(markup).toContain("Stop ringing");
+    expect(markup).toContain("Show them one by one");
+    expect(markup.indexOf("Table 4 · Mona")).toBeLessThan(markup.indexOf("Table 5"));
     store.silence();
     markup = render();
     expect(markup).not.toContain('role="alertdialog"');
-    expect(markup.match(/>Open</g)).toHaveLength(2);
+    // the oldest order is shown big with one button; the count stays on top
+    expect(markup).toContain("2 waiting");
+    expect(markup).toContain("1 of 2");
+    expect(markup).toContain('data-testid="counter-current"');
+    expect(markup).toContain("Table 4 · Mona");
+    expect(markup).not.toContain("Table 5");
+    expect(markup.match(/>Open</g)).toHaveLength(1);
     expect(render("ar")).toContain("فتح");
+    expect(render("ar")).toContain("2 في الانتظار");
+    // while an order card is open, the queue steps aside to one "Next order" button on the side away from the + button
+    markup = render("en", "/owner/x#order=abc");
+    expect(markup).not.toContain('data-testid="counter-sheet"');
+    expect(markup).toContain("Next order · 2 waiting");
+    expect(markup).toContain("start-3");
     store.dismissOrders(["a", "b"]);
-    // handled orders leave the list but stay reachable for a while from a small "Earlier orders" button
+    // handled orders leave the queue but stay reachable for a while from a small "Earlier orders" button
     markup = render();
     expect(markup).not.toContain('data-testid="counter-sheet"');
     expect(markup).toContain("Earlier orders (2)");
+    expect(markup).toContain("start-3");
+    expect(markup).not.toContain("end-3");
   });
 
   it("lists an order that arrives before the ring is turned on, with its lines, instead of losing it", async () => {
@@ -77,22 +92,41 @@ describe("counter mode screen", () => {
     expect(markup.indexOf("12 Nile St")).toBeLessThan(markup.indexOf("Gate code 55"));
   });
 
-  it("keeps ten orders that arrive together, counts each once and lets the cashier clear them one by one", async () => {
-    const { store, render, order } = await load(true);
-    await store.turnCounterRingOn();
-    const tags = Array.from({ length: 10 }, (_, i) => `t${i}`);
-    for (const tag of tags) await store.receiveOrder(order(tag, `Table ${tag}`), () => undefined);
-    await store.receiveOrder(order("t3", "Table t3"), () => undefined); // the same order again (a repeated message)
-    expect(render()).toContain("10 new orders");
-    store.silence();
-    let markup = render();
-    expect(markup.match(/>Open</g)).toHaveLength(10);
-    for (const [index, tag] of tags.entries()) {
-      store.dismissOrders([tag]);
+  for (const count of [10, 15]) {
+    it(`rings once for ${count} orders that arrive together, numbers them oldest first and lets the cashier clear them one by one`, async () => {
+      const { store, render, order } = await load(true);
+      await store.turnCounterRingOn();
+      const tags = Array.from({ length: count }, (_, i) => `t${i}`);
+      for (const tag of tags) await store.receiveOrder(order(tag, `Guest ${tag}.`), () => undefined);
+      await store.receiveOrder(order("t3", "Guest t3."), () => undefined); // the same order again (a repeated message)
+      let markup = render();
+      expect(markup).toContain(`${count} new orders`);
+      expect((markup.match(/<li /g) ?? []).length).toBe(count);
+      const positions = tags.map((tag) => markup.indexOf(`Guest ${tag}.`));
+      expect(positions).toEqual([...positions].sort((a, b) => a - b)); // oldest first
+      store.silence();
+      for (const [index, tag] of tags.entries()) {
+        markup = render();
+        expect(markup).toContain(`${count - index} waiting`);
+        expect(markup).toContain(`Guest ${tag}.`);
+        expect(markup.match(/>Open</g)).toHaveLength(1);
+        store.dismissOrders([tag]);
+      }
       markup = render();
-      expect((markup.match(/>Open</g) ?? []).length).toBe(9 - index);
-    }
-    expect(markup).toContain("Earlier orders (10)");
+      expect(markup).toContain(`Earlier orders (${count})`);
+    });
+  }
+
+  it("turns the ring back on with any tap after the app reopens, without ringing on that tap", async () => {
+    const { store, render, order } = await load(true);
+    await store.receiveOrder(order("a", "Table 4"), () => undefined);
+    expect(store.getCounterState().armed).toBe(false);
+    expect(await store.armFromTap()).toBe(true);
+    const state = store.getCounterState();
+    expect(state.armed).toBe(true);
+    expect(state.ringing).toBe(false);
+    expect(render()).toContain("1 waiting");
+    expect(render()).not.toContain("Turn ring on");
   });
 
   it("lets a cashier phone turn the ring on but not off", async () => {

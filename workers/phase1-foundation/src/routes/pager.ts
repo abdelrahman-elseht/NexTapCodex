@@ -27,6 +27,9 @@ const schema = z.object({
   phone: z.string().max(40).optional(),
   // The delivery address, or the pickup time as the guest reads it; one line.
   details: z.string().trim().max(200).refine((value) => value === "" || oneLine.test(value)).optional(),
+  // The delivery form's second line (building / floor / apartment), one line, sent apart from the street and area in
+  // `details` so staff read each under the form's own label.
+  building: z.string().trim().max(100).refine((value) => value === "" || oneLine.test(value)).optional(),
   // Delivery instructions (gate code, landmark), one line, kept apart from the address so staff read each on its own.
   instructions: z.string().trim().max(100).refine((value) => value === "" || oneLine.test(value)).optional(),
   // The guest's special instructions for the order.
@@ -100,6 +103,7 @@ router.post("/api/pager/:slug", async (c) => {
   const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}),
     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
+    ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
     ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
     ...(cardToken ? { stamp: true } : {}), ...(order.note ? { note: order.note } : {}),
     items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },

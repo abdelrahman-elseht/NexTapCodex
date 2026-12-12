@@ -43,15 +43,16 @@
         </div>`;
 
   // The order for staff phones: the guest's number, what they ordered and where it goes (the WhatsApp message stays the
-  // copy the shop answers). Pickup names the guest; delivery sends the address lines, and its instructions (gate code,
-  // landmark) and the order's special instructions each in their own field, so staff read them apart.
-  const orderBody = ({ mode, phone, name, detail, instructions, note, lines }) => {
+  // copy the shop answers). Pickup names the guest; delivery sends the street and area, the building / floor / apartment, its instructions (gate
+  // code, landmark) and the order's special instructions each in their own field, so staff read them apart.
+  const orderBody = ({ mode, phone, name, detail, building, instructions, note, lines }) => {
     const request = globalThis.SitePagerRequest;
     const extra = mode === 'delivery' ? request.line(instructions, 100) : '';
+    const place = mode === 'delivery' ? request.line(building, 100) : '';
     return {
       ...request.body({ customerName: mode === 'pickup' ? name : '', note, items: lines.map(line => ({ name: line.name, quantity: line.qty, options: line.options.map(o => `${o.name}: ${o.value}`) })) }),
       tableNumber: undefined, mode, phone: digits(phone).replace(/[^\d+]/g, ''), details: detail.replace(/\s+/g, ' ').trim().slice(0, 200),
-      ...(extra ? { instructions: extra } : {}),
+      ...(place ? { building: place } : {}), ...(extra ? { instructions: extra } : {}),
     };
   };
 
@@ -109,9 +110,7 @@
     const endpoint = globalThis.SitePagerRequest?.endpoint(data);
     if (!link || !mode || !valid(number) || !endpoint) return;
     const value = id => (document.getElementById(id)?.value || '').trim();
-    const detail = mode === 'delivery'
-      ? [value('cart-address'), value('cart-building')].filter(Boolean).join(', ')
-      : detailsEl.querySelector('.pickup-text')?.textContent || '';
+    const detail = mode === 'delivery' ? value('cart-address') : detailsEl.querySelector('.pickup-text')?.textContent || '';
     const saved = read(`nextap:cart:${data.catalog?.pageId}`);
     const lines = globalThis.SiteCartOrder?.fromStored(saved, Date.now()) || [];
     let sent = false;
@@ -119,7 +118,7 @@
       if (sent || !host.isConnected) return;
       sent = true;
       write('nextap:guest', { ...(read('nextap:guest') || {}), phone: number.trim() });
-      fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(orderBody({ mode, phone: number, name: value('cart-name'), detail, instructions: value('cart-instructions'), note: value('cart-note-text'), lines })) })
+      fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(orderBody({ mode, phone: number, name: value('cart-name'), detail, building: value('cart-building'), instructions: value('cart-instructions'), note: value('cart-note-text'), lines })) })
         .then(response => response.json())
         .then(reply => { if (typeof reply.cardToken === 'string') write(CARD_KEY, reply.cardToken); })
         .catch(() => {});

@@ -22,7 +22,8 @@ function loadWorker(source: string, options: { failing?: string[] } = {}) {
     const url = new URL(typeof input === "string" ? input : input.url, origin);
     fetched.push(url.pathname);
     if (options.failing?.includes(url.pathname)) throw new TypeError("network down");
-    return new Response(`network ${url.pathname}`, { status: 200 });
+    const page = url.pathname.endsWith("/") || !url.pathname.includes(".");
+    return new Response(`network ${url.pathname}`, { status: 200, headers: { "content-type": page ? "text/html" : "text/javascript" } });
   });
   const caches = {
     open: async (name: string) => ({

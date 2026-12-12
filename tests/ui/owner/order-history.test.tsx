@@ -17,7 +17,7 @@ describe("owner order history row", () => {
     const html = render(<OrderRow order={order({ state: "done", note: "No sugar" })} locale="en" />);
     expect(html).toContain("Table 4 · Mona");
     expect(html).toContain("2026-12-12 09:30");
-    expect(html).toContain("2 × Latte (Oat)");
+    expect(html).toContain("2× Latte — Oat");
     expect(html).toContain("Done");
     expect(html).toContain("No sugar");
   });
@@ -25,15 +25,19 @@ describe("owner order history row", () => {
   it("shows a delivery order's number and address, a Check mark, and Arabic words", () => {
     const html = render(<OrderRow order={order({ table: "", mode: "delivery", phone: "201012345678", details: "12 Nile St", flagged: true, state: "stamped" })} locale="ar" />);
     expect(html).toContain("توصيل · Mona");
-    expect(html).toContain('<span dir="ltr">201012345678</span> · 12 Nile St');
+    expect(html).toContain('واتساب: <span dir="ltr">201012345678</span>');
+    expect(html).toContain('عنوان التوصيل: <span dir="auto">12 Nile St</span>');
     expect(html).toContain("مختوم");
     expect(html).toContain("تحقق");
     expect(html).toContain(">فتح<");
   });
 
   it("shows delivery instructions apart from the address, and an Open button to bring the order's card back", () => {
-    const html = render(<OrderRow order={order({ table: "", mode: "delivery", phone: "201012345678", details: "12 Nile St", instructions: "Gate code 55", note: "No sugar" })} locale="en" />);
-    expect(html).toContain("12 Nile St · Gate code 55 · No sugar");
+    const html = render(<OrderRow order={order({ table: "", mode: "delivery", phone: "201012345678", details: "12 Nile St", building: "Apt 4", instructions: "Gate code 55", note: "No sugar" })} locale="en" />);
+    // each part under its own label, in the delivery form's order
+    const parts = ["Delivery address: <span dir=\"auto\">12 Nile St", "Building / floor / apartment: <span dir=\"auto\">Apt 4", "Delivery instructions: <span dir=\"auto\">Gate code 55", "Note: <span dir=\"auto\">No sugar"];
+    for (const part of parts) expect(html).toContain(part);
+    expect(parts.map((part) => html.indexOf(part))).toEqual(parts.map((part) => html.indexOf(part)).sort((a, b) => a - b));
     expect(html).toContain(">Open<");
   });
 });

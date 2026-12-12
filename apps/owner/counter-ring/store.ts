@@ -11,7 +11,8 @@ import { Ringer } from "./ringer";
 import { ScreenAwake, type WakeState } from "./wake-lock";
 
 export const ORDER_MESSAGE = "nextap-pager-order";
-const MAX_ORDERS = 20;
+// Room for a busy burst (15 orders at once and more) without dropping the oldest unread order.
+const MAX_ORDERS = 50;
 const ANSWER_WITHIN_MS = 350;
 /** Orders older than this that nobody opened are not rung for again when the app comes back. */
 export const CATCH_UP_MS = 15 * 60 * 1000;
@@ -143,7 +144,8 @@ export function readOrderMessage(data: unknown, origin: string, now = Date.now()
   return { tag, title: text(raw.title, 80), body: text(raw.body, 300), url: raw.test === true ? null : url, test: raw.test === true, at: now };
 }
 
-const listed = (order: CounterOrder) => [order, ...state.orders.filter((o) => o.tag !== order.tag)].slice(0, MAX_ORDERS);
+// A repeated message for an order already listed keeps its place, so the queue's order never jumps.
+const listed = (order: CounterOrder) => (state.orders.some((o) => o.tag === order.tag) ? state.orders : [order, ...state.orders].slice(0, MAX_ORDERS));
 
 /** Handles one order message and answers the worker: "ringing" only once the sound really started. */
 export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing" | "off") => void): Promise<void> {
@@ -189,7 +191,36 @@ export async function catchUp(): Promise<void> {
   if (state.armed) await ring();
 }
 
+/** Orders to handle, oldest first: the order they came in, so a burst is worked through from the top. */
+export function queueOf(orders: CounterOrder[]): CounterOrder[] {
+  // The list is newest first; reversed, orders that came in the same moment keep their arrival order.
+  return [...orders].reverse().sort((a, b) => a.at - b.at);
+}
+
+/** After the app reopens the browser needs one tap before it plays sound. Any tap on the screen counts (opening an order,
+ * scrolling the list), so the "paused" bar goes away on its own and the cashier never has to find a button. Unlocks
+ * quietly: no ring on that tap. */
+export async function armFromTap(): Promise<boolean> {
+  if (!state.wanted || state.armed) return state.armed;
+  const sound = await ringer.unlock(true);
+  if (!sound) return false;
+  update({ armed: true, blocked: false });
+  void awake.keep();
+  // Orders already on screen do not ring on this tap (it may be the tap that opens one); new ones ring as usual.
+  void catchUp();
+  return true;
+}
+
+function listenForFirstTap(): void {
+  const events = ["touchend", "click", "keydown"] as const;
+  const onTap = () => {
+    void armFromTap().then((armed) => { if (armed || !state.wanted) events.forEach((name) => document.removeEventListener(name, onTap, true)); });
+  };
+  events.forEach((name) => document.addEventListener(name, onTap, { capture: true, passive: true }));
+}
+
 if (typeof document !== "undefined") {
+  if (state.wanted) listenForFirstTap();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void catchUp(); });
   // The app was just opened: list the orders still waiting in the notification list (they ring after the unlock tap).
   void catchUp();
