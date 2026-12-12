@@ -43,7 +43,7 @@
     return `<span class="deal-badge"><span>${SiteEscape.html(item.stickerLabel || '')}</span><b>${SiteEscape.html(pct)}%</b></span>`;
   }
 
-  function offerCard(o) {
+  function offerCard(o, held) {
     const card = el('article', 'offer');
     const was = Number.isFinite(o.was) && o.was > 0 ? o.was : null;
     const now = o.priceMinor / 100;   // not parsed from o.price: the currency text (ج.م) has a dot, which the number parse kept
@@ -51,7 +51,7 @@
     const badge = was ? stickerHTML(o, pct, true) : '';
     const savedAmount = was ? `${(was - now).toFixed(2)} ${CURRENCY}` : '';
     card.innerHTML = `
-      <img class="offer-img" src="${SiteEscape.html(o.image)}" alt="" loading="lazy" decoding="async">
+      <img class="offer-img" ${held ? 'data-' : ''}src="${SiteEscape.html(o.image)}" alt="" loading="lazy" decoding="async">
       <div class="glass"></div>
       <div class="offer-body glass-variant${was ? ' is-deal' : ''}">
         <div class="offer-title-row">
@@ -94,7 +94,7 @@
     const pct = p.was ? Math.round((1 - p.price / p.was) * 100) : 0;
     const sticker = p.was ? stickerHTML(p, pct) : '';
     card.innerHTML = `
-      ${p.photo ? `<img class="product-photo" data-part="image" src="${SiteEscape.html(p.photo)}" width="350" height="440" alt="" loading="lazy" decoding="async">` : '<div class="product-photo" data-part="image"></div>'}
+      ${p.photo ? `<img class="product-photo" data-part="image" data-src="${SiteEscape.html(p.photo)}" width="350" height="440" alt="" decoding="async">` : '<div class="product-photo" data-part="image"></div>'}
       <div class="glass"></div>
       <div class="product-info">
         <div class="product-head">
@@ -250,22 +250,22 @@
     setHidden(v.seeMore, count <= PREVIEW_COUNT);   // nothing more to reveal
   }
 
-  // Card photos: native lazy loading is not reliable for cards that are unhidden or slid in from the side (iOS Safari
-  // leaves them blank until the next scroll), so a card that is shown, or about to be, has its photo requested here.
-  // The first render runs while the visitor is still on the home page, so those photos ask for low priority.
-  // While the intro still plays the visitor is on Home, so these hidden photos wait (they would share the line with the first
-  // screen and the gallery); they start when the intro ends (warmAll below), or when the visitor opens the catalog. A page with no
-  // intro opens its first 6 photos at normal priority on load and the rest at low priority.
+  // Card, chip and offer photos carry their file in data-src and start here (startPhoto), in the order the visitor will see
+  // them (loadInOrder below). Native lazy loading is not reliable for cards that are unhidden or slid in from the side (iOS
+  // Safari leaves them blank until the next scroll), and left to itself the browser started them all at once, so on a slow
+  // line they shared it and all came late. A card that is shown or about to be starts at once, ahead of the queue.
   const introOver = () => (document.documentElement.dataset.intro || 'off') === 'off';
-  const afterIntro = (run) => (introOver() ? run() : addEventListener('nextap:intro', () => introOver() && run()));
-  let firstRender = true, firstPhotos = 0;
-  function warmPhoto(p) {
-    const img = p.node && p.node.querySelector('img.product-photo');
-    if (!img || (firstRender && !introOver())) return;
-    if (!firstRender) steady(img);
-    if (img.loading === 'eager') return;
-    if (firstRender && ++firstPhotos > 6) img.fetchPriority = 'low';
+  let firstRender = true;
+  const cardPhoto = (p) => p.node && p.node.querySelector('img.product-photo');
+  function startPhoto(img, priority = 'auto') {
+    if (!img?.dataset.src || img.src) return;
     img.loading = 'eager';
+    img.fetchPriority = priority;
+    img.src = img.dataset.src;
+  }
+  function warmPhoto(p) {
+    const img = cardPhoto(p);
+    if (img && !firstRender) { steady(img); startPhoto(img); }
   }
   // decoding="async" lets Safari paint a photo blank until it is decoded again, and it does that each time the same
   // loaded photo is shown anew: a card unhidden by a category or search, or the copy of the old list made for the push.
@@ -336,7 +336,7 @@
 
   /* ---------- Offers ---------- */
   const offersEl = document.getElementById('offers');
-  OFFERS.forEach((o) => offersEl.appendChild(offerCard(o)));
+  OFFERS.forEach((o) => offersEl.appendChild(offerCard(o, true)));
   // The offers row is a carousel like Top picks: carousel.js (loaded first) makes its dots and auto-advances it once mounted here.
   offersEl.classList.add('carousel');
   Object.assign(offersEl.dataset, { carousel: '', autoplay: '', dots: 'offers-dots' });
@@ -364,7 +364,7 @@
     chip.type = 'button';
     chip.setAttribute('aria-pressed', String(c.category === null));
     // a category with no photo keeps the round slot (no broken-image icon)
-    chip.innerHTML = `${c.image ? `<img class="chip-photo" src="${SiteEscape.html(c.image)}" alt="" style="width:${c.size}px;height:${c.size}px">` : `<span class="chip-photo" style="width:${c.size}px;height:${c.size}px"></span>`}<span class="chip-label"><span dir="auto" class="chip-text">${SiteEscape.html(c.label)}</span></span>`;
+    chip.innerHTML = `${c.image ? `<img class="chip-photo" data-src="${SiteEscape.html(c.image)}" alt="" style="width:${c.size}px;height:${c.size}px">` : `<span class="chip-photo" style="width:${c.size}px;height:${c.size}px"></span>`}<span class="chip-label"><span dir="auto" class="chip-text">${SiteEscape.html(c.label)}</span></span>`;
     chip.addEventListener('click', () => chooseChip(i));
     // a finger on the chip starts that category's photos before the tap lands
     const warmCategory = () => views.forEach((v) => {
@@ -849,51 +849,48 @@
 
   render(false);
   firstRender = false;
-  // The catalog page waits beside the screen until its tab opens, and iOS Safari does not start lazy photos there, so
-  // the offers at its top came in only after the visitor arrived. The first two offers now load with the first cards.
-  const eagerLow = (img) => { if (!img || img.loading === 'eager') return; img.fetchPriority = 'low'; img.loading = 'eager'; };
-  // The offers and each item's wide window photo load only once the visitor comes near them: a card or offer as it nears
-  // the screen (from below, or as the catalog slides in), and an item's window photo also at the first touch on its card.
-  // They used to load with the first cards, sharing the connection with them on a slow network. Each photo is decoded as
-  // it arrives and then drawn in its card's own frame, so it never shows blank for a moment.
-  const ready = (img) => (img.complete ? Promise.resolve() : new Promise((done) => img.addEventListener('load', done, { once: true })))
-    .then(() => img.decode?.()).then(() => steady(img), () => {});
+  // A card, chip or offer photo starts as it nears the screen: from below, or as the catalog slides in (a tap on the Catalog tab
+  // or a swipe). Those on the screen start at high priority, ahead of the gallery's photos and of the queue below; an item's
+  // window photo waits for the end of the queue, or for the first touch on its card (the item window shows the card's photo
+  // until its own has loaded). Each photo is decoded as it arrives and then drawn in its card's own
+  // frame, so it never shows blank for a moment.
+  const ready = (img) => Promise.resolve(img.decode?.()).then(() => steady(img), () => {});   // decode() waits for the file
   const productOf = new Map();
   views.forEach((v) => v.products.forEach((p) => { if (p.node) productOf.set(p.node, p); }));
-  const nearBy = (node) => {
-    const p = productOf.get(node);
-    if (p) warmWindow(p);
-    const img = p ? node.querySelector('img.product-photo') : node;
-    if (img) { eagerLow(img); ready(img); }
+  const nearBy = (node, onScreen) => {
+    const p = productOf.get(node), img = p ? cardPhoto(p) : node;
+    if (img) { startPhoto(img, onScreen ? 'high' : 'auto'); ready(img); }
   };
-  if ('IntersectionObserver' in window) {
-    const near = new IntersectionObserver((entries) => entries.forEach((en) => {
-      if (!en.isIntersecting) return;
-      near.unobserve(en.target);
-      nearBy(en.target);
-    }), { rootMargin: '0px 0px 100% 0px' });
-    productOf.forEach((p, node) => near.observe(node));
-    offersEl.querySelectorAll('img.offer-img').forEach((img) => near.observe(img));
-  } else {
-    productOf.forEach((p, node) => nearBy(node));
-    offersEl.querySelectorAll('img.offer-img').forEach(nearBy);
-  }
+  const near = window.IntersectionObserver && new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (!en.isIntersecting) return;
+    near.unobserve(en.target);
+    nearBy(en.target, en.boundingClientRect.top < innerHeight);
+  }), { rootMargin: '0px 0px 100% 0px' });
+  [...productOf.keys(), ...offersEl.querySelectorAll('img.offer-img'), ...chipsEl.querySelectorAll('img.chip-photo')].forEach((node) => near?.observe(node));   // without the observer the queue below still brings every photo
   // Every category's photos must be in before the visitor switches to it: a hidden card (another category, or behind
   // SEE MORE) never comes near the screen, so the observer above never starts it, and a switch then showed an empty card
-  // until its photo arrived (Dec 11, 20:25; the same blink as Dec 11 morning). Once the page has finished loading and the
-  // browser is idle, all card and offer photos load at low priority and are decoded, then the window photos follow. This
-  // waits for the page's own files, so it does not slow the first view on a slow line.
-  // The first gallery card's extras (carousel.js starts them as the intro ends) come in first, for at most 6 s.
-  const warmAll = () => {
-    const extras = document.querySelector('.gallery-card')?._extras || [];
-    Promise.race([Promise.all(extras.map(ready)), new Promise((wait) => setTimeout(wait, 6000))]).then(() => {
-      const imgs = [...document.querySelectorAll('#page-catalog img.product-photo, #page-catalog img.offer-img')];
-      imgs.forEach(eagerLow);
-      return Promise.all(imgs.map(ready));
-    }).then(() => productOf.forEach(warmWindow));
-  };
-  const idle = () => (window.requestIdleCallback || ((done) => setTimeout(done, 300)))(warmAll, { timeout: 2000 });
-  afterIntro(() => (document.readyState === 'complete' ? idle() : window.addEventListener('load', idle, { once: true })));
+  // until its photo arrived (Dec 11, 20:25). So they load in the order the visitor will see them, a batch at a time, starting
+  // on Home once the intro is over and the first Top picks photo is in: the offers (the same files as Top picks, so each is
+  // fetched once), the category chips, the first category's shown cards, each next category's shown cards, the hidden cards,
+  // and last the item windows' photos. A batch starts when the one before has loaded, or after 1.5 s, so one slow photo holds
+  // nothing. While the visitor is near the gallery band on Home its photos go first: the queue waits for them (at most 3 s).
+  // What is on the catalog's screen starts through the observer above, whatever the queue is doing.
+  const within = (imgs, ms) => Promise.race([Promise.all(imgs.map((img) => img && ready(img))), new Promise((go) => setTimeout(go, ms))]);
+  const band = document.querySelector('.gallery-card')?.closest('section');
+  async function loadInOrder() {
+    const shown = views.map((v) => v.products.slice(0, PREVIEW_COUNT).map(cardPhoto));
+    const batches = [[...offersEl.querySelectorAll('img.offer-img')], [...chipsEl.querySelectorAll('img.chip-photo')], ...shown,
+      views.flatMap((v) => v.products.slice(PREVIEW_COUNT).map(cardPhoto))];
+    await within([firstPick], 3000);
+    for (const [i, batch] of batches.entries()) {
+      const at = band?.getBoundingClientRect();   // near the gallery on Home: on the stage (not parked) and within two screens
+      if (at && at.left >= 0 && at.bottom > 0 && at.top < 2 * innerHeight) await within([...band.querySelectorAll('.gallery-card')].flatMap((c) => c._extras), 3000);
+      batch.forEach((img) => startPhoto(img, i > 2 ? 'low' : 'high'));
+      await within(batch, 1500);
+    }
+    productOf.forEach(warmWindow);
+  }
+  if (introOver()) loadInOrder(); else addEventListener('nextap:intro', () => introOver() && loadInOrder());
   document.addEventListener('pointerdown', (e) => {
     const card = e.target.closest?.('[data-md-trigger][aria-controls="item-sheet"]');
     if (card && productOf.has(card)) warmWindow(productOf.get(card));
@@ -905,7 +902,6 @@
     if (!p.windowPhoto || windowImages.has(p.windowPhoto)) return;
     const image = new Image();
     image.fetchPriority = 'low';
-    image.decoding = 'async';
     image.src = p.windowPhoto;
     windowImages.set(p.windowPhoto, image);
   }

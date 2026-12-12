@@ -35,7 +35,7 @@
     if (chipsEl) {
       // Keep the chip's photo geometry for the selection pill, but avoid an empty src resolving to the preview document.
       chipsEl.querySelectorAll('.chip-photo').forEach((image) => {
-        if (!image.getAttribute('src')) image.src = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+        if (!image.getAttribute('src') && !image.dataset.src) image.src = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
       });
       chipsEl.dataset.editSection = 'catalog-categories';
       if (sampleCatalog) chipsEl.dataset.editSample = 'true';
