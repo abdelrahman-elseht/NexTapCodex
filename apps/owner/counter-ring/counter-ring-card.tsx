@@ -21,7 +21,6 @@ export function CounterRingCard({ locale, connected }: { locale: "en" | "ar"; co
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const [heard, setHeard] = useState(false);
   useEffect(() => { let live = true; void thisPhoneGetsPushes().then((value) => live && setSubscribed(value)); return () => { live = false; }; }, [connected]);
-  const on = state.wanted && state.armed;
 
   const start = async () => {
     tap();
@@ -33,13 +32,13 @@ export function CounterRingCard({ locale, connected }: { locale: "en" | "ar"; co
     <div className="grid justify-items-start gap-3 text-sm" data-testid="counter-ring">
       <p>{t.about}</p>
       {subscribed === false && <p className="text-muted-foreground">{t.needsDevice}</p>}
-      <p role="status" className="font-medium">{on ? t.on : state.wanted ? t.paused : t.off}</p>
+      <p role="status" className="font-medium">{state.wanted ? t.on : t.off}</p>
       {state.blocked && <p role="alert" className="text-destructive">{t.noSound}</p>}
-      {on && heard && <p className="text-muted-foreground">{t.volume}</p>}
-      {on && state.wake === "on" && <p className="text-muted-foreground">{t.awakeOn}</p>}
-      {on && (state.wake === "unsupported" || state.wake === "failed") && <p>{t.awakeNo}</p>}
+      {state.armed && heard && <p className="text-muted-foreground">{t.volume}</p>}
+      {state.armed && state.wake === "on" && <p className="text-muted-foreground">{t.awakeOn}</p>}
+      {state.armed && (state.wake === "unsupported" || state.wake === "failed") && <p>{t.awakeNo}</p>}
       <div className="flex flex-wrap gap-2">
-        {!on && (
+        {!state.wanted && (
           <Button type="button" className="relative" onClick={() => void start()}>
             {t.turnOn}
             <TapHit />

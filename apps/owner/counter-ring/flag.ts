@@ -5,12 +5,30 @@ import { useEffect, useState } from "react";
 export const COUNTER_RING_KEY = "nextap.owner.counterRing";
 export const COUNTER_RING_EVENT = "nextap-counter-ring";
 
+let unsavedWanted: boolean | undefined;
+
 export function counterRingWanted(): boolean {
+  if (unsavedWanted !== undefined) return unsavedWanted;
+  // A failed write may have left the previous value in localStorage.
+  try {
+    const fallback = sessionStorage.getItem(COUNTER_RING_KEY);
+    if (fallback !== null) return fallback === "1";
+  } catch { /* session storage unavailable */ }
   try { return localStorage.getItem(COUNTER_RING_KEY) === "1"; } catch { return false; }
 }
 
 export function setCounterRingWanted(on: boolean): void {
-  try { if (on) localStorage.setItem(COUNTER_RING_KEY, "1"); else localStorage.removeItem(COUNTER_RING_KEY); } catch { /* private mode */ }
+  unsavedWanted = undefined;
+  let saved = false;
+  try {
+    if (on) localStorage.setItem(COUNTER_RING_KEY, "1");
+    else localStorage.removeItem(COUNTER_RING_KEY);
+    saved = true;
+  } catch { /* local storage unavailable */ }
+  try {
+    if (saved) sessionStorage.removeItem(COUNTER_RING_KEY);
+    else sessionStorage.setItem(COUNTER_RING_KEY, on ? "1" : "0");
+  } catch { unsavedWanted = on; }
   window.dispatchEvent(new Event(COUNTER_RING_EVENT));
 }
 

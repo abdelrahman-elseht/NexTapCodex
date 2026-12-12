@@ -12,7 +12,7 @@ import { isCounterPhone } from "../counter-mode";
 import { OrderKind, OrderLines } from "../screens/order-lines";
 import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
 import { ringCopy } from "./copy";
-import { dismissOrders, queueOf, retrySound, silence, turnCounterRingOn, useCounterRing, type CounterOrder } from "./store";
+import { dismissOrders, queueOf, retrySound, silence, useCounterRing, type CounterOrder } from "./store";
 
 /** The order's details from its `#order=` link (null for a test ring or an order from an older app version). */
 const linesOf = (order: CounterOrder): PagerOrder | null => {
@@ -116,6 +116,14 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     );
   }
 
+  const tapBar = !state.armed && queue.length > 0 && (
+    <div role="status" dir={dir}
+      className="fixed inset-x-3 top-3 z-[90] flex min-h-11 items-center rounded-xl border bg-amber-100 p-3 text-amber-950 shadow-lg"
+      style={{ marginTop: "env(safe-area-inset-top)" }}>
+      <p className="text-sm">{t.tapAnywhere}</p>
+    </div>
+  );
+
   // A small button at the bottom on the side away from the app's "+" button, so neither covers the other.
   const pill = (label: string, onClick: () => void, strong = false) => (
     <Button type="button" variant={strong ? "default" : "outline"} size={strong ? "touch" : "sm"} dir={dir} data-testid="counter-pill"
@@ -125,7 +133,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
   );
 
   if (queue.length && view !== "earlier" && (cardOpen || folded)) {
-    return cardOpen ? pill(t.nextOrder(queue.length), () => open(queue[0]!), true) : pill(t.waiting(queue.length), () => setFolded(false), true);
+    return <>{tapBar}{cardOpen ? pill(t.nextOrder(queue.length), () => open(queue[0]!), true) : pill(t.waiting(queue.length), () => setFolded(false), true)}</>;
   }
 
   const shown = view === "earlier" && state.handled.length ? "earlier" : queue.length ? "new" : null;
@@ -135,13 +143,12 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     const heading = shown === "new" ? t.waiting(list.length) : t.earlierTitle;
     const current = shown === "new" && !all ? list[0] : undefined;
     const openLabel = (order: CounterOrder) => (!order.url ? t.gotIt : linesOf(order)?.stamp ? t.openStamp : t.open);
-    return (
+    const sheet = (
       <div role="region" aria-label={heading} dir={dir} data-testid="counter-sheet"
         className={`fixed inset-x-2 bottom-2 z-[90] flex flex-col overflow-hidden rounded-xl border bg-card shadow-xl ${tall ? "max-h-[85dvh]" : "max-h-[60dvh]"}`}
         style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3">
           <p className="min-w-0 flex-1 text-lg font-bold">{heading}</p>
-          {!state.armed && <Button type="button" size="sm" onClick={() => void turnCounterRingOn()}>{t.resume}</Button>}
           {shown === "new" && list.length > 1 && (
             <Button type="button" variant="outline" size="sm" aria-pressed={all} onClick={() => setAll((value) => !value)}>{all ? t.oneByOne : t.all}</Button>
           )}
@@ -189,18 +196,9 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
         ) : null}
       </div>
     );
+    return <>{tapBar}{sheet}</>;
   }
 
-  if (!state.armed) {
-    return (
-      <div role="status" dir={dir}
-        className="fixed inset-x-3 top-3 z-[90] flex items-center justify-between gap-3 rounded-xl border bg-amber-100 p-3 text-amber-950 shadow-lg"
-        style={{ marginTop: "env(safe-area-inset-top)" }}>
-        <p className="text-sm">{t.paused}</p>
-        <Button type="button" size="touch" onClick={() => void turnCounterRingOn()}>{t.resume}</Button>
-      </div>
-    );
-  }
-  if (state.handled.length) return pill(t.earlier(state.handled.length), () => setView("earlier"));
+  if (state.armed && state.handled.length) return pill(t.earlier(state.handled.length), () => setView("earlier"));
   return null;
 }

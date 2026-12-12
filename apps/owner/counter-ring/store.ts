@@ -72,6 +72,7 @@ export async function turnCounterRingOn(): Promise<{ sound: boolean }> {
   const sound = await ringer.unlock();
   setCounterRingWanted(true);
   update({ wanted: true, armed: sound, blocked: !sound });
+  if (!sound && typeof document !== "undefined") listenForFirstTap();
   void awake.keep();
   if (sound) void catchUp();
   return { sound };
@@ -187,7 +188,7 @@ export async function catchUp(): Promise<void> {
   const missed = ordersFromNotifications(shown, window.location.origin).filter((order) => !known.has(order.tag));
   if (!missed.length) return;
   update({ orders: [...missed.sort((a, b) => b.at - a.at), ...state.orders].slice(0, MAX_ORDERS) });
-  // Before the tap that unlocks sound they are listed only; the paused bar asks for that tap.
+  // Before the tap that unlocks sound they are listed only; the order bar asks for that tap.
   if (state.armed) await ring();
 }
 
@@ -197,13 +198,11 @@ export function queueOf(orders: CounterOrder[]): CounterOrder[] {
   return [...orders].reverse().sort((a, b) => a.at - b.at);
 }
 
-/** After the app reopens the browser needs one tap before it plays sound. Any tap on the screen counts (opening an order,
- * scrolling the list), so the "paused" bar goes away on its own and the cashier never has to find a button. Unlocks
- * quietly: no ring on that tap. */
+/** Unlocks sound quietly after the app reopens. Any tap on the screen counts. */
 export async function armFromTap(): Promise<boolean> {
   if (!state.wanted || state.armed) return state.armed;
   const sound = await ringer.unlock(true);
-  if (!sound) return false;
+  if (!sound || !state.wanted) return false;
   update({ armed: true, blocked: false });
   void awake.keep();
   // Orders already on screen do not ring on this tap (it may be the tap that opens one); new ones ring as usual.
@@ -211,12 +210,15 @@ export async function armFromTap(): Promise<boolean> {
   return true;
 }
 
+const tapEvents = ["touchend", "click", "keydown"] as const;
+function onTap(): void {
+  void armFromTap().then((armed) => {
+    if (armed || !state.wanted) tapEvents.forEach((name) => document.removeEventListener(name, onTap, true));
+  });
+}
+
 function listenForFirstTap(): void {
-  const events = ["touchend", "click", "keydown"] as const;
-  const onTap = () => {
-    void armFromTap().then((armed) => { if (armed || !state.wanted) events.forEach((name) => document.removeEventListener(name, onTap, true)); });
-  };
-  events.forEach((name) => document.addEventListener(name, onTap, { capture: true, passive: true }));
+  tapEvents.forEach((name) => document.addEventListener(name, onTap, { capture: true, passive: true }));
 }
 
 if (typeof document !== "undefined") {

@@ -1,4 +1,4 @@
-// Covers what counter mode shows: the paused bar after reopening, the full-screen ring with one big button, the order
+// Covers what counter mode shows: the tap bar for a waiting order, the full-screen ring with one big button, the order
 // list after silencing, and the Arabic words. Excludes real sound and screen-awake, which need a phone.
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
@@ -6,20 +6,34 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const origin = "https://owner.nextap.example";
 
-async function load(wanted: boolean) {
+function memoryStorage(entries: [string, string][] = []) {
+  const saved = new Map(entries);
+  return {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => { saved.set(key, value); },
+    removeItem: (key: string) => { saved.delete(key); },
+  };
+}
+
+async function load(wanted: boolean, session = memoryStorage()) {
   vi.resetModules();
-  vi.doMock("@/apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = vi.fn(async () => "ringing"); stop = vi.fn(); ringing = false; } }));
+  const unlock = vi.fn<(quiet?: boolean) => Promise<boolean>>().mockResolvedValue(true);
+  vi.doMock("@/apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = unlock; start = vi.fn(async () => "ringing"); stop = vi.fn(); ringing = false; } }));
   vi.doMock("@/apps/owner/counter-ring/wake-lock", () => ({ ScreenAwake: class { keep = vi.fn(async () => undefined); release = vi.fn(); state = "off"; } }));
-  const saved = new Map<string, string>(wanted ? [["nextap.owner.counterRing", "1"]] : []);
-  vi.stubGlobal("localStorage", { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v), removeItem: (k: string) => saved.delete(k) });
+  vi.stubGlobal("localStorage", memoryStorage(wanted ? [["nextap.owner.counterRing", "1"]] : []));
+  vi.stubGlobal("sessionStorage", session);
+  const page = new EventTarget();
+  vi.stubGlobal("document", page);
   vi.stubGlobal("window", { dispatchEvent: () => true, location: { origin } });
   const store = await import("@/apps/owner/counter-ring/store");
   const { default: Host } = await import("@/apps/owner/counter-ring/counter-ring-host");
   const { CounterRingButton } = await import("@/apps/owner/counter-ring/ring-button");
+  const { CounterRingCard } = await import("@/apps/owner/counter-ring/counter-ring-card");
   const button = () => renderToStaticMarkup(<CounterRingButton locale="en" />);
+  const card = () => renderToStaticMarkup(<CounterRingCard locale="en" />);
   const render = (locale: "en" | "ar" = "en", at = "/owner/x") => renderToStaticMarkup(<MemoryRouter initialEntries={[at]}><Host locale={locale} /></MemoryRouter>);
   const order = (tag: string, title: string) => store.readOrderMessage({ type: "nextap-pager-order", tag, title, body: "2 × Latte", url: `${origin}/owner/x#order=a` }, origin)!;
-  return { store, render, order, button };
+  return { store, render, order, button, card, page, unlock };
 }
 
 describe("counter mode screen", () => {
@@ -29,10 +43,13 @@ describe("counter mode screen", () => {
     expect((await load(false)).render()).toBe("");
   });
 
-  it("asks for one tap after the app reopens, because sound needs a tap", async () => {
-    const markup = (await load(true)).render();
-    expect(markup).toContain("The ring is off because the app was reopened. Tap anywhere on the screen to turn it back on.");
-    expect(markup).toContain("Turn ring on");
+  it("shows no enable prompts when reopened with the ring enabled", async () => {
+    const { store, render, button, card } = await load(true);
+    expect(store.getCounterState()).toMatchObject({ wanted: true, armed: false });
+    expect(render()).toBe("");
+    expect(button()).toBe("");
+    expect(card()).toContain("Counter mode is on.");
+    expect(card()).not.toMatch(/Turn on ring|Turn ring on|Turn on counter mode|Tap anywhere to hear the ring/);
   });
 
   it("fills the screen with one big button while an order rings, then queues orders oldest first once silenced", async () => {
@@ -75,7 +92,7 @@ describe("counter mode screen", () => {
     expect(markup).not.toContain("end-3");
   });
 
-  it("lists an order that arrives before the ring is turned on, with its lines, instead of losing it", async () => {
+  it("shows one localized tap bar and lists the order that arrived before sound was armed", async () => {
     const { store, render } = await load(true);
     const hash = (order: object) => `#order=${Buffer.from(JSON.stringify(order)).toString("base64url")}`;
     const url = `${origin}/owner/businesses/b1/pages/p1/pager-devices${hash({ table: "", name: "", mode: "delivery", details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins",
@@ -86,7 +103,9 @@ describe("counter mode screen", () => {
     const markup = render();
     expect(markup).not.toContain('role="alertdialog"');
     expect(markup).toContain('data-testid="counter-sheet"');
-    expect(markup).toContain("Turn ring on");
+    expect(markup.match(/Tap anywhere to hear the ring/g)).toHaveLength(1);
+    expect(markup).not.toContain("Turn ring on");
+    expect(render("ar").match(/اضغط في أي مكان لسماع الجرس/g)).toHaveLength(1);
     // one item per line with its quantity, each option under it, and the address, instructions and note kept apart
     for (const part of ["2×", "Latte", "Milk", "Oat", "Large", "Croissant", "12 Nile St, flat 4", "Gate code 55", "Extra napkins", "Order history"]) expect(markup).toContain(part);
     expect(markup.indexOf("12 Nile St")).toBeLessThan(markup.indexOf("Gate code 55"));
@@ -117,24 +136,37 @@ describe("counter mode screen", () => {
     });
   }
 
-  it("turns the ring back on with any tap after the app reopens, without ringing on that tap", async () => {
-    const { store, render, order } = await load(true);
+  it("arms silently on a page tap and removes the tap bar", async () => {
+    const { store, render, order, page, unlock } = await load(true);
     await store.receiveOrder(order("a", "Table 4"), () => undefined);
     expect(store.getCounterState().armed).toBe(false);
-    expect(await store.armFromTap()).toBe(true);
-    const state = store.getCounterState();
-    expect(state.armed).toBe(true);
-    expect(state.ringing).toBe(false);
+    expect(render()).toContain("Tap anywhere to hear the ring");
+    page.dispatchEvent(new Event("click"));
+    await vi.waitFor(() => expect(store.getCounterState().armed).toBe(true));
+    expect(unlock).toHaveBeenCalledWith(true);
+    expect(store.getCounterState().ringing).toBe(false);
     expect(render()).toContain("1 waiting");
-    expect(render()).not.toContain("Turn ring on");
+    expect(render()).not.toContain("Tap anywhere to hear the ring");
   });
 
-  it("lets a cashier phone turn the ring on but not off", async () => {
+  it("shows Turn on ring when off and Ring on after enabling", async () => {
     const off = await load(false);
     expect(off.button()).toContain("Turn on ring");
     await off.store.turnCounterRingOn();
     expect(off.button()).toContain("Ring on");
     expect(off.button()).not.toContain("<button");
     expect((await load(true)).button()).toBe("");
+  });
+
+  it("restores the enabled preference from session storage when the local write fails", async () => {
+    const session = memoryStorage();
+    const { store } = await load(false, session);
+    const write = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new Error("Storage unavailable"); });
+    await store.turnCounterRingOn();
+    expect(write).toHaveBeenCalledWith("nextap.owner.counterRing", "1");
+    expect(store.getCounterState().wanted).toBe(true);
+    const reloaded = await load(false, session);
+    expect(reloaded.store.getCounterState()).toMatchObject({ wanted: true, armed: false });
+    expect(reloaded.button()).toBe("");
   });
 });
