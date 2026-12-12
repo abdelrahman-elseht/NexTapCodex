@@ -42,6 +42,7 @@ node "C:/Users/elseh/.claude/skills/codex-delegate/scripts/relay.mjs" \
   --config 'plugins."codex-app-tools@openai-bundled".enabled=false'
 ```
 
+- Codex desktop app open at the same time (2026-12-12): elevated setup fails ("setup refresh had errors") because it re-ACLs the app's running `runtimes\cua_node\...\node_repl.exe`. Add `--config windows.sandbox=unelevated` to every run; shell, rg, eslint and tsc work with it, and runs never run Vitest anyway. Lanes: Sol `gpt-6.2-sol` and Astra `gpt-6.3-astra`, both `--effort medium`.
 - Run it with Bash `run_in_background: true` (never with a trailing `&`, or you lose the completion notification). Read only the report between `--- codex final report ---` and `--- end report ---`.
 - Outside a git repo (the `F:\projects\Components` prototypes) add `--skip-git-repo-check`.
 - Read-only review: add `--read-only`. Resume the same run with `--session <thread id>` (printed as "resume with: --session ...") and send only the delta.
@@ -55,7 +56,7 @@ Known sandbox limit: Codex runs cannot execute Vitest here (EPERM on temp dirs).
 New-Item -ItemType Directory -Force E:\nextap-tmp | Out-Null; $env:TEMP='E:\nextap-tmp'; $env:TMP='E:\nextap-tmp'; npx.cmd vitest run <files>
 ```
 
-TEMP must be on C: (the F: drive is a slow hard disk; Miniflare tests time out there). Full suite: `npm.cmd run check:all` with the same TEMP. Only one Playwright E2E run at a time (ports 4193/4194).
+TEMP must be on E: (the F: drive is a slow hard disk; Miniflare tests time out there). Full suite: `npm.cmd run check:all` with the same TEMP. Only one Playwright E2E run at a time (ports 4193/4194).
 
 Review rule: do not trust a run's self-report. Rerun the relevant tests yourself (or dispatch Terra low for routine checks), read the core diff for security-relevant or cross-cutting code, then commit.
 
