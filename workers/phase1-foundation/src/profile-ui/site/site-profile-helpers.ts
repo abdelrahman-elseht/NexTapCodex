@@ -8,7 +8,7 @@ import type { SiteCopyLanguage } from "./site-copy";
 export const siteAssetBase = "/profile-assets/site/assets";
 
 /** Decorative glyphs defined once in the shared body overlays. */
-export function siteGlyph(name: "arrow" | "call" | "contacts" | "directions" | "location" | "star" | "time" | "wifi", className = ""): string {
+export function siteGlyph(name: "arrow" | "call" | "contacts" | "directions" | "google" | "location" | "star" | "time" | "whatsapp" | "wifi", className = ""): string {
   return `<svg class="${className}" aria-hidden="true"><use href="#site-icon-${name}"/></svg>`;
 }
 

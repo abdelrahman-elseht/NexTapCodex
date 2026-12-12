@@ -34,11 +34,13 @@ describe("reveal preloads", () => {
     const head = (html: string) => html.slice(0, html.indexOf("</head>"));
     const page = head(renderSitePage(northsideDemoProfile, { siteData: data }));
     for (const href of ["/profile-assets/site/fonts/fonts.css", "/profile-assets/site/site.css", "/profile-assets/site/assets/morning-bun-cover.avif", "/profile-assets/site/assets/logo-photo.avif",
-      "/profile-assets/site/assets/icon-whatsapp.svg", "/profile-assets/site/assets/icon-google.svg", "/profile-assets/site/assets/espresso-bar-service.avif", "/profile-assets/site/assets/catering-service.avif",
+      "/profile-assets/site/assets/espresso-bar-service.avif", "/profile-assets/site/assets/catering-service.avif",
       "/profile-assets/site/catalog.js", "/profile-assets/site/site-overlay.css"]) {
       expect(page, href).toContain(`<link rel="preload" href="${href}"`);
     }
     expect(page).toMatch(/<link rel="preload" href="[^"]*iced-caramel-offer\.avif" as="image"/);
+    // The quick-action icons are inline, so nothing fetches them.
+    expect(page).not.toMatch(/icon-(?:whatsapp|google)/);
     expect(head(renderSitePage(northsideDemoProfile, { editor: true }))).not.toContain("site-overlay.css");
     expect(head(renderSitePage(northsideDemoProfile, { editor: true }))).not.toMatch(/rel="preload"[^>]*(?:logo-photo|catalog\.js|-offer\.avif)/);
     const off = head(renderSitePage({ ...northsideDemoProfile, catalogEnabled: false }, { siteData: data }));
@@ -55,7 +57,6 @@ describe("reveal preloads on a published page", () => {
     const head = published.html.slice(0, published.html.indexOf("</head>"));
     expect(head).toMatch(/<link rel="preload" href="\/profile-assets\/site\/catalog\.[a-f0-9]{16}\.js" as="script"/);
     expect(head).toMatch(/<link rel="preload" href="\/profile-assets\/site\/site-overlay\.[a-f0-9]{16}\.css" as="style"/);
-    expect(head).toMatch(/<link rel="preload" href="\/profile-assets\/site\/assets\/icon-whatsapp\.[a-f0-9]{16}\.svg" as="image"/);
     expect(head).toContain('<link rel="preload" href="/profile-assets/site/assets/morning-bun-cover.avif" as="image"');
     expect(head).not.toMatch(/href="\/profile-assets\/site\/catalog\.js"/);
   });

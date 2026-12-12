@@ -35,14 +35,13 @@ const imageLink = (href: string) => `<link rel="preload" href="${attribute(href)
 const photoSrc = (model: BusinessProfileViewModel, image: ProfileImage) => (image.src || image.mediaAssetId ? [siteImageSrc(model.mediaBasePath, image)] : []);
 
 /**
- * The photos of the first screen, in the order they matter when the panels open: the cover, the logo, the WhatsApp and Reviews
- * icons (the tiles site-profile-top.ts draws as images) and the first two Services cards. Empty slots are skipped. They sit ahead of
- * the page scripts and the catalog in the head, because on a 3G line each request waits behind the ones before it.
+ * The photos of the first screen, in the order they matter when the panels open: the cover, the logo and the first two Services
+ * cards. Empty slots are skipped. The quick-action icons are inline (the page's symbol sprite), so they need no request. These sit
+ * ahead of the page scripts and the catalog in the head, because on a 3G line each request waits behind the ones before it.
  */
 export function siteFirstScreenPreloads(model: BusinessProfileViewModel): string[] {
-  const icons = [model.contact.whatsapp ? "icon-whatsapp.svg" : "", model.actions.reviews ? "icon-google.svg" : ""].filter(Boolean).map((file) => `${base}/assets/${file}`);
   const services = model.services.slice(0, 2).flatMap((service) => photoSrc(model, service.image));
-  return [...photoSrc(model, model.cover), ...photoSrc(model, model.logo), ...icons, ...services].map(imageLink);
+  return [...photoSrc(model, model.cover), ...photoSrc(model, model.logo), ...services].map(imageLink);
 }
 
 /** Head links for a page with a catalog; the photo link is left out when no offer is live. */

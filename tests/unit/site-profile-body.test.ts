@@ -72,6 +72,18 @@ describe("bound site profile body", () => {
     expect(nav.match(/class="tab-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#F7F4EB"/g)).toHaveLength(3);
   });
 
+  it("draws the WhatsApp and Reviews tiles' icons from the page's symbols, with the same path as their asset files", () => {
+    const html = renderSitePage(northsideDemoProfile);
+    expect(html).not.toMatch(/<img class="qa-icon"/);
+    for (const name of ["whatsapp", "google"]) {
+      expect(html).toContain(`<svg class="qa-icon" aria-hidden="true"><use href="#site-icon-${name}"/></svg>`);
+      const file = readFileSync(`workers/phase1-foundation/public/profile-assets/site/assets/icon-${name}.svg`, "utf8");
+      const d = /<path id="Vector" d="([^"]+)" fill="#490F24"\/>/.exec(file)?.[1];
+      expect(d).toBeDefined();
+      expect(html).toContain(`<symbol id="site-icon-${name}" viewBox="0 0 24 24" fill="none"><path d="${d}" fill="#490F24"/></symbol>`);
+    }
+  });
+
   it("paints the page colour from the first bytes in every language, and keeps it equal to site.css and the intro's panels", () => {
     const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
     expect(/:root\s*\{[^}]*--primary:\s*(#[0-9a-f]{6})/i.exec(css)?.[1]?.toLowerCase()).toBe(sitePageColor);
