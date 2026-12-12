@@ -338,6 +338,11 @@
         band.querySelectorAll('.gallery-card[aria-controls="gallery-view"]').forEach(warm);
       }, { rootMargin: '0px 0px 100% 0px' });
       io.observe(band);
+      // And once the page has loaded, without waiting for the visitor to come near: a quick jump to the gallery found
+      // the window's tiles still empty.
+      const all = () => band.querySelectorAll('.gallery-card[aria-controls="gallery-view"]').forEach(warm);
+      const later = () => (window.requestIdleCallback ? requestIdleCallback(all, { timeout: 2000 }) : setTimeout(all, 1000));
+      if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
     }
     document.addEventListener('pointerdown', (e) => { const card = cardOf(e.target); if (card) warm(card); }, { capture: true, passive: true });
     document.addEventListener('click', (e) => {

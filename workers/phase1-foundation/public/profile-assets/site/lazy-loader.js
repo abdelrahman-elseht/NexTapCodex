@@ -161,13 +161,15 @@
       callback();
     });
   };
-  const tabs = [['.tab[data-index="1"]', 'catalog'], ['.tab[data-index="2"]', 'cart']].map(([selector, group]) => [document.querySelector(selector), group]).filter(([el]) => el);
+  // Home's Top picks row (built by catalog.js) counts too: on a phone-sized page in a computer window the tab bar can sit
+  // below the window, and the catalog then waited for the load event (every photo) while the row stayed empty.
+  const tabs = [['.tab[data-index="1"]', 'catalog'], ['#home-offers', 'catalog'], ['.tab[data-index="2"]', 'cart']].map(([selector, group]) => [document.querySelector(selector), group]).filter(([el]) => el);
   if (tabs.length && 'IntersectionObserver' in window) {
     whenIntro(['off'], () => {
       const tabObserver = new IntersectionObserver((entries) => {
         entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
           tabObserver.unobserve(entry.target);
-          ensure(tabs.find(([el]) => el === entry.target)[1], 'tab-visible');
+          ensure(tabs.find(([el]) => el === entry.target)[1], 'visible');
         });
       });
       tabs.forEach(([el]) => tabObserver.observe(el));

@@ -139,3 +139,12 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 
 - Cause: an Arabic phone's number pad types Arabic-Indic digits (٠-٩), and `editQty`'s field kept only `\d` (0-9), so it emptied and kept the old count.
 - Fix: the field turns Arabic-Indic and Persian digits into 0-9 before it drops anything else (`catalog.js` editQty).
+
+## Photo benchmarks said "fine" while the owner saw blank Top picks (benchmark method)
+
+- Symptom (owner, Dec 12, iPhone through the demo tunnel): after a refresh, Top picks cards showed no photo for a moment, and gallery window photos were missing. Two benchmarks reported nothing late.
+- Why the benchmarks missed it: the first only checked `img.complete && naturalWidth > 0` (downloaded, not painted). The second screenshotted each photo the moment it entered the viewport and flagged flat clips, but its only "flat" hits were 11-16 px strips of the next card at the screen edge, where the row hides the photo: false alarms. Both ran in Chromium, while the owner uses Safari (WebKit), which decodes and paints photos differently.
+- Cause (found Dec 12): the owner tested a phone-sized page in a computer window, where the bottom tab bar can sit below the window. Top picks has no cards in the HTML; `catalog.js` builds them, and after the intro the catalog started on "tab bar visible", else only after the load event (every photo on the page). So the row stayed empty, then showed cards without photos. A phone always shows the tab bar, so phone-sized tests never hit it.
+- Fix: `lazy-loader.js` also starts the catalog when the Top picks row is on screen after the intro (reason `visible`); the first visit with the intro is unchanged. `carousel.js` starts the gallery window's extra photos once the page has loaded, not only when the gallery comes near. Not yet confirmed in the owner's browser.
+- How to check any photo or loading work: test the owner's real setup too (here: a computer window, repeat visit with the intro skipped), and check that each section has its cards, not only its photos.
+- Pixel method: judge what the guest sees. Run in the guest's engine (WebKit for iPhone) as well as Chromium, at 390x844, 3G (400 ms, 1.6 Mbps down), first visit and reload, after the intro ends. Screenshot each photo when at least 60% of it is on screen and compute luminance stddev (below 8 = flat = EMPTY), again 1.5 s later. Ignore edge strips. Network timings, `complete`/`naturalWidth` and API answers are supporting evidence only. Script: `E:\nextap-tmp\bench\paint-check.mjs` (outside the repo).
