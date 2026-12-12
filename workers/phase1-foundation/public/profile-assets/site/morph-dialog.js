@@ -169,10 +169,11 @@
     fly.animate(opening ? [atCard, atWindow] : [atWindow, atCard], { duration: ms, easing: ease, fill: "both" })
     // a close hands over to the real card (blurred glass and all, faded in underneath) as the copy lands
     if (!opening) fly.animate([{ opacity: 1 }, { opacity: 1, offset: 0.72 }, { opacity: 0 }], { duration: ms, fill: "both" })
-    // the card's layers over the photo (blur, name, price, +): they fade out early in an open and fade in during the
-    // last part of a close, while the copy shrinks, so they arrive together with the photo
+    // the card's layers over the photo (blur, name, price, +): they fade out early in an open and fade in during a
+    // close while the copy shrinks. They are whole by 72%, where the copy starts its fade: a copy that faded with its
+    // shade still half in showed its sharp photo over the real card's burgundy glass for a moment (owner, Dec 12).
     const layers = opening ? [{ opacity: 1 }, { opacity: 0, offset: 0.25 }, { opacity: 0 }]
-                           : [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }]
+                           : [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.72 }, { opacity: 1 }]
     const tinted = opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }]
                            : [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }]
     if (wide) wide.animate(opening ? [{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.7 }, { opacity: 1 }]
