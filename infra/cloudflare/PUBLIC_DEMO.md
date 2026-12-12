@@ -13,14 +13,14 @@ Both use the demo's own resources and nothing else: D1 `nextap-public-demo`, R2 
 
 - Front door: `workers/phase1-foundation/src/demo-host.ts`. It refuses to answer unless the Worker is in local test mode with `DEMO_APP` set, drops any test identity a visitor sends and adds the app's fixed one, so the demo can only act as those two identities.
 - Build: `scripts/build-demo-hosted.mjs` writes each Worker's files and `wrangler.json` under `.wrangler/demo-hosted/`, and stops if any resource name is not `nextap-public-demo*` or a mail, purge or cron setting appears.
-- Deploy: `.github/workflows/public-demo.yml` on each push: build the apps, find or create the demo resources, apply migrations and the demo seed (`tests/fixtures/phase1-d1/seed.sql`, `tests/fixtures/public-demo/owner-link.sql`), deploy both Workers. Data is kept between pushes; **Run workflow** with *reset* ticked empties the demo database and loads the demo data again.
+- Deploy: `.github/workflows/public-demo.yml` on each push: build the apps, find or create the demo resources, apply migrations and the demo seed (`tests/fixtures/phase1-d1/seed.sql`, `tests/fixtures/public-demo/owner-link.sql`), deploy both Workers. Data is kept between pushes. GitHub shows the **Run workflow** button only for workflows on the default branch, which this branch never touches, so the demo runs on each push and when a run is re-run (**Re-run all jobs**; a re-run uses the current secrets). To empty the demo database and load the demo data again: add the repository variable `DEMO_RESET` = `yes`, re-run the latest run, then delete the variable (or push a commit whose message has `[demo reset]`).
 
 ## One-time setup (owner)
 
 1. Cloudflare: **My Profile > API Tokens > Create Token**, template **Edit Cloudflare Workers**, add the permission **Account > D1 > Edit**, limit it to this account. Copy the token.
 2. Cloudflare: copy the **Account ID** (Workers & Pages overview, right side).
 3. GitHub repository: **Settings > Secrets and variables > Actions > New repository secret**: `DEMO_CLOUDFLARE_API_TOKEN` (the token) and `DEMO_CLOUDFLARE_ACCOUNT_ID` (the account id).
-4. GitHub: **Actions > Public demo > Run workflow** on the branch (or push). The first run creates the four demo resources.
+4. GitHub: **Actions > Public demo**, open the latest run (it stopped at its first step while the secrets were missing) and press **Re-run all jobs**. The next push does the same. The first run that has the secrets creates the four demo resources.
 5. Links, with `<sub>` your workers.dev subdomain (Workers & Pages overview): `https://nextap-public-demo-staff.<sub>.workers.dev/` (staff), `.../local/preview/site` (customer page), `https://nextap-public-demo-owner.<sub>.workers.dev/owner/` (owner).
 
 Without the two secrets every run stops at its first step and changes nothing.

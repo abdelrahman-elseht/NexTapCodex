@@ -2,7 +2,8 @@
 # and KV, with demo data only: nextap-public-demo-staff (staff app and customer page) and nextap-public-demo-owner
 # (owner app). It never names a production resource (scripts/build-demo-hosted.mjs stops if it would). Until the two
 # repository secrets below are added, each run stops at its first step and deploys nothing.
-# Guide: infra/cloudflare/PUBLIC_DEMO.md.
+# Guide: infra/cloudflare/PUBLIC_DEMO.md. The Run workflow button only shows for workflows on the default branch, which
+# this branch never touches, so the demo runs on push and by re-running a run; DEMO_RESET or [demo reset] resets it.
 name: Public demo
 
 on:
@@ -60,7 +61,7 @@ jobs:
         run: node scripts/build-demo-hosted.mjs
       - name: Update the demo database
         if: steps.ready.outputs.go == 'true'
-        run: node scripts/build-demo-hosted.mjs --data ${{ inputs.reset && 'reset' || 'migrate' }} --remote
+        run: node scripts/build-demo-hosted.mjs --data ${{ (inputs.reset || vars.DEMO_RESET == 'yes' || contains(github.event.head_commit.message, '[demo reset]')) && 'reset' || 'migrate' }} --remote
       - name: Deploy the staff demo
         if: steps.ready.outputs.go == 'true'
         run: npx wrangler deploy --config .wrangler/demo-hosted/staff/wrangler.json
