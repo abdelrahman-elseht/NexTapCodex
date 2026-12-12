@@ -40,6 +40,7 @@ describe("phase 1 domain services against the real local D1 binding", () => {
     await applyMigration("infra/cloudflare/d1/migrations/0014_staff_lifecycle.sql");
     await applyMigration("infra/cloudflare/d1/migrations/0015_pager_push_subscriptions.sql");
     await applyMigration("infra/cloudflare/d1/migrations/0016_catalog_product_details.sql");
+    await applyMigration("infra/cloudflare/d1/migrations/0021_schedule_work_claimed_at.sql");
     await db.prepare(`INSERT INTO businesses (id,name,status,plan_tier,created_at,updated_at)
       VALUES ('b1','Business','active','T2','2026-01-01','2026-01-01')`).run();
     await db.prepare(`INSERT INTO business_pages (id,business_id,page_kind,title,slug,language,template_id,created_at,updated_at)

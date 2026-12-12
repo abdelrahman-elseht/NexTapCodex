@@ -10,7 +10,7 @@ import { expireWifiLeads } from "./domain/owner-features";
 import { publishPage } from "./domain/publication";
 import { refreshQueuedStaticPages } from "./domain/public-static-host";
 import { repairCatalogReference } from "./domain/catalog-publication";
-import { claimDueScheduleWork, finishScheduleTransition, releaseScheduleWork } from "./domain/schedules";
+import { claimDueScheduleWork, finishScheduleTransition, releaseScheduleWork, staleClaimBefore } from "./domain/schedules";
 import { budgetLimits, createSubrequestBudget, meterBindings, type SubrequestBudget } from "./domain/subrequest-budget";
 
 type Job = "publish" | "catalog" | "static";
@@ -53,10 +53,12 @@ export async function processScheduledWork(rawEnv: Env, scheduledAt: number, cro
     },
   };
   const db = run.env.DB;
+  // Due work, work a dead run left claimed (claimDueScheduleWork takes both), or a queued repair. One query.
   const due = await db.prepare(`SELECT EXISTS(SELECT 1 FROM page_schedule_work
       WHERE state IN ('pending','failed') AND due_at_utc <= ?) OR
+    EXISTS(SELECT 1 FROM page_schedule_work WHERE state = 'claimed' AND due_at_utc <= ? AND (claimed_at IS NULL OR claimed_at <= ?)) OR
     EXISTS(SELECT 1 FROM catalog_reference_reconciliation) OR
-    EXISTS(SELECT 1 FROM static_page_sync) AS due`).bind(now).first<{ due: number }>();
+    EXISTS(SELECT 1 FROM static_page_sync) AS due`).bind(now, now, staleClaimBefore(now)).first<{ due: number }>();
   if (!due?.due) return;
   let stopped: Job | null = null;
   try {

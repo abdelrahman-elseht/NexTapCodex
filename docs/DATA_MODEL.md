@@ -24,7 +24,7 @@ The implementation status in the current checkout is local source status. Any hi
 
 ## Implemented local D1 schema
 
-The authoritative physical schema is the ordered local D1 chain. Migration filenames are `0001_local_phase1_foundation.sql` through `0010_invitation_delivery_outbox.sql`, followed by `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, `0015_pager_push_subscriptions.sql`, `0016_catalog_product_details.sql`, `0017_media_asset_renditions.sql`, `0018_media_companion_renditions.sql`, and `0019_pager_tables.sql`. Read the SQL for exact columns, checks, indexes, and foreign keys; this inventory is intentionally grouped by responsibility.
+The authoritative physical schema is the ordered local D1 chain. Migration filenames are `0001_local_phase1_foundation.sql` through `0010_invitation_delivery_outbox.sql`, followed by `0011_business_brand_and_branch_timezone.sql`, `0012_profile_palettes_and_business_type_presets.sql`, `0013_catalog_product_descriptions.sql`, `0014_staff_lifecycle.sql`, `0015_pager_push_subscriptions.sql`, `0016_catalog_product_details.sql`, `0017_media_asset_renditions.sql`, `0018_media_companion_renditions.sql`, `0019_pager_tables.sql`, `0020_static_page_sync.sql`, and `0021_schedule_work_claimed_at.sql`. Read the SQL for exact columns, checks, indexes, and foreign keys; this inventory is intentionally grouped by responsibility.
 
 | Responsibility | Local tables and key relationships |
 | --- | --- |

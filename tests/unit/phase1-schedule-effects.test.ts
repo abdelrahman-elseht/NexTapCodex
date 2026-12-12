@@ -12,7 +12,7 @@ let db: D1Database;
 
 async function applyMigration(path: string): Promise<void> {
   const sql = await readFile(path, "utf8");
-  for (const statement of sql.split(";").map((part) => part.trim()).filter(Boolean)) {
+  for (const statement of sql.replace(/^\s*--.*$/gm, "").split(";").map((part) => part.trim()).filter(Boolean)) {
     await db.prepare(statement).run();
   }
 }
@@ -24,6 +24,7 @@ describe("scheduled availability effects against local D1", () => {
     await applyMigration("infra/cloudflare/d1/migrations/0001_local_phase1_foundation.sql");
     await applyMigration("infra/cloudflare/d1/migrations/0002_local_phase1_domain_contracts.sql");
     await applyMigration("infra/cloudflare/d1/migrations/0003_local_business_revision.sql");
+    await applyMigration("infra/cloudflare/d1/migrations/0021_schedule_work_claimed_at.sql");
     await db.prepare(`INSERT INTO businesses (id,name,status,created_at,updated_at)
       VALUES ('effect-business','Effect business','active','2026-01-01','2026-01-01')`).run();
     await db.prepare(`INSERT INTO business_pages (id,business_id,page_kind,title,slug,language,template_id,created_at,updated_at)
@@ -133,7 +134,9 @@ describe("scheduled availability effects against local D1", () => {
   it("honors a half-open UTC due boundary when the ordinary work claimer selects transitions", async () => {
     await addOverride("effect-boundary", 5, "start", "2026-06-02T10:00:00.000Z");
     await db.prepare("UPDATE page_schedule_work SET state = 'pending' WHERE id = 'effect-boundary-work'").run();
-    expect(await claimDueScheduleWork(db, { nowUtc: "2026-06-02T09:59:59.999Z", limit: 10 })).toHaveLength(0);
-    expect(await claimDueScheduleWork(db, { nowUtc: "2026-06-02T10:00:00.000Z", limit: 10 })).toHaveLength(1);
+    // Earlier cases leave rows claimed with no claim time, which the claimer treats as stale; count only this row.
+    const boundary = (items: Array<{ id: string }>) => items.filter((item) => item.id === "effect-boundary-work");
+    expect(boundary(await claimDueScheduleWork(db, { nowUtc: "2026-06-02T09:59:59.999Z", limit: 10 }))).toHaveLength(0);
+    expect(boundary(await claimDueScheduleWork(db, { nowUtc: "2026-06-02T10:00:00.000Z", limit: 10 }))).toHaveLength(1);
   });
 });

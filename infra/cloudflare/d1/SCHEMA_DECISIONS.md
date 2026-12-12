@@ -32,6 +32,8 @@ Apply the numbered files in order to reproduce the local schema. Migrations are 
 | [0014_staff_lifecycle.sql](migrations/0014_staff_lifecycle.sql) | Business `archived_at`, page revision and archive columns, and saved pre-archive availability for reversible staff archive. |
 | [0015_pager_push_subscriptions.sql](migrations/0015_pager_push_subscriptions.sql) | Branch page scoped Web Push endpoint and key configuration. |
 | [0019_pager_tables.sql](migrations/0019_pager_tables.sql) | Pager table count per operating page and a waiter section and name per connected phone. |
+| [0020_static_page_sync.sql](migrations/0020_static_page_sync.sql) | Queue of pages whose static-host copies still need refreshing. |
+| [0021_schedule_work_claimed_at.sql](migrations/0021_schedule_work_claimed_at.sql) | Claim time on scheduled transitions, so a claim left by a dead cron run expires. |
 | [0016_catalog_product_details.sql](migrations/0016_catalog_product_details.sql) | Bounded bilingual product details JSON on catalog products. |
 | [0017_media_asset_renditions.sql](migrations/0017_media_asset_renditions.sql) | Links one private photo asset to its 2x rendition (superseded by 0018). |
 | [0018_media_companion_renditions.sql](migrations/0018_media_companion_renditions.sql) | One stored file per slot; links a slot photo to its companion file by role. |
@@ -123,3 +125,7 @@ Migration 0018 replaces the 1x/2x pair with one stored file per slot, at the slo
 ## Migration 0020: static page sync queue
 
 `static_page_sync(page_id, queued_at)` marks a page whose static-host copies in `PUBLIC_OUTPUT` (`b/<slug>` for every slug the page has) may differ from D1. The row is written inside the same batch as the change that makes them stale (publish activation, rollback, availability, page or business archive, slug change), so a crash after that batch cannot lose the refresh. The request refreshes the copies right away and deletes the row only when `queued_at` is unchanged; the cron refreshes rows left behind (`domain/public-static-host.ts`). The copies are derived data: D1's publication pointer stays the source of truth.
+
+## Migration 0021: schedule work claim time
+
+`page_schedule_work.claimed_at` records when a cron run claimed a transition. A run that dies after its claim (CPU limit, deploy) leaves the row `claimed`; once the claim is 15 minutes old (`STALE_CLAIM_MS` in `domain/schedules.ts`) the next run takes it again. A claim is a compare-and-set on `state` and `claimed_at`, so two runs cannot both take the same row. Rows claimed before the column existed have NULL and count as stale. A slow first run that comes back cannot publish twice: activation is conditional on the page's publication pointer and on the work row still being `claimed`. No new index: `page_schedule_work_due_idx(state, due_at_utc)` covers the stale-claim lookup.

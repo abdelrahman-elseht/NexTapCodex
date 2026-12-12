@@ -35,6 +35,7 @@ interface ScheduleRow {
 interface WorkRow {
   id: string; schedule_id: string; page_id: string; generation: number; transition: string;
   due_at_utc: string; operation_id: string; state: ScheduleWork["state"]; attempts: number; last_error_code: string | null;
+  claimed_at: string | null;
 }
 
 export async function listSchedules(db: D1Database, scope: { businessId: string; pageId: string }): Promise<ScheduleRecord[]> {
@@ -195,29 +196,42 @@ export async function cancelSchedule(db: D1Database, input: {
   return cancelled;
 }
 
+/** A claim this old belongs to a run that died (CPU limit, deploy); a live run finishes well inside it. */
+export const STALE_CLAIM_MS = 15 * 60_000;
+/** Work a run may take: due and waiting, or claimed by a run that died. Binds: the stale-claim time. */
+const TAKEABLE = `(w.state IN ('pending','failed') OR (w.state = 'claimed' AND (w.claimed_at IS NULL OR w.claimed_at <= ?)))`;
+
 export async function claimDueScheduleWork(db: D1Database, input: { nowUtc: string; limit: number }): Promise<ScheduleWork[]> {
   if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 100) throw new DomainError("invalid_work_limit", 400);
   if (!Number.isFinite(Date.parse(input.nowUtc))) throw new DomainError("invalid_schedule_time", 400);
+  const now = new Date(input.nowUtc).toISOString();
+  const staleBefore = staleClaimBefore(input.nowUtc);
   const candidates = await db.prepare(`SELECT w.* FROM page_schedule_work w JOIN page_schedules s
       ON s.id = w.schedule_id AND s.page_id = w.page_id AND s.generation = w.generation AND s.state IN ('scheduled','active')
-    WHERE w.state IN ('pending','failed') AND w.due_at_utc <= ? ORDER BY w.attempts, w.due_at_utc LIMIT ?`)
-    .bind(new Date(input.nowUtc).toISOString(), input.limit).all<WorkRow>();
+    WHERE ${TAKEABLE} AND w.due_at_utc <= ? ORDER BY w.attempts, w.due_at_utc LIMIT ?`)
+    .bind(staleBefore, now, input.limit).all<WorkRow>();
   const claimed: ScheduleWork[] = [];
   for (const work of candidates.results ?? []) {
-    const update = await db.prepare(`UPDATE page_schedule_work SET state = 'claimed', attempts = attempts + 1, last_error_code = NULL
-      WHERE id = ? AND state IN ('pending','failed') AND EXISTS
+    // Conditional on the state and claim time read above, so two runs can never both take the same row.
+    const update = await db.prepare(`UPDATE page_schedule_work SET state = 'claimed', claimed_at = ?, attempts = attempts + 1, last_error_code = NULL
+      WHERE id = ? AND state = ? AND claimed_at IS ? AND EXISTS
         (SELECT 1 FROM page_schedules WHERE id = ? AND generation = ? AND state IN ('scheduled','active'))`)
-      .bind(work.id, work.schedule_id, work.generation).run();
+      .bind(now, work.id, work.state, work.claimed_at ?? null, work.schedule_id, work.generation).run();
     if (update.meta.changes === 1) claimed.push({ ...mapWork(work), state: "claimed", attempts: work.attempts + 1 });
   }
   return claimed;
+}
+
+/** The stale-claim time for a run at `nowUtc`: claims at or before it belong to a run that died. */
+export function staleClaimBefore(nowUtc: string): string {
+  return new Date(Date.parse(nowUtc) - STALE_CLAIM_MS).toISOString();
 }
 
 /** Puts claimed work that a cron run stopped before back to pending, without counting it as an attempt, so the next run
  *  takes it first. One D1 batch, whatever the number of items. */
 export async function releaseScheduleWork(db: D1Database, items: Array<{ id: string; generation: number }>): Promise<void> {
   if (items.length === 0) return;
-  await db.batch(items.map((item) => db.prepare(`UPDATE page_schedule_work SET state = 'pending', attempts = MAX(attempts - 1, 0)
+  await db.batch(items.map((item) => db.prepare(`UPDATE page_schedule_work SET state = 'pending', claimed_at = NULL, attempts = MAX(attempts - 1, 0)
     WHERE id = ? AND generation = ? AND state = 'claimed'`).bind(item.id, item.generation)));
 }
 

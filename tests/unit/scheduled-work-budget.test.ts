@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   published: [] as string[],
 }));
 vi.mock("../../workers/phase1-foundation/src/domain/schedules", () => ({
+  staleClaimBefore: (now: string) => now,
   claimDueScheduleWork: async (db: { prepare: (sql: string) => { run: () => Promise<unknown> } }, input: { limit: number }) => {
     await db.prepare("claim").run();
     return mocks.claimed.slice(0, input.limit).map((item) => ({ ...item, scheduleId: `s-${item.id}`, transition: "start", operationId: `op-${item.id}` }));

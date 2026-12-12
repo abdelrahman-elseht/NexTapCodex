@@ -76,8 +76,9 @@ describe("migrated scheduled publication lifecycle", () => {
     const idleProbe = spyScheduledDb(DB);
     await runCron({ ...env, DB: idleProbe.db }, Date.now());
     expect(idleProbe.queries).toHaveLength(1);
+    const probeAt = new Date().toISOString();
     const plan = await DB.prepare(`EXPLAIN QUERY PLAN ${idleProbe.queries[0]}`)
-      .bind(new Date().toISOString()).all<{ detail: string }>();
+      .bind(probeAt, probeAt, probeAt).all<{ detail: string }>();
     expect(plan.results.map(({ detail }) => detail).join("\n")).toContain("page_schedule_work_due_idx");
     const unknown = spyScheduledDb(DB);
     await runCron({ ...env, DB: unknown.db }, Date.now(), "unexpected");
