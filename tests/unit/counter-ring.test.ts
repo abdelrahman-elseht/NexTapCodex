@@ -2,7 +2,7 @@
 // Excludes the ringing screen's layout and real audio playback, which need a phone.
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ringWav, RING_LOOP_SECONDS } from "../../apps/owner/counter-ring/ring-sound";
 
 const origin = "https://owner.nextap.example";
@@ -38,18 +38,18 @@ describe("counter mode ring sound", () => {
   });
 });
 
+async function startStore(startResult: "ringing" | "blocked" | "never" = "ringing") {
+  const start = vi.fn(() => (startResult === "never" ? new Promise<never>(() => undefined) : Promise.resolve(startResult)));
+  vi.doMock("../../apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = start; stop = vi.fn(); ringing = false; } }));
+  vi.doMock("../../apps/owner/counter-ring/wake-lock", () => ({ ScreenAwake: class { keep = vi.fn(async () => undefined); release = vi.fn(); state = "off"; } }));
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+  vi.stubGlobal("window", { dispatchEvent: () => true, location: { origin } });
+  const store = await import("../../apps/owner/counter-ring/store");
+  return { store, start };
+}
 describe("counter mode order messages", () => {
   beforeEach(() => vi.resetModules());
 
-  const startStore = async (startResult: "ringing" | "blocked" | "never" = "ringing") => {
-    const start = vi.fn(() => (startResult === "never" ? new Promise<never>(() => undefined) : Promise.resolve(startResult)));
-    vi.doMock("../../apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = start; stop = vi.fn(); ringing = false; } }));
-    vi.doMock("../../apps/owner/counter-ring/wake-lock", () => ({ ScreenAwake: class { keep = vi.fn(async () => undefined); release = vi.fn(); state = "off"; } }));
-    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
-    vi.stubGlobal("window", { dispatchEvent: () => true, location: { origin } });
-    const store = await import("../../apps/owner/counter-ring/store");
-    return { store, start };
-  };
   const order = (extra: Record<string, unknown> = {}) => ({ type: "nextap-pager-order", tag: "pager-4-1", title: "Table 4", body: "2 × Latte", url: `${origin}/owner/businesses/b/pages/p/pager-devices#order=abc`, test: false, ...extra });
 
   it("reads only pager orders, and keeps their links inside the owner app", async () => {
@@ -167,5 +167,68 @@ describe("pager service worker and counter mode", () => {
     expect(shown.title).toBe("Test ring");
     expect(shown.options.silent).toBe(true);
     expect(seen[0]).toMatchObject({ test: true });
+  });
+
+  it("rings for a real order the same way as for a test ring: worker asks, app starts the loop, notification is silent", async () => {
+    for (const push of [payload, { kind: "test" }]) {
+      vi.resetModules();
+      const { store, start } = await startStore();
+      await store.turnCounterRingOn();
+      const app: Client = {
+        url: `${origin}/owner/businesses/biz1/pages/page1/overview`, visibilityState: "visible", focus: async () => undefined,
+        postMessage: (message, ports) => {
+          const order = store.readOrderMessage(message, origin);
+          void store.receiveOrder(order!, (reply) => ports![0]!.postMessage(reply));
+        },
+      };
+      const shown = await loadWorker([app]).push(push);
+      expect(shown.options.silent).toBe(true);
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(store.getCounterState()).toMatchObject({ ringing: true });
+      const [rang] = store.getCounterState().orders;
+      expect(rang!.tag).toBe(shown.options.tag);
+      if ("table" in push) expect(rang!.url).toMatch(/^\/owner\/businesses\/biz1\/pages\/page1\/pager-devices#order=/);
+      else expect(rang).toMatchObject({ test: true, url: null });
+      const data = shown.options.data as { open: string; at: number; test: boolean };
+      expect(typeof data.at).toBe("number");
+      expect(data.test).toBe(!("table" in push));
+    }
+  });
+});
+
+describe("counter mode catch-up after the app was hidden", () => {
+  beforeEach(() => vi.resetModules());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("rings on return for orders still in the notification list from the last 15 minutes, once each", async () => {
+    const now = Date.now();
+    const link = `${origin}/owner/businesses/b/pages/p/pager-devices#order=abc`;
+    const shown = [
+      { tag: "pager-4-1", title: "Table 4", body: "2 × Latte", data: { open: link, at: now - 60_000, test: false } },
+      { tag: "pager-6-2", title: "Table 6", body: "Tea", data: { open: link, at: now - 20 * 60_000, test: false } },
+      { tag: "pager-7-3", title: "Table 7", body: "Old app version", data: { url: "/owner/" } },
+      { tag: "other", title: "Something else", body: "", data: { open: link, at: now } },
+    ];
+    const listeners: Record<string, () => void> = {};
+    vi.stubGlobal("document", { visibilityState: "visible", addEventListener: (name: string, cb: () => void) => { listeners[name] = cb; } });
+    vi.stubGlobal("navigator", { serviceWorker: { addEventListener: () => undefined, getRegistration: async () => ({ getNotifications: async () => shown }) } });
+    const { store, start } = await startStore();
+    await store.turnCounterRingOn();
+    await vi.waitFor(() => expect(store.getCounterState().orders.map((o) => o.tag)).toEqual(["pager-4-1"]));
+    expect(store.getCounterState().orders[0]!.url).toBe("/owner/businesses/b/pages/p/pager-devices#order=abc");
+    expect(start).toHaveBeenCalledTimes(1);
+    store.silence();
+    listeners.visibilitychange!();
+    await store.catchUp();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays quiet while counter mode is off", async () => {
+    vi.stubGlobal("document", { visibilityState: "visible", addEventListener: () => undefined });
+    vi.stubGlobal("navigator", { serviceWorker: { addEventListener: () => undefined, getRegistration: async () => ({ getNotifications: async () => [{ tag: "pager-1-1", title: "T", body: "", data: { open: "/owner/", at: Date.now() } }] }) } });
+    const { store, start } = await startStore();
+    await store.catchUp();
+    expect(start).not.toHaveBeenCalled();
+    expect(store.getCounterState().orders).toEqual([]);
   });
 });

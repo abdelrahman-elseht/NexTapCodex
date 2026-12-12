@@ -11,4 +11,6 @@ Parent: [owner application](../INDEX.md). Owns the owner app's counter mode (the
 
 How it avoids two sounds: on each push the worker asks visible owner windows whether they will ring (up to 500 ms). Only an answer of "ringing", sent once the sound has really started, makes the notification silent. The notification is always shown, because iPhone needs one per push.
 
+Catch-up: an order that arrived while the app was hidden (for example ordered from Safari on the same phone) has no open window to ask. When counter mode is on and the app comes back on screen, `catchUp()` reads the owner notifications still in the list (`pager-*` tags, shown in the last 15 minutes, with the order link the worker saved as `data.open`) and rings once for the ones it has not seen.
+
 Not to be confused with `../counter-mode.ts`, which is cashier mode's flag (a phone locked to the cashier screen). The ring host sits above both the owner app and the cashier screen, so a cashier phone rings too.

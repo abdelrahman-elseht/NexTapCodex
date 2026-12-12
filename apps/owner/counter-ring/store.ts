@@ -1,6 +1,8 @@
 // Counter mode state for one phone: on/off, sound unlocked, screen kept awake, and the orders that rang in this open
 // app. New orders arrive from public/pager-sw.js: on each push it asks the open, visible app "will you ring?" and makes
-// its own notification silent when the answer is yes, so the phone never plays two sounds. No polling, no server calls.
+// its own notification silent when the answer is yes, so the phone never plays two sounds. An order that came while the
+// app was hidden (another app in front, screen off) is still in the phone's notification list; when the app is shown
+// again it rings for those (catchUp). No polling, no server calls.
 import { useSyncExternalStore } from "react";
 import { counterRingWanted, setCounterRingWanted } from "./flag";
 import { Ringer } from "./ringer";
@@ -9,6 +11,8 @@ import { ScreenAwake, type WakeState } from "./wake-lock";
 export const ORDER_MESSAGE = "nextap-pager-order";
 const MAX_ORDERS = 20;
 const ANSWER_WITHIN_MS = 350;
+/** Orders older than this that nobody opened are not rung for again when the app comes back. */
+export const CATCH_UP_MS = 15 * 60 * 1000;
 
 export type CounterOrder = { tag: string; title: string; body: string; url: string | null; test: boolean; at: number };
 export type CounterState = {
@@ -39,6 +43,7 @@ export async function turnCounterRingOn(): Promise<{ sound: boolean }> {
   setCounterRingWanted(true);
   update({ wanted: true, armed: sound, blocked: !sound });
   void awake.keep();
+  if (sound) void catchUp();
   return { sound };
 }
 
@@ -69,6 +74,7 @@ export async function retrySound(): Promise<void> {
   const sound = await ringer.unlock();
   update({ armed: sound, blocked: !sound });
   if (sound && state.orders.length) await ring();
+  if (sound) await catchUp();
 }
 
 async function ring(): Promise<boolean> {
@@ -110,6 +116,39 @@ export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing
   // If the sound has not started in time, the notification keeps its own sound: two sounds beat a missed order.
   const started = await Promise.race([ring(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
   answer(started ? "ringing" : "off");
+}
+
+type ShownNotification = { tag: string; title: string; body: string; data: unknown };
+
+/** Order notifications still on the phone (nobody tapped them), newer than CATCH_UP_MS, as orders to ring for. */
+export function ordersFromNotifications(list: ShownNotification[], origin: string, now = Date.now()): CounterOrder[] {
+  return list.flatMap((notification) => {
+    if (!notification.tag.startsWith("pager-")) return [];
+    const data = (notification.data && typeof notification.data === "object" ? notification.data : {}) as Record<string, unknown>;
+    const at = Number(data.at);
+    if (!Number.isFinite(at) || now - at > CATCH_UP_MS || at - now > 60_000) return [];
+    const order = readOrderMessage({ type: ORDER_MESSAGE, tag: notification.tag, title: notification.title, body: notification.body, url: data.open, test: data.test === true }, origin, at);
+    return order ? [order] : [];
+  });
+}
+
+/** Rings for orders that arrived while the app was hidden, once it is on screen again with the ring on. */
+export async function catchUp(): Promise<void> {
+  if (!state.wanted || !state.armed || typeof document === "undefined" || document.visibilityState !== "visible") return;
+  let shown: ShownNotification[] = [];
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration("/owner/");
+    shown = ((await registration?.getNotifications()) ?? []) as ShownNotification[];
+  } catch { return; }
+  const known = new Set(state.orders.map((order) => order.tag));
+  const missed = ordersFromNotifications(shown, window.location.origin).filter((order) => !known.has(order.tag));
+  if (!missed.length) return;
+  update({ orders: [...missed.sort((a, b) => b.at - a.at), ...state.orders].slice(0, MAX_ORDERS) });
+  await ring();
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void catchUp(); });
 }
 
 if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {

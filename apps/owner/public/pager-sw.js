@@ -68,11 +68,16 @@ self.addEventListener("push", (event) => {
   // one notification per request: two orders from the same table must not replace each other
   const tag = `pager-${table || "test"}-${Date.now()}`;
   const data = { url: pagePath, order };
+  // For counter mode: an app that was hidden when this arrived rings for it once it is back on screen (it reads the
+  // notification list), so it needs the order's address and when it came.
+  try { data.open = orderUrl(data); } catch { data.open = ""; }
+  data.at = Date.now();
+  data.test = isTest;
   event.waitUntil((async () => {
     // An owner app open on screen with counter mode on rings on a loop itself; then this notification is silent so the
     // phone never plays two sounds. It is still shown: iPhone needs a notification for every push.
     let ringing = false;
-    try { ringing = await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: orderUrl(data), test: isTest }); }
+    try { ringing = await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: isTest }); }
     catch { ringing = false; }
     await self.registration.showNotification(title, {
       body: body || words.order,
