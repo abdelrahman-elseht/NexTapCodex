@@ -332,7 +332,17 @@
     // number field, the order to staff phones, the stamp count) and hands it the details' rules; a later tap retries a failed
     // load (once it is in, window.SitePhone is its helpers, no longer the loader function). Until it is in, the order goes by
     // WhatsApp only, or on-site without a number.
-    cartPage.onclick = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);
+    const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);
+    cartPage.onclick = loadPhone;
+    // The same load starts as the guest opens the Cart tab (shell.js lifts inert off the page it shows), so the field is
+    // there by their first tap on On-site, not 2 s later on a slow connection. Not during the first page load or intro.
+    const cartHost = cartPage.closest('#page-cart');
+    if (cartHost) {
+      const opened = () => { if (!cartHost.inert) { phoneWatch.disconnect(); loadPhone(); } };
+      const phoneWatch = new MutationObserver(opened);
+      phoneWatch.observe(cartHost, { attributes: true, attributeFilter: ['inert'] });
+      opened();
+    }
     let builtFor = null;   // the item names the list was built for
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
@@ -849,6 +859,7 @@
 
     // Only the details section animates: it grows or shrinks from its current height to the new one,
     // with the same ease as the navbar pages. Everything else on the page stays put.
+    let detailsTurn = 0;   // which order-type change owns the card's inline height now
     const animateDetails = nextHTML => {
       const from = detailsEl.offsetHeight;
       detailsEl.innerHTML = nextHTML;
@@ -860,10 +871,18 @@
       void detailsEl.offsetHeight;   // commit the starting height before the change
       detailsEl.style.transition = 'height 900ms cubic-bezier(0.65, 0, 0.35, 1)';
       detailsEl.style.height = `${to}px`;
-      detailsEl.addEventListener('transitionend', () => {
+      // The height is cleared when the card's own transition ends, or a beat after it should have if none ran (phone.js can
+      // grow the target to exactly the starting height, and then no transition and no transitionend happen).
+      const turn = ++detailsTurn;
+      const finish = () => {
+        detailsEl.removeEventListener('transitionend', onEnd);
+        if (turn !== detailsTurn) return;
         detailsEl.style.transition = '';
         detailsEl.style.height = '';
-      }, { once: true });
+      };
+      const onEnd = ev => { if (ev.target === detailsEl) finish(); };   // a child's transition bubbling up is not the card's end
+      detailsEl.addEventListener('transitionend', onEnd);
+      setTimeout(finish, 1000);
     };
 
     const setMode = next => {

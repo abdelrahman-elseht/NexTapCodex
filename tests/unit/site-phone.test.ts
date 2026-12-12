@@ -30,7 +30,9 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
   let phoneHTML = "";
   let stampsLine: { textContent: string; hidden: boolean } | null = null;
   const card = {
+    offsetHeight: 100,   // grows by the field's own 45 px when it goes in
     insertAdjacentHTML: (_where: string, html: string) => {
+      card.offsetHeight += 45;
       phoneHTML = html;
       inputs.set("cart-phone", { id: "cart-phone", value: /value="([^"]*)"/.exec(html)?.[1] ?? "" });
       stampsLine = { textContent: />([^<]*)<\/p>\s*<\/div>\s*<\/div>\s*<\/div>\s*$/.exec(html)?.[1] ?? "", hidden: /data-stamps hidden/.test(html) };
@@ -255,7 +257,8 @@ describe("phone.js on checkout", () => {
     h.inputs.delete("cart-phone");
     h.observers.find((o) => o.target === h.detailsEl)!.callback([]);
     expect(h.inputs.has("cart-phone")).toBe(true);
-    expect(h.detailsEl.style.height).toBe("640px");
+    // the target grows by the field's own height (never scrollHeight: a shrinking card would keep its current height)
+    expect(h.detailsEl.style.height).toBe("345px");
   });
 
   it("does nothing on dine-in without loyalty, and nothing without the cart's rules", () => {
@@ -342,7 +345,10 @@ describe("the cart without phone.js", () => {
   const cart = read("cart.js");
 
   it("loads it only from a tap in the cart while delivery or pickup is shown, or on-site with loyalty on, handing over its rules", () => {
-    expect(cart).toContain("cartPage.onclick = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);");
+    expect(cart).toContain("const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);");
+    expect(cart).toContain("cartPage.onclick = loadPhone;");
+    // and the same load starts when the Cart tab opens (the page loses its inert), not only on the first tap inside
+    expect(cart).toContain("phoneWatch.observe(cartHost, { attributes: true, attributeFilter: ['inert'] });");
   });
 
   it("sends an on-site order's number only when filled in, after checking it, and keeps it for next time", () => {

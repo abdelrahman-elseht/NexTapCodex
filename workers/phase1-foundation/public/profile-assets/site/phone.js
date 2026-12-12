@@ -89,9 +89,11 @@
     const card = detailsEl.querySelector('.cart-card');
     const onsite = Boolean(detailsEl.querySelector('#table-number'));
     if (!card || detailsEl.querySelector('#cart-phone') || (onsite && !loyalty)) return;
+    const before = card.offsetHeight;
     card.insertAdjacentHTML('beforeend', fieldHTML(phone, countText(kept?.card), onsite));
-    // while the card's height animates (cart.js animateDetails), its end height takes the new field in
-    if (detailsEl.style.height) detailsEl.style.height = `${detailsEl.scrollHeight}px`;
+    // while the card's height animates (cart.js animateDetails), its end height grows by the field's own height (scrollHeight
+    // of the height-held element is its current height, so a shrinking card would never move and its height would stick)
+    if (detailsEl.style.height) detailsEl.style.height = `${parseFloat(detailsEl.style.height) + card.offsetHeight - before}px`;
   };
   new MutationObserver(mount).observe(detailsEl, { childList: true });
   mount();
