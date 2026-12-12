@@ -7,7 +7,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { checkPin, findLock, listCashiers, revokeLock, signInCashier } from "../domain/counter";
-import { counterTokenHash, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
@@ -87,16 +87,17 @@ router.post(counter + "/orders/:orderId", async (context) => {
 });
 
 // One-tap stamp from an order card: the order's own phone number (domain/loyalty-guest.ts), by the signed-in cashier.
+// It also marks the order done.
 router.post(counter + "/orders/:orderId/stamp", async (context) => {
   const denied = await requireCounter(context, true);
   if (denied) return denied;
   const body = await input(context, z.object({ idempotencyKey: key }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
-  return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, actorOf(context), orderId, body.idempotencyKey, new Date())), 201);
+  return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, loyaltyCardSecret(context.env), actorOf(context), orderId, body.idempotencyKey, new Date())), 201);
 });
 
-// A private link to the guest's card: the QR code the guest scans to save it, and the WhatsApp message with the count.
+// The guest's card token (signed, nothing stored), for a private link to their card.
 router.post(counter + "/card-link", async (context) => {
   const denied = await requireCounter(context, true);
   if (denied) return denied;

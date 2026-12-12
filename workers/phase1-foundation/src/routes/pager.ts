@@ -8,7 +8,7 @@ import { pagerBackground, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { deviceKey, guardOrder, releaseOrder } from "../domain/pager-order-guard";
-import { loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { createOrderClaim, deleteOrderClaim, guestCard, isCardToken } from "../domain/loyalty-guest";
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -109,18 +109,21 @@ async function orderClaim(env: Env, input: { orderId: string; businessId: string
   let secret: string;
   try { secret = loyaltyPhoneSecret(env); } catch { return null; }
   const firstName = input.name.trim().split(/\s+/)[0]?.slice(0, 40) || null;
-  return createOrderClaim(env.DB, { orderId: input.orderId, businessId: input.businessId, pageId: input.pageId,
+  return createOrderClaim(env.DB, loyaltyCardSecret(env), { orderId: input.orderId, businessId: input.businessId, pageId: input.pageId,
     key: await phoneKey(secret, input.businessId, input.phone), last3: input.phone.slice(-3), firstName }, new Date());
 }
 
-// The guest's private stamp card on this page (domain/loyalty-guest.ts). POST keeps the token out of addresses and logs.
+// The guest's private stamp card on this page (domain/loyalty-guest.ts): one D1 read, no write. POST keeps the token out
+// of addresses and logs.
 router.post("/api/loyalty/card/:slug", async (c) => {
   c.header("cache-control", "private, no-store");
   if (Number(c.req.header("Content-Length") ?? 0) > 512) return c.json({ error: "invalid_request" }, 400);
   const body = await c.req.json().catch(() => null) as { token?: unknown } | null;
   const slug = c.req.param("slug") ?? "";
   if (!body || !isCardToken(body.token) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
-  const card = await guestCard(c.env.DB, slug, body.token);
+  let secret: string;
+  try { secret = loyaltyCardSecret(c.env); } catch { return c.json({ error: "loyalty_not_configured" }, 503); }
+  const card = await guestCard(c.env.DB, secret, slug, body.token);
   return card.state === "none" ? c.json({ state: "none" }, 404) : c.json(card);
 });
 export default router;

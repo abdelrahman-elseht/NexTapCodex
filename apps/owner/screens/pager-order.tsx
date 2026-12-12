@@ -2,7 +2,8 @@
 // part (put there by public/pager-sw.js; never sent to a server) and its copy. The workspace shows it only after the
 // owner's sign-in and access to the page are confirmed. NexTap stores no order content; Done and Ignore mark the
 // order's limit row (domain/pager-order-guard.ts) through the route the caller passes. A delivery or pickup order shows the
-// guest's WhatsApp number from the notification, and a one-tap Stamp (domain/loyalty-guest.ts) when the business has loyalty on.
+// guest's WhatsApp number from the notification, and a one-tap Stamp (domain/loyalty-guest.ts) when the business has loyalty on;
+// stamping also marks the order done on the server, so the card drops Done and Ignore (one write saved per stamped order).
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
@@ -134,7 +135,7 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
       {order.details && <p className="text-sm"><span className="font-medium">{order.mode === "delivery" ? (ar ? "العنوان: " : "Address: ") : (ar ? "التفاصيل: " : "Details: ")}</span>{order.details}</p>}
       {order.note && <p className="text-sm"><span className="font-medium">{ar ? "ملاحظة: " : "Note: "}</span>{order.note}</p>}
       {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
-      {order.id && onMark && (
+      {order.id && onMark && !stamped && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" disabled={busy} onClick={() => void mark("done")}>{ar ? "تم" : "Done"}</Button>
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>
@@ -144,6 +145,7 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
         <div className="grid gap-2 rounded-md border p-3" aria-live="polite">
           <p className="text-sm font-medium">{ar ? `تم الختم: ${stamped.card.stamps} من ${stamped.card.stampsNeeded}` : `Stamped: ${stamped.card.stamps} of ${stamped.card.stampsNeeded}`}
             {stamped.card.rewardsReady > 0 ? (ar ? " · الهدية جاهزة" : " · free item ready") : ""}</p>
+          <p className="text-xs text-muted-foreground">{ar ? "تم تسجيل الطلب كمكتمل." : "The order is marked done."}</p>
           {countLink && <a className={buttonVariants({ size: "sm", variant: "outline", className: "justify-self-start" })} href={countLink} target="_blank" rel="noreferrer">{ar ? "إرسال العدد على واتساب" : "Send count on WhatsApp"}</a>}
         </div>
       ) : (

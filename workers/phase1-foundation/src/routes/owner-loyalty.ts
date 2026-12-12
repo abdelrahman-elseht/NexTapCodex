@@ -9,7 +9,7 @@ import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateC
 import { getProgram, loyaltySummary, removeCard, saveProgram } from "../domain/loyalty";
 import { createCardLink, stampOrder } from "../domain/loyalty-guest";
 import { publicPageUrl } from "../domain/public-page-url";
-import { loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
+import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
 import { authorizeBranch } from "./owner-pager";
 import { input, type OwnerContext } from "./owner-route-helpers";
@@ -97,14 +97,15 @@ router.post(owner + "/remove-guest", async (context) => {
   return removed ? context.json({ removed: true }) : context.json({ error: "card_not_found" }, 404);
 });
 
-// One-tap stamp from an order card in the owner app (no cashier signed in: the stamp is recorded as "Owner app").
+// One-tap stamp from an order card in the owner app (no cashier signed in: the stamp is recorded as "Owner app"). It also
+// marks the order done.
 router.post(owner + "/orders/:orderId/stamp", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
   const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
-  const result = await stampOrder(context.env.DB, { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
+  const result = await stampOrder(context.env.DB, loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
     orderId, body.idempotencyKey, new Date());
   return context.json(await orderStampAnswer(context, result), 201);
 });
@@ -117,18 +118,18 @@ router.post(owner + "/card-link", async (context) => {
   return context.json(await cardLink(context, body.phone), 201);
 });
 
-/** Makes a private card link for the guest with this number on this page; shared with the cashier routes. */
+/** The private card link for the guest with this number on this page (a signed token: no write); shared with the cashier routes. */
 export async function cardLink(context: OwnerContext, rawPhone: string): Promise<{ token: string; url: string | null }> {
   const phone = normalizePhone(rawPhone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   const businessId = businessOf(context);
-  const token = await createCardLink(context.env.DB, businessId, await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone), new Date());
+  const token = await createCardLink(context.env.DB, loyaltyCardSecret(context.env), businessId, await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone));
   return { token, url: await publicPageUrl(context.env, businessId, context.req.param("pageId") ?? "") };
 }
 
 export default router;
 
-/** An order stamp's answer: the card, the reward's name and the private card link for the WhatsApp message. */
+/** An order stamp's answer: the card, the reward's name and the guest's card link for the WhatsApp message. */
 export async function orderStampAnswer(context: OwnerContext, result: Awaited<ReturnType<typeof stampOrder>>) {
   const { shareToken, ...rest } = result;
   return { ...rest, link: { token: shareToken, url: await publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "") } };

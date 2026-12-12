@@ -1,10 +1,18 @@
-// Owns the loyalty card's phone key (normalizing a typed number and its keyed hash), cashier PIN hashing, and the
-// cashier-mode cookie token. No phone number, PIN or token is stored or logged in plain form; see domain/loyalty.ts and
-// domain/counter.ts for their use.
+// Owns the loyalty card's phone key (normalizing a typed number and its keyed hash), the guest's signed card token,
+// cashier PIN hashing, and the cashier-mode cookie token. No phone number, PIN or token is stored or logged in plain
+// form; see domain/loyalty.ts, domain/loyalty-guest.ts and domain/counter.ts for their use.
 import { DomainError } from "./errors";
 
 const encoder = new TextEncoder();
 const hex = (bytes: ArrayBuffer | Uint8Array) => Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** HMAC keys imported once per isolate for each secret. */
+const hmacKeys = new Map<string, Promise<CryptoKey>>();
+const hmacKey = (secret: string) => {
+  let key = hmacKeys.get(secret);
+  if (!key) { key = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); hmacKeys.set(secret, key); }
+  return key;
+};
 
 /** Arabic-Indic (٠-٩) and Eastern Arabic-Indic (۰-۹) digits become 0-9, so a number typed on an Arabic keyboard matches. */
 export function asciiDigits(value: string): string {
@@ -35,10 +43,17 @@ export function loyaltyPhoneSecret(env: { APP_ENV: string; LOYALTY_PHONE_KEY?: s
   throw new DomainError("loyalty_not_configured", 503);
 }
 
+/** The key that signs guest card tokens: LOYALTY_CARD_KEY when set, otherwise the phone key. Setting or changing
+ * LOYALTY_CARD_KEY switches off every card token guests' phones hold (their cards and counts stay); the phone key never
+ * changes, because cards are found by it. */
+export function loyaltyCardSecret(env: { APP_ENV: string; LOYALTY_PHONE_KEY?: string; LOYALTY_CARD_KEY?: string }): string {
+  if (env.LOYALTY_CARD_KEY && env.LOYALTY_CARD_KEY.length >= 32) return env.LOYALTY_CARD_KEY;
+  return loyaltyPhoneSecret(env);
+}
+
 /** HMAC-SHA256 of the business and the canonical number: the same guest has unrelated keys in two businesses. */
 export async function phoneKey(secret: string, businessId: string, canonicalPhone: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return hex(await crypto.subtle.sign("HMAC", key, encoder.encode(`${businessId}\n${canonicalPhone}`)));
+  return hex(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`${businessId}\n${canonicalPhone}`)));
 }
 
 /** A cashier PIN: 4 to 6 digits (Arabic digits accepted). */
@@ -61,6 +76,39 @@ export async function verifyPin(pin: string, salt: string, expectedHash: string)
   if (hash.length !== expectedHash.length) return false;
   let difference = 0;
   for (let index = 0; index < hash.length; index += 1) difference |= hash.charCodeAt(index) ^ expectedHash.charCodeAt(index);
+  return difference === 0;
+}
+
+const cardMac = async (secret: string, businessId: string, phoneKeyHex: string) =>
+  new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`card\n${businessId}\n${phoneKeyHex}`))).slice(0, 16);
+
+/**
+ * The guest's private card token: the card's phone key (32 bytes) and 16 bytes of HMAC over the business and that key,
+ * as 64 base64url characters. Nothing is stored for it, so it costs no database write, and one guest always gets the same
+ * token. The phone key cannot be turned back into a number without the phone secret.
+ */
+export async function cardToken(secret: string, businessId: string, phoneKeyHex: string): Promise<string> {
+  const key = Uint8Array.from(phoneKeyHex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+  const token = new Uint8Array(48);
+  token.set(key, 0);
+  token.set(await cardMac(secret, businessId, phoneKeyHex), 32);
+  return base64url(token);
+}
+
+/** The phone key a token names, without checking it: the guest route reads the business from the page, then checks. */
+export function cardTokenKey(token: string): string | null {
+  if (!/^[A-Za-z0-9_-]{64}$/.test(token)) return null;
+  const bytes = Uint8Array.from(atob(token.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+  return bytes.length === 48 ? hex(bytes.slice(0, 32)) : null;
+}
+
+/** True when the token was signed for this business with this secret (compared in constant time). */
+export async function cardTokenValid(secret: string, businessId: string, token: string): Promise<boolean> {
+  const key = cardTokenKey(token);
+  if (!key) return false;
+  const expected = await cardToken(secret, businessId, key);
+  let difference = expected.length ^ token.length;
+  for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ token.charCodeAt(index);
   return difference === 0;
 }
 

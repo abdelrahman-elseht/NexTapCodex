@@ -48,6 +48,9 @@ export interface Env {
   // Secret (at least 32 characters) that signs loyalty phone hashes (domain/loyalty-keys.ts). Local runs use a fixed demo
   // key when unset; anywhere else loyalty answers loyalty_not_configured until it is set.
   LOYALTY_PHONE_KEY?: string;
+  // Optional: signs the guests' private card tokens (domain/loyalty-keys.ts). Changing it switches off every token guests
+  // hold, for example after one leaked; unset means the phone key signs them.
+  LOYALTY_CARD_KEY?: string;
 }
 
 export interface StaffActor {

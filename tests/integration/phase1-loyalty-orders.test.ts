@@ -5,6 +5,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
+import { prunePagerOrderGuard } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -129,7 +130,8 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const accepted = await order({ mode: "delivery", phone: "+20 101 234 5678", details: "12 Nile St", customerName: "Ali Hassan" });
     expect(accepted.status).toBe(202);
     const { cardToken } = await json(accepted);
-    expect(cardToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // A signed token (no row stored for it): the same guest always gets the same one.
+    expect(cardToken).toMatch(/^[A-Za-z0-9_-]{64}$/);
     const claim = await DB.prepare("SELECT * FROM loyalty_order_claims").first<Record<string, string>>();
     expect(claim!.phone_last3).toBe("678");
     expect(claim!.first_name).toBe("Ali");
@@ -139,17 +141,20 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await json(await guestCard(cardToken))).toEqual({ state: "pending" });
     const orderId = await orderIdOf();
 
-    // The cashier needs to be signed in; then one tap stamps with the order's number.
+    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(orderId).first("state")).toBe("waiting");
+    // The cashier needs to be signed in; then one tap stamps with the order's number, and marks the order done.
     expect((await call(`${counter}/orders/${orderId}/stamp`, { body: { idempotencyKey: "order-0001" }, cookie })).status).toBe(401);
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
     const stamped = await call(`${counter}/orders/${orderId}/stamp`, { body: { idempotencyKey: "order-0001" }, cookie });
     expect(stamped.status).toBe(201);
     const result = await json(stamped);
     expect(result.card).toMatchObject({ stamps: 1, stampsNeeded: 3, firstName: "Ali", last3: "678" });
-    // The answer carries the reward's name and a second private link for the WhatsApp message with the count.
-    expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { url: expect.stringMatching(/\/b\//) } });
-    expect(result.link.token).not.toBe(cardToken);
-    expect((await json(await guestCard(result.link.token))).state).toBe("card");
+    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(orderId).first("state")).toBe("done");
+    // The answer carries the reward's name and the guest's card link for the WhatsApp message with the count.
+    expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { token: cardToken, url: expect.stringMatching(/\/b\//) } });
+    // The guest's next order brings the same token, so the phone keeps its count.
+    const again = await order({ mode: "delivery", phone: "01012345678", details: "12 Nile St" });
+    expect((await json(again)).cardToken).toBe(cardToken);
     // A second tap on the same order, from the owner app or the counter, gives no second stamp.
     expect((await call(`${counter}/orders/${orderId}/stamp`, { body: { idempotencyKey: "order-0002" }, cookie })).status).toBe(409);
     expect((await call(`${settings}/orders/${orderId}/stamp`, { body: { idempotencyKey: "order-0003" } })).status).toBe(409);
@@ -160,6 +165,12 @@ describe("loyalty for guest orders and the guest's own card", () => {
     // Another business's page, a made-up token and a malformed one show nothing.
     expect((await guestCard(cardToken, "unknown-page")).status).toBe(404);
     expect((await guestCard("x".repeat(43))).status).toBe(404);
+    // A token with another card's key or a changed signature shows nothing either.
+    const forged = (cardToken as string).slice(0, 60) + ((cardToken as string).endsWith("A") ? "BBBB" : "AAAA");
+    expect((await guestCard(forged)).status).toBe(404);
+    // A new card key (after a token leaked) switches every token off; the card itself stays.
+    env = { ...env, LOYALTY_CARD_KEY: "k".repeat(32) };
+    expect((await guestCard(cardToken)).status).toBe(404);
     expect((await guestCard("short")).status).toBe(400);
   });
 
@@ -177,6 +188,8 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const soon = await call(`${settings}/orders/${secondId!.order_id}/stamp`, { body: { idempotencyKey: "owner-0002" } });
     expect(soon.status).toBe(409);
     expect((await json(soon)).error).toBe("too_soon");
+    // A stamped order is done; an order staff marked fake stays fake when stamped.
+    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(orderId).first("state")).toBe("done");
     // Unknown, malformed and day-old orders are refused.
     expect((await call(`${settings}/orders/33333333-3333-4333-8333-333333333333/stamp`, { body: { idempotencyKey: "owner-0003" } })).status).toBe(404);
     expect((await call(`${settings}/orders/nope/stamp`, { body: { idempotencyKey: "owner-0004" } })).status).toBe(404);
@@ -187,24 +200,46 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(0);
   });
 
-  it("gives counter guests a private card link, and removing the guest stops every link", async () => {
+  it("cleans up old rows until caught up, oldest first, and keeps newer ones", async () => {
+    const now = new Date("2026-12-12T12:00:00.000Z");
+    const day = 86_400_000;
+    const statements = [];
+    // 25 order-limit rows and 25 order claims written 3 days ago, then 3 of each written today.
+    for (let index = 0; index < 28; index += 1) {
+      const at = now.getTime() - (index < 25 ? 3 * day : 0);
+      statements.push(DB.prepare("INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at) VALUES (?,?,?,?,?,?)")
+        .bind(`g-${index}`, "loyal-branch", "4", "d".repeat(32), "done", at));
+      statements.push(DB.prepare("INSERT INTO loyalty_order_claims (order_id,business_id,page_id,phone_key,phone_last3,created_at) VALUES (?,?,?,?,?,?)")
+        .bind(`c-${index}`, "loyal-business", "loyal-branch", "a".repeat(64), "678", new Date(at).toISOString()));
+    }
+    await DB.batch(statements);
+    // Rounds of 10: three rounds catch up (10, 10, 5) and the rows from today stay.
+    expect(await prunePagerOrderGuard(DB, now, 10, 20)).toBe(25);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n")).toBe(3);
+    // A run stops after its rounds; the next run carries on.
+    expect(await pruneLoyaltyEvents(DB, now, 10, 2)).toBe(0);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(8);
+    await pruneLoyaltyEvents(DB, now, 10, 2);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(3);
+  });
+
+  it("gives counter guests a private card link without a stored row, and removing the guest empties it", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
     // No card yet: no link.
     expect((await call(counter + "/card-link", { body: { phone }, cookie })).status).toBe(404);
     await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0001" }, cookie });
     const link = await json(await call(counter + "/card-link", { body: { phone: "01012345678" }, cookie }));
-    expect(link.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(link.token).toMatch(/^[A-Za-z0-9_-]{64}$/);
     expect(link.url).toBe("/local/live/b/loyal-branch");
     expect((await json(await guestCard(link.token))).stamps).toBe(1);
     // The owner app makes links too; a phone in cashier mode cannot reach the owner's route.
     const ownerLink = await json(await call(settings + "/card-link", { body: { phone } }));
+    expect(ownerLink.token).toBe(link.token);
     expect((await call(settings + "/card-link", { body: { phone }, cookie })).status).toBe(423);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_card_links").first("n")).toBe(2);
+    // Removing the guest deletes the card: the link shows no count, and no number or stamps.
     expect((await call(settings + "/remove-guest", { body: { phone } })).status).toBe(200);
-    expect((await guestCard(link.token)).status).toBe(404);
-    expect((await guestCard(ownerLink.token)).status).toBe(404);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_card_links").first("n")).toBe(0);
+    expect(await json(await guestCard(link.token))).toEqual({ state: "pending" });
   });
 
   it("shows nothing when loyalty is turned off, and drops the claim when no staff phone took the order", async () => {

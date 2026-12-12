@@ -141,8 +141,9 @@ describe("loyalty stamps and cashier mode", () => {
     expect(await json(await call(counter + "/undo", { body: { phone, eventId: stamped.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
 
     // Undo frees the gap, so the corrected stamp goes straight in; an older stamp cannot be undone once a newer one exists.
-    const second = await json(await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0003" }, cookie }));
-    expect(second.card.stamps).toBe(1);
+    // A one-tap stamp from an order sends the order's first name; it only fills a card that has no name.
+    const second = await json(await call(counter + "/stamp", { body: { phone, firstName: "Omar", idempotencyKey: "stamp-0003" }, cookie }));
+    expect(second.card).toMatchObject({ stamps: 1, firstName: "Ali" });
     await DB.prepare("UPDATE loyalty_cards SET last_stamp_at=?").bind(old).run();
     const third = await json(await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0004" }, cookie }));
     expect(third.card.stamps).toBe(2);

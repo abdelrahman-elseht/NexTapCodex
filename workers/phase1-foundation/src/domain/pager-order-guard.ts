@@ -2,6 +2,7 @@
 // 3 waiting orders per table, and a flag on orders from a phone that staff ignored or that kept hitting the limits.
 // Stores no order content (see migration 0023). The Worker's rate limiters (routes/pager.ts) still run first.
 import type { D1Database } from "@cloudflare/workers-types";
+import { pruneOldest } from "./prune-oldest";
 
 /** A phone can send its next order this long after its last one. */
 export const deviceGapMs = 2 * 60_000;
@@ -93,9 +94,8 @@ export async function markPagerOrder(db: D1Database, pageId: string, orderId: st
   return (result.meta.changes ?? 0) > 0;
 }
 
-/** Hourly cron: removes rows past retention, a bounded number per run. */
-export async function prunePagerOrderGuard(db: D1Database, now: Date, limit = 2000): Promise<number> {
-  const before = now.getTime() - guardRetentionMs;
-  const result = await db.prepare("DELETE FROM pager_order_guard WHERE rowid IN (SELECT rowid FROM pager_order_guard WHERE created_at<? LIMIT ?)").bind(before, limit).run();
-  return result.meta.changes ?? 0;
+/** Hourly cron: removes rows past retention until caught up, 2,000 a round and at most 20 rounds a run
+ * (domain/prune-oldest.ts). Returns the rows deleted. */
+export async function prunePagerOrderGuard(db: D1Database, now: Date, limit = 2000, maxRounds = 20): Promise<number> {
+  return pruneOldest(db, "pager_order_guard", now.getTime() - guardRetentionMs, limit, maxRounds);
 }

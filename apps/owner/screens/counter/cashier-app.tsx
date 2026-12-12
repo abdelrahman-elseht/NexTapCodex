@@ -162,6 +162,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   const location = useLocation();
   const order = readPagerOrder(location.hash);
   const orderName = order?.name ?? "";
+  // Same rule as the order claim (routes/pager.ts): the first word, at most 40 characters, no control characters.
+  const orderFirstName = orderName.replace(/\p{Cc}/gu, " ").trim().split(/\s+/)[0]?.slice(0, 40) ?? "";
   // A delivery or pickup order brings the guest's number, so the cashier does not type it.
   const [phone, setPhone] = useState(order?.phone ?? "");
   const [found, setFound] = useState<Found | null>(null);
@@ -185,7 +187,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
     // Signed out, or cashier mode was turned off from another phone: start again from the phone's state.
     if (answer.status === 401 || answer.error === "counter_required") { onSignedOut(); return; }
     const card = answer.body.card as CardView | undefined;
-    if (card && found) setFound({ ...found, card });
+    // A stamp refused from the phone form (too soon) still opens the guest's card, with the time of the next stamp.
+    if (card) setFound(found ? { ...found, card } : { phone, last3: card.last3, card });
     setMessage(problem(answer, ar, reward));
   };
   const reset = () => { setFound(null); setPhone(""); setFirstName(""); setMessage(""); setDone(""); setConfirming(false); setEditingName(false); };
@@ -204,13 +207,21 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
         }} />
       {!state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
       {!found ? (
-        <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void run<{ card: CardView | null; last3: string }>("/lookup", { phone }, (data) => {
-          setFound({ phone, last3: data.last3, card: data.card }); setFirstName(data.card?.firstName ?? orderName);
-        }); }}>
+        // Most guests only want a stamp: one tap stamps from the number (one request, no look-up first). Find card opens it
+        // without stamping, for the free item, undo or the name. The order's first name goes only on a card that has none.
+        <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void run<{ card: CardView }>("/stamp",
+          { phone, idempotencyKey: stampKey.current, ...(orderFirstName ? { firstName: orderFirstName } : {}) }, (data) => {
+            tap(); setFound({ phone, last3: data.card.last3, card: data.card }); setFirstName(data.card.firstName ?? orderName);
+            setDone(tr("Stamp added.", "تمت إضافة الختم."));
+          }, stampKey); }}>
           <label htmlFor="guest-phone" className="text-sm font-medium">{tr("Guest's phone number", "رقم هاتف الضيف")}</label>
           <Input id="guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" className="h-12 text-lg" value={phone}
             onChange={(event) => setPhone(typedDigits(event.target.value))} placeholder="01x xxxx xxxx" />
-          <Button type="submit" className="h-12 text-base" disabled={busy || phone.replace(/\D/g, "").length < 7}>{tr("Find card", "ابحث عن البطاقة")}</Button>
+          <Button type="submit" className="h-12 text-base" disabled={busy || phone.replace(/\D/g, "").length < 7}>{tr("Add stamp", "أضف ختمًا")}</Button>
+          <Button type="button" variant="outline" className="h-12 text-base" disabled={busy || phone.replace(/\D/g, "").length < 7}
+            onClick={() => void run<{ card: CardView | null; last3: string }>("/lookup", { phone }, (data) => {
+              setFound({ phone, last3: data.last3, card: data.card }); setFirstName(data.card?.firstName ?? orderName);
+            })}>{tr("Find card", "ابحث عن البطاقة")}</Button>
         </form>
       ) : (
         <section className="grid gap-3 rounded-xl border bg-card p-4" aria-live="polite">

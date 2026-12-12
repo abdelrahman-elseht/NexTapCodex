@@ -1,5 +1,7 @@
 // The Worker's cron jobs. Every five minutes: scheduled starts and ends (offers, notices, hours), then catalog pointer
-// repairs, then static page repairs. Hourly: expired Wi-Fi leads and loyalty history older than 90 days (500 rows a run), guest order-limit rows older than 2 days (2000 a run). Each five-minute run counts its subrequests and stops
+// repairs, then static page repairs. Hourly: expired Wi-Fi leads, loyalty history older than 90 days, and loyalty order
+// claims and guest order-limit rows older than 2 days, each until caught up (domain/prune-oldest.ts, at most 20 rounds
+// each). Each five-minute run counts its subrequests and stops
 // before Cloudflare's per-invocation limit (domain/subrequest-budget.ts); whatever it did not reach stays queued, and the
 // next run starts with it. Nothing a run stops before is lost or counted as a failed attempt, and nothing is done twice.
 //

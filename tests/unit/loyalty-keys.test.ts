@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashPin, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey, verifyPin } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
+import { cardToken, cardTokenKey, cardTokenValid, hashPin, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey, verifyPin } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
 
 describe("loyalty phone keys", () => {
   it("gives every way of typing an Egyptian mobile number the same canonical form", () => {
@@ -34,5 +34,27 @@ describe("loyalty phone keys", () => {
     expect(await verifyPin("4821", salt, hash)).toBe(true);
     expect(await verifyPin("4822", salt, hash)).toBe(false);
     expect((await hashPin("4821")).hash).not.toBe(hash);
+  });
+
+  it("signs card tokens per business so a guest's link needs no stored row and cannot be guessed or moved", async () => {
+    const secret = loyaltyCardSecret({ APP_ENV: "local" });
+    const key = await phoneKey(loyaltyPhoneSecret({ APP_ENV: "local" }), "business-a", "01012345678");
+    const token = await cardToken(secret, "business-a", key);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{64}$/);
+    expect(await cardToken(secret, "business-a", key)).toBe(token);
+    expect(cardTokenKey(token)).toBe(key);
+    expect(await cardTokenValid(secret, "business-a", token)).toBe(true);
+    // Another business, another secret, a changed character or a wrong length is refused.
+    expect(await cardTokenValid(secret, "business-b", token)).toBe(false);
+    expect(await cardTokenValid("y".repeat(32), "business-a", token)).toBe(false);
+    const flipped = token.slice(0, 50) + (token[50] === "A" ? "B" : "A") + token.slice(51);
+    expect(await cardTokenValid(secret, "business-a", flipped)).toBe(false);
+    for (const bad of ["", "x".repeat(43), token + "A", token.slice(0, 63) + "*"]) {
+      expect(cardTokenKey(bad), bad).toBeNull();
+      expect(await cardTokenValid(secret, "business-a", bad), bad).toBe(false);
+    }
+    // A separate card key can be set (to switch every link off after a leak); without one the phone key is used.
+    expect(loyaltyCardSecret({ APP_ENV: "staging", LOYALTY_PHONE_KEY: "x".repeat(32) })).toBe("x".repeat(32));
+    expect(loyaltyCardSecret({ APP_ENV: "staging", LOYALTY_PHONE_KEY: "x".repeat(32), LOYALTY_CARD_KEY: "z".repeat(32) })).toBe("z".repeat(32));
   });
 });
