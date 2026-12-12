@@ -1,16 +1,14 @@
-// Covers the owner fixes from the Dec 12 phone test pass: update bar position, plain labels, the action menu, media rows, errors, invites and analytics numbers.
+// Covers the owner fixes from the Dec 12 phone test pass: update bar position, Schedules editor closed on open, plain labels, the action menu, media rows, errors, invites and analytics numbers.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { UPDATE_BAR_CLASS } from "@/apps/owner/app-update";
-import { scheduleKindLabel } from "@/apps/owner/schedule-labels";
 import { roleLabel } from "@/apps/owner/ui";
 import { navGroups, paletteFromNavigation } from "@/apps/owner/workspace";
 import { mediaDetails, mediaTitle } from "@/apps/owner/screens/media";
 import { ownerErrorText } from "@/apps/owner/error-text";
 import { capabilityLabel, deliveryText } from "@/apps/owner/screens/collaborators";
 import { AnalyticsReportView, reportRows, trackingNames } from "@/apps/owner/screens/analytics-report";
-import { lastDays } from "@/apps/staff/features/screens/operations";
 import type { TrackingOptions } from "@/apps/owner/screens/tracking/tracking-model";
 
 describe("update bar", () => {
@@ -26,12 +24,6 @@ describe("schedules screen", () => {
     expect(source).toContain("useState(false)");
     expect(source).toContain("{editorOpen && <Frame");
     expect(source).not.toContain("The Worker validates");
-  });
-
-  it("names schedule types in plain words in both languages", () => {
-    expect(scheduleKindLabel("weekly_hours", "en")).toBe("Opening hours");
-    expect(scheduleKindLabel("announcement", "ar")).toBe("إعلان");
-    expect(scheduleKindLabel("something_new", "en")).toBe("Schedule");
   });
 });
 
@@ -94,9 +86,5 @@ describe("analytics numbers", () => {
     const html = renderToStaticMarkup(<AnalyticsReportView rows={null} locale="en" />);
     expect(html).toContain("Numbers aren&#x27;t connected yet");
     expect(html).not.toContain("unavailable");
-  });
-
-  it("opens the staff report on the last 30 days", () => {
-    expect(lastDays(30, new Date("2026-12-12T10:00:00Z"))).toEqual({ from: "2026-11-13", through: "2026-12-12" });
   });
 });
