@@ -7,28 +7,90 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/apps/shared/utils"
 
 import { useIsMobile } from "@/apps/shared/hooks/use-mobile"
+import { whenIdleAfterLoad } from "@/apps/shared/when-idle"
 import { Button } from "@/apps/shared/components/ui/button"
 import { Input } from "@/apps/shared/components/ui/input"
 import { Separator } from "@/apps/shared/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/apps/shared/components/ui/sheet"
 import { Skeleton } from "@/apps/shared/components/ui/skeleton"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/apps/shared/components/ui/tooltip"
+import type { TooltipContent } from "@/apps/shared/components/ui/tooltip"
 import { PanelLeftIcon } from "lucide-react"
+
+type MobileSheetComponent =
+  typeof import("@/apps/shared/components/ui/sidebar-sheet").default
+let loadedMobileSheet: MobileSheetComponent | null = null
+let mobileSheetPending: Promise<MobileSheetComponent> | undefined
+function loadMobileSheet() {
+  mobileSheetPending ??= import(
+    "@/apps/shared/components/ui/sidebar-sheet"
+  ).then(
+    (module) => (loadedMobileSheet = module.default),
+    (error: unknown) => {
+      mobileSheetPending = undefined
+      throw error
+    }
+  )
+  return mobileSheetPending
+}
+
+/** The phone sidebar Sheet once loaded: after the page has loaded, or as soon as the menu is opened. */
+function useMobileSheet(mobile: boolean, open: boolean) {
+  const [Sheet, setSheet] = React.useState(() => loadedMobileSheet)
+  React.useEffect(() => {
+    if (!mobile || Sheet) return
+    let live = true
+    const take = () =>
+      loadMobileSheet().then(
+        (component) => live && setSheet(() => component),
+        () => undefined
+      )
+    if (open) {
+      void take()
+      return () => {
+        live = false
+      }
+    }
+    const cancel = whenIdleAfterLoad(() => void take())
+    return () => {
+      live = false
+      cancel()
+    }
+  }, [mobile, open, Sheet])
+  return Sheet
+}
+
+type MenuTooltipComponent =
+  typeof import("@/apps/shared/components/ui/sidebar-menu-tooltip").default
+let loadedMenuTooltip: MenuTooltipComponent | null = null
+let menuTooltipPending: Promise<MenuTooltipComponent> | undefined
+/** The collapsed-sidebar tooltip once its code has loaded; null until then (or if it cannot load). */
+function useMenuTooltip(wanted: boolean) {
+  const [Tooltip, setTooltip] = React.useState(() => loadedMenuTooltip)
+  React.useEffect(() => {
+    if (!wanted || Tooltip) return
+    let live = true
+    menuTooltipPending ??= import(
+      "@/apps/shared/components/ui/sidebar-menu-tooltip"
+    ).then(
+      (module) => (loadedMenuTooltip = module.default),
+      (error: unknown) => {
+        menuTooltipPending = undefined
+        throw error
+      }
+    )
+    menuTooltipPending.then(
+      (component) => live && setTooltip(() => component),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [wanted, Tooltip])
+  return Tooltip
+}
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH = "16rem"
-const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 
@@ -163,6 +225,7 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const MobileSheet = useMobileSheet(isMobile && collapsible !== "none", openMobile)
 
   if (collapsible === "none") {
     return (
@@ -180,28 +243,18 @@ function Sidebar({
   }
 
   if (isMobile) {
+    // The phone menu (a Sheet) loads after first paint or on the first tap of the menu button.
+    if (!MobileSheet) return null
     return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
-        <SheetContent
-          dir={dir}
-          data-sidebar="sidebar"
-          data-slot="sidebar"
-          data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
-          style={
-            {
-              "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-            } as React.CSSProperties
-          }
-          side={side}
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
-          </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
-        </SheetContent>
-      </Sheet>
+      <MobileSheet
+        open={openMobile}
+        onOpenChange={setOpenMobile}
+        side={side}
+        dir={dir}
+        {...props}
+      >
+        {children}
+      </MobileSheet>
     )
   }
 
@@ -510,6 +563,9 @@ function SidebarMenuButton({
     tooltip?: string | React.ComponentProps<typeof TooltipContent>
   } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const { isMobile, state, setOpenMobile } = useSidebar()
+  // The tooltip only shows on a collapsed desktop sidebar, so its code (and the positioning library) loads only then.
+  const showTooltip = Boolean(tooltip) && state === "collapsed" && !isMobile
+  const MenuTooltip = useMenuTooltip(showTooltip)
   const comp = useRender({
     defaultTagName: "button",
     props: mergeProps<"button">(
@@ -522,7 +578,7 @@ function SidebarMenuButton({
       },
       props
     ),
-    render: !tooltip ? render : <TooltipTrigger render={render} />,
+    render,
     state: {
       slot: "sidebar-menu-button",
       sidebar: "menu-button",
@@ -531,27 +587,11 @@ function SidebarMenuButton({
     },
   })
 
-  if (!tooltip) {
+  if (!tooltip || !showTooltip || !MenuTooltip) {
     return comp
   }
 
-  if (typeof tooltip === "string") {
-    tooltip = {
-      children: tooltip,
-    }
-  }
-
-  return (
-    <Tooltip>
-      {comp}
-      <TooltipContent
-        side="right"
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        {...tooltip}
-      />
-    </Tooltip>
-  )
+  return <MenuTooltip trigger={comp} tooltip={tooltip} />
 }
 
 function SidebarMenuAction({

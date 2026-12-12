@@ -1,0 +1,82 @@
+// The business and page switcher menu. Loaded after first paint by business-switcher.tsx, which owns its trigger.
+import { useNavigate } from "react-router-dom";
+import { Building2, FileText } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/apps/shared/components/ui/dropdown-menu";
+import type { DeferredMenuProps } from "@/apps/shared/deferred-menu";
+import { pathFor } from "./ui";
+import {
+  businessSwitcherButton,
+  businessSwitcherLabel,
+  type BusinessSwitcherProps,
+} from "./business-switcher";
+
+export default function BusinessSwitcherMenu({
+  discovery,
+  businessId,
+  activeName,
+  locale,
+  showRetry,
+  onRetry,
+  defaultOpen,
+}: BusinessSwitcherProps & DeferredMenuProps) {
+  const navigate = useNavigate();
+  return (
+    <DropdownMenu defaultOpen={defaultOpen}>
+      <DropdownMenuTrigger render={businessSwitcherButton(locale)}>
+        {businessSwitcherLabel(activeName, locale)}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>
+            {locale === "en" ? "Accessible businesses" : "الأنشطة المتاحة"}
+          </DropdownMenuLabel>
+          {discovery.map((business) => (
+            <DropdownMenuGroup key={business.businessId}>
+              <DropdownMenuItem
+                onClick={() => {
+                  const page = business.pages[0];
+                  if (page)
+                    navigate(
+                      pathFor(business.businessId, page.pageId, "overview"),
+                    );
+                }}
+              >
+                <Building2 aria-hidden="true" />
+                {business.name}
+                <span className="ms-auto text-xs text-muted-foreground">
+                  {business.membershipKind}
+                </span>
+              </DropdownMenuItem>
+              {business.businessId === businessId &&
+                business.pages.map((page) => (
+                  <DropdownMenuItem
+                    key={page.pageId}
+                    onClick={() =>
+                      navigate(
+                        pathFor(business.businessId, page.pageId, "overview"),
+                      )
+                    }
+                  >
+                    <FileText aria-hidden="true" />
+                    {page.title}
+                  </DropdownMenuItem>
+                ))}
+            </DropdownMenuGroup>
+          ))}
+        </DropdownMenuGroup>
+        {showRetry && (
+          <DropdownMenuItem onClick={onRetry}>
+            {locale === "en" ? "Retry access list" : "إعادة تحميل قائمة الوصول"}
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

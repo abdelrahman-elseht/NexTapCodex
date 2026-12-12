@@ -3,7 +3,9 @@
 Parent: [apps index](../INDEX.md). This directory owns the owner Vite application, workspace shell, shared owner UI and types, and route screens.
 
 - `workspace.tsx`: eager application shell, access flows, navigation, and lazy route composition. On a phone the business and page names take their own line above the controls.
-- `quick-actions.tsx`: the Quick actions menu; a button in the context bar on wider screens and a floating round button on phones (under 768 px). Lists Pager devices first on a page that runs the pager.
+- `quick-actions.tsx` (button) and `quick-actions-menu.tsx` (entries): the Quick actions menu; a button in the context bar on wider screens and a floating round button on phones (under 768 px). Lists Pager devices first on a page that runs the pager.
+- `business-switcher.tsx` (button) and `business-switcher-menu.tsx` (list): the business and page switcher in the context bar.
+- First download: screens, both menus above, the action palette, the phone sidebar and the collapsed-sidebar tooltip load after first paint (`apps/shared/deferred-menu.tsx`, `apps/shared/when-idle.ts`), so the main file holds only React, the router and the shell. A menu button pressed before its menu has loaded opens it as soon as it arrives. Before adding a static import to `workspace.tsx` or the shared shell, check the main file size in `vite build`.
 - `screens/`: lazy owner route screens; see [screens index](screens/INDEX.md).
 - `ui.tsx`, `types.ts`: shared owner-only presentation helpers and types.
 - `pager-devices.ts`: owner Web Push device management; `public/pager-sw.js` displays pager notifications in the phone's language (Arabic or English); a tap opens that order on its page in the owner app without a new sign-in. `screens/pager-order.tsx` reads the order from the address (`#order=`) and shows it only to a signed-in owner with access to the page. The Pager devices screen shows on each branch page, or on the main page of a business with no branches.

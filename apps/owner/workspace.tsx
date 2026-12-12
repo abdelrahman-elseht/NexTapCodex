@@ -8,13 +8,13 @@ import { LocaleProvider } from "@/apps/shared/locale";
 import type { NavigationGroup } from "@/apps/shared/types";
 import type { PaletteAction } from "@/apps/shared/action-palette";
 import { Button } from "@/apps/shared/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/apps/shared/components/ui/dropdown-menu";
 import { ownerRequest } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
 import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
 import { QuickActions } from "./quick-actions";
 import { AppUpdateBanner } from "./app-update";
+import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
@@ -219,83 +219,15 @@ function OwnerWorkspace({
           </span>
         </div>
         <div className="flex min-w-0 max-w-full items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="min-w-0 shrink"
-                  aria-label={
-                    locale === "en" ? "Switch business" : "تغيير النشاط التجاري"
-                  }
-                />
-              }
-            >
-              <span className="truncate">
-                {activeBusiness?.name ??
-                  (locale === "en" ? "Business" : "النشاط التجاري")}
-              </span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>
-                  {locale === "en"
-                    ? "Accessible businesses"
-                    : "الأنشطة المتاحة"}
-                </DropdownMenuLabel>
-                {discovery.map((business) => (
-                  <DropdownMenuGroup key={business.businessId}>
-                    <DropdownMenuItem
-                      onClick={() => {
-                        const page = business.pages[0];
-                        if (page)
-                          navigate(
-                            pathFor(
-                              business.businessId,
-                              page.pageId,
-                              "overview",
-                            ),
-                          );
-                      }}
-                    >
-                      <Building2 aria-hidden="true" />
-                      {business.name}
-                      <span className="ms-auto text-xs text-muted-foreground">
-                        {business.membershipKind}
-                      </span>
-                    </DropdownMenuItem>
-                    {business.businessId === businessId &&
-                      business.pages.map((page) => (
-                        <DropdownMenuItem
-                          key={page.pageId}
-                          onClick={() =>
-                            navigate(
-                              pathFor(
-                                business.businessId,
-                                page.pageId,
-                                "overview",
-                              ),
-                            )
-                          }
-                        >
-                          <FileText aria-hidden="true" />
-                          {page.title}
-                        </DropdownMenuItem>
-                      ))}
-                  </DropdownMenuGroup>
-                ))}
-              </DropdownMenuGroup>
-              {discoveryError && (
-                <DropdownMenuItem onClick={() => void loadContextOptions()}>
-                  {locale === "en"
-                    ? "Retry access list"
-                    : "إعادة تحميل قائمة الوصول"}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <BusinessSwitcher
+            discovery={discovery}
+            businessId={businessId}
+            activeName={activeBusiness?.name}
+            locale={locale}
+            showRetry={discoveryError !== null}
+            onRetry={() => void loadContextOptions()}
+            placeholder={businessSwitcherTrigger(activeBusiness?.name, locale)}
+          />
           <Button
             type="button"
             variant="outline"

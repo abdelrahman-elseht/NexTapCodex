@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/apps/shared/components/ui/command";
 import { Button } from "@/apps/shared/components/ui/button";
 import { useLocale } from "./locale";
+
+type DialogComponent = typeof import("./action-palette-dialog").default;
+let loadedDialog: DialogComponent | null = null;
+let dialogPending: Promise<DialogComponent> | undefined;
+// Loads the dialog once; a failed load (offline) is retried on the next try.
+function loadDialog() {
+  dialogPending ??= import("./action-palette-dialog").then(
+    (module) => (loadedDialog = module.default),
+    (error: unknown) => {
+      dialogPending = undefined;
+      throw error;
+    },
+  );
+  return dialogPending;
+}
+const warmDialog = () => void loadDialog().catch(() => undefined);
 
 export interface PaletteAction {
   id: string;
@@ -32,6 +39,19 @@ export function ActionPalette({
 }) {
   const ar = useLocale() === "ar";
   const [open, setOpen] = useState(false);
+  // Set once the dialog code has arrived; it then stays mounted so closing keeps its exit animation.
+  const [Dialog, setDialog] = useState(() => loadedDialog);
+  useEffect(() => {
+    if (!open || Dialog) return;
+    let live = true;
+    loadDialog().then(
+      (component) => live && setDialog(() => component),
+      () => live && setOpen(false),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, Dialog]);
   const opener = useRef<HTMLButtonElement>(null);
   const shortcut =
     typeof navigator !== "undefined" &&
@@ -57,6 +77,9 @@ export function ActionPalette({
         type="button"
         variant="outline"
         onClick={() => setOpen(true)}
+        // Start fetching the dialog as soon as the user reaches for the button.
+        onPointerEnter={warmDialog}
+        onFocus={warmDialog}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-keyshortcuts="Control+K Meta+K"
@@ -70,49 +93,18 @@ export function ActionPalette({
           {shortcut}
         </kbd>
       </Button>
-      <CommandDialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) requestAnimationFrame(() => opener.current?.focus());
-        }}
-      >
-        <Command>
-          <CommandInput
-            placeholder={ar ? "ابحث عن إجراء…" : "Find an action…"}
-            aria-label={ar ? "البحث عن إجراء" : "Find an action"}
-          />
-          <CommandList>
-            <CommandEmpty>{ar ? "لا توجد إجراءات مطابقة." : "No matching actions."}</CommandEmpty>
-            {[...new Set(actions.map((action) => action.group))].map(
-              (group) => (
-                <CommandGroup key={group} heading={group}>
-                  {actions
-                    .filter((action) => action.group === group)
-                    .map((action) => (
-                      <CommandItem
-                        key={action.id}
-                        value={action.label}
-                        onSelect={() => {
-                          action.onSelect();
-                          setOpen(false);
-                        }}
-                      >
-                        {action.icon}
-                        <span>{action.label}</span>
-                        {action.shortcut && (
-                          <kbd className="ms-auto text-xs text-muted-foreground">
-                            {action.shortcut}
-                          </kbd>
-                        )}
-                      </CommandItem>
-                    ))}
-                </CommandGroup>
-              ),
-            )}
-          </CommandList>
-        </Command>
-      </CommandDialog>
+      {/* The dialog and its search code (cmdk) load on first use, so they stay out of the app's first download. */}
+      {Dialog && (
+        <Dialog
+          actions={actions}
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) requestAnimationFrame(() => opener.current?.focus());
+          }}
+          onActionDone={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
