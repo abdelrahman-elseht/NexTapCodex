@@ -138,6 +138,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Add something from the menu and it will show up here.": "أضف شيئًا من القائمة وسيظهر هنا.",
   "Browse the menu": "تصفح القائمة",
   "How would you like to receive your order?": "كيف تود استلام طلبك؟",
+  "How to receive your order": "طريقة استلام طلبك",
   "Add a note for your order...": "أضف ملاحظة لطلبك...",
   "Order Summary": "ملخص الطلب",
   "Taxes": "الضرائب",
