@@ -80,6 +80,7 @@ class FlowNumber extends HTMLElement {
     if (name === 'value') {
       const prev = this.num;
       this.num = Number(newVal) || 0;
+      this.say();   // the spoken value is current at once, even while the digits wait to be drawn (off-screen)
       if (this._vis) this.draw(!document.hidden, this.num - prev);   // a hidden tab draws the new value without rolling
       else this._dirty = true;
     } else if (name === 'trend') {
@@ -90,10 +91,9 @@ class FlowNumber extends HTMLElement {
 
   draw(animate, delta) {
     if (!this.isConnected) return;
-    const text = this._fmt.format(this.num);
+    const text = this.say();
     if (text === this._text) return;
     this._text = text;
-    if (this.getAttribute('aria-label') !== text) this.setAttribute('aria-label', text);
 
     const w = this.wrap;
     const chars = [...text];
@@ -190,6 +190,13 @@ class FlowNumber extends HTMLElement {
     // set-again (an equal transform written differently) makes it draw the final frame. A new change restarts the clock.
     clearTimeout(this._settle);
     if (moves.length) this._settle = setTimeout(() => this.settle(), 720);
+  }
+
+  // What a screen reader reads: the formatted value. Kept separate from draw, which waits while the number is off-screen.
+  say() {
+    const text = this._fmt.format(this.num);
+    if (this.getAttribute('aria-label') !== text) this.setAttribute('aria-label', text);
+    return text;
   }
 
   settle() {
