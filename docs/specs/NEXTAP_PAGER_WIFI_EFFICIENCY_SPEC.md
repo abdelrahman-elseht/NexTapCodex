@@ -16,6 +16,7 @@ Do not integrate with POS, persist orders, validate submitted items against the 
 | --- | --- |
 | Use Web Push to all subscribed staff devices for an operating page (a branch, or the main page while the business has no branches). | Reaches waiter phones and cashier PCs without a live connection or server queue. |
 | Keep submitted orders only in the push payload and guest screen. | NexTap is not an ordering system and stores no pager order data. |
+| Each staff phone may keep the orders it received in its own browser storage (owner decision Dec 12): `apps/owner/public/pager-sw.js` saves them in IndexedDB for 60 days, newest 5,000, and the owner app's "Order history" screen lists them and exports CSV. | The owner wanted order records without server cost. The server still stores no order content and makes no extra request; each phone has only its own orders, and clearing the browser's data removes them. |
 | Let the guest type the printed table number in the cart; no owner table settings or table QR. | Matches the restaurant's physical table stand and needs no per-table setup. |
 | Cache the page's subscription rows in Worker isolate memory for 60 seconds. | Keeps the hot path to one indexed D1 read while avoiding a database schema for cache state. Cache misses across isolates are expected. |
 | Rate-limit by IP+page and page; use the guest idempotency key as a separate 1-per-60-second key. | Limits abuse and suppresses double taps without idempotency storage. Cloudflare binding cost remains to verify. |

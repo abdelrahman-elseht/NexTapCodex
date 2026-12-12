@@ -1,0 +1,232 @@
+// Order history kept on the staff phone: the service worker saves each pager order in IndexedDB (public/pager-sw.js),
+// the owner app lists, marks and clears it (apps/owner/order-history/store.ts) and exports CSV (csv.ts). A small
+// in-memory IndexedDB stands in for the browser's, so the worker and the app are checked against the same store.
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildOrderCsv, csvCell } from "@/apps/owner/order-history/csv";
+import type { KeptOrder } from "@/apps/owner/order-history/store";
+
+const swSource = readFileSync(new URL("../../apps/owner/public/pager-sw.js", import.meta.url), "utf8");
+const origin = "https://owner.example";
+const later = (fn: () => void) => setTimeout(fn, 0);
+
+type Row = Record<string, unknown>;
+type Req = { result?: unknown; error?: unknown; onsuccess?: (e: unknown) => void; onerror?: (e: unknown) => void; onupgradeneeded?: () => void };
+
+/** Just enough IndexedDB for the order history: one database, object stores with a keyPath, single-field indexes. */
+function fakeIndexedDb() {
+  const stores = new Map<string, { keyPath: string; rows: Map<string, Row>; indexes: Map<string, string> }>();
+  let version = 0;
+  const opened: string[] = [];
+  function transaction() {
+    let pending = 0;
+    let finished = false;
+    const tx: { oncomplete?: () => void; onerror?: () => void; onabort?: () => void; error?: unknown; objectStore: (name: string) => unknown } = { objectStore };
+    const settle = () => later(() => { if (!pending && !finished) { finished = true; tx.oncomplete?.(); } });
+    function request(run: (req: Req) => void, fail?: () => boolean): Req {
+      const req: Req = {};
+      pending += 1;
+      later(() => {
+        pending -= 1;
+        if (fail?.()) {
+          let prevented = false;
+          req.onerror?.({ target: req, preventDefault: () => { prevented = true; }, stopPropagation: () => undefined });
+          if (!prevented) { finished = true; tx.onabort?.(); return; }
+        } else { run(req); req.onsuccess?.({ target: req }); }
+        settle();
+      });
+      return req;
+    }
+    function cursorOver(entries: Array<[string, Row]>, rows: Map<string, Row>): Req {
+      const req: Req = {};
+      let at = 0;
+      const fire = () => {
+        pending += 1;
+        later(() => {
+          pending -= 1;
+          const entry = entries[at];
+          req.result = entry ? { primaryKey: entry[0], value: entry[1], delete: () => { rows.delete(entry[0]); }, continue: () => { at += 1; fire(); } } : null;
+          req.onsuccess?.({ target: req });
+          settle();
+        });
+      };
+      fire();
+      return req;
+    }
+    function objectStore(name: string) {
+      const store = stores.get(name)!;
+      const sorted = (field: string) => [...store.rows.entries()].sort((a, b) => Number(a[1][field]) - Number(b[1][field]));
+      return {
+        add: (row: Row) => request(() => { store.rows.set(String(row[store.keyPath]), structuredClone(row)); }, () => store.rows.has(String(row[store.keyPath]))),
+        put: (row: Row) => request(() => { store.rows.set(String(row[store.keyPath]), structuredClone(row)); }),
+        get: (key: string) => request((req) => { req.result = store.rows.get(key); }),
+        delete: (key: string) => request(() => { store.rows.delete(key); }),
+        count: () => request((req) => { req.result = store.rows.size; }),
+        openCursor: () => cursorOver([...store.rows.entries()], store.rows),
+        index: (indexName: string) => {
+          const field = store.indexes.get(indexName)!;
+          return {
+            getAll: () => request((req) => { req.result = sorted(field).map(([, row]) => structuredClone(row)); }),
+            openKeyCursor: (range?: { upper: number }) => cursorOver(sorted(field).filter(([, row]) => !range || Number(row[field]) <= range.upper), store.rows),
+          };
+        },
+      };
+    }
+    return tx;
+  }
+  const db = {
+    createObjectStore: (name: string, { keyPath }: { keyPath: string }) => {
+      const store = { keyPath, rows: new Map<string, Row>(), indexes: new Map<string, string>() };
+      stores.set(name, store);
+      return { createIndex: (index: string, field: string) => { store.indexes.set(index, field); } };
+    },
+    transaction: () => transaction(),
+    close: () => undefined,
+  };
+  return {
+    open: (name: string, wanted: number) => {
+      opened.push(name);
+      const req: Req = {};
+      later(() => {
+        req.result = db;
+        if (version < wanted) { version = wanted; req.onupgradeneeded?.(); }
+        req.onsuccess?.({ target: req });
+      });
+      return req;
+    },
+    rows: () => [...(stores.get("orders")?.rows.values() ?? [])],
+    seed: (rows: Row[]) => { for (const row of rows) stores.get("orders")!.rows.set(String(row.k), row); },
+    opened,
+  };
+}
+
+function loadWorker(indexedDB: unknown) {
+  const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
+  const notifications: string[] = [];
+  const self = {
+    addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) => { handlers[name] = handler; },
+    location: { origin },
+    navigator: { language: "en-GB" },
+    indexedDB,
+    registration: { showNotification: async (title: string) => { notifications.push(title); } },
+    clients: { matchAll: async () => [], openWindow: async () => undefined },
+  };
+  runInNewContext(swSource, { self, caches: {}, fetch, Request, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout,
+    IDBKeyRange: { upperBound: (upper: number) => ({ upper }) } });
+  return {
+    notifications,
+    push: async (payload: unknown) => {
+      let work: Promise<unknown> = Promise.resolve();
+      handlers.push!({ data: { json: () => payload }, waitUntil: (promise: Promise<unknown>) => { work = promise; } });
+      await work;
+    },
+  };
+}
+
+const id = (n: number) => `0d4b7c1e-2f3a-4b5c-8d6e-${String(n).padStart(12, "0")}`;
+const tableOrder = { table: "4", name: "Mona", items: [{ q: 2, n: "Latte", o: ["Oat"] }], note: "No sugar", b: "biz1", p: "page1", o: id(1) };
+
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe("pager orders kept on the phone by the service worker", () => {
+  it("keeps each order with its page and server id, still shows the notification, and keeps no test ring", async () => {
+    const idb = fakeIndexedDb();
+    const sw = loadWorker(idb);
+    await sw.push(tableOrder);
+    await sw.push({ kind: "test", b: "biz1", p: "page1" });
+    await sw.push({ table: "", name: "Ali", items: [{ q: 1, n: "Tea" }], b: "biz1", p: "page2", m: "delivery", ph: "01012345678", ad: "12 Nile St", s: 1, o: id(2) });
+    expect(sw.notifications).toEqual(["Table 4 · Mona", "Test ring", "Delivery · Ali"]);
+    const rows = idb.rows();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ k: id(1), id: id(1), b: "biz1", p: "page1", table: "4", name: "Mona", note: "No sugar" });
+    expect(rows[1]).toMatchObject({ k: id(2), p: "page2", mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true });
+  });
+
+  it("keeps the first copy when the same order is pushed again (a retry to this phone)", async () => {
+    const idb = fakeIndexedDb();
+    const sw = loadWorker(idb);
+    await sw.push(tableOrder);
+    await sw.push({ ...tableOrder, name: "Changed" });
+    expect(idb.rows()).toHaveLength(1);
+    expect(idb.rows()[0]).toMatchObject({ name: "Mona" });
+  });
+
+  it("drops orders older than 60 days and the oldest beyond 5,000", async () => {
+    const idb = fakeIndexedDb();
+    const sw = loadWorker(idb);
+    await sw.push(tableOrder);
+    const now = Date.now();
+    idb.seed([{ k: "old", p: "page1", receivedAt: now - 61 * 864e5 }, ...Array.from({ length: 5000 }, (_, n) => ({ k: `r${n}`, p: "page1", receivedAt: now - 864e5 + n }))]);
+    await sw.push({ ...tableOrder, o: id(3) });
+    const keys = idb.rows().map((row) => row.k);
+    expect(keys).not.toContain("old");
+    expect(keys).toHaveLength(5000);
+    expect(keys).toContain(id(3));
+    expect(keys).not.toContain("r0");
+  });
+
+  it("uses the same limits as the owner app's history screen states", async () => {
+    const { KEEP_DAYS, KEEP_MAX } = await import("@/apps/owner/order-history/store");
+    expect(swSource).toContain(`const ORDER_DAYS = ${KEEP_DAYS};`);
+    expect(swSource).toContain(`const ORDER_MAX = ${KEEP_MAX};`);
+  });
+
+  it("still shows the notification when the phone has no IndexedDB or it fails to open", async () => {
+    const none = loadWorker(undefined);
+    await none.push(tableOrder);
+    const broken = loadWorker({ open: () => { const req: Req = {}; later(() => req.onerror?.({})); return req; } });
+    await broken.push(tableOrder);
+    expect([...none.notifications, ...broken.notifications]).toEqual(["Table 4 · Mona", "Table 4 · Mona"]);
+  });
+});
+
+describe("order history in the owner app", () => {
+  it("lists only this page's orders newest first, marks them, and clears only this page", async () => {
+    const idb = fakeIndexedDb();
+    const sw = loadWorker(idb);
+    await sw.push(tableOrder);
+    await sw.push({ ...tableOrder, table: "7", o: id(4) });
+    await sw.push({ ...tableOrder, p: "page2", o: id(5) });
+    vi.stubGlobal("indexedDB", idb);
+    const store = await import("@/apps/owner/order-history/store");
+    let rows = await store.listKeptOrders("page1");
+    expect(rows.map((row) => row.table)).toEqual(["7", "4"]);
+    await store.markKeptOrder(id(1), "stamped");
+    await store.markKeptOrder(id(1), "done");
+    await store.markKeptOrder(id(4), "ignored");
+    await store.markKeptOrder("missing", "done");
+    rows = await store.listKeptOrders("page1");
+    expect(rows.map((row) => row.state)).toEqual(["ignored", "stamped"]);
+    expect(await store.clearKeptOrders("page1")).toBe(2);
+    expect(await store.listKeptOrders("page1")).toEqual([]);
+    expect((await store.listKeptOrders("page2")).map((row) => row.id)).toEqual([id(5)]);
+  });
+});
+
+describe("order history CSV", () => {
+  const at = new Date(2026, 11, 12, 14, 5).getTime();
+  const order = (extra: Partial<KeptOrder>): KeptOrder => ({ key: "k", pageId: "page1", table: "4", name: "Mona", items: [{ q: 2, n: "Latte", o: ["Oat"] }], note: "", truncated: 0, receivedAt: at, ...extra });
+
+  it("starts with a BOM, uses the phone's local time and one row per order", () => {
+    const csv = buildOrderCsv([order({ id: id(1), state: "done", note: "No sugar" }),
+      order({ table: "", mode: "pickup", phone: "201012345678", details: "8 pm", truncated: 3, flagged: true })], "en");
+    expect(csv.startsWith("\uFEFF\"Received\",\"Type\"")).toBe(true);
+    const lines = csv.slice(1).trim().split("\r\n");
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe(`"2026-12-12 14:05","Table","4","Mona","","","2 × Latte (Oat)","2","No sugar","Done","","${id(1)}"`);
+    expect(lines[2]).toBe(`"2026-12-12 14:05","Pickup","","Mona","201012345678","8 pm","2 × Latte (Oat); +3 more","2","","Open","Yes",""`);
+  });
+
+  it("writes Arabic headers and words for an Arabic owner", () => {
+    const csv = buildOrderCsv([order({ items: [{ q: 1, n: "شاي" }], state: "stamped" })], "ar");
+    expect(csv).toContain("\"وقت الوصول\",\"النوع\"");
+    expect(csv).toContain("\"طاولة\",\"4\",\"Mona\",\"\",\"\",\"1 × شاي\",\"1\",\"\",\"مختوم\"");
+  });
+
+  it("never lets a guest's text run as a spreadsheet formula", () => {
+    expect(csvCell("=HYPERLINK(\"x\")")).toBe("\"'=HYPERLINK(\"\"x\"\")\"");
+    expect(csvCell(" +1")).toBe("\"' +1\"");
+    expect(csvCell("Latte")).toBe("\"Latte\"");
+  });
+});

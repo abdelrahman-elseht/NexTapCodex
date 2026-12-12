@@ -24,6 +24,10 @@ export type StampPagerOrder = (orderId: string, idempotencyKey: string) => Promi
 
 const newStampKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 
+/** Puts Done, Ignored or Stamped on this phone's copy of the order; the history code loads only when it is used. */
+const markKeptOrder = (id: string, state: "done" | "ignored" | "stamped") =>
+  void import("../order-history/store").then((history) => history.markKeptOrder(id, state)).catch(() => undefined);
+
 const text = (value: unknown, max: number) => typeof value === "string" ? value.slice(0, max) : "";
 
 /** Reads `#order=<base64url JSON>`; anything that does not look like an order is ignored. */
@@ -33,25 +37,29 @@ export function readPagerOrder(hash: string): PagerOrder | null {
   try {
     const base64 = match[1]!.replace(/-/g, "+").replace(/_/g, "/");
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-    const raw = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
-    const items = Array.isArray(raw.items) ? raw.items.slice(0, 40).flatMap((item) => {
-      if (!item || typeof item !== "object") return [];
-      const entry = item as Record<string, unknown>;
-      const options = Array.isArray(entry.o) ? entry.o.slice(0, 8).map((option) => text(option, 60)).filter(Boolean) : [];
-      const quantity = Number(entry.q);
-      return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}) }];
-    }) : [];
-    const receivedAt = Number(raw.receivedAt);
-    const id = typeof raw.id === "string" && /^[0-9a-f-]{36}$/.test(raw.id) ? raw.id : null;
-    const mode = raw.mode === "delivery" || raw.mode === "pickup" ? raw.mode : null;
-    const phone = mode && typeof raw.phone === "string" && /^\d{7,15}$/.test(raw.phone) ? raw.phone : null;
-    const details = mode ? text(raw.details, 200) : "";
-    return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
-      ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}),
-      ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}) };
+    return cleanPagerOrder(JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>);
   } catch {
     return null;
   }
+}
+
+/** Keeps only the order fields this app knows, in their limits. Also used for orders kept on the phone (order-history/). */
+export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
+  const items = Array.isArray(raw.items) ? raw.items.slice(0, 40).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const entry = item as Record<string, unknown>;
+    const options = Array.isArray(entry.o) ? entry.o.slice(0, 8).map((option) => text(option, 60)).filter(Boolean) : [];
+    const quantity = Number(entry.q);
+    return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}) }];
+  }) : [];
+  const receivedAt = Number(raw.receivedAt);
+  const id = typeof raw.id === "string" && /^[0-9a-f-]{36}$/.test(raw.id) ? raw.id : null;
+  const mode = raw.mode === "delivery" || raw.mode === "pickup" ? raw.mode : null;
+  const phone = mode && typeof raw.phone === "string" && /^\d{7,15}$/.test(raw.phone) ? raw.phone : null;
+  const details = mode ? text(raw.details, 200) : "";
+  return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
+    ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}),
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}) };
 }
 
 /** Moves an already open owner app to the order a notification tap sent, so the owner is not asked to sign in again. */
@@ -92,7 +100,7 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
     setBusy(true); setFailed(false);
     const ok = await onMark(order.id, action).catch(() => false);
     setBusy(false);
-    if (ok) close(); else setFailed(true);
+    if (ok) { markKeptOrder(order.id, action === "done" ? "done" : "ignored"); close(); } else setFailed(true);
   };
   const stamp = async () => {
     if (!order.id || !onStamp || stamping) return;
@@ -101,7 +109,7 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
     setStamping(false);
     // A dropped connection keeps the key, so a second tap still gives one stamp.
     if (answer.ok || answer.error !== "offline") stampKey.current = newStampKey();
-    if (answer.ok) { setStamped(answer); return; }
+    if (answer.ok) { setStamped(answer); markKeptOrder(order.id, "stamped"); return; }
     setStampError(stampProblem(answer.error, ar, "nextStampAt" in answer ? answer.nextStampAt : null));
   };
   const chat = order.phone ? whatsappLink(order.phone) : null;

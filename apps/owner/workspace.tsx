@@ -1,7 +1,7 @@
 // Owns owner workspace navigation and route composition.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BellRing, Building2, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
+import { BellRing, Building2, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
 import { LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
@@ -33,6 +33,7 @@ const Analytics = lazy(() => import("./screens/analytics"));
 const Leads = lazy(() => import("./screens/leads"));
 const WifiSettings = lazy(() => import("./screens/wifi"));
 const PagerDevices = lazy(() => import("./screens/pager-devices"));
+const OrderHistory = lazy(() => import("./screens/order-history"));
 const UrlRequests = lazy(() => import("./screens/url-requests"));
 const Collaborators = lazy(() => import("./screens/collaborators"));
 // Counter mode (looping ring for new orders, counter-ring/) loads only on a phone that turned it on.
@@ -66,6 +67,7 @@ export function navGroups(
         ["wifi", text.wifi, Wifi],
         ...(showPagerDevices
           ? [["pager-devices", locale === "en" ? "Pager devices" : "أجهزة الاستدعاء", BellRing] as [string, string, LucideIcon],
+            ["order-history", locale === "en" ? "Order history" : "سجل الطلبات", ReceiptText] as [string, string, LucideIcon],
             ["loyalty", locale === "en" ? "Loyalty stamps" : "أختام الولاء", Stamp] as [string, string, LucideIcon]]
           : []),
       ],
@@ -325,6 +327,10 @@ function OwnerWorkspace({
               locale={locale}
             /></Suspense>
           }
+        />
+        <Route
+          path="order-history"
+          element={<Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
         />
         <Route
           path="loyalty"

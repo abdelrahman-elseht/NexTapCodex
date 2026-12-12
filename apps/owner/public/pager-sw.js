@@ -1,7 +1,7 @@
 /* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
-/* global self, URL, TextEncoder, btoa, caches, fetch, Request, MessageChannel, setTimeout, clearTimeout */
+/* global self, URL, TextEncoder, btoa, caches, fetch, Request, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
 /* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files
-   only) · push (asks an open app in counter mode to ring first) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
+   only) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
 
 // The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
 // empty, so nothing is cached and every request goes to the network as before.
@@ -84,6 +84,9 @@ self.addEventListener("push", (event) => {
   try { data.open = orderUrl(data); } catch { data.open = ""; }
   data.at = Date.now();
   data.test = isTest;
+  // Order history (apps/owner/order-history/): this phone keeps the order for itself; nothing goes to a server.
+  const kept = order ? keepOrder({ ...order, k: orderId || `${order.receivedAt}-${Math.random().toString(36).slice(2)}`,
+    b: safeId(payload.b) ? payload.b : "", p: safeId(payload.p) ? payload.p : "" }) : null;
   event.waitUntil((async () => {
     // An owner app open on screen with counter mode on rings on a loop itself; then this notification is silent so the
     // phone never plays two sounds. It is still shown: iPhone needs a notification for every push.
@@ -102,8 +105,43 @@ self.addEventListener("push", (event) => {
       requireInteraction: true,
       data,
     });
+    await kept;
   })());
 });
+
+// Kept in IndexedDB on this phone only, for ORDER_DAYS days and at most ORDER_MAX orders (oldest go first). Never rejects,
+// so a full or blocked store can't stop the notification. The app reads it in order-history/store.ts (same names).
+const ORDER_DAYS = 60;
+const ORDER_MAX = 5000;
+function keepOrder(record) {
+  return new Promise((done) => {
+    const open = self.indexedDB?.open("nextap-orders", 1);
+    if (!open) { done(); return; }
+    open.onupgradeneeded = () => open.result.createObjectStore("orders", { keyPath: "k" }).createIndex("at", "receivedAt");
+    open.onerror = () => done();
+    open.onsuccess = () => {
+      try {
+        const tx = open.result.transaction("orders", "readwrite");
+        const store = tx.objectStore("orders");
+        tx.oncomplete = tx.onerror = tx.onabort = () => { open.result.close(); done(); };
+        // A repeated push of the same order keeps the first copy and its Done/Stamped mark.
+        store.add(record).onerror = (event) => { event.preventDefault(); event.stopPropagation(); };
+        const old = store.index("at");
+        old.openKeyCursor(IDBKeyRange.upperBound(Date.now() - ORDER_DAYS * 864e5)).onsuccess = (event) => {
+          const cursor = event.target.result;
+          if (cursor) { store.delete(cursor.primaryKey); cursor.continue(); }
+        };
+        store.count().onsuccess = (event) => {
+          let extra = event.target.result - ORDER_MAX;
+          if (extra > 0) old.openKeyCursor().onsuccess = (next) => {
+            const cursor = next.target.result;
+            if (cursor && extra-- > 0) { store.delete(cursor.primaryKey); cursor.continue(); }
+          };
+        };
+      } catch { done(); }
+    };
+  });
+}
 
 // Counter mode (apps/owner/counter-ring/): asks each visible owner window whether it will ring for this order. A window
 // answers "ringing" only once its sound has started; no answer within RING_ANSWER_MS counts as no.
