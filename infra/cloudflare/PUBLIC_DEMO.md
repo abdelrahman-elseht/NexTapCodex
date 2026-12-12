@@ -31,15 +31,13 @@ The demo owner is the owner of the seeded business (biz-test-001) with every own
 so pages, catalog, pager, loyalty, schedule, Wi-Fi leads and tracking all open (tests/fixtures/public-demo/owner-link.sql,
 applied on every deploy). A business made in the demo staff app links to the same owner and gets every module, as locally.
 
-## Pager on the demo (optional)
+## Pager on the demo
 
-Without keys the Pager devices page opens, but no phone can connect and Test ring says the pager isn't set up. To turn it on:
-
-1. On your computer, in the repository folder: `npx web-push generate-vapid-keys`. It prints a public and a private key.
-2. GitHub: **Settings > Environments > staging**, add three secrets: `DEMO_VAPID_PUBLIC_KEY` (public key),
-   `DEMO_VAPID_PRIVATE_KEY` (private key) and `DEMO_VAPID_SUBJECT` (`https://nextap-public-demo-owner.<sub>.workers.dev`).
-   Use a pair made only for the demo, never the production pair.
-3. Re-run the latest Public demo run. Keep the same pair afterwards: a new pair disconnects every connected phone.
+The deploy handles the pager's push keys itself (scripts/demo-pager-keys.mjs): the first deploy makes one key pair for the
+demo and stores it as Worker secrets on both demo Workers, with the owner demo's address as the push subject; later deploys
+keep it, so connected phones keep ringing. No key is printed or committed. To use a pair of your own instead, add
+`DEMO_VAPID_PUBLIC_KEY`, `DEMO_VAPID_PRIVATE_KEY` and `DEMO_VAPID_SUBJECT` as staging secrets (a new pair disconnects every
+connected phone).
 
 On an iPhone the owner app has to be added to the Home Screen (Share > Add to Home Screen) and opened from there before
 it can connect, as on the real site.

@@ -76,21 +76,13 @@ jobs:
       - name: Deploy the owner demo
         if: steps.ready.outputs.go == 'true'
         run: npx wrangler deploy --config .wrangler/demo-hosted/owner/wrangler.json
-      # The pager's Web Push keys (guide: "Pager on the demo"). Optional: without the three secrets the pager page opens
-      # but no phone can connect. Both Workers need them: the owner app connects phones, the staff Worker serves the
-      # customer page whose on-site orders ring them. Values go to Cloudflare as Worker secrets, never into the log.
+      # The pager's Web Push keys (owner, Dec 12: no manual step). The first deploy makes one pair for the demo and stores it
+      # as Worker secrets on both demo Workers; later deploys keep it, so connected phones keep ringing. Optional
+      # DEMO_VAPID_* secrets replace it. No key is printed (scripts/demo-pager-keys.mjs).
       - name: Give the demo its pager keys
         if: steps.ready.outputs.go == 'true'
         env:
-          VAPID_PUBLIC_KEY: ${{ secrets.DEMO_VAPID_PUBLIC_KEY }}
-          VAPID_PRIVATE_KEY: ${{ secrets.DEMO_VAPID_PRIVATE_KEY }}
-          VAPID_SUBJECT: ${{ secrets.DEMO_VAPID_SUBJECT }}
-        run: |
-          if [ -z "$VAPID_PUBLIC_KEY" ] || [ -z "$VAPID_PRIVATE_KEY" ] || [ -z "$VAPID_SUBJECT" ]; then
-            echo "::notice::No DEMO_VAPID_* secrets, so pager phones can't connect on the demo (infra/cloudflare/PUBLIC_DEMO.md)."
-            exit 0
-          fi
-          keys="$RUNNER_TEMP/pager-keys.json"
-          node -e 'const e=process.env;process.stdout.write(JSON.stringify({VAPID_PUBLIC_KEY:e.VAPID_PUBLIC_KEY,VAPID_PRIVATE_KEY:e.VAPID_PRIVATE_KEY,VAPID_SUBJECT:e.VAPID_SUBJECT}))' > "$keys"
-          for app in staff owner; do npx wrangler secret bulk "$keys" --config ".wrangler/demo-hosted/$app/wrangler.json"; done
-          rm -f "$keys"
+          DEMO_VAPID_PUBLIC_KEY: ${{ secrets.DEMO_VAPID_PUBLIC_KEY }}
+          DEMO_VAPID_PRIVATE_KEY: ${{ secrets.DEMO_VAPID_PRIVATE_KEY }}
+          DEMO_VAPID_SUBJECT: ${{ secrets.DEMO_VAPID_SUBJECT }}
+        run: node scripts/demo-pager-keys.mjs
