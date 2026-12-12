@@ -250,6 +250,29 @@ describe("customer lazy loader and the intro", () => {
     expect(h.appended.filter((r) => r.src?.endsWith("/phone.js"))).toHaveLength(2);
   });
 
+  it("downloads phone.js beside the cart's files when the page can need it (loyalty, delivery or pickup), once the intro has ended", async () => {
+    const cases: Array<[Record<string, unknown>, boolean]> = [
+      [{ settings: { orderModes: ["dine_in"] } }, false],
+      [{ loyalty: { line: null }, settings: { orderModes: ["dine_in"] } }, true],
+      [{ settings: { orderModes: ["dine_in", "delivery"] } }, true],
+      [{ settings: { orderModes: ["pickup"] } }, true],
+    ];
+    for (const [data, expected] of cases) {
+      const { h } = boot();
+      h.document.documentElement = { dataset: { intro: "run" } };
+      h.document.getElementById = ((id: string) => (id === "nextap-site-data" ? { textContent: JSON.stringify(data) } : null)) as never;
+      await run(h);
+      h.windowListeners.dispatch("load", {});
+      h.timers.forEach((fn) => fn());
+      const preloads = () => h.appended.filter((r) => r.href?.endsWith("/profile-assets/site/cart.js"));
+      expect(preloads()).toHaveLength(0);   // nothing is downloaded ahead while the intro plays
+      h.document.documentElement.dataset.intro = "off";
+      h.windowListeners.dispatch("nextap:intro", {});
+      expect(preloads()).toHaveLength(1);
+      expect(h.appended.some((r) => r.href?.endsWith("/profile-assets/site/phone.js"))).toBe(expected);
+    }
+  });
+
   it("tries a group again when one of its files fails, without waiting for a tap", async () => {
     const { h, catalogTab } = boot();
     await run(h);

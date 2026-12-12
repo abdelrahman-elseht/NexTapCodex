@@ -63,7 +63,13 @@
   });
 
   // phone.js is no group: cart.js asks for it (window.SitePhone) on delivery or pickup checkout, or on-site with loyalty on, so
-  // other guests and people browsing never download it. A failed load is tried again on the next call.
+  // other guests and people browsing never download it. A failed load is tried again on the next call. A page that can need it
+  // (loyalty on, or delivery or pickup offered) downloads it with the cart's files when the intro ends (download below), so the
+  // number field is there the moment the cart opens, not a request later.
+  const needsPhone = () => {
+    const data = JSON.parse(document.getElementById('nextap-site-data')?.textContent || '{}');
+    return data.loyalty || data.settings?.orderModes?.some((mode) => mode !== 'dine_in');
+  };
   window.SitePhone = () => loadScript('phone').catch(() => {});
   // sent-order.js: a table order kept locked until staff confirm it; cart.js asks for it only when there is one.
   window.SiteSentOrder = () => loadScript('sent-order').then(() => globalThis.SiteSentOrder(), () => {});
@@ -128,21 +134,13 @@
   ['pointerover', 'pointerdown', 'touchstart', 'focusin'].forEach((type) => document.addEventListener(type, onIntent, { capture: true, passive: true }));
 
   // Proximity: the Wi-Fi control starts its group one viewport before it reaches the screen. Product cards are made by catalog.js, so the catalog tab trigger covers them.
-  const proximity = [
-    ['[aria-controls="wifi-sheet"]', 'windows'],
-  ];
   if ('IntersectionObserver' in window) {
-    const groupOf = new Map();
     const observer = new IntersectionObserver((entries) => {
-      entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
-        observer.unobserve(entry.target);
-        ensure(groupOf.get(entry.target), 'proximity');
-      });
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      ensure('windows', 'proximity');
     }, { rootMargin: '100% 0px' });
-    proximity.forEach(([selector, group]) => document.querySelectorAll(selector).forEach((el) => {
-      groupOf.set(el, group);
-      observer.observe(el);
-    }));
+    document.querySelectorAll('[aria-controls="wifi-sheet"]').forEach((el) => observer.observe(el));
   }
 
   // The intro (about 6 s) covers the page: the tab bar counts as visible only after it ends. The inline preloader gate
@@ -180,7 +178,7 @@
   // (during the intro on a first visit, when the network is otherwise idle). Nothing runs until a trigger above or the
   // idle fallback below, so the intro and the first scroll are not slowed, and the first tap finds the code ready.
   const download = () => {
-    const urls = [assetUrl(`${base}site-overlay.css`), ...Object.values(GROUPS).flatMap((group) => group.scripts.map(scriptUrl))];
+    const urls = [assetUrl(`${base}site-overlay.css`), ...Object.values(GROUPS).flatMap((group) => group.scripts.map(scriptUrl)), ...(needsPhone() ? [scriptUrl('phone')] : [])];
     urls.forEach((href) => {
       if (document.querySelector(`link[rel="preload"][href="${href}"]`)) return;
       const link = document.createElement('link');
