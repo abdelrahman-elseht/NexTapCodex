@@ -192,7 +192,7 @@ describe("pager service worker and counter mode", () => {
 
   // The codespace (and any host that answers the app page only to a page request) gives a plain fetch of /owner/ no page;
   // the iPhone then had nothing saved and Safari showed "FetchEvent.respondWith received an error".
-  const offlineWorker = (options: { pageOnlyForHtml?: boolean } = {}) => {
+  const offlineWorker = (options: { pageOnlyForHtml?: boolean; openFails?: boolean } = {}) => {
     const built = swSource.replace('const PRECACHE = { version: "dev", files: [] };', 'const PRECACHE = { version: "v1", files: ["/owner/assets/index-abc.js"] };');
     const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
     const saved = new Map<string, Response>();
@@ -209,7 +209,7 @@ describe("pager service worker and counter mode", () => {
     const self = { addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) => { handlers[name] = handler; }, location: { origin }, navigator: { language: "en" },
       registration: { showNotification: async () => undefined }, clients: { matchAll: async () => [] } };
     const RequestAt = class extends Request { constructor(input: string, init?: RequestInit) { super(new URL(input, origin), init); } };
-    runInNewContext(built, { self, caches: { open: async () => cache, keys: async () => [] }, fetch: net, Request: RequestAt, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout, Boolean });
+    runInNewContext(built, { self, caches: { open: async () => { if (options.openFails) throw new TypeError("cache unavailable"); return cache; }, match: async () => undefined, keys: async () => [] }, fetch: net, Request: RequestAt, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout, Boolean });
     const install = async () => {
       let installed: Promise<unknown> = Promise.resolve();
       handlers.install!({ waitUntil: (work: Promise<unknown>) => { installed = work; } });
@@ -255,6 +255,14 @@ describe("pager service worker and counter mode", () => {
     const worker = offlineWorker();
     worker.state.online = false;
     await worker.install();
+    const offline = await worker.open("/owner/businesses/b/pages/p/pager-devices");
+    expect(offline!.status).toBe(503);
+    expect(await offline!.text()).toContain("No connection");
+  });
+
+  it("shows the offline page when opening offline and the cache cannot be opened", async () => {
+    const worker = offlineWorker({ openFails: true });
+    worker.state.online = false;
     const offline = await worker.open("/owner/businesses/b/pages/p/pager-devices");
     expect(offline!.status).toBe(503);
     expect(await offline!.text()).toContain("No connection");

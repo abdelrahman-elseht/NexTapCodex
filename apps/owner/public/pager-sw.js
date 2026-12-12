@@ -1,6 +1,6 @@
 /* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
 /* global self, URL, TextEncoder, btoa, caches, fetch, Request, Response, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
-/* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files;
+/* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files; offline misses return an old cached file or 504;
    an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
 
 // The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
@@ -77,11 +77,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.origin !== self.location.origin || !LISTED.has(url.pathname)) return;
+  const offlineFile = () => caches.match(url.pathname).then((hit) => hit || new Response("", { status: 504, headers: { "cache-control": "no-store" } }))
+    .catch(() => new Response("", { status: 504, headers: { "cache-control": "no-store" } }));
   event.respondWith(caches.open(CACHE_NAME).then((cache) => cache.match(url.pathname).then((hit) => hit
     || fetch(request).then((response) => {
       if (response.ok) cache.put(url.pathname, response.clone()).catch(() => undefined);
       return response;
-    }))).catch(() => fetch(request)));
+    }).catch(offlineFile))).catch(() => fetch(request).catch(offlineFile)));
 });
 
 self.addEventListener("push", (event) => {

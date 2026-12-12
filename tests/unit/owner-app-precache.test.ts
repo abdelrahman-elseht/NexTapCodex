@@ -30,6 +30,14 @@ function loadWorker(source: string, options: { failing?: string[] } = {}) {
       match: async (key: string) => store(name).get(new URL(key, origin).pathname)?.clone(),
       put: async (key: string, response: Response) => { store(name).set(new URL(key, origin).pathname, response); },
     }),
+    match: async (key: string) => {
+      const path = new URL(key, origin).pathname;
+      for (const entries of stores.values()) {
+        const hit = entries.get(path);
+        if (hit) return hit.clone();
+      }
+      return undefined;
+    },
     keys: async () => [...stores.keys()],
     delete: async (name: string) => stores.delete(name),
   };
@@ -105,6 +113,26 @@ describe("owner app service worker (pager-sw.js)", () => {
     const answer = await miss.dispatch("fetch", { request: new Request(`${origin}/assets/overview-CCCCCCCC.js`) });
     expect((answer as unknown as Response).status).toBe(200);
     expect(miss.stores.get(`nextap-owner-app-${version}`)!.has("/assets/overview-CCCCCCCC.js")).toBe(true);
+  });
+
+  it("returns 504 when a listed file misses every cache while offline", async () => {
+    const worker = loadWorker(built, { failing: ["/assets/overview-CCCCCCCC.js"] });
+    const answer = await worker.dispatch("fetch", { request: new Request(`${origin}/assets/overview-CCCCCCCC.js`) });
+    expect((answer as unknown as Response).status).toBe(504);
+  });
+
+  it("uses a listed file kept in an older app cache when the network is offline", async () => {
+    const worker = loadWorker(built, { failing: ["/assets/overview-CCCCCCCC.js"] });
+    worker.stores.set("nextap-owner-app-oldversion", new Map([["/assets/overview-CCCCCCCC.js", new Response("old file", { status: 200 })]]));
+    const answer = await worker.dispatch("fetch", { request: new Request(`${origin}/assets/overview-CCCCCCCC.js`) });
+    expect(await (answer as unknown as Response).text()).toBe("old file");
+  });
+
+  it("uses a listed file cache hit while the network is offline", async () => {
+    const worker = loadWorker(built, { failing: ["/assets/overview-CCCCCCCC.js"] });
+    worker.stores.set(`nextap-owner-app-${version}`, new Map([["/assets/overview-CCCCCCCC.js", new Response("saved file", { status: 200 })]]));
+    const answer = await worker.dispatch("fetch", { request: new Request(`${origin}/assets/overview-CCCCCCCC.js`) });
+    expect(await (answer as unknown as Response).text()).toBe("saved file");
   });
 
   it("leaves index.html, API calls, writes, other files and other sites to the network", async () => {
