@@ -1,5 +1,5 @@
-// Owns the N logo artwork drawn in the centre of a stored Wi-Fi QR. Generated from the gold swarm source (n-logo.js); do not edit by hand.
-// Excludes QR matrix, layout and placement rules (wifi-qr-svg.ts).
+// Owns the N logo artwork drawn in the centre of NexTap QR codes (Wi-Fi and profile). Generated from the gold swarm source (n-logo.js); do not edit by hand.
+// Excludes QR matrix, layout and placement rules (branded-qr.ts).
 export const N_LOGO = {
   "width": 413,
   "height": 322,

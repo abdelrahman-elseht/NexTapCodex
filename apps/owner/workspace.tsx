@@ -1,7 +1,7 @@
 // Owns owner workspace navigation and route composition.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BellRing, Building2, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
+import { BellRing, Building2, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, QrCode, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
 import { LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
@@ -25,6 +25,7 @@ const LoyaltySettings = lazy(() => import("./screens/loyalty"));
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
+const ShareScreen = lazy(() => import("./screens/share/share-screen"));
 const LiveEditor = lazy(() => import("./screens/live-editor/live-editor-screen"));
 const Catalog = lazy(() => import("./screens/catalog"));
 const Schedules = lazy(() => import("./screens/schedules"));
@@ -49,7 +50,7 @@ export function navGroups(
 ): NavigationGroup[] {
   const text = labels[locale];
   const groups: Array<[string, Array<[string, string, LucideIcon]>]> = [
-    [text.groups[0], [["overview", text.overview, LayoutDashboard]]],
+    [text.groups[0], [["overview", text.overview, LayoutDashboard], ["share", locale === "en" ? "Share & QR code" : "المشاركة ورمز QR", QrCode]]],
     [
       text.groups[1],
       [
@@ -258,6 +259,10 @@ function OwnerWorkspace({
           element={
             <Suspense fallback={<LoadingState />}><Overview businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} /></Suspense>
           }
+        />
+        <Route
+          path="share"
+          element={<Suspense fallback={<LoadingState />}><ShareScreen businessId={businessId} pageId={pageId} locale={locale} pages={activeBusiness?.pages ?? []} /></Suspense>}
         />
         <Route
           path="pages/*"

@@ -1,6 +1,7 @@
 /** Staff API boundary. It describes supported Worker endpoints and leaves authorization to the server. */
 import { ApiRequestError, createApiClient, type ApiError, type ApiResult } from "@/apps/shared";
 import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
+import type { QrStyle } from "@/workers/phase1-foundation/src/domain/qr-style";
 
 const api = createApiClient({ fetcher: (...args) => globalThis.fetch(...args) });
 const businessPath = (businessId: string) => `/admin/businesses/${encodeURIComponent(businessId)}`;
@@ -58,6 +59,15 @@ export interface StaffOverview {
   pages: Array<{ pageId: string; parentPageId: string | null; pageKind: string; title: string; slug: string; templateId: string; availabilityState: string; draftRevision: number; revision: number; archivedAt: string | null; publicationVersion: number; updatedAt: string; activeScheduleCount: number; publishedPublicationId: string | null }>;
   recentActivity: Array<{ id: string; actorId: string; operation: string; entityType: string; entityId: string; outcome: string; createdAt: string }>;
   cardsByState: Array<{ state: string; count: number }>;
+}
+
+/** A business's profile QR look and every page's canonical /b/ address, for the staff style editor and downloads. */
+export interface StaffQrShare {
+  businessName: string;
+  style: QrStyle;
+  revision: number;
+  logoFile: string | null;
+  pages: Array<{ pageId: string; pageKind: string; title: string; slug: string; url: string | null; live: boolean }>;
 }
 
 export interface StaffBrandSettings {
@@ -176,6 +186,16 @@ export const staffApi = {
   },
   saveBrand(businessId: string, input: { expectedRevision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null }) {
     return api.request<StaffBrandSettings>(`${businessPath(businessId)}/brand`, { method: "PUT", body: JSON.stringify(input) }).then(unwrap);
+  },
+  qr(businessId: string, signal?: AbortSignal) {
+    return api.get<StaffQrShare>(`${businessPath(businessId)}/qr`, requestOptions(signal)).then(unwrap);
+  },
+  saveQrStyle(businessId: string, input: { expectedRevision: number; qrStyle: QrStyle | null }) {
+    return api.request<{ style: QrStyle; revision: number }>(`${businessPath(businessId)}/qr-style`, { method: "PUT", body: JSON.stringify(input) }).then(unwrap);
+  },
+  /** The brand logo's bytes for the QR preview and downloads; null when the business has none. */
+  brandLogo(businessId: string) {
+    return fetch(`${businessPath(businessId)}/brand/logo`, { credentials: "same-origin" }).then((response) => (response.ok ? response.blob() : null));
   },
   palettes(signal?: AbortSignal) {
     return api.get<{ palettes: StaffPalette[] }>("/admin/profile-palettes", requestOptions(signal)).then(unwrap);

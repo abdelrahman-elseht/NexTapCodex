@@ -6,6 +6,7 @@ import {
   CalendarClock,
   FileText,
   Package,
+  QrCode,
   Users,
 } from "lucide-react";
 import {
@@ -53,6 +54,10 @@ export default function QuickActionsMenu({
           <DropdownMenuItem onClick={() => go("pages")}>
             <FileText aria-hidden="true" />
             {en ? "Edit profile" : "تحرير الملف"}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => go("share")}>
+            <QrCode aria-hidden="true" />
+            {en ? "Share & QR code" : "المشاركة ورمز QR"}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => go("catalog")}>
             <Package aria-hidden="true" />

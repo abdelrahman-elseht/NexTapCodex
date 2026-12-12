@@ -2,6 +2,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getProfilePalette } from "./palettes";
+import { isDefaultQrStyle, storedQrStyle, type QrStyle } from "./qr-style";
 
 export type BusinessBrandPaletteId = string;
 
@@ -11,6 +12,8 @@ export interface BusinessBrandSettings {
   paletteId: BusinessBrandPaletteId;
   logoAssetId: string | null;
   coverAssetId: string | null;
+  /** The profile QR look (domain/qr-style.ts); the default when none is stored. */
+  qrStyle: QrStyle;
   updatedAt: string;
 }
 
@@ -20,6 +23,7 @@ interface BusinessBrandSettingsRow {
   palette_id: string | null;
   logo_media_asset_id: string | null;
   cover_media_asset_id: string | null;
+  qr_style_json: string | null;
   updated_at: string;
 }
 
@@ -27,7 +31,7 @@ export async function getBusinessBrandSettings(db: D1Database, businessId: strin
   assertBusinessId(businessId);
   await ensureBusinessBrandSettings(db, businessId);
   const row = await db.prepare(`SELECT business_id, revision, palette_id, logo_media_asset_id,
-      cover_media_asset_id, updated_at FROM business_brand_settings WHERE business_id = ?`)
+      cover_media_asset_id, qr_style_json, updated_at FROM business_brand_settings WHERE business_id = ?`)
     .bind(businessId).first<BusinessBrandSettingsRow>();
   if (!row) throw new DomainError("business_not_found", 404);
   const storedPaletteId = row.palette_id;
@@ -88,6 +92,35 @@ export async function updateBusinessBrandSettings(db: D1Database, input: {
   return getBusinessBrandSettings(db, input.businessId);
 }
 
+/** Saves the profile QR look (null or the default stores NULL), revision-fenced with the rest of the brand row, and audits it. */
+export async function updateBusinessQrStyle(db: D1Database, input: {
+  businessId: string;
+  expectedRevision: number;
+  qrStyle: QrStyle | null;
+  actorId: string;
+}): Promise<BusinessBrandSettings> {
+  assertBusinessId(input.businessId);
+  if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 1) throw new DomainError("invalid_revision", 400);
+  if (!input.actorId.trim()) throw new DomainError("invalid_actor", 400);
+  const json = input.qrStyle && !isDefaultQrStyle(input.qrStyle) ? JSON.stringify(input.qrStyle) : null;
+  await ensureBusinessBrandSettings(db, input.businessId);
+  const updatedAt = new Date().toISOString();
+  const writes = await db.batch([
+    db.prepare(`UPDATE business_brand_settings SET qr_style_json = ?, revision = revision + 1, updated_at = ?
+      WHERE business_id = ? AND revision = ?`).bind(json, updatedAt, input.businessId, input.expectedRevision),
+    db.prepare(`INSERT INTO audit_events
+      (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
+      SELECT ?, ?, 'business.qr_style.update', ?, 'business_brand_settings', ?, 'succeeded', ?, ?
+      WHERE changes() = 1`)
+      .bind(crypto.randomUUID(), input.actorId, input.businessId, input.businessId,
+        JSON.stringify({ revision: input.expectedRevision + 1, default: json === null }), updatedAt),
+  ]);
+  if (writes.some((write) => !write.success)) throw new DomainError("brand_settings_write_failed", 503);
+  if (writes[0]?.meta.changes !== 1) throw new DomainError("revision_conflict", 409);
+  if (writes[1]?.meta.changes !== 1) throw new DomainError("brand_audit_write_failed", 503);
+  return getBusinessBrandSettings(db, input.businessId);
+}
+
 export function isSupportedIanaTimezone(value: unknown): value is string {
   if (typeof value !== "string" || value.trim() !== value || value.length === 0 || value.length > 100) return false;
   try {
@@ -126,6 +159,7 @@ function mapSettings(row: BusinessBrandSettingsRow, paletteId: string): Business
     paletteId,
     logoAssetId: row.logo_media_asset_id,
     coverAssetId: row.cover_media_asset_id,
+    qrStyle: storedQrStyle(row.qr_style_json),
     updatedAt: row.updated_at,
   };
 }

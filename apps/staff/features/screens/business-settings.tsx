@@ -1,5 +1,5 @@
 /** Staff business settings: shared brand, plan tier, and business name/archive controls, used on Overview and Settings. */
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import { EmptyState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
@@ -12,6 +12,9 @@ import { formatStaffDate, staffLabels } from "../staff-labels";
 import { photoChoiceLabel } from "../staff-wording";
 import type { StaffBusinessMediaAsset } from "../staff-api";
 
+// The QR drawing code loads only when Settings opens, never with the staff app's first screen.
+const QrStyleCard = lazy(() => import("./qr-style-card"));
+
 /** Brand, plan tier, and business name/archive cards; the caller owns the overview request so a rename refreshes its header too. */
 export function BusinessSettings({ businessId, locale, overviewState, reloadOverview }: { businessId: string; locale: "en" | "ar"; overviewState: LoadState<StaffOverview>; reloadOverview: () => void }) {
   const ar = locale === "ar";
@@ -19,6 +22,7 @@ export function BusinessSettings({ businessId, locale, overviewState, reloadOver
   const brand = useRequest((signal) => staffApi.brand(businessId, signal), `brand:${businessId}`);
   return <>
       <Card><CardHeader><CardTitle>{labels.brand}</CardTitle><CardDescription>{ar ? "إعدادات العمل المشتركة لكل الصفحات." : "Shared identity settings used by all pages in this business."}</CardDescription></CardHeader><CardContent><Region state={brand.state} retry={brand.reload} empty={<EmptyState title={ar ? "تعذر تحميل إعدادات العلامة" : "Brand settings unavailable"} description={ar ? "تعذر العثور على إعدادات العلامة الحالية." : "No current brand settings were returned."} />}>{(settings) => <BrandSettingsEditor key={settings.revision} value={settings} businessId={businessId} locale={locale} onSaved={brand.reload} />}</Region></CardContent></Card>
+      <Card><CardHeader><CardTitle>{ar ? "رمز QR للصفحات" : "Profile QR code"}</CardTitle><CardDescription>{ar ? "شكل رمز QR الذي يطبعه أصحاب النشاط لكل فرع، وتنزيل رموز كل الصفحات." : "The look of the QR owners print for each branch, and downloads for every page."}</CardDescription></CardHeader><CardContent><Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}><QrStyleCard businessId={businessId} locale={locale} /></Suspense></CardContent></Card>
       <PlanTierCard businessId={businessId} locale={locale} />
       <Region state={overviewState} retry={reloadOverview} empty={null}>{(data) => <BusinessLifecycle business={data.business} businessId={businessId} locale={locale} onSaved={reloadOverview} />}</Region>
   </>;
