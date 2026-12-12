@@ -163,6 +163,7 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Cause: the browser found the first screen's files late (stylesheets, fonts, cover, logo, quick-action icons and the first Services photos are only named inside CSS or scripts), and hidden Catalog-tab photos plus the cart and window scripts shared the 400 kbps line during the intro.
 - Fix (bb45730): `site-reveal-preloads.ts` puts preload links for those files in the head; Catalog-tab photos and the cart/windows script groups wait for the intro to end; the first gallery card's extra photos start at intro end. Measured through the demo: reveal 6.66 s, Services and cover drawn at the reveal, gallery band ~11.5 s.
 - Side effect found after: Catalog opened soon after the intro showed blank chip and card photos for seconds, because `catalog.js` waited up to 6 s for the gallery extras before starting them. Being fixed with a staged photo queue.
+- Still open after the queue (4c4d43e): Catalog opened 0.5 s after the intro painted chips and cards about 6.5 s after the tap, the line full with the gallery's extra photos (~93 kB) and the cart scripts. Fix (Dec 12, not yet measured): while the Catalog tab is shown, `catalog.js` takes `src` off the gallery extras still downloading (the request ends, no error event) and puts it back when Home is shown. Keep: carousel.js must read an extra's address with `getAttribute('src')` at retry time, never keep its own copy.
 
 ## Gap under the checkout details card after switching order type (Dec 12)
 

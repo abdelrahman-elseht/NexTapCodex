@@ -889,6 +889,19 @@
   // What is on the catalog's screen starts through the observer above, whatever the queue is doing.
   const within = (imgs, ms) => Promise.race([Promise.all(imgs.map((img) => img && ready(img))), new Promise((go) => setTimeout(go, ms))]);
   const band = document.querySelector('.gallery-card')?.closest('section');
+  // The Catalog tab shown: the gallery's extra photos still downloading on Home (about 93 kB on a slow line) stop, so the
+  // catalog's chips and cards get the line; they start again when Home is shown (Dec 12: Catalog opened just after the intro
+  // painted its photos 6.5 s after the tap on Chrome 3G). A removed src ends the browser's request without an error event,
+  // and a pending decode() fails quietly (carousel.js and ready() catch it). Extras made while Catalog is up (after the
+  // page's load) are stopped by the queue below.
+  const extras = () => [...document.querySelectorAll('.gallery-card')].flatMap((c) => c._extras || []);
+  const tab = (i) => document.querySelector(`.tab[data-index="${i}"]`)?.hasAttribute('aria-current');
+  const hold = () => tab(1) && extras().forEach((img) => {
+    if (!img.complete) { img.dataset.held = img.getAttribute('src'); img.removeAttribute('src'); }
+  });
+  window.MutationObserver && new MutationObserver(() => hold() || tab(0) && extras().forEach((img) => {
+    if (img.dataset.held) { img.src = img.dataset.held; delete img.dataset.held; img.decode?.().catch(() => {}); }
+  })).observe(document.querySelector('.tabbar') || document.body, { subtree: true, attributeFilter: ['aria-current'] });
   async function loadInOrder() {
     const shown = views.map((v) => v.products.slice(0, PREVIEW_COUNT).map(cardPhoto));
     const batches = [[...offersEl.querySelectorAll('img.offer-img')], [...chipsEl.querySelectorAll('img.chip-photo')], ...shown,
@@ -896,7 +909,8 @@
     await within([firstPick], 3000);
     for (const [i, batch] of batches.entries()) {
       const at = band?.getBoundingClientRect();   // near the gallery on Home: on the stage (not parked) and within two screens
-      if (at && at.left >= 0 && at.bottom > 0 && at.top < 2 * innerHeight) await within([...band.querySelectorAll('.gallery-card')].flatMap((c) => c._extras), 3000);
+      if (at && at.left >= 0 && at.bottom > 0 && at.top < 2 * innerHeight) await within(extras(), 3000);
+      hold();
       batch.forEach((img) => startPhoto(img, i > 2 ? 'low' : 'high'));
       await within(batch, 1500);
     }
