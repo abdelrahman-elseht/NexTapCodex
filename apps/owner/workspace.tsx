@@ -12,6 +12,8 @@ import { ownerPath, ownerRequest } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
 import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
+import { readOrderStamp, type OrderStampAnswer } from "./screens/guest-card-share";
+import { ApiRequestError } from "@/apps/shared/api-client";
 import { QuickActions } from "./quick-actions";
 import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
@@ -242,7 +244,10 @@ function OwnerWorkspace({
       )}
       {/* A pager order opened from its notification; shown only once sign-in and access to this page are confirmed. */}
       {activePage && <PagerOrderCard locale={locale} onMark={(orderId, action) => ownerRequest<void>(ownerPath(businessId, pageId, `/pager/orders/${encodeURIComponent(orderId)}`),
-        { method: "POST", body: JSON.stringify({ action }) }).then(() => true, () => false)} />}
+        { method: "POST", body: JSON.stringify({ action }) }).then(() => true, () => false)}
+        onStamp={(orderId, idempotencyKey) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
+          { method: "POST", body: JSON.stringify({ idempotencyKey }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
+          (error: unknown) => ({ ok: false as const, error: error instanceof ApiRequestError ? error.code : "offline" }))} />}
       {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       <Routes>
         <Route index element={<Navigate to="overview" replace />} />

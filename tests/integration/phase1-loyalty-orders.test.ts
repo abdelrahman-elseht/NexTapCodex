@@ -146,6 +146,10 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(stamped.status).toBe(201);
     const result = await json(stamped);
     expect(result.card).toMatchObject({ stamps: 1, stampsNeeded: 3, firstName: "Ali", last3: "678" });
+    // The answer carries the reward's name and a second private link for the WhatsApp message with the count.
+    expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { url: expect.stringMatching(/\/b\//) } });
+    expect(result.link.token).not.toBe(cardToken);
+    expect((await json(await guestCard(result.link.token))).state).toBe("card");
     // A second tap on the same order, from the owner app or the counter, gives no second stamp.
     expect((await call(`${counter}/orders/${orderId}/stamp`, { body: { idempotencyKey: "order-0002" }, cookie })).status).toBe(409);
     expect((await call(`${settings}/orders/${orderId}/stamp`, { body: { idempotencyKey: "order-0003" } })).status).toBe(409);

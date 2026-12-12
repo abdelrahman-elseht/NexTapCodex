@@ -4,7 +4,7 @@
 // phone number from the public page. Stamping rules (gap between stamps, caps, loyalty off) stay in loyalty.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
+import { getProgram, stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
 import { counterTokenHash, newCounterToken } from "./loyalty-keys";
 
 /** Staff can stamp an order this long after it arrived. */
@@ -39,9 +39,11 @@ type ClaimRow = { phone_key: string; phone_last3: string; first_name: string | n
 
 /**
  * One stamp for one order, with the order's phone number. Refused when the order is unknown, older than
- * ORDER_STAMP_HOURS or already stamped; otherwise stampCard's rules apply. The guest's private card link becomes live.
+ * ORDER_STAMP_HOURS or already stamped; otherwise stampCard's rules apply. The guest's private card link becomes live, and
+ * a second link (`shareToken`) is made for the WhatsApp message with the count, so staff open WhatsApp with one tap.
  */
-export async function stampOrder(db: D1Database, actor: StampActor, orderId: string, idempotencyKey: string, now: Date): Promise<{ card: LoyaltyCardView; last3: string }> {
+export async function stampOrder(db: D1Database, actor: StampActor, orderId: string, idempotencyKey: string, now: Date):
+  Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string }> {
   const since = new Date(now.getTime() - ORDER_STAMP_HOURS * 3_600_000).toISOString();
   const claim = await db.prepare(`SELECT phone_key,phone_last3,first_name,stamped_at FROM loyalty_order_claims
     WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?`).bind(orderId, actor.businessId, actor.pageId, since).first<ClaimRow>();
@@ -49,13 +51,17 @@ export async function stampOrder(db: D1Database, actor: StampActor, orderId: str
   if (claim.stamped_at) throw new DomainError("already_stamped", 409);
   const result = await stampCard(db, actor, { key: claim.phone_key, last3: claim.phone_last3, idempotencyKey, ...(claim.first_name ? { firstName: claim.first_name } : {}) }, now);
   const at = now.toISOString();
+  const share = await newCardToken();
   await db.batch([
     db.prepare("UPDATE loyalty_order_claims SET stamped_at=? WHERE order_id=? AND stamped_at IS NULL").bind(at, orderId),
+    db.prepare("INSERT INTO loyalty_card_links (token_hash,business_id,card_id,created_at) SELECT ?,business_id,id,? FROM loyalty_cards WHERE business_id=? AND phone_key=?")
+      .bind(share.tokenHash, at, actor.businessId, claim.phone_key),
     db.prepare(`INSERT INTO loyalty_card_links (token_hash,business_id,card_id,created_at)
       SELECT cl.guest_token_hash, cl.business_id, c.id, ? FROM loyalty_order_claims cl JOIN loyalty_cards c ON c.business_id=cl.business_id AND c.phone_key=cl.phone_key
       WHERE cl.order_id=? AND cl.guest_token_hash IS NOT NULL ON CONFLICT(token_hash) DO NOTHING`).bind(at, orderId),
   ]);
-  return { card: result.card, last3: claim.phone_last3 };
+  const program = await getProgram(db, actor.businessId);
+  return { card: result.card, last3: claim.phone_last3, shareToken: share.token, rewardEn: program.rewardEn, rewardAr: program.rewardAr };
 }
 
 /** A new private link to an existing card, for the cashier's QR code and the WhatsApp message. */

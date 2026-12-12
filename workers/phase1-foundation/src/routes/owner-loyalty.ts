@@ -106,7 +106,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const result = await stampOrder(context.env.DB, { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
     orderId, body.idempotencyKey, new Date());
-  return context.json(result, 201);
+  return context.json(await orderStampAnswer(context, result), 201);
 });
 
 // A private link to a guest's card, for the WhatsApp message with their count (owner app order card).
@@ -127,3 +127,9 @@ export async function cardLink(context: OwnerContext, rawPhone: string): Promise
 }
 
 export default router;
+
+/** An order stamp's answer: the card, the reward's name and the private card link for the WhatsApp message. */
+export async function orderStampAnswer(context: OwnerContext, result: Awaited<ReturnType<typeof stampOrder>>) {
+  const { shareToken, ...rest } = result;
+  return { ...rest, link: { token: shareToken, url: await publicPageUrl(context.env, businessOf(context), context.req.param("pageId") ?? "") } };
+}

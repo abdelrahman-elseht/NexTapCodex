@@ -14,7 +14,7 @@ import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
 import { markPagerOrder } from "../domain/pager-order-guard";
 import { stampOrder } from "../domain/loyalty-guest";
-import { cardLink } from "./owner-loyalty";
+import { cardLink, orderStampAnswer } from "./owner-loyalty";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -93,7 +93,7 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
   const body = await input(context, z.object({ idempotencyKey: key }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
-  return context.json(await stampOrder(context.env.DB, actorOf(context), orderId, body.idempotencyKey, new Date()), 201);
+  return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, actorOf(context), orderId, body.idempotencyKey, new Date())), 201);
 });
 
 // A private link to the guest's card: the QR code the guest scans to save it, and the WhatsApp message with the count.

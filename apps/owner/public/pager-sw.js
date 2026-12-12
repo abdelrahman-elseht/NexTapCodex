@@ -57,7 +57,12 @@ self.addEventListener("push", (event) => {
   const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${item.o.join(", ")})` : ""}`).join("; ");
   // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
-  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا" } : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam" };
+  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", delivery: "توصيل", pickup: "استلام" }
+    : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", delivery: "Delivery", pickup: "Pickup" };
+  // Delivery and pickup orders (`m`) carry the guest's WhatsApp number (`ph`), the address or pickup time (`ad`), and `s` when
+  // staff can stamp the order with one tap. The number stays in the notification and the order card only.
+  const mode = payload.m === "delivery" || payload.m === "pickup" ? payload.m : "";
+  const phone = typeof payload.ph === "string" && /^\d{7,15}$/.test(payload.ph) ? payload.ph : "";
   // `f`: this guest phone had an order ignored by staff, or kept hitting the order limits, in the last day.
   const flagged = !isTest && payload.f === 1;
   const body = isTest ? words.test : [flagged ? words.flag : "", summary, payload.note].filter(Boolean).join(" · ");
@@ -67,10 +72,12 @@ self.addEventListener("push", (event) => {
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
   const order = isTest ? null : { table, name, items: items.slice(0, 40), note: typeof payload.note === "string" ? payload.note : "", truncated: Number(payload.truncated) || 0, receivedAt: Date.now(),
-    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}) };
-  const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${words.table} ${table}${name ? ` · ${name}` : ""}`;
+    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}),
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}), ...(payload.s === 1 ? { stamp: true } : {}) };
+  const where = mode ? words[mode] : `${words.table} ${table}`;
+  const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
   // one notification per request: two orders from the same table must not replace each other
-  const tag = `pager-${table || "test"}-${Date.now()}`;
+  const tag = `pager-${mode || table || "test"}-${Date.now()}`;
   const data = { url: pagePath, order };
   // For counter mode: an app that was hidden when this arrived rings for it once it is back on screen (it reads the
   // notification list), so it needs the order's address and when it came.

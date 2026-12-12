@@ -11,6 +11,8 @@ import { setCounterPhone } from "../../counter-mode";
 import { tap } from "../../haptic";
 import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardView, type CounterState, type Lock } from "./counter-api";
 import { PinPad } from "./pin-pad";
+import { ShareCard } from "./share-card";
+import { readOrderStamp, type OrderStampAnswer } from "../guest-card-share";
 import { CounterRingButton } from "../../counter-ring/ring-button";
 
 type Locale = "en" | "ar";
@@ -158,8 +160,10 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const reward = ar ? state.program.rewardAr : state.program.rewardEn;
   const location = useLocation();
-  const orderName = readPagerOrder(location.hash)?.name ?? "";
-  const [phone, setPhone] = useState("");
+  const order = readPagerOrder(location.hash);
+  const orderName = order?.name ?? "";
+  // A delivery or pickup order brings the guest's number, so the cashier does not type it.
+  const [phone, setPhone] = useState(order?.phone ?? "");
   const [found, setFound] = useState<Found | null>(null);
   const [firstName, setFirstName] = useState(orderName);
   const [editingName, setEditingName] = useState(false);
@@ -190,7 +194,14 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
 
   return (
     <div className="grid gap-4">
-      <PagerOrderCard locale={ar ? "ar" : "en"} onMark={async (orderId, action) => (await counterCall(`${base}/orders/${encodeURIComponent(orderId)}`, { action })).ok} />
+      <PagerOrderCard locale={ar ? "ar" : "en"} onMark={async (orderId, action) => (await counterCall(`${base}/orders/${encodeURIComponent(orderId)}`, { action })).ok}
+        onStamp={async (orderId, idempotencyKey) => {
+          const answer = await counterCall<OrderStampAnswer>(`${base}/orders/${encodeURIComponent(orderId)}/stamp`, { idempotencyKey });
+          if (answer.ok) return readOrderStamp(answer.data, ar, state.pageTitle);
+          if (answer.status === 401 || answer.error === "counter_required") onSignedOut();
+          const card = answer.body.card as CardView | undefined;
+          return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null };
+        }} />
       {!state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
       {!found ? (
         <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void run<{ card: CardView | null; last3: string }>("/lookup", { phone }, (data) => {
@@ -264,6 +275,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
             </Button>
           ))}
           {done && <p role="status" className="text-sm text-[var(--text-success,inherit)]">{done}</p>}
+          {card && !confirming && <ShareCard ar={ar} base={base} phone={found.phone} card={card} reward={reward} place={state.pageTitle} />}
           <Button type="button" variant="outline" onClick={reset}>{tr("Next guest", "الضيف التالي")}</Button>
         </section>
       )}

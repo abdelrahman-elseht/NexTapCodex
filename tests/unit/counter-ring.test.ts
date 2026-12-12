@@ -139,6 +139,17 @@ describe("pager service worker and counter mode", () => {
   });
   const payload = { table: "4", name: "Mona", items: [{ q: 2, n: "Latte" }], b: "biz1", p: "page1" };
 
+  it("names a delivery or pickup order and carries the guest's number and the stamp mark into the order card", async () => {
+    const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
+    const shown = await loadWorker([]).push({ table: "", name: "Ali", items: [{ q: 1, n: "Tea" }], b: "biz1", p: "page1", o: id, m: "delivery", ph: "01012345678", ad: "12 Nile St", s: 1 });
+    expect(shown.title).toBe("Delivery · Ali");
+    const order = (shown.options.data as { order: Record<string, unknown> }).order;
+    expect(order).toMatchObject({ mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true, id });
+    const pickup = await loadWorker([]).push({ table: "", name: "Mona", items: [], m: "pickup", ph: "+20 10", ad: "17:30" });
+    expect(pickup.title).toBe("Pickup · Mona");
+    expect((pickup.options.data as { order: Record<string, unknown> }).order.phone).toBeUndefined();
+  });
+
   it("makes the notification silent when the open app says it is ringing, and still shows it", async () => {
     const seen: unknown[] = [];
     const shown = await loadWorker([answering("ringing", seen)]).push(payload);
