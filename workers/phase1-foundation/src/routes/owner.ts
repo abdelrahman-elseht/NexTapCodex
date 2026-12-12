@@ -16,8 +16,6 @@ import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwn
 import { publishPage } from "../domain/publication";
 import { getProgram } from "../domain/loyalty";
 import { pageLoyalty } from "../domain/loyalty-page-line";
-import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
-import { OWNER_PHOTO_MAX_BYTES } from "../domain/media-slots";
 import { quoteCsvCell } from "./csv";
 import { getBusinessPlanUsage } from "../domain/entitlements";
 import collaboratorsRoutes from "./owner-collaborators";
@@ -26,6 +24,7 @@ import scheduleRoutes from "./owner-schedules";
 import pagerRoutes from "./owner-pager";
 import loyaltyRoutes from "./owner-loyalty";
 import counterRoutes from "./owner-counter";
+import mediaRoutes from "./owner-media";
 import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview } from "./owner-route-helpers";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { assignBusinessPalette, listProfilePalettes } from "../domain/palettes";
@@ -63,6 +62,7 @@ router.route("/", scheduleRoutes);
 router.route("/", pagerRoutes);
 router.route("/", loyaltyRoutes);
 router.route("/", counterRoutes);
+router.route("/", mediaRoutes);
 
 router.get("/owner/businesses/:businessId/plan-usage", async (context) => {
   context.header("cache-control", "private, no-store");
@@ -265,83 +265,6 @@ router.post(owner + "/publish", async (context) => {
     pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
     ...body });
   return context.json({ ...result, publicUrl: await publicPageUrl(context.env, context.req.param("businessId") ?? "", context.req.param("pageId") ?? "") });
-});
-
-router.get(owner + "/media", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "page:read");
-  if (denied) return denied;
-  const rows = await context.env.DB.prepare(`SELECT m.id,m.content_type AS contentType,m.byte_length AS byteLength,m.sha256,
-    (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId,
-    m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount
-    FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id) ORDER BY m.created_at DESC LIMIT 500`)
-    .bind(context.req.param("businessId"), context.req.param("pageId")).all();
-  return context.json({ assets: rows.results ?? [] });
-});
-
-router.post(owner + "/media", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "media:upload");
-  if (denied) return denied;
-  const contentType = context.req.header("content-type") ?? "";
-  if (contentType.toLowerCase().startsWith("multipart/form-data")) {
-    const maxBodyBytes = OWNER_PHOTO_MAX_BYTES * 2 + 8_192;
-    const declaredLength = Number(context.req.header("content-length"));
-    if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes) throw new DomainError("invalid_media_size", 413);
-    const body = await readBodyWithLimit(context.req.raw, maxBodyBytes);
-    const form = await new Request(context.req.raw.url, { method: "POST", headers: context.req.raw.headers,
-      body: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer }).formData().catch(() => {
-      throw new DomainError("media_photo_required", 400);
-    });
-    const photo = form.get("photo");
-    const companion = form.get("companion");
-    const slot = form.get("slot");
-    if (!(photo instanceof File) || typeof slot !== "string" || (companion !== null && !(companion instanceof File))) {
-      throw new DomainError("media_photo_required", 400);
-    }
-    if (photo.size > OWNER_PHOTO_MAX_BYTES || (companion instanceof File && companion.size > OWNER_PHOTO_MAX_BYTES)) throw new DomainError("invalid_media_size", 413);
-    const stored = await uploadOwnerPhoto(context.env, { actorId: context.get("ownerActor")!.identityId,
-      businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, {
-      slot, preview: form.get("preview"),
-      photo: { bytes: new Uint8Array(await photo.arrayBuffer()), contentType: photo.type },
-      ...(companion instanceof File ? { companion: { bytes: new Uint8Array(await companion.arrayBuffer()), contentType: companion.type } } : {}),
-    });
-    return context.json({ id: stored.photo.id, companionAssetId: stored.companion?.id ?? null, contentType: stored.photo.contentType,
-      byteLength: stored.photo.byteLength, sha256: stored.photo.sha256, width: stored.photo.width, height: stored.photo.height }, 201);
-  }
-  if (!contentType) throw new DomainError("media_type_required", 415);
-  const bytes = new Uint8Array(await context.req.arrayBuffer());
-  const asset = await uploadPrivateMedia(context.env, { actorId: context.get("ownerActor")!.identityId,
-    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, { bytes, contentType });
-  return context.json({ id: asset.id, contentType: asset.contentType, byteLength: asset.byteLength, sha256: asset.sha256 }, 201);
-});
-
-async function readBodyWithLimit(request: Request, maxBytes: number): Promise<Uint8Array> {
-  if (!request.body) return new Uint8Array();
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      throw new DomainError("invalid_media_size", 413);
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return bytes;
-}
-
-router.delete(owner + "/media/:assetId", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "media:upload");
-  if (denied) return denied;
-  await deletePrivateMedia(context.env, { actorId: context.get("ownerActor")!.identityId,
-    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, context.req.param("assetId") ?? "");
-  return context.body(null, 204);
 });
 
 router.get(owner + "/wifi-form", async (context) => {
