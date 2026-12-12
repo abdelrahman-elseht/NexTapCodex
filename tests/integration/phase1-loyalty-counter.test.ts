@@ -247,4 +247,31 @@ describe("loyalty stamps and cashier mode", () => {
     expect(await pruneLoyaltyEvents(DB, new Date())).toBe(1);
     expect(await DB.prepare("SELECT stamps FROM loyalty_cards").first("stamps")).toBe(1);
   });
+
+  it("lets a cashier phone mark its own page's guest orders Done or Ignore, and nothing else", async () => {
+    const { cookie } = await lockedPhone();
+    // Guest order rows as routes/pager.ts writes them (domain/pager-order-guard.ts): one on this phone's branch, one on the main page.
+    const own = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222";
+    await DB.batch([own, other].map((id, i) => DB.prepare("INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at) VALUES (?,?,'4',?,'waiting',?)")
+      .bind(id, i === 0 ? "loyal-branch" : "loyal-main", "a".repeat(32), Date.now())));
+    const state = (id: string) => DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(id).first("state");
+    const mark = (id: string, action: unknown, init: { cookie?: string; headers?: Record<string, string> } = { cookie }) =>
+      call(`${counter}/orders/${id}`, { body: { action }, ...init });
+
+    // No cashier PIN is needed: any staff on the counter phone can clear an order.
+    expect((await mark(own, "ignore")).status).toBe(204);
+    expect(await state(own)).toBe("ignored");
+    expect((await mark(own, "done")).status).toBe(204);
+    expect(await state(own)).toBe("done");
+    // Another page's order, an unknown order, a bad id and a bad action change nothing.
+    expect((await mark(other, "done")).status).toBe(404);
+    expect(await state(other)).toBe("waiting");
+    expect((await mark("33333333-3333-4333-8333-333333333333", "done")).status).toBe(404);
+    expect((await mark("not-an-order", "done")).status).toBe(404);
+    expect((await mark(own, "delete")).status).toBe(400);
+    // Without the cashier-mode cookie, or with another account on the phone, the route refuses.
+    expect((await mark(own, "ignore", {})).status).toBe(403);
+    expect((await mark(own, "ignore", { cookie, headers: headersFor("loyal-other") })).status).toBe(403);
+    expect(await state(own)).toBe("done");
+  });
 });
