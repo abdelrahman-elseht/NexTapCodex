@@ -62,6 +62,10 @@ const words = {
   ar: { text: "نسخة جديدة من NexTap جاهزة.", button: "تحديث" },
 };
 
+/** Sits at the bottom, never over the header's menu button. On phones it stays above the round quick-actions button
+ * (bottom 1rem, 3.5rem tall, shown below md); from md up that button is hidden, so the bar sits at the bottom edge. */
+export const UPDATE_BAR_CLASS = "fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center gap-3 rounded-lg border bg-background p-3 text-sm shadow-lg md:bottom-[calc(0.75rem+env(safe-area-inset-bottom))]";
+
 export function AppUpdateBanner({ locale }: { locale: "en" | "ar" }) {
   const [updates, setUpdates] = useState<OwnerAppUpdates | null>(null);
   const [ready, setReady] = useState(false);
@@ -92,7 +96,7 @@ export function AppUpdateBanner({ locale }: { locale: "en" | "ar" }) {
   if (!ready) return null;
   const t = words[locale];
   return (
-    <div role="status" className="fixed inset-x-3 top-3 z-50 mx-auto flex max-w-md items-center gap-3 rounded-lg border bg-background p-3 text-sm shadow-lg">
+    <div role="status" data-testid="owner-app-update" className={UPDATE_BAR_CLASS}>
       <span className="flex-1">{t.text}</span>
       <Button size="sm" onClick={() => (updates ? updates.applyUpdate() : window.location.reload())}>{t.button}</Button>
     </div>

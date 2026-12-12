@@ -21,6 +21,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Schedule | null>(null);
+  // The editor stays closed until the owner picks a schedule or starts a new one, so the list shows first.
+  const [editorOpen, setEditorOpen] = useState(false);
   const [kind, setKind] = useState<OwnerScheduleKind>("weekly_hours");
   const [timezone, setTimezone] = useState("Africa/Cairo");
   const [allDay, setAllDay] = useState(false);
@@ -63,6 +65,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     return () => { active = false; };
   }, [businessId, pageId]);
   function edit(schedule?: Schedule) {
+    setEditorOpen(true);
     setSelected(schedule ?? null);
     const nextKind = schedule?.kind ?? "weekly_hours";
     setKind(nextKind);
@@ -264,7 +267,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           </div>
         )}
       </Frame>
-      <Frame
+      {editorOpen && <Frame
         title={
           locale === "en"
             ? selected
@@ -378,8 +381,8 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           <OwnerScheduleDraftFields kind={kind} value={draft} onChange={setDraft} locale={locale} allDay={allDay} products={products} disabled={busy} />
           <p className="text-xs text-muted-foreground">
             {locale === "en"
-              ? "The Worker validates schedule kind, time zone, daylight-saving offsets, interval rules and revision before accepting the draft."
-              : "يتحقق الخادم من نوع الجدول والمنطقة الزمنية وتغييرات التوقيت الصيفي والفترات والمراجعة قبل قبول المسودة."}
+              ? "Saving checks the times and time zone. Nothing changes on your page until you publish."
+              : "الحفظ يتحقق من الأوقات والمنطقة الزمنية. لا يتغير شيء في صفحتك حتى تنشر."}
           </p>
           {saveProblem && (
             <p className="text-sm text-muted-foreground" data-testid="schedule-save-problem">{saveProblem}</p>
@@ -411,13 +414,14 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
               onClick={() => {
                 setSelected(null);
                 setNotice("");
+                setEditorOpen(false);
               }}
             >
               {locale === "en" ? "Close editor" : "إغلاق المحرر"}
             </Button>
           </div>
         </div>
-      </Frame>
+      </Frame>}
       <AlertDialog
         open={Boolean(cancelId)}
         onOpenChange={(open) => {
