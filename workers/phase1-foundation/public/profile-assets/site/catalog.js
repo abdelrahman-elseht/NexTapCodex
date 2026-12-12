@@ -919,15 +919,15 @@
   if (introOver()) loadInOrder(); else addEventListener('nextap:intro', () => introOver() && loadInOrder());
   document.addEventListener('pointerdown', (e) => {
     const card = e.target.closest?.('[data-md-trigger][aria-controls="item-sheet"]');
-    if (card && productOf.has(card)) warmWindow(productOf.get(card));
+    if (card && productOf.has(card)) warmWindow(productOf.get(card), 'high');
   }, { capture: true, passive: true });
   // The item window has its own wide photo (cut from the same upload as the card photo). It loads in the background
   // with the card photos, so the window opens on it; one not loaded yet takes over from the card photo once decoded.
   const windowImages = new Map();
-  function warmWindow(p) {
+  function warmWindow(p, priority = 'low') {   // a tapped card's photo goes first, so its window less often opens on the card crop
     if (!p.windowPhoto || windowImages.has(p.windowPhoto)) return;
     const image = new Image();
-    image.fetchPriority = 'low';
+    image.fetchPriority = priority;
     image.src = p.windowPhoto;
     windowImages.set(p.windowPhoto, image);
   }
