@@ -109,7 +109,7 @@ The docs implementation slice must update `docs/ARCHITECTURE.md` public profile 
 | Condition | API/runtime behavior | Guest/staff behavior |
 | --- | --- | --- |
 | Push service returns 404/410 | Delete only that subscription; continue other sends. | Other staff devices can still ring. |
-| Push service timeout | Bound each send to 3 seconds; continue sends concurrently; return 202 if any succeeds, otherwise 503. | Guest sees the on-screen fallback after 503. |
+| Push service timeout | Bound each send to 3 seconds; continue sends concurrently; return 202 if any succeeds, otherwise 503. A device that failed for a temporary reason (timeout, network error, 408, 5xx, or 429 whose `Retry-After` is 3 seconds or less) gets one more try with the same encrypted push (no new crypto). When another phone already took it, that try runs after the response (`waitUntil`); otherwise the guest waits for it. 404/410 remove the device and other 4xx are not retried. | Guest sees the on-screen fallback after 503. |
 | Owner/manager logs out after connecting a device | Keep the browser push subscription active; no logged-in session is needed to receive notifications. | Notification click displays content only, with no auth-required destination. |
 | Rate limited | 429 and `Retry-After: 60`; no push or D1 subscription read. | Guest sees “Please wait a moment, then try again.” |
 | No subscribed device | 503 `staff_unavailable`; no payload is stored. | Guest screen shows full request and “If no one comes, show this screen to staff”. |

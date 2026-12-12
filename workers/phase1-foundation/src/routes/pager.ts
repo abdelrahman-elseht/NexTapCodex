@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { sendPager } from "../domain/pager-push";
+import { pagerBackground, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { tableNumberWithin } from "../domain/pager-tables";
 type App = { Bindings: Env; Variables: AppVariables };
@@ -45,7 +45,7 @@ router.post("/api/pager/:slug", async (c) => {
   }
   const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, tableNumber: parsed.data.tableNumber, customerName: parsed.data.customerName, ...(parsed.data.note ? { note: parsed.data.note } : {}),
     items: parsed.data.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
-  { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table);
+  { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
   return result.delivered ? c.json({ accepted: true }, 202) : c.json({ error: "staff_unavailable" }, 503);
 });
 export default router;

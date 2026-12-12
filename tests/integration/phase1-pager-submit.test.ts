@@ -89,6 +89,25 @@ describe("guest pager submission", () => {
     expect((await submit({ ...goodBody, idempotencyKey: "22222222-2222-4222-8222-222222222222" })).status).toBe(202);
   });
 
+  it("answers the guest once one phone has it and retries the failed phone once after the response", async () => {
+    await addSubscription("s1"); await addSubscription("s2");
+    let s2Calls = 0;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => String(input).endsWith("/s2") && ++s2Calls === 1 ? new Response(null, { status: 503 }) : new Response(null, { status: 201 }));
+    const later: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (work: Promise<unknown>) => { later.push(work); }, passThroughOnException: () => {}, props: {} };
+    const response = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify(goodBody) }, env, ctx as never);
+    expect(response.status).toBe(202); expect(s2Calls).toBe(1); expect(later).toHaveLength(1);
+    await Promise.all(later);
+    expect(s2Calls).toBe(2); expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/s1"))).toHaveLength(1);
+  });
+
+  it("retries a lone phone before answering, so a brief push-service error does not lose the order", async () => {
+    await addSubscription("s1");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 502 }));
+    expect((await submit()).status).toBe(202);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("returns 503 when every delivery fails or times out, and when there are no subscriptions", async () => {
     expect((await submit()).status).toBe(503);
     await addSubscription("failed"); fetchMock.mockResolvedValue(new Response(null, { status: 500 }));

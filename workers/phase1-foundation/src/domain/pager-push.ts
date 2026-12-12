@@ -21,10 +21,22 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
   return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
 }
 type Subscription = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null };
+type Credentials = { publicKey: string; privateKey: string; subject: string };
+/** One device's ready-to-send push. A retry reuses the same encrypted body and VAPID header, so it costs no crypto CPU. */
+type Attempt = { row: Subscription; body: Uint8Array; authorization: string } | { row: Subscription; body: null; authorization: null };
+type Round = { delivered: number; failed: number; retry: Array<{ attempt: Attempt; waitMs: number }> };
+/** Runs work after the response (the Worker's waitUntil). Without it, retries finish before sendPager returns. */
+export type PagerBackground = (work: Promise<unknown>) => void;
 const cache = new Map<string, { expires: number; rows: Subscription[] }>();
+export const pagerRetryDelayMs = 300;
+/** A 429 asking to wait longer than this is not retried: the ring would come too late to help. */
+export const pagerRetryAfterCapMs = 3000;
 /** Rings the page's phones. `table` picks the waiter section (see pager-tables.ts); a test ring passes null and rings
- * every phone. When no phone of the section takes the ring, the other phones are rung so the order is not missed. */
-export async function sendPager(db: D1Database, pageId: string, message: PagerMessage, credentials: { publicKey: string; privateKey: string; subject: string }, fetcher: typeof fetch = fetch, table: number | null = null): Promise<{ delivered: number; failed: number }> {
+ * every phone. When no phone of the section takes the ring, the other phones are rung so the order is not missed.
+ * A device that failed for a temporary reason (timeout, network, 408, 429, 5xx) is tried once more, and only that device.
+ * When some phone already took the ring, those retries run in `background` so the guest is not kept waiting. */
+export async function sendPager(db: D1Database, pageId: string, message: PagerMessage, credentials: Credentials, fetcher: typeof fetch = fetch,
+  table: number | null = null, background?: PagerBackground): Promise<{ delivered: number; failed: number }> {
   let entry = cache.get(pageId);
   if (!entry || entry.expires <= Date.now()) {
     const result = await db.prepare("SELECT id,endpoint,p256dh,auth,tables FROM pager_push_subscriptions WHERE page_id=? ORDER BY id").bind(pageId).all<Subscription>();
@@ -33,27 +45,74 @@ export async function sendPager(db: D1Database, pageId: string, message: PagerMe
   if (!entry.rows.length) return { delivered: 0, failed: 0 };
   const payload = formatPagerPayload(message);
   const { first, fallback } = pagerRecipients(entry.rows, table);
-  const tally = await deliver(db, pageId, entry, first, payload, credentials, fetcher);
-  if (tally.delivered || !fallback.length) return tally;
-  const backup = await deliver(db, pageId, entry, fallback, payload, credentials, fetcher);
-  return { delivered: backup.delivered, failed: tally.failed + backup.failed };
+  const send = (attempts: Attempt[]) => deliver(db, pageId, entry, attempts, fetcher);
+  const firstRound = await send(await prepare(first, payload, credentials));
+  if (firstRound.delivered) return settle(firstRound, firstRound.retry, send, background);
+  if (!fallback.length) return finish(firstRound, await retryNow(firstRound.retry, send));
+  // Nobody in the section took it: ring the other phones and give the section's temporary failures their one retry together.
+  const [backup, sectionRetry] = await Promise.all([prepare(fallback, payload, credentials).then(send), retryNow(firstRound.retry, send)]);
+  const sofar = { delivered: sectionRetry.delivered + backup.delivered, failed: firstRound.failed - sectionRetry.delivered + backup.failed, retry: backup.retry };
+  if (sofar.delivered) return settle(sofar, backup.retry, send, background);
+  return finish(sofar, await retryNow(backup.retry, send));
 }
 
-async function deliver(db: D1Database, pageId: string, entry: { rows: Subscription[] }, rows: Subscription[], payload: Uint8Array,
-  credentials: { publicKey: string; privateKey: string; subject: string }, fetcher: typeof fetch): Promise<{ delivered: number; failed: number }> {
-  const settled = await Promise.allSettled(rows.map(async (row) => {
-    const body = await encryptPush(payload, row.p256dh, row.auth);
-    const authorization = await vapidAuthorization(row.endpoint, credentials.publicKey, credentials.privateKey, credentials.subject);
-    return fetcher(row.endpoint, { method: "POST", body: body.buffer as ArrayBuffer, signal: AbortSignal.timeout(3000), headers: { TTL: "300", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: authorization } });
+async function prepare(rows: Subscription[], payload: Uint8Array, credentials: Credentials): Promise<Attempt[]> {
+  // A subscription whose keys cannot be used counts as a failed device and is not retried (as before).
+  return Promise.all(rows.map(async (row): Promise<Attempt> => {
+    try {
+      return { row, body: await encryptPush(payload, row.p256dh, row.auth),
+        authorization: await vapidAuthorization(row.endpoint, credentials.publicKey, credentials.privateKey, credentials.subject) };
+    } catch { return { row, body: null, authorization: null }; }
   }));
-  let delivered = 0;
+}
+
+/** Sends one round. 404/410 remove the subscription, as before. Returns which devices are worth one more try, and after how long. */
+async function deliver(db: D1Database, pageId: string, entry: { rows: Subscription[] }, attempts: Attempt[], fetcher: typeof fetch): Promise<Round> {
+  const settled = await Promise.allSettled(attempts.map(({ row, body, authorization }) => body === null ? Promise.reject(new Error("unusable_keys")) : fetcher(row.endpoint, { method: "POST", body: body.buffer as ArrayBuffer,
+    signal: AbortSignal.timeout(3000), headers: { TTL: "300", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: authorization } })));
+  let delivered = 0; const retry: Round["retry"] = [];
   for (const [i, result] of settled.entries()) {
-    if (result.status === "fulfilled" && result.value.status >= 200 && result.value.status < 300) delivered++;
-    else if (result.status === "fulfilled" && (result.value.status === 404 || result.value.status === 410)) {
-      const row = rows[i]!; await db.prepare("DELETE FROM pager_push_subscriptions WHERE page_id=? AND id=?").bind(pageId, row.id).run();
-      entry.rows = entry.rows.filter((r) => r.id !== row.id);
-    }
+    const attempt = attempts[i]!;
+    if (result.status === "rejected") { if (attempt.body !== null) retry.push({ attempt, waitMs: pagerRetryDelayMs }); continue; }
+    const status = result.value.status;
+    if (status >= 200 && status < 300) delivered++;
+    else if (status === 404 || status === 410) {
+      await db.prepare("DELETE FROM pager_push_subscriptions WHERE page_id=? AND id=?").bind(pageId, attempt.row.id).run();
+      entry.rows = entry.rows.filter((r) => r.id !== attempt.row.id);
+    } else if (status === 408 || status >= 500) retry.push({ attempt, waitMs: pagerRetryDelayMs });
+    else if (status === 429) { const waitMs = retryAfterMs(result.value.headers.get("Retry-After")); if (waitMs !== null) retry.push({ attempt, waitMs }); }
   }
-  return { delivered, failed: settled.length - delivered };
+  return { delivered, failed: attempts.length - delivered, retry };
+}
+
+/** Retry-After in seconds or as a date, floored at the normal delay. null when it asks to wait past the cap or cannot be read. */
+export function retryAfterMs(header: string | null, now = Date.now()): number | null {
+  if (header === null || header.trim() === "") return pagerRetryDelayMs;
+  const seconds = /^\d+$/.test(header.trim()) ? Number(header.trim()) * 1000 : Date.parse(header) - now;
+  if (!Number.isFinite(seconds)) return null;
+  return seconds > pagerRetryAfterCapMs ? null : Math.max(pagerRetryDelayMs, seconds);
+}
+
+async function retryNow(retry: Round["retry"], send: (attempts: Attempt[]) => Promise<Round>): Promise<{ delivered: number }> {
+  if (!retry.length) return { delivered: 0 };
+  const groups = new Map<number, Attempt[]>();
+  for (const { attempt, waitMs } of retry) groups.set(waitMs, [...(groups.get(waitMs) ?? []), attempt]);
+  const rounds = await Promise.all([...groups].map(([waitMs, attempts]) => new Promise((r) => setTimeout(r, waitMs)).then(() => send(attempts))));
+  return { delivered: rounds.reduce((n, r) => n + r.delivered, 0) };
+}
+
+const finish = (round: Round, retried: { delivered: number }) => ({ delivered: round.delivered + retried.delivered, failed: round.failed - retried.delivered });
+
+/** Some phone already rang: the answer is "sent" now. Retries go after the response; they are counted as failed here
+ * because the guest's answer cannot wait for them. With no background runner, they finish first and are counted. */
+async function settle(round: Round, retry: Round["retry"], send: (attempts: Attempt[]) => Promise<Round>, background?: PagerBackground) {
+  if (!retry.length) return { delivered: round.delivered, failed: round.failed };
+  if (!background) return finish(round, await retryNow(retry, send));
+  background(retryNow(retry, send).catch((error: unknown) => console.warn("pager_retry_failed", error instanceof Error ? error.name : "unknown")));
+  return { delivered: round.delivered, failed: round.failed };
+}
+/** The Worker's waitUntil when this request has one (local test requests have none, so retries finish inline). */
+export function pagerBackground(executionCtx: () => { waitUntil(work: Promise<unknown>): void }): PagerBackground | undefined {
+  try { const ctx = executionCtx(); return (work) => ctx.waitUntil(work); } catch { return undefined; }
 }
 export function pagerPublicKeyCacheBust(pageId?: string): void { if (pageId) cache.delete(pageId); else cache.clear(); }

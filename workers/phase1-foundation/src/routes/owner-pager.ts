@@ -6,7 +6,7 @@ import type { AppVariables, Env } from "../env";
 import { deletePagerSubscription, listPagerSubscriptions, pagerTableCount, setPagerTableCount, updatePagerSubscription, upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { formatTableList, maxTableCount, parseTableList } from "../domain/pager-tables";
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
-import { pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
+import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -42,7 +42,7 @@ router.post(owner + "/pager/test-ring", async (context) => {
     console.error("pager_not_configured"); return context.json({ error: "pager_not_configured" }, 503);
   }
   const result = await sendPager(context.env.DB, context.req.param("pageId") ?? "", { kind: "test", businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" },
-    { publicKey: context.env.VAPID_PUBLIC_KEY, privateKey: context.env.VAPID_PRIVATE_KEY, subject: context.env.VAPID_SUBJECT });
+    { publicKey: context.env.VAPID_PUBLIC_KEY, privateKey: context.env.VAPID_PRIVATE_KEY, subject: context.env.VAPID_SUBJECT }, fetch, null, pagerBackground(() => context.executionCtx));
   // Owner-facing codes: no device connected yet, or every connected device failed to take the ring.
   if (result.delivered) return context.json({ accepted: true }, 202);
   return context.json({ error: result.failed ? "ring_failed" : "no_devices" }, 503);
