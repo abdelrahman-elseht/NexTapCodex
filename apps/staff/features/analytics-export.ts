@@ -24,3 +24,17 @@ export function buildAnalyticsCsv(rows: DailyActionRow[]): string {
   })];
   return lines.map((line) => line.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\r\n") + "\r\n";
 }
+
+/** Shows a stored UTC calendar day (YYYY-MM-DD) as a readable date, without shifting it to the viewer's time zone. */
+export function formatUtcDay(utcDay: string, locale: "en" | "ar"): string {
+  const date = new Date(`${utcDay}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(utcDay) || !Number.isFinite(date.getTime())) return utcDay;
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar" : "en", { dateStyle: "medium", timeZone: "UTC" }).format(date);
+}
+
+/** The last `days` UTC days ending today, as inclusive YYYY-MM-DD bounds for the date inputs. */
+export function lastDaysRange(now: Date, days = 7): { from: string; through: string } {
+  const through = now.toISOString().slice(0, 10);
+  const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1))).toISOString().slice(0, 10);
+  return { from, through };
+}

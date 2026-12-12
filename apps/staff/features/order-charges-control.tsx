@@ -34,8 +34,10 @@ const decode = (charges: OrderCharges): Draft => {
   }
   return { charges, enabled, texts };
 };
+/** What the form shows, so Save can stay off until something differs from the saved charges. */
+const signature = (draft: Draft) => keys.map((path) => (draft.enabled.has(path) ? `${path}=${(draft.texts[path] ?? "").trim()}` : "")).join("|");
 
-const labels = { en: { title: "Order charges", desc: "Choose charges for each order type. Disabled charges are omitted.", onsite: "On-site", delivery: "Delivery", pickup: "Pickup", tax: "Tax", service: "Service charge", flatService: "Flat service fee", fee: "Delivery fee", save: "Save order charges", percentError: "Enter a percentage greater than 0 and at most 100, with up to 2 decimal places.", feeError: "Enter a positive amount up to EGP 1,000,000.", saved: "Order charges saved to the draft." }, ar: { title: "رسوم الطلب", desc: "اختر الرسوم لكل نوع طلب. لن تُحفظ الرسوم غير المفعّلة.", onsite: "داخل المكان", delivery: "التوصيل", pickup: "الاستلام", tax: "الضريبة", service: "رسوم الخدمة", flatService: "رسوم خدمة ثابتة", fee: "رسوم التوصيل", save: "حفظ رسوم الطلب", percentError: "أدخل نسبة أكبر من 0 وحتى 100، بمنزلتين عشريتين كحد أقصى.", feeError: "أدخل مبلغاً موجباً لا يتجاوز 1,000,000 جنيه.", saved: "تم حفظ رسوم الطلب في المسودة." } } as const;
+const labels = { en: { title: "Order charges", desc: "Choose charges for each order type. Disabled charges are omitted.", onsite: "On-site", delivery: "Delivery", pickup: "Pickup", tax: "Tax", service: "Service charge", flatService: "Flat service fee", fee: "Delivery fee", save: "Save order charges", percentError: "Enter a percentage greater than 0 and at most 100, with up to 2 decimal places.", feeError: "Enter a positive amount up to EGP 1,000,000.", saved: "Order charges saved to the draft.", unchanged: "Change a charge to save." }, ar: { title: "رسوم الطلب", desc: "اختر الرسوم لكل نوع طلب. لن تُحفظ الرسوم غير المفعّلة.", onsite: "داخل المكان", delivery: "التوصيل", pickup: "الاستلام", tax: "الضريبة", service: "رسوم الخدمة", flatService: "رسوم خدمة ثابتة", fee: "رسوم التوصيل", save: "حفظ رسوم الطلب", percentError: "أدخل نسبة أكبر من 0 وحتى 100، بمنزلتين عشريتين كحد أقصى.", feeError: "أدخل مبلغاً موجباً لا يتجاوز 1,000,000 جنيه.", saved: "تم حفظ رسوم الطلب في المسودة.", unchanged: "غيّر أحد الرسوم لتتمكن من الحفظ." } } as const;
 
 export function StaffOrderChargesEditor({ locale, initial, onSave }: { locale: Locale; initial: OrderCharges; onSave: (charges: OrderCharges) => Promise<void> }) {
   const t = labels[locale];
@@ -44,6 +46,8 @@ export function StaffOrderChargesEditor({ locale, initial, onSave }: { locale: L
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [savedSignature, setSavedSignature] = useState(() => signature(decode(initial)));
+  const changed = signature(draft) !== savedSignature;
 
   function switchKey(path: Path, checked: boolean, fallback?: number) {
     const [mode, key] = splitPath(path);
@@ -89,6 +93,7 @@ export function StaffOrderChargesEditor({ locale, initial, onSave }: { locale: L
       validateOrderCharges(draft.charges);
       setPending(true);
       await onSave(draft.charges);
+      setSavedSignature(signature(draft));
       setMessage(t.saved);
     } catch (cause) {
       setError(failed(cause).message);
@@ -133,7 +138,8 @@ export function StaffOrderChargesEditor({ locale, initial, onSave }: { locale: L
               })}
             </fieldset>
           ))}
-          <Button type="submit" disabled={pending}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : t.save}</Button>
+          <Button type="submit" disabled={pending || !changed} aria-describedby={changed ? undefined : "staff-charges-unchanged"}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : t.save}</Button>
+          {!changed && !message && <p id="staff-charges-unchanged" className="text-xs text-muted-foreground">{t.unchanged}</p>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
         </form>

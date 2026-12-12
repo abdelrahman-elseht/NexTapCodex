@@ -16,6 +16,7 @@ import { staffApi, type StaffBusiness } from "./staff-api";
 import { presetNames } from "./presentation";
 import { AsyncRegion, useRequest } from "./staff-state";
 import { formatStaffDate, staffLabels } from "./staff-labels";
+import { planTierLabel } from "./staff-wording";
 
 const newBusinessSetupKey = "nextap.staff.new-business-setup";
 type NewBusinessSetup = { name: string; tier: "T1" | "T2" | "T3" | "T4"; pageTitle: string; slug: string; timezone: string; ownerEmail: string; businessId: string; pageCreated: boolean; invitationCreated: boolean; invitationKey: string; complete: boolean };
@@ -102,7 +103,7 @@ function CreateBusiness() {
   }
   return <form className="grid gap-4" onSubmit={submit}>
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-name">{locale === "ar" ? "اسم النشاط التجاري" : "Business name"}<Input id="new-business-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} autoComplete="organization" disabled={Boolean(businessId)} /></label>
-    {!businessId && <fieldset className="grid gap-2"><legend className="text-sm font-medium">{locale === "ar" ? "خطة الصور" : "Image plan"}</legend><div className="flex flex-wrap gap-2">{(["T1", "T2", "T3", "T4"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm focus-within:ring-2 focus-within:ring-ring ${tier === value ? "border-primary bg-muted" : "border-input"}`}><input type="radio" name="new-business-tier" value={value} checked={tier === value} onChange={() => setTier(value)} />{value}</label>)}</div></fieldset>}
+    {!businessId && <fieldset className="grid gap-2"><legend className="text-sm font-medium">{locale === "ar" ? "خطة الصور" : "Image plan"}</legend><div className="flex flex-wrap gap-2">{(["T1", "T2", "T3", "T4"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm focus-within:ring-2 focus-within:ring-ring ${tier === value ? "border-primary bg-muted" : "border-input"}`}><input type="radio" name="new-business-tier" value={value} checked={tier === value} onChange={() => setTier(value)} />{planTierLabel(value, locale)}</label>)}</div></fieldset>}
     <div className="grid gap-3 border-t pt-4"><h3 className="text-sm font-semibold">{locale === "ar" ? "الصفحة الرئيسية" : "Main page"}</h3>
       <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-type">{locale === "ar" ? "نوع النشاط" : "Business type"}<select id="new-business-type" value={presetId} onChange={(event) => setPresetId(event.target.value)} required={!pageCreated} disabled={pageCreated} className="h-11 rounded-md border bg-background px-3 text-sm font-normal"><option value="">{locale === "ar" ? "اختر النوع" : "Choose a type"}</option>{Object.entries(presetNames).map(([id, name]) => <option key={id} value={id}>{locale === "ar" ? name.ar : name.en}</option>)}</select></label>
       <label className="grid gap-2 text-sm font-medium" htmlFor="new-main-page-title">{locale === "ar" ? "اسم الصفحة" : "Page title"}<Input id="new-main-page-title" value={pageTitle} onChange={(event) => setPageTitle(event.target.value)} required maxLength={200} disabled={pageCreated} /></label>

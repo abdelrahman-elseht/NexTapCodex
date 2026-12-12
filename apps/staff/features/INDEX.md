@@ -7,4 +7,6 @@ It consumes the shared application runtime and existing Worker contracts. It doe
 - `staff-api.ts` maps supported staff endpoints to typed requests.
 - `screens/` owns route-specific staff screens and shared screen controls.
 - `screens.tsx` re-exports the established screen test/import surface.
-- `analytics-export.ts` formats locally recorded daily profile-action aggregates as CSV; it does not export provider-backed page views.
+- `analytics-export.ts` formats locally recorded daily profile-action aggregates as CSV, shows UTC days as readable dates and fills in the default last-7-days range; it does not export provider-backed page views.
+- `staff-navigation.ts` builds the sidebar links; business links stay hidden until a business is picked.
+- `staff-wording.ts` turns codes the service returns (audit actions, plan tiers, statuses, page kinds) into plain English and Arabic. Display only; ids stay in hover titles.

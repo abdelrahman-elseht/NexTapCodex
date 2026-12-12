@@ -27,7 +27,7 @@ export function LifecycleDialog({ open, onOpenChange, title, consequences, reaso
   </AlertDialogContent></AlertDialog>;
 }
 
-export function ScreenHeader({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+export function ScreenHeader({ title, description, action }: { title: string; description: ReactNode; action?: ReactNode }) {
   return <div className="flex flex-wrap items-start justify-between gap-3">
     <div className="grid gap-0.5"><h1 className="text-xl font-semibold tracking-tight">{title}</h1><p className="text-sm text-muted-foreground">{description}</p></div>
     {action}

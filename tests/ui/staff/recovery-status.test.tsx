@@ -34,7 +34,8 @@ describe("staff recovery status", () => {
     />);
 
     expect(html).toContain("candidate-1");
-    expect(html).toContain("This endpoint is read-only.");
+    expect(html).toContain("This view is read-only.");
+    expect(html).not.toMatch(/\{\s*&quot;|candidateId/);
     expect(html).not.toContain("No recovery items need attention");
   });
 });

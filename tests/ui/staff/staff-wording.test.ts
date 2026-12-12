@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { activityLine, auditActionLabel, auditActorLabel, mediaEmptyState, overviewFacts, planTierLabel, schedulesCountLabel } from "@/apps/staff/features/staff-wording";
+import { scheduleKindLabel, scheduleStateLabel, scheduleSummaryLines } from "@/apps/staff/features/screens/operations/schedule-summary";
+
+const record = { kind: "weekly_hours" as const, state: "active" as const, draft: null as unknown, startsAtUtc: null, endsAtUtc: null, cancelledAt: null };
+
+describe("staff plain wording", () => {
+  it("names plan tiers one way everywhere", () => {
+    expect(planTierLabel("T3", "en")).toBe("Tier 3");
+    expect(planTierLabel(3, "en")).toBe("Tier 3");
+    expect(planTierLabel("T2", "ar")).toBe("الفئة 2");
+    expect(planTierLabel(null, "en")).toBe("Not set");
+  });
+
+  it("counts schedules with the right plural", () => {
+    expect(schedulesCountLabel(1, "en")).toBe("1 schedule");
+    expect(schedulesCountLabel(3, "en")).toBe("3 schedules");
+    expect(schedulesCountLabel(1, "ar")).not.toMatch(/\d schedules/);
+  });
+
+  it("turns audit codes into words and hides ids", () => {
+    expect(auditActionLabel("publication.activate", "en")).not.toContain(".");
+    expect(auditActionLabel("some.new_code", "en")).toBe("Some new code");
+    expect(auditActorLabel("1f0c3e4a-9b1d-4e7a-8f00-0123456789ab", "en")).toBe("Signed-in user");
+    expect(auditActorLabel("staff@example.com", "en")).toBe("staff@example.com");
+    const line = activityLine({ operation: "schedule.cancel", entityType: "schedule", outcome: "succeeded" }, "en");
+    expect(`${line.action} ${line.detail}`).not.toMatch(/[._]/);
+  });
+
+  it("labels the Overview card facts in Arabic", () => {
+    const facts = overviewFacts({ business: { businessId: "b", name: "Café", status: "active", planTier: "T3", revision: 1, updatedAt: "" }, pages: [] }, "ar");
+    expect(facts.map(([label]) => label)).toEqual(["النشاط التجاري", "الحالة", "الخطة", "الصفحات"]);
+    expect(facts[2]![1]).toBe("الفئة 3");
+    for (const [label] of facts) expect(label).not.toMatch(/[A-Za-z]/);
+  });
+
+  it("only says 'no matching media' after a search", () => {
+    expect(mediaEmptyState("", "en").title).toBe("No media yet");
+    expect(mediaEmptyState("  ", "en").title).toBe("No media yet");
+    expect(mediaEmptyState("logo", "en").title).toBe("No matching media");
+  });
+});
+
+describe("staff schedule summary", () => {
+  it("shows weekly hours as days and times instead of JSON", () => {
+    const lines = scheduleSummaryLines({ ...record, draft: [{ weekday: 4, startMinute: 540, endMinute: 1020, allDay: false }, { weekday: 1, startMinute: 0, endMinute: 0, allDay: true }] }, "en");
+    expect(lines).toEqual(["Mon All day", "Thu 09:00–17:00"]);
+    expect(lines.join(" ")).not.toMatch(/[{}"]|weekday|minute/i);
+  });
+
+  it("says a cancelled schedule was cancelled instead of showing {}", () => {
+    const lines = scheduleSummaryLines({ ...record, kind: "announcement", state: "cancelled", draft: {}, cancelledAt: "2026-12-01T10:00:00Z" }, "en");
+    expect(lines.some((line) => line.startsWith("Cancelled on"))).toBe(true);
+    expect(lines.join(" ")).not.toContain("{}");
+  });
+
+  it("describes offers, overrides and empty drafts in plain words", () => {
+    expect(scheduleSummaryLines({ ...record, kind: "offer", draft: { productIds: ["a", "b"], discount: { type: "percent", value: 10 } } }, "en")[0]).toBe("2 products · 10% off");
+    expect(scheduleSummaryLines({ ...record, kind: "availability_override", draft: { state: "closed" } }, "en")[0]).toBe("Closed");
+    expect(scheduleSummaryLines({ ...record, kind: "announcement", draft: null }, "en")).toEqual(["No details saved."]);
+    expect(scheduleKindLabel("weekly_hours", "en")).toBe("Weekly hours");
+    expect(scheduleStateLabel("active", "ar")).toBe("منشور");
+  });
+});

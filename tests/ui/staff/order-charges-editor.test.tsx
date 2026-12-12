@@ -21,4 +21,10 @@ describe("staff order charges editor", () => {
     expect(html).not.toMatch(/id="staff-charge-onsite-servicePercent-enabled" type="checkbox" checked=""/);
     expect(html).toContain('value="11.4"');
   });
+
+  it("keeps Save off until a charge changes", () => {
+    const html = renderToStaticMarkup(<StaffOrderChargesEditor locale="en" initial={{ onsite: { taxPercent: 14 } }} onSave={vi.fn()} />);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
+    expect(html).toContain("Change a charge to save.");
+  });
 });

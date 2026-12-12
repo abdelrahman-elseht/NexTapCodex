@@ -29,9 +29,11 @@ test("staff reviews inclusive local analytics and exports the selected daily act
 
   await page.goto(`${staffOrigin}/business/${businessId}/analytics`);
   await expect(page.getByRole("heading", { name: "Analytics" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Load report" })).toBeDisabled();
-  await page.getByLabel("From UTC day").fill("2026-12-01");
-  await page.getByLabel("Through UTC day").fill("2026-12-02");
+  // The last 7 days are filled in, so the report can be loaded straight away.
+  await expect(page.getByLabel(/^From/)).not.toHaveValue("");
+  await expect(page.getByRole("button", { name: "Load report" })).toBeEnabled();
+  await page.getByLabel(/^From/).fill("2026-12-01");
+  await page.getByLabel(/^To/).fill("2026-12-02");
   await expect(page.getByRole("button", { name: "Load report" })).toBeEnabled();
   expect(requests).toHaveLength(0);
   await page.getByRole("button", { name: "Load report" }).click();
@@ -39,7 +41,7 @@ test("staff reviews inclusive local analytics and exports the selected daily act
   await expect(page.getByText("WhatsApp: 2")).toBeVisible();
   await expect(page.getByText("Phone: 4")).toBeVisible();
   await expect(page.getByText("Directions: 1")).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Profile views unavailable");
+  await expect(page.getByRole("status")).toContainText("Page view counts are not available");
   expect(requests).toEqual([{ from: "2026-12-01", through: "2026-12-02" }]);
 
   const downloadPromise = page.waitForEvent("download");
@@ -75,18 +77,18 @@ test("staff can correct a reversed range, see an empty report, and retry a faile
   });
 
   await page.goto(`${staffOrigin}/business/${businessId}/analytics`);
-  await page.getByLabel("From UTC day").fill("2026-12-03");
-  await page.getByLabel("Through UTC day").fill("2026-12-02");
+  await page.getByLabel(/^From/).fill("2026-12-03");
+  await page.getByLabel(/^To/).fill("2026-12-02");
   await expect(page.getByRole("button", { name: "Load report" })).toBeDisabled();
-  await page.getByLabel("Through UTC day").fill("2026-12-03");
+  await page.getByLabel(/^To/).fill("2026-12-03");
   await page.getByRole("button", { name: "Load report" }).click();
   await expect(page.getByText("No profile actions", { exact: true })).toBeVisible();
   await expect(page.getByText("No profile actions were recorded in this date range.")).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Profile views unavailable");
+  await expect(page.getByRole("status")).toContainText("Page view counts are not available");
   expect(ranges).toContainEqual({ from: "2026-12-03", through: "2026-12-03" });
 
-  await page.getByLabel("From UTC day").fill("2026-12-01");
-  await page.getByLabel("Through UTC day").fill("2026-12-02");
+  await page.getByLabel(/^From/).fill("2026-12-01");
+  await page.getByLabel(/^To/).fill("2026-12-02");
   await page.getByRole("button", { name: "Load report" }).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.getByRole("alert")).toBeVisible();
