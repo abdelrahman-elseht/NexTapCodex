@@ -148,7 +148,7 @@
     if (editorMode) {
       const uncategorised = shown.filter((p) => !(p.categoryIds || []).length);
       if (uncategorised.length) {
-        sections.push({ id: '__uncategorised__', title: SiteCopy.t('Uncategorised') });
+        sections.push({ id: '__uncategorised__', title: SiteCopy.t('Uncategorised (hidden from customers)') });
         for (const member of uncategorised) products.push(mapProduct(member, '__uncategorised__', media, liveProductOffer(member)));
       }
     }

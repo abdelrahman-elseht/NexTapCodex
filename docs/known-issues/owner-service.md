@@ -119,7 +119,7 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 
 - **Symptom:** products with no category had no editor card, and saving a product was allowed with no category selected.
 - **Cause:** the preview catalog adapter emitted products only inside category sections, while the product editor did not require a category.
-- **Fix:** the editor preview adds an Uncategorised section, and the product window requires at least one selected category and offers Delete for existing products.
+- **Fix:** the editor preview adds an "Uncategorised (hidden from customers)" section (the customer page never shows these items), and the product window requires at least one selected category and offers Delete for existing products.
 - **Regression guard:** `tests/unit/site-editor-markup.test.ts` and `tests/ui/owner/live-editor-contract.test.ts`.
 
 ## Counter mode does not ring when the app is closed, hidden or the phone is locked (not a bug)

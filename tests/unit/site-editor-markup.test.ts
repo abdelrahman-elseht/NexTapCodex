@@ -7,6 +7,7 @@ import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profil
 import { publicMarks } from "../../workers/phase1-foundation/src/profile-ui/site/site-editor-marks";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { readFileSync } from "node:fs";
+import { SITE_COPY_AR } from "../../workers/phase1-foundation/src/profile-ui/site/site-copy";
 import { runInNewContext } from "node:vm";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -121,9 +122,12 @@ describe("owner preview markup", () => {
     for (const editor of [false, true]) {
       const sandbox = { document: { documentElement: { dataset: { nextapEditor: String(editor) } }, getElementById: () => null } };
       runInNewContext(source, sandbox);
-      const catalogData = (sandbox as typeof sandbox & { SiteCatalogData: { map: (input: unknown, now: number) => { SECTIONS: Array<{ id: string }>; PRODUCTS: Array<{ id: string }> } } }).SiteCatalogData;
+      const catalogData = (sandbox as typeof sandbox & { SiteCatalogData: { map: (input: unknown, now: number) => { SECTIONS: Array<{ id: string; title: string }>; PRODUCTS: Array<{ id: string }> } } }).SiteCatalogData;
       const mapped = catalogData.map(data, Date.now());
       expect(mapped.SECTIONS.map((section: { id: string }) => section.id)).toEqual(editor ? ["empty", "used", "__uncategorised__"] : ["used"]);
+      // the owner learns from the heading that these items are not on the customer page
+      if (editor) expect(mapped.SECTIONS.at(-1)?.title).toBe("Uncategorised (hidden from customers)");
+      expect(SITE_COPY_AR["Uncategorised (hidden from customers)"]).toBe("غير مصنفة (مخفية عن العملاء)");
       expect(mapped.PRODUCTS.some((product: { id: string }) => product.id === "loose")).toBe(editor);
     }
     expect(renderSitePage(northsideDemoProfile, { editor: true })).toContain('data-nextap-editor="true"');

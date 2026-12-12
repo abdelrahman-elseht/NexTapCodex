@@ -15,7 +15,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Suggestions": "اقتراحات",
   "Offers worth a pause": "عروض تستحق التوقف",
   "Browse categories": "تصفح الفئات",
-  "Uncategorised": "غير مصنفة",
+  "Uncategorised (hidden from customers)": "غير مصنفة (مخفية عن العملاء)",
   "Categories": "الفئات",
   "Category": "فئة",
   "Sort by": "ترتيب حسب",
