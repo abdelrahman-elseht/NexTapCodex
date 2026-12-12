@@ -1,6 +1,7 @@
 // Owner route screen "How to use": the plain-words guide for the cashier and the owner, in the phone's language.
 // Words live in ../help/content.ts so every feature adds its topic there. Its own lazy chunk; nothing loads before it opens.
-// `#cashier` or `#owner` in the address opens that part, so other screens can link straight to it.
+// `#cashier` or `#owner` in the address opens that part; `#<topic id>` (a screen's "How to do this" link) opens that
+// topic in its part, so other screens can link straight to it.
 // One shared guide for every business; topics for features this business lacks are hidden (see businessFeatures below).
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -16,7 +17,7 @@ type Features = Record<HelpFeature, boolean>;
 
 /** Which features this business and page have, from settings the owner app already serves; only fetched when the guide opens.
  * A request that fails counts as "has it", so the guide shows a topic too many rather than hide one the owner needs. */
-async function businessFeatures(businessId: string, pageId: string, runsPager: boolean): Promise<Features> {
+export async function businessFeatures(businessId: string, pageId: string, runsPager: boolean): Promise<Features> {
   const ok = <T,>(request: Promise<T>) => request.catch(() => null);
   const plan = await ok(ownerRequest<{ entitlements: { catalog: boolean; cart: boolean } | null }>(ownerBusinessPath(businessId, "/plan-usage")));
   const orders = runsPager && plan?.entitlements?.cart !== false;
@@ -44,8 +45,15 @@ export default function Help({ businessId, pageId, locale, runsPager }: ContextP
   }, [businessId, pageId, runsPager]);
   const parts = helpParts(locale, (feature) => features?.[feature] ?? true);
   const { hash } = useLocation();
-  const [partId, setPartId] = useState<HelpPart["id"]>(hash === "#owner" ? "owner" : "cashier");
-  const part = parts.find((p) => p.id === partId) ?? parts.find((p) => p.id === "owner") ?? parts[0]!;
+  const linked = hash.slice(1);
+  const linkedPart = parts.find((p) => p.id === linked || p.topics.some((topic) => topic.id === linked))?.id;
+  const [partId, setPartId] = useState<HelpPart["id"] | null>(null);
+  // Open and show the linked topic once the guide has drawn it.
+  useEffect(() => {
+    const topic = features && linked ? document.getElementById(`help-${linked}`) : null;
+    if (topic instanceof HTMLDetailsElement) { topic.open = true; topic.scrollIntoView({ block: "start" }); }
+  }, [features, linked]);
+  const part = parts.find((p) => p.id === (partId ?? linkedPart ?? "cashier")) ?? parts.find((p) => p.id === "owner") ?? parts[0]!;
   if (!features) return <LoadingState label={en ? "Loading" : "جارٍ التحميل"} />;
   return (
     <div data-testid="owner-main" data-page="owner-help">
@@ -64,7 +72,7 @@ export default function Help({ businessId, pageId, locale, runsPager }: ContextP
       <div key={part.id} className="nx-screen grid gap-3">
         <p className="text-sm text-muted-foreground">{part.intro}</p>
         {part.topics.map((topic) => (
-          <details key={topic.id} id={topic.id} className="group rounded-xl border bg-card">
+          <details key={topic.id} id={`help-${topic.id}`} className="group rounded-xl border bg-card">
             <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 text-base font-medium [&::-webkit-details-marker]:hidden">
               {topic.title}
               <ChevronDown aria-hidden="true" className="ms-auto size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />

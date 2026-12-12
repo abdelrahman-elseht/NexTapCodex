@@ -3,6 +3,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/apps/shared/components/ui
 import type {
   ReactNode
 } from "react";
+import { Link } from "react-router-dom";
+import { CircleHelp } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -94,16 +96,25 @@ export function PageHeader({
   title,
   description,
   actions,
+  help,
 }: {
   title: string;
   description: string;
   actions?: ReactNode;
+  /** A How to use topic id: shows a "How to do this" link that opens the guide at that topic. */
+  help?: { topic: string; locale: "en" | "ar" };
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div className="grid gap-0.5">
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
         <p className="text-sm text-muted-foreground">{description}</p>
+        {help && (
+          <Link to={`../help#${help.topic}`} relative="path" className="inline-flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-primary">
+            <CircleHelp aria-hidden="true" className="size-4" />
+            {help.locale === "en" ? "How to do this" : "كيف أفعل هذا"}
+          </Link>
+        )}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>

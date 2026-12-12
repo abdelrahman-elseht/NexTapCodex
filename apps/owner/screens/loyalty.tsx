@@ -114,7 +114,7 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
   const newPinBad = newCashier.pin.length > 0 && !pinOk(newCashier.pin);
   return (
     <div data-testid="owner-main" data-page="owner-loyalty" className="grid gap-5">
-      <PageHeader title={tr("Loyalty stamps", "أختام الولاء")}
+      <PageHeader title={tr("Loyalty stamps", "أختام الولاء")} help={{ topic: "cashiers", locale }}
         description={tr("Guests collect stamps by phone number at the counter. No SMS is sent; only the last 3 digits are shown to cashiers.",
           "يجمع الضيوف الأختام برقم الهاتف عند الكاشير. لا تُرسل رسائل؛ يرى الكاشير آخر ٣ أرقام فقط.")} />
       {errorAt("top")}

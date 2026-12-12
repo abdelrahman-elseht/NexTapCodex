@@ -96,7 +96,7 @@ export default function Catalog({ businessId, pageId, locale }: ContextProps) {
 
   const products = catalog?.products ?? [];
   return <div data-testid="owner-main" data-page="owner-catalog">
-    <PageHeader title={labels[locale].catalog} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" onClick={() => void publish()} disabled={!catalog}>{text(locale, "Publish products", "نشر المنتجات")}</Button>} />
+    <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" onClick={() => void publish()} disabled={!catalog}>{text(locale, "Publish products", "نشر المنتجات")}</Button>} />
     {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
     {loading ? <LoadingState label="Loading catalog" /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
       <Frame title={`${text(locale, "Products", "المنتجات")} · ${products.length}`}>

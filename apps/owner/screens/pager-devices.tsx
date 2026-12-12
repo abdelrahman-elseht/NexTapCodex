@@ -318,7 +318,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
 
   return (
     <div data-testid="owner-main" data-page="owner-pager-devices">
-      <PageHeader title={t.title} description={t.description} />
+      <PageHeader title={t.title} description={t.description} help={{ topic: "pager", locale }} />
       {notice && (
         <p
           ref={noticeRef}

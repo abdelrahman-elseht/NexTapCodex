@@ -11,3 +11,4 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `schedule-time.test.ts`: schedule date pickers in the page's time zone (Cairo winter and summer, a clock-change day, bad input).
 - `owner-api.test.ts`: owner API fences, including the business revision for people changes and the one retry after `stale_revision`.
 - `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs).
+- `help-features.test.ts`: which features the How to use guide reads for a business (no cart hides orders and stamps; stamps off and no delivery read from settings; a failed read shows the topic).

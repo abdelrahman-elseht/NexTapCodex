@@ -117,6 +117,7 @@ export default function ShareScreen({ businessId, pageId, locale, pages }: { bus
     <div data-testid="owner-main" data-page="owner-share">
       <PageHeader
         title={en ? "Share & QR code" : "المشاركة ورمز QR"}
+        help={{ topic: "share", locale: en ? "en" : "ar" }}
         description={en ? "Your page's link and QR code to share, print or download. Each branch has its own." : "رابط صفحتك ورمز QR للمشاركة أو الطباعة أو التنزيل. لكل فرع رمزه الخاص."}
       />
       {otherPages.length > 0 && (

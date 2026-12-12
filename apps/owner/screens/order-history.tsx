@@ -113,7 +113,7 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
   const itemCount = visible.reduce((sum, order) => sum + order.items.reduce((n, item) => n + item.q, 0), 0);
   return (
     <div data-testid="owner-main" data-page="owner-order-history">
-      <PageHeader title={t.title} description={t.description} actions={orders.length ? (
+      <PageHeader title={t.title} description={t.description} help={{ topic: "history", locale }} actions={orders.length ? (
         <div className="flex flex-wrap gap-2">
           {canShare && <Button type="button" variant="outline" disabled={!visible.length} onClick={() => void exportCsv(true)}>{t.share}</Button>}
           <Button type="button" variant="outline" data-quick-action="export-csv" disabled={!visible.length} onClick={() => void exportCsv(false)}>{t.download}</Button>
