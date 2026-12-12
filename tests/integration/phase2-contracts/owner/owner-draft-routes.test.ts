@@ -255,7 +255,9 @@ describe("owner draft page API", () => {
     const csv = await app.request(`/owner/businesses/b/pages/p/leads.csv?formId=form-p&fromUtcDay=${yesterday}&throughUtcDay=${today}`,
       { headers: leadsHeaders }, env);
     expect(csv.status).toBe(200);
-    const text = await csv.text();
+    const bytes = new Uint8Array(await csv.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const text = new TextDecoder().decode(bytes);
     expect(text).toContain("recent");
     expect(text).toContain("\"' \t=1+1\"");
     expect(text).toContain("\"'\n+SUM(1,1)\"");

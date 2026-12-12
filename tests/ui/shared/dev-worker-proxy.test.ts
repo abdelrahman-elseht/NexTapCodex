@@ -34,7 +34,7 @@ describe("local Vite Worker proxy", () => {
       readFileSync(
         resolve(process.cwd(), "wrangler.owner-demo.jsonc"),
         "utf8",
-      ).replace(/,\s*([}\]])/g, "$1"),
+      ).replace(/^\s*\/\/.*$/gm, "").replace(/,\s*([}\]])/g, "$1"),
     );
 
     expect(config.d1_databases).toHaveLength(1);

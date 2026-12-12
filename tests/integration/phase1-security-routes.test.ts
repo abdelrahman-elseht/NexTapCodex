@@ -62,6 +62,26 @@ describe("Phase 1 security route boundaries", () => {
     expect(page.status).toBe(201);
   }
 
+  it("answers a second main page with 409 instead of a server error", async () => {
+    await createFixtureBusiness();
+    const second = await app.request("/admin/businesses/security-business/pages", {
+      method: "POST", headers: { "content-type": "application/json", "x-local-test-staff": "test-admin" },
+      body: JSON.stringify({ pageId: "security-page-2", title: "Again", slug: "security-again", language: "en", templateId: "profile-default", initialProfile: profile }),
+    }, env);
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: "main_page_exists" });
+    const slug = await env.DB.prepare("SELECT 1 AS found FROM slug_registry WHERE slug='security-again'").first();
+    expect(slug).toBeNull();
+  });
+
+  it("renders the local preview of a draft that misses newer profile fields", async () => {
+    await createFixtureBusiness();
+    const older = Object.fromEntries(Object.entries(profile).filter(([key]) => !["payments", "faqs", "branches"].includes(key)));
+    await env.DB.prepare("UPDATE page_sections SET content_json=? WHERE page_id='security-page'").bind(JSON.stringify(older)).run();
+    const preview = await app.request("/local/preview/security-page", { headers: { "x-local-test-staff": "test-admin" } }, env);
+    expect(preview.status).toBe(200);
+  });
+
   it("requires a page-business grant for local preview while allowing a granted reader", async () => {
     await createFixtureBusiness();
     const readerHeaders = { "x-local-test-staff": "test-reader" };

@@ -8,6 +8,7 @@ import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
 import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, starCount } from "./site-profile-helpers";
 import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy } from "./site-copy";
+import { groupOpeningHours } from "./opening-hours-groups";
 
 type Model = BusinessProfileViewModel;
 
@@ -158,7 +159,8 @@ function hoursBand(model: Model, ed: EditorMarks): string {
   const line = raw.status === "Open now" && until?.[1] ? copy("Open until {time}", { time: until[1] }) : model.openStatus;
   const top = line ? `<p dir="auto" class="os-rg smalltxt nowrap">${escapeHtml(line)}</p>` : "";
   // Owner text keeps its own direction (dir="auto", so "7:00 AM — 6:00 PM" keeps its order); standard weekday names come from the page copy.
-  const rows = model.openingHours.map((row) => `<div class="hours-row os-sb"><span dir="auto" class="day">${escapeHtml(copy(row.day))}</span><span dir="auto" class="time">${escapeHtml(row.hours)}</span></div>`).join("");
+  // Consecutive days with the same hours share one row ("Mon – Thu"); owner-written day labels stay as written.
+  const rows = groupOpeningHours(model.openingHours, model.language).map((row) => `<div class="hours-row os-sb"><span dir="auto" class="day">${escapeHtml(copy(row.day))}</span><span dir="auto" class="time">${escapeHtml(row.hours)}</span></div>`).join("");
   return `<section class="band"${sectionAttrs(ed, "opening-hours", true)} style="min-height:213px; padding-bottom:0; background:var(--secondary); color:var(--primary);">${top}<h2 class="h2 pop-sb">${copy("Opening hours")}</h2>${rows}</section>`;
 }
 

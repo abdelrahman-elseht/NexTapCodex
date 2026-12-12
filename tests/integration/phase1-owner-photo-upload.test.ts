@@ -279,6 +279,19 @@ describe("owner photo upload and delete routes", () => {
     expect(row?.deleted_at).not.toBeNull();
   });
 
+  it("refuses to delete a photo that is the business logo or cover", async () => {
+    const uploaded = await postMedia("nb", "np", photoForm({ photo: avifBlob(await solidAvif(gallerySize.width, gallerySize.height)), slot: "gallery" }));
+    const { id } = await uploaded.json() as { id: string };
+    await env.DB.prepare(`INSERT INTO business_brand_settings (business_id, logo_media_asset_id, updated_at) VALUES ('nb', ?, '2026-12-12T00:00:00.000Z')
+      ON CONFLICT(business_id) DO UPDATE SET logo_media_asset_id = excluded.logo_media_asset_id`).bind(id).run();
+
+    const response = await app.request(`/owner/businesses/nb/pages/np/media/${id}`, { method: "DELETE", headers: owner }, env);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "media_still_referenced" });
+    const row = await env.DB.prepare("SELECT deleted_at FROM media_assets WHERE id=?").bind(id).first<{ deleted_at: string | null }>();
+    expect(row?.deleted_at).toBeNull();
+  });
+
   it("refuses to delete an item-window file directly while it is still linked to its card file", async () => {
     const card = await solidAvif(cardSize.width, cardSize.height);
     const window = await solidAvif(windowSize.width, windowSize.height);

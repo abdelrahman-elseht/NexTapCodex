@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { withProfileDraftDefaults } from "./profile-ui/profile-draft-defaults";
 import { ZodError } from "zod";
 import domainRoutes from "./routes/domain";
 import type { AppVariables, Env } from "./env";
@@ -193,11 +194,11 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
   if (denied) return denied;
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
   const pageId = context.req.param("pageId");
-  const row = await context.env.DB.prepare(`SELECT bp.id, bp.template_id, bp.business_id, bp.business_type_preset_id, b.plan_tier, ps.content_json FROM business_pages bp
+  const row = await context.env.DB.prepare(`SELECT bp.id, bp.template_id, bp.business_id, bp.business_type_preset_id, bp.language, b.plan_tier, ps.content_json FROM business_pages bp
     JOIN businesses b ON b.id = bp.business_id
     JOIN page_sections ps ON ps.page_id = bp.id AND ps.section_kind = 'profile-view'
     WHERE bp.id = ? AND bp.deleted_at IS NULL AND bp.archived_at IS NULL`).bind(pageId)
-    .first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; plan_tier: string | null; content_json: string }>();
+    .first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; language: string; plan_tier: string | null; content_json: string }>();
   if (!row) return context.json({ error: "preview_not_found" }, 404);
   const grantDenied = await authorizeBusinessScope(context, row.business_id);
   if (grantDenied) return grantDenied;
@@ -208,7 +209,8 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
   if (!template) return context.json({ error: "unknown_template" }, 422);
   try {
     const model = await applyMediaContentTypes(context.env.DB,
-      applyBusinessBrandSettings(JSON.parse(row.content_json) as BusinessProfileViewModel, brand), row.business_id);
+      // A page staff just created has only part of a profile; fill the unset fields the way the owner preview does.
+      applyBusinessBrandSettings(withProfileDraftDefaults(JSON.parse(row.content_json) as Partial<BusinessProfileViewModel>, row.language), brand), row.business_id);
     model.presentation = presentation;
     validateProfileModel(model);
     model.catalogEnabled = getEntitlements(row.plan_tier).catalog;

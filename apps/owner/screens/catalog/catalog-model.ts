@@ -117,7 +117,8 @@ export async function saveCatalogDraftRequest<T>(put: (path: string, body: unkno
 
 export async function addSuggestedFieldRequest<T>(put: (path: string, body: unknown) => Promise<T>, suggestion: Pick<CustomField, "fieldKey" | "label" | "valueType">): Promise<CustomField> {
   const field: CustomField = { ...suggestion, id: crypto.randomUUID(), required: false, optionGroupId: null };
-  await put(`/catalog/custom-fields/${field.id}`, { id: field.id, fieldKey: field.fieldKey, label: field.label, valueType: field.valueType, required: false });
+  // The field id travels in the path only: the route's strict body rejects an `id` key (400 invalid_request).
+  await put(`/catalog/custom-fields/${field.id}`, { fieldKey: field.fieldKey, label: field.label, valueType: field.valueType, required: false });
   return field;
 }
 

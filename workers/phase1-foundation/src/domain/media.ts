@@ -232,9 +232,12 @@ export async function deletePrivateMedia(
     !row.object_key.startsWith(`private/${scope.businessId}/${scope.pageId}/`)) {
     throw new DomainError("media_scope_mismatch", 403);
   }
+  // The business logo and cover are references too: deleting one left brand settings pointing at a missing file, and every
+  // later publish of the business failed with publication_media_reference_missing.
   const ref = await env.DB.prepare(`SELECT 1 AS used FROM page_media_references WHERE page_id = ? AND media_asset_id = ?
-    UNION SELECT 1 FROM media_asset_renditions WHERE rendition_asset_id = ? LIMIT 1`)
-    .bind(scope.pageId, assetId, assetId).first<{ used: number }>();
+    UNION SELECT 1 FROM media_asset_renditions WHERE rendition_asset_id = ?
+    UNION SELECT 1 FROM business_brand_settings WHERE business_id = ? AND (logo_media_asset_id = ? OR cover_media_asset_id = ?) LIMIT 1`)
+    .bind(scope.pageId, assetId, assetId, scope.businessId, assetId, assetId).first<{ used: number }>();
   if (ref) throw new DomainError("media_still_referenced", 409);
   const rendition = await env.DB.prepare(`SELECT m.id,m.object_key FROM media_asset_renditions r JOIN media_assets m ON m.id=r.rendition_asset_id
     WHERE r.media_asset_id=? AND m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL`)

@@ -67,6 +67,10 @@ export async function createPage(db: D1Database, input: {
     presetId ??= parseBusinessTypePresetId(parentPage.presetId);
   }
   if (input.initialProfile === undefined) throw new DomainError("initial_profile_required", 400);
+  // One main page per business (unique index business_one_main_page): a second one is a conflict, not a server fault.
+  // The staff form's "Retry main page" reaches this when the first attempt had in fact succeeded.
+  if (!parent && await db.prepare("SELECT 1 AS found FROM business_pages WHERE business_id=? AND page_kind='main' AND deleted_at IS NULL")
+    .bind(input.businessId).first()) throw new DomainError("main_page_exists", 409);
   // A taken address is the creator's input error, not a server fault: say so instead of failing the insert batch.
   await assertSlugRequestable(db, slug);
   validateProfileQuickActions(input.initialProfile);

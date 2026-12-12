@@ -129,10 +129,13 @@ function weeklyOpeningHours(intervals: WeeklyInterval[], language: BusinessProfi
   const days = language === "ar"
     ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
     : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  return intervals.map((interval) => {
-    const hours = interval.allDay ? (language === "ar" ? "طوال اليوم" : "All day")
-      : `${formatMinute(interval.startMinute)}–${formatMinute(interval.endMinute)}${interval.endMinute < interval.startMinute ? (language === "ar" ? " (+١)" : " (+1 day)") : ""}`;
-    return { day: days[interval.weekday]!, hours };
+  // One row per day in the schedule's own order; a day with two intervals (a split shift) reads "09:00–13:00, 17:00–23:00".
+  const byDay = new Map<number, WeeklyInterval[]>();
+  for (const interval of intervals) byDay.set(interval.weekday, [...(byDay.get(interval.weekday) ?? []), interval]);
+  return [...byDay].map(([weekday, dayIntervals]) => {
+    const hours = [...dayIntervals].sort((a, b) => a.startMinute - b.startMinute).map((interval) => interval.allDay ? (language === "ar" ? "طوال اليوم" : "All day")
+      : `${formatMinute(interval.startMinute)}–${formatMinute(interval.endMinute)}${interval.endMinute < interval.startMinute ? (language === "ar" ? " (+١)" : " (+1 day)") : ""}`).join(", ");
+    return { day: days[weekday]!, hours };
   });
 }
 

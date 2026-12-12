@@ -277,7 +277,9 @@ describe("Phase 2 staff routes", () => {
       headers: adminHeaders,
     }, env);
     expect(csv.status).toBe(200);
-    const csvText = await csv.text();
+    const csvBytes = new Uint8Array(await csv.arrayBuffer());
+    expect([...csvBytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const csvText = new TextDecoder().decode(csvBytes);
     expect(csvText).toContain("lead-in-range");
     expect(csvText).not.toContain("other@example.test");
     expect(csvText).toContain("'\t=2+2 visitor");

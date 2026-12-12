@@ -35,5 +35,7 @@ describe("owner catalog editor", () => {
     const field = await addSuggestedFieldRequest(put, { fieldKey: "size", label: { en: "Size", ar: "المقاس" }, valueType: "text" });
     expect(put).toHaveBeenCalledWith(`/catalog/custom-fields/${field.id}`, expect.objectContaining({ fieldKey: "size", valueType: "text", required: false }));
     expect(field.optionGroupId).toBeNull();
+    const calls = put.mock.calls as unknown as Array<[string, Record<string, unknown>]>;
+    expect(calls[0]![1]).not.toHaveProperty("id");
   });
 });

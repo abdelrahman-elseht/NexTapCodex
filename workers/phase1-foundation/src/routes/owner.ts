@@ -455,7 +455,8 @@ router.get(owner + "/leads.csv", async (context) => {
   })].join("\r\n");
   await auditOwnerLeadAccess(context, "wifi_lead.export", { count: rows.results?.length ?? 0,
     filteredByForm: Boolean(query.formId), filteredByDate: Boolean(query.fromUtcDay), searched: Boolean(query.search) });
-  return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": "attachment; filename=wifi-leads.csv", "cache-control": "private, no-store" } });
+  // The leading byte-order mark makes Excel read the file as UTF-8, so Arabic names do not open garbled.
+  return new Response(`\uFEFF${csv}`, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": "attachment; filename=wifi-leads.csv", "cache-control": "private, no-store" } });
 });
 
 router.delete(owner + "/leads/:leadId", async (context) => {
