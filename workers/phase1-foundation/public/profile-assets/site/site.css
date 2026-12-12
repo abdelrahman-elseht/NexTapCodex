@@ -1433,6 +1433,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     :where(button, .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
     :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active { transform: none; }
   }
+  /* The item window's More reads as a word at the end of the description, not a button (owner, Dec 12): no depth, press
+     or hover from the shared button rules above. It stays a <button> for keyboard and screen readers. */
+  .sheet-dialog .sheet-more, .sheet-dialog .sheet-more:is(:hover, :active) { box-shadow: none; transform: none; filter: none; transition: none; }
   /* quick-action tiles keep their own resting shadow in press too (final-next's .qa rule comes after the shared depth) */
   .qa {
     box-shadow:
