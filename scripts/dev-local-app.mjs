@@ -98,5 +98,16 @@ if (mode === "owner") {
   }
 }
 
-start(npm, ["exec", "--", "vite", "--config", `apps/${mode}/vite.config.ts`, "--host", "127.0.0.1",
-  "--port", mode === "staff" ? "5173" : "5174", "--strictPort"]);
+// `owner --built` serves the built owner app (hashed files and the precache in pager-sw.js) on the same port, so a phone can
+// test what production ships: the app kept on the phone, the "new version" banner and the pager. Plain `owner` stays `vite dev`.
+if (mode === "owner" && process.argv.includes("--built")) {
+  await new Promise((resolveBuild, reject) => {
+    const build = spawn(npm, ["exec", "--", "vite", "build", "--config", "apps/owner/vite.config.ts"], { cwd: root, env, stdio: "inherit", shell: process.platform === "win32" });
+    build.on("error", reject);
+    build.on("exit", (code) => code === 0 ? resolveBuild() : reject(new Error(`Owner app build failed with exit code ${code ?? 1}.`)));
+  });
+  start(npm, ["exec", "--", "vite", "preview", "--config", "apps/owner/vite.config.ts", "--host", "127.0.0.1", "--port", "5174", "--strictPort"]);
+} else {
+  start(npm, ["exec", "--", "vite", "--config", `apps/${mode}/vite.config.ts`, "--host", "127.0.0.1",
+    "--port", mode === "staff" ? "5173" : "5174", "--strictPort"]);
+}

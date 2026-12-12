@@ -8,6 +8,7 @@
     "build:apps": "vite build --config apps/staff/vite.config.ts && vite build --config apps/owner/vite.config.ts",
     "dev:staff": "node scripts/dev-local-app.mjs staff",
     "dev:owner": "node scripts/dev-local-app.mjs owner",
+    "dev:owner-built": "node scripts/dev-local-app.mjs owner --built",
     "dev:owner-demo": "node scripts/dev-owner-demo.mjs",
     "check:types": "tsc --noEmit",
     "check:lint": "eslint .",

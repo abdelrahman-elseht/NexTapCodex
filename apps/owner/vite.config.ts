@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { createLocalWorkerProxy } from "../shared/dev-worker-proxy";
+import { ownerAppPrecache } from "./precache-plugin";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
@@ -10,7 +11,7 @@ export default defineConfig({
   root,
   // Optional: NEXTAP_VITE_CACHE_DIR moves the dependency cache off the repo (Windows can lock files under node_modules/.vite).
   ...(process.env.NEXTAP_VITE_CACHE_DIR ? { cacheDir: process.env.NEXTAP_VITE_CACHE_DIR + "/owner" } : {}),
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), ownerAppPrecache(fileURLToPath(new URL("./public/pager-sw.js", import.meta.url)))],
   resolve: {
     alias: { "@": fileURLToPath(new URL("../../", import.meta.url)) },
   },

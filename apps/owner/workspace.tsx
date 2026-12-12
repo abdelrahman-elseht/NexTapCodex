@@ -14,6 +14,7 @@ import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
 import { PagerOrderCard, usePagerOpenMessages } from "./screens/pager-order";
 import { QuickActions } from "./quick-actions";
+import { AppUpdateBanner } from "./app-update";
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
@@ -89,6 +90,7 @@ export function OwnerApplication() {
   }, [locale]);
   return (
     <LocaleProvider locale={locale}>
+      <AppUpdateBanner locale={locale} />
       <Routes>
         <Route
           path="/owner/businesses/:businessId/pages/:pageId/*"

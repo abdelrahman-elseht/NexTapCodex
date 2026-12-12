@@ -1,5 +1,52 @@
-/* Owner pager notifications only. This worker never handles fetch events. */
-/* global self, URL, TextEncoder, btoa */
+/* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
+/* global self, URL, TextEncoder, btoa, caches, fetch, Request */
+/* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files
+   only) · push · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
+
+// The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
+// empty, so nothing is cached and every request goes to the network as before.
+const PRECACHE = { version: "dev", files: [] };
+const CACHE_PREFIX = "nextap-owner-app-";
+const CACHE_NAME = `${CACHE_PREFIX}${PRECACHE.version}`;
+const LISTED = new Set(PRECACHE.files);
+
+self.addEventListener("install", (event) => {
+  if (!PRECACHE.files.length) return;
+  // Each file is saved on its own and a failed one is skipped (fetched from the network when needed), so a dropped 3G
+  // connection never fails the install: a failed install would leave no worker, and "Connect this device" needs one.
+  // "default" lets a file the page has just loaded come from the browser's HTTP cache instead of a second download.
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all(PRECACHE.files.map((path) =>
+    cache.match(path).then((hit) => hit || fetch(new Request(path, { cache: "default", credentials: "same-origin" }))
+      .then((response) => (response.ok ? cache.put(path, response) : undefined)))
+      .catch(() => undefined)))));
+  // No skipWaiting here: an open app keeps its own version (and its files) until the owner taps "Update" or closes it.
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.keys().then((names) => Promise.all(names
+    .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+    .map((name) => caches.delete(name)))));
+});
+
+self.addEventListener("message", (event) => {
+  // Sent by the app's "Update" button; only then does a waiting new version take over (the app reloads itself).
+  if (event.data && event.data.type === "nextap-owner-app-update") self.skipWaiting();
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  // Only the listed hashed files: index.html, API calls, sign-in redirects, photos and the image encoders go to the network
+  // untouched, so the app always gets fresh data and the current file list.
+  if (request.method !== "GET" || !LISTED.size) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !LISTED.has(url.pathname)) return;
+  event.respondWith(caches.open(CACHE_NAME).then((cache) => cache.match(url.pathname).then((hit) => hit
+    || fetch(request).then((response) => {
+      if (response.ok) cache.put(url.pathname, response.clone()).catch(() => undefined);
+      return response;
+    }))).catch(() => fetch(request)));
+});
+
 self.addEventListener("push", (event) => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
