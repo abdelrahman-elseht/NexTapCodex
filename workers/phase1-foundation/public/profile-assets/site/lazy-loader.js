@@ -202,10 +202,13 @@
     if (fellBack) return;
     fellBack = true;
     download();
-    const build = () => whenIdle(() => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle')));
+    const all = () => Object.keys(GROUPS).forEach((name) => ensure(name, 'idle'));
     whenIntro(['run', 'off'], () => {
       const since = performance.now() - Number(root && root.dataset && root.dataset.introAt);
-      setTimeout(build, introState() === 'run' && since >= 0 ? Math.max(0, DURING_INTRO - since) : 0);
+      // Behind the intro the build starts on the timer itself: on a weak phone the running intro left the browser no idle
+      // moment, so it waited the full 4 s and the catalog (Top picks) started only as the intro ended.
+      if (introState() === 'run' && since >= 0) setTimeout(all, Math.max(0, DURING_INTRO - since));
+      else whenIdle(all);
     });
   };
   // A first visit starts as soon as the intro starts: its files download and the catalog is built while the intro plays,

@@ -98,7 +98,10 @@ const arabicStylesheet = `${siteAssetBase}/site-rtl.css`;
 // a name starting with "/" is a shared public script (path as given); any other name is a file of the site folder
 const scriptTag = (name: string) => `<script src="${name.startsWith("/") ? name : `${siteAssetBase}/${name}.js`}"></script>`;
 // Deferred scripts keep their document order and run after parsing, before DOMContentLoaded.
-const deferScriptTag = (name: string) => scriptTag(name).replace("></script>", " defer></script>");
+// fetchpriority="high": Chrome gives deferred scripts Low priority, so on a 3G line (2 s a request, 400 kbps) the first-view
+// code (lazy loader, carousels) queued behind the photos and arrived at 11 s, after the intro, leaving Top picks empty.
+// They are small, and still run in order after parsing.
+const deferScriptTag = (name: string) => scriptTag(name).replace("></script>", ' defer fetchpriority="high"></script>');
 
 interface ShellOptions {
   title: string;
