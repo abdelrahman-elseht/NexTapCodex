@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { readPagerOrder } from "../../apps/owner/screens/pager-order";
 import { cardAddress, countMessage, readOrderStamp, whatsappLink, whatsappNumber } from "../../apps/owner/screens/guest-card-share";
+import { ShareCard } from "../../apps/owner/screens/counter/share-card";
 
 const encode = (value: unknown) => `#order=${Buffer.from(JSON.stringify(value)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
 const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";
@@ -48,7 +49,18 @@ describe("guest card sharing", () => {
   it("reads the order stamp answer for the card", () => {
     const answer = { card: { firstName: "Ali", stamps: 1, stampsNeeded: 8, rewardsReady: 0 }, rewardEn: "A free drink", rewardAr: "مشروب مجاني",
       link: { token, url: "https://nextap.example/b/cafe" } };
-    expect(readOrderStamp(answer, true, "Cafe")).toEqual({ ok: true, card: answer.card, reward: "مشروب مجاني", place: "Cafe", link: `https://nextap.example/b/cafe#card=${token}` });
+    // the card link stays out of the message for now (owner, Dec 12): the count goes as text only
+    expect(readOrderStamp(answer, true, "Cafe")).toEqual({ ok: true, card: answer.card, reward: "مشروب مجاني", place: "Cafe", link: null });
+  });
+  it("gives the cashier only Send count on WhatsApp, with the count as text, no card link and no QR code", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const html = renderToStaticMarkup(createElement(ShareCard, { ar: false, phone: "01012345678", place: "Cafe Nile", reward: "free latte",
+      card: { firstName: "Ali", stamps: 3, stampsNeeded: 8, rewardsReady: 0 } }));
+    expect(html).toContain("Send count on WhatsApp");
+    expect(html).toContain("https://wa.me/201012345678?text=");
+    expect(decodeURIComponent(html)).toContain("you have 3 of 8 stamps at Cafe Nile");
+    expect(html).not.toMatch(/card=|<img|Share card/);
   });
 });
 

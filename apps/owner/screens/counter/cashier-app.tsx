@@ -275,7 +275,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
             </Button>
           ))}
           {done && <p role="status" className="text-sm text-[var(--text-success,inherit)]">{done}</p>}
-          {card && !confirming && <ShareCard ar={ar} base={base} phone={found.phone} card={card} reward={reward} place={state.pageTitle} />}
+          {card && !confirming && <ShareCard ar={ar} phone={found.phone} card={card} reward={reward} place={state.pageTitle} />}
           <Button type="button" variant="outline" onClick={reset}>{tr("Next guest", "الضيف التالي")}</Button>
         </section>
       )}

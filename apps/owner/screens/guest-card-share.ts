@@ -57,8 +57,8 @@ export function countMessage(input: CountMessage): string {
 export type OrderStampAnswer = { card: { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
   rewardEn: string; rewardAr: string; link?: { token: string; url: string | null } };
 
-/** The order card's view of a stamp: the card, the reward in the staff phone's language and the guest's card address. */
+/** The order card's view of a stamp: the card and the reward in the staff phone's language. The card link stays out of
+ *  the message for now (owner, Dec 12): the customer page has no room to open it, so the guest gets the count as text. */
 export function readOrderStamp(answer: OrderStampAnswer, ar: boolean, place?: string) {
-  return { ok: true as const, card: answer.card, reward: ar ? answer.rewardAr : answer.rewardEn, place,
-    link: answer.link ? cardAddress(answer.link.url, answer.link.token) : null };
+  return { ok: true as const, card: answer.card, reward: ar ? answer.rewardAr : answer.rewardEn, place, link: null };
 }
