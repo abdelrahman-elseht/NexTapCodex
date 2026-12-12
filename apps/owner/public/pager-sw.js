@@ -1,7 +1,7 @@
 /* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
-/* global self, URL, TextEncoder, btoa, caches, fetch, Request */
+/* global self, URL, TextEncoder, btoa, caches, fetch, Request, MessageChannel, setTimeout, clearTimeout */
 /* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files
-   only) · push · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
+   only) · push (asks an open app in counter mode to ring first) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
 
 // The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
 // empty, so nothing is cached and every request goes to the network as before.
@@ -64,19 +64,55 @@ self.addEventListener("push", (event) => {
   const pagePath = safeId(payload.b) && safeId(payload.p)
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   const order = isTest ? null : { table, name, items: items.slice(0, 40), note: typeof payload.note === "string" ? payload.note : "", truncated: Number(payload.truncated) || 0, receivedAt: Date.now() };
-  event.waitUntil(self.registration.showNotification(isTest ? words.test : `${words.table} ${table}${name ? ` · ${name}` : ""}`, {
-    body: body || words.order,
-    dir: ar ? "rtl" : "auto",
-    lang: ar ? "ar" : "en",
-    icon: "/icon-192.png",
-    // one notification per request: two orders from the same table must not replace each other
-    tag: `pager-${table || "test"}-${Date.now()}`,
-    renotify: true,
-    vibrate: [250, 100, 250, 100, 500],
-    requireInteraction: true,
-    data: { url: pagePath, order },
-  }));
+  const title = isTest ? words.test : `${words.table} ${table}${name ? ` · ${name}` : ""}`;
+  // one notification per request: two orders from the same table must not replace each other
+  const tag = `pager-${table || "test"}-${Date.now()}`;
+  const data = { url: pagePath, order };
+  event.waitUntil((async () => {
+    // An owner app open on screen with counter mode on rings on a loop itself; then this notification is silent so the
+    // phone never plays two sounds. It is still shown: iPhone needs a notification for every push.
+    let ringing = false;
+    try { ringing = await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: orderUrl(data), test: isTest }); }
+    catch { ringing = false; }
+    await self.registration.showNotification(title, {
+      body: body || words.order,
+      dir: ar ? "rtl" : "auto",
+      lang: ar ? "ar" : "en",
+      icon: "/icon-192.png",
+      tag,
+      renotify: true,
+      // Chrome refuses a vibration pattern on a silent notification.
+      ...(ringing ? { silent: true } : { vibrate: [250, 100, 250, 100, 500] }),
+      requireInteraction: true,
+      data,
+    });
+  })());
 });
+
+// Counter mode (apps/owner/counter-ring/): asks each visible owner window whether it will ring for this order. A window
+// answers "ringing" only once its sound has started; no answer within RING_ANSWER_MS counts as no.
+const RING_ANSWER_MS = 500;
+async function askOpenAppToRing(message) {
+  if (typeof MessageChannel !== "function") return false;
+  const root = new URL("/owner/", self.location.origin).href;
+  const windows = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+    .filter((client) => client.visibilityState === "visible" && typeof client.url === "string" && client.url.startsWith(root));
+  if (!windows.length) return false;
+  return new Promise((resolve) => {
+    let waiting = windows.length;
+    const timer = setTimeout(() => resolve(false), RING_ANSWER_MS);
+    const settle = (ringing) => {
+      if (ringing) { clearTimeout(timer); resolve(true); return; }
+      waiting -= 1;
+      if (waiting === 0) { clearTimeout(timer); resolve(false); }
+    };
+    for (const client of windows) {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (answer) => settle(answer.data === "ringing");
+      try { client.postMessage(message, [channel.port2]); } catch { settle(false); }
+    }
+  });
+}
 
 // The order travels only inside the notification: it is put in the address after `#`, which never reaches a server,
 // and the owner app shows it only once the owner's own sign-in and access to that page are confirmed.

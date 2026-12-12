@@ -11,6 +11,7 @@ import { setCounterPhone } from "../../counter-mode";
 import { tap } from "../../haptic";
 import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardView, type CounterState, type Lock } from "./counter-api";
 import { PinPad } from "./pin-pad";
+import { CounterRingButton } from "../../counter-ring/ring-button";
 
 type Locale = "en" | "ar";
 type Props = { locale: Locale; setLocale: (value: Locale) => void; onLeave: () => void };
@@ -66,7 +67,10 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
         <p className="truncate text-sm font-semibold">{state?.signedIn?.name ?? tr("Cashier mode", "وضع الكاشير")}</p>
         <p className="truncate text-xs text-muted-foreground">{[state?.pageTitle, state?.label].filter(Boolean).join(" · ")}</p>
       </div>
-      <Button type="button" variant="outline" size="sm" lang={ar ? "en" : "ar"} onClick={() => setLocale(ar ? "en" : "ar")}>{ar ? "English" : "العربية"}</Button>
+      <div className="flex shrink-0 items-center gap-2">
+        <CounterRingButton locale={locale} />
+        <Button type="button" variant="outline" size="sm" lang={ar ? "en" : "ar"} onClick={() => setLocale(ar ? "en" : "ar")}>{ar ? "English" : "العربية"}</Button>
+      </div>
     </header>
   );
 

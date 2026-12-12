@@ -4,3 +4,4 @@ Parent: [UI test index](../INDEX.md). This folder owns focused owner browser-sid
 
 It excludes Worker route/domain acceptance, shared runtime tests, and cross-role browser journeys owned by the integration suite.
 - `live-editor-contract.test.ts`: bridge message parsing, sparse draft normalization, offer form conversion, and publish issue mapping for the live editor.
+- `counter-ring-host.test.tsx`: counter mode screens (paused bar after reopening, full-screen ring with one button, order list after silencing, Arabic words).

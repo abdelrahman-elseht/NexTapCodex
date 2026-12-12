@@ -121,3 +121,11 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Cause:** the preview catalog adapter emitted products only inside category sections, while the product editor did not require a category.
 - **Fix:** the editor preview adds an Uncategorised section, and the product window requires at least one selected category and offers Delete for existing products.
 - **Regression guard:** `tests/unit/site-editor-markup.test.ts` and `tests/ui/owner/live-editor-contract.test.ts`.
+
+## Counter mode does not ring when the app is closed, hidden or the phone is locked (not a bug)
+
+- **Status:** Intended limit (2026-12-12).
+- **Behavior:** Counter mode (`apps/owner/counter-ring/`) rings on a loop only while the owner app is open and on screen. When the app is closed, in the background or the phone is locked, the Web Push notification is the alert and sounds once. A web app cannot play a looping or custom sound from a push; that needs a native app. After the app is reopened, sound needs one tap again ("Turn ring on" bar), because browsers block sound until a tap.
+- **iPhone:** the ring is an `<audio>` element, so it plays with the silent switch on, at the media volume (not the ringer volume). Screen Wake Lock works in Home Screen apps from iOS 18.4. Whether iOS honours a notification's `silent` flag is unverified; if not, the phone plays the notification sound once as the ring starts.
+- **No double sound:** the service worker asks visible owner windows before showing the notification and makes it silent only when one answers "ringing" after its sound started. A late or missing answer keeps the notification's own sound, so an order is never silent.
+- **Regression guard:** `tests/unit/counter-mode.test.ts` and `tests/ui/owner/counter-ring-host.test.tsx`.

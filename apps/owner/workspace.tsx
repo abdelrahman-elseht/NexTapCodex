@@ -16,6 +16,7 @@ import { QuickActions } from "./quick-actions";
 import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 import { isCounterPhone } from "./counter-mode";
+import { useCounterRingWanted } from "./counter-ring/flag";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
 const LoyaltySettings = lazy(() => import("./screens/loyalty"));
@@ -32,6 +33,8 @@ const WifiSettings = lazy(() => import("./screens/wifi"));
 const PagerDevices = lazy(() => import("./screens/pager-devices"));
 const UrlRequests = lazy(() => import("./screens/url-requests"));
 const Collaborators = lazy(() => import("./screens/collaborators"));
+// Counter mode (looping ring for new orders, counter-ring/) loads only on a phone that turned it on.
+const CounterRingHost = lazy(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
 export { parseCatalogPriceMinor, validateOwnerCatalog } from "./screens/catalog";
 
@@ -92,6 +95,7 @@ export function OwnerApplication() {
   const navigate = useNavigate();
   const leaveCounter = useCallback(() => { setCounterPhoneOn(false); navigate("/owner/", { replace: true }); }, [navigate]);
   usePagerOpenMessages();
+  const counterRing = useCounterRingWanted();
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
@@ -99,6 +103,8 @@ export function OwnerApplication() {
   return (
     <LocaleProvider locale={locale}>
       <AppUpdateBanner locale={locale} />
+      {/* Counter mode's looping ring sits above both the owner app and cashier mode. */}
+      {counterRing && <Suspense fallback={null}><CounterRingHost locale={locale} /></Suspense>}
       {counterPhone ? (
         <Suspense fallback={<LoadingState />}>
           <CashierApp locale={locale} setLocale={setLocale} onLeave={leaveCounter} />

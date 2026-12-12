@@ -30,6 +30,8 @@ import {
 } from "../pager-devices";
 import { DeviceSection, SectionNote, TableCountForm, sectionCopy } from "./pager-sections";
 import type { ContextProps } from "../types";
+import { CounterRingCard } from "../counter-ring/counter-ring-card";
+import { ringCopy } from "../counter-ring/copy";
 
 type Notice = { text: string; error: boolean };
 type Busy = "connect" | "remove" | "test" | "tables" | "device" | null;
@@ -337,6 +339,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               <TapHit />
             </Button>
           </div>
+        </Frame>
+        <Frame title={ringCopy[locale].title}>
+          <CounterRingCard locale={locale} connected={devices?.some((device) => device.thisDevice) ?? false} />
         </Frame>
         <Frame title={sectionCopy(locale).tables}>
           <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />
