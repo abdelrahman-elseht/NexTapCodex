@@ -107,13 +107,13 @@ describe("counter mode order messages", () => {
 describe("pager service worker and counter mode", () => {
   type Client = { url: string; visibilityState?: string; focus: () => Promise<void>; postMessage: (message: unknown, ports?: MessagePort[]) => void };
 
-  function loadWorker(clients: Client[]) {
+  function loadWorker(clients: Client[], language = "en-GB") {
     const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
     const notifications: Array<{ title: string; options: Record<string, unknown> }> = [];
     const self = {
       addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) => { handlers[name] = handler; },
       location: { origin },
-      navigator: { language: "en-GB" },
+      navigator: { language },
       registration: { showNotification: async (title: string, options: Record<string, unknown>) => { notifications.push({ title, options }); } },
       clients: { matchAll: async () => clients, openWindow: async () => undefined },
     };
@@ -138,6 +138,20 @@ describe("pager service worker and counter mode", () => {
     },
   });
   const payload = { table: "4", name: "Mona", items: [{ q: 2, n: "Latte" }], b: "biz1", p: "page1" };
+
+  it.each([
+    ["en-GB", "Possible repeat", "Check: possible spam"],
+    ["ar-EG", "قد يكون طلبًا مكررًا", "تحقق: قد يكون طلبًا مزعجًا"],
+  ])("adds a repeat line and order flag only to repeat pushes in %s", async (language, repeatLine, spamLine) => {
+    const { push } = loadWorker([], language);
+    const repeat = await push({ ...payload, f: 1, r: 1 });
+    expect(String(repeat.options.body).split("\n")).toEqual([spamLine, repeatLine, "2 × Latte"]);
+    expect(repeat.options.data).toMatchObject({ order: { flagged: true, repeat: true } });
+
+    const regular = await push(payload);
+    expect(regular.options.body).toBe("2 × Latte");
+    expect(regular.options.data).not.toHaveProperty("order.repeat");
+  });
 
   it("names a delivery or pickup order and carries the guest's number and the stamp mark into the order card", async () => {
     const id = "0d4b7c1e-2f3a-4b5c-8d6e-7f8091a2b3c4";

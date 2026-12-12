@@ -16,6 +16,7 @@ import { OrderLines, orderHeading } from "./order-lines";
 export type PagerOrder = { table: string; name: string; items: Array<{ n: string; q: number; o?: string[] }>; note: string; truncated: number; receivedAt: number;
   /** Server id for Done / Ignore (orders sent before the order limits have none). */ id?: string;
   /** The guest's phone had an order ignored, or kept hitting the order limits, in the last day. */ flagged?: boolean;
+  /** The server saw the same items from this table or phone number in the last 10 minutes. */ repeat?: boolean;
   /** A delivery or pickup order (a table order has none), with the guest's WhatsApp number and the address or pickup time. */
   mode?: "delivery" | "pickup"; phone?: string; details?: string;
   /** The delivery form's building / floor / apartment line, kept apart from the street and area in `details`. */ building?: string;
@@ -70,7 +71,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const building = mode === "delivery" ? text(raw.building, 100) : "";
   const instructions = mode === "delivery" ? text(raw.instructions, 100) : "";
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
-    ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}),
+    ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}),
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}) };
 }
@@ -165,6 +166,13 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
           {chat ? <a className="underline" dir="ltr" href={chat} target="_blank" rel="noreferrer">{order.phone}</a> : <span dir="ltr">{order.phone}</span>}</p>
       )}
       {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
+      {order.repeat && (
+        <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">
+          {ar
+            ? `قد يكون طلبًا مكررًا: نفس الأصناف وصلت ${order.mode ? "من نفس الرقم" : "من هذه الطاولة"} خلال آخر 10 دقائق. تأكد قبل التحضير.`
+            : `Possible repeat: the same items came ${order.mode ? "from this number" : "from this table"} in the last 10 minutes. Check before making it.`}
+        </p>
+      )}
       {already && <p role="status" className="rounded-md bg-muted p-2 text-sm">{already.guestCancelled
         ? (ar ? "ألغى الضيف الطلب: أخذه نادل يدويًا. لا تحضّر طلب التطبيق." : "Guest cancelled: a waiter took this order by hand. Don't make the app order.")
         : already.by ? (ar ? `تم التأكيد بالفعل من ${already.by}.` : `Already confirmed by ${already.by}.`) : (ar ? "تم التأكيد بالفعل من هاتف آخر." : "Already confirmed on another phone.")}</p>}

@@ -3,8 +3,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PagerOrderCard } from "@/apps/owner/screens/pager-order";
 
 const origin = "https://owner.nextap.example";
+const hash = (order: object) => `#order=${Buffer.from(JSON.stringify(order)).toString("base64url")}`;
 
 function memoryStorage(entries: [string, string][] = []) {
   const saved = new Map(entries);
@@ -94,7 +96,6 @@ describe("counter mode screen", () => {
 
   it("shows one localized tap bar and lists the order that arrived before sound was armed", async () => {
     const { store, render } = await load(true);
-    const hash = (order: object) => `#order=${Buffer.from(JSON.stringify(order)).toString("base64url")}`;
     const url = `${origin}/owner/businesses/b1/pages/p1/pager-devices${hash({ table: "", name: "", mode: "delivery", details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins",
       items: [{ n: "Latte", q: 2, o: ["Milk: Oat", "Size: Large"] }, { n: "Croissant", q: 1 }], truncated: 0, receivedAt: Date.now(), id: "0d4b7c1e-2f3a-4b5c-8d6e-000000000009" })}`;
     let reply = "";
@@ -109,6 +110,63 @@ describe("counter mode screen", () => {
     // one item per line with its quantity, each option under it, and the address, instructions and note kept apart
     for (const part of ["2×", "Latte", "Milk", "Oat", "Large", "Croissant", "12 Nile St, flat 4", "Gate code 55", "Extra napkins", "Order history"]) expect(markup).toContain(part);
     expect(markup.indexOf("12 Nile St")).toBeLessThan(markup.indexOf("Gate code 55"));
+  });
+
+  it.each([
+    ["en", "Possible repeat"],
+    ["ar", "قد يكون مكررًا"],
+  ] as const)("tags only the repeat order in the list and current order in %s", async (locale, tagText) => {
+    const { store, render } = await load(true);
+    await store.turnCounterRingOn();
+    for (const [tag, details] of [
+      ["repeat", { table: "4", name: "Mona", items: [], repeat: true }],
+      ["regular", { table: "5", name: "Ali", items: [] }],
+    ] as const) {
+      const url = `${origin}/owner/x${hash(details)}`;
+      await store.receiveOrder(store.readOrderMessage({ type: "nextap-pager-order", tag, url }, origin)!, () => undefined);
+    }
+    const list = render(locale);
+    expect(list).toContain('role="alertdialog"');
+    const rows = list.match(/<li\b[^>]*>.*?<\/li>/g) ?? [];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("Mona");
+    expect(rows[0]).toContain(tagText);
+    expect(rows[1]).toContain("Ali");
+    expect(rows[1]).not.toContain(tagText);
+
+    store.silence();
+    const current = render(locale);
+    expect(current).toContain('data-testid="counter-current"');
+    expect(current).toContain("Mona");
+    expect(current).toContain(tagText);
+
+    store.dismissOrders(["repeat"]);
+    const regular = render(locale);
+    expect(regular).toContain('data-testid="counter-current"');
+    expect(regular).toContain("Ali");
+    expect(regular).not.toContain(tagText);
+  });
+
+  it.each([
+    ["en", "Possible repeat: the same items came from this table in the last 10 minutes. Check before making it.",
+      "Possible repeat: the same items came from this number in the last 10 minutes. Check before making it."],
+    ["ar", "قد يكون طلبًا مكررًا: نفس الأصناف وصلت من هذه الطاولة خلال آخر 10 دقائق. تأكد قبل التحضير.",
+      "قد يكون طلبًا مكررًا: نفس الأصناف وصلت من نفس الرقم خلال آخر 10 دقائق. تأكد قبل التحضير."],
+  ] as const)("shows the matching repeat note alongside the spam note on the order card in %s", (locale, tableNote, phoneNote) => {
+    const renderCard = (details: object) => renderToStaticMarkup(
+      <MemoryRouter initialEntries={[`/owner/x${hash({ table: "4", items: [], flagged: true, ...details })}`]}>
+        <PagerOrderCard locale={locale} />
+      </MemoryRouter>,
+    );
+    const table = renderCard({ repeat: true });
+    expect(table).toContain(tableNote);
+    expect(table.match(/role="note"/g)).toHaveLength(2);
+    for (const mode of ["delivery", "pickup"]) {
+      expect(renderCard({ mode, repeat: true })).toContain(phoneNote);
+    }
+    const regular = renderCard({});
+    expect(regular.match(/role="note"/g)).toHaveLength(1);
+    expect(regular).not.toContain(tableNote);
   });
 
   for (const count of [10, 15]) {

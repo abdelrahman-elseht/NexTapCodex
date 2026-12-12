@@ -7,6 +7,7 @@
 // the workspace only on phones that turned counter mode on (flag.ts).
 import { useState, type RefCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
 import { isCounterPhone } from "../counter-mode";
 import { OrderKind, OrderLines } from "../screens/order-lines";
@@ -49,6 +50,7 @@ function Heading({ order, size, locale }: { order: CounterOrder; size: string; l
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       <OrderKind order={lines} locale={locale} />
       {lines.name && <span className={`min-w-0 break-words font-bold ${size}`} dir="auto">{lines.name}</span>}
+      {lines.repeat && <Badge className="bg-amber-100 text-amber-950">{locale === "ar" ? "قد يكون مكررًا" : "Possible repeat"}</Badge>}
     </span>
   );
 }

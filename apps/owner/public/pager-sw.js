@@ -97,8 +97,8 @@ self.addEventListener("push", (event) => {
   const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${item.o.join(", ")})` : ""}`).join("\n");
   // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
-  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة" }
-    : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", delivery: "Delivery", pickup: "Pickup", note: "Note" };
+  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة" }
+    : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", repeat: "Possible repeat", delivery: "Delivery", pickup: "Pickup", note: "Note" };
   // A guest said a waiter took the order by hand (routes/pager.ts /cancel): close that order's notification and say so.
   // The tag does not start with "pager-", so counter mode neither rings for it nor lists it.
   if (payload.kind === "cancel") {
@@ -118,8 +118,9 @@ self.addEventListener("push", (event) => {
   const phone = typeof payload.ph === "string" && /^\d{7,15}$/.test(payload.ph) ? payload.ph : "";
   // `f`: this guest phone had an order ignored by staff, or kept hitting the order limits, in the last day.
   const flagged = !isTest && payload.f === 1;
+  const repeat = !isTest && payload.r === 1;
   const note = typeof payload.note === "string" ? payload.note : "";
-  const body = isTest ? words.test : [flagged ? words.flag : "", summary, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", summary, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
   // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
   // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
   const quiet = !isTest && payload.q === 1;
@@ -129,7 +130,7 @@ self.addEventListener("push", (event) => {
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
   const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Date.now(),
-    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}),
+    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
     ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: payload.bu.slice(0, 100) } : {}),
     ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}) };

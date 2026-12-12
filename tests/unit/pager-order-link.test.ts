@@ -1,6 +1,6 @@
 // Owns reading a pager order from the owner app address (`#order=`); excludes the service worker and the card's layout.
 import { describe, expect, it } from "vitest";
-import { readPagerOrder } from "../../apps/owner/screens/pager-order";
+import { cleanPagerOrder, readPagerOrder } from "../../apps/owner/screens/pager-order";
 
 const encode = (value: unknown) => `#order=${Buffer.from(JSON.stringify(value)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
 
@@ -24,5 +24,14 @@ describe("pager order link", () => {
     expect(readPagerOrder(encode({ table: "7", items: [], id, flagged: true }))).toMatchObject({ id, flagged: true });
     const odd = readPagerOrder(encode({ table: "7", items: [], id: "../x", flagged: "yes" }))!;
     expect(odd.id).toBeUndefined(); expect(odd.flagged).toBeUndefined();
+  });
+
+  it("keeps the repeat flag only when it is true", () => {
+    const order = { table: "7", items: [] };
+    expect(cleanPagerOrder({ ...order, repeat: true })).toHaveProperty("repeat", true);
+    expect(cleanPagerOrder(order)).not.toHaveProperty("repeat");
+    for (const repeat of [false, 1, "true", null]) {
+      expect(cleanPagerOrder({ ...order, repeat })).not.toHaveProperty("repeat");
+    }
   });
 });
