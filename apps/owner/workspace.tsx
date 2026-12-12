@@ -38,7 +38,7 @@ const CounterRingHost = lazy(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
 export { parseCatalogPriceMinor, validateOwnerCatalog } from "./screens/catalog";
 
-function navGroups(
+export function navGroups(
   businessId: string,
   pageId: string,
   locale: "en" | "ar",
@@ -86,6 +86,14 @@ function navGroups(
       href: pathFor(businessId, pageId, id),
       icon,
     })),
+  }));
+}
+
+/** One palette action per menu item, so the action menu and the side menu never drift apart. */
+export function paletteFromNavigation(groups: NavigationGroup[], go: (href: string) => void): PaletteAction[] {
+  return groups.flatMap((group) => group.items.map((item) => {
+    const Icon = item.icon;
+    return { id: item.id, group: group.label, label: item.label, icon: Icon ? <Icon aria-hidden="true" /> : undefined, onSelect: () => go(item.href) };
   }));
 }
 
@@ -180,36 +188,8 @@ function OwnerWorkspace({
     () => navGroups(businessId, pageId, locale, runsPager),
     [businessId, pageId, locale, runsPager],
   );
-  const paletteActions: PaletteAction[] = [
-    {
-      id: "view",
-      group: "Workspace",
-      label: t.overview,
-      icon: <LayoutDashboard aria-hidden="true" />,
-      onSelect: () => navigate(pathFor(businessId, pageId, "overview")),
-    },
-    {
-      id: "edit",
-      group: "Content",
-      label: t.pages,
-      icon: <FileText aria-hidden="true" />,
-      onSelect: () => navigate(pathFor(businessId, pageId, "pages")),
-    },
-    {
-      id: "catalog",
-      group: "Content",
-      label: t.catalog,
-      icon: <Package aria-hidden="true" />,
-      onSelect: () => navigate(pathFor(businessId, pageId, "catalog")),
-    },
-    {
-      id: "leads",
-      group: "Growth",
-      label: t.leads,
-      icon: <Users aria-hidden="true" />,
-      onSelect: () => navigate(pathFor(businessId, pageId, "leads")),
-    },
-  ];
+  // The action menu offers every screen in the side menu, with the same names and groups in both languages.
+  const paletteActions = useMemo(() => paletteFromNavigation(navigation, navigate), [navigation, navigate]);
   // The live editor shows the customer page full height; its own bar carries the language toggle.
   const liveEditorRoute = /\/pages\/[^/]+\/pages(?:\/|$)/.test(location.pathname);
   return (

@@ -4,7 +4,6 @@ import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
-import { Textarea } from "@/apps/shared/components/ui/textarea";
 import { ownerBusinessRequest, ownerGet, ownerPost, ownerPut } from "../../api";
 import { asError, Frame, labels, PageHeader } from "../../ui";
 import type { ContextProps } from "../../types";
@@ -17,12 +16,6 @@ type CatalogResponse = CatalogDraft & { revision: number };
 type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
 const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
-
-export function CatalogRawJson({ catalog, locale }: { catalog: CatalogDraft; locale: Locale }) {
-  return <details className="rounded-md border p-3"><summary className="cursor-pointer font-medium">{text(locale, "Advanced: raw JSON", "متقدم: JSON")}</summary>
-    <Textarea aria-label="Catalog JSON draft" className="mt-3 min-h-72 font-mono text-sm" dir="ltr" readOnly value={JSON.stringify({ categories: catalog.categories, products: catalog.products }, null, 2)} />
-  </details>;
-}
 
 export default function Catalog({ businessId, pageId, locale }: ContextProps) {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
@@ -137,7 +130,6 @@ export default function Catalog({ businessId, pageId, locale }: ContextProps) {
       {catalog && <>
         <CategoriesPanel categories={catalog.categories} products={products} locale={locale} saving={saving} onChange={(categories) => setCatalog((current) => current ? { ...current, categories } : current)} onSave={() => void saveDraft(catalog)} />
         <SuggestedFields suggestions={suggestions} fields={definitions.customFields} locale={locale} saving={saving} onAdd={(suggestion) => void addSuggestedField(suggestion)} />
-        <CatalogRawJson catalog={catalog} locale={locale} />
       </>}
     </div>}
   </div>;

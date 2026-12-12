@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LockKeyhole, Building2, FileText } from "lucide-react";
 import { ownerRequest, OwnerAccessError } from "../api";
-import { labels, pathFor, asError, LocalDemoOwnerNotice } from "../ui";
+import { labels, pathFor, asError, LocalDemoOwnerNotice, roleLabel } from "../ui";
 import type { DiscoveryBusiness } from "../types";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
@@ -234,7 +234,7 @@ export function AccessLanding({
                               <Building2 aria-hidden="true" />
                               {business.name}
                               <span className="ms-auto text-xs text-muted-foreground">
-                                {business.membershipKind}
+                                {roleLabel(business.membershipKind, locale)}
                               </span>
                             </DropdownMenuItem>
                           ))}

@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/apps/shared/components/ui/dropdown-menu";
 import type { DeferredMenuProps } from "@/apps/shared/deferred-menu";
-import { pathFor } from "./ui";
+import { pathFor, roleLabel } from "./ui";
 import {
   businessSwitcherButton,
   businessSwitcherLabel,
@@ -51,7 +51,7 @@ export default function BusinessSwitcherMenu({
                 <Building2 aria-hidden="true" />
                 {business.name}
                 <span className="ms-auto text-xs text-muted-foreground">
-                  {business.membershipKind}
+                  {roleLabel(business.membershipKind, locale)}
                 </span>
               </DropdownMenuItem>
               {business.businessId === businessId &&

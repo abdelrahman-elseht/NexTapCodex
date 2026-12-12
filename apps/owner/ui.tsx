@@ -129,6 +129,12 @@ export function Frame({
   );
 }
 
+/** How a person's role in a business reads to the owner: never the stored code ("owner", "staff"). */
+export function roleLabel(kind: string | undefined, locale: "en" | "ar"): string {
+  if (kind === "owner") return locale === "en" ? "Owner" : "المالك";
+  return locale === "en" ? "Team member" : "عضو في الفريق";
+}
+
 export function asError(error: unknown): Error {
   return error instanceof Error
     ? error

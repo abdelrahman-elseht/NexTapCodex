@@ -2,13 +2,13 @@ import { ownerRequest, ownerGet, ownerPath } from "../api";
 // Owner route screen; route behavior and markup are kept local to this module.
 // Owns owner workspace navigation and route composition; feature APIs and screens live in this module.
 import { useEffect, useState, useRef } from "react";
-import { Image } from "lucide-react";
+import { Image, Upload } from "lucide-react";
 import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
 
 
 import { labels, asError, PageHeader, Frame } from "../ui";
 import type { ContextProps } from "../types";
-import { Input } from "@/apps/shared/components/ui/input";
+import { buttonVariants } from "@/apps/shared/components/ui/button";
 import { OwnerMediaUploadError, prepareOwnerMediaUpload } from "@/apps/owner/media-upload";
 
 export default function Media({ businessId, pageId, locale }: ContextProps) {
@@ -89,16 +89,15 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
         }
         actions={
           <div className="grid max-w-64 gap-1">
-            <label className="inline-flex">
-              <Input
+            {/* The real file input is hidden; the label looks like the app's other buttons instead of the browser's "Choose File". */}
+            <label className={buttonVariants({ size: "touch", className: busy ? "pointer-events-none opacity-50" : "cursor-pointer" })} aria-busy={busy}>
+              <Upload aria-hidden="true" />
+              {busy ? (locale === "en" ? "Uploading…" : "جارٍ الرفع…") : (locale === "en" ? "Upload photo" : "رفع صورة")}
+              <input
                 type="file"
                 accept="image/*"
-                className="max-w-64"
-                aria-label={
-                  locale === "en" ? "Upload private image" : "رفع صورة خاصة"
-                }
+                className="sr-only"
                 disabled={busy}
-                aria-busy={busy}
                 onChange={(e) => {
                   const file = e.currentTarget.files?.[0];
                   if (file) setSelectedFileName(file.name);
@@ -141,7 +140,7 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
           />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {assets.map((asset) => (
+            {assets.map((asset, index) => (
               <div key={asset.id} className="grid gap-2 border-b p-3">
                 <div className="flex items-center gap-2">
                   <Image
@@ -149,11 +148,11 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
                     className="size-4 text-muted-foreground"
                   />
                   <span className="truncate text-sm font-medium">
-                    {asset.id}
+                    {mediaTitle(asset.contentType, index, locale)}
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {asset.referencesCount} uses
+                  {mediaDetails(asset, locale)}
                 </p>
               </div>
             ))}
@@ -164,3 +163,23 @@ export default function Media({ businessId, pageId, locale }: ContextProps) {
   );
 }
 
+
+const formats: Record<string, string> = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP", "image/avif": "AVIF", "image/gif": "GIF" };
+
+/** A photo's name in the library: "Photo 3 (WebP)", never its storage id. */
+export function mediaTitle(contentType: string, index: number, locale: "en" | "ar"): string {
+  const format = formats[contentType];
+  const name = locale === "en" ? `Photo ${index + 1}` : `صورة ${index + 1}`;
+  return format ? `${name} (${format})` : name;
+}
+
+/** Size and where the photo is used, in plain words. */
+export function mediaDetails(asset: { byteLength: number; referencesCount: number }, locale: "en" | "ar"): string {
+  const kb = Math.max(1, Math.round(asset.byteLength / 1024));
+  const size = locale === "en" ? `${kb} KB` : `${kb} ك.ب`;
+  const uses = asset.referencesCount;
+  const used = locale === "en"
+    ? uses === 0 ? "not used on the page" : uses === 1 ? "used in 1 place" : `used in ${uses} places`
+    : uses === 0 ? "غير مستخدمة في الصفحة" : uses === 1 ? "مستخدمة في مكان واحد" : `مستخدمة في ${uses} أماكن`;
+  return `${size} · ${used}`;
+}

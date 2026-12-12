@@ -1,7 +1,7 @@
 // Covers the catalog editor's progressive disclosure and its revision-aware API boundaries.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { CatalogRawJson } from "@/apps/owner/screens/catalog/index";
+import { readFileSync } from "node:fs";
 import { ProductCard } from "@/apps/owner/screens/catalog/product-card";
 import { addSuggestedFieldRequest, saveCatalogDraftRequest, type CatalogDraft, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 
@@ -9,12 +9,10 @@ const product: CatalogProduct = { id: "p1", productCode: "tea", title: { en: "Te
 const draft: CatalogDraft = { categories: [], products: [product] };
 
 describe("owner catalog editor", () => {
-  it("keeps raw JSON in a collapsed, read-only advanced disclosure", () => {
-    const html = renderToStaticMarkup(<CatalogRawJson catalog={draft} locale="en" />);
-    expect(html).toContain("Advanced: raw JSON");
-    expect(html).toContain('aria-label="Catalog JSON draft"');
-    expect(html).toContain('readOnly=""');
-    expect(html).not.toMatch(/<details[^>]*\bopen(?:=|\s|>)/);
+  it("shows owners no raw JSON of the catalog", () => {
+    const screen = readFileSync("apps/owner/screens/catalog/index.tsx", "utf8");
+    expect(screen).not.toMatch(/JSON\.stringify\(\{ categories/);
+    expect(screen).not.toContain("raw JSON");
   });
 
   it("saves an edited bilingual title through PUT with the current revision", async () => {
