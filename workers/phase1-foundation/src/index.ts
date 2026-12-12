@@ -25,6 +25,7 @@ import { resolveProfilePresentation } from "./domain/profile-presentation";
 import { resolveQuickActionsPerRow } from "./domain/profile-quick-actions";
 import { getBusinessBrandSettings } from "./domain/staff-brand";
 import { getDraftCatalogPreview } from "./domain/catalog";
+import { withSoldOut } from "./domain/catalog-sold-out";
 import { applyOfferEffectsToCatalog, applyScheduleEffectsToSnapshot, liveOffersOf, loadLiveOfferEffects } from "./domain/schedule-effects";
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
 import { processScheduledWork } from "./scheduled-work";
@@ -225,7 +226,7 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
     model.analyticsActions = tracking.actions;
     const draftCatalog = getEntitlements(row.plan_tier).catalog
       ? await getDraftCatalogPreview(context.env.DB, { businessId: row.business_id, pageId }) : null;
-    const catalog = draftCatalog ? await attachPreviewWindows(context.env.DB, row.business_id, draftCatalog) : null;
+    const catalog = draftCatalog ? await withSoldOut(context.env.DB, pageId, await attachPreviewWindows(context.env.DB, row.business_id, draftCatalog)) : null;
     if (catalog) {
       model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
     }

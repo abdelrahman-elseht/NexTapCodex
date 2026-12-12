@@ -1,5 +1,5 @@
 // Owns the page republish that follows cancelling a schedule that is live, so the page drops its hours, announcement,
-// override or offer at once instead of keeping it until some later publish.
+// override or offer at once instead of keeping it until some later publish; also used by "Sold out today".
 import { DomainError } from "./errors";
 import { publishPage, type PublicationResult } from "./publication";
 
@@ -17,12 +17,20 @@ export async function isScheduleLive(db: PublicationEnv["DB"], scope: { pageId: 
 export async function republishAfterScheduleCancel(env: PublicationEnv, input: {
   businessId: string; pageId: string; actorId: string; idempotencyKey: string;
 }): Promise<PublicationResult | null> {
+  return republishLivePage(env, input, "cancel-republish");
+}
+
+/** Republishes a page that is already live so a live-state change (a cancelled schedule, an item sold out today) shows
+ *  at once. Null for a page that was never published. `step` keeps each caller's idempotency keys apart. */
+export async function republishLivePage(env: PublicationEnv, input: {
+  businessId: string; pageId: string; actorId: string; idempotencyKey: string;
+}, step: string): Promise<PublicationResult | null> {
   const page = await env.DB.prepare(`SELECT draft_revision, publication_version FROM business_pages
     WHERE id = ? AND business_id = ? AND deleted_at IS NULL`)
     .bind(input.pageId, input.businessId).first<{ draft_revision: number; publication_version: number }>();
   if (!page) throw new DomainError("page_not_found", 404);
   if (page.publication_version < 1) return null;
-  const key = `${input.idempotencyKey}:cancel-republish`;
+  const key = `${input.idempotencyKey}:${step}`;
   return publishPage(env, { businessId: input.businessId, pageId: input.pageId, actorId: input.actorId,
     expectedDraftRevision: page.draft_revision, operationId: key, idempotencyKey: key });
 }

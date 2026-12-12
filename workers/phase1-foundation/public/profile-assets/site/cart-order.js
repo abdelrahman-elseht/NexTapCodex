@@ -50,10 +50,10 @@
     };
   };
 
-  // A line is valid when its product is still in the catalog at the same price and every option matches a group title and value.
+  // A line is valid when its product is still in the catalog at the same price, not sold out today, and every option matches a group title and value.
   const isValidLine = (line, products) => {
     const product = products.find((candidate) => candidate.id === line.productId);
-    return Boolean(product)
+    return Boolean(product) && !product.soldOut
       && line.priceMinor === Math.round(product.price * 100)
       && line.options.every((option) => product.options.some((group) => group.label === option.name
         && group.choices.some((choice) => choice.label === option.value)));

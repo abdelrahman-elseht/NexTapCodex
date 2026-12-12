@@ -962,6 +962,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
        slides or a category is swapped. The plus is inline SVG, so a newly built card has nothing left to decode. */
     will-change: transform;
   }
+  /* "Sold out today": the add button's corner reads Sold out, and the price fades. */
+  .product-sold { width: auto; padding-inline: var(--space-2); color: #2D0917; font-size: var(--fs-caption); font-weight: 600; line-height: 1; white-space: nowrap; }
+  .is-sold-out .product-price { opacity: .5; }
   /* Shared: the 16px icon inside small round buttons. */
   .product-add :is(svg, img), .md-close-lift svg, .sheet-close svg, .step-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
 

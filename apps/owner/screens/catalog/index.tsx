@@ -99,7 +99,7 @@ export default function Catalog({ businessId, pageId, locale }: ContextProps) {
     {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
     {loading ? <LoadingState label="Loading catalog" /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
       <Frame title={`${text(locale, "Products", "المنتجات")} · ${products.length}`}>
-        {products.length ? <div className="grid gap-2">{products.map((product, index) => <ProductCard key={product.id} product={product} index={index} count={products.length} categories={catalog!.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} locale={locale} errors={validationErrors} saving={saving}
+        {products.length ? <div className="grid gap-2">{products.map((product, index) => <ProductCard key={product.id} businessId={businessId} pageId={pageId} product={product} index={index} count={products.length} categories={catalog!.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} locale={locale} errors={validationErrors} saving={saving}
           onChange={(updated) => setCatalog((current) => {
             if (!current) return current;
             const next = { ...current, products: current.products.map((item) => item.id === updated.id ? updated : item) };

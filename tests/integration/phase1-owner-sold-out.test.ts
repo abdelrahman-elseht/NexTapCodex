@@ -1,0 +1,93 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import app from "../../workers/phase1-foundation/src/index";
+import type { Env } from "../../workers/phase1-foundation/src/env";
+// Covers the owner "Sold out today" switch through the Worker: it saves at once, republishes the live page, and the guest
+// page data carries when it turns itself off. Excludes the reset-time rules (tests/unit/catalog-sold-out.test.ts).
+import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+
+const migrations = resolve("infra/cloudflare/d1/migrations");
+const staff = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
+const base = "/owner/businesses/nb/pages/np";
+const owner = { "content-type": "application/json", "x-local-test-owner": "owner-subject", "x-local-test-owner-email": "owner@example.test",
+  "x-owner-grant-revision": "3", "x-owner-service-revision": "1", "x-owner-assignment-revision": "1",
+  "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0", "x-owner-page-publish-module-revision": "1" };
+
+describe("owner Sold out today switch", () => {
+  let miniflare: Miniflare;
+  let env: Env;
+
+  beforeEach(async () => {
+    miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
+      d1Databases: { DB: "phase1-owner-sold-out" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
+    const DB = await miniflare.getD1Database("DB") as unknown as Env["DB"];
+    for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
+      const source = (await readFile(join(migrations, name), "utf8")).replace(/^\s*--.*$/gm, "");
+      for (const statement of source.split(";").map((part) => part.trim()).filter(Boolean)) {
+        if (!/^PRAGMA\s+foreign_keys/i.test(statement)) await DB.prepare(statement).run();
+      }
+    }
+    await DB.prepare("INSERT INTO staff_identities(subject,role,active,created_at,updated_at) VALUES ('test-admin','administrator',1,'now','now')").run();
+    env = { APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false", DB,
+      PUBLIC_OUTPUT: await miniflare.getR2Bucket("PUBLIC_OUTPUT") as unknown as Env["PUBLIC_OUTPUT"],
+      PRIVATE_MEDIA: await miniflare.getR2Bucket("PRIVATE_MEDIA") as unknown as Env["PRIVATE_MEDIA"],
+      LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
+      ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"],
+      OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience" };
+    await app.request("/admin/businesses", { method: "POST", headers: staff, body: JSON.stringify({ businessId: "nb", name: "New business", imagePlanTier: "T2" }) }, env);
+    await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staff, body: JSON.stringify({ pageId: "np", title: "Main", slug: "main", language: "en",
+      templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
+    await DB.batch([
+      DB.prepare(`INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('oi','https://owner.cloudflareaccess.com','owner-subject','owner@example.test','owner@example.test','now','now')`),
+      DB.prepare(`INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at)
+        VALUES ('om','oi','nb','owner',3,'now','now')`),
+      DB.prepare("UPDATE business_pages SET business_type_preset_id='restaurant' WHERE id='np'"),
+    ]);
+  });
+
+  afterEach(async () => miniflare?.dispose());
+
+  const siteData = async () => {
+    const html = await (await app.request("/local/live/b/main", {}, env)).text();
+    const json = html.match(/<script type="application\/json" id="nextap-site-data">([\s\S]*?)<\/script>/)?.[1];
+    return JSON.parse(json ?? "{}") as { catalog?: { products: Array<{ id: string; soldOutUntilUtc?: string }> } };
+  };
+
+  it("marks an item sold out on the live page without a catalog publish, then clears it", async () => {
+    expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staff,
+      body: JSON.stringify({ expectedRevision: 1, products: [{ id: "latte", productCode: "latte", title: { en: "Latte", ar: "لاتيه" },
+        options: [], priceMinor: 100, visible: true, priceVisible: true }] }) }, env)).status).toBe(200);
+    const catalogPublish = await app.request("/admin/businesses/nb/pages/np/catalog/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedRevision: 2 }) }, env);
+    expect(catalogPublish.status).toBe(200);
+    expect((await app.request("/admin/businesses/nb/pages/np/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedDraftRevision: 1, operationId: "first-publish", idempotencyKey: "first-publish" }) }, env)).status).toBe(200);
+    expect((await siteData()).catalog?.products.find((product) => product.id === "latte")?.soldOutUntilUtc).toBeUndefined();
+
+    const marked = await app.request(`${base}/catalog/products/latte/sold-out`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ soldOut: true, idempotencyKey: "sold-out-1" }) }, env);
+    expect(marked.status).toBe(200);
+    const result = await marked.json() as { soldOutUntilUtc: string; live: boolean };
+    expect(result.live).toBe(true);
+    // Turns itself off at the next 04:00 Cairo time, within a day.
+    const until = Date.parse(result.soldOutUntilUtc);
+    expect(until).toBeGreaterThan(Date.now());
+    expect(until - Date.now()).toBeLessThanOrEqual(24 * 3_600_000);
+    expect(new Date(until).toLocaleString("en-US", { timeZone: "Africa/Cairo", hour: "numeric", hourCycle: "h23" })).toBe("04");
+    expect((await siteData()).catalog?.products.find((product) => product.id === "latte")?.soldOutUntilUtc).toBe(result.soldOutUntilUtc);
+    // The catalog draft and its revision are untouched.
+    expect((await env.DB.prepare("SELECT revision FROM page_catalogs WHERE page_id='np'").first<{ revision: number }>())?.revision).toBe(2);
+
+    const missing = await app.request(`${base}/catalog/products/nothing/sold-out`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ soldOut: true, idempotencyKey: "sold-out-2" }) }, env);
+    expect(missing.status).toBe(404);
+
+    const cleared = await app.request(`${base}/catalog/products/latte/sold-out`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ soldOut: false, idempotencyKey: "sold-out-3" }) }, env);
+    expect(await cleared.json()).toMatchObject({ soldOutUntilUtc: null, live: true });
+    expect((await siteData()).catalog?.products.find((product) => product.id === "latte")?.soldOutUntilUtc).toBeUndefined();
+  });
+});

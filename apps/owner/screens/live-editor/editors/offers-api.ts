@@ -21,12 +21,16 @@ export type OfferDraft = {
   options?: CatalogOption[];
 };
 export type OfferSchedule = {
-  id: string; revision: number; generation: number; endsAtUtc: string | null; draft: OfferDraft;
+  id: string; revision: number; generation: number; startsAtUtc?: string | null; endsAtUtc: string | null; draft: OfferDraft;
+  /** "scheduled" waits for its start time; "active" is on the page now. */
+  state?: string;
 };
+/** When an offer runs, as UTC instants. Leaving it out keeps a future start and the current end, or starts now for 7 days. */
+export type OfferWindow = { startsAtUtc: string; endsAtUtc: string };
 
 type ScheduleRecord = {
   id: string; kind: string; revision: number; generation: number; state: string; cancelledAt: string | null;
-  endsAtUtc: string | null; draft: unknown;
+  startsAtUtc?: string | null; endsAtUtc: string | null; draft: unknown;
 };
 
 const DEFAULT_OFFER_DAYS = 7;
@@ -37,27 +41,35 @@ function isOfferDraft(value: unknown): value is OfferDraft {
   return Array.isArray(draft.productIds) && typeof draft.discount === "object" && draft.discount !== null;
 }
 
-/** Offers that are live or scheduled (not ended), newest first. */
+/** Offers that are live or scheduled (not ended or cancelled), newest first. */
 export async function listOffers(ctx: EditorContext): Promise<OfferSchedule[]> {
   const { schedules } = await ownerGet<{ schedules: ScheduleRecord[] }>(ctx.businessId, ctx.pageId, "/schedules");
   return schedules
-    .filter((item) => item.kind === "offer" && !item.cancelledAt && isOfferDraft(item.draft))
-    .map((item) => ({ id: item.id, revision: item.revision, generation: item.generation, endsAtUtc: item.endsAtUtc, draft: item.draft as OfferDraft }));
+    .filter((item) => item.kind === "offer" && !item.cancelledAt && item.state !== "completed" && item.state !== "cancelled" && isOfferDraft(item.draft))
+    .map((item) => ({ id: item.id, revision: item.revision, generation: item.generation, startsAtUtc: item.startsAtUtc ?? null,
+      endsAtUtc: item.endsAtUtc, state: item.state, draft: item.draft as OfferDraft }));
+}
+
+/** The start and end to save. A chosen window wins; otherwise a future start is kept (so an edit does not start a scheduled offer early) and the end is kept or set 7 days out. */
+export function offerWindowFor(existing: OfferSchedule | null, chosen: Partial<OfferWindow> | undefined, now: Date): OfferWindow {
+  const keptStart = existing?.startsAtUtc && Date.parse(existing.startsAtUtc) > now.getTime() ? existing.startsAtUtc : now.toISOString();
+  const startsAtUtc = chosen?.startsAtUtc ?? keptStart;
+  const endsAtUtc = chosen?.endsAtUtc ?? existing?.endsAtUtc ?? new Date(Date.parse(startsAtUtc) + DEFAULT_OFFER_DAYS * 86_400_000).toISOString();
+  return { startsAtUtc, endsAtUtc };
 }
 
 /** Creates or updates one offer: saves its draft, then publishes it. Returns the published record's revision and generation. */
-export async function saveOffer(ctx: EditorContext, existing: OfferSchedule | null, draft: OfferDraft): Promise<void> {
+export async function saveOffer(ctx: EditorContext, existing: OfferSchedule | null, draft: OfferDraft, timing?: Partial<OfferWindow>): Promise<void> {
   const id = existing?.id ?? crypto.randomUUID();
-  const now = new Date();
-  const endsAt = existing?.endsAtUtc ?? new Date(now.getTime() + DEFAULT_OFFER_DAYS * 86_400_000).toISOString();
+  const { startsAtUtc, endsAtUtc } = offerWindowFor(existing, timing, new Date());
   const saved = await ownerPut<ScheduleRecord>(ctx.businessId, ctx.pageId, `/schedules/${id}`, {
     kind: "offer",
     expectedRevision: existing?.revision ?? 0,
     expectedGeneration: existing?.generation ?? 0,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     allDay: false,
-    startsAtUtc: now.toISOString(),
-    endsAtUtc: endsAt,
+    startsAtUtc,
+    endsAtUtc,
     draft,
     idempotencyKey: crypto.randomUUID(),
   });

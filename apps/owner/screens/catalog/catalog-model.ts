@@ -33,6 +33,8 @@ export type CatalogProduct = {
   categoryIds?: string[];
   customFields?: Record<string, unknown>;
   position?: number;
+  /** "Sold out today": set by the server while the item is sold out (live state, never sent back in the draft). */
+  soldOutUntilUtc?: string | null;
 };
 export type CatalogDraft = { categories: CatalogCategory[]; products: CatalogProduct[] };
 export type CustomField = { id?: string; fieldKey: string; label: Localized; valueType: "text" | "number" | "boolean" | "select" | "multi_select"; required: boolean; optionGroupId?: string | null };

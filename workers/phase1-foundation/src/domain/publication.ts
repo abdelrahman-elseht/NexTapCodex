@@ -6,6 +6,7 @@ import { DomainError } from "./errors";
 import { readIdempotentResult, requestDigest, verifyR2Object } from "./operations";
 import { sha256Hex } from "./digests";
 import { getCatalogSnapshotByRevision } from "./catalog";
+import { applySoldOut, loadSoldOut } from "./catalog-sold-out";
 import { derivativeObjectKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
 import { applyScheduleEffectsToSnapshot, liveOffersOf, type ScheduleSnapshotEffect } from "./schedule-effects";
 import { getEntitlements } from "./entitlements";
@@ -148,6 +149,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     catalog: catalog ? transformCatalogMedia(catalog, mediaBySourceId) : null,
     effects,
   });
+  // Items the branch marked sold out today; each carries when it turns orderable again, which the page checks by itself.
+  if (effective.catalog) effective.catalog = applySoldOut(effective.catalog, await loadSoldOut(env.DB, page.id, new Date()));
   effective.profile.catalogEnabled = entitlement.catalog;
   const tracking = await trackingSelectionForPublication(env.DB, {
     businessId: page.business_id, pageId: page.id, eligibleProductIds: [],

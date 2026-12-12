@@ -98,7 +98,9 @@ export interface CatalogInput {
 export interface CatalogProduct extends CatalogProductInput { position: number; statusLabels: Record<string, string>; imageAssetId: string | null; categoryIds: string[] }
 export interface CatalogCategory extends CatalogCategoryInput { position: number }
 export interface Catalog { pageId: string; revision: number; publishedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] }
-export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "details" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { imageWindowAssetId?: string; imageWindowContentType?: "image/avif" | "image/webp"; imageContentType?: "image/avif" | "image/webp"; priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string }; visible?: false };
+export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "details" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { imageWindowAssetId?: string; imageWindowContentType?: "image/avif" | "image/webp"; imageContentType?: "image/avif" | "image/webp"; priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string }; visible?: false;
+  /** "Sold out today": when the item turns orderable again (catalog-sold-out.ts); absent when it is orderable. */
+  soldOutUntilUtc?: string };
 
 type ProductRow = {
   id: string; product_code: string; title_json: string; description_json: string; details_json: string; options_json: string;

@@ -23,7 +23,7 @@ describe("owner catalog editor", () => {
   });
 
   it("marks product deletion as a dialog action", () => {
-    const html = renderToStaticMarkup(<ProductCard product={product} index={0} count={1} categories={[]} fields={[]} optionGroups={[]} locale="en" errors={{}} saving={false} onChange={vi.fn()} onSave={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onMove={vi.fn()} />);
+    const html = renderToStaticMarkup(<ProductCard businessId="b1" pageId="p1" product={product} index={0} count={1} categories={[]} fields={[]} optionGroups={[]} locale="en" errors={{}} saving={false} onChange={vi.fn()} onSave={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onMove={vi.fn()} />);
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain(">Delete</button>");
   });

@@ -1,12 +1,15 @@
-// Owns the offer control shared by the product and offers editors: None, percent off or new price, optional title and description, plus one badge.
+// Owns the offer control shared by the product and offers editors: None, percent off or new price, optional title and description, plus one badge,
+// and (in the product editor) when the offer starts and ends.
 // Excludes saving (offers-api.ts) and the catalog price itself (catalog-api.ts); converts between the form and the stored offer draft.
 import { Input } from "@/apps/shared/components/ui/input";
 import { pick, type Locale } from "../copy";
-import type { OfferBadge, OfferDraft, OfferSchedule } from "./offers-api";
+import type { OfferBadge, OfferDraft, OfferSchedule, OfferWindow } from "./offers-api";
 import { Chips, Field, Segmented } from "./controls";
+import { decimalText } from "@/apps/owner/number-text";
 
 export type OfferMode = "none" | "percent" | "price";
-export type OfferChoice = { mode: OfferMode; amount: string; badge: OfferBadge | null; title?: string; description?: string };
+/** startsAt and endsAt are the device's local date and time as a date-time box shows them ("2026-12-14T09:00"); empty means now, and 7 days. */
+export type OfferChoice = { mode: OfferMode; amount: string; badge: OfferBadge | null; title?: string; description?: string; startsAt?: string; endsAt?: string };
 
 export const NO_OFFER: OfferChoice = { mode: "none", amount: "", badge: null };
 
@@ -14,10 +17,42 @@ export const NO_OFFER: OfferChoice = { mode: "none", amount: "", badge: null };
 export function choiceFrom(offer: OfferSchedule | null, priceMinor: number | null): OfferChoice {
   if (!offer) return NO_OFFER;
   const { discount, badge, title = "", description = "" } = offer.draft;
-  if (discount.type === "percent") return { mode: "percent", amount: String(discount.value), badge, title, description };
-  if (discount.type === "price") return { mode: "price", amount: String(discount.value / 100), badge, title, description };
+  const startsAt = localInputFrom(offer.startsAtUtc);
+  const endsAt = localInputFrom(offer.endsAtUtc);
+  const when = { ...(startsAt ? { startsAt } : {}), ...(endsAt ? { endsAt } : {}) };
+  if (discount.type === "percent") return { mode: "percent", amount: String(discount.value), badge, title, description, ...when };
+  if (discount.type === "price") return { mode: "price", amount: String(discount.value / 100), badge, title, description, ...when };
   const newPriceMinor = priceMinor === null ? 0 : Math.max(0, priceMinor - discount.value);
-  return { mode: "price", amount: String(newPriceMinor / 100), badge, title, description };
+  return { mode: "price", amount: String(newPriceMinor / 100), badge, title, description, ...when };
+}
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** A UTC instant as the device-local value of a date-time box; empty when missing. */
+export function localInputFrom(utc: string | null | undefined): string {
+  const date = utc ? new Date(utc) : null;
+  if (!date || Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * The window to save from the form's date-time boxes. Empty boxes are left out so saveOffer keeps its defaults.
+ * A start in the past means now. Throws a plain sentence when the end is not after the start.
+ */
+export function windowFromChoice(choice: OfferChoice, now: Date, locale: Locale): Partial<OfferWindow> {
+  const read = (value: string | undefined) => {
+    if (!value) return undefined;
+    const time = new Date(value).getTime();
+    if (Number.isNaN(time)) throw new Error(pick(locale, "Check the offer dates.", "راجع تواريخ العرض."));
+    return time;
+  };
+  const start = read(choice.startsAt);
+  const end = read(choice.endsAt);
+  const startAt = start === undefined || start < now.getTime() ? undefined : start;
+  if (end !== undefined && end <= Math.max(startAt ?? now.getTime(), now.getTime())) {
+    throw new Error(pick(locale, "The offer must end after it starts and after now.", "يجب أن ينتهي العرض بعد بدايته وبعد الآن."));
+  }
+  return { ...(startAt !== undefined ? { startsAtUtc: new Date(startAt).toISOString() } : {}), ...(end !== undefined ? { endsAtUtc: new Date(end).toISOString() } : {}) };
 }
 
 /** Builds the stored draft for an offer covering productIds (the full list; the Worker replaces the draft). Null means no offer. Throws a plain sentence when the form is invalid. */
@@ -48,7 +83,7 @@ const BADGES: Array<{ value: OfferBadge; en: string; ar: string }> = [
   { value: "bestseller", en: "Best seller", ar: "الأكثر مبيعًا" },
 ];
 
-export function OfferFields({ locale, value, onChange }: { locale: Locale; value: OfferChoice; onChange: (next: OfferChoice) => void }) {
+export function OfferFields({ locale, value, onChange, dates = false }: { locale: Locale; value: OfferChoice; onChange: (next: OfferChoice) => void; dates?: boolean }) {
   return (
     <div className="grid gap-3">
       <Segmented
@@ -63,7 +98,7 @@ export function OfferFields({ locale, value, onChange }: { locale: Locale; value
       />
       {value.mode !== "none" && (
         <Field id="offer-amount" label={value.mode === "percent" ? pick(locale, "Percent off", "نسبة الخصم") : pick(locale, "New price for the chosen products (EGP)", "السعر الجديد للمنتجات المختارة (ج.م)")}>
-          <Input id="offer-amount" inputMode="decimal" value={value.amount} onChange={(event) => onChange({ ...value, amount: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" />
+          <Input id="offer-amount" inputMode="decimal" value={value.amount} onChange={(event) => onChange({ ...value, amount: decimalText(event.target.value) })} className="min-h-11" />
         </Field>
       )}
       {value.mode !== "none" && (
@@ -75,6 +110,16 @@ export function OfferFields({ locale, value, onChange }: { locale: Locale; value
             <Input id="offer-description" value={value.description ?? ""} maxLength={160} onChange={(event) => onChange({ ...value, description: event.target.value })} className="min-h-11" />
           </Field>
         </>
+      )}
+      {dates && value.mode !== "none" && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field id="offer-starts" label={pick(locale, "Starts", "يبدأ")} hint={pick(locale, "Empty means now.", "فارغ يعني الآن.")}>
+            <Input id="offer-starts" type="datetime-local" value={value.startsAt ?? ""} onChange={(event) => onChange({ ...value, startsAt: event.target.value })} className="min-h-11" />
+          </Field>
+          <Field id="offer-ends" label={pick(locale, "Ends", "ينتهي")} hint={pick(locale, "Empty means 7 days later.", "فارغ يعني بعد 7 أيام.")}>
+            <Input id="offer-ends" type="datetime-local" value={value.endsAt ?? ""} onChange={(event) => onChange({ ...value, endsAt: event.target.value })} className="min-h-11" />
+          </Field>
+        </div>
       )}
       {value.mode !== "none" && (
         <Chips

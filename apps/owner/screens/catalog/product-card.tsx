@@ -9,9 +9,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 import { parseCatalogPriceMinor, type CatalogCategory, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductAdvanced } from "./product-advanced";
+import { SoldOutSwitch, isSoldOutNow } from "../live-editor/editors/sold-out-switch";
+import { decimalText } from "@/apps/owner/number-text";
 
 type Props = {
-  product: CatalogProduct; index: number; count: number; categories: CatalogCategory[];
+  businessId: string; pageId: string; product: CatalogProduct; index: number; count: number; categories: CatalogCategory[];
   fields: CustomField[]; optionGroups: OptionGroup[]; locale: Locale;
   errors: Record<string, string>; saving: boolean;
   onChange: (product: CatalogProduct) => void; onSave: () => void;
@@ -19,12 +21,11 @@ type Props = {
 };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
-export function ProductCard({ product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove }: Props) {
+export function ProductCard({ businessId, pageId, product, index, count, categories, fields, optionGroups, locale, errors, saving, onChange, onSave, onDuplicate, onDelete, onMove }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [price, setPriceInput] = useState(product.priceMinor == null ? "" : (product.priceMinor / 100).toFixed(2));
   const [priceError, setPriceError] = useState("");
   const title = product.title[locale] || product.title.en || product.productCode;
-  const availability = product.statusLabels?.en === "Unavailable" ? "unavailable" : product.statusLabels?.en === "Out of stock" ? "out_of_stock" : "available";
   const titleError = errors[`${product.id}:title.en`] || errors[`${product.id}:title.ar`];
   const set = (patch: Partial<CatalogProduct>) => onChange({ ...product, ...patch });
   function setPrice(input: string) {
@@ -48,6 +49,7 @@ export function ProductCard({ product, index, count, categories, fields, optionG
       <Badge variant="secondary">{product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}</Badge>
       {!product.categoryIds?.length && <Badge variant="destructive">{text(locale, "Not shown: no category", "لا يظهر: بلا فئة")}</Badge>}
       <Badge variant={product.visible ? "outline" : "secondary"}>{product.visible ? text(locale, "Available", "متاح") : text(locale, "Hidden", "مخفي")}</Badge>
+      {isSoldOutNow(product.soldOutUntilUtc) && <Badge variant="destructive">{text(locale, "Sold out today", "نفد اليوم")}</Badge>}
     </summary>
     <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
       <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}
@@ -65,7 +67,7 @@ export function ProductCard({ product, index, count, categories, fields, optionG
         <Textarea dir="rtl" value={product.description?.ar ?? ""} maxLength={2000} onChange={(event) => set({ description: { ...product.description, ar: event.target.value } })} />
       </label>
       <label className="grid gap-1 text-sm">{text(locale, "Price (optional)", "السعر (اختياري)")}
-        <Input type="number" min="0" step="0.01" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(event.target.value)} />
+        <Input inputMode="decimal" value={price} aria-invalid={Boolean(priceError || errors[`${product.id}:priceMinor`])} aria-describedby={priceError || errors[`${product.id}:priceMinor`] ? `${product.id}-price-error` : undefined} onChange={(event) => setPrice(decimalText(event.target.value))} />
         {(priceError || errors[`${product.id}:priceMinor`]) && <span id={`${product.id}-price-error`} className="text-destructive">{priceError || errors[`${product.id}:priceMinor`]}</span>}
       </label>
       <label className="grid gap-1 text-sm">{text(locale, "Category", "الفئة")}
@@ -75,12 +77,9 @@ export function ProductCard({ product, index, count, categories, fields, optionG
         </Select>
       </label>
       <label className="flex items-center gap-2 text-sm"><Checkbox checked={!product.visible} onCheckedChange={(checked) => set({ visible: !checked })} />{text(locale, "Hidden from customers", "مخفي عن العملاء")}</label>
-      <label className="grid gap-1 text-sm">{text(locale, "Availability", "التوفر")}
-        <Select items={{ available: text(locale, "Available", "متاح"), unavailable: text(locale, "Unavailable", "غير متاح"), out_of_stock: text(locale, "Out of stock", "نفد المخزون") }} value={availability} onValueChange={(value) => { set({ statusLabels: value === "unavailable" ? { en: "Unavailable", ar: "غير متاح" } : value === "out_of_stock" ? { en: "Out of stock", ar: "نفد المخزون" } : { en: "Available", ar: "متاح" } }); }}>
-          <SelectTrigger aria-label={text(locale, "Availability", "التوفر")} className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="available">{text(locale, "Available", "متاح")}</SelectItem><SelectItem value="unavailable">{text(locale, "Unavailable", "غير متاح")}</SelectItem><SelectItem value="out_of_stock">{text(locale, "Out of stock", "نفد المخزون")}</SelectItem></SelectContent>
-        </Select>
-      </label>
+      {/* Sold out today replaced the Availability list, whose labels guests never saw; old saved labels are kept and ignored. */}
+      <SoldOutSwitch businessId={businessId} pageId={pageId} productId={product.id} until={product.soldOutUntilUtc} locale={locale}
+        onChange={(until) => onChange({ ...product, soldOutUntilUtc: until })} />
       <ProductAdvanced product={product} locale={locale} onChange={set} />
       {fields.map((field) => {
         const value = product.customFields?.[field.fieldKey];

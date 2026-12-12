@@ -66,6 +66,8 @@ export interface SiteCatalogProduct {
   visible?: boolean;
   priceVisible?: boolean;
   offer?: SiteProductOffer;
+  /** "Sold out today": until this moment the item shows as sold out and can't be ordered (catalog-sold-out.ts). */
+  soldOutUntilUtc?: string;
 }
 
 /** The published catalog artifact shape (catalog-publication.ts), plus the optional presentation fields noted above. */
@@ -142,6 +144,7 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
         ...(product.visible !== undefined ? { visible: product.visible } : {}),
         priceVisible: product.priceMinor !== undefined,
         ...(product.offer ? { offer: product.offer } : {}),
+        ...(product.soldOutUntilUtc ? { soldOutUntilUtc: product.soldOutUntilUtc } : {}),
       })),
       ...(source.offers ? { offers: source.offers.map(siteBundleOffer) } : {}),
     },

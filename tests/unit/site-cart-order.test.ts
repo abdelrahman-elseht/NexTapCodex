@@ -114,6 +114,10 @@ describe("cart order helpers", () => {
     expect(helpers.isValidLine({ ...honeyLine, options: [{ name: "Size", value: "Oat milk" }] }, products)).toBe(false);
   });
 
+  it("treats a line as invalid while its item is sold out, so the order waits for the guest to review the cart", () => {
+    expect(helpers.isValidLine(honeyLine, products.map((product) => ({ ...product, soldOut: true })))).toBe(false);
+  });
+
   it("accepts a bundle as a single catalog priced line for WhatsApp ordering", () => {
     const bundle: Product = { id: "__bundle_offer_0", name: "A little extra", price: 20, photo: "/offer.png", options: [] };
     const line: Line = { productId: bundle.id, name: bundle.name, qty: 1, options: [], priceMinor: 2000 };

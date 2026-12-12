@@ -14,7 +14,7 @@
       // the window's Includes line already names the items, so the text is the offer's own line, not a second list (owner)
       longDesc: offer.detail,
       was: offer.was, photo: offer.image, morePhotos: offer.morePhotos, options: offer.options || [], section: '',
-      enhanced: offer.enhanced,
+      enhanced: offer.enhanced, soldOut: offer.soldOut,
       // a bundle window shows its tags and facts, then the items it includes (final-next's Includes line when it has any)
       details: { tags: offer.details?.tags || [], facts: offer.details?.facts || [], includes: offer.includes || [] } });
   });
@@ -60,7 +60,7 @@
         </div>
         <div class="offer-detail-row">
           <p dir="auto" class="offer-detail">${SiteEscape.html(o.detail)}${was ? ` · <span class="deal-save">${SiteEscape.html(SiteCopy.t('You save {amount}', { amount: savedAmount }))}</span>` : ''}</p>
-          <button class="offer-cta" type="button">${SiteEscape.html(o.cta)}</button>
+          <button class="offer-cta" type="button">${SiteEscape.html(o.soldOut ? SiteCopy.t('Sold out') : o.cta)}</button>
         </div>
       </div>`;
     if (badge) card.querySelector('.glass').after(document.createRange().createContextualFragment(badge));
@@ -84,7 +84,8 @@
     const card = el('div', 'product');
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', `${p.name}, ${fmtPrice(p.price)}`);
+    card.setAttribute('aria-label', `${p.name}, ${p.soldOut ? SiteCopy.t('Sold out') : fmtPrice(p.price)}`);
+    if (p.soldOut) card.classList.add('is-sold-out');
     // The morphing dialog maps this trigger's photo, name and box onto the item window.
     card.setAttribute('data-md-trigger', '');
     card.setAttribute('aria-controls', 'item-sheet');
@@ -102,9 +103,9 @@
         </div>
         <p dir="auto" class="product-desc">${SiteEscape.html(p.desc)}</p>
       </div>
-      <button class="product-add" type="button" aria-label="${SiteEscape.html(SiteCopy.t('Add {name}', { name: p.name }))}">
+      ${p.soldOut ? `<span class="product-add product-sold">${SiteEscape.html(SiteCopy.t('Sold out'))}</span>` : `<button class="product-add" type="button" aria-label="${SiteEscape.html(SiteCopy.t('Add {name}', { name: p.name }))}">
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="#2D0917" stroke-width="1.33333" stroke-linecap="round" aria-hidden="true"><path d="M8 3.3333v9.3334M3.3333 8h9.3334"/></svg>
-      </button>`;
+      </button>`}`;
     if (sticker) card.querySelector('.glass').after(document.createRange().createContextualFragment(sticker));
     // The click fills the item window before the morphing dialog opens from this card.
     card.addEventListener('click', () => openSheet(p));
@@ -946,7 +947,7 @@
         else row.removeAttribute('aria-disabled');
       });
     });
-    addCartBtn.disabled = missingChoice();
+    addCartBtn.disabled = current.soldOut || missingChoice();
   }
 
   function renderChoice(choice, group, row) {
@@ -1159,7 +1160,7 @@
       return [group.id, ids.slice(0, limit)];
     })) };
     clearTimeout(addLabelTimer);
-    addCartBtn.textContent = SiteCopy.t(edit ? 'Update item' : 'Add to cart');
+    addCartBtn.textContent = SiteCopy.t(p.soldOut ? 'Sold out' : edit ? 'Update item' : 'Add to cart');
     addNote.hidden = true;
 
     // The slides are rebuilt only for a different photo: reopening the same item keeps its decoded photos instead of
@@ -1401,6 +1402,6 @@
     flyToCart(photoUrl, () => {
       window.siteTap();
       window.Cart.add(line, qty);
-      addCartBtn.disabled = missingChoice();   // the window may show another item by now, with a required choice still open
+      addCartBtn.disabled = current.soldOut || missingChoice();   // the window may show another item by now, with a required choice still open
     });
   });

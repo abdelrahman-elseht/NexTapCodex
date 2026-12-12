@@ -26,6 +26,9 @@
   };
   const photoUrl = (assetId, media) => (assetId ? media[assetId] ?? `/media/${encodeURIComponent(assetId)}.avif` : '');
   const isLive = (endsAtUtc, now) => Date.parse(endsAtUtc) > now;
+  // "Sold out today": the owner's switch, off by itself at soldOutUntilUtc (04:00 the next business day); clock is the page's now
+  let clock = 0;
+  const soldOut = (product) => typeof product.soldOutUntilUtc === 'string' && Date.parse(product.soldOutUntilUtc) > clock;
   // The item window's photos after its own one: an item's photos list starts with its own photo, and absent means that one photo.
   const morePhotos = (photos) => (Array.isArray(photos) ? photos.slice(1).filter((url) => typeof url === 'string' && url) : []);
 
@@ -104,6 +107,7 @@
       options,
       details: mapDetails(product.details),
       enhanced: product.details !== undefined || options.some((group) => group.rich),
+      ...(soldOut(product) ? { soldOut: true } : {}),
     };
   }
 
@@ -111,6 +115,7 @@
   function mapSiteData(data, now) {
     const editorMode = typeof document !== 'undefined' && document.documentElement.dataset.nextapEditor === 'true';
     lang = data.language === 'ar' ? 'ar' : 'en';
+    clock = now;
     const currency = data.currency;
     const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;
     const media = data.media || {};
@@ -125,7 +130,7 @@
       if (!p) return null;
       const live = liveProductOffer(p);
       const minor = live && Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : p.priceMinor;
-      const orderable = p.visible !== false && p.priceVisible !== false && Number.isSafeInteger(minor);
+      const orderable = p.visible !== false && p.priceVisible !== false && Number.isSafeInteger(minor) && !soldOut(p);
       return { name: text(p.title), alt: text(p.title, 1), orderable, price: orderable ? minor / 100 : 0, photo: photoUrl(p.imageAssetId, media) };
     };
 
@@ -185,6 +190,8 @@
         details,
         options: groups,
         enhanced: groups.some((group) => group.rich),
+        // a bundle with an item sold out today can't be ordered either
+        ...(members.some(soldOut) ? { soldOut: true } : {}),
       }));
     }
 

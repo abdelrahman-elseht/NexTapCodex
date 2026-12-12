@@ -280,4 +280,18 @@ describe("site catalog adapter", () => {
     expect(mapped.options).toEqual([]);
     expect(mapped.enhanced).toBe(false);
   });
+
+  it("marks an item sold out only until its 04:00 reset, and a bundle that contains it", () => {
+    const data: SiteData = structuredClone(siteDataFixture);
+    data.liveOffers = null;
+    const cappuccino = data.catalog.products.find((product) => product.id === "cappuccino")!;
+    cappuccino.soldOutUntilUtc = "2026-12-09T02:00:00.000Z";
+    data.catalog.offers = [{ productIds: ["cappuccino"], title: "Breakfast", priceMinor: 400, badge: null, endsAtUtc: "2027-01-01T00:00:00Z" }];
+    const before = adapter.map(data, NOW) as unknown as { PRODUCTS: Array<{ id: string; soldOut?: boolean }>; OFFERS: Array<{ soldOut?: boolean }> };
+    expect(before.PRODUCTS.find((product) => product.id === "cappuccino")?.soldOut).toBe(true);
+    expect(before.PRODUCTS.find((product) => product.id === "flat-white")?.soldOut).toBeUndefined();
+    expect(before.OFFERS[0]?.soldOut).toBe(true);
+    const after = adapter.map(data, Date.parse("2026-12-09T02:00:00.000Z")) as unknown as { PRODUCTS: Array<{ id: string; soldOut?: boolean }> };
+    expect(after.PRODUCTS.find((product) => product.id === "cappuccino")?.soldOut).toBeUndefined();
+  });
 });

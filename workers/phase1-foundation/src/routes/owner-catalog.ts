@@ -8,6 +8,8 @@ import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catal
 import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/schedule-effects";
+import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../domain/catalog-sold-out";
+import { republishLivePage } from "../domain/schedule-republish";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
 import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, revision, type OwnerContext } from "./owner-route-helpers";
@@ -109,7 +111,9 @@ router.get(owner + "/catalog", async (context) => {
   await requireCatalogEntitlement(context);
   const catalog = await getCatalog(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" });
   if (!catalog) return context.notFound();
-  return context.json({ ...catalog, products: await withImageContentTypes(context.env.DB, context.req.param("businessId") ?? "", catalog.products) });
+  // soldOutUntilUtc on items sold out today, so the owner's switches show their state; PUT /catalog ignores it.
+  const live = applySoldOut(catalog, await loadSoldOut(context.env.DB, context.req.param("pageId") ?? "", new Date()));
+  return context.json({ ...live, products: await withImageContentTypes(context.env.DB, context.req.param("businessId") ?? "", live.products) });
 });
 
 /** Draft catalog for the owner page editor's catalog panel; same JSON shape as the published artifact, read-only. */
@@ -121,7 +125,7 @@ router.get(owner + "/preview/catalog.json", async (context) => {
   const draft = await getDraftCatalogPreview(context.env.DB, { businessId, pageId });
   if (!draft) return context.json({ error: "not_found" }, 404);
   // Live offers show here as they do on the public page; the draft itself has no offers.
-  const preview = applyOfferEffectsToCatalog(draft, await loadLiveOfferEffects(context.env.DB, pageId));
+  const preview = await withSoldOut(context.env.DB, pageId, applyOfferEffectsToCatalog(draft, await loadLiveOfferEffects(context.env.DB, pageId)));
   // The editor loads draft photos from /preview/media/<id>.<ext>, so each product carries the stored type that sets the extension.
   const products = await withImageContentTypes(context.env.DB, businessId, preview.products);
   return context.json({ ...preview, products }, 200, { "cache-control": "private, no-store" });
@@ -151,6 +155,30 @@ router.put(owner + "/catalog", async (context) => {
       ...(categoryIds ? { categoryIds } : {}), ...(customFields ? { customFields } : {}),
     })), businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", updatedAt: new Date().toISOString() });
   return context.json(result);
+});
+
+/** "Sold out today" for one item: live at once (the live page is republished) and off again at 04:00 branch time. It is not
+ *  part of the catalog draft, so unpublished menu edits stay unpublished. A failed republish keeps the change; the page
+ *  shows it on its next publish, and the answer says so (publishError). */
+router.put(owner + "/catalog/products/:productId/sold-out", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "page-publish");
+  if (pagePublishDenied) return pagePublishDenied;
+  const body = await input(context, z.object({ soldOut: z.boolean(), idempotencyKey: identifier }).strict());
+  const businessId = context.req.param("businessId") ?? "";
+  const pageId = context.req.param("pageId") ?? "";
+  const result = await setProductSoldOut(context.env.DB, { businessId, pageId, productId: context.req.param("productId") ?? "",
+    soldOut: body.soldOut, now: new Date() });
+  try {
+    const publication = await republishLivePage(context.env, { businessId, pageId, actorId: context.get("ownerActor")!.identityId,
+      idempotencyKey: body.idempotencyKey }, "sold-out-republish");
+    return context.json({ ...result, live: publication !== null });
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    return context.json({ ...result, live: false, publishError: error.code });
+  }
 });
 
 router.put(owner + "/catalog/branch-mode", async (context) => {
