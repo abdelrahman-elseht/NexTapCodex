@@ -156,3 +156,16 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Cause 2: behind the intro, `lazy-loader.js` waited for an idle moment that a running intro on a weak CPU never gives, so the catalog (which builds Top picks) started only after the 4 s idle timeout. It now starts on the 1.2 s timer itself.
 - Result on Chrome 3G through the demo tunnel, first visit: Top picks cards 13.4 s to 11.5 s (before the intro ends at 12 s), offer photo 19.5 s to 17.4 s, gallery window filled 24.7 s to 22.8 s. Reload: cards 7.2 s, offer photo 10.9 s.
 - Still open: at 400 kbps the photos downloading during the intro fill the line, so the catalog code still takes about 7 s; giving it high priority did not help (tried, reverted). The intro also waits about 3 s for `site.css` (its styles live there). Next: fewer photo bytes during the intro and the intro's own styles in the page.
+
+## First screen not ready at the reveal on Chrome 3G (Dec 12)
+
+- Symptom: on Chrome "3G" with 4x CPU the intro ended on a half-drawn Home: Services photos and the cover came in after the reveal, the gallery band at 14-17 s.
+- Cause: the browser found the first screen's files late (stylesheets, fonts, cover, logo, quick-action icons and the first Services photos are only named inside CSS or scripts), and hidden Catalog-tab photos plus the cart and window scripts shared the 400 kbps line during the intro.
+- Fix (bb45730): `site-reveal-preloads.ts` puts preload links for those files in the head; Catalog-tab photos and the cart/windows script groups wait for the intro to end; the first gallery card's extra photos start at intro end. Measured through the demo: reveal 6.66 s, Services and cover drawn at the reveal, gallery band ~11.5 s.
+- Side effect found after: Catalog opened soon after the intro showed blank chip and card photos for seconds, because `catalog.js` waited up to 6 s for the gallery extras before starting them. Being fixed with a staged photo queue.
+
+## Gap under the checkout details card after switching order type (Dec 12)
+
+- Symptom: switching On-site / Delivery / Pickup left an empty gap under the details card.
+- Cause: `phone.js` grew the animating card to its `scrollHeight`, which for a shrinking card is its current height, so no transition ran and the inline height stayed. `cart.js` also reacted to child `transitionend` events.
+- Fix (02b0c88): `phone.js` adds the field's own height; `cart.js` ignores child `transitionend` and clears a height that never animated after 1 s. Verified 6/6 switches (gap 18 px). Owner confirmation pending.
