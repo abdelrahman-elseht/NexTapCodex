@@ -10,3 +10,11 @@ export function previewBackground(preview: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" preserveAspectRatio="none"><filter id="b" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${PREVIEW_BLUR_STD}"/><feComponentTransfer><feFuncA type="discrete" tableValues="1 1"/></feComponentTransfer></filter><image width="100%" height="100%" preserveAspectRatio="none" filter="url(#b)" href="${preview}"/></svg>`;
   return `url('data:image/svg+xml;charset=utf-8,${svg.replace(/%/g, "%25").replace(/</g, "%3C").replace(/>/g, "%3E").replace(/"/g, "%22").replace(/#/g, "%23")}')`;
 }
+
+/** previewBackground split around the preview, [before, after]: before + preview + after is previewBackground(preview) for any
+ * valid preview (its characters are none that the encoding changes). Sent once in the page data (SiteData.previewFrame), so
+ * catalog.js paints card previews with the same look without its own copy of the SVG. */
+export function previewFrame(): [string, string] {
+  const [before = "", after = ""] = previewBackground("@").split("@");
+  return [before, after];
+}

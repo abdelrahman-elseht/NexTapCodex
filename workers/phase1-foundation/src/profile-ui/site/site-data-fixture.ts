@@ -4,6 +4,7 @@
 // E:/nextap-tmp/rebase/step0b-missing-fields.md, not invented here.
 import type { SiteData } from "./site-data";
 import { demoPhotoPreviews } from "./demo-photo-previews";
+import { previewFrame } from "./photo-preview-svg";
 
 // Iced has its own photo: picking it turns the item window to the iced caramel photo.
 const coffeeOptions = [
@@ -148,4 +149,4 @@ const demoCatalogPreviews = Object.fromEntries(Object.entries(fixtureBase.media)
   return preview ? [[id, preview]] : [];
 }));
 
-export const siteDataFixture: SiteData = { ...fixtureBase, previews: demoCatalogPreviews };
+export const siteDataFixture: SiteData = { ...fixtureBase, previews: demoCatalogPreviews, previewFrame: previewFrame() };

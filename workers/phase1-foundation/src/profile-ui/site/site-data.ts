@@ -5,6 +5,8 @@ import type { OrderCharges } from "../../domain/order-charges";
 import type { SitePageData } from "./site-page-data";
 import type { CatalogOptionGroup, CatalogOptionValue, CatalogProductDetails, PublishedCatalog, PublishedOffer } from "../../domain/catalog";
 import type { LiveOffers } from "../profile-view-model";
+import { validMediaPreview } from "../../domain/media-preview";
+import { previewFrame } from "./photo-preview-svg";
 
 export type LocalizedText = Partial<Record<"en" | "ar", string>>;
 export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null;
@@ -101,9 +103,12 @@ export interface SiteData {
    * data URI the owner's browser made at upload (domain/media-preview.ts). One entry per media id, however many cards use
    * it; ids without a preview (older photos) are absent, and the field is absent when no photo has one. Carries only
    * catalog card photos (the catalog's own cards, Top picks); gallery and service photos carry theirs in the markup.
-   * The scripts paint it as the card photo's background (the .pv rule in site.css: background-size cover, centred) and never fail without it.
+   * catalog.js paints it as the card photo's background (previewFrame around it; the .pv rule in site.css stretches it to the
+   * photo box) on Top picks, offer and catalog cards, and never fails without it.
    */
   previews?: Record<string, string>;
+  /** photo-preview-svg.ts previewFrame(): the soft look's CSS value split around a preview; present exactly when previews is. */
+  previewFrame?: [string, string];
   presentation: {
     /** Recommendation heading per category id; absent means "Recommended in {category}". */
     sectionHeadings?: Record<string, LocalizedText>;
@@ -136,7 +141,7 @@ export function renderSiteDataScript(data: SiteData): string {
 }
 
 /** Maps the publication catalog and its live schedule effects to the prototype data contract. */
-export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation" | "previews"> {
+export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation" | "previews" | "previewFrame"> {
   const source: PublishedCatalog = catalog ?? { pageId: "", revision: 0, categories: [], products: [] };
   return {
     catalog: {
@@ -166,10 +171,14 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
 }
 
 /** SiteData.previews of the products' card photos, once per media id; nothing when no product photo has a preview. */
-function catalogPreviews(products: PublishedCatalog["products"]): Pick<SiteData, "previews"> {
+function catalogPreviews(products: PublishedCatalog["products"]): Pick<SiteData, "previews" | "previewFrame"> {
   const previews: Record<string, string> = {};
-  for (const product of products) if (product.imageAssetId && product.imagePreview) previews[product.imageAssetId] = product.imagePreview;
-  return Object.keys(previews).length ? { previews } : {};
+  for (const product of products) {
+    // checked again here: the script writes it into a CSS url() without escaping it
+    const preview = validMediaPreview(product.imagePreview);
+    if (product.imageAssetId && preview) previews[product.imageAssetId] = preview;
+  }
+  return Object.keys(previews).length ? { previews, previewFrame: previewFrame() } : {};
 }
 
 /** A choice's own photo by public id, with its file type (a WebP photo would not load from the page's default .avif address). */

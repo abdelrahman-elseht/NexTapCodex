@@ -31,6 +31,16 @@
     return node;
   };
 
+  // A card photo with a blurred preview (SiteData.previews, by media id, keyed here by the photo's address as catalog-data.js
+  // builds it) shows it as its background until the file paints over it (.pv in site.css). previewFrame is the gallery's
+  // soft look (photo-preview-svg.ts previewBackground) split around the preview, so the page carries one copy of it.
+  const RAW = globalThis.__nextapSiteData, PREVIEWS = {};
+  for (const id in RAW.previews) PREVIEWS[RAW.media?.[id] ?? `/media/${encodeURIComponent(id)}.avif`] = RAW.previews[id];
+  function blur(img) {
+    const uri = img && PREVIEWS[img.dataset.src || img.getAttribute('src')];
+    if (uri && RAW.previewFrame) { img.classList.add('pv'); img.style.backgroundImage = RAW.previewFrame.join(uri); }
+  }
+
   // The deal sticker for an item with an original price: the owner's kind and text, with the computed percentage.
   // Shared by offer cards and product cards (final-next's sticker kinds); dealClass adds the offer row's placement.
   function stickerHTML(item, pct, inOffer = false) {
@@ -63,6 +73,7 @@
           <button class="offer-cta" type="button">${SiteEscape.html(o.soldOut ? SiteCopy.t('Sold out') : o.cta)}</button>
         </div>
       </div>`;
+    blur(card.querySelector('.offer-img'));
     if (badge) card.querySelector('.glass').after(document.createRange().createContextualFragment(badge));
     // The whole card opens the offer's item window (final-next: GET OFFER included), like a product card.
     const product = PRODUCTS.find((p) => p.id === o.cartProductId);
@@ -106,6 +117,7 @@
       ${p.soldOut ? `<span class="product-add product-sold">${SiteEscape.html(SiteCopy.t('Sold out'))}</span>` : `<button class="product-add" type="button" aria-label="${SiteEscape.html(SiteCopy.t('Add {name}', { name: p.name }))}">
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="#2D0917" stroke-width="1.33333" stroke-linecap="round" aria-hidden="true"><path d="M8 3.3333v9.3334M3.3333 8h9.3334"/></svg>
       </button>`}`;
+    blur(card.querySelector('img.product-photo'));
     if (sticker) card.querySelector('.glass').after(document.createRange().createContextualFragment(sticker));
     // The click fills the item window before the morphing dialog opens from this card.
     card.addEventListener('click', () => openSheet(p));

@@ -7,6 +7,7 @@ import { renderSiteProfileBody } from "../../workers/phase1-foundation/src/profi
 import { demoPhotoPreviews } from "../../workers/phase1-foundation/src/profile-ui/site/demo-photo-previews";
 import { siteCatalogData } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
 import { siteDataFixture } from "../../workers/phase1-foundation/src/profile-ui/site/site-data-fixture";
+import { previewBackground, previewFrame } from "../../workers/phase1-foundation/src/profile-ui/site/photo-preview-svg";
 import { transformCatalogMedia, transformProfileMedia, type PublicationMediaRow } from "../../workers/phase1-foundation/src/domain/publication-media";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 
@@ -58,13 +59,27 @@ describe("blurred previews in the catalog data", () => {
     const data = siteCatalogData({ pageId: "p", revision: 1, categories: [{ id: "c", title: { en: "C" }, position: 0 }],
       products: [product("a", "m1", preview), product("b", "m1", preview), product("c", "m2"), product("d", null, preview)] }, undefined);
     expect(data.previews).toEqual({ m1: preview });
+    expect(data.previewFrame).toEqual(previewFrame());
     expect(data.catalog.products.every((item) => !("imagePreview" in item))).toBe(true);
-    expect(siteCatalogData({ pageId: "p", revision: 1, categories: [], products: [product("c", "m2")] }, undefined).previews).toBeUndefined();
+    const none = siteCatalogData({ pageId: "p", revision: 1, categories: [], products: [product("c", "m2")] }, undefined);
+    expect(none.previews).toBeUndefined();
+    expect(none.previewFrame).toBeUndefined();
+  });
+
+  it("leaves out a stored preview that is not a valid data URI (catalog.js writes it into a CSS url() unescaped)", () => {
+    const product = { id: "a", productCode: "a", title: { en: "a" }, priceMinor: 100, imageAssetId: "m1", categoryIds: ["c"], statusLabels: {}, position: 0, options: [],
+      imagePreview: "data:image/webp;base64,AAAA')}x{background:url(evil" };
+    expect(siteCatalogData({ pageId: "p", revision: 1, categories: [], products: [product] }, undefined).previews).toBeUndefined();
+  });
+
+  it("splits the gallery's look around a preview, so catalog.js paints the same CSS value", () => {
+    for (const preview of Object.values(demoPhotoPreviews)) expect(previewFrame().join(preview)).toBe(previewBackground(preview));
   });
 
   it("gives the demo fixture previews for its card and offer photos", () => {
     expect(Object.keys(siteDataFixture.previews ?? {}).sort()).toEqual(Object.keys(siteDataFixture.media).filter((id) => demoPhotoPreviews[siteDataFixture.media[id]!.replace(/^.*\//, "").replace(/\.avif$/, "")]).sort());
     expect(siteDataFixture.previews?.["latte-art"]).toBe(demoPhotoPreviews["latte-art-card"]);
+    expect(siteDataFixture.previewFrame).toEqual(previewFrame());
   });
 });
 
