@@ -70,14 +70,19 @@ export const sitePreloaderGateScript = String.raw`(() => {
   }, true);
   const REPLAY_AFTER = 500;
   const key = "nextap:intro-seen:" + location.host + location.pathname;
-  let seen = false;
-  try { seen = localStorage.getItem(key) === "1"; } catch (_) { /* storage blocked: the intro plays on each load */ }
+  // data-look marks what a guest sees first (firstScreenLook in site-body-profile.ts); a visit after it changed plays the
+  // intro once more. "1" is the mark stored before looks existed, taken as unchanged.
+  const look = el.dataset.look || "1";
+  let stored = null;
+  try { stored = localStorage.getItem(key); } catch (_) { /* storage blocked: the intro plays on each load */ }
+  const seen = stored === look || (stored === "1" && look !== "1");
+  if (seen && stored !== look) try { localStorage.setItem(key, look); } catch (_) { /* see above */ }
   if (root.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
   const state = (value) => { root.dataset.intro = value; dispatchEvent(new Event("nextap:intro")); };
   const styled = () => getComputedStyle(root).getPropertyValue("--app-css").trim() !== "";
   const remove = () => { if (el.isConnected) { el.remove(); state("off"); } };
   const play = () => {
-    try { localStorage.setItem(key, "1"); } catch (_) { /* see above */ }
+    try { localStorage.setItem(key, look); } catch (_) { /* see above */ }
     el.hidden = false;
     state("on");
     el.addEventListener("animationend", (event) => { if (event.target === el && event.animationName === "pl-hide") remove(); });

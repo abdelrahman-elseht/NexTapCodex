@@ -109,7 +109,7 @@ describe("bound site profile body", () => {
   it("renders the intro left-to-right in both languages, so the counter and letters read the same", () => {
     const english = renderSitePage(northsideDemoProfile);
     const arabic = renderSitePage(northsideDemoProfileAr);
-    for (const html of [english, arabic]) expect(html).toContain('<div id="preloader" hidden dir="ltr">');
+    for (const html of [english, arabic]) expect(html).toMatch(/<div id="preloader" hidden data-look="[0-9a-z]+" dir="ltr">/);
   });
 
   it("scales the intro to final-next x 0.8: hides at 6 s, the gate fallback waits past the hide", () => {
@@ -124,10 +124,13 @@ describe("bound site profile body", () => {
 
   // Runs the gate with a stored first-visit flag, a stylesheet that has or has not applied after the wait, and the
   // page's first-view fonts and pictures in (whole) or still loading.
-  const runGate = (seen: boolean, styled: boolean, whole = true) => {
+  // seen: true is the old stored mark "1", a string is a stored first-screen look; look is the page's data-look.
+  const runGate = (seen: boolean | string, styled: boolean, whole = true, look?: string) => {
     const listeners: Record<string, Array<(event: unknown) => void>> = {};
+    const storage: Record<string, string> = {};
     const el = {
       hidden: true, removed: false, isConnected: true, style: {} as Record<string, string>,
+      dataset: (look ? { look } : {}) as Record<string, string>,
       remove() { this.removed = true; this.isConnected = false; },
       addEventListener(type: string, fn: (event: unknown) => void) { (listeners[type] ??= []).push(fn); },
       getAnimations: () => [] as Array<{ playState: string }>,
@@ -153,7 +156,7 @@ describe("bound site profile body", () => {
         addEventListener(type: string, fn: () => void) { (docListeners[type] ??= []).push(fn); },
         removeEventListener(type: string, fn: () => void) { docListeners[type] = (docListeners[type] ?? []).filter((f) => f !== fn); },
       },
-      localStorage: { getItem: () => (seen ? "1" : null), setItem() {} },
+      localStorage: { getItem: (k: string) => storage[k] ?? (seen === true ? "1" : seen || null), setItem: (k: string, v: string) => { storage[k] = v; } },
       location: { host: "example.test", pathname: "/b/demo" },
       matchMedia: () => ({ matches: false }),
       getComputedStyle: () => ({ getPropertyValue: () => (sheet.styled ? " visible" : "") }),
@@ -164,7 +167,7 @@ describe("bound site profile body", () => {
     });
     const fire = (type: string, event: unknown) => (listeners[type] ?? []).forEach((fn) => fn(event));
     const fireDoc = (type: string) => [...(docListeners[type] ?? [])].forEach((fn) => fn());
-    return { el, timers, delays, root, fire, fireDoc, page, sheet };
+    return { el, timers, delays, root, fire, fireDoc, page, sheet, storage };
   };
 
   it("plays the intro on a first visit, and on a later visit only when the page's files are still loading", () => {
@@ -176,6 +179,31 @@ describe("bound site profile body", () => {
     const slow = runGate(true, false);
     slow.timers[0]!();
     expect(slow.el.hidden).toBe(false);
+  });
+
+  it("plays the intro once more when what a guest sees first has changed, and not for an unchanged page", () => {
+    const changed = runGate("look-a", true, true, "look-b");
+    expect(changed.el.hidden).toBe(false);
+    expect(Object.values(changed.storage)).toEqual(["look-b"]);
+    const same = runGate("look-b", true, true, "look-b");
+    expect(same.el.hidden).toBe(true);
+    same.timers[0]!();
+    expect(same.el.removed).toBe(true);
+    // A visitor from before looks existed is taken as unchanged, and gets the current look stored.
+    const old = runGate(true, true, true, "look-b");
+    expect(old.el.hidden).toBe(true);
+    expect(Object.values(old.storage)).toEqual(["look-b"]);
+  });
+
+  it("marks the first screen by its name, cover, logo, language and tiles, not by text further down", async () => {
+    const { firstScreenLook } = await import("../../workers/phase1-foundation/src/profile-ui/site/site-body-profile");
+    const base = firstScreenLook(northsideDemoProfile);
+    expect(renderSitePage(northsideDemoProfile)).toContain(`<div id="preloader" hidden data-look="${base}"`);
+    expect(firstScreenLook({ ...northsideDemoProfile, businessName: "Another Cafe" })).not.toBe(base);
+    expect(firstScreenLook({ ...northsideDemoProfile, cover: { ...northsideDemoProfile.cover, src: "/other.avif" } })).not.toBe(base);
+    expect(firstScreenLook({ ...northsideDemoProfile, actions: { ...northsideDemoProfile.actions, reviews: "" } })).not.toBe(base);
+    expect(firstScreenLook({ ...northsideDemoProfile, rating: "1.0" })).toBe(base);
+    expect(firstScreenLook({ ...northsideDemoProfile, services: northsideDemoProfile.services.slice(1) })).toBe(base);
   });
 
   it("holds a later visit's page hidden until its fonts and top pictures are in, and plays the intro if they are not by then", () => {
