@@ -8,12 +8,14 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
 import { countMessage, whatsappLink } from "./guest-card-share";
+import { OrderLines, orderHeading } from "./order-lines";
 
 export type PagerOrder = { table: string; name: string; items: Array<{ n: string; q: number; o?: string[] }>; note: string; truncated: number; receivedAt: number;
   /** Server id for Done / Ignore (orders sent before the order limits have none). */ id?: string;
   /** The guest's phone had an order ignored, or kept hitting the order limits, in the last day. */ flagged?: boolean;
   /** A delivery or pickup order (a table order has none), with the guest's WhatsApp number and the address or pickup time. */
   mode?: "delivery" | "pickup"; phone?: string; details?: string;
+  /** The guest's delivery instructions (gate code, landmark), kept apart from the address. */ instructions?: string;
   /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean };
 /** Marks the order on the server; true when it worked. The owner app and the cashier screen each pass their own route. */
 export type MarkPagerOrder = (orderId: string, action: "done" | "ignore") => Promise<boolean>;
@@ -57,9 +59,18 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const mode = raw.mode === "delivery" || raw.mode === "pickup" ? raw.mode : null;
   const phone = mode && typeof raw.phone === "string" && /^\d{7,15}$/.test(raw.phone) ? raw.phone : null;
   const details = mode ? text(raw.details, 200) : "";
+  const instructions = mode === "delivery" ? text(raw.instructions, 100) : "";
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}),
-    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}) };
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}) };
+}
+
+/** The `#order=` part for an order kept on this phone, so order history can open its card again (Done, Stamp). */
+export function pagerOrderHash(order: PagerOrder): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(order));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `#order=${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
 }
 
 /** Moves an already open owner app to the order a notification tap sent, so the owner is not asked to sign in again. */
@@ -91,6 +102,9 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
   const [stamped, setStamped] = useState<{ card: OrderStampCard; link?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | null>(null);
   const [stampError, setStampError] = useState("");
   useEffect(() => { setStamped(null); setStampError(""); stampKey.current = newStampKey(); }, [location.hash]);
+  // Opened from counter mode's list or order history further down the page: bring the card into view.
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => { if (order) card.current?.scrollIntoView?.({ block: "start" }); }, [order]);
   if (!order) return null;
   const ar = locale === "ar";
   const close = () => { setOrder(null); navigate(`${location.pathname}${location.search}`, { replace: true }); };
@@ -115,33 +129,23 @@ export function PagerOrderCard({ locale, onMark, onStamp }: { locale: "en" | "ar
   const chat = order.phone ? whatsappLink(order.phone) : null;
   const countLink = stamped && order.phone ? whatsappLink(order.phone, countMessage({ ar, firstName: stamped.card.firstName ?? order.name, stamps: stamped.card.stamps,
     stampsNeeded: stamped.card.stampsNeeded, rewardsReady: stamped.card.rewardsReady, reward: stamped.reward, place: stamped.place, link: stamped.link })) : null;
-  const heading = order.mode === "delivery" ? (ar ? "توصيل" : "Delivery") : order.mode === "pickup" ? (ar ? "استلام" : "Pickup") : (ar ? `طاولة ${order.table}` : `Table ${order.table}`);
   const time = new Date(order.receivedAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
   return (
-    <section aria-labelledby="pager-order-title" className="mb-5 grid gap-3 rounded-lg border bg-card p-4">
+    <section ref={card} aria-labelledby="pager-order-title" className="mb-5 grid scroll-mt-20 gap-3 rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="grid gap-0.5">
           <h2 id="pager-order-title" className="text-base font-semibold">
-            {heading}{order.name ? ` · ${order.name}` : ""}
+            {orderHeading(order, locale)}
           </h2>
           <p className="text-xs text-muted-foreground">{ar ? `وصل الساعة ${time}` : `Received at ${time}`}</p>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={close}>{ar ? "إغلاق" : "Close"}</Button>
       </div>
-      {order.items.length ? (
-        <ul className="grid gap-1.5 text-sm">
-          {order.items.map((item, index) => (
-            <li key={index}><span className="font-medium">{item.q} × {item.n}</span>{item.o?.length ? <span className="text-muted-foreground"> ({item.o.join(ar ? "، " : ", ")})</span> : null}</li>
-          ))}
-        </ul>
-      ) : <p className="text-sm text-muted-foreground">{ar ? "لا توجد أصناف في هذا الطلب." : "This order has no items."}</p>}
-      {order.truncated > 0 && <p className="text-xs text-muted-foreground">{ar ? `و${order.truncated} أصناف أخرى لم تسعها الرسالة.` : `${order.truncated} more items did not fit in the notification.`}</p>}
+      <OrderLines order={order} locale={locale} />
       {order.phone && (
         <p className="text-sm"><span className="font-medium">{ar ? "واتساب: " : "WhatsApp: "}</span>
           {chat ? <a className="underline" dir="ltr" href={chat} target="_blank" rel="noreferrer">{order.phone}</a> : <span dir="ltr">{order.phone}</span>}</p>
       )}
-      {order.details && <p className="text-sm"><span className="font-medium">{order.mode === "delivery" ? (ar ? "العنوان: " : "Address: ") : (ar ? "التفاصيل: " : "Details: ")}</span>{order.details}</p>}
-      {order.note && <p className="text-sm"><span className="font-medium">{ar ? "ملاحظة: " : "Note: "}</span>{order.note}</p>}
       {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
       {order.id && onMark && !stamped && (
         <div className="flex flex-wrap gap-2">

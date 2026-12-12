@@ -124,7 +124,7 @@ describe("pager service worker and counter mode", () => {
       await work;
       return notifications.at(-1)!;
     };
-    return { push };
+    return { push, notifications, handlers };
   }
 
   const answering = (reply: "ringing" | "off" | null, seen: unknown[] = [], visibilityState = "visible"): Client => ({
@@ -148,6 +148,66 @@ describe("pager service worker and counter mode", () => {
     const pickup = await loadWorker([]).push({ table: "", name: "Mona", items: [], m: "pickup", ph: "+20 10", ad: "17:30" });
     expect(pickup.title).toBe("Pickup · Mona");
     expect((pickup.options.data as { order: Record<string, unknown> }).order.phone).toBeUndefined();
+  });
+
+  it("puts each item on its own line, the note on its own line, and keeps delivery instructions apart from the address", async () => {
+    const shown = await loadWorker([]).push({ table: "", name: "Ali", items: [{ q: 2, n: "Latte", o: ["Milk: Oat"] }, { q: 1, n: "Tea" }], note: "Extra napkins",
+      b: "biz1", p: "page1", m: "delivery", ph: "01012345678", ad: "12 Nile St, flat 4", di: "Gate code 55" });
+    expect(String(shown.options.body).split("\n")).toEqual(["2 × Latte (Milk: Oat)", "1 × Tea", "Note: Extra napkins"]);
+    expect((shown.options.data as { order: Record<string, unknown> }).order).toMatchObject({ details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins" });
+    // instructions only belong to a delivery
+    const table = await loadWorker([]).push({ ...payload, di: "Gate code 55" });
+    expect((table.options.data as { order: Record<string, unknown> }).order.instructions).toBeUndefined();
+  });
+
+  it("does not ask counter mode to ring for an order the owner set to table orders only, and keeps the normal sound", async () => {
+    const seen: unknown[] = [];
+    const shown = await loadWorker([answering("ringing", seen)]).push({ ...payload, table: "", m: "delivery", ph: "01012345678", ad: "12 Nile St", q: 1 });
+    expect(seen).toEqual([]);
+    expect(shown.options.silent).toBeUndefined();
+    expect(shown.options.vibrate).toBeDefined();
+    expect((shown.options.data as { quiet?: boolean }).quiet).toBe(true);
+  });
+
+  it("shows ten orders that arrive in the same millisecond as ten notifications, none replacing another", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_765_000_000_000);
+    try {
+      const worker = loadWorker([]);
+      await Promise.all(Array.from({ length: 10 }, (_, i) => worker.push({ ...payload, table: "4", o: `0d4b7c1e-2f3a-4b5c-8d6e-${String(i).padStart(12, "0")}` })));
+      // same table, two orders without a server id
+      await Promise.all([worker.push(payload), worker.push(payload)]);
+      expect(worker.notifications).toHaveLength(12);
+      expect(new Set(worker.notifications.map((n) => n.options.tag)).size).toBe(12);
+    } finally { vi.restoreAllMocks(); }
+  });
+
+  it("opens the saved app page when an owner page can't load offline, and leaves other pages alone", async () => {
+    const built = swSource.replace('const PRECACHE = { version: "dev", files: [] };', 'const PRECACHE = { version: "v1", files: ["/owner/assets/index-abc.js"] };');
+    const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
+    const saved = new Map<string, Response>();
+    const cache = { match: async (key: string) => saved.get(key), put: async (key: string, response: Response) => { saved.set(key, response); } };
+    let online = true;
+    const net = async (request: Request) => {
+      if (!online) throw new TypeError("Failed to fetch");
+      return new Response(`page ${new URL(request.url, origin).pathname}`, { status: 200 });
+    };
+    const self = { addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) => { handlers[name] = handler; }, location: { origin }, navigator: { language: "en" },
+      registration: { showNotification: async () => undefined }, clients: { matchAll: async () => [] } };
+    const RequestAt = class extends Request { constructor(input: string, init?: RequestInit) { super(new URL(input, origin), init); } };
+    runInNewContext(built, { self, caches: { open: async () => cache, keys: async () => [] }, fetch: net, Request: RequestAt, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout });
+    let installed: Promise<unknown> = Promise.resolve();
+    handlers.install!({ waitUntil: (work: Promise<unknown>) => { installed = work; } });
+    await installed;
+    expect(await saved.get("/owner/")?.clone().text()).toBe("page /owner/");
+    const open = async (path: string, mode = "navigate") => {
+      let answer: Promise<Response> | undefined;
+      handlers.fetch!({ request: { method: "GET", mode, url: `${origin}${path}` }, respondWith: (work: Promise<Response>) => { answer = work; } });
+      return answer;
+    };
+    expect(await (await open("/owner/businesses/b/pages/p/pager-devices"))!.text()).toBe("page /owner/businesses/b/pages/p/pager-devices");
+    online = false;
+    expect(await (await open("/owner/businesses/b/pages/p/pager-devices"))!.text()).toBe("page /owner/");
+    expect(await open("/elsewhere")).toBeUndefined();
   });
 
   it("makes the notification silent when the open app says it is ringing, and still shows it", async () => {

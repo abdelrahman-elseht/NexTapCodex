@@ -6,6 +6,12 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 
+// Wraps the real sender so tests can read the message each order sent (what staff phones get), not just that one went out.
+vi.mock("../../workers/phase1-foundation/src/domain/pager-push", async (original) => {
+  const real: Record<string, unknown> = await original();
+  return { ...real, sendPager: vi.fn(real.sendPager as (...args: unknown[]) => unknown) };
+});
+
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const submitUrl = "/api/pager/pager-branch";
 const ownerHeaders = { "content-type": "application/json", "x-local-test-owner": "pager-owner",
@@ -253,6 +259,79 @@ describe("guest pager submission", () => {
       expect(list.subscriptions.map(({ id, label, tables }) => ({ id, label, tables }))).toEqual([
         { id: "w1", label: "Ahmed", tables: "1-3,9" }, { id: "w2", label: null, tables: null }]);
       expect((await owner("/settings", "PUT", { tableCount: 0 })).status).toBe(400);
+    });
+  });
+
+  describe("counter mode and delivery details", () => {
+    const sent = async () => {
+      const push = await import("../../workers/phase1-foundation/src/domain/pager-push");
+      return vi.mocked(push.sendPager).mock.calls.map((call) => call[2]);
+    };
+    const delivery = (extra: Record<string, unknown> = {}) => ({ idempotencyKey: crypto.randomUUID(), mode: "delivery", phone: "01012345678",
+      details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins", items: [{ name: "Tea", quantity: 1 }], ...extra });
+    const setRing = (ringRemote: unknown) => app.request(`${ownerBase}/counter-settings`, { method: "PUT", headers: ownerHeaders, body: JSON.stringify({ ringRemote }) }, env);
+    const settings = async () => (await (await app.request(`${ownerBase}/subscriptions`, { headers: ownerHeaders }, env)).json() as { counterRingRemote: boolean }).counterRingRemote;
+
+    beforeEach(async () => { vi.mocked((await import("../../workers/phase1-foundation/src/domain/pager-push")).sendPager).mockClear(); });
+
+    it("keeps the address, the delivery instructions and the note apart", async () => {
+      await addSubscription("s1");
+      expect((await submit(delivery())).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins" });
+      // instructions belong to a delivery only; a table order with them still goes, without them
+      expect((await submit({ ...goodBody, idempotencyKey: crypto.randomUUID(), instructions: "Gate code 55" })).status).toBe(202);
+      expect((await sent()).at(-1)).not.toHaveProperty("instructions");
+      expect((await submit(delivery({ instructions: "x".repeat(101) }))).status).toBe(400);
+    });
+
+    it("lets the owner choose whether counter mode rings for delivery and pickup orders, and remembers it", async () => {
+      await addSubscription("s1");
+      expect(await settings()).toBe(true);
+      await submit(delivery());
+      expect((await sent()).at(-1)).not.toHaveProperty("counterQuiet");
+      expect((await setRing(false)).status).toBe(200);
+      expect(await settings()).toBe(false);
+      await submit(delivery());
+      expect((await sent()).at(-1)).toMatchObject({ counterQuiet: true });
+      // table orders always ring
+      await submit({ ...goodBody, idempotencyKey: crypto.randomUUID() });
+      expect((await sent()).at(-1)).not.toHaveProperty("counterQuiet");
+      expect((await setRing(true)).status).toBe(200);
+      expect(await settings()).toBe(true);
+      expect((await setRing("no")).status).toBe(400);
+    });
+
+    it("keeps the choice to the owner: a staff member with read access can't change it", async () => {
+      const staff = { ...ownerHeaders, "x-local-test-owner": "pager-collab", "x-local-test-owner-email": "pager-collab@example.test", "x-owner-page-grant-revision": "1" };
+      const response = await app.request(`${ownerBase}/counter-settings`, { method: "PUT", headers: staff, body: JSON.stringify({ ringRemote: false }) }, env);
+      expect(response.status).toBeGreaterThanOrEqual(401);
+      expect(response.status).toBeLessThan(500);
+      expect(await settings()).toBe(true);
+    });
+
+    it("sends ten orders that arrive together to every staff phone, and holds the 11th from the same Wi-Fi for a minute", async () => {
+      // Cloudflare's limits as set in wrangler.jsonc: 10 a minute per guest address and page, 30 a minute per page.
+      const counts = new Map<string, number>();
+      const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
+      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      await addSubscription("s1"); await addSubscription("s2"); await addSubscription("s3");
+      const tables = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+      const replies = await Promise.all(tables.map((table) => submit({ ...goodBody, tableNumber: table, idempotencyKey: crypto.randomUUID() })));
+      expect(replies.map((reply) => reply.status)).toEqual(tables.map(() => 202));
+      // each order reached each of the three phones once
+      const pushes = fetchMock.mock.calls.map(([input]) => String(input).split("/").pop());
+      expect(pushes.filter((id) => id === "s1")).toHaveLength(10);
+      expect(pushes.filter((id) => id === "s2")).toHaveLength(10);
+      expect(pushes.filter((id) => id === "s3")).toHaveLength(10);
+      const orders = await sent();
+      expect(new Set(orders.map((order) => order.orderId)).size).toBe(10);
+      expect(orders.map((order) => order.tableNumber).sort()).toEqual([...tables].sort());
+      // an 11th guest on the same Wi-Fi in the same minute waits; a guest on mobile data does not
+      expect((await submit({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() })).status).toBe(429);
+      const other = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.7", ...newPhone() },
+        body: JSON.stringify({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() }) }, env);
+      expect(other.status).toBe(202);
     });
   });
 

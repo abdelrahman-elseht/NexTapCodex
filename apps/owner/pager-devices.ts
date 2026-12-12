@@ -5,7 +5,7 @@ export type PagerSupport = "ok" | "unsupported" | "ios-needs-home-screen" | "den
 
 // `tables` is the phone's waiter section ("1-5,8"); null means it rings for every table.
 export type PagerDevice = { id: string; createdAt: string; label: string | null; tables: string | null; thisDevice: boolean };
-type PagerListResponse = { subscriptions: Array<Omit<PagerDevice, "thisDevice">>; tableCount: number | null; vapidPublicKey: string | null };
+type PagerListResponse = { subscriptions: Array<Omit<PagerDevice, "thisDevice">>; tableCount: number | null; counterRingRemote?: boolean; vapidPublicKey: string | null };
 const storageKey = (pageId: string) => `nextap.pager.deviceId.${pageId}`;
 
 function isIos(): boolean {
@@ -64,10 +64,10 @@ function endpointFor(pageId: string): string | null {
   return id ? id : null;
 }
 
-export async function listPagerDevices(businessId: string, pageId: string): Promise<{ vapidPublicKey: string; tableCount: number | null; devices: PagerDevice[] }> {
+export async function listPagerDevices(businessId: string, pageId: string): Promise<{ vapidPublicKey: string; tableCount: number | null; counterRingRemote: boolean; devices: PagerDevice[] }> {
   const result = await withPagerApiErrors(() => ownerGet<PagerListResponse>(businessId, pageId, "/pager/subscriptions"));
   const localId = endpointFor(pageId);
-  return { vapidPublicKey: result.vapidPublicKey ?? "", tableCount: result.tableCount ?? null,
+  return { vapidPublicKey: result.vapidPublicKey ?? "", tableCount: result.tableCount ?? null, counterRingRemote: result.counterRingRemote !== false,
     devices: result.subscriptions.map((device) => ({ ...device, label: device.label ?? null, tables: device.tables ?? null, thisDevice: device.id === localId })) };
 }
 
@@ -75,6 +75,12 @@ export async function listPagerDevices(businessId: string, pageId: string): Prom
 export async function saveTableCount(businessId: string, pageId: string, tableCount: number | null): Promise<{ clipped: number }> {
   return withPagerApiErrors(() => ownerRequest<{ clipped: number }>(ownerPath(businessId, pageId, "/pager/settings"),
     { method: "PUT", body: JSON.stringify({ tableCount }), headers: { "content-type": "application/json" } }));
+}
+
+/** Counter mode on this page rings for delivery and pickup orders too (true) or only for table orders (false). */
+export async function saveCounterRingRemote(businessId: string, pageId: string, ringRemote: boolean): Promise<void> {
+  await withPagerApiErrors(() => ownerRequest<{ counterRingRemote: boolean }>(ownerPath(businessId, pageId, "/pager/counter-settings"),
+    { method: "PUT", body: JSON.stringify({ ringRemote }), headers: { "content-type": "application/json" } }));
 }
 
 /** Names a phone and sets the tables it rings for; tables null means every table. */

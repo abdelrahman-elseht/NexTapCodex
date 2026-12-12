@@ -665,6 +665,7 @@
             const body = SitePagerRequest.body({
               tableNumber: details.tableNumber,
               customerName: details.name,
+              note: details.note,
               items: ITEMS.map(item => ({
                 name: item.name,
                 quantity: item.qty,

@@ -1,7 +1,8 @@
 // Owns the owner app's build-time precache list; the phone-side caching lives in public/pager-sw.js.
 // At build time the list of content-hashed JS/CSS files the app can load (entry, its imports and every lazy screen) is
 // written into the built pager-sw.js, so the phone keeps them and later opens read them from the phone. index.html is never
-// listed, so every open asks the server which files are current. Image-encoder workers and their .wasm (about 2.2 MB
+// listed, so every open asks the server which files are current; the worker also saves the app page (/owner/) at install,
+// used only when a page can't load because the phone has no connection. Image-encoder workers and their .wasm (about 2.2 MB
 // gzipped) are left out: they load only while photos are compressed, and precaching them would cost a 3G phone minutes.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

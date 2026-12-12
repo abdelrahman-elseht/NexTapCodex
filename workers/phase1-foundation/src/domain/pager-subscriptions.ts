@@ -16,6 +16,19 @@ export async function pagerTableCount(db: D1Database, pageId: string): Promise<n
   return row?.tableCount ?? null;
 }
 
+/** Counter mode on this page rings for delivery and pickup orders too (the default), or only for table orders. */
+export async function counterRingsRemote(db: D1Database, pageId: string): Promise<boolean> {
+  const row = await db.prepare("SELECT ring_remote AS ringRemote FROM page_counter_settings WHERE page_id=?").bind(pageId).first<{ ringRemote: number }>();
+  return row ? row.ringRemote === 1 : true;
+}
+
+/** Saves the counter mode switch; the default (ring for every order) keeps no row. */
+export async function setCounterRingsRemote(db: D1Database, pageId: string, ringRemote: boolean, now: string): Promise<void> {
+  if (ringRemote) { await db.prepare("DELETE FROM page_counter_settings WHERE page_id=?").bind(pageId).run(); return; }
+  await db.prepare(`INSERT INTO page_counter_settings (page_id, ring_remote, updated_at) VALUES (?,0,?)
+    ON CONFLICT(page_id) DO UPDATE SET ring_remote=0, updated_at=excluded.updated_at`).bind(pageId, now).run();
+}
+
 /** Sets or clears the page's table count. Sections are clipped to the new count in the same batch; returns how many
  * phones changed. */
 export async function setPagerTableCount(db: D1Database, pageId: string, tableCount: number | null, now: string): Promise<{ clipped: number }> {

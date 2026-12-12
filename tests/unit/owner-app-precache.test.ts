@@ -87,7 +87,8 @@ describe("owner app service worker (pager-sw.js)", () => {
   it("saves every listed file on install, and a dropped connection never fails the install", async () => {
     const worker = loadWorker(built, { failing: ["/assets/overview-CCCCCCCC.js"] });
     await expect(worker.dispatch("install", {})).resolves.toBeNull();
-    expect([...worker.stores.get(`nextap-owner-app-${version}`)!.keys()].sort()).toEqual(files.slice(0, 2).sort());
+    // the listed files that loaded, plus the app page kept for opening the app with no connection
+    expect([...worker.stores.get(`nextap-owner-app-${version}`)!.keys()].sort()).toEqual([...files.slice(0, 2), "/owner/"].sort());
     expect(worker.self.skipWaiting).not.toHaveBeenCalled();
   });
 
@@ -148,9 +149,9 @@ describe("owner app service worker (pager-sw.js)", () => {
     await worker.dispatch("push", { data: { json: () => payload } });
     const shown = worker.notifications[0]!;
     expect(shown.title).toBe("Table 4 · Mona");
-    expect(shown.options.body).toBe("2 × Latte (Oat) · No sugar");
+    expect(shown.options.body).toBe("2 × Latte (Oat)\nNote: No sugar");
     expect(shown.options.requireInteraction).toBe(true);
-    expect(String(shown.options.tag)).toMatch(/^pager-4-\d+$/);
+    expect(String(shown.options.tag)).toMatch(/^pager-4-\d+-[a-z0-9-]+$/);
     expect((shown.options.data as { url: string }).url).toBe("/owner/businesses/biz1/pages/page1/pager-devices");
     await worker.dispatch("push", { data: { json: () => ({ kind: "test" }) } });
     expect(worker.notifications[1]!.title).toBe("Test ring");

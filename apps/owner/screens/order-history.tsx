@@ -1,6 +1,7 @@
 // Owner route screen "Order history": the pager orders this phone received for this page, kept on the phone only
 // (../order-history/store.ts, written by public/pager-sw.js). Owns the list, the time range, CSV download/share and clearing.
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
 import {
@@ -18,6 +19,7 @@ import { PageHeader } from "../ui";
 import type { ContextProps } from "../types";
 import { clearKeptOrders, KEEP_DAYS, KEEP_MAX, listKeptOrders, type KeptOrder } from "../order-history/store";
 import { buildOrderCsv, itemsText, localStamp } from "../order-history/csv";
+import { pagerOrderHash } from "./pager-order";
 
 type Range = "today" | "7" | "30" | "all";
 const PAGE = 30;
@@ -34,7 +36,7 @@ const copy = {
     more: "Show more", unavailable: "This browser can't keep orders on the phone.",
     clearTitle: "Clear this page's order history on this phone?", clearBody: "This removes the saved orders from this phone only. Other phones keep theirs. It can't be undone.",
     keep: "Keep", confirm: "Clear", cleared: (n: number) => `${n} orders removed from this phone.`, failed: "That didn't work. Try again.",
-    table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", state: { done: "Done", ignored: "Ignored", stamped: "Stamped" }, flag: "Check",
+    table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", state: { done: "Done", ignored: "Ignored", stamped: "Stamped" }, flag: "Check", open: "Open",
   },
   ar: {
     title: "سجل الطلبات",
@@ -47,7 +49,7 @@ const copy = {
     more: "عرض المزيد", unavailable: "هذا المتصفح لا يستطيع حفظ الطلبات على الهاتف.",
     clearTitle: "مسح سجل طلبات هذه الصفحة من هذا الهاتف؟", clearBody: "يحذف هذا الطلبات المحفوظة من هذا الهاتف فقط. الهواتف الأخرى تحتفظ بطلباتها. لا يمكن التراجع.",
     keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${n} طلب من هذا الهاتف.`, failed: "لم ينجح ذلك. حاول مرة أخرى.",
-    table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", state: { done: "تم", ignored: "تم تجاهله", stamped: "مختوم" }, flag: "تحقق",
+    table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", state: { done: "تم", ignored: "تم تجاهله", stamped: "مختوم" }, flag: "تحقق", open: "فتح",
   },
 };
 
@@ -148,6 +150,9 @@ export default function OrderHistory({ pageId, locale }: ContextProps) {
 /** One kept order: where it came from, when, its mark, the items, and the guest's number, address and note. */
 export function OrderRow({ order, locale }: { order: KeptOrder; locale: "en" | "ar" }) {
   const t = copy[locale];
+  const navigate = useNavigate();
+  // Open shows the order's card again on this screen (Done, Ignore, Stamp), from what this phone kept.
+  const open = () => navigate({ hash: pagerOrderHash(order) });
   return (
     <li className="grid gap-1 border-b p-3 text-sm last:border-b-0">
       <div className="flex flex-wrap items-center gap-2">
@@ -155,10 +160,11 @@ export function OrderRow({ order, locale }: { order: KeptOrder; locale: "en" | "
         <span className="text-xs text-muted-foreground" dir="ltr">{localStamp(order.receivedAt)}</span>
         {order.state && <Badge variant="secondary">{t.state[order.state]}</Badge>}
         {order.flagged && <Badge variant="outline">{t.flag}</Badge>}
+        <Button type="button" size="sm" variant="outline" className="ms-auto" onClick={open}>{t.open}</Button>
       </div>
       <p className="text-muted-foreground">{itemsText(order, locale)}</p>
-      {(order.phone || order.details || order.note) && (
-        <p className="text-xs text-muted-foreground">{[order.phone && <span key="p" dir="ltr">{order.phone}</span>, order.details, order.note].filter(Boolean).flatMap((part, index) => index ? [" · ", part] : [part])}</p>
+      {(order.phone || order.details || order.instructions || order.note) && (
+        <p className="text-xs text-muted-foreground">{[order.phone && <span key="p" dir="ltr">{order.phone}</span>, order.details, order.instructions, order.note].filter(Boolean).flatMap((part, index) => index ? [" · ", part] : [part])}</p>
       )}
     </li>
   );

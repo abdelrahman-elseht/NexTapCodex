@@ -1,7 +1,7 @@
 /* The owner app's one service worker: pager notifications, plus keeping the app's hashed files on the phone. */
 /* global self, URL, TextEncoder, btoa, caches, fetch, Request, MessageChannel, setTimeout, clearTimeout, IDBKeyRange */
-/* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files
-   only) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
+/* Map: PRECACHE (filled at build) · install/activate/message (app files, update) · fetch (cache-first for listed files;
+   an owner page opened with no connection gets this version's saved app page) · push (asks an open app in counter mode to ring first; keeps the order in this phone's history) · notificationclick. Pushes reach the registration, not a worker version, so an update keeps the pager. */
 
 // The build (apps/owner/precache-plugin.ts) replaces this line with the app's hashed JS/CSS files. In `vite dev` it stays
 // empty, so nothing is cached and every request goes to the network as before.
@@ -9,16 +9,23 @@ const PRECACHE = { version: "dev", files: [] };
 const CACHE_PREFIX = "nextap-owner-app-";
 const CACHE_NAME = `${CACHE_PREFIX}${PRECACHE.version}`;
 const LISTED = new Set(PRECACHE.files);
+// The app's page (index.html). Saved at install with this version's files, and used only when a page can't be loaded
+// because the phone has no connection: online, every open still asks the server which files are current.
+const SHELL = "/owner/";
 
 self.addEventListener("install", (event) => {
   if (!PRECACHE.files.length) return;
   // Each file is saved on its own and a failed one is skipped (fetched from the network when needed), so a dropped 3G
   // connection never fails the install: a failed install would leave no worker, and "Connect this device" needs one.
   // "default" lets a file the page has just loaded come from the browser's HTTP cache instead of a second download.
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all(PRECACHE.files.map((path) =>
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all([...PRECACHE.files.map((path) =>
     cache.match(path).then((hit) => hit || fetch(new Request(path, { cache: "default", credentials: "same-origin" }))
       .then((response) => (response.ok ? cache.put(path, response) : undefined)))
-      .catch(() => undefined)))));
+      .catch(() => undefined)),
+  // A sign-in redirect is not the app's page, so it is not kept.
+  fetch(new Request(SHELL, { cache: "no-cache", credentials: "same-origin" }))
+    .then((response) => (response.ok && !response.redirected ? cache.put(SHELL, response) : undefined))
+    .catch(() => undefined)])));
   // No skipWaiting here: an open app keeps its own version (and its files) until the owner taps "Update" or closes it.
 });
 
@@ -39,6 +46,14 @@ self.addEventListener("fetch", (event) => {
   // untouched, so the app always gets fresh data and the current file list.
   if (request.method !== "GET" || !LISTED.size) return;
   const url = new URL(request.url);
+  if (request.mode === "navigate") {
+    if (url.origin !== self.location.origin || !url.pathname.startsWith(SHELL)) return;
+    // Network as before; only a failed load (no connection) falls back to the saved page, so the app opens offline and
+    // shows what it can (order history is on the phone) instead of the browser's "not connected" page.
+    event.respondWith(fetch(request).catch((error) => caches.open(CACHE_NAME)
+      .then((cache) => cache.match(SHELL)).then((hit) => hit || Promise.reject(error))));
+    return;
+  }
   if (url.origin !== self.location.origin || !LISTED.has(url.pathname)) return;
   event.respondWith(caches.open(CACHE_NAME).then((cache) => cache.match(url.pathname).then((hit) => hit
     || fetch(request).then((response) => {
@@ -54,36 +69,44 @@ self.addEventListener("push", (event) => {
   const table = String(payload.table ?? "");
   const name = typeof payload.name === "string" ? payload.name : "";
   const items = Array.isArray(payload.items) ? payload.items : [];
-  const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${item.o.join(", ")})` : ""}`).join("; ");
+  // One item per line, so the notification reads as a list on the lock screen.
+  const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${item.o.join(", ")})` : ""}`).join("\n");
   // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
-  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", delivery: "توصيل", pickup: "استلام" }
-    : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", delivery: "Delivery", pickup: "Pickup" };
+  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة" }
+    : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", delivery: "Delivery", pickup: "Pickup", note: "Note" };
   // Delivery and pickup orders (`m`) carry the guest's WhatsApp number (`ph`), the address or pickup time (`ad`), and `s` when
   // staff can stamp the order with one tap. The number stays in the notification and the order card only.
   const mode = payload.m === "delivery" || payload.m === "pickup" ? payload.m : "";
   const phone = typeof payload.ph === "string" && /^\d{7,15}$/.test(payload.ph) ? payload.ph : "";
   // `f`: this guest phone had an order ignored by staff, or kept hitting the order limits, in the last day.
   const flagged = !isTest && payload.f === 1;
-  const body = isTest ? words.test : [flagged ? words.flag : "", summary, payload.note].filter(Boolean).join(" · ");
+  const note = typeof payload.note === "string" ? payload.note : "";
+  const body = isTest ? words.test : [flagged ? words.flag : "", summary, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
+  // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
+  const quiet = !isTest && payload.q === 1;
   // A tap opens this order on the page that sent it. Ids are checked so the address stays inside the owner app.
   const safeId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
   const pagePath = safeId(payload.b) && safeId(payload.p)
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
-  const order = isTest ? null : { table, name, items: items.slice(0, 40), note: typeof payload.note === "string" ? payload.note : "", truncated: Number(payload.truncated) || 0, receivedAt: Date.now(),
+  const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Date.now(),
     ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}),
-    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}), ...(payload.s === 1 ? { stamp: true } : {}) };
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
+    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}) };
   const where = mode ? words[mode] : `${words.table} ${table}`;
   const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
-  // one notification per request: two orders from the same table must not replace each other
-  const tag = `pager-${mode || table || "test"}-${Date.now()}`;
+  // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not
+  // replace each other (the counter list and catch-up also tell orders apart by this tag).
+  const tag = `pager-${mode || table || "test"}-${Date.now()}-${orderId || Math.random().toString(36).slice(2, 10)}`;
   const data = { url: pagePath, order };
   // For counter mode: an app that was hidden when this arrived rings for it once it is back on screen (it reads the
   // notification list), so it needs the order's address and when it came.
   try { data.open = orderUrl(data); } catch { data.open = ""; }
   data.at = Date.now();
   data.test = isTest;
+  if (quiet) data.quiet = true;
   // Order history (apps/owner/order-history/): this phone keeps the order for itself; nothing goes to a server.
   const kept = order ? keepOrder({ ...order, k: orderId || `${order.receivedAt}-${Math.random().toString(36).slice(2)}`,
     b: safeId(payload.b) ? payload.b : "", p: safeId(payload.p) ? payload.p : "" }) : null;
@@ -91,7 +114,7 @@ self.addEventListener("push", (event) => {
     // An owner app open on screen with counter mode on rings on a loop itself; then this notification is silent so the
     // phone never plays two sounds. It is still shown: iPhone needs a notification for every push.
     let ringing = false;
-    try { ringing = await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: isTest }); }
+    try { ringing = quiet ? false : await askOpenAppToRing({ type: "nextap-pager-order", tag, title, body: body || words.order, url: data.open, test: isTest }); }
     catch { ringing = false; }
     await self.registration.showNotification(title, {
       body: body || words.order,

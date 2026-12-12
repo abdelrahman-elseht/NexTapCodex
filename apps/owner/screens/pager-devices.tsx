@@ -22,6 +22,7 @@ import {
   pagerErrorCode,
   pagerSupport,
   removePagerDevice,
+  saveCounterRingRemote,
   saveTableCount,
   savePagerDevice,
   testRing,
@@ -31,6 +32,7 @@ import {
 import { DeviceSection, SectionNote, TableCountForm, sectionCopy } from "./pager-sections";
 import type { ContextProps } from "../types";
 import { CounterRingCard } from "../counter-ring/counter-ring-card";
+import { CounterOrdersChoice } from "../counter-ring/counter-orders-choice";
 import { ringCopy } from "../counter-ring/copy";
 
 type Notice = { text: string; error: boolean };
@@ -136,6 +138,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const [support, setSupport] = useState<PagerSupport | null>(null);
   const [devices, setDevices] = useState<PagerDevice[] | null>(null);
   const [tableCount, setTableCount] = useState<number | null>(null);
+  const [ringRemote, setRingRemote] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<Busy>(null);
@@ -158,6 +161,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       const result = await listPagerDevices(businessId, pageId);
       setDevices(result.devices);
       setTableCount(result.tableCount);
+      setRingRemote(result.counterRingRemote);
       setLoadError(null);
     } catch (e) {
       setLoadError(asError(e));
@@ -341,7 +345,12 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
           </div>
         </Frame>
         <Frame title={ringCopy[locale].title}>
-          <CounterRingCard locale={locale} connected={devices?.some((device) => device.thisDevice) ?? false} />
+          <div className="grid gap-4">
+            <CounterRingCard locale={locale} connected={devices?.some((device) => device.thisDevice) ?? false} />
+            <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
+              try { await saveCounterRingRemote(businessId, pageId, value); setRingRemote(value); return true; } catch { return false; }
+            }} />
+          </div>
         </Frame>
         <Frame title={sectionCopy(locale).tables}>
           <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />

@@ -54,7 +54,45 @@ describe("counter mode screen", () => {
     expect(markup.match(/>Open</g)).toHaveLength(2);
     expect(render("ar")).toContain("فتح");
     store.dismissOrders(["a", "b"]);
-    expect(render()).toBe("");
+    // handled orders leave the list but stay reachable for a while from a small "Earlier orders" button
+    markup = render();
+    expect(markup).not.toContain('data-testid="counter-sheet"');
+    expect(markup).toContain("Earlier orders (2)");
+  });
+
+  it("lists an order that arrives before the ring is turned on, with its lines, instead of losing it", async () => {
+    const { store, render } = await load(true);
+    const hash = (order: object) => `#order=${Buffer.from(JSON.stringify(order)).toString("base64url")}`;
+    const url = `${origin}/owner/businesses/b1/pages/p1/pager-devices${hash({ table: "", name: "", mode: "delivery", details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins",
+      items: [{ n: "Latte", q: 2, o: ["Milk: Oat", "Size: Large"] }, { n: "Croissant", q: 1 }], truncated: 0, receivedAt: Date.now(), id: "0d4b7c1e-2f3a-4b5c-8d6e-000000000009" })}`;
+    let reply = "";
+    await store.receiveOrder(store.readOrderMessage({ type: "nextap-pager-order", tag: "d1", title: "Delivery", body: "x", url }, origin)!, (answer) => { reply = answer; });
+    expect(reply).toBe("off"); // the notification keeps its own sound until the ring is turned on
+    const markup = render();
+    expect(markup).not.toContain('role="alertdialog"');
+    expect(markup).toContain('data-testid="counter-sheet"');
+    expect(markup).toContain("Turn ring on");
+    // one item per line with its quantity, each option under it, and the address, instructions and note kept apart
+    for (const part of ["2×", "Latte", "Milk", "Oat", "Large", "Croissant", "12 Nile St, flat 4", "Gate code 55", "Extra napkins", "Order history"]) expect(markup).toContain(part);
+    expect(markup.indexOf("12 Nile St")).toBeLessThan(markup.indexOf("Gate code 55"));
+  });
+
+  it("keeps ten orders that arrive together, counts each once and lets the cashier clear them one by one", async () => {
+    const { store, render, order } = await load(true);
+    await store.turnCounterRingOn();
+    const tags = Array.from({ length: 10 }, (_, i) => `t${i}`);
+    for (const tag of tags) await store.receiveOrder(order(tag, `Table ${tag}`), () => undefined);
+    await store.receiveOrder(order("t3", "Table t3"), () => undefined); // the same order again (a repeated message)
+    expect(render()).toContain("10 new orders");
+    store.silence();
+    let markup = render();
+    expect(markup.match(/>Open</g)).toHaveLength(10);
+    for (const [index, tag] of tags.entries()) {
+      store.dismissOrders([tag]);
+      markup = render();
+      expect((markup.match(/>Open</g) ?? []).length).toBe(9 - index);
+    }
+    expect(markup).toContain("Earlier orders (10)");
   });
 
   it("lets a cashier phone turn the ring on but not off", async () => {

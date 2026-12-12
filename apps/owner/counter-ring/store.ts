@@ -2,7 +2,9 @@
 // app. New orders arrive from public/pager-sw.js: on each push it asks the open, visible app "will you ring?" and makes
 // its own notification silent when the answer is yes, so the phone never plays two sounds. An order that came while the
 // app was hidden (another app in front, screen off) is still in the phone's notification list; when the app is shown
-// again it rings for those (catchUp). No polling, no server calls.
+// again it rings for those (catchUp). Orders staff opened or hid are kept as "handled" on this phone for a while, so
+// they can be opened again (to stamp, for example) and are never counted as new after the app is closed and reopened.
+// No polling, no server calls.
 import { useSyncExternalStore } from "react";
 import { counterRingWanted, setCounterRingWanted } from "./flag";
 import { Ringer } from "./ringer";
@@ -13,6 +15,10 @@ const MAX_ORDERS = 20;
 const ANSWER_WITHIN_MS = 350;
 /** Orders older than this that nobody opened are not rung for again when the app comes back. */
 export const CATCH_UP_MS = 15 * 60 * 1000;
+/** Handled orders stay reachable from the counter list this long (stamping works for 24 hours; order history keeps all). */
+export const HANDLED_MS = 12 * 60 * 60 * 1000;
+const HANDLED_MAX = 30;
+export const HANDLED_KEY = "nextap.owner.counterHandled";
 
 export type CounterOrder = { tag: string; title: string; body: string; url: string | null; test: boolean; at: number };
 export type CounterState = {
@@ -24,9 +30,32 @@ export type CounterState = {
   blocked: boolean;
   wake: WakeState;
   orders: CounterOrder[];
+  /** Orders opened or hidden on this phone in the last HANDLED_MS, newest first. */
+  handled: CounterOrder[];
 };
 
-let state: CounterState = { wanted: counterRingWanted(), armed: false, ringing: false, blocked: false, wake: "off", orders: [] };
+function readHandled(now = Date.now()): CounterOrder[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HANDLED_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((entry) => {
+      if (!entry || typeof entry !== "object") return [];
+      const value = entry as Record<string, unknown>;
+      const at = Number(value.at);
+      if (typeof value.tag !== "string" || !Number.isFinite(at) || now - at > HANDLED_MS) return [];
+      const url = typeof value.url === "string" && value.url.startsWith("/owner/") ? value.url : null;
+      return [{ tag: value.tag.slice(0, 120), title: text(value.title, 80), body: text(value.body, 300), url, test: value.test === true, at }];
+    }).slice(0, HANDLED_MAX);
+  } catch { return []; }
+}
+
+function saveHandled(list: CounterOrder[]): void {
+  try { localStorage.setItem(HANDLED_KEY, JSON.stringify(list)); } catch { /* full or private: the list lives until the app closes */ }
+}
+
+const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+
+let state: CounterState = { wanted: counterRingWanted(), armed: false, ringing: false, blocked: false, wake: "off", orders: [], handled: readHandled() };
 const listeners = new Set<() => void>();
 const update = (next: Partial<CounterState>) => { state = { ...state, ...next }; listeners.forEach((listener) => listener()); };
 
@@ -60,12 +89,18 @@ export function silence(): void {
   update({ ringing: false, blocked: false });
 }
 
-/** Removes orders from the list and closes their notifications, so the phone's notification list matches. */
+/** Moves orders from the new list to the handled list and closes their notifications, so the phone's notification list
+ * matches and a later catch-up never counts them as new again. */
 export function dismissOrders(tags: string[]): void {
   const gone = new Set(tags);
+  const moved = state.orders.filter((order) => gone.has(order.tag) && !order.test);
   const orders = state.orders.filter((order) => !gone.has(order.tag));
+  const now = Date.now();
+  const handled = [...moved, ...state.handled.filter((order) => !gone.has(order.tag))]
+    .filter((order) => now - order.at <= HANDLED_MS).slice(0, HANDLED_MAX);
   if (!orders.length) ringer.stop();
-  update({ orders, ...(orders.length ? {} : { ringing: false, blocked: false }) });
+  if (moved.length) saveHandled(handled);
+  update({ orders, handled, ...(orders.length ? {} : { ringing: false, blocked: false }) });
   void closeNotifications(gone);
 }
 
@@ -90,7 +125,6 @@ async function closeNotifications(tags: Set<string>): Promise<void> {
   } catch { /* nothing to close */ }
 }
 
-const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
 
 /** Checks a message from the service worker; returns null for anything that is not a pager order. */
 export function readOrderMessage(data: unknown, origin: string, now = Date.now()): CounterOrder | null {
@@ -109,10 +143,15 @@ export function readOrderMessage(data: unknown, origin: string, now = Date.now()
   return { tag, title: text(raw.title, 80), body: text(raw.body, 300), url: raw.test === true ? null : url, test: raw.test === true, at: now };
 }
 
+const listed = (order: CounterOrder) => [order, ...state.orders.filter((o) => o.tag !== order.tag)].slice(0, MAX_ORDERS);
+
 /** Handles one order message and answers the worker: "ringing" only once the sound really started. */
 export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing" | "off") => void): Promise<void> {
-  if (!state.wanted || !state.armed) { answer("off"); return; }
-  update({ orders: [order, ...state.orders.filter((o) => o.tag !== order.tag)].slice(0, MAX_ORDERS) });
+  if (!state.wanted) { answer("off"); return; }
+  // Sound is not unlocked yet (the app was just reopened): the notification rings, and the order is listed here with
+  // its details, so the cashier can still open it.
+  if (!state.armed) { update({ orders: listed(order) }); answer("off"); return; }
+  update({ orders: listed(order) });
   // If the sound has not started in time, the notification keeps its own sound: two sounds beat a missed order.
   const started = await Promise.race([ring(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
   answer(started ? "ringing" : "off");
@@ -125,6 +164,8 @@ export function ordersFromNotifications(list: ShownNotification[], origin: strin
   return list.flatMap((notification) => {
     if (!notification.tag.startsWith("pager-")) return [];
     const data = (notification.data && typeof notification.data === "object" ? notification.data : {}) as Record<string, unknown>;
+    // The owner set counter mode to ring for table orders only: delivery and pickup stay normal notifications.
+    if (data.quiet === true) return [];
     const at = Number(data.at);
     if (!Number.isFinite(at) || now - at > CATCH_UP_MS || at - now > 60_000) return [];
     const order = readOrderMessage({ type: ORDER_MESSAGE, tag: notification.tag, title: notification.title, body: notification.body, url: data.open, test: data.test === true }, origin, at);
@@ -132,23 +173,26 @@ export function ordersFromNotifications(list: ShownNotification[], origin: strin
   });
 }
 
-/** Rings for orders that arrived while the app was hidden, once it is on screen again with the ring on. */
+/** Lists orders that arrived while the app was hidden once it is on screen again, and rings for them when sound is on. */
 export async function catchUp(): Promise<void> {
-  if (!state.wanted || !state.armed || typeof document === "undefined" || document.visibilityState !== "visible") return;
+  if (!state.wanted || typeof document === "undefined" || document.visibilityState !== "visible") return;
   let shown: ShownNotification[] = [];
   try {
     const registration = await navigator.serviceWorker?.getRegistration("/owner/");
     shown = ((await registration?.getNotifications()) ?? []) as ShownNotification[];
   } catch { return; }
-  const known = new Set(state.orders.map((order) => order.tag));
+  const known = new Set([...state.orders, ...state.handled].map((order) => order.tag));
   const missed = ordersFromNotifications(shown, window.location.origin).filter((order) => !known.has(order.tag));
   if (!missed.length) return;
   update({ orders: [...missed.sort((a, b) => b.at - a.at), ...state.orders].slice(0, MAX_ORDERS) });
-  await ring();
+  // Before the tap that unlocks sound they are listed only; the paused bar asks for that tap.
+  if (state.armed) await ring();
 }
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void catchUp(); });
+  // The app was just opened: list the orders still waiting in the notification list (they ring after the unlock tap).
+  void catchUp();
 }
 
 if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {

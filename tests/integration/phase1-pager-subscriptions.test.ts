@@ -58,7 +58,7 @@ describe("owner pager subscriptions", () => {
   it("lists, connects, updates, and disconnects without exposing endpoint keys", async () => {
     const empty = await app.request(base, { headers: ownerHeaders }, env);
     expect(empty.status).toBe(200);
-    expect(await empty.json()).toEqual({ subscriptions: [], tableCount: null, vapidPublicKey: null });
+    expect(await empty.json()).toEqual({ subscriptions: [], tableCount: null, counterRingRemote: true, vapidPublicKey: null });
     const body = { endpoint: "https://push.example.test/device", keys: { p256dh: "abc_DEF-123", auth: "secret_123" } };
     const created = await app.request(base, { method: "POST", headers: ownerHeaders, body: JSON.stringify(body) }, env);
     expect(created.status).toBe(201);

@@ -214,14 +214,14 @@ describe("order history CSV", () => {
     expect(csv.startsWith("\uFEFF\"Received\",\"Type\"")).toBe(true);
     const lines = csv.slice(1).trim().split("\r\n");
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toBe(`"2026-12-12 14:05","Table","4","Mona","","","2 × Latte (Oat)","2","No sugar","Done","","${id(1)}"`);
-    expect(lines[2]).toBe(`"2026-12-12 14:05","Pickup","","Mona","201012345678","8 pm","2 × Latte (Oat); +3 more","2","","Open","Yes",""`);
+    expect(lines[1]).toBe(`"2026-12-12 14:05","Table","4","Mona","","","","2 × Latte (Oat)","2","No sugar","Done","","${id(1)}"`);
+    expect(lines[2]).toBe(`"2026-12-12 14:05","Pickup","","Mona","201012345678","8 pm","","2 × Latte (Oat); +3 more","2","","Open","Yes",""`);
   });
 
   it("writes Arabic headers and words for an Arabic owner", () => {
     const csv = buildOrderCsv([order({ items: [{ q: 1, n: "شاي" }], state: "stamped" })], "ar");
     expect(csv).toContain("\"وقت الوصول\",\"النوع\"");
-    expect(csv).toContain("\"طاولة\",\"4\",\"Mona\",\"\",\"\",\"1 × شاي\",\"1\",\"\",\"مختوم\"");
+    expect(csv).toContain("\"طاولة\",\"4\",\"Mona\",\"\",\"\",\"\",\"1 × شاي\",\"1\",\"\",\"مختوم\"");
   });
 
   it("never lets a guest's text run as a spreadsheet formula", () => {

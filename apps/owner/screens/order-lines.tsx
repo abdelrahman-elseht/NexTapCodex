@@ -1,0 +1,64 @@
+// Shows one pager order so a cashier reads it at a glance on a phone: where it goes (table, delivery or pickup) and the
+// guest's name, then one item per line with its quantity, each option on its own line under the item, and the address,
+// delivery instructions and note set apart. Used by the order card (pager-order.tsx), counter mode (../counter-ring/)
+// and order history. Colours are inherited, so the same lines read on the red ringing screen and on a white card.
+import type { PagerOrder } from "./pager-order";
+
+const words = {
+  en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Address", pickupTime: "Pickup", instructions: "Delivery instructions",
+    note: "Note", none: "No items in this order.", more: (n: number) => `${n} more items did not fit in the notification.` },
+  ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "العنوان", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
+    note: "ملاحظة", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `و${n} أصناف أخرى لم تسعها الرسالة.` },
+};
+
+/** "Table 2 · Mona", "Delivery · Ali" or "Pickup". */
+export function orderHeading(order: Pick<PagerOrder, "mode" | "table" | "name">, locale: "en" | "ar"): string {
+  const t = words[locale];
+  const where = order.mode ? t[order.mode] : t.table(order.table);
+  return order.name ? `${where} · ${order.name}` : where;
+}
+
+/** "Choose your drink: Latte" shows the choice in bold after a lighter label. */
+function Option({ text }: { text: string }) {
+  const cut = text.lastIndexOf(": ");
+  if (cut <= 0) return <span className="font-medium">{text}</span>;
+  return <><span className="opacity-75">{text.slice(0, cut)}: </span><span className="font-medium">{text.slice(cut + 2)}</span></>;
+}
+
+function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr" }) {
+  return <p className="break-words"><span className="font-semibold">{label}: </span><span dir={dir ?? "auto"}>{value}</span></p>;
+}
+
+/** The order's lines. `large` is for the full-screen ringing view; `max` shows only the first items (a list row). */
+export function OrderLines({ order, locale, large = false, max }: { order: PagerOrder; locale: "en" | "ar"; large?: boolean; max?: number }) {
+  const t = words[locale];
+  const items = max ? order.items.slice(0, max) : order.items;
+  const hidden = order.items.length - items.length + order.truncated;
+  const extras = order.details || order.instructions || order.note;
+  return (
+    <div className={`grid min-w-0 gap-2 text-start ${large ? "text-xl" : "text-sm"}`}>
+      {items.length ? (
+        <ul className={`grid ${large ? "gap-3" : "gap-1.5"}`}>
+          {items.map((item, index) => (
+            <li key={index} className="min-w-0 break-words">
+              <p className="font-semibold"><span className="tabular-nums" dir="ltr">{item.q}×</span> {item.n}</p>
+              {item.o?.length ? (
+                <ul className={`grid ps-5 ${large ? "text-base" : "text-xs"}`}>
+                  {item.o.map((option, at) => <li key={at}><Option text={option} /></li>)}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="opacity-75">{t.none}</p>}
+      {hidden > 0 && <p className={`opacity-75 ${large ? "text-base" : "text-xs"}`}>{t.more(hidden)}</p>}
+      {extras && (
+        <div className={`grid gap-1 rounded-md border border-current/25 p-2 ${large ? "text-base" : "text-xs"}`}>
+          {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
+          {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
+          {order.note && <Fact label={t.note} value={order.note} />}
+        </div>
+      )}
+    </div>
+  );
+}

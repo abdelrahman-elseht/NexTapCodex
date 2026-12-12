@@ -53,7 +53,10 @@ function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: bo
   const app = {};
   let cartChecks = 0;   // the cart's own input handler, registered before phone.js runs
   (detailListeners.input ??= []).push(() => { cartChecks += 1; });
-  if (mode === "delivery") { inputs.set("cart-address", { id: "cart-address", value: "12 Nile St" }); inputs.set("cart-building", { id: "cart-building", value: "Apt 4" }); }
+  if (mode === "delivery") {
+    inputs.set("cart-address", { id: "cart-address", value: "12 Nile St" }); inputs.set("cart-building", { id: "cart-building", value: "Apt 4" });
+    inputs.set("cart-instructions", { id: "cart-instructions", value: " Gate code 55 " }); inputs.set("cart-note-text", { id: "cart-note-text", value: "No onions,\nplease" });
+  }
   if (mode === "pickup") inputs.set("cart-name", { id: "cart-name", value: "Mona" });
   const context: Record<string, unknown> = {
     document: {
@@ -143,6 +146,17 @@ describe("phone.js helpers", () => {
     expect(delivery.tableNumber).toBeUndefined();
     expect(helpers.orderBody({ mode: "pickup", phone: "01012345678", name: "Mona", detail: "7:30 PM", lines })).toMatchObject({ customerName: "Mona", details: "7:30 PM" });
   });
+
+  it("keeps delivery instructions and the special instructions out of the address, each in its own field and within its limit", () => {
+    const lines = [{ name: "Tea", qty: 1, options: [] }];
+    const delivery = helpers.orderBody({ mode: "delivery", phone: "01012345678", name: "", detail: "12 Nile St", instructions: "Gate code 55", note: `No sugar ${"x".repeat(200)}`, lines });
+    expect(delivery).toMatchObject({ details: "12 Nile St", instructions: "Gate code 55" });
+    expect(String(delivery.note)).toHaveLength(100);
+    // pickup has no delivery instructions; an empty note goes as "" (the server ignores it)
+    const pickup = helpers.orderBody({ mode: "pickup", phone: "01012345678", name: "Mona", detail: "7:30 PM", instructions: "Gate code 55", note: " ", lines });
+    expect(pickup).not.toHaveProperty("instructions");
+    expect(pickup).toMatchObject({ note: "" });
+  });
 });
 
 describe("phone.js on checkout", () => {
@@ -194,7 +208,7 @@ describe("phone.js on checkout", () => {
     await h.flush();
     expect(h.requests).toHaveLength(1);
     expect(h.requests[0]).toMatchObject({ url: "/api/pager/cafe", keepalive: true,
-      body: { mode: "delivery", phone: "01012345678", details: "12 Nile St, Apt 4", items: [{ name: "Latte", quantity: 1 }] } });
+      body: { mode: "delivery", phone: "01012345678", details: "12 Nile St, Apt 4", instructions: "Gate code 55", note: "No onions, please", items: [{ name: "Latte", quantity: 1 }] } });
     expect(h.store.get("nextap:card:cafe")).toBe("T".repeat(43));
     expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
   });

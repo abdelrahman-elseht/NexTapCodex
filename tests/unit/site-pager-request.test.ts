@@ -28,8 +28,16 @@ describe("public pager request builder", () => {
       idempotencyKey: "2f1a9be1-3344-4aec-a944-5a6ce991b12a",
       tableNumber: "12",
       customerName: `Ahmed ${"x".repeat(34)}`,
+      note: "",
       items: [{ name: "x".repeat(60), quantity: 2, options: ["x".repeat(60)] }],
     });
+  });
+
+  it("sends the guest's special instructions as one line of at most 100 characters, and an empty one when there are none", () => {
+    const withNote = pagerRequest.body({ tableNumber: "4", items: [], note: `  Less ice\n\nplease ${"x".repeat(200)}` }) as { note?: string };
+    expect(withNote.note?.startsWith("Less ice please x")).toBe(true);
+    expect(Array.from(withNote.note ?? "")).toHaveLength(100);
+    expect(pagerRequest.body({ tableNumber: "4", items: [], note: "   " })).toMatchObject({ note: "" });
   });
 
   it("caps the item and option counts and preserves a caller key for retries", () => {
