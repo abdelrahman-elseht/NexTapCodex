@@ -55,7 +55,21 @@ describe("bound site profile body", () => {
     expect(stylesheet).toBeGreaterThan(-1);
     expect(gate).toBeLessThan(stylesheet);
     expect(head).toContain("html[data-loading] body > :not(#preloader) { opacity: 0 !important; }");
-    expect(html).toContain('nav-tab-cart.svg" alt="" data-index="2" style="opacity:0">');
+    expect(html).toContain('aria-hidden="true" focusable="false" data-index="2" style="opacity:0"><circle');
+  });
+
+  it("draws the bottom bar's bubbles and icons inline, with the same paths and colours as their asset files and no image request", () => {
+    const html = renderSitePage(northsideDemoProfile);
+    const nav = html.slice(html.indexOf('<nav class="tabbar"'), html.indexOf("</nav>"));
+    expect(nav).not.toContain("<img");
+    for (const name of ["nav-tab-home", "nav-tab-catalog", "nav-tab-cart", "nav-icon-home", "nav-icon-catalog", "nav-icon-cart"]) {
+      const file = readFileSync(`workers/phase1-foundation/public/profile-assets/site/assets/${name}.svg`, "utf8");
+      const paths = [...file.matchAll(/<path id="[^"]*" d="([^"]+)"/g)].map((m) => `<path d="${m[1]}"/>`).join("");
+      expect(paths.length).toBeGreaterThan(0);
+      expect(nav).toContain(paths);
+    }
+    expect(nav.match(/class="tab-bubble"[^>]*><circle cx="71.6667" cy="30" r="25" fill="#D4AF6A" stroke-width="2" stroke="#F7F4EB"\/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#3D1221">/g)).toHaveLength(3);
+    expect(nav.match(/class="tab-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#F7F4EB"/g)).toHaveLength(3);
   });
 
   it("paints the page colour from the first bytes in every language, and keeps it equal to site.css and the intro's panels", () => {

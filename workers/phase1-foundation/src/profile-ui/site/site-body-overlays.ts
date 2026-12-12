@@ -223,24 +223,26 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
 
 
 <!-- Bottom navigation: Home / Catalog / Cart. Until shell.js draws the bar, the markup already shows its rest state on
-     Home: only the Home bubble, and no Home icon under it (opacity:0 on the rest; shell.js sets every one of them). -->
+     Home: only the Home bubble, and no Home icon under it (opacity:0 on the rest; shell.js sets every one of them).
+     The bubbles and icons are drawn inline from assets/nav-tab-*.svg and nav-icon-*.svg (same paths and colours), so the
+     bar needs no image requests on a slow phone and is never drawn without its icons. -->
 <nav class="tabbar" aria-label="Main">
   <div class="tabbar-tint" aria-hidden="true"></div>
   <svg class="tabbar-bar" viewBox="0 0 430 70" preserveAspectRatio="none" aria-hidden="true">
     <path id="tabbar-shape" fill="var(--primary)" d="M22 0H13.6667C43.6667 0 33.6667 44 71.6667 44C109.667 44 99.6667 0 129.667 0H408C420 0 430 10 430 22V70H0V22C0 10 10 0 22 0Z"></path>
   </svg>
-  <img class="tab-bubble" src="/profile-assets/site/assets/nav-tab-home.svg" alt="" data-index="0">
-  <img class="tab-bubble" src="/profile-assets/site/assets/nav-tab-catalog.svg" alt="" data-index="1" style="opacity:0">
-  <img class="tab-bubble" src="/profile-assets/site/assets/nav-tab-cart.svg" alt="" data-index="2" style="opacity:0">
+  <svg class="tab-bubble" viewBox="0 0 143.333 100" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false" data-index="0"><circle cx="71.6667" cy="30" r="25" fill="#D4AF6A" stroke-width="2" stroke="#F7F4EB"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#3D1221"><path d="M62.6667 28.5L71.6667 21L80.6667 28.5"/><path d="M65.1667 27.5V39H78.1667V27.5"/><path d="M69.1667 39V32H74.1667V39"/></g></svg>
+  <svg class="tab-bubble" viewBox="0 0 143.333 100" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false" data-index="1" style="opacity:0"><circle cx="71.6667" cy="30" r="25" fill="#D4AF6A" stroke-width="2" stroke="#F7F4EB"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#3D1221"><path d="M64.6667 22H68.6667C69.2189 22 69.6667 22.4477 69.6667 23V27C69.6667 27.5523 69.2189 28 68.6667 28H64.6667C64.1144 28 63.6667 27.5523 63.6667 27V23C63.6667 22.4477 64.1144 22 64.6667 22Z"/><path d="M74.6667 22H78.6667C79.2189 22 79.6667 22.4477 79.6667 23V27C79.6667 27.5523 79.2189 28 78.6667 28H74.6667C74.1144 28 73.6667 27.5523 73.6667 27V23C73.6667 22.4477 74.1144 22 74.6667 22Z"/><path d="M64.6667 32H68.6667C69.2189 32 69.6667 32.4477 69.6667 33V37C69.6667 37.5523 69.2189 38 68.6667 38H64.6667C64.1144 38 63.6667 37.5523 63.6667 37V33C63.6667 32.4477 64.1144 32 64.6667 32Z"/><path d="M74.6667 32H78.6667C79.2189 32 79.6667 32.4477 79.6667 33V37C79.6667 37.5523 79.2189 38 78.6667 38H74.6667C74.1144 38 73.6667 37.5523 73.6667 37V33C73.6667 32.4477 74.1144 32 74.6667 32Z"/></g></svg>
+  <svg class="tab-bubble" viewBox="0 0 143.333 100" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false" data-index="2" style="opacity:0"><circle cx="71.6667" cy="30" r="25" fill="#D4AF6A" stroke-width="2" stroke="#F7F4EB"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#3D1221"><path d="M62.3335 22H64.3335L66.5335 33.2C66.627 33.6586 66.8783 34.0698 67.2438 34.3621C67.6092 34.6545 68.0656 34.8094 68.5335 34.8H77.2335C77.6577 34.7983 78.0705 34.6618 78.412 34.4101C78.7536 34.1585 79.0062 33.8047 79.1335 33.4L81.3335 26H65.3335"/><path d="M70.3335 38C70.3335 38.5523 69.8858 39 69.3335 39C68.7812 39 68.3335 38.5523 68.3335 38C68.3335 37.4477 68.7812 37 69.3335 37C69.8858 37 70.3335 37.4477 70.3335 38Z"/><path d="M78.3335 38C78.3335 38.5523 77.8858 39 77.3335 39C76.7812 39 76.3335 38.5523 76.3335 38C76.3335 37.4477 76.7812 37 77.3335 37C77.8858 37 78.3335 37.4477 78.3335 38Z"/></g></svg>
   <span class="cart-badge" id="cart-badge" aria-hidden="true" hidden><flow-number value="0"></flow-number></span>
   <button class="tab" type="button" data-index="0" aria-label="Home" aria-current="page" style="left:0;">
-    <img class="tab-icon" src="/profile-assets/site/assets/nav-icon-home.svg" alt="" style="opacity:0">
+    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#F7F4EB" aria-hidden="true" focusable="false" style="opacity:0"><path d="M3 10.5L12 3L21 10.5"/><path d="M5.5 9.5V21H18.5V9.5"/><path d="M9.5 21V14H14.5V21"/></svg>
   </button>
   <button class="tab" type="button" data-index="1" aria-label="Catalog" style="left:130px;">
-    <img class="tab-icon" src="/profile-assets/site/assets/nav-icon-catalog.svg" alt="">
+    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#F7F4EB" aria-hidden="true" focusable="false"><path d="M5 4H9C9.55228 4 10 4.44772 10 5V9C10 9.55228 9.55228 10 9 10H5C4.44772 10 4 9.55228 4 9V5C4 4.44772 4.44772 4 5 4Z"/><path d="M15 4H19C19.5523 4 20 4.44772 20 5V9C20 9.55228 19.5523 10 19 10H15C14.4477 10 14 9.55228 14 9V5C14 4.44772 14.4477 4 15 4Z"/><path d="M5 14H9C9.55228 14 10 14.4477 10 15V19C10 19.5523 9.55228 20 9 20H5C4.44772 20 4 19.5523 4 19V15C4 14.4477 4.44772 14 5 14Z"/><path d="M15 14H19C19.5523 14 20 14.4477 20 15V19C20 19.5523 19.5523 20 19 20H15C14.4477 20 14 19.5523 14 19V15C14 14.4477 14.4477 14 15 14Z"/></svg>
   </button>
   <button class="tab" type="button" data-index="2" aria-label="Cart" style="left:260px;">
-    <img class="tab-icon" src="/profile-assets/site/assets/nav-icon-cart.svg" alt="">
+    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#F7F4EB" aria-hidden="true" focusable="false"><path d="M3 4H5L7.2 15.2C7.2935 15.6586 7.54485 16.0698 7.91028 16.3621C8.27572 16.6545 8.73211 16.8094 9.2 16.8H17.9C18.3242 16.7983 18.737 16.6618 19.0785 16.4101C19.4201 16.1585 19.6727 15.8047 19.8 15.4L22 8H6"/><path d="M11 20C11 20.5523 10.5523 21 10 21C9.44772 21 9 20.5523 9 20C9 19.4477 9.44772 19 10 19C10.5523 19 11 19.4477 11 20Z"/><path d="M19 20C19 20.5523 18.5523 21 18 21C17.4477 21 17 20.5523 17 20C17 19.4477 17.4477 19 18 19C18.5523 19 19 19.4477 19 20Z"/></svg>
   </button>
 </nav>
 </div>

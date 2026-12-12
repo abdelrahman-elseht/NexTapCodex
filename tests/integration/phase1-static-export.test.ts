@@ -164,7 +164,7 @@ describe("local static publication export", () => {
       expect((await readFile(join(outputDirectory, hashed))).byteLength).toBeGreaterThan(0);
     }
     await expect(readFile(join(outputDirectory, "profile-assets", "profile-cart-routing.js"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect(canonical).toMatch(/\/profile-assets\/site\/assets\/nav-icon-home\.[a-f0-9]{16}\.svg/);
+    expect(canonical).toMatch(/\/profile-assets\/site\/assets\/[a-z0-9-]+\.[a-f0-9]{16}\.svg/);   // the bottom bar's icons are inline now
     expect(canonical).toMatch(/\/profile-assets\/site\/fonts\/fonts\.[a-f0-9]{16}\.css/);
     const stylesheet = /href="(\/profile-assets\/site\/site\.[a-f0-9]{16}\.css)"/.exec(canonical)?.[1] ?? "";
     const stylesheetBytes = await readFile(join(outputDirectory, stylesheet));
