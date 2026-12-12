@@ -11,8 +11,8 @@
     : { edit: "Edit", add: "+ Add", example: "Example", hidden: "Hidden", up: "Move up", down: "Move down", hide: "Hide", show: "Show" };
   // Human names for the selection toolbar; a raw section id must never show to the owner.
   const sectionNames = ar
-    ? { "profile-hero": "بيانات النشاط", "add-contact": "زر حفظ جهة الاتصال", "contact-actions": "أزرار التواصل", update: "شريط التحديث", services: "الخدمات", "top-picks": "الاختيارات المميزة", reviews: "التقييمات", about: "نبذة عنا", gallery: "معرض الصور", "social-links": "روابط التواصل", "opening-hours": "ساعات العمل", branches: "الفروع", faq: "الأسئلة الشائعة", "payment-options": "طرق الدفع", "profile-footer": "شعار التذييل", wifi: "الواي فاي", "order-charges": "رسوم الطلب", "order-modes": "نوع الطلب", "catalog-products": "المنتجات", "catalog-categories": "الفئات", "catalog-offers": "العروض" }
-    : { "profile-hero": "Business details", "add-contact": "Save contact button", "contact-actions": "Contact buttons", update: "Update banner", services: "Services", "top-picks": "Top picks", reviews: "Reviews", about: "About", gallery: "Gallery", "social-links": "Social links", "opening-hours": "Opening hours", branches: "Branches", faq: "FAQs", "payment-options": "Payment options", "profile-footer": "Footer logo", wifi: "Wi-Fi", "order-charges": "Order charges", "order-modes": "Order type", "catalog-products": "Products", "catalog-categories": "Categories", "catalog-offers": "Offers" };
+    ? { "profile-hero": "بيانات النشاط", "add-contact": "زر حفظ جهة الاتصال", "contact-actions": "أزرار التواصل", update: "شريط التحديث", services: "الخدمات", "top-picks": "الاختيارات المميزة", reviews: "التقييمات", about: "نبذة عنا", gallery: "معرض الصور", "social-links": "روابط التواصل", "opening-hours": "ساعات العمل", branches: "الفروع", faq: "الأسئلة الشائعة", "payment-options": "طرق الدفع", "profile-footer": "شعار التذييل", wifi: "الواي فاي", "order-charges": "رسوم الطلب", "order-modes": "نوع الطلب", "visitor-messages": "رسائل واتساب", "catalog-products": "المنتجات", "catalog-categories": "الفئات", "catalog-offers": "العروض" }
+    : { "profile-hero": "Business details", "add-contact": "Save contact button", "contact-actions": "Contact buttons", update: "Update banner", services: "Services", "top-picks": "Top picks", reviews: "Reviews", about: "About", gallery: "Gallery", "social-links": "Social links", "opening-hours": "Opening hours", branches: "Branches", faq: "FAQs", "payment-options": "Payment options", "profile-footer": "Footer logo", wifi: "Wi-Fi", "order-charges": "Order charges", "order-modes": "Order type", "visitor-messages": "WhatsApp messages", "catalog-products": "Products", "catalog-categories": "Categories", "catalog-offers": "Offers" };
   const movable = new Set(["add-contact", "update", "contact-actions", "services", "top-picks", "reviews", "about", "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "wifi"]);
   // Tab index to panel name, as the bottom navigation orders them (shell.js).
   const panels = ["home", "catalog", "cart"];
@@ -53,7 +53,12 @@
     return button;
   }
 
-  const targets = () => [...document.querySelectorAll("[data-edit-section]")];
+  // The cart's confirm button is drawn by cart.js after the page loads, so it is tagged here: a tap on it edits the words
+  // of the WhatsApp messages (Book now and the order). The empty cart's "Browse the menu" button is not it.
+  const tagLate = () => {
+    for (const button of document.querySelectorAll("#cart-summary .cart-confirm:not(.cart-browse):not([data-edit-section])")) button.dataset.editSection = "visitor-messages";
+  };
+  const targets = () => { tagLate(); return [...document.querySelectorAll("[data-edit-section]")]; };
   const sectionOf = (node) => node?.closest?.("[data-edit-section]");
   // Catalog product sections open the add window by default (a product is added to a category).
   const primaryAction = (name) => (name === "catalog-products" ? "add" : "edit");

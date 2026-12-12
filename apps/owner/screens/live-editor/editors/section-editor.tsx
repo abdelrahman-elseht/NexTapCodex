@@ -17,6 +17,7 @@ import { UpdateEditor } from "./update-editor";
 import { OrderChargesEditor } from "./order-charges-editor";
 import { FooterLogoEditor } from "./footer-logo-editor";
 import { isExternalSection } from "./external-editor";
+import { VisitorMessagesEditor } from "./visitor-messages-editor";
 
 export function sectionTitle(section: string, locale: Locale, isNew: boolean): string {
   const titles: Record<string, [string, string]> = {
@@ -33,6 +34,7 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
     "catalog-offers": ["Offers", "العروض"],
     "catalog-import": ["Import catalog", "استيراد الكتالوج"],
     "order-charges": ["Order charges", "رسوم الطلب"],
+    "visitor-messages": ["WhatsApp messages", "رسائل واتساب"],
     "order-modes": ["Order types", "أنواع الطلب"],
     "social-links": ["Social link", "رابط التواصل"],
     "opening-hours": ["Opening hours", "ساعات العمل"],
@@ -50,7 +52,7 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
 /** Every profile section id that has an editor here, plus the self-saving catalog, offers, order type and Wi-Fi editors. */
 const PROFILE_EDITOR_IDS = [
   "profile-hero", "profile-footer", "add-contact", "contact-actions", "update", "services", "reviews", "about",
-  "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "order-charges",
+  "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "order-charges", "visitor-messages",
 ];
 
 /** True when a bridge select may open an editor. Fixed chrome and unknown ids are not editable. */
@@ -89,6 +91,7 @@ export function SectionEditor({ section, ...props }: EditorProps & { section: st
     case "faq": return <FaqEditor {...props} />;
     case "payment-options": return <PaymentsEditor {...props} />;
     case "order-charges": return <OrderChargesEditor {...props} />;
+    case "visitor-messages": return <VisitorMessagesEditor {...props} />;
     default:
       // Unknown sections are ignored by the screen, so this branch only guards a typo in a new section id.
       return null;
