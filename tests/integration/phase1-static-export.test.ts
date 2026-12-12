@@ -155,7 +155,7 @@ describe("local static publication export", () => {
     // The catalog, windows and cart code loads after first paint (lazy-loader.js); the page lists each of those files with its
     // fingerprinted copy, which exists in the export and is long-cached. The cart's shared script keeps only its fingerprinted copy.
     const assetMap = JSON.parse(/<script type="application\/json" id="nextap-asset-map">(.*?)<\/script>/.exec(canonical)?.[1] ?? "{}") as Record<string, string>;
-    const lazyFiles = ["catalog-data", "select-pill", "morph-dialog", "catalog", "windows", "cart-order", "pager-request", "cart"]
+    const lazyFiles = ["catalog-data", "select-pill", "morph-dialog", "catalog", "windows", "cart-order", "pager-request", "cart", "phone"]
       .map((name) => `/profile-assets/site/${name}.js`).concat("/profile-assets/profile-cart-routing.js", "/profile-assets/site/site-overlay.css");
     expect(Object.keys(assetMap).sort()).toEqual([...lazyFiles].sort());
     for (const plain of lazyFiles) {

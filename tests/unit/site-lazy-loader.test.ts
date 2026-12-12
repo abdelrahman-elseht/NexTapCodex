@@ -224,6 +224,32 @@ describe("customer lazy loader and the intro", () => {
     expect(h.observers.some((o) => o.targets.includes(catalogTab))).toBe(true);
   });
 
+  it("loads phone.js only when cart.js asks (window.SitePhone), never with the groups, and tries again after a failed load", async () => {
+    const { h } = boot();
+    await run(h);
+    // the idle fallback and the preload list cover the groups only: phone.js is not among them
+    h.windowListeners.dispatch("load");
+    h.timers.forEach((fn) => fn());
+    h.idle.forEach((fn) => fn());
+    await settle(h);
+    expect(scriptNames(h)).not.toContain("phone.js");
+    expect(h.appended.some((r) => r.href?.endsWith("phone.js"))).toBe(false);
+    const sitePhone = h.context.SitePhone as () => Promise<void>;
+    // a failed download settles quietly (the cart goes on, WhatsApp only), and the script tag is taken out
+    const failed = sitePhone();
+    const first = h.appended.filter((r) => r.src?.endsWith("/phone.js"));
+    expect(first).toHaveLength(1);
+    (first[0]!.listeners.error ?? []).forEach((fn) => fn({}));
+    await expect(failed).resolves.toBeUndefined();
+    // the next tap asks again: a fresh script, which loads; after that, asking again downloads nothing more
+    const retry = sitePhone();
+    expect(h.appended.filter((r) => r.src?.endsWith("/phone.js"))).toHaveLength(2);
+    await settle(h);
+    await expect(retry).resolves.toBeUndefined();
+    await sitePhone();
+    expect(h.appended.filter((r) => r.src?.endsWith("/phone.js"))).toHaveLength(2);
+  });
+
   it("tries a group again when one of its files fails, without waiting for a tap", async () => {
     const { h, catalogTab } = boot();
     await run(h);

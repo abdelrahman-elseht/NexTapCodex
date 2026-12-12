@@ -25,13 +25,15 @@ export function siteAssetContentType(path: string): string {
   return contentTypes[path.split(".").at(-1) ?? ""] ?? "application/octet-stream";
 }
 
-/** Files lazy-loader.js loads by plain name after first paint (its GROUPS and the overlay sheet). The page lists their
- *  hashed names in #nextap-asset-map. tests/unit/publication-site-assets.test.ts keeps this list equal to the loader's. */
+/** Files lazy-loader.js loads by plain name after first paint (its GROUPS, the overlay sheet, and phone.js, which cart.js
+ *  asks for (window.SitePhone) only on delivery or pickup checkout). The page lists their hashed names in #nextap-asset-map.
+ *  tests/unit/publication-site-assets.test.ts keeps this list equal to the loader's. */
 export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/site-overlay.css",
   "/profile-assets/site/catalog-data.js", "/profile-assets/site/select-pill.js", "/profile-assets/site/morph-dialog.js",
   "/profile-assets/site/catalog.js", "/profile-assets/site/windows.js", "/profile-assets/profile-cart-routing.js",
   "/profile-assets/site/cart-order.js", "/profile-assets/site/pager-request.js", "/profile-assets/site/cart.js",
+  "/profile-assets/site/phone.js",
 ] as const;
 
 export interface SiteAssetFile {

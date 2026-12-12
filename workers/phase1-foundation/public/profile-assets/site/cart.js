@@ -328,6 +328,10 @@
     const noteEl = document.getElementById('cart-note');
     const badgeEl = document.getElementById('cart-badge');
     const cartPage = document.querySelector('.cart-page');
+    // The first tap in the cart while delivery or pickup is chosen loads phone.js (the WhatsApp number field, the order to
+    // staff phones, the stamp count) and hands it the details' rules; a later tap retries a failed load. Until it is in,
+    // the order goes by WhatsApp only.
+    cartPage.onclick = () => window.SitePhone && !detailsEl.querySelector('#table-number') && SitePhone(detailsEl.rules = REQUIRED);
     let builtFor = null;   // the item names the list was built for
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)

@@ -62,6 +62,10 @@
     document.body.appendChild(script);
   });
 
+  // phone.js is no group: cart.js asks for it (window.SitePhone) only on delivery or pickup checkout, so dine-in guests
+  // and people browsing never download it. A failed load is tried again on the next call.
+  window.SitePhone = () => loadScript('phone').catch(() => {});
+
   // Replays held taps whose groups are now all loaded; taps still waiting stay queued.
   const flush = () => {
     const ready = queued.filter(({ groups }) => groups.every((name) => loadedGroups.has(name)));

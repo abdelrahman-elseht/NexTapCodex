@@ -1,0 +1,267 @@
+// Owns the customer page's phone.js: the WhatsApp number field on delivery and pickup checkout, its required rule, the
+// order sent to staff phones as the guest leaves for WhatsApp, and the stamp count kept on the phone. Also checks that the
+// cart goes on without it (a slow or failed download). Excludes the loader's retry (site-lazy-loader) and the Worker routes
+// (phase1-loyalty-orders).
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+const site = "../../workers/phase1-foundation/public/profile-assets/site/";
+const read = (name: string) => readFileSync(new URL(`${site}${name}`, import.meta.url), "utf8");
+const phoneSource = read("phone.js");
+const pagerSource = read("pager-request.js");
+const escapeLine = /globalThis\.SiteEscape = .*;/.exec(read("catalog-data.js"))?.[0] ?? "";
+
+type Rule = { key: string; input: string; ok: (value: string) => boolean };
+type Listener = (event: { target: unknown; defaultPrevented?: boolean }) => void;
+
+function harness(options: { mode?: "delivery" | "pickup" | "dine_in"; rules?: boolean; store?: Record<string, string>; lang?: string;
+  answers?: Array<{ status: number; body?: unknown }>; now?: number } = {}) {
+  const mode = options.mode ?? "delivery";
+  const store = new Map(Object.entries(options.store ?? {}));
+  const observers: Array<{ callback: (changes: unknown[]) => void; target: unknown }> = [];
+  const requests: Array<{ url: string; body: Record<string, unknown>; keepalive?: boolean | undefined }> = [];
+  const answers = [...(options.answers ?? [])];
+  const inputs = new Map<string, { id: string; value: string }>();
+  const detailListeners: Record<string, Listener[]> = {};
+  let phoneHTML = "";
+  let stampsLine: { textContent: string; hidden: boolean } | null = null;
+  const card = {
+    insertAdjacentHTML: (_where: string, html: string) => {
+      phoneHTML = html;
+      inputs.set("cart-phone", { id: "cart-phone", value: /value="([^"]*)"/.exec(html)?.[1] ?? "" });
+      stampsLine = { textContent: />([^<]*)<\/p>\s*<\/div>\s*<\/div>\s*<\/div>\s*$/.exec(html)?.[1] ?? "", hidden: /data-stamps hidden/.test(html) };
+    },
+  };
+  const rules = { dine_in: [] as Rule[], delivery: [{ key: "address", input: "cart-address", ok: () => true }] as Rule[], pickup: [] as Rule[] };
+  const detailsEl = {
+    rules: options.rules === false ? undefined : rules,
+    style: { height: "" },
+    scrollHeight: 640,
+    addEventListener: (type: string, fn: Listener) => { (detailListeners[type] ??= []).push(fn); },
+    dispatchEvent: (event: { type: string }) => { (detailListeners[event.type] ?? []).forEach((fn) => fn({ target: detailsEl })); return true; },
+    querySelector: (selector: string) => {
+      if (selector === ".cart-card") return mode === "dine_in" ? null : card;
+      if (selector === "#table-number, #cart-phone") return mode === "dine_in" || inputs.has("cart-phone") ? {} : null;
+      if (selector === "#cart-address") return mode === "delivery" ? {} : null;
+      if (selector === "#cart-pickup") return mode === "pickup" ? {} : null;
+      if (selector === ".pickup-text") return { textContent: "Sat 12 Dec, 7:30 PM" };
+      if (selector === "[data-stamps]") return stampsLine;
+      return null;
+    },
+  };
+  const app = {};
+  let cartChecks = 0;   // the cart's own input handler, registered before phone.js runs
+  (detailListeners.input ??= []).push(() => { cartChecks += 1; });
+  if (mode === "delivery") { inputs.set("cart-address", { id: "cart-address", value: "12 Nile St" }); inputs.set("cart-building", { id: "cart-building", value: "Apt 4" }); }
+  if (mode === "pickup") inputs.set("cart-name", { id: "cart-name", value: "Mona" });
+  const context: Record<string, unknown> = {
+    document: {
+      documentElement: { lang: options.lang ?? "en" },
+      getElementById: (id: string) => (id === "cart-details" ? detailsEl : inputs.get(id) ?? null),
+      querySelector: (selector: string) => (selector === ".app" ? app : null),
+    },
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
+    MutationObserver: class { constructor(public callback: (changes: unknown[]) => void) {} observe(target: unknown) { observers.push({ callback: this.callback, target }); } },
+    Event: class { constructor(public type: string) {} },
+    fetch: (url: string, init: { body: string; keepalive?: boolean | undefined }) => {
+      requests.push({ url, body: JSON.parse(init.body) as Record<string, unknown>, keepalive: init.keepalive });
+      const answer = answers.shift() ?? { status: 202, body: {} };
+      return Promise.resolve({ status: answer.status, ok: answer.status < 300, json: async () => answer.body });
+    },
+    Date: { now: () => options.now ?? 1_000_000_000_000 },
+    crypto: { randomUUID: () => "key-1" },
+    __nextapSiteData: { publicPageSlug: "cafe", catalog: { pageId: "p1" } },
+    SiteCartOrder: { fromStored: (saved: { lines?: unknown[] } | null) => (saved?.lines ?? null) },
+    encodeURIComponent, JSON, Promise, String, Array, Object,
+  };
+  context.globalThis = context;
+  createContext(context);
+  runInContext(escapeLine, context);
+  runInContext(pagerSource, context);
+  runInContext(phoneSource, context);
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // a receipt the cart adds to .app: its Open WhatsApp link and countdown
+  const receipt = () => {
+    const linkListeners: Listener[] = [];
+    const countObservers = () => observers.filter((o) => o.target === count);
+    const count = { value: "5", getAttribute: () => count.value };
+    const host = { isConnected: true, querySelector: (s: string) => (s === "a.cf-done" ? { addEventListener: (_t: string, fn: Listener) => linkListeners.push(fn) } : s === "[data-cf-count]" ? count : null) };
+    observers.filter((o) => o.target === app).forEach((o) => o.callback([{ addedNodes: [host] }]));
+    return {
+      host,
+      tap: (defaultPrevented = false) => linkListeners.forEach((fn) => fn({ target: null, defaultPrevented })),
+      tick: (value: string) => { count.value = value; countObservers().forEach((o) => o.callback([])); },
+    };
+  };
+  return { context, store, rules, cartChecks: () => cartChecks, detailsEl, inputs, requests, observers, flush, receipt, html: () => phoneHTML, stamps: () => stampsLine,
+    helpers: context.SitePhone as { valid: (v: string) => boolean; countText: (c: unknown) => string; stale: (k: unknown, t: string, now: number) => boolean;
+      fieldHTML: (value: string, count: string) => string; orderBody: (o: Record<string, unknown>) => Record<string, unknown> } };
+}
+
+describe("phone.js helpers", () => {
+  const { helpers } = harness({ rules: false });
+
+  it("takes a WhatsApp number with Arabic digits, spaces or a plus, and refuses one too short", () => {
+    expect(helpers.valid("01012345678")).toBe(true);
+    expect(helpers.valid("+20 101 234 5678")).toBe(true);
+    expect(helpers.valid("٠١٠١٢٣٤٥٦٧٨")).toBe(true);
+    expect(helpers.valid("12345")).toBe(false);
+    expect(helpers.valid("call me")).toBe(false);
+  });
+
+  it("words the count, the ready reward, and nothing for a card with no stamp yet", () => {
+    expect(helpers.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 })).toBe("You have 3 of 8 stamps");
+    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready");
+    expect(helpers.countText({ state: "pending" })).toBe("");
+    expect(helpers.countText(null)).toBe("");
+    const arabic = harness({ rules: false, lang: "ar" }).helpers;
+    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني");
+  });
+
+  it("reads the server again only when the kept count is a day old or the card token changed", () => {
+    const token = "A".repeat(35) + "lasteigh";
+    const now = 10 * 864e5;
+    expect(helpers.stale(null, token, now)).toBe(true);
+    expect(helpers.stale({ at: now - 1000, t: "lasteigh" }, token, now)).toBe(false);
+    expect(helpers.stale({ at: now - 864e5, t: "lasteigh" }, token, now)).toBe(true);
+    expect(helpers.stale({ at: now - 1000, t: "oldtoken" }, token, now)).toBe(true);
+  });
+
+  it("escapes what the guest typed in the field", () => {
+    const html = helpers.fieldHTML('0101"><img src=x>', "");
+    expect(html).toContain('value="0101&quot;&gt;&lt;img src=x&gt;"');
+    expect(html).toContain("For your order and your loyalty stamps");
+    expect(html).toContain('type="tel"');
+    expect(html).toContain("data-stamps hidden");
+  });
+
+  it("builds the staff order: no table, the number in plain digits, one line of details, the name only for pickup", () => {
+    const lines = [{ name: "Latte", qty: 2, options: [{ name: "Milk", value: "Oat" }] }];
+    const delivery = helpers.orderBody({ mode: "delivery", phone: "٠١٠١٢٣٤٥٦٧٨", name: "Ali", detail: "12 Nile St,\n  Apt 4", lines });
+    expect(delivery).toMatchObject({ mode: "delivery", phone: "01012345678", details: "12 Nile St, Apt 4", customerName: "", items: [{ name: "Latte", quantity: 2, options: ["Milk: Oat"] }] });
+    expect(delivery.tableNumber).toBeUndefined();
+    expect(helpers.orderBody({ mode: "pickup", phone: "01012345678", name: "Mona", detail: "7:30 PM", lines })).toMatchObject({ customerName: "Mona", details: "7:30 PM" });
+  });
+});
+
+describe("phone.js on checkout", () => {
+  it("adds the number field and its rule once, with last time's number filled in, and makes Confirm check again", async () => {
+    const h = harness({ store: { "nextap:guest": JSON.stringify({ phone: "01012345678" }) } });
+    // the cart's own input handler ran once more as the field went in, so Confirm dims until the number is there
+    expect(h.cartChecks()).toBe(1);
+    expect(h.html()).toContain('value="01012345678"');
+    expect(h.rules.delivery.map((r) => r.key)).toEqual(["address", "phone"]);
+    expect(h.rules.pickup.map((r) => r.key)).toEqual(["phone"]);
+    expect(h.rules.dine_in).toEqual([]);
+    // the rule reads the field itself, so the filled-in number counts without a keystroke
+    expect(h.rules.delivery[1]!.ok("")).toBe(true);
+    h.inputs.get("cart-phone")!.value = "12";
+    expect(h.rules.delivery[1]!.ok("")).toBe(false);
+    // running the file again (a second tap) adds nothing
+    runInContext(phoneSource, h.context);
+    expect(h.rules.delivery.filter((r) => r.key === "phone")).toHaveLength(1);
+  });
+
+  it("puts the field back each time the cart redraws the card, and grows a height that is animating", () => {
+    const h = harness();
+    h.detailsEl.style.height = "300px";
+    h.inputs.delete("cart-phone");
+    h.observers.find((o) => o.target === h.detailsEl)!.callback([]);
+    expect(h.inputs.has("cart-phone")).toBe(true);
+    expect(h.detailsEl.style.height).toBe("640px");
+  });
+
+  it("does nothing on dine-in, and nothing without the cart's rules", () => {
+    const dine = harness({ mode: "dine_in" });
+    expect(dine.html()).toBe("");
+    expect(dine.rules.dine_in).toEqual([]);
+    const lone = harness({ rules: false });
+    expect(lone.html()).toBe("");
+    expect(lone.requests).toEqual([]);
+  });
+
+  it("sends the order to staff phones once, a second before the countdown opens WhatsApp, and keeps the card token", async () => {
+    const h = harness({ store: { "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
+      answers: [{ status: 202, body: { cardToken: "T".repeat(43) } }] });
+    h.inputs.get("cart-phone")!.value = "010 1234 5678";
+    const r = h.receipt();
+    r.tick("3");
+    r.tick("2");
+    expect(h.requests).toEqual([]);
+    r.tick("1");
+    r.tap();
+    await h.flush();
+    expect(h.requests).toHaveLength(1);
+    expect(h.requests[0]).toMatchObject({ url: "/api/pager/cafe", keepalive: true,
+      body: { mode: "delivery", phone: "01012345678", details: "12 Nile St, Apt 4", items: [{ name: "Latte", quantity: 1 }] } });
+    expect(h.store.get("nextap:card:cafe")).toBe("T".repeat(43));
+    expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
+  });
+
+  it("sends at once on a tap on Open WhatsApp, and never after Cancel or a stopped tap", async () => {
+    const tapped = harness({ mode: "pickup" });
+    tapped.inputs.get("cart-phone")!.value = "01012345678";
+    tapped.receipt().tap();
+    await tapped.flush();
+    expect(tapped.requests[0]?.body).toMatchObject({ mode: "pickup", customerName: "Mona", details: "Sat 12 Dec, 7:30 PM" });
+
+    const cancelled = harness();
+    cancelled.inputs.get("cart-phone")!.value = "01012345678";
+    const r = cancelled.receipt();
+    r.host.isConnected = false;   // Cancel took the receipt away
+    r.tick("1");
+    r.tap(true);
+    await cancelled.flush();
+    expect(cancelled.requests).toEqual([]);
+  });
+
+  it("sends nothing for a receipt whose number is missing (the cart would not have let it through)", async () => {
+    const h = harness();
+    h.inputs.get("cart-phone")!.value = "";
+    h.receipt().tap();
+    await h.flush();
+    expect(h.requests).toEqual([]);
+  });
+
+  it("shows the kept count without asking the server, and asks at most once a day", async () => {
+    const now = 20 * 864e5;
+    const token = "C".repeat(43);
+    const kept = { at: now - 3600e3, t: token.slice(-8), card: { state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 } };
+    const fresh = harness({ now, store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify(kept) } });
+    await fresh.flush();
+    expect(fresh.requests).toEqual([]);
+    expect(fresh.html()).toContain("You have 3 of 8 stamps");
+
+    const old = harness({ now, store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify({ ...kept, at: now - 2 * 864e5 }) },
+      answers: [{ status: 200, body: { state: "card", stamps: 4, stampsNeeded: 8, rewardsReady: 0 } }] });
+    await old.flush();
+    expect(old.requests).toEqual([{ url: "/api/loyalty/card/cafe", body: { token }, keepalive: undefined }]);
+    expect(old.stamps()?.textContent).toBe("You have 4 of 8 stamps");
+    expect(JSON.parse(old.store.get("nextap:stamps:cafe")!)).toMatchObject({ at: now, card: { stamps: 4 } });
+  });
+
+  it("asks nothing on a phone with no card, and forgets a card the shop no longer knows", async () => {
+    const none = harness();
+    await none.flush();
+    expect(none.requests).toEqual([]);
+    const gone = harness({ store: { "nextap:card:cafe": "D".repeat(43) }, answers: [{ status: 404 }] });
+    await gone.flush();
+    expect(gone.store.has("nextap:card:cafe")).toBe(false);
+    expect(gone.stamps()?.hidden).toBe(true);
+  });
+});
+
+describe("the cart without phone.js", () => {
+  const cart = read("cart.js");
+
+  it("loads it only from a tap in the cart while delivery or pickup is shown, handing over its rules", () => {
+    expect(cart).toContain("cartPage.onclick = () => window.SitePhone && !detailsEl.querySelector('#table-number') && SitePhone(detailsEl.rules = REQUIRED);");
+  });
+
+  it("asks for no number by itself: until phone.js is in, or if it never loads, Confirm needs only the cart's own fields", () => {
+    const required = cart.slice(cart.indexOf("const REQUIRED = {"), cart.indexOf("const rulesFor"));
+    expect(required).not.toContain("phone");
+    expect(cart).not.toContain("cart-phone");
+  });
+});
