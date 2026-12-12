@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityLine, auditActionLabel, auditActorLabel, mediaEmptyState, overviewFacts, planTierLabel, schedulesCountLabel } from "@/apps/staff/features/staff-wording";
+import { activityLine, auditActionLabel, auditActorLabel, auditEntityLabel, mediaEmptyState, overviewFacts, photoChoiceLabel, planTierLabel, schedulesCountLabel } from "@/apps/staff/features/staff-wording";
 import { scheduleKindLabel, scheduleStateLabel, scheduleSummaryLines } from "@/apps/staff/features/screens/operations/schedule-summary";
 
 const record = { kind: "weekly_hours" as const, state: "active" as const, draft: null as unknown, startsAtUtc: null, endsAtUtc: null, cancelledAt: null };
@@ -25,6 +25,18 @@ describe("staff plain wording", () => {
     expect(auditActorLabel("staff@example.com", "en")).toBe("staff@example.com");
     const line = activityLine({ operation: "schedule.cancel", entityType: "schedule", outcome: "succeeded" }, "en");
     expect(`${line.action} ${line.detail}`).not.toMatch(/[._]/);
+  });
+
+  it("never shows English words for activity in Arabic", () => {
+    for (const code of ["wifi_lead.search", "wifi_lead_access", "schedule.save", "some.unknown_code"]) expect(auditActionLabel(code, "ar")).not.toMatch(/[A-Za-z]/);
+    for (const code of ["page_schedule", "wifi_lead_access", "unknown_entity"]) expect(auditEntityLabel(code, "ar")).not.toMatch(/[A-Za-z]/);
+    expect(auditActionLabel("schedule.save", "en")).toBe("Schedule saved");
+    expect(auditEntityLabel("page_schedule", "en")).toBe("Schedule");
+  });
+
+  it("names a logo or cover choice by page, size and date, never by id", () => {
+    const label = photoChoiceLabel({ pageTitle: "Main menu", width: 800, height: 600, createdAt: "2026-12-01T10:00:00Z" }, "en", () => "Dec 1");
+    expect(label).toBe("Main menu · 800×600 · Dec 1");
   });
 
   it("labels the Overview card facts in Arabic", () => {

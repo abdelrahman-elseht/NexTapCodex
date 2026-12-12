@@ -46,20 +46,31 @@ const ACTIONS: Record<string, Pair> = {
   "staff.palette.update": ["Colour palette edited", "تعديل لوحة ألوان"],
   "staff.palette.archive": ["Colour palette archived", "أرشفة لوحة ألوان"],
   "staff.recovery.read": ["Recovery status viewed", "عرض حالة الاسترداد"],
+  "schedule.save": ["Schedule saved", "حفظ جدول"],
+  "schedule.publish": ["Schedule published", "نشر جدول"],
+  "wifi_lead.search": ["Wi-Fi leads viewed", "عرض العملاء المحتملين"],
+  "wifi_lead.export": ["Wi-Fi leads downloaded", "تنزيل العملاء المحتملين"],
 };
-export const auditActionLabel = (operation: string, locale: StaffLocale) => pick(ACTIONS[operation], locale) ?? humanizeCode(operation);
+/** Arabic never falls back to English words: an unknown code reads as a general "activity". */
+const fallback = (code: string, locale: StaffLocale, arabic: string) => locale === "ar" ? arabic : humanizeCode(code);
+export const auditActionLabel = (operation: string, locale: StaffLocale) => pick(ACTIONS[operation], locale) ?? fallback(operation, locale, "نشاط آخر");
 
 const ENTITIES: Record<string, Pair> = {
   business: ["Business", "النشاط"], branch: ["Branch", "الفرع"], page: ["Page", "الصفحة"], draft: ["Page draft", "مسودة الصفحة"],
   publication: ["Published page", "الصفحة المنشورة"], catalog: ["Catalog", "الكتالوج"], schedule: ["Schedule", "الجدول"], card: ["Card", "البطاقة"],
   palette: ["Colour palette", "لوحة الألوان"], wifi_lead: ["Wi-Fi lead", "عميل محتمل"], invitation: ["Invitation", "الدعوة"], media: ["Photo", "الصورة"],
+  page_schedule: ["Schedule", "الجدول"], schedule_job: ["Scheduled change", "تغيير مجدول"], business_page: ["Page", "الصفحة"], section: ["Page section", "قسم الصفحة"],
+  business_brand_settings: ["Business brand", "هوية النشاط"], business_feature_entitlement: ["Feature access", "صلاحية ميزة"], profile_palette: ["Colour palette", "لوحة الألوان"],
+  slug_change_request: ["Page address request", "طلب رابط الصفحة"], staff_identity: ["Staff member", "عضو الفريق"], wifi_form: ["Wi-Fi form", "نموذج الواي فاي"],
+  wifi_leads: ["Wi-Fi leads", "العملاء المحتملون"], wifi_lead_access: ["Wi-Fi leads", "العملاء المحتملون"], owner_invitation: ["Owner invitation", "دعوة المالك"],
+  owner_membership: ["Owner access", "صلاحية المالك"], owner_recovery: ["Owner account recovery", "استعادة حساب المالك"],
 };
-export const auditEntityLabel = (entityType: string, locale: StaffLocale) => pick(ENTITIES[entityType], locale) ?? humanizeCode(entityType);
+export const auditEntityLabel = (entityType: string, locale: StaffLocale) => pick(ENTITIES[entityType], locale) ?? fallback(entityType, locale, "عنصر");
 
 const OUTCOMES: Record<string, Pair> = {
   succeeded: ["Done", "تم"], success: ["Done", "تم"], denied: ["Refused", "مرفوض"], failed: ["Failed", "فشل"], rejected: ["Refused", "مرفوض"],
 };
-export const auditOutcomeLabel = (outcome: string, locale: StaffLocale) => pick(OUTCOMES[outcome], locale) ?? humanizeCode(outcome);
+export const auditOutcomeLabel = (outcome: string, locale: StaffLocale) => pick(OUTCOMES[outcome], locale) ?? fallback(outcome, locale, "حالة أخرى");
 
 /** Who did it, without showing sign-in ids: an email stays, the scheduler is "Automatic", other ids become a plain word. */
 export function auditActorLabel(actorId: string, locale: StaffLocale): string {
@@ -115,4 +126,10 @@ export function mediaEmptyState(search: string, locale: StaffLocale): { title: s
   return ar
     ? { title: "لا توجد وسائط مطابقة", description: "امسح البحث أو جرّب كلمة أخرى." }
     : { title: "No matching media", description: "Clear the search or try other words." };
+}
+
+/** One media item as a choice for the logo or cover: its page, size and upload date, never its id. */
+export function photoChoiceLabel(asset: { pageTitle: string; width: number | null; height: number | null; createdAt: string }, locale: StaffLocale, formatDate: (value: string, locale: StaffLocale) => string): string {
+  const size = asset.width && asset.height ? `${asset.width}×${asset.height}` : (locale === "ar" ? "مقاس غير معروف" : "size unknown");
+  return `${asset.pageTitle} · ${size} · ${formatDate(asset.createdAt, locale)}`;
 }

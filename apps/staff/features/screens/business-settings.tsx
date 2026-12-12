@@ -7,9 +7,10 @@ import { staffApi, type StaffOverview } from "../staff-api";
 import { AsyncRegion as Region, failed, useRequest, type LoadState } from "../staff-state";
 import { PlanTierCard } from "../plan-tier";
 import { PalettePicker } from "../presentation";
-import { Field } from "./shared";
 import { BusinessLifecycle } from "./business-lifecycle";
-import { staffLabels } from "../staff-labels";
+import { formatStaffDate, staffLabels } from "../staff-labels";
+import { photoChoiceLabel } from "../staff-wording";
+import type { StaffBusinessMediaAsset } from "../staff-api";
 
 /** Brand, plan tier, and business name/archive cards; the caller owns the overview request so a rename refreshes its header too. */
 export function BusinessSettings({ businessId, locale, overviewState, reloadOverview }: { businessId: string; locale: "en" | "ar"; overviewState: LoadState<StaffOverview>; reloadOverview: () => void }) {
@@ -24,10 +25,13 @@ export function BusinessSettings({ businessId, locale, overviewState, reloadOver
 }
 export function BrandSettingsEditor({ value, businessId, locale, onSaved }: { value: { revision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null }; businessId: string; locale: "en" | "ar"; onSaved: () => void }) {
   const [paletteId, setPaletteId] = useState<string>(value.paletteId); const [logoAssetId, setLogoAssetId] = useState(value.logoAssetId ?? ""); const [coverAssetId, setCoverAssetId] = useState(value.coverAssetId ?? ""); const [status, setStatus] = useState(""); const [pending, setPending] = useState(false); const ar = locale === "ar";
+  // Photos already uploaded to this business's pages: the logo and cover are picked from them, by page, size and date.
+  const media = useRequest((signal) => staffApi.businessMedia(businessId, "", signal), `brand-photos:${businessId}`);
+  const photos = media.state.status === "success" ? media.state.data.assets : [];
   async function save(event: FormEvent) { event.preventDefault(); setPending(true); setStatus(""); try { await staffApi.saveBrand(businessId, { expectedRevision: value.revision, paletteId, logoAssetId: logoAssetId.trim() || null, coverAssetId: coverAssetId.trim() || null }); setStatus(ar ? "تم حفظ إعدادات العلامة." : "Business brand settings saved."); onSaved(); } catch (error) { setStatus(failed(error).message); } finally { setPending(false); } }
   return <form className="grid gap-4" onSubmit={save}><PalettePicker value={paletteId} onChange={setPaletteId} locale={locale} />
-    <Field id="business-logo-asset" label={ar ? "معرّف أصل الشعار" : "Logo asset ID"} value={logoAssetId} onChange={setLogoAssetId} help={ar ? "استخدم مكتبة الوسائط للبحث عن أصل في صفحات هذا النشاط." : "Use the media library to find an asset on any page in this business."} />
-    <Field id="business-cover-asset" label={ar ? "معرّف أصل الغلاف" : "Cover asset ID"} value={coverAssetId} onChange={setCoverAssetId} help={ar ? "استخدم مكتبة الوسائط للبحث عن أصل في صفحات هذا النشاط." : "Use the media library to find an asset on any page in this business."} />
+    <PhotoChoice id="business-logo-asset" label={ar ? "الشعار" : "Logo"} value={logoAssetId} onChange={setLogoAssetId} photos={photos} locale={locale} />
+    <PhotoChoice id="business-cover-asset" label={ar ? "صورة الغلاف" : "Cover photo"} value={coverAssetId} onChange={setCoverAssetId} photos={photos} locale={locale} />
     <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending || (paletteId === value.paletteId && logoAssetId === (value.logoAssetId ?? "") && coverAssetId === (value.coverAssetId ?? ""))}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ العلامة" : "Save brand settings"}</Button>{status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}</div>
   </form>;
 }
@@ -36,4 +40,18 @@ export function BrandSettingsEditor({ value, businessId, locale, onSaved }: { va
 export function BusinessSettingsScreen({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
   const overview = useRequest((signal) => staffApi.overview(businessId, signal, false), `settings-overview:${businessId}`);
   return <BusinessSettings businessId={businessId} locale={locale} overviewState={overview.state} reloadOverview={overview.reload} />;
+}
+
+/** A photo picker for the logo or cover: the business's uploaded images, never their ids. Keeps a saved photo that isn't in the list. */
+function PhotoChoice({ id, label, value, onChange, photos, locale }: { id: string; label: string; value: string; onChange: (value: string) => void; photos: StaffBusinessMediaAsset[]; locale: "en" | "ar" }) {
+  const ar = locale === "ar";
+  const images = photos.filter((photo, index) => photo.contentType.startsWith("image/") && photos.findIndex((other) => other.id === photo.id) === index);
+  return <label className="grid gap-1.5 text-sm font-medium" htmlFor={id}>{label}
+    <select id={id} className="h-11 rounded-md border bg-background px-3 text-sm font-normal" value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{ar ? "بدون" : "None"}</option>
+      {value && !images.some((photo) => photo.id === value) && <option value={value}>{ar ? "الصورة المحفوظة حالياً" : "The photo saved now"}</option>}
+      {images.map((photo) => <option key={photo.id} value={photo.id}>{photoChoiceLabel(photo, locale, formatStaffDate)}</option>)}
+    </select>
+    <span className="text-xs font-normal text-muted-foreground">{ar ? "اختر من الصور المرفوعة لصفحات هذا النشاط." : "Pick from the photos uploaded to this business's pages."}</span>
+  </label>;
 }

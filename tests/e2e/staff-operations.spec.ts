@@ -117,7 +117,7 @@ test("staff can search business media and use page-scoped upload and delete cont
   await expect(assetRow).toBeVisible();
   await expect(assetRow).toContainText("Synthetic Profile");
   await expect(assetRow).toContainText("page-test-001");
-  await expect(assetRow).toContainText("draft references");
+  await expect(assetRow).toContainText("places used");
   await assetRow.getByRole("button", { name: "Delete" }).click();
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation).toContainText("Delete this asset?");
