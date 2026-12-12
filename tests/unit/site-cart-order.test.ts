@@ -11,7 +11,7 @@ const context = createContext({ URL });
 runInContext(readFileSync(new URL("profile-cart-routing.js", publicDir), "utf8"), context);
 runInContext(readFileSync(new URL("site/cart-order.js", publicDir), "utf8"), context);
 
-interface Line { productId: string; name: string; qty: number; options: Array<{ name: string; value: string }>; priceMinor: number }
+interface Line { productId: string; name: string; qty: number; options: Array<{ name: string; value: string; at?: number[] }>; priceMinor: number }
 interface Choice { id: string; label: string }
 interface Group { id: string; label: string; choices: Choice[]; defaultId: string }
 interface Product { id: string; name: string; price: number; photo: string; options: Group[] }
@@ -22,9 +22,9 @@ interface Helpers {
   chargeRows(charges: unknown, modeId: string, computed: unknown): Rows;
   isValidLine(line: Line, products: Product[]): boolean;
   optionsFromKey(key: string, products: Product[]): { productId: string; options: Array<{ name: string; value: string }> };
-  itemFromLine(line: Line, products: Product[]): { key: string; desc: string; price: number; photo: string; qty: number };
+  itemFromLine(line: Line, products: Product[]): { key: string; name: string; desc: string; price: number; photo: string; qty: number; options: Line["options"]; priceMinor: number };
   toStored(items: unknown[], now: number): { updatedAt: number; lines: Line[] };
-  fromStored(saved: unknown, now: number): Array<{ productId: string; qty: number; priceMinor: number }> | null;
+  fromStored(saved: unknown, now: number): Line[] | null;
   detailsText(modeId: string, language: string, address: string): string;
   isHandoffDestination(destination: string): boolean;
   whatsappUrl(destination: string, text: string): string;
@@ -158,6 +158,28 @@ describe("cart order helpers", () => {
     expect(helpers.fromStored(stored, now + 8 * 24 * 60 * 60 * 1000)).toBeNull();
     expect(helpers.fromStored({ updatedAt: now, lines: "bad" }, now)).toBeNull();
     expect(helpers.fromStored(null, now)).toBeNull();
+  });
+
+  it("keeps a line added on the English page counted and editable after switching to Arabic", () => {
+    const honeyOatAr: Product = { ...honeyOat, name: "لاتيه الشوفان بالعسل", options: [
+      { id: "milk", label: "الحليب", choices: [{ id: "حليب الشوفان", label: "حليب الشوفان" }, { id: "حليب عادي", label: "حليب عادي" }], defaultId: "حليب الشوفان" },
+      { id: "temp", label: "الحرارة", choices: [{ id: "ساخن", label: "ساخن" }, { id: "مثلج", label: "مثلج" }], defaultId: "مثلج" },
+    ] };
+    const now = 1_000;
+    // the item window gives each chosen option its group and choice positions (at)
+    const english = { productId: "honey-oat-latte", name: "Honey oat latte", qty: 2, priceMinor: 580, options: [{ name: "Milk", value: "Oat milk", at: [0, 0] }, { name: "Temperature", value: "Iced", at: [1, 1] }] };
+    const [line] = helpers.fromStored(JSON.parse(JSON.stringify(helpers.toStored([english], now))), now)!;
+    const arabic = helpers.itemFromLine(line!, [honeyOatAr]);
+    expect(arabic.name).toBe("لاتيه الشوفان بالعسل");
+    expect(arabic.options.map(({ name, value }) => [name, value])).toEqual([["الحليب", "حليب الشوفان"], ["الحرارة", "مثلج"]]);
+    expect(arabic.key).toBe("honey-oat-latte|حليب الشوفان|مثلج");
+    expect(helpers.isValidLine({ ...arabic, productId: "honey-oat-latte" } as Line, [honeyOatAr])).toBe(true);
+    // back on the English page, the same line reads in English again
+    const back = helpers.itemFromLine(helpers.fromStored(JSON.parse(JSON.stringify(helpers.toStored([{ ...arabic, productId: "honey-oat-latte" }], now))), now)![0]!, products);
+    expect(back.options.map(({ value }) => value)).toEqual(["Oat milk", "Iced"]);
+    expect(back.name).toBe("Honey oat latte");
+    // a line saved before this change (no positions) and a line already in this language stay as they are
+    expect(helpers.itemFromLine(honeyLine, products).options).toEqual(honeyLine.options);
   });
 
   it("drops stored lines that are malformed or out of the quantity limit", () => {
