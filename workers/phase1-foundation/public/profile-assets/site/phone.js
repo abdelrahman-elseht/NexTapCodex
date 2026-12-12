@@ -13,8 +13,8 @@
   const ar = document.documentElement.lang === 'ar';
   const DAY = 864e5;
   const words = ar
-    ? { label: 'رقم واتساب', note: 'لطلبك ولأختام الولاء', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}` }
-    : { label: 'WhatsApp number', note: 'For your order and your loyalty stamps', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready` };
+    ? { label: 'رقم واتساب', note: 'لطلبك ولأختام الولاء', error: 'أدخل رقم واتساب', count: (n, of) => `معك ${n} من ${of} أختام`, ready: r => `هديتك جاهزة: ${r}`, add: 'ختم هذا الطلب يضيفه الكاشير' }
+    : { label: 'WhatsApp number', note: 'For your order and your loyalty stamps', error: 'Enter your WhatsApp number', count: (n, of) => `You have ${n} of ${of} stamps`, ready: r => `Your ${r} is ready`, add: "Staff add this order's stamp" };
   // Arabic-Indic digits are taken as the same number; spaces, brackets and dashes are allowed as typed
   const digits = v => String(v).replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15)).trim();
   const valid = v => /^\+?[\d ()-]{7,20}$/.test(digits(v));
@@ -24,9 +24,11 @@
   const STAMPS_KEY = `nextap:stamps:${slug}`;
   const token = () => { try { return localStorage.getItem(CARD_KEY); } catch { return null; } };
 
-  // the count line: "You have 3 of 8 stamps", and the reward when one is ready; nothing for a card with no stamp yet
+  // the count line at checkout: "You have 3 of 8 stamps", the reward when one is ready, and that staff add this order's
+  // stamp (never automatic: without SMS anyone could type any number); nothing for a card with no stamp yet. No request:
+  // it is the count kept on this phone.
   const countText = card => (card && card.state === 'card' && card.stampsNeeded > 0
-    ? words.count(card.stamps, card.stampsNeeded) + (card.rewardsReady > 0 ? ` · ${words.ready(ar ? card.rewardAr : card.rewardEn)}` : '')
+    ? words.count(card.stamps, card.stampsNeeded) + (card.rewardsReady > 0 ? ` · ${words.ready(ar ? card.rewardAr : card.rewardEn)}` : '') + `. ${words.add}`
     : '');
   // the kept count is read again once it is a day old, or when this phone got another card token since
   const stale = (kept, current, now) => !kept || kept.t !== current.slice(-8) || !(now - kept.at < DAY);

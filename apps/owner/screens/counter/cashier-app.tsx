@@ -12,6 +12,7 @@ import { tap } from "../../haptic";
 import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardView, type CounterState, type Lock } from "./counter-api";
 import { PinPad } from "./pin-pad";
 import { ShareCard } from "./share-card";
+import { StampHelp } from "./stamp-help";
 import { readOrderStamp, type OrderStampAnswer } from "../guest-card-share";
 import { CounterRingButton } from "../../counter-ring/ring-button";
 
@@ -291,6 +292,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
         </section>
       )}
       {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
+      <StampHelp ar={ar} cooldownMinutes={state.program.cooldownMinutes} />
       <div className="mt-6 flex justify-between gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => void counterCall(base + "/sign-out", {}).then(onSignedOut)}>{tr("Sign out", "تسجيل الخروج")}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={onLeave}>{tr("Leave cashier mode", "الخروج من وضع الكاشير")}</Button>

@@ -114,12 +114,12 @@ describe("phone.js helpers", () => {
   });
 
   it("words the count, the ready reward, and nothing for a card with no stamp yet", () => {
-    expect(helpers.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 })).toBe("You have 3 of 8 stamps");
-    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready");
+    expect(helpers.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 0 })).toBe("You have 3 of 8 stamps. Staff add this order's stamp");
+    expect(helpers.countText({ state: "card", stamps: 0, stampsNeeded: 8, rewardsReady: 1, rewardEn: "free latte", rewardAr: "لاتيه" })).toBe("You have 0 of 8 stamps · Your free latte is ready. Staff add this order's stamp");
     expect(helpers.countText({ state: "pending" })).toBe("");
     expect(helpers.countText(null)).toBe("");
     const arabic = harness({ rules: false, lang: "ar" }).helpers;
-    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني");
+    expect(arabic.countText({ state: "card", stamps: 3, stampsNeeded: 8, rewardsReady: 1, rewardAr: "مشروب مجاني" })).toBe("معك 3 من 8 أختام · هديتك جاهزة: مشروب مجاني. ختم هذا الطلب يضيفه الكاشير");
   });
 
   it("reads the server again only when the kept count is a day old or the card token changed", () => {
@@ -245,13 +245,13 @@ describe("phone.js on checkout", () => {
     const fresh = harness({ now, store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify(kept) } });
     await fresh.flush();
     expect(fresh.requests).toEqual([]);
-    expect(fresh.html()).toContain("You have 3 of 8 stamps");
+    expect(fresh.html()).toContain("You have 3 of 8 stamps. Staff add this order&#39;s stamp");
 
     const old = harness({ now, store: { "nextap:card:cafe": token, "nextap:stamps:cafe": JSON.stringify({ ...kept, at: now - 2 * 864e5 }) },
       answers: [{ status: 200, body: { state: "card", stamps: 4, stampsNeeded: 8, rewardsReady: 0 } }] });
     await old.flush();
     expect(old.requests).toEqual([{ url: "/api/loyalty/card/cafe", body: { token }, keepalive: undefined }]);
-    expect(old.stamps()?.textContent).toBe("You have 4 of 8 stamps");
+    expect(old.stamps()?.textContent).toBe("You have 4 of 8 stamps. Staff add this order's stamp");
     expect(JSON.parse(old.store.get("nextap:stamps:cafe")!)).toMatchObject({ at: now, card: { stamps: 4 } });
   });
 
