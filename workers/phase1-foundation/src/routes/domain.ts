@@ -20,6 +20,7 @@ import { contactFileResponse, getPublishedContact } from "../domain/contact";
 import { setPageAvailability } from "../domain/pages";
 import { setPageArchived, replaceCard } from "../domain/staff-lifecycle";
 import { publishPage } from "../domain/publication";
+import { isScheduleLive, republishAfterScheduleCancel } from "../domain/schedule-republish";
 import ownerRouter, { input, identifier, revision, scope } from "./owner";
 import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
 import ownerProfileSettingsRouter from "./owner-profile-settings";
@@ -271,9 +272,15 @@ app.post(page + "/schedules/:scheduleId/cancel", async (context) => {
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
   const body = await input(context, z.object({ expectedRevision: revision, expectedGeneration: z.number().int().positive(), idempotencyKey }));
-  return context.json(await cancelSchedule(context.env.DB, {
-    ...body, ...scope(context), id: context.req.param("scheduleId") ?? "", cancelledAt: new Date().toISOString(),
-  }));
+  const id = context.req.param("scheduleId") ?? "";
+  // A live schedule leaves the page when cancelled, which republishes it: that needs publish rights too.
+  const live = await isScheduleLive(context.env.DB, { pageId: scope(context).pageId, id });
+  const publishDenied = live ? requireCapability(context, "publish") : null;
+  if (publishDenied) return publishDenied;
+  const schedule = await cancelSchedule(context.env.DB, { ...body, ...scope(context), id, cancelledAt: new Date().toISOString() });
+  if (!live) return context.json(schedule);
+  const publication = await republishAfterScheduleCancel(context.env, { ...scope(context), idempotencyKey: body.idempotencyKey });
+  return context.json({ ...schedule, publication });
 });
 
 app.post(page + "/schedules", async (context) => {

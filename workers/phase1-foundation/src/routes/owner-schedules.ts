@@ -5,6 +5,7 @@ import type { AppVariables, Env } from "../env";
 import { getOwnerDraftPage } from "../domain/owner-pages";
 import { publishPage } from "../domain/publication";
 import { cancelSchedule, listSchedules, publishSchedule, saveScheduleDraft } from "../domain/schedules";
+import { isScheduleLive, republishAfterScheduleCancel } from "../domain/schedule-republish";
 import { authorizeOwnerRoute, identifier, input, revision } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -63,9 +64,20 @@ router.post(owner + "/schedules/:scheduleId/cancel", async (context) => {
   if (denied) return denied;
   const body = await input(context, z.object({ expectedRevision: revision, expectedGeneration: z.number().int().positive(),
     idempotencyKey: identifier }).strict());
-  return context.json(await cancelSchedule(context.env.DB, { ...body, businessId: context.req.param("businessId") ?? "",
-    pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
-    id: context.req.param("scheduleId") ?? "", cancelledAt: new Date().toISOString() }));
+  const businessId = context.req.param("businessId") ?? "";
+  const pageId = context.req.param("pageId") ?? "";
+  const id = context.req.param("scheduleId") ?? "";
+  const actorId = context.get("ownerActor")!.identityId;
+  // A live schedule leaves the page when cancelled, which republishes it: that needs publish rights too.
+  const live = await isScheduleLive(context.env.DB, { pageId, id });
+  if (live) {
+    const pagePublishDenied = await authorizeOwnerRoute(context, "page:publish", "schedule-page-publish");
+    if (pagePublishDenied) return pagePublishDenied;
+  }
+  const schedule = await cancelSchedule(context.env.DB, { ...body, businessId, pageId, actorId, id, cancelledAt: new Date().toISOString() });
+  if (!live) return context.json(schedule);
+  const publication = await republishAfterScheduleCancel(context.env, { businessId, pageId, actorId, idempotencyKey: body.idempotencyKey });
+  return context.json({ ...schedule, publication });
 });
 
 export default router;
