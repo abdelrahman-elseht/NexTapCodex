@@ -1,6 +1,7 @@
 // Owns owner endpoint paths, revision fences and typed transport; excludes identity issuance and Worker policy.
 import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
 import { noteCounterLocked } from "./counter-mode";
+import { hasOwnerErrorText, ownerErrorText } from "./error-text";
 
 export class OwnerAccessError extends Error {
   /** `code` carries the Worker error code, such as `catalog_not_entitled`, when screens need to tell denials apart. */
@@ -13,7 +14,7 @@ export class OwnerAccessError extends Error {
 export class OwnerConflictError extends Error {
   /** Worker conflict code, such as `revision_conflict` or `slug_reserved`, for screen-specific copy. */
   constructor(readonly code = "conflict") {
-    super("This item changed since you opened it. Your current edits are still here; reload the latest version and reapply the affected fields before saving again.");
+    super(ownerErrorText(hasOwnerErrorText(code) ? code : "revision_conflict", ""));
     this.name = "OwnerConflictError";
   }
 }
@@ -71,9 +72,19 @@ function learnFences(input: RequestInfo | URL, response: Response) {
     const value = response.headers.get(name);
     if (value && VALID_REVISION.test(value)) target.set(name, value);
   }
+  const businessGrant = response.headers.get("x-owner-business-grant-revision");
+  if (businessId !== undefined && businessGrant && VALID_REVISION.test(businessGrant)) businessGrantRevisions.set(businessId, businessGrant);
   const moduleId = ownerModuleForPath(input);
   const moduleRevision = response.headers.get("x-owner-module-revision");
   if (moduleId && moduleRevision && VALID_REVISION.test(moduleRevision)) moduleRevisions.set(moduleKey(businessId, moduleId), moduleRevision);
+}
+
+// People and invitation changes are fenced on the business-wide grant revision, which the collaborator routes send back.
+const businessGrantRevisions = new Map<string, string>();
+
+/** The revision to send as x-expected-grant-revision for a people or invitation change in this business. */
+export function expectedBusinessGrantRevision(businessId: string | undefined): string {
+  return (businessId !== undefined ? businessGrantRevisions.get(businessId) : undefined) ?? currentRevision("x-owner-grant-revision", businessId);
 }
 
 /** Stores each business's grant and service fences from the discovery body, so an owner of several businesses sends current values. */
@@ -146,9 +157,12 @@ export async function ownerRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  let retried = false;
   const requestWithCurrentFences = () => {
     const headers = new Headers(init.headers);
     applyFences(headers, path);
+    // A people or invitation change sends the grant revision it was based on; after a refresh, send the refreshed one.
+    if (retried && headers.has("x-expected-grant-revision")) headers.set("x-expected-grant-revision", expectedBusinessGrantRevision(businessIdOf(path)));
     return api.request<T>(path, { ...init, headers });
   };
   try {
@@ -160,6 +174,7 @@ export async function ownerRequest<T>(
       const refreshed = await api.request<{ businesses?: unknown }>("/owner/discovery");
       const businesses = "data" in refreshed ? refreshed.data?.businesses : undefined;
       if (Array.isArray(businesses)) learnDiscoveryFences(businesses as Parameters<typeof learnDiscoveryFences>[0]);
+      retried = true;
       response = await requestWithCurrentFences();
     }
     if (!("data" in response)) throw new Error(response.message);
@@ -170,19 +185,21 @@ export async function ownerRequest<T>(
     return response.data;
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 403) {
-      throw new OwnerAccessError(403,
-        "Access changed or this action is outside your current grant. Refresh access or contact the business administrator.",
-        error.code,
-      );
+      throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" ? "stale_revision" : "forbidden", ""), error.code);
     }
     if (error instanceof ApiRequestError && error.status === 401) {
-      throw new OwnerAccessError(401,
-        "Your owner session is unavailable or expired. Sign in through your business access link, then retry.",
-      );
+      throw new OwnerAccessError(401, ownerErrorText("unauthorized", ""));
     }
     if (error instanceof ApiRequestError) missingFieldsByError.set(error, missingFieldsFrom(lastFailureBody));
     if (error instanceof ApiRequestError && error.status === 409) {
       throw new OwnerConflictError(error.code);
+    }
+    if (error instanceof ApiRequestError) {
+      // Same code and status for screens that branch on them; only the words change from a code to a sentence.
+      const plain = new ApiRequestError({ code: error.code, message: ownerErrorText(error.code, error.message), ...(error.requestId ? { requestId: error.requestId } : {}) }, error.status);
+      const missing = missingFieldsByError.get(error);
+      if (missing) missingFieldsByError.set(plain, missing);
+      throw plain;
     }
     throw error;
   }
@@ -230,10 +247,7 @@ export async function ownerBusinessRequest<T>(
   init: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set(
-    "x-expected-grant-revision",
-    currentRevision("x-owner-grant-revision", businessId),
-  );
+  headers.set("x-expected-grant-revision", expectedBusinessGrantRevision(businessId));
   if (
     init.method === "POST" ||
     init.method === "PUT" ||

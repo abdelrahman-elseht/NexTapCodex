@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env, OwnerActor } from "../env";
-import { authorizeOwnerBusinessCapability } from "../security/authorization";
+import { authorizeOwnerBusinessCapability, currentOwnerBusinessFences } from "../security/authorization";
 import { localOwnerDemo } from "../security/identity";
 import { deliverInvitation, getInvitationDeliveryStatus, prepareInvitationDelivery } from "../domain/invitation-delivery";
 import { updateGrant, ownerDelegableCapabilities } from "../domain/owner-grants";
@@ -70,6 +70,7 @@ router.put(ownerBusiness + "/collaborators/:membershipId/grants", async (context
       businessId, membershipId: context.req.param("membershipId") ?? "", ...body, expectedGrantRevision,
       operationId: `owner.collaborator-grants.${businessId}`, idempotencyKey,
       requestFingerprint: await mutationFingerprint(context, body, expectedGrantRevision) });
+    await refreshFences(context);
     return context.json(result);
   } catch (error) { return invitationResponseError(context, error); }
 });
@@ -102,9 +103,10 @@ async function authorizeOwnerBusinessRoute(context: APIContext): Promise<Respons
   if (grantRevision === null || serviceRevision === null) return context.json({ error: "authorization_revision_required" }, 400);
   const result = await authorizeOwnerBusinessCapability(context.env.DB, { actor, businessId: context.req.param("businessId") ?? "",
     capability: "business:staff_manage", expectedGrantRevision: grantRevision, expectedServiceRevision: serviceRevision });
-  if (!result.allowed) return context.json({ error: "forbidden" }, 403);
+  if (!result.allowed) return context.json({ error: result.staleRevision ? "stale_revision" : "forbidden" }, 403);
   context.header("x-owner-grant-revision", String(result.grantRevision));
   context.header("x-owner-service-revision", String(result.serviceRevision));
+  context.header("x-owner-business-grant-revision", String(result.businessGrantRevision ?? 0));
   return null;
 }
 
@@ -122,10 +124,12 @@ async function ownerInvitationMutation(context: APIContext, operation: string,
       requestFingerprint: await mutationFingerprint(context, {}, expectedGrantRevision) });
     if (isInvitationResult(result)) {
       const prior = result.replayed ? await getInvitationDeliveryStatus(context.env.DB, result.invitationId) : null;
-      const delivery = prior?.status === "sent" ? null : await deliverInvitation(context.env, context.env.DB, result.deliveryEventId);
+      const delivery = prior?.status === "sent" ? null : await deliverOrReportFailure(context, result.deliveryEventId);
+      await refreshFences(context);
       if (delivery && delivery.status !== "sent") return context.json({ error: "delivery_unavailable", invitationId: result.invitationId }, 503);
       return context.json({ ...result, deliveryStatus: delivery?.status ?? prior?.status ?? "pending" });
     }
+    await refreshFences(context);
     return context.json(result);
   } catch (error) { return invitationResponseError(context, error); }
 }
@@ -139,13 +143,32 @@ async function runInvitationMutation<T extends { invitationId: string; deliveryE
   mutate: () => Promise<T>): Promise<Response> {
   try {
     const result = await mutate();
+    await refreshFences(context);
     const prior = result.replayed ? await getInvitationDeliveryStatus(context.env.DB, result.invitationId) : null;
-    const delivery = prior?.status === "sent" ? null : await deliverInvitation(context.env, context.env.DB, result.deliveryEventId);
+    const delivery = prior?.status === "sent" ? null : await deliverOrReportFailure(context, result.deliveryEventId);
     if (delivery && delivery.status !== "sent") return context.json({ error: "delivery_unavailable", invitationId: result.invitationId }, 503);
     const { token: _token, ...safeResult } = result;
     void _token;
     return context.json({ ...safeResult, deliveryStatus: delivery?.status ?? prior?.status ?? "pending" }, result.replayed ? 200 : 201);
   } catch (error) { return invitationResponseError(context, error); }
+}
+
+/** The invitation is already saved here, so missing email settings mean "made, but not emailed" (the owner can resend later), not a failed invite. */
+async function deliverOrReportFailure(context: APIContext, eventId: string): Promise<{ status: string }> {
+  try { return await deliverInvitation(context.env, context.env.DB, eventId); }
+  catch { return { status: "failed" }; }
+}
+
+/** A change to people or invitations moves the owner's own grant revision, so the response sends the new value;
+ * without it the app's next request carries the old one and is refused. */
+async function refreshFences(context: APIContext): Promise<void> {
+  const actor = context.get("ownerActor");
+  if (!actor) return;
+  const fences = await currentOwnerBusinessFences(context.env.DB, { actor, businessId: context.req.param("businessId") ?? "" });
+  if (!fences) return;
+  context.header("x-owner-grant-revision", String(fences.grantRevision));
+  context.header("x-owner-service-revision", String(fences.serviceRevision));
+  context.header("x-owner-business-grant-revision", String(fences.businessGrantRevision));
 }
 
 async function mutationFingerprint(context: APIContext, body: unknown, expectedGrantRevision: number): Promise<string> {
@@ -155,7 +178,9 @@ async function mutationFingerprint(context: APIContext, body: unknown, expectedG
 }
 
 function invitationResponseError(context: APIContext, error: unknown): Response {
-  const code = error instanceof Error ? error.message : "invitation_failed";
+  const raw = error instanceof Error ? error.message : "invitation_failed";
+  // Missing or broken email settings (RESEND_*, OWNER_INVITATION_URL_TEMPLATE, the token key) mean invites can't be sent yet.
+  const code = /^(?:RESEND_|OWNER_INVITATION_URL_TEMPLATE_|INVITATION_TOKEN_ENCRYPTION_KEY_)/.test(raw) ? "invitation_delivery_unavailable" : raw;
   const status = ({ invalid_email: 400, revision_conflict: 409, idempotency_conflict: 409, forbidden: 403,
     invitation_invalid: 404, membership_invalid: 404, page_invalid: 404, invalid_grant_set: 400,
     page_read_required: 400, module_unassigned: 409, invalid_operation: 400,

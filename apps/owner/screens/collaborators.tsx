@@ -6,7 +6,7 @@ import { EmptyState, LoadingState, ErrorState } from "@/apps/shared/data-state";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/apps/shared/components/ui/alert";
 import { Badge } from "@/apps/shared/components/ui/badge";
-import { currentRevision, ownerBusinessRequest } from "../api";
+import { expectedBusinessGrantRevision, ownerBusinessRequest } from "../api";
 import { labels, asError, PageHeader, Frame } from "../ui";
 import type { ContextProps } from "../types";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -63,16 +63,16 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       setNotice(
         response.deliveryStatus === "sent"
           ? locale === "en"
-            ? "Invitation delivered. It has no page grants until an owner assigns access."
-            : "تم تسليم الدعوة. لا تتضمن صلاحيات صفحة حتى يعيّنها المالك."
-          : locale === "en"
-            ? `Invitation delivery status: ${response.deliveryStatus}.`
-            : `حالة تسليم الدعوة: ${response.deliveryStatus}.`,
+            ? "Invitation sent. They can't see anything until you give them page access."
+            : "تم إرسال الدعوة. لن يرى المدعو شيئًا حتى تمنحه صلاحية على الصفحة."
+          : deliveryText(response.deliveryStatus, locale),
       );
       setEmail("");
       await load();
     } catch (e) {
       setNotice(asError(e).message);
+      // The list may be out of date (someone else changed it, or the email step failed after the invite was made): reload it.
+      await load();
     } finally {
       setBusy(false);
     }
@@ -89,6 +89,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
       await load();
     } catch (e) {
       setNotice(asError(e).message);
+      await load();
     } finally {
       setBusy(false);
     }
@@ -101,14 +102,13 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
         `/collaborator-invitations/${encodeURIComponent(id)}/resend`,
         { method: "POST", body: JSON.stringify({}) },
       );
-      setNotice(
-        locale === "en"
-          ? `Resend status: ${result.deliveryStatus}.`
-          : `حالة إعادة الإرسال: ${result.deliveryStatus}.`,
-      );
+      setNotice(result.deliveryStatus === "sent"
+        ? (locale === "en" ? "Invitation sent again." : "تمت إعادة إرسال الدعوة.")
+        : deliveryText(result.deliveryStatus, locale));
       await load();
     } catch (e) {
       setNotice(asError(e).message);
+      await load();
     } finally {
       setBusy(false);
     }
@@ -138,7 +138,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
         {
           method: "PUT",
           headers: {
-            "x-expected-grant-revision": currentRevision("x-owner-grant-revision", businessId),
+            "x-expected-grant-revision": expectedBusinessGrantRevision(businessId),
           },
           body: JSON.stringify({
             pageId,
@@ -184,8 +184,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
             </label>
             <p className="text-xs text-muted-foreground">
               {locale === "en"
-                ? "No access is granted until the invited person redeems the invite and an owner assigns page capabilities."
-                : "لا تُمنح صلاحية حتى يسترد المدعو الدعوة ويعيّن المالك قدرات الصفحات."}
+                ? "They get no access until they accept the invite and you choose what they can do on this page."
+                : "لا يحصل المدعو على أي صلاحية حتى يقبل الدعوة وتختار ما يمكنه فعله في هذه الصفحة."}
             </p>
             <Button type="submit" disabled={busy || !email.trim()}>
               {locale === "en" ? "Send invitation" : "إرسال الدعوة"}
@@ -249,8 +249,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                       ).length
                     }{" "}
                     {locale === "en"
-                      ? "active grants on this page"
-                      : "صلاحيات نشطة لهذه الصفحة"}
+                      ? "kinds of access on this page"
+                      : "صلاحيات على هذه الصفحة"}
                   </p>
                   <Button
                     type="button"
@@ -275,8 +275,8 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                     <div className="grid gap-2 border-t pt-3">
                       <p className="text-sm font-medium">
                         {locale === "en"
-                          ? "Capabilities for this page"
-                          : "الصلاحيات لهذه الصفحة"}
+                          ? "What they can do on this page"
+                          : "ما يمكنه فعله في هذه الصفحة"}
                       </p>
                       {capabilities.map((capability) => (
                         <label
@@ -296,13 +296,13 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                               )
                             }
                           />
-                          {capability}
+                          {capabilityLabel(capability, locale)}
                         </label>
                       ))}
                       <p className="text-xs text-muted-foreground">
                         {locale === "en"
-                          ? "Any non-empty grant set must include page:read. The service rejects capabilities for unassigned modules."
-                          : "يجب أن تتضمن مجموعة الصلاحيات غير الفارغة page:read. ترفض الخدمة صلاحيات الوحدات غير المعينة."}
+                          ? "Tick \"See this page\" whenever you give any other access."
+                          : "اختر \"رؤية هذه الصفحة\" عند منح أي صلاحية أخرى."}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button
@@ -405,11 +405,37 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
         </AlertTitle>
         <AlertDescription>
           {locale === "en"
-            ? "Invitation tokens are never shown here. Invitations start with no page grants; assign each active collaborator only the capabilities needed on this page."
-            : "لا تظهر رموز الدعوة هنا. تبدأ الدعوات بلا صلاحيات صفحات؛ عيّن للمتعاون النشط قدرات هذه الصفحة فقط."}
+            ? "A new team member starts with no access. Give each person only what they need on this page."
+            : "يبدأ عضو الفريق الجديد بلا صلاحيات. امنح كل شخص ما يحتاجه فقط في هذه الصفحة."}
         </AlertDescription>
       </Alert>
     </div>
   );
 }
 
+
+const capabilityNames: Record<string, { en: string; ar: string }> = {
+  "page:read": { en: "See this page", ar: "رؤية هذه الصفحة" },
+  "page:edit": { en: "Edit the page", ar: "تعديل الصفحة" },
+  "page:publish": { en: "Publish changes", ar: "نشر التغييرات" },
+  "media:upload": { en: "Upload photos", ar: "رفع الصور" },
+  "catalog:products_edit": { en: "Edit menu items", ar: "تعديل أصناف القائمة" },
+  "catalog:taxonomy_edit": { en: "Edit menu categories", ar: "تعديل فئات القائمة" },
+  "catalog:offers_edit": { en: "Edit offers", ar: "تعديل العروض" },
+  "tracking:manage": { en: "See analytics", ar: "رؤية التحليلات" },
+  "leads:read": { en: "See Wi-Fi sign-ups", ar: "رؤية تسجيلات الواي فاي" },
+  "leads:export": { en: "Download Wi-Fi sign-ups", ar: "تنزيل تسجيلات الواي فاي" },
+  "leads:delete": { en: "Delete Wi-Fi sign-ups", ar: "حذف تسجيلات الواي فاي" },
+  "schedule:manage": { en: "Manage schedules", ar: "إدارة الجداول" },
+};
+
+/** Plain name for a page access code such as "page:read". */
+export function capabilityLabel(capability: string, locale: "en" | "ar"): string {
+  return capabilityNames[capability]?.[locale] ?? (locale === "en" ? "Other access" : "صلاحية أخرى");
+}
+
+/** What happened to the invitation email when it was not confirmed as sent. */
+export function deliveryText(status: string, locale: "en" | "ar"): string {
+  if (status === "pending") return locale === "en" ? "Invitation saved. The email is on its way." : "تم حفظ الدعوة. البريد في الطريق.";
+  return locale === "en" ? "We couldn't confirm the email was sent. Try Resend." : "تعذّر تأكيد إرسال البريد. جرّب إعادة الإرسال.";
+}

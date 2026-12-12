@@ -21,6 +21,8 @@ export interface OwnerAuthorizationResult {
   allowed: boolean;
   staleRevision?: boolean;
   grantRevision?: number;
+  /** Business-wide revision that people and invitation changes are fenced on (separate from the owner's own grant revision). */
+  businessGrantRevision?: number;
   serviceRevision?: number;
   assignmentRevision?: number;
   moduleRevision?: number;
@@ -82,15 +84,31 @@ export async function authorizeOwnerBusinessCapability(
   input: { actor: OwnerActor; businessId: string; capability: "business:staff_manage"; expectedGrantRevision: number; expectedServiceRevision: number },
 ): Promise<OwnerAuthorizationResult> {
   if (input.capability !== "business:staff_manage") return { allowed: false };
-  const row = await db.prepare(`SELECT m.grant_revision, s.grant_revision AS service_revision
+  const row = await db.prepare(`SELECT m.grant_revision, s.grant_revision AS service_revision, g.revision AS business_grant_revision
     FROM owner_identities i
     JOIN owner_memberships m ON m.identity_id = i.id AND m.business_id = ? AND m.active = 1 AND m.membership_kind = 'owner'
     JOIN owner_service_settings s ON s.business_id = m.business_id AND s.enabled = 1
+    LEFT JOIN owner_business_grant_state g ON g.business_id = m.business_id
     WHERE i.id = ? AND i.issuer = ? AND i.subject = ? AND i.active = 1`)
     .bind(input.businessId, input.actor.identityId, input.actor.issuer, input.actor.subject)
-    .first<{ grant_revision: number; service_revision: number }>();
-  if (!row || row.grant_revision !== input.expectedGrantRevision || row.service_revision !== input.expectedServiceRevision) return { allowed: false };
-  return { allowed: true, grantRevision: row.grant_revision, serviceRevision: row.service_revision };
+    .first<{ grant_revision: number; service_revision: number; business_grant_revision: number | null }>();
+  if (!row) return { allowed: false };
+  // The owner still has access; only the copy the app holds is old. Saying so lets the app refresh and retry.
+  if (row.grant_revision !== input.expectedGrantRevision || row.service_revision !== input.expectedServiceRevision) return { allowed: false, staleRevision: true };
+  return { allowed: true, grantRevision: row.grant_revision, serviceRevision: row.service_revision, businessGrantRevision: row.business_grant_revision ?? 0 };
+}
+
+/** The owner's current business fences, read after a change that moved them, so the response carries values that still work. */
+export async function currentOwnerBusinessFences(db: D1Database, input: { actor: OwnerActor; businessId: string }): Promise<{ grantRevision: number; serviceRevision: number; businessGrantRevision: number } | null> {
+  const row = await db.prepare(`SELECT m.grant_revision, s.grant_revision AS service_revision, g.revision AS business_grant_revision
+    FROM owner_identities i
+    JOIN owner_memberships m ON m.identity_id = i.id AND m.business_id = ? AND m.active = 1 AND m.membership_kind = 'owner'
+    JOIN owner_service_settings s ON s.business_id = m.business_id AND s.enabled = 1
+    LEFT JOIN owner_business_grant_state g ON g.business_id = m.business_id
+    WHERE i.id = ? AND i.issuer = ? AND i.subject = ? AND i.active = 1`)
+    .bind(input.businessId, input.actor.identityId, input.actor.issuer, input.actor.subject)
+    .first<{ grant_revision: number; service_revision: number; business_grant_revision: number | null }>();
+  return row ? { grantRevision: row.grant_revision, serviceRevision: row.service_revision, businessGrantRevision: row.business_grant_revision ?? 0 } : null;
 }
 
 export async function authorizeBusiness(

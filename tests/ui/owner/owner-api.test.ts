@@ -1,6 +1,6 @@
 // Verifies owner API revision fences update from authorized Worker response headers.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ownerGet, ownerPut, ownerRequest } from "../../../apps/owner/api";
+import { ownerBusinessRequest, ownerGet, ownerPut, ownerRequest } from "../../../apps/owner/api";
 import type { OwnerAccessError } from "../../../apps/owner/api";
 
 describe("owner API revision fences", () => {
@@ -124,5 +124,28 @@ describe("owner API revision fences", () => {
     expect(requestHeaders.has("x-local-test-owner")).toBe(false);
     expect(requestHeaders.has("x-local-test-owner-email")).toBe(false);
     expect(requestHeaders.has("x-owner-email")).toBe(false);
+  });
+
+  it("fences people changes on the business revision the server sent, and retries once with fresh values after stale_revision", async () => {
+    const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json({ collaborators: [], invitations: [] }, 200, { "x-owner-grant-revision": "3", "x-owner-business-grant-revision": "7" }))
+      .mockResolvedValueOnce(json({ error: "stale_revision" }, 403))
+      .mockResolvedValueOnce(json({ businesses: [{ businessId: "team-b", fences: { grantRevision: 4, serviceRevision: 2 } }] }))
+      .mockResolvedValueOnce(json({ invitationId: "i1", deliveryStatus: "sent" }, 201, { "x-owner-grant-revision": "5", "x-owner-business-grant-revision": "8" }));
+    vi.stubGlobal("fetch", fetcher);
+
+    await ownerBusinessRequest("team-b", "/collaborators");
+    await expect(ownerBusinessRequest("team-b", "/collaborator-invitations", { method: "POST", body: "{}" })).resolves.toMatchObject({ deliveryStatus: "sent" });
+
+    const headersAt = (index: number) => new Headers((fetcher.mock.calls[index]?.[1] as RequestInit).headers);
+    expect(headersAt(1).get("x-expected-grant-revision")).toBe("7");
+    expect(headersAt(1).get("x-owner-grant-revision")).toBe("3");
+    expect(String(fetcher.mock.calls[2]?.[0])).toContain("/owner/discovery");
+    expect(headersAt(3).get("x-owner-grant-revision")).toBe("4");
+    expect(headersAt(3).get("x-expected-grant-revision")).toBe("7");
+    await ownerBusinessRequest("team-b", "/collaborators").catch(() => undefined);
+    expect(headersAt(4).get("x-expected-grant-revision")).toBe("8");
   });
 });
