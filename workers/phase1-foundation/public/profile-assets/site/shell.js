@@ -74,36 +74,31 @@
   })();
 
   // Keep a typed count in view above the keyboard (owner, Dec 12): on iPhone the number pad, its Done bar and Safari's
-  // address pill covered the item window's quantity row. While a .qty-input (catalog.js editQty) has focus, its window
-  // (or the page, for the cart) slides up just enough, with the separate translate property so the window's own
-  // transform motion is left alone and nothing is laid out again. 56px of room clears Safari's floating address pill.
-  // Zoom changes how far a px of lift moves the field, so it measures again for a few frames until the field sits clear.
+  // floating address pill cover the lower half of the screen. When a .qty-input (catalog.js editQty) gets focus on a
+  // touch screen, its window (or the page, for the cart) slides up until the field's bottom is at 42% of the screen
+  // height, before the keyboard opens, so it never waits on keyboard numbers that iOS reports differently by version
+  // (the first try, measured against visualViewport, left the field under the pill on iOS 26). It uses the separate
+  // translate property, so the window's own transform motion is left alone and nothing is laid out again; zoom is
+  // handled by measuring how far a trial lift moved the field.
   (() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    let box = null, lift = 0;
-    const move = (px) => {
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate({ translate: [`0 ${-lift}px`, `0 ${-px}px`] }, { duration: 200, easing: 'ease-out' });
-      box.style.translate = px ? `0 ${-px}px` : '';
-      lift = px;
-    };
-    const fit = (n = 3) => {
-      const f = document.activeElement;
-      if (!box || !f.matches('.qty-input')) return;
-      const over = f.getBoundingClientRect().bottom + 56 - vv.offsetTop - vv.height;
-      if (over > 1 || (over < -1 && lift)) {
-        move(Math.max(0, lift + over));
-        if (n) setTimeout(() => fit(n - 1), 220);
-      }
-    };
-    vv.addEventListener('resize', () => fit());
+    let box = null;
     document.addEventListener('focusin', (e) => {
-      if (!e.target.matches('.qty-input')) return;
-      box = e.target.closest('[data-part="surface"]') || document.querySelector('.app');
-      fit();
+      const f = e.target;
+      if (!f.matches('.qty-input') || !matchMedia('(pointer: coarse)').matches) return;
+      box = f.closest('[data-part="surface"]') || document.querySelector('.app');
+      const bottom = f.getBoundingClientRect().bottom, over = bottom - innerHeight * 0.42;
+      if (over < 1) return;
+      box.style.translate = '0 -100px';
+      const lift = over * 100 / (bottom - f.getBoundingClientRect().bottom || 100);
+      box.style.translate = `0 ${-lift}px`;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate({ translate: ['0 0', `0 ${-lift}px`] }, { duration: 200, easing: 'ease-out' });
     });
     document.addEventListener('focusout', (e) => {
-      if (box && e.target.matches('.qty-input')) { move(0); box = null; }
+      if (!box || !e.target.matches('.qty-input')) return;
+      const lift = box.style.translate;
+      box.style.translate = '';
+      if (lift && !matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate({ translate: [lift, '0 0'] }, { duration: 200, easing: 'ease-out' });
+      box = null;
     });
   })();
 
