@@ -1,0 +1,40 @@
+# Live load test of the hosted public demo (owner OK, 2026-12-13). It never runs on its own: only a push to this test branch
+# whose commit message says [live load smoke] or [live load full] starts it (the Run workflow button only shows for workflows
+# on the default branch, which this branch never touches). It reads the demo's public addresses and changes nothing but the
+# test orders it sends, which are removed afterwards. No secrets are used.
+name: Live load test
+
+on:
+  push:
+    branches: [claude/project-thread-9s5nwq]
+
+concurrency:
+  group: live-load
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    if: contains(github.event.head_commit.message, '[live load smoke]') || contains(github.event.head_commit.message, '[live load full]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STAFF_ORIGIN: https://nextap-public-demo-staff.elsehtabdelrahman.workers.dev
+      OWNER_ORIGIN: https://nextap-public-demo-owner.elsehtabdelrahman.workers.dev
+      LOAD_MODE: ${{ contains(github.event.head_commit.message, '[live load full]') && 'full' || 'smoke' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/stress
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run the guest, staff and cashier journeys
+        run: node tests/stress/live-load.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-load-results
+          path: live-load-results.json
