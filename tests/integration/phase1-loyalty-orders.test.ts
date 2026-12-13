@@ -313,6 +313,25 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n")).toBe(before);
   });
 
+  it("a group order of 20 claims 20 guests, and stamps only as many as staff approve at the table", async () => {
+    const { cookie, mona } = await lockedPhone({ groupStamps: "members" });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const members = Array.from({ length: 20 }, (_, i) => ({ phone: `010${String(20000000 + i)}`, name: `Guest ${i}` }));
+    // one item each and one for the order owner: no business cap on the group, one stamp per item ordered
+    const sent = await order({ tableNumber: "7", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 21 }], members });
+    expect(sent.status).toBe(202);
+    const id = await orderIdOf();
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(id).first("n")).toBe(20);
+    // staff counted 2 guests at the table: 2 cards stamped, the other 18 closed with no stamp
+    const stamped = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0001", group: 2 }, cookie });
+    expect(stamped.status).toBe(201);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(3);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE stamped_at IS NULL").first("n")).toBe(0);
+    // fewer items than guests: the claims stop at the items
+    expect((await order({ tableNumber: "8", customerName: "Omar", items: [{ name: "Latte", quantity: 3 }], members })).status).toBe(202);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(await orderIdOf()).first("n")).toBe(3);
+  });
+
   it("shows nothing when loyalty is turned off, and drops the claim when no staff phone took the order", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });

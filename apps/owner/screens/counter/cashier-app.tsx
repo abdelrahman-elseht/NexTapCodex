@@ -16,6 +16,7 @@ import { ShareCard } from "./share-card";
 import { StampHelp } from "./stamp-help";
 import { freeItemAddress, readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "../guest-card-share";
 import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
+import { OrderCodeScan } from "./order-code-scan";
 import { CounterRingButton } from "../../counter-ring/ring-button";
 import { subscribeThisPhone } from "../../pager-devices";
 
@@ -262,6 +263,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           const card = answer.body.card as CardView | undefined;
           return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null };
         }} />
+      <OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />
       {!state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
       {!found && scanning ? (
         <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} onCode={(token) => {

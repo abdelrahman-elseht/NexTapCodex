@@ -157,7 +157,7 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
     </select>
   );
   // the program's own line: the saved stamp count and the free item as typed in the boxes
-  const defaultLine = pageLoyalty({ ...program, enabled: true, lineMode: "default" })!.line!;
+  const defaultLine = pageLoyalty({ ...program, groupStamps: program.groupStamps ?? "owner", enabled: true, lineMode: "default" })!.line!;
   const newPinBad =newCashier.pin.length > 0 && !pinOk(newCashier.pin);
   return (
     <div data-testid="owner-main" data-page="owner-loyalty" className="grid gap-5">
@@ -219,6 +219,20 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
                 <span className="text-xs text-muted-foreground">{program.lineAr.length}/80</span>{hint(bad.lineAr, "Write the line in Arabic.", "اكتب السطر بالعربية.")}</label>
             </div>
           )}
+        </fieldset>
+        <fieldset className="grid gap-2 text-sm">
+          <legend className="font-medium">{tr("Group orders", "الطلبات الجماعية")}</legend>
+          <p className="text-muted-foreground">{tr("Friends at one table can send their items to one phone with a code, and that phone sends one order. Staff see one order with the table and the name of the guest who sent it.",
+            "يمكن للأصدقاء على طاولة واحدة إرسال طلباتهم إلى هاتف واحد بكود، ويرسل هذا الهاتف طلبًا واحدًا. يرى الموظفون طلبًا واحدًا برقم الطاولة واسم من أرسله.")}</p>
+          {(["owner", "members"] as const).map((choice) => (
+            <label key={choice} className="flex items-start gap-2">
+              <input type="radio" name="loyalty-group" className="mt-1 size-4 shrink-0" checked={(program.groupStamps ?? "owner") === choice} onChange={() => setProgram({ ...program, groupStamps: choice })} />
+              <span>{choice === "owner" ? tr("One stamp, for the guest who sends the order", "ختم واحد لمن يرسل الطلب")
+                : tr("A stamp for each guest who added their number", "ختم لكل ضيف أضاف رقمه")}
+                {choice === "members" && <span className="block text-muted-foreground">{tr("Staff see how many guests added a number and stamp only the ones they count at the table, never more than the items ordered. The wait between stamps and the cashier's daily limit still apply.",
+                  "يرى الموظفون عدد الضيوف الذين أضافوا أرقامهم ويختمون فقط لمن يرونهم على الطاولة، وليس أكثر من عدد الأصناف. المدة بين الختمين والحد اليومي للكاشير ما زالا يسريان.")}</span>}</span>
+            </label>
+          ))}
         </fieldset>
         {errorAt("program")}
         <Button type="button" className="justify-self-start" disabled={busy} onClick={saveProgram}>{tr("Save program", "حفظ البرنامج")}</Button>

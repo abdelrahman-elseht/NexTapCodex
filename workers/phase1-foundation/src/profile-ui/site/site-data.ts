@@ -117,7 +117,7 @@ export interface SiteData {
   };
   settings: SiteCartSettings;
   /** Present when loyalty stamps are on: on-site checkout offers the optional WhatsApp number; line is the text under it (null: none). */
-  loyalty?: { line: LocalizedText | null };
+  loyalty?: { line: LocalizedText | null; group?: true };
   /** Business values for the Book now links and the Vodafone and Wi-Fi windows (site-page-data.ts); absent in the demo fixture. */
   page?: SitePageData;
 }

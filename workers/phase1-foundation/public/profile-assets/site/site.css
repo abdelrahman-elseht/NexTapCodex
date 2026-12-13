@@ -1639,6 +1639,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* details still missing: the button is dimmed (it stays tappable, and a tap shows what is missing) */
   .cart-confirm[aria-disabled="true"] { opacity: .45; }
   .cart-confirm-hint { margin-top: var(--space-2); text-align: center; }
+  /* group orders (group-cart.js): a quiet link under Confirm; its window is styled by group-cart.js itself */
+  .cart-group { display: block; margin: var(--space-3) auto 0; color: var(--primary); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; text-decoration: underline; }
 
   /* icons are the Figma SVG files as background images; the active segment swaps in the white variant */
   .slot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }

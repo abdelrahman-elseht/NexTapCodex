@@ -225,7 +225,8 @@
         </div>
         <button class="cart-confirm" type="button" aria-describedby="cart-confirm-hint"></button>
         <p class="cart-desc cart-confirm-hint" id="cart-confirm-hint" hidden>${SiteCopy.t('Complete the details above to confirm')}</p>
-        <p class="cart-desc cart-status" role="status" hidden></p>`;
+        <p class="cart-desc cart-status" role="status" hidden></p>
+        <button class="cart-group" type="button" hidden>${SiteCopy.t('Ordering with friends?')}</button>`;
 
     const receiveEl = document.getElementById('cart-receive');
     const detailsEl = document.getElementById('cart-details');
@@ -397,6 +398,8 @@
       }
       setFlow(summaryEl.querySelector('.cart-sum-total'), totalOf(mode));
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
+      // a group at one table: friends send their items to one phone by QR (group-cart.js), for table orders to staff phones
+      summaryEl.querySelector('.cart-group').hidden = SEGMENTS[mode].id !== 'dine_in' || !SitePagerRequest.endpoint(SITE_RAW);
       syncConfirm();
     };
     // The cart line for an item window's choice set (the same shape for a new line and an edited one)
@@ -431,31 +434,39 @@
       const sheet = document.getElementById('item-sheet');
       if (photo && sheet) sheet._trigger = photo;
     };
-    // the saved cart is restored before the first paint; an expired or malformed one is cleared
+    // the saved cart is restored before the first paint; an expired or malformed one is cleared. Cart.sync reads it again
+    // after group-cart.js merged a friend's items into it (here or in another tab of this browser).
     const readSaved = () => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch { return null; } };
-    const restored = SiteCartOrder.fromStored(readSaved(), Date.now());
-    if (restored) ITEMS.push(...restored.map(line => {
-      const item = SiteCartOrder.itemFromLine(line, PRODUCTS);
-      const product = PRODUCTS.find(candidate => candidate.id === item.productId);
-      item.showOptions = !!product?.enhanced;
-      item.options = item.options.map(option => {
-        const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
-        return { ...option, priceMinorDelta: Math.round((choice?.price || 0) * 100) };
-      });
-      return item;
-    }));
-    else { try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage is optional */ } }
-    window.Cart = { add: addItem, edit: updateItem };
+    const restore = () => {
+      const restored = SiteCartOrder.fromStored(readSaved(), Date.now());
+      ITEMS.length = 0;
+      if (restored) ITEMS.push(...restored.map(line => {
+        const item = SiteCartOrder.itemFromLine(line, PRODUCTS);
+        const product = PRODUCTS.find(candidate => candidate.id === item.productId);
+        item.showOptions = !!product?.enhanced;
+        item.options = item.options.map(option => {
+          const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
+          return { ...option, priceMinorDelta: Math.round((choice?.price || 0) * 100) };
+        });
+        return item;
+      }));
+      else { try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage is optional */ } }
+    };
+    restore();
+    window.Cart = { add: addItem, edit: updateItem, sync: () => { restore(); paintOrder(); } };
+    // a friend's code opened this page (#gc=), or this phone is collecting a group order: group-cart.js takes over from here
+    try { if (location.hash.includes('gc=') || localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)) window.SiteGroup?.(); } catch { /* storage is optional */ }
     // an order sent earlier and not yet confirmed shows again (sent-order.js)
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
     try { if (localStorage.getItem(SENT_KEY)) window.SiteSentOrder?.(); } catch { /* storage is optional */ }
     // An order the server saved (its id and the request body), kept as { id, at, body } on this phone until staff confirm
     // it, and the cart empties for a next round. Table orders call it here; delivery and pickup orders from phone.js once
     // their order reaches staff phones. No id: nothing was saved, and the cart stays as it was.
+    let unsentBody = null, lost = {};
     const keepSentOrder = (id, body) => {
       if (!id) return;
       try { localStorage.setItem(SENT_KEY, JSON.stringify({ id, at: Date.now(), body: { ...body, idempotencyKey: undefined } })); } catch { /* storage is optional */ }
-      ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.();
+      ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.(); window.SiteGroupCart?.done();
     };
     window.SiteCartSent = keepSentOrder;
 
@@ -585,6 +596,7 @@
                 <p class="cf-hint">${esc(CF.onsite.text)}</p>
               </section>`}
               ${!viaWA && pagerSent ? `<p class="cf-thanks">${esc(CF.onsite.thanks)}</p>` : ''}
+              ${!viaWA && !pagerSent && unsentBody ? `<button class="cf-ghost" type="button" data-cf-code>${SiteCopy.t('Show order code')}</button>` : ''}
             </div>
           </article>
           <div class="cf-slot" aria-hidden="true"></div>
@@ -597,7 +609,7 @@
       cfKey = e => { if (e.key === 'Escape') closeConfirmReceipt(); };
       document.addEventListener('keydown', cfKey);
       // a tap anywhere outside the receipt closes it (the overlay itself, not the receipt or its buttons)
-      host.addEventListener('click', e => { if (e.target === host) closeConfirmReceipt(); });
+      host.addEventListener('click', e => { if (e.target === host) closeConfirmReceipt(); if (e.target.closest('[data-cf-code]')) window.SiteWaiterCode?.(unsentBody); });
       if (viaWA) {
         const cancel = host.querySelector('[data-cf-cancel]');
         // at zero the same tab goes to WhatsApp (as final-next does): a new tab would be blank on iOS Safari
@@ -665,6 +677,7 @@
       stopWait = SitePagerRequest.countdown(seconds, left => show(SiteCopy.t('Too many orders from this network. Try again in {s} s', { s: left }), true), () => { waiting = false; show('', false); });
     };
     summaryEl.addEventListener('click', async e => {
+      if (e.target.closest('.cart-group')) { window.SiteGroup?.(true); return; }
       if (!e.target.closest('.cart-confirm')) return;
       const button = e.target.closest('.cart-confirm');
       if (button.disabled) return;
@@ -714,16 +727,22 @@
         try {
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
           if (endpoint) {
+            const items = ITEMS.map(item => ({
+              name: item.name,
+              quantity: item.qty,
+              options: item.options.map(option => `${option.name}: ${option.value}`),
+            }));
+            // the same order again after a send whose answer never came (it may have arrived): the same id, so the
+            // server answers "already received" instead of taking it twice
+            const sig = JSON.stringify([details.tableNumber, items]);
             body = { ...SitePagerRequest.body({
               tableNumber: details.tableNumber,
               customerName: details.name,
               note: details.note,
-              items: ITEMS.map(item => ({
-                name: item.name,
-                quantity: item.qty,
-                options: item.options.map(option => `${option.name}: ${option.value}`),
-              })),
-            }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}) };
+              items,
+              ...(lost.sig === sig ? { idempotencyKey: lost.key } : {}),
+            }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}), ...window.SiteGroupCart?.body() };
+            lost = { sig, key: body.idempotencyKey };   // kept until the server saves it (cleared below)
             const response = await fetch(endpoint, {
               // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits
               method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -749,6 +768,7 @@
               }
             }
             sent = response.status === 202;
+            if (sent) lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
             // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the
             // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
             if (sent) {
@@ -759,6 +779,7 @@
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }
         finally { button.disabled = waiting; }
+        unsentBody = sent ? null : body;   // not sent (weak internet): the receipt offers the order code a waiter scans
         showConfirmReceipt(sent);
         keepSentOrder(saved, body);
         return;
