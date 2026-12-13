@@ -5,7 +5,7 @@
 // private-to-public photo copy (publication-media/derivatives.ts).
 //
 // Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticFreePageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
-// queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
+// queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, publicHostConfigured, purgePublicUrls.
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
 import { freeItemPage } from "./loyalty-guest";
@@ -213,6 +213,15 @@ export async function storeSharedStaticFiles(env: StaticHostEnvironment, source:
   }));
   if (changed.length > 0) await purgePublicUrls(env, changed);
   return changed;
+}
+
+/** True when the static host's origin, zone and purge key are all set and well formed, so publishing can purge pages.
+ *  A workers.dev origin does not count: it has no zone, so its hit rate and purges cannot work (staging and production
+ *  report this in /health). */
+export function publicHostConfigured(env: Pick<StaticHostEnvironment, "PUBLIC_PROFILE_ORIGIN" | "CACHE_PURGE_ZONE_ID" | "CACHE_PURGE_API_TOKEN">): boolean {
+  const origin = env.PUBLIC_PROFILE_ORIGIN?.trim().replace(/\/$/, "") ?? "";
+  return /^https:\/\/[a-z0-9.-]+$/i.test(origin) && !/\.workers\.dev$/i.test(origin)
+    && /^[a-f0-9]{32}$/.test(env.CACHE_PURGE_ZONE_ID?.trim() ?? "") && Boolean(env.CACHE_PURGE_API_TOKEN?.trim());
 }
 
 /**

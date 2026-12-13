@@ -12,7 +12,8 @@
 //     STAGING_D1_ID=..., STAGING_KV_ID=... and STAGING_WORKERS_SUBDOMAIN=... lines for the deploy workflow's environment.
 //     Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it only ever names nextap-staging-* resources.
 // Settings it reads (none is a secret): STAGING_D1_ID, STAGING_KV_ID, STAGING_WORKERS_SUBDOMAIN, STAGING_ACCESS_ISSUER
-// (https://<team>.cloudflareaccess.com), STAGING_STAFF_ACCESS_AUD, STAGING_OWNER_ACCESS_AUD, STAGING_RESEND_FROM.
+// (https://<team>.cloudflareaccess.com), STAGING_STAFF_ACCESS_AUD, STAGING_OWNER_ACCESS_AUD, STAGING_RESEND_FROM,
+// STAGING_PUBLIC_HOST and STAGING_PUBLIC_ZONE_ID (staging's host on the NexTap domain, scripts/ops/staging-domain.mjs).
 // Secrets (pager keys, invitation and loyalty keys, mail key) are Worker secrets only: scripts/staging-secrets.mjs.
 // Excludes production and the public demo: every name is nextap-staging-*, and the build stops on any other, on a demo
 // or local test setting, or on a secret written into the config.
@@ -54,7 +55,14 @@ export function stagingSettings(env = process.env, { requireAccess = false } = {
     staffAud: value("STAGING_STAFF_ACCESS_AUD"),
     ownerAud: value("STAGING_OWNER_ACCESS_AUD"),
     resendFrom: value("STAGING_RESEND_FROM"),
+    // Staging's own host on the NexTap domain and its zone (scripts/ops/staging-domain.mjs --zone prints both once the
+    // zone is active). Without them guest links and purges stay on the staff Worker's workers.dev address.
+    publicHost: value("STAGING_PUBLIC_HOST").toLowerCase(),
+    publicZoneId: value("STAGING_PUBLIC_ZONE_ID"),
   };
+  if (settings.publicHost && !/^staging(-[a-z0-9-]+)?(\.[a-z0-9-]+)+$/.test(settings.publicHost)) throw new Error("build-staging-hosted: STAGING_PUBLIC_HOST must be a hostname starting with staging");
+  if (settings.publicZoneId && !/^[a-f0-9]{32}$/.test(settings.publicZoneId)) throw new Error("build-staging-hosted: STAGING_PUBLIC_ZONE_ID is not a zone id");
+  if (Boolean(settings.publicHost) !== Boolean(settings.publicZoneId)) throw new Error("build-staging-hosted: STAGING_PUBLIC_HOST and STAGING_PUBLIC_ZONE_ID go together");
   if (settings.subdomain && !/^[a-z0-9-]+$/.test(settings.subdomain)) throw new Error("build-staging-hosted: STAGING_WORKERS_SUBDOMAIN is not a workers.dev subdomain");
   if (settings.issuer && !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(settings.issuer)) {
     throw new Error("build-staging-hosted: STAGING_ACCESS_ISSUER must be https://<team>.cloudflareaccess.com");
@@ -94,6 +102,8 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
       OWNER_INVITATION_URL_TEMPLATE: `${origin("owner", settings.subdomain)}/owner/invitations/{{token}}`,
     } : {}),
     ...(settings.resendFrom ? { RESEND_FROM: settings.resendFrom } : {}),
+    // The staging host replaces workers.dev for guest links and purges; the purge key itself is a Worker secret.
+    ...(settings.publicHost ? { PUBLIC_PROFILE_ORIGIN: `https://${settings.publicHost}`, CACHE_PURGE_ZONE_ID: settings.publicZoneId } : {}),
   };
   const config = {
     name: stagingWorkerName(app),

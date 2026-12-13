@@ -65,6 +65,14 @@ jobs:
       - name: Find or create staging's own database, cache and storage
         if: steps.ready.outputs.go == 'true'
         run: node scripts/build-staging-hosted.mjs --resources >> "$GITHUB_ENV"
+      # Staging's own host on the NexTap domain, from the variable STAGING_PUBLIC_HOST (infra/cloudflare/STAGING_DOMAIN.md):
+      # bucket on the host, cache rule, firewall rule, Smart Tiered Cache. Only once the zone is active does it hand the
+      # host and zone id to the later steps; until then staging stays on workers.dev.
+      - name: Put staging's guest files on its own host
+        if: steps.ready.outputs.go == 'true'
+        env:
+          STAGING_PUBLIC_HOST: ${{ vars.STAGING_PUBLIC_HOST }}
+        run: node scripts/ops/staging-domain.mjs --zone >> "$GITHUB_ENV"
       - name: Build the two staging Workers
         if: steps.ready.outputs.go == 'true'
         run: node scripts/build-staging-hosted.mjs
@@ -89,3 +97,7 @@ jobs:
           STAGING_LOYALTY_PHONE_KEY: ${{ secrets.STAGING_LOYALTY_PHONE_KEY }}
           STAGING_RESEND_API_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
         run: node scripts/staging-secrets.mjs
+      # The /api/* route to the staff Worker and the purge key on both Workers (made once, value never printed).
+      - name: Route the staging host's /api/* and give the Workers the purge key
+        if: steps.ready.outputs.go == 'true'
+        run: node scripts/ops/staging-domain.mjs --worker

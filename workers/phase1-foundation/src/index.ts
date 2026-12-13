@@ -20,7 +20,7 @@ import { updateSection } from "./domain/drafts";
 import { getEntitlements } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
 import { assetsSource, hashedSiteAsset, inlineSiteStylesheet, readSiteStylesheet, siteAssetContentType } from "./domain/publication-site-assets";
-import { refreshStaticPage } from "./domain/public-static-host";
+import { publicHostConfigured, refreshStaticPage } from "./domain/public-static-host";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows } from "./domain/publication-media";
 import { resolveProfilePresentation } from "./domain/profile-presentation";
 import { resolveQuickActionsPerRow } from "./domain/profile-quick-actions";
@@ -60,13 +60,18 @@ app.get("/health", async (context) => {
   const publicR2Ready = dependencies[1]?.status === "fulfilled";
   const privateR2Ready = dependencies[2]?.status === "fulfilled";
   const kvReady = dependencies[3]?.status === "fulfilled";
-  const ready = d1Ready && publicR2Ready && privateR2Ready && kvReady;
+  // Staging and production serve guests from their own host and purge it on publish (Phase 3 task 6); a missing
+  // origin, zone or purge key leaves edited pages stale at the edge, so it counts as an error there.
+  const hosted = context.env.APP_ENV === "staging" || context.env.APP_ENV === "production";
+  const publicHostReady = !hosted || publicHostConfigured(context.env);
+  const ready = d1Ready && publicR2Ready && privateR2Ready && kvReady && publicHostReady;
   return context.json({
     status: ready ? "ok" : "degraded",
     environment: context.env.APP_ENV,
     supabaseEnabled: context.env.SUPABASE_ENABLED === "true",
     dependencies: { d1: d1Ready ? "ok" : "error", publicR2: publicR2Ready ? "ok" : "error",
-      privateR2: privateR2Ready ? "ok" : "error", kv: kvReady ? "ok" : "error" },
+      privateR2: privateR2Ready ? "ok" : "error", kv: kvReady ? "ok" : "error",
+      ...(hosted ? { publicHost: publicHostReady ? "ok" : "error" } : {}) },
     durationMs: Date.now() - startedAt,
   }, ready ? 200 : 503);
 });
