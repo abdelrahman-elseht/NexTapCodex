@@ -82,6 +82,16 @@ console.log("identity providers:", idpTypes.join(","));
 const logs = await api("GET", "/access/logs/access_requests?limit=40&direction=desc").catch((e) => { console.log("access logs:", String(e)); return []; });
 for (const l of logs) console.log("access log", l.created_at, "| host:", (l.app_domain ?? "").split(".")[0], "| action:", l.action, "| allowed:", l.allowed, "| via:", l.connection ?? "", "| ray:", l.ray_id ?? "");
 
+// Sign-in redirect as a browser sees it: status, where it goes (host and path only) and cookie attributes (no values).
+for (const host of [staffHost, ownerHost]) {
+  const r = await fetch(`https://${host}/`, { redirect: "manual" });
+  const loc = new URL(r.headers.get("location") ?? "https://none/");
+  const cookies = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";").map((part, i) => i === 0 ? part.split("=")[0] : part.trim()).join("; "));
+  console.log("redirect", host.split(".")[0], r.status, "->", loc.host, loc.pathname, "| params:", [...loc.searchParams.keys()].join(","), "| cookies:", JSON.stringify(cookies));
+  const inner = loc.searchParams.get("redirect_url"); if (inner) { const u = new URL(inner, `https://${host}`); console.log("  return to:", u.host, u.pathname); }
+}
+for (const a of apps.filter((x) => /NexTap staging/.test(x.name))) console.log("app", a.name, "| domain:", a.domain?.replace(/^[^.]+\./, "*."), "| self-hosted domains:", (a.self_hosted_domains ?? a.destinations?.map((d) => d.uri) ?? []).length, "| type:", a.type, "| path cookie:", a.path_cookie_attribute ?? "-", "| skip interstitial:", a.skip_interstitial ?? "-", "| created:", a.created_at, "| updated:", a.updated_at);
+
 // 2. Resend.
 const resendKey = process.env.STAGING_RESEND_API_KEY;
 const hasMailKey = (await api("GET", "/workers/scripts/nextap-staging-staff/secrets").catch(() => [])).some((x) => x.name === "RESEND_API_KEY");
