@@ -81,6 +81,7 @@ describe("prototype public order journey", () => {
     await page.locator("#cart-receive [data-mode='1']").click();
     await expect.poll(() => page.locator("#cart-details").innerText()).toContain("Delivery address");
     await page.locator("#cart-address").fill("12 Main Street");
+    await page.locator("#cart-building").fill("Floor 2, apartment 4");
     await page.locator("#cart-summary .cart-confirm").click();
     const receipt = page.locator(".cf-done");
     await page.locator("[data-cf-hint]").waitFor({ state: "visible" });
