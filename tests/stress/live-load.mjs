@@ -140,6 +140,8 @@ async function main() {
   }
   out.requests = sent; out.testOrders = orders; out.endedAt = new Date().toISOString();
   await writeFile("live-load-results.json", JSON.stringify(out, null, 2));
+  // The run's artifact may be out of reach for whoever reads the run, so the whole result also goes to the log.
+  console.log("RESULTS " + JSON.stringify(out));
   console.log("summary", JSON.stringify({ requests: sent, orders, browse: out.browse.map((s) => [s.concurrency, s.successRate, s.requestsPerSecond, s.menuMs.p95]), order: out.orderSummary }));
 }
 main().catch(async (e) => { out.error = String(e); await writeFile("live-load-results.json", JSON.stringify(out, null, 2)); process.exit(1); });
