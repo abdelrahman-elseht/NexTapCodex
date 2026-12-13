@@ -12,9 +12,9 @@ interface CompressedImageInput {
   declaredContentType: string;
 }
 
-interface VerifiedImage {
+export interface VerifiedImage {
   bytes: Uint8Array;
-  contentType: "image/avif" | "image/webp";
+  contentType: "image/avif" | "image/webp" | "image/jpeg";
   byteLength: number;
   width: number;
   height: number;
@@ -404,4 +404,52 @@ export async function validateCompressedImage(
   const digest = await crypto.subtle.digest("SHA-256", hashInput);
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return { bytes, contentType: declaredContentType, byteLength: bytes.byteLength, width, height, sha256 };
+}
+
+function malformedJpeg(): never { throw new DomainError("invalid_jpeg_image", 415); }
+
+/** The frame size of a JPEG: start and end markers, then the marker segments up to the first frame header (SOFn). */
+function inspectJpeg(bytes: Uint8Array): Dimensions {
+  const at = (offset: number) => {
+    const value = bytes[offset];
+    return value === undefined ? malformedJpeg() : value;
+  };
+  if (bytes.byteLength < 8 || at(0) !== 0xff || at(1) !== 0xd8 || at(bytes.byteLength - 2) !== 0xff || at(bytes.byteLength - 1) !== 0xd9) return malformedJpeg();
+  let offset = 2;
+  while (offset < bytes.byteLength - 2) {
+    if (at(offset) !== 0xff) return malformedJpeg();
+    while (at(offset) === 0xff) offset += 1;
+    const marker = at(offset);
+    offset += 1;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    // Start of scan or end of image before any frame header: no size to read.
+    if (marker === 0xda || marker === 0xd9) return malformedJpeg();
+    const length = (at(offset) << 8) | at(offset + 1);
+    if (length < 2 || offset + length > bytes.byteLength) return malformedJpeg();
+    const frame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (frame) {
+      if (length < 8) return malformedJpeg();
+      const height = (at(offset + 3) << 8) | at(offset + 4);
+      const width = (at(offset + 5) << 8) | at(offset + 6);
+      if (!width || !height) return malformedJpeg();
+      return { width, height };
+    }
+    offset += length;
+  }
+  return malformedJpeg();
+}
+
+/** Validates the JPEG share copy of a cover or logo (media_asset_share_images): declared type, byte cap, JPEG framing and its
+ * real size, then hashes it. Only for that file: every other owner photo is AVIF or WebP (validateCompressedImage). */
+export async function validateShareJpeg(input: CompressedImageInput, maxUploadBytes: number): Promise<VerifiedImage> {
+  const { bytes, declaredContentType } = input;
+  if (declaredContentType !== "image/jpeg") throw new DomainError("unsupported_or_mismatched_media_type", 415);
+  if (bytes.byteLength === 0 || bytes.byteLength > maxUploadBytes) throw new DomainError("invalid_media_size", 413);
+  const { width, height } = inspectJpeg(bytes);
+  const hashInput = bytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : new Uint8Array(bytes);
+  const digest = await crypto.subtle.digest("SHA-256", hashInput);
+  const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return { bytes, contentType: "image/jpeg", byteLength: bytes.byteLength, width, height, sha256 };
 }

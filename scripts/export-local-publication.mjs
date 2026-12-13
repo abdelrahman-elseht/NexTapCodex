@@ -324,8 +324,9 @@ async function exportPage(db, env, page, output, fingerprintedAssets, bundles, a
     validateObjectReference(media, "media");
     if (typeof media.id !== "string" || !/^[A-Za-z0-9_%.-]{1,500}$/.test(media.id)
       || typeof media.publicKey !== "string" || !/^[A-Za-z0-9_%.-]{1,520}$/.test(media.publicKey)
-      || !["image/avif", "image/webp"].includes(media.contentType)) fail(`Unsupported public media reference in ${page.id}`);
-    const extension = media.contentType === "image/webp" ? "webp" : "avif";
+      || !["image/avif", "image/webp", "image/jpeg"].includes(media.contentType)) fail(`Unsupported public media reference in ${page.id}`);
+    // image/jpeg: a cover's or logo's link-preview share copy (media_asset_share_images).
+    const extension = media.contentType === "image/webp" ? "webp" : media.contentType === "image/jpeg" ? "jpg" : "avif";
     const asset = db.prepare(`SELECT privacy, media_role, deleted_at, object_key, content_type, sha256, byte_length
       FROM media_assets WHERE id = ? AND page_id = ?`).get(media.id, page.page_id);
     if (!asset || asset.deleted_at || asset.privacy !== "public" || asset.media_role !== "derivative"

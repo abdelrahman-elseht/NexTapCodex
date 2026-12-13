@@ -386,11 +386,11 @@ app.get("/local/live/b/:slug/contact.vcf", async (context) => {
 app.get("/media/:file", async (context) => {
   if (context.env.APP_ENV !== "local") return context.notFound();
   const file = context.req.param("file");
-  if (/^[A-Za-z0-9_%.-]+\.(?:avif|webp)$/.test(file)) {
+  if (/^[A-Za-z0-9_%.-]+\.(?:avif|webp|jpg)$/.test(file)) {
     const stored = await serveStaticObject(context.env.PUBLIC_OUTPUT, `media/${file}`, context.req.header("if-none-match"));
     if (stored) return stored;
   }
-  const id = context.req.param("file").replace(/.(avif|webp)$/, "");
+  const id = context.req.param("file").replace(/.(avif|webp|jpg)$/, "");
   const asset = await context.env.DB.prepare("SELECT object_key AS key, content_type AS type FROM media_assets WHERE id = ? AND privacy = 'public'")
     .bind(id).first<{ key: string; type: string }>();
   const object = asset ? await context.env.PUBLIC_OUTPUT.get(asset.key) : null;

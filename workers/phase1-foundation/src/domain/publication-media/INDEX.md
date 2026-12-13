@@ -1,6 +1,6 @@
 # Publication media helpers
 
-Purpose: Resolves private profile and business-brand media for publication, then maps source asset IDs to public derivative IDs in renderer snapshots.
+Purpose: Resolves private profile and business-brand media for publication (with each photo's companion file and a cover's or logo's JPEG share copy, `media_asset_share_images`), then maps source asset IDs to public derivative IDs in renderer snapshots.
 
 Boundary: This module owns media selection and view-model transformations only. `derivatives.ts` owns public derivative copies and their `media_assets` rows, shared by page and catalog publication. A photo whose two public files R2 already holds (same SHA-256 and size, checked with `head`) is not read or written again; a missing or wrong file is written from the verified private source (guard: `tests/integration/phase1-photo-publish-skip.test.ts`). Publication orchestration, artifact hashing, manifest construction, activation, and rollback remain in `publication.ts` and `catalog-publication.ts`.
 

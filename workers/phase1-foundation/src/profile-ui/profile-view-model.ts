@@ -18,6 +18,8 @@ export interface ProfileImage {
   srcLarge?: string;
   mediaLargeAssetId?: string;
   mediaLargeContentType?: "image/avif" | "image/webp";
+  /** Published cover or logo only: its JPEG share copy (/media/<id>.jpg, size in SHARE_IMAGE_PIXELS) for the link preview. */
+  mediaShareAssetId?: string;
 }
 
 /** A gallery photo; its extra photos (at most 14) show under it in the photo window (domain/profile-gallery.ts). */

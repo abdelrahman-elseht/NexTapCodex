@@ -1,6 +1,7 @@
 // Covers the public page's link preview tags (site-share-meta.ts, placed by render-site-page.ts): the demo Northside page with
 // an https page URL gets og:url and an absolute https og:image, owner values are escaped, a page with no https address gets the
-// text tags only, and the owner editor gets none. Bundled demo photos are shared as their JPEG twins (WhatsApp shows no AVIF/WebP).
+// text tags only, and the owner editor gets none. Bundled demo photos are shared as their JPEG twins and an uploaded cover or logo
+// as its JPEG share copy (media_asset_share_images) when it has one (WhatsApp shows no AVIF/WebP).
 import { describe, expect, it } from "vitest";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import { shareDescription, siteShareMetaTags } from "../../workers/phase1-foundation/src/profile-ui/site/site-share-meta";
@@ -57,6 +58,42 @@ describe("link preview tags", () => {
     expect(meta(noCover, "twitter:card")).toBe("summary");
     const uploadedCover = renderSitePage({ ...northsideDemoProfile, cover: { src: "/media/c.avif", mediaAssetId: "pub-cover", mediaContentType: "image/avif", alt: "" }, mediaBasePath: "/media" }, { pageUrl: "https://demo.nextap.example/b/northside" });
     expect(meta(uploadedCover, "og:image")).toBe("https://demo.nextap.example/profile-assets/site/assets/logo-photo-share.jpg");
+  });
+
+  it("shares an uploaded cover's JPEG share copy at 1200x630, ahead of the demo logo's twin", () => {
+    const model: BusinessProfileViewModel = {
+      ...northsideDemoProfile,
+      cover: { src: "/media/c.avif", mediaAssetId: "pub-cover", mediaContentType: "image/avif", mediaShareAssetId: "pub-cover-share", alt: "" },
+      mediaBasePath: "/media",
+    };
+    const html = renderSitePage(model, { pageUrl: "https://nextap.example/b/x" });
+    expect(meta(html, "og:image")).toBe("https://nextap.example/media/pub-cover-share.jpg");
+    expect(meta(html, "og:image:type")).toBe("image/jpeg");
+    expect(meta(html, "og:image:width")).toBe("1200");
+    expect(meta(html, "og:image:height")).toBe("630");
+    expect(meta(html, "twitter:card")).toBe("summary_large_image");
+    expect(meta(html, "twitter:image")).toBe("https://nextap.example/media/pub-cover-share.jpg");
+  });
+
+  it("shares an uploaded logo's JPEG share copy at 600x600 when the cover has none, ahead of the cover's AVIF file", () => {
+    const model: BusinessProfileViewModel = {
+      ...northsideDemoProfile,
+      cover: { src: "/media/c.avif", mediaAssetId: "pub-cover", mediaContentType: "image/avif", alt: "" },
+      logo: { src: "/media/l.avif", mediaAssetId: "pub-logo", mediaContentType: "image/avif", mediaLargeAssetId: "pub-logo-view", mediaLargeContentType: "image/avif", mediaShareAssetId: "pub-logo-share", alt: "Logo" },
+      mediaBasePath: "/media",
+    };
+    const html = renderSitePage(model, { pageUrl: "https://nextap.example/b/x" });
+    expect(meta(html, "og:image")).toBe("https://nextap.example/media/pub-logo-share.jpg");
+    expect(meta(html, "og:image:type")).toBe("image/jpeg");
+    expect(meta(html, "og:image:width")).toBe("600");
+    expect(meta(html, "og:image:height")).toBe("600");
+    expect(meta(html, "og:image:alt")).toBe("Logo");
+    expect(meta(html, "twitter:card")).toBe("summary");
+  });
+
+  it("ignores a share id on an image that is not an uploaded file", () => {
+    const html = renderSitePage({ ...northsideDemoProfile, cover: { ...northsideDemoProfile.cover, mediaShareAssetId: "stray" } }, { pageUrl: "https://demo.nextap.example/b/northside" });
+    expect(meta(html, "og:image")).toBe("https://demo.nextap.example/profile-assets/site/assets/morning-bun-cover-share.jpg");
   });
 
   it("falls back to the uploaded AVIF cover with its slot size when no JPEG exists", () => {
