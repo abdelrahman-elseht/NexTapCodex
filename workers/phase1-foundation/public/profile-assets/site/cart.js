@@ -476,7 +476,7 @@
     // An order the server saved (its id and the request body), added as { id, at, body } to this phone's list of orders
     // waiting for staff (an older page kept one object), and the cart empties for a next round. Table orders call it here;
     // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the
-    // cart stays as it was. sent-order.js drops orders past 3 hours.
+    // cart stays as it was. sent-order.js drops orders not confirmed within an hour.
     let codeBody = null, lost = {};
     // The table order as it will be sent, and its signature. Its id is chosen ahead (nextKey) so the waiter's order code can be
     // drawn while the guest is still in the cart (owner, Dec 13: no wait at all on Order code); the same order again after a
