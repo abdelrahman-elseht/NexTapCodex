@@ -3,7 +3,9 @@ import { cardToken, cardTokenKey, cardTokenValid, hashPin, loyaltyCardSecret, lo
 
 describe("loyalty phone keys", () => {
   it("gives every way of typing an Egyptian mobile number the same canonical form", () => {
-    for (const typed of ["01012345678", "010 1234 5678", "+201012345678", "+20 101 234 5678", "00201012345678", "201012345678", "+20 01012345678", "٠١٠١٢٣٤٥٦٧٨", "۰۱۰۱۲۳۴۵۶۷۸", "(010) 1234-5678"]) {
+    for (const typed of ["01012345678", "010 1234 5678", "+201012345678", "+20 101 234 5678", "00201012345678", "201012345678", "+20 01012345678", "٠١٠١٢٣٤٥٦٧٨", "۰۱۰۱۲۳۴۵۶۷۸", "(010) 1234-5678",
+      // without the leading 0, with "(+20)", and as copied from WhatsApp on an Arabic phone (direction marks, non-breaking hyphen)
+      "1012345678", "10 1234 5678", "(+20) 10 1234 5678", "\u202a+20 10 1234 5678\u202c", "\u200e010\u20111234\u20115678"]) {
       expect(normalizePhone(typed), typed).toBe("01012345678");
     }
   });
@@ -11,7 +13,7 @@ describe("loyalty phone keys", () => {
   it("keeps other countries as international digits and refuses what is not a phone number", () => {
     expect(normalizePhone("+44 7700 900123")).toBe("447700900123");
     expect(normalizePhone("0044 7700 900123")).toBe("447700900123");
-    for (const bad of ["", "123", "abc01012345678", "0101234567890123456", "010+1234567", "01012345678; DROP"]) expect(normalizePhone(bad), bad).toBeNull();
+    for (const bad of ["", "123", "abc01012345678", "0101234567890123456", "010+1234567", "(010)+1234567", "01012345678; DROP"]) expect(normalizePhone(bad), bad).toBeNull();
   });
 
   it("hashes per business, and needs a real secret outside local runs", async () => {

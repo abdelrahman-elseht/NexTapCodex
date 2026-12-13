@@ -85,16 +85,27 @@ type GroupClaimRow = { seq: number; phone_key: string; phone_last3: string; firs
 export async function stampOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date):
   Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
   const since = new Date(now.getTime() - ORDER_STAMP_HOURS * 3_600_000).toISOString();
-  const claim = await db.prepare(`SELECT phone_key,phone_last3,first_name,stamped_at FROM loyalty_order_claims
-    WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?`).bind(orderId, actor.businessId, actor.pageId, since).first<ClaimRow>();
-  if (!claim) throw new DomainError("order_not_found", 404);
-  if (claim.stamped_at) throw new DomainError("already_stamped", 409);
-  const groupStamped = await stampGroupClaims(db, actor, orderId, idempotencyKey, since, now);
-  const result = await stampCard(db, actor, { key: claim.phone_key, last3: claim.phone_last3, idempotencyKey, ...(claim.first_name ? { firstName: claim.first_name } : {}) }, now);
-  await db.batch([
-    db.prepare("UPDATE loyalty_order_claims SET stamped_at=? WHERE order_id=? AND stamped_at IS NULL").bind(now.toISOString(), orderId),
-    db.prepare("UPDATE pager_order_guard SET state='done',closed_by=? WHERE id=? AND page_id=? AND state='waiting'").bind(actor.cashierName.slice(0, 40), orderId, actor.pageId),
-  ]);
+  const at = now.toISOString();
+  // The order is taken first, in one write, so two taps at once (owner app and counter, or a double tap with no gap
+  // between stamps) give one stamp; a stamp that is then refused hands the order back.
+  const claim = await db.prepare(`UPDATE loyalty_order_claims SET stamped_at=? WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?
+    AND stamped_at IS NULL RETURNING phone_key,phone_last3,first_name,stamped_at`).bind(at, orderId, actor.businessId, actor.pageId, since).first<ClaimRow>();
+  if (!claim) {
+    const known = await db.prepare("SELECT 1 AS ok FROM loyalty_order_claims WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?")
+      .bind(orderId, actor.businessId, actor.pageId, since).first();
+    throw known ? new DomainError("already_stamped", 409) : new DomainError("order_not_found", 404);
+  }
+  let result: Awaited<ReturnType<typeof stampCard>>;
+  let groupStamped = 0;
+  try {
+    // the group guests' cards first (each marked as it is stamped, so a second tap never stamps one twice)
+    groupStamped = await stampGroupClaims(db, actor, orderId, idempotencyKey, since, now);
+    result = await stampCard(db, actor, { key: claim.phone_key, last3: claim.phone_last3, idempotencyKey, ...(claim.first_name ? { firstName: claim.first_name } : {}) }, now);
+  } catch (error) {
+    await db.prepare("UPDATE loyalty_order_claims SET stamped_at=NULL WHERE order_id=? AND stamped_at=?").bind(orderId, at).run();
+    throw error;
+  }
+  await db.prepare("UPDATE pager_order_guard SET state='done',closed_by=? WHERE id=? AND page_id=? AND state='waiting'").bind(actor.cashierName.slice(0, 40), orderId, actor.pageId).run();
   return { card: result.card, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, claim.phone_key),
     rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
 }
