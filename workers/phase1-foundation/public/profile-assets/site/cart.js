@@ -80,6 +80,8 @@
       options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${(option.priceMinorDelta / 100).toFixed(2)} ${CURRENCY})` : option.value })),
     }));
     const orderAmounts = m => SiteCartOrder.amounts(validItems(), CHARGES, SEGMENTS[m].id);
+    // an applied owner offer's name, as the WhatsApp text writes it
+    const dealText = d => SiteCartOrder.dealLabel(d, SiteCartOrder.words(language));
     const totalOf = m => orderAmounts(m).totalMinor / 100;
     const saveCart = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
@@ -221,6 +223,7 @@
           </div>
           <div class="cart-sum-row" data-tax><span>${SiteCopy.t('Taxes')} <small></small></span><span class="cart-sum-price" data-tax-amount>${flowMoney(0)}</span></div>
           <div class="cart-sum-row" data-fee><span data-fee-label></span><span class="cart-sum-price" data-fee-amount></span></div>
+          <div class="cart-sum-deals" data-deals></div>
           <div class="cart-sum-total"><span>${SiteCopy.t('Total')}</span><span>${flowMoney(0)}</span></div>
         </div>
         <button class="cart-confirm" type="button" aria-describedby="cart-confirm-hint"></button>
@@ -381,7 +384,10 @@
         setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));
       });
       // the tax row and the fee row (service on-site, delivery fee for delivery) show only when the page's charges set them
-      const rows = SiteCartOrder.chargeRows(CHARGES, SEGMENTS[mode].id, orderAmounts(mode));
+      const computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, SEGMENTS[mode].id, computed);
+      // the owner's offers that apply (each a minus row), then what is left to add for free delivery
+      summaryEl.querySelector('[data-deals]').innerHTML = rows.deals.map(d => `<div class="cart-sum-row"><span>${esc(dealText(d))}</span><span class="cart-sum-price">-${esc(money(d.minor / 100))}</span></div>`).join('')
+        + (computed.hint > 0 ? `<p class="cart-desc">${esc(SiteCopy.t('Add {m} more for free delivery', { m: money(computed.hint / 100) }))}</p>` : '');
       const taxRow = summaryEl.querySelector('[data-tax]');
       taxRow.hidden = !rows.tax;
       if (rows.tax) {
@@ -537,8 +543,10 @@
             <p class="cf-amt">${lines[i].toFixed(2)} ${esc(CURRENCY)}</p>
           </div>`).join('');
       const taxHTML = rows.tax ? `<div><dt>${SiteCopy.t('Taxes')} <span dir="ltr">(${rows.tax.percent}%)</span></dt><dd>${esc(money(rows.tax.minor / 100))}</dd></div>` : '';
-      const feeHTML = rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${esc(money(rows.service.minor / 100))}</dd></div>`
-        : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery Fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '';
+      // the fee row, then each applied offer as a minus row
+      const feeHTML = (rows.service ? `<div><dt>${SiteCopy.t('Service fees')}</dt><dd>${esc(money(rows.service.minor / 100))}</dd></div>`
+        : rows.deliveryFee ? `<div><dt>${SiteCopy.t('Delivery Fees')}</dt><dd>${esc(money(rows.deliveryFee.minor / 100))}</dd></div>` : '')
+        + rows.deals.map(d => `<div><dt>${esc(dealText(d))}</dt><dd>-${esc(money(d.minor / 100))}</dd></div>`).join('');
       // The customer still presses Send in WhatsApp; nothing is sent from here. The text is the old public cart's order message.
       const waText = SiteCartOrder.orderMessage({ language, modeId, details: detail, name, instructions, note, orderNo, items: validItems(), rows, totalMinor: computed.totalMinor, currency: CURRENCY, words: SITE_RAW.messages });
       // only delivery and pickup hand off to WhatsApp; an on-site order may have no WhatsApp number at all

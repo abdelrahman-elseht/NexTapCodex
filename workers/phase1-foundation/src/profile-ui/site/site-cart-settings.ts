@@ -1,6 +1,6 @@
 // Maps a BusinessProfileViewModel to the cart settings embedded in the site data (order types, charges, WhatsApp destination, receipt shop).
 // Owns that mapping only. Excludes the cart and receipt behaviour (public/profile-assets/site/cart.js, cart-order.js) and catalog data.
-import type { OrderCharges } from "../../domain/order-charges";
+import { dealHasEnded } from "../../domain/order-deals";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import type { LocalizedText, SiteCartSettings, SiteOrderModeId } from "./site-data";
 
@@ -15,7 +15,9 @@ const ORDER_MODE_LABELS: Record<SiteOrderModeId, LocalizedText> = {
 export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSettings {
   // presentation.preset.fulfilmentModes is already the owner's selection intersected with the business-type preset
   const offered: ReadonlyArray<string> = model.presentation?.preset.fulfilmentModes ?? ORDER_MODE_ORDER;
-  const charges: OrderCharges | null = model.orderCharges ?? null;
+  // switched-on deals that have not ended ride with the charges; the phone checks dates and week days at checkout
+  const deals = (model.orderDeals ?? []).filter((deal) => deal.on && !dealHasEnded(deal, new Date()));
+  const charges: SiteCartSettings["charges"] = deals.length ? { ...model.orderCharges, deals } : model.orderCharges ?? null;
   return {
     orderModes: ORDER_MODE_ORDER.filter((id) => offered.includes(id)).map((id) => ({ id, label: ORDER_MODE_LABELS[id] })),
     charges,

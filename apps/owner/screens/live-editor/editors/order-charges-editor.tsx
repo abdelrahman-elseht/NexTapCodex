@@ -1,4 +1,4 @@
-// Owns the order charges editor: the page currency (every price on the page), tax (applied to the order types the owner picks, default all enabled ones), on-site service as a percent or a flat amount, and the delivery fee, with a 100-unit example per enabled order type.
+// Owns the order charges editor (with the checkout offers editor, order-deals-editor.tsx, under it): the page currency (every price on the page), tax (applied to the order types the owner picks, default all enabled ones), on-site service as a percent or a flat amount, and the delivery fee, with a 100-unit example per enabled order type.
 // Excludes saving the profile (the screen commits the profile model) and the total math (Worker calculateOrderCharges). Storage stays per order type (orderCharges.onsite/delivery/pickup).
 import { useEffect, useState } from "react";
 import { calculateOrderCharges, type OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
@@ -7,6 +7,7 @@ import { ownerGet } from "@/apps/owner/api";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { Chips, Field, Segmented } from "./controls";
+import { OrderDealsEditor } from "./order-deals-editor";
 import { CURRENCY_CHOICES, CURRENCY_NAMES, currencyLabel, pageCurrency, withCurrency } from "./currency";
 import type { EditorProps } from "./types";
 
@@ -84,7 +85,8 @@ function serviceFormFrom(charges: OrderCharges): ServiceForm {
 const money = (minor: number, locale: Locale, unit: string) =>
   `${(minor / 100).toLocaleString(locale === "ar" ? "ar-EG" : "en-US", { maximumFractionDigits: 2 })} ${unit}`;
 
-export function OrderChargesEditor({ ctx, model, onChange }: EditorProps) {
+export function OrderChargesEditor(props: EditorProps) {
+  const { ctx, model, onChange } = props;
   const { locale } = ctx;
   const currency = pageCurrency(model);
   const unit = currencyLabel(currency, locale);
@@ -197,6 +199,7 @@ export function OrderChargesEditor({ ctx, model, onChange }: EditorProps) {
         })}
         {enabled.length === 0 && <p className="text-muted-foreground">{pick(locale, "Turn on an order type to add charges.", "فعّل نوع طلب لإضافة الرسوم.")}</p>}
       </div>
+      <OrderDealsEditor {...props} />
     </div>
   );
 }

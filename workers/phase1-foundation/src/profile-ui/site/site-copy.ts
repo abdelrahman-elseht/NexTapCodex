@@ -145,6 +145,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Taxes": "الضرائب",
   "Service fees": "رسوم الخدمة",
   "Delivery Fees": "رسوم التوصيل",
+  "Add {m} more for free delivery": "أضف {m} للحصول على توصيل مجاني",
   "Subtotal": "المجموع الفرعي",
   "Total": "الإجمالي",
   "Confirm": "تأكيد",

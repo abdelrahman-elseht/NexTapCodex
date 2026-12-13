@@ -15,11 +15,13 @@
       hello: 'Hello, I would like to ask about:', mode: 'Fulfilment', dine_in: 'Dine-in', delivery: 'Delivery', pickup: 'Pickup',
       orderNo: 'Order number', details: 'Details', name: 'Name', instructions: 'Delivery instructions', note: 'Note', confirms: 'The business confirms final price and availability.',
       service: 'Service', taxes: 'Taxes', deliveryFees: 'Delivery Fees', total: 'Total',
+      free_delivery: 'Free delivery', buy_get: 'Buy {b} get {g} free',
     },
     ar: {
       hello: 'مرحبًا، أود الاستفسار عن:', mode: 'طريقة الاستلام', dine_in: 'داخل المكان', delivery: 'توصيل', pickup: 'استلام',
       orderNo: 'رقم الطلب', details: 'التفاصيل', name: 'الاسم', instructions: 'تعليمات التوصيل', note: 'ملاحظة', confirms: 'يؤكد النشاط التجاري السعر النهائي والتوفر.',
       service: 'رسوم الخدمة', taxes: 'الضرائب', deliveryFees: 'رسوم التوصيل', total: 'الإجمالي',
+      free_delivery: 'توصيل مجاني', buy_get: 'اشترِ {b} واحصل على {g} مجانًا',
     },
   };
 
@@ -32,11 +34,42 @@
 
   const chargeSettings = (charges, modeId) => (charges && charges[CHARGE_KEYS[modeId]]) || {};
 
-  // Charge amounts in minor units over the given lines ({ priceMinor, qty }), as the old cart computed them.
-  const amounts = (lines, charges, modeId) => profileCartRouting.calculateOrderCharges(
-    lines.map((line) => ({ amountMinor: line.priceMinor, quantity: line.qty })),
-    chargeSettings(charges, modeId),
-  );
+  // The owner's checkout offers live on the phone's date (domain/order-deals.ts dealIsLive): on, inside from/to, on a listed week day.
+  const liveDeals = (deals, now) => {
+    const day = new Date(now - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    return (deals || []).filter((deal) => deal.on && !(deal.from > day) && !(deal.to < day) && (!deal.days || deal.days.includes(now.getDay())));
+  };
+
+  // Charge amounts in minor units over the given lines ({ productId, priceMinor, qty }), as the old cart computed them, after the
+  // live offers: buy X get Y makes the cheapest covered units free (before service and tax); free delivery drops the delivery fee
+  // once the subtotal after item offers reaches its minimum. deals lists what applied ({ kind, buy, get, minor }); hint is what is
+  // left to add for free delivery.
+  const amounts = (lines, charges, modeId, now = new Date()) => {
+    const live = liveDeals(charges?.deals, now), deals = [], used = new Set();
+    const gross = lines.reduce((sum, line) => sum + line.priceMinor * line.qty, 0);
+    let off = 0, hint = 0;
+    for (const deal of live) {
+      if (deal.kind !== 'buy_get' || gross < (deal.minSubtotalMinor || 0)) continue;
+      const units = lines.filter((line) => !used.has(line) && deal.productIds.includes(line.productId))
+        .flatMap((line) => (used.add(line), Array(line.qty).fill(line.priceMinor))).sort((a, b) => a - b);
+      const minor = units.slice(0, Math.floor(units.length / (deal.buy + deal.get)) * deal.get).reduce((sum, price) => sum + price, 0);
+      if (minor) { off += minor; deals.push({ ...deal, minor }); }
+    }
+    const computed = profileCartRouting.calculateOrderCharges(
+      [...lines.map((line) => ({ amountMinor: line.priceMinor, quantity: line.qty })), ...(off ? [{ amountMinor: -off }] : [])],
+      chargeSettings(charges, modeId),
+    );
+    const fee = modeId === 'delivery' ? computed.deliveryFeeMinor : 0;
+    const free = live.filter((deal) => fee && deal.kind === 'free_delivery');
+    if (free.some((deal) => computed.subtotalMinor >= (deal.minSubtotalMinor || 0))) {
+      deals.push({ kind: 'free_delivery', minor: fee });
+      computed.totalMinor -= fee;
+    } else if (free.length) hint = Math.min(...free.map((deal) => deal.minSubtotalMinor)) - computed.subtotalMinor;
+    return { ...computed, deals, hint };
+  };
+
+  // An applied offer's name in the page language: "Free delivery" or "Buy 1 get 1 free".
+  const dealLabel = (deal, words) => words[deal.kind].replace('{b}', deal.buy).replace('{g}', deal.get);
 
   // The rows a mode shows: tax, service (on-site, percent or flat) and delivery fee (delivery). A charge the page does not set is null.
   const chargeRows = (charges, modeId, computed) => {
@@ -47,6 +80,7 @@
       service: settings.servicePercent ? { percent: settings.servicePercent, minor: computed.serviceMinor }
         : settings.serviceFeeMinor ? { minor: computed.serviceMinor } : null,
       deliveryFee: settings.deliveryFeeMinor ? { minor: computed.deliveryFeeMinor } : null,
+      deals: computed.deals || [],
     };
   };
 
@@ -134,6 +168,7 @@
       rows.service && `${w.service}${rows.service.percent ? ` (${rows.service.percent}%)` : ''}: ${money(rows.service.minor)}`,
       rows.tax && `${w.taxes} (${rows.tax.percent}%): ${money(rows.tax.minor)}`,
       rows.deliveryFee && `${w.deliveryFees}: ${money(rows.deliveryFee.minor)}`,
+      ...(rows.deals || []).map((deal) => `${dealLabel(deal, w)}: -${money(deal.minor)}`),
     ].filter(Boolean);
     return [
       `${w.hello}\n${w.mode}: ${w[modeId]}`,
@@ -163,7 +198,7 @@
 
   globalThis.SiteCartOrder = Object.freeze({
     optionSummary,
-    segments, chargeSettings, amounts, chargeRows, isValidLine, optionsFromKey, itemFromLine,
+    segments, chargeSettings, amounts, chargeRows, dealLabel, words: (language) => WORDS[language] ?? WORDS.en, isValidLine, optionsFromKey, itemFromLine,
     toStored, fromStored, detailsText, isHandoffDestination, whatsappUrl, orderMessage,
   });
 })();

@@ -1573,6 +1573,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-screen p, .cart-screen h2 { margin: 0; }
   /* Shared: a vertical stack of rows, 8px apart. */
   .pay-field, .cart-block, .cart-items, .cart-sum-lines { display: flex; flex-direction: column; gap: var(--space-2); }
+  .cart-sum-deals { display: contents; }
   .cart-heading { font: 600 var(--fs-price)/normal 'Poppins', sans-serif; color: var(--primary); }
 
   .cart-item { display: flex; height: 101px; background: var(--white); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; }

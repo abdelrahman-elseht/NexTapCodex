@@ -1,6 +1,7 @@
 // Owns the owner app's local mirror of the profile-view section content and the editor section ids.
 // Excludes Worker rendering, validation rules (those live in profile-section-editor.tsx), and API transport.
 // Mirrors workers/phase1-foundation/src/profile-ui/profile-view-model.ts BusinessProfileViewModel; keep field names in sync.
+import type { OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
 
 export type ProfileImage = {
   src: string;
@@ -74,6 +75,8 @@ export type ProfileModel = {
   hiddenSections?: string[];
   /** Page currency code (EGP, SAR, ...); editors/currency.ts reads it, EGP when unset. */
   currency?: string | undefined;
+  /** Owner-made checkout offers (editors/order-deals-editor.tsx); mirror of the Worker's OrderDeal list. */
+  orderDeals?: OrderDeal[] | undefined;
   [extra: string]: unknown;
 };
 

@@ -1,5 +1,6 @@
 // Shared public profile data contracts and HTML boundary helpers. Page rendering lives in site/.
 import type { OrderCharges } from "../domain/order-charges";
+import type { OrderDeal } from "../domain/order-deals";
 import type { PageLoyalty } from "../domain/loyalty-page-line";
 import type { CatalogProductDetails } from "../domain/catalog";
 import type { PageCurrency, VisitorMessages } from "../domain/profile-visitor-settings";
@@ -106,6 +107,8 @@ export interface BusinessProfileViewModel {
   sectionOrder?: string[];
   hiddenSections?: string[];
   orderCharges?: OrderCharges;
+  /** Owner-made checkout offers (free delivery, buy X get Y); the cart applies the live ones (domain/order-deals.ts). */
+  orderDeals?: OrderDeal[];
   /** Stable published page identifier used only for selected interaction summaries. */
   analyticsPageId?: string;
   /** Action keys selected for analytics on this profile. */

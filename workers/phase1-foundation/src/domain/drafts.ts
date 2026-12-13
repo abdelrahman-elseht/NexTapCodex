@@ -6,6 +6,7 @@ import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
 import { validateProfileVisitorSettings } from "./profile-visitor-settings";
 import { validateOrderCharges } from "./order-charges";
+import { validateOrderDeals } from "./order-deals";
 import { validateProfileSectionLists } from "../profile-ui/profile-sections";
 import { validateProfileContentFields, validateProfileRatings, validateProfileSocialHandles } from "./profile-validation";
 
@@ -22,7 +23,10 @@ export async function updateSection(
     validateProfileContentFields(input.content);
     validateVodafoneCashNumber(input.content);
     validateProfileVisitorSettings(input.content);
-    if (input.content && typeof input.content === "object") validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
+    if (input.content && typeof input.content === "object") {
+      validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
+      validateOrderDeals((input.content as { orderDeals?: unknown }).orderDeals);
+    }
   }
   const page = await db.prepare("SELECT draft_revision FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL")
     .bind(input.pageId, input.businessId).first<{ draft_revision: number }>();
@@ -95,7 +99,10 @@ export async function createSection(
     validateProfileRatings(input.content);
     validateProfileSocialHandles(input.content);
     validateProfileContentFields(input.content);
-    if (input.content && typeof input.content === "object") validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
+    if (input.content && typeof input.content === "object") {
+      validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
+      validateOrderDeals((input.content as { orderDeals?: unknown }).orderDeals);
+    }
   }
   const now = new Date().toISOString();
   const references = collectMediaReferences(input.content);

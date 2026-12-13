@@ -15,7 +15,7 @@ interface Line { productId: string; name: string; qty: number; options: Array<{ 
 interface Choice { id: string; label: string }
 interface Group { id: string; label: string; choices: Choice[]; defaultId: string }
 interface Product { id: string; name: string; price: number; photo: string; options: Array<Group & { alt?: string; choices: Array<{ id: string; label: string; alt?: string }> }> }
-interface Rows { tax: { percent: number; minor: number } | null; service: { percent?: number; minor: number } | null; deliveryFee: { minor: number } | null }
+interface Rows { tax: { percent: number; minor: number } | null; service: { percent?: number; minor: number } | null; deliveryFee: { minor: number } | null; deals: unknown[] }
 interface Helpers {
   segments(modes: Array<{ id: string; label: { en?: string; ar?: string } }>, language: string): Array<{ id: string; label: string; icon: string }>;
   amounts(lines: Array<{ priceMinor: number; qty: number }>, charges: unknown, modeId: string): { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number };
@@ -91,7 +91,7 @@ describe("cart order helpers", () => {
   it("shows the flat service row without a percent and keeps the percent row for percent service", () => {
     const flat = { onsite: { taxPercent: 14, serviceFeeMinor: 114 } };
     const computed = helpers.amounts([{ priceMinor: 475, qty: 1 }], flat, "dine_in");
-    expect(helpers.chargeRows(flat, "dine_in", computed)).toEqual({ tax: { percent: 14, minor: 82 }, service: { minor: 114 }, deliveryFee: null });
+    expect(helpers.chargeRows(flat, "dine_in", computed)).toEqual({ tax: { percent: 14, minor: 82 }, service: { minor: 114 }, deliveryFee: null, deals: [] });
     const text = helpers.orderMessage({ language: "en", modeId: "dine_in", details: "Served at your table", orderNo: "NS-1",
       items: [{ ...honeyLine, qty: 1, priceMinor: 475, options: [] }], rows: helpers.chargeRows(flat, "dine_in", computed), totalMinor: 671, currency: "EGP" });
     expect(text).toContain("Service: 1.14 EGP");
@@ -101,9 +101,9 @@ describe("cart order helpers", () => {
   it("shows only the rows the charges set", () => {
     const computed = helpers.amounts([{ priceMinor: 1000, qty: 1 }], charges, "dine_in");
     expect(helpers.chargeRows(charges, "dine_in", computed)).toEqual({
-      tax: { percent: 14, minor: computed.taxMinor }, service: { percent: 12, minor: computed.serviceMinor }, deliveryFee: null,
+      tax: { percent: 14, minor: computed.taxMinor }, service: { percent: 12, minor: computed.serviceMinor }, deliveryFee: null, deals: [],
     });
-    expect(helpers.chargeRows(charges, "pickup", computed)).toEqual({ tax: { percent: 14, minor: computed.taxMinor }, service: null, deliveryFee: null });
+    expect(helpers.chargeRows(charges, "pickup", computed)).toEqual({ tax: { percent: 14, minor: computed.taxMinor }, service: null, deliveryFee: null, deals: [] });
   });
 
   it("treats a line as valid only while the catalog offers the same product, price and options", () => {
