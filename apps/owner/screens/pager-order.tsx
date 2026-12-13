@@ -25,7 +25,8 @@ export type PagerOrder = { table: string; name: string; items: Array<{ n: string
   /** The delivery form's building / floor / apartment line, kept apart from the street and area in `details`. */ building?: string;
   /** The guest's delivery instructions (gate code, landmark), kept apart from the address. */ instructions?: string;
   /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean;
-  /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean };
+  /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean;
+  /** A group order: its stamp also stamps this many other guests' cards (names never come to staff). */ groupStamps?: number };
 /** Marks the order on the server; true when it worked. The owner app and the cashier screen each pass their own route. */
 /** Another phone closed the order first: who confirmed it, or the guest said a waiter took it by hand. */
 export type MarkAlready = { by: string; guestCancelled: boolean };
@@ -83,7 +84,8 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}),
-    ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}) };
+    ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
+    ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) < 10 ? { groupStamps: raw.groupStamps as number } : {}) };
 }
 
 /** The `#order=` part for an order kept on this phone, so order history can open its card again (Done, Stamp). */
@@ -238,6 +240,10 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
           <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping} onClick={() => void stamp()}>{ar ? "ختم بطاقة الولاء" : "Stamp loyalty card"}</Button>
         </div>
       ))}
+      {order.groupStamps && (order.stamp || order.stampByPhone) && onStamp && !stamped ? (
+        <p className="text-xs text-muted-foreground">{ar ? `طلب جماعي: الختم يضيف ختمًا لـ ${order.groupStamps} من الضيوف على الطاولة أيضًا.`
+          : `Group order: the stamp also stamps ${order.groupStamps} other ${order.groupStamps === 1 ? "guest" : "guests"} at this table.`}</p>
+      ) : null}
       {stampError && <p role="alert" className="text-sm text-destructive">{stampError}</p>}
       {failed && <p role="alert" className="text-sm text-destructive">{ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again."}</p>}
     </section>

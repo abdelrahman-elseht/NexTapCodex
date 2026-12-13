@@ -43,12 +43,38 @@ export async function claimOrderByPhone(db: D1Database, input: OrderClaimInput, 
     .bind(input.orderId, input.businessId, input.pageId, input.key, input.last3, input.firstName, now.toISOString(), now.getTime() - ORDER_STAMP_HOURS * 3_600_000).run();
 }
 
-/** The order never reached staff: its claim goes too. */
+/** The order never reached staff: its claim goes too, with any group guests' claims. */
 export async function deleteOrderClaim(db: D1Database, orderId: string): Promise<void> {
-  await db.prepare("DELETE FROM loyalty_order_claims WHERE order_id=? AND stamped_at IS NULL").bind(orderId).run();
+  await db.batch([
+    db.prepare("DELETE FROM loyalty_order_claims WHERE order_id=? AND stamped_at IS NULL").bind(orderId),
+    db.prepare("DELETE FROM loyalty_group_claims WHERE order_id=? AND stamped_at IS NULL").bind(orderId),
+  ]);
 }
 
+export type GroupMemberClaim = { key: string; last3: string; firstName: string | null };
+
+/**
+ * A group order (guests at one table sent their items by QR to one phone): the other guests who added a number get a
+ * claim each, so the order's one stamp tap stamps their cards too. Only when the business has loyalty on and the owner
+ * chose "members" for group orders; one write. Returns how many claims were made (0 when the owner chose "owner").
+ * The caller passes distinct numbers that are not the order owner's, at most one per item ordered beyond the owner's.
+ */
+export async function createGroupClaims(db: D1Database, input: { orderId: string; businessId: string; pageId: string; members: GroupMemberClaim[] }, now: Date): Promise<number> {
+  const members = input.members.slice(0, MAX_GROUP_MEMBERS);
+  if (!members.length) return 0;
+  const rows = members.map(() => "(?,?,?,?,?,?,?,?)").join(",");
+  const values = members.flatMap((member, index) => [input.orderId, index + 1, input.businessId, input.pageId, member.key, member.last3, member.firstName, now.toISOString()]);
+  const result = await db.prepare(`INSERT INTO loyalty_group_claims (order_id,seq,business_id,page_id,phone_key,phone_last3,first_name,created_at)
+    SELECT * FROM (VALUES ${rows}) WHERE EXISTS (SELECT 1 FROM loyalty_programs WHERE business_id=? AND enabled=1 AND group_stamps='members')`)
+    .bind(...values, input.businessId).run();
+  return result.meta.changes ?? 0;
+}
+
+/** At most this many other guests in one group order get a stamp (a table of 10). */
+export const MAX_GROUP_MEMBERS = 9;
+
 type ClaimRow = { phone_key: string; phone_last3: string; first_name: string | null; stamped_at: string | null };
+type GroupClaimRow = { seq: number; phone_key: string; phone_last3: string; first_name: string | null };
 
 /**
  * One stamp for one order, with the order's phone number. Refused when the order is unknown, older than
@@ -57,19 +83,44 @@ type ClaimRow = { phone_key: string; phone_last3: string; first_name: string | n
  * message with the count.
  */
 export async function stampOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date):
-  Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string }> {
+  Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
   const since = new Date(now.getTime() - ORDER_STAMP_HOURS * 3_600_000).toISOString();
   const claim = await db.prepare(`SELECT phone_key,phone_last3,first_name,stamped_at FROM loyalty_order_claims
     WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?`).bind(orderId, actor.businessId, actor.pageId, since).first<ClaimRow>();
   if (!claim) throw new DomainError("order_not_found", 404);
   if (claim.stamped_at) throw new DomainError("already_stamped", 409);
+  const groupStamped = await stampGroupClaims(db, actor, orderId, idempotencyKey, since, now);
   const result = await stampCard(db, actor, { key: claim.phone_key, last3: claim.phone_last3, idempotencyKey, ...(claim.first_name ? { firstName: claim.first_name } : {}) }, now);
   await db.batch([
     db.prepare("UPDATE loyalty_order_claims SET stamped_at=? WHERE order_id=? AND stamped_at IS NULL").bind(now.toISOString(), orderId),
     db.prepare("UPDATE pager_order_guard SET state='done',closed_by=? WHERE id=? AND page_id=? AND state='waiting'").bind(actor.cashierName.slice(0, 40), orderId, actor.pageId),
   ]);
   return { card: result.card, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, claim.phone_key),
-    rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr };
+    rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
+}
+
+/**
+ * The group guests' cards for an order (createGroupClaims), stamped before the order owner's with the same rules: a card
+ * still inside the gap between stamps, or a cashier at today's cap, is skipped without stopping the others. Each claim is
+ * marked as soon as its card is stamped, so a second tap (after the owner's card said "too soon") never stamps it twice.
+ * Returns the cards stamped. Reads nothing when the order has no group claims.
+ */
+async function stampGroupClaims(db: D1Database, actor: StampActor, orderId: string, idempotencyKey: string, since: string, now: Date): Promise<number> {
+  const claims = (await db.prepare(`SELECT seq,phone_key,phone_last3,first_name FROM loyalty_group_claims
+    WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=? AND stamped_at IS NULL ORDER BY seq`)
+    .bind(orderId, actor.businessId, actor.pageId, since).all<GroupClaimRow>()).results ?? [];
+  let stamped = 0;
+  for (const member of claims) {
+    try {
+      await stampCard(db, actor, { key: member.phone_key, last3: member.phone_last3, idempotencyKey: `${idempotencyKey.slice(0, 60)}:g${member.seq}`,
+        ...(member.first_name ? { firstName: member.first_name } : {}) }, now);
+      stamped += 1;
+    } catch (error) {
+      if (!(error instanceof DomainError) || (error.code !== "too_soon" && error.code !== "cashier_daily_cap")) throw error;
+    }
+    await db.prepare("UPDATE loyalty_group_claims SET stamped_at=? WHERE order_id=? AND seq=? AND stamped_at IS NULL").bind(now.toISOString(), orderId, member.seq).run();
+  }
+  return stamped;
 }
 
 /** The card token of an existing card, for the WhatsApp message with the count. Reads one row, writes nothing. */

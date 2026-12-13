@@ -133,7 +133,9 @@ self.addEventListener("push", (event) => {
     ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
     ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: payload.bu.slice(0, 100) } : {}),
-    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}) };
+    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
+    // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
+    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}) };
   const where = mode ? words[mode] : `${words.table} ${table}`;
   const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
   // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not

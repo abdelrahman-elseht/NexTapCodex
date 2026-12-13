@@ -210,6 +210,20 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
             </div>
           )}
         </fieldset>
+        <fieldset className="grid gap-2 text-sm">
+          <legend className="font-medium">{tr("Group orders", "الطلبات الجماعية")}</legend>
+          <p className="text-muted-foreground">{tr("Friends at one table can send their items to one phone with a code, and that phone sends one order. Staff see one order with the table and the name of the guest who sent it.",
+            "يمكن للأصدقاء على طاولة واحدة إرسال طلباتهم إلى هاتف واحد بكود، ويرسل هذا الهاتف طلبًا واحدًا. يرى الموظفون طلبًا واحدًا برقم الطاولة واسم من أرسله.")}</p>
+          {(["owner", "members"] as const).map((choice) => (
+            <label key={choice} className="flex items-start gap-2">
+              <input type="radio" name="loyalty-group" className="mt-1 size-4 shrink-0" checked={(program.groupStamps ?? "owner") === choice} onChange={() => setProgram({ ...program, groupStamps: choice })} />
+              <span>{choice === "owner" ? tr("One stamp, for the guest who sends the order", "ختم واحد لمن يرسل الطلب")
+                : tr("A stamp for each guest who added their number", "ختم لكل ضيف أضاف رقمه")}
+                {choice === "members" && <span className="block text-muted-foreground">{tr("Never more stamps than items ordered. The wait between stamps and the cashier's daily limit still apply.",
+                  "لا تزيد الأختام عن عدد الأصناف المطلوبة. المدة بين الختمين والحد اليومي للكاشير ما زالا يسريان.")}</span>}</span>
+            </label>
+          ))}
+        </fieldset>
         {errorAt("program")}
         <Button type="button" className="justify-self-start" disabled={busy} onClick={saveProgram}>{tr("Save program", "حفظ البرنامج")}</Button>
       </section>

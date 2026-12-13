@@ -10,7 +10,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
-import { createOrderClaim, deleteOrderClaim, guestCard, isCardToken } from "../domain/loyalty-guest";
+import { createGroupClaims, createOrderClaim, deleteOrderClaim, guestCard, isCardToken, MAX_GROUP_MEMBERS, type GroupMemberClaim } from "../domain/loyalty-guest";
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 const deviceCookie = "nx_pager";
@@ -37,6 +37,10 @@ const schema = z.object({
   note: z.string().trim().max(100).optional(),
   items: z.array(z.object({ name: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(99),
     options: z.array(z.string().trim().min(1).max(60)).max(8).optional() }).strict()).min(1).max(40),
+  // A group order (table orders only): the other guests at the table who sent their items to this phone by QR
+  // (group-cart.js) with a WhatsApp number. Never shown to staff; used only for stamps when the owner chose "members".
+  members: z.array(z.object({ phone: z.string().max(40), name: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional() }).strict())
+    .max(MAX_GROUP_MEMBERS).optional(),
 }).strict().superRefine((order, ctx) => {
   if (order.mode === "dine_in" && !order.tableNumber) ctx.addIssue({ code: "custom", path: ["tableNumber"], message: "required" });
   if (order.mode !== "delivery" && !order.customerName) ctx.addIssue({ code: "custom", path: ["customerName"], message: "required" });
@@ -106,19 +110,21 @@ router.post("/api/pager/:slug", async (c) => {
   // With a number and loyalty on, the order can be stamped with one tap and the guest's phone gets its private card token
   // (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
   const cardToken = phone ? await orderClaim(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, phone, name: order.customerName ?? "" }) : null;
+  const group = !remote && order.members?.length && page.loyaltyOn === 1
+    ? await groupClaims(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, owner: phone, members: order.members, items: order.items }) : 0;
   const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}),
     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
     ...(order.mode === "delivery" && order.building ? { building: order.building } : {}),
     ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
-    ...(cardToken ? { stamp: true } : {}),
+    ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
     // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
     ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}),
     items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it.
   if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}) }, 202);
-  await Promise.all([releaseOrder(c.env.DB, page.pageId, guard.orderId), cardToken ? deleteOrderClaim(c.env.DB, guard.orderId) : null]);
+  await Promise.all([releaseOrder(c.env.DB, page.pageId, guard.orderId), cardToken || group ? deleteOrderClaim(c.env.DB, guard.orderId) : null]);
   return c.json({ error: "staff_unavailable" }, 503);
 });
 
@@ -178,6 +184,29 @@ async function orderClaim(env: Env, input: { orderId: string; businessId: string
   const firstName = input.name.trim().split(/\s+/)[0]?.slice(0, 40) || null;
   return createOrderClaim(env.DB, loyaltyCardSecret(env), { orderId: input.orderId, businessId: input.businessId, pageId: input.pageId,
     key: await phoneKey(secret, input.businessId, input.phone), last3: input.phone.slice(-3), firstName }, new Date());
+}
+
+/**
+ * The group guests' stamp claims (domain/loyalty-guest.ts createGroupClaims): numbers that read as a phone, each once and
+ * not the order owner's, and at most one stamp per item ordered, so 3 drinks never stamp 5 cards (the owner's own stamp
+ * takes one of them when the order carries a number). Returns how many guests will be stamped with the order (0 when
+ * the owner chose "owner" stamps, or loyalty secrets are missing).
+ */
+async function groupClaims(env: Env, input: { orderId: string; businessId: string; pageId: string; owner: string | null;
+  members: Array<{ phone: string; name?: string | undefined }>; items: Array<{ quantity: number }> }): Promise<number> {
+  let secret: string;
+  try { secret = loyaltyPhoneSecret(env); } catch { return 0; }
+  const room = input.items.reduce((sum, item) => sum + item.quantity, 0) - (input.owner ? 1 : 0);
+  const seen = new Set(input.owner ? [input.owner] : []);
+  const members: GroupMemberClaim[] = [];
+  for (const member of input.members) {
+    const phone = normalizePhone(member.phone);
+    if (!phone || seen.has(phone) || members.length >= Math.min(room, MAX_GROUP_MEMBERS)) continue;
+    seen.add(phone);
+    const firstName = (member.name ?? "").split(/\s+/)[0]?.slice(0, 40) || null;
+    members.push({ key: await phoneKey(secret, input.businessId, phone), last3: phone.slice(-3), firstName });
+  }
+  return createGroupClaims(env.DB, { orderId: input.orderId, businessId: input.businessId, pageId: input.pageId, members }, new Date());
 }
 
 // The guest's private stamp card on this page (domain/loyalty-guest.ts): one D1 read, no write. POST keeps the token out

@@ -54,6 +54,8 @@ router.put(owner + "/settings", async (context) => {
     cooldownMinutes: z.number().int().min(0).max(1440), cashierDailyCap: z.number().int().min(1).max(2000),
     // the line under the guest's optional number at checkout: the program's default text, the owner's own (both languages), or none
     lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
+    // a group order (guests' items sent by QR to one phone): stamp only the guest who placed it, or each guest who added a number too
+    groupStamps: z.enum(["owner", "members"]).default("owner"),
     // Fewer stamps needed: cards already past the new count get their free item now ("reward", the default), or stop one short ("cap").
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
