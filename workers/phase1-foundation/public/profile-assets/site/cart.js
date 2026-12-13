@@ -462,6 +462,7 @@
     // An order the server saved (its id and the request body), kept as { id, at, body } on this phone until staff confirm
     // it, and the cart empties for a next round. Table orders call it here; delivery and pickup orders from phone.js once
     // their order reaches staff phones. No id: nothing was saved, and the cart stays as it was.
+    let unsentBody = null, lost = {};
     const keepSentOrder = (id, body) => {
       if (!id) return;
       try { localStorage.setItem(SENT_KEY, JSON.stringify({ id, at: Date.now(), body: { ...body, idempotencyKey: undefined } })); } catch { /* storage is optional */ }
@@ -595,6 +596,7 @@
                 <p class="cf-hint">${esc(CF.onsite.text)}</p>
               </section>`}
               ${!viaWA && pagerSent ? `<p class="cf-thanks">${esc(CF.onsite.thanks)}</p>` : ''}
+              ${!viaWA && !pagerSent && unsentBody ? `<button class="cf-ghost" type="button" data-cf-code>${SiteCopy.t('Show order code')}</button>` : ''}
             </div>
           </article>
           <div class="cf-slot" aria-hidden="true"></div>
@@ -607,7 +609,7 @@
       cfKey = e => { if (e.key === 'Escape') closeConfirmReceipt(); };
       document.addEventListener('keydown', cfKey);
       // a tap anywhere outside the receipt closes it (the overlay itself, not the receipt or its buttons)
-      host.addEventListener('click', e => { if (e.target === host) closeConfirmReceipt(); });
+      host.addEventListener('click', e => { if (e.target === host) closeConfirmReceipt(); if (e.target.closest('[data-cf-code]')) window.SiteWaiterCode?.(unsentBody); });
       if (viaWA) {
         const cancel = host.querySelector('[data-cf-cancel]');
         // at zero the same tab goes to WhatsApp (as final-next does): a new tab would be blank on iOS Safari
@@ -725,16 +727,22 @@
         try {
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
           if (endpoint) {
+            const items = ITEMS.map(item => ({
+              name: item.name,
+              quantity: item.qty,
+              options: item.options.map(option => `${option.name}: ${option.value}`),
+            }));
+            // the same order again after a send whose answer never came (it may have arrived): the same id, so the
+            // server answers "already received" instead of taking it twice
+            const sig = JSON.stringify([details.tableNumber, items]);
             body = { ...SitePagerRequest.body({
               tableNumber: details.tableNumber,
               customerName: details.name,
               note: details.note,
-              items: ITEMS.map(item => ({
-                name: item.name,
-                quantity: item.qty,
-                options: item.options.map(option => `${option.name}: ${option.value}`),
-              })),
+              items,
+              ...(lost.sig === sig ? { idempotencyKey: lost.key } : {}),
             }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}), ...window.SiteGroupCart?.body() };
+            lost = { sig, key: body.idempotencyKey };   // kept until the server saves it (cleared below)
             const response = await fetch(endpoint, {
               // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits
               method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -760,6 +768,7 @@
               }
             }
             sent = response.status === 202;
+            if (sent) lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
             // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the
             // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
             if (sent) {
@@ -770,6 +779,7 @@
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }
         finally { button.disabled = waiting; }
+        unsentBody = sent ? null : body;   // not sent (weak internet): the receipt offers the order code a waiter scans
         showConfirmReceipt(sent);
         keepSentOrder(saved, body);
         return;

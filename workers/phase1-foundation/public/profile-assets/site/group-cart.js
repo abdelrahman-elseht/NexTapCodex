@@ -15,8 +15,8 @@
   const CART = `nextap:cart:${pageId}`, GROUP = `nextap:group:${pageId}`;
   const HOUR = 36e5, MAX_MEMBERS = 9;
   const w = ar
-    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من' }
-    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', old: 'This code is old. Ask for a new one.', other: 'This code is for another place', friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from' };
+    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', old: 'This code is old. Ask for a new one.', other: 'This code is for another place', friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   const group = () => { const g = read(GROUP); return g && Date.now() - g.at < 6 * HOUR && Array.isArray(g.members) ? g : { at: Date.now(), ids: [], members: [] }; };
@@ -25,7 +25,9 @@
   const field = id => document.getElementById(id)?.value || '';
   const guest = read('nextap:guest') || {};
 
-  // A code is base64url of { v, i, t, n, p, l }: l lines are [productId, name, qty, priceMinor, [[option, value]...]].
+  // A code is base64url of { v, i, t, n, p, l }, kept short so the QR stays easy to scan: a line is [the product id's last
+  // 6 characters, qty, [[option group, choice] indexes]]. Names and prices come from this page's own menu on the phone
+  // that scans it, never from the code; the cart marks an item that is sold out or gone, as for any kept cart.
   // Deflated where the browser can ('z'), plain JSON otherwise ('j').
   const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64 = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -40,6 +42,20 @@
     return JSON.parse(new TextDecoder().decode(text[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes));
   };
   const here = () => location.origin + location.pathname;
+  const catalog = () => { try { return globalThis.SiteCatalogData.embedded().PRODUCTS || []; } catch { return []; } };
+  const toCode = l => {
+    const product = catalog().find(p => p.id === l.productId);
+    return product && [l.productId.slice(-6), l.qty, l.options.map(o => {
+      const g = product.options.findIndex(group => group.label === o.name);
+      return [g, product.options[g]?.choices.findIndex(c => c.label === o.value) ?? -1];
+    })];
+  };
+  const fromCode = ([tail, qty, picks]) => {
+    const product = typeof tail === 'string' && catalog().find(p => p.id.endsWith(tail));
+    if (!product || !Array.isArray(picks)) return null;
+    const options = picks.map(([g, c]) => ({ name: product.options[g]?.label, value: product.options[g]?.choices[c]?.label }));
+    return options.every(o => o.name && o.value) && { productId: product.id, name: product.name, quantity: qty, priceMinor: Math.round(product.price * 100), options };
+  };
 
   // the friend's items join this cart: the same product with the same choices adds up (99 at most), as a second add would
   const merge = async packed => {
@@ -49,7 +65,7 @@
     if (!(Date.now() - code.t < 3 * HOUR)) return w.old;
     const g = group();
     if (g.ids.includes(code.i)) return w.again;
-    const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(l => ({ productId: l[0], name: l[1], quantity: l[2], priceMinor: l[3], options: (l[4] || []).map(([name, value]) => ({ name, value })) })) }, Date.now()) || [];
+    const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(fromCode).filter(Boolean) }, Date.now()) || [];
     if (!lines.length) return w.other;
     const mine = order.fromStored(read(CART), Date.now()) || [];
     const key = l => JSON.stringify([l.productId, l.options.map(o => [o.name, o.value])]);
@@ -89,31 +105,24 @@
     document.body.append(dialog);
     return dialog;
   };
-  const paint = html => { ui().innerHTML = `<p class="cart-card-title">${esc(w.title)}</p>${html}<button type="button" data-gc="close">${esc(w.close)}</button>`; };
+  const paint = (html, title = w.title) => { ui().innerHTML = `<p class="cart-card-title">${esc(title)}</p>${html}<button type="button" data-gc="close">${esc(w.close)}</button>`; };
   const members = () => {
     const names = group().members.map(m => m.name || w.friend);
     return `<p class="pay-note" data-gc-members>${names.length ? `${esc(w.from)}: ${esc(names.join(', '))}` : ''}</p>`;
   };
   const menu = () => paint(`${members()}<button class="gc-main" type="button" data-gc="scan">${esc(w.scan)}</button><button type="button" data-gc="show">${esc(w.send)}</button>`);
 
-  const showView = async () => {
-    const lines = order.fromStored(read(CART), Date.now()) || [];
-    if (!lines.length) return paint(`<p class="pay-note">${esc(w.empty)}</p>`);
-    const name = (field('cart-name') || guest.name || '').trim().slice(0, 40);
-    const phone = phoneOf(field('cart-phone') || guest.phone);
-    const id = crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
-    const value = `${here()}#gc=${await pack({ v: 1, i: id, t: Date.now(), n: name, p: phone, l: lines.map(l => [l.productId, l.name, l.qty, l.priceMinor, l.options.map(o => [o.name, o.value])]) })}`;
-    if (value.length > 1100) return paint(`<p class="pay-note">${esc(w.many)}</p>`);
-    paint(`<p class="pay-note">${esc(w.show)}</p><canvas aria-label="QR"></canvas>${data?.loyalty?.group && !phone ? `<p class="pay-note">${esc(w.stamp)}</p>` : ''}<button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
+  // NexTap's own QR drawing: the gold gradient, the N mark in the middle and the swarm animation (the component settles
+  // without the swarm under reduced motion), into the window's canvas
+  const drawCode = (value, size = 260) => {
     const canvas = dialog.querySelector('canvas');
     const draw = () => {
-      const size = 260, ink = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#111111';
       try {
-        globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { value, size, showLogo: false, shown: true, paper: '#ffffff', gradient: { angle: 0, stops: [[0, ink], [1, ink]] }, labels: { label: 'QR' } });
-        // the swarm sizes its store by devicePixelRatio then resets width: sized again so the code is not cut on a 3x phone
-        const dpr = Math.max(1, window.devicePixelRatio || 1);
-        canvas.width = canvas.height = Math.round(size * dpr);
+        const qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { value, size, showLogo: true, shown: false, paper: '#ffffff', labels: { label: 'QR' } });
+        // the swarm sets the width attribute back after sizing for devicePixelRatio: sized again so a 3x phone shows it whole
+        canvas.width = canvas.height = Math.round(size * Math.max(1, window.devicePixelRatio || 1));
         canvas.style.width = canvas.style.height = `${size}px`;
+        qr.update({ shown: true });
       } catch { canvas.replaceWith(Object.assign(document.createElement('p'), { className: 'pay-note', textContent: w.many })); }
     };
     if (globalThis.GoldQrSwarm) return draw();
@@ -121,6 +130,29 @@
     script.src = '/profile-assets/site/assets/vendor/gold-qr-swarm.js';
     script.onload = draw;
     document.head.append(script);
+  };
+
+  // The order code for the waiter: when the order could not be sent (weak internet) or while it waits, the waiter scans
+  // it on the staff screen (apps/owner/screens/counter/order-code-scan.tsx) and it reaches the staff phones. Its id is the
+  // id this phone gave the order, so an order that did arrive is not sent twice. No prices: staff read names and quantities.
+  const waiterCode = async body => {
+    const value = `NXO1:${await pack({ i: body.idempotencyKey, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '',
+      l: body.items.map(i => [i.name, i.quantity, i.options || []]) })}`;
+    if (value.length > 900) return paint(`<p class="pay-note">${esc(w.many)}</p>`);
+    paint(`<p class="pay-note">${esc(w.waiter)}</p><canvas aria-label="QR"></canvas>`, w.order);
+    drawCode(value, 280);
+  };
+
+  const showView = async () => {
+    const lines = order.fromStored(read(CART), Date.now()) || [];
+    if (!lines.length) return paint(`<p class="pay-note">${esc(w.empty)}</p>`);
+    const name = (field('cart-name') || guest.name || '').trim().slice(0, 40);
+    const phone = phoneOf(field('cart-phone') || guest.phone);
+    const id = crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
+    const value = `${here()}#gc=${await pack({ v: 1, i: id, t: Date.now(), n: name, p: phone, l: lines.map(toCode).filter(Boolean) })}`;
+    if (value.length > 480) return paint(`<p class="pay-note">${esc(w.many)}</p>`);
+    paint(`<p class="pay-note">${esc(w.show)}</p><canvas aria-label="QR"></canvas>${data?.loyalty?.group && !phone ? `<p class="pay-note">${esc(w.stamp)}</p>` : ''}<button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
+    drawCode(value);
   };
 
   const status = text => { const el = dialog?.querySelector('[role="status"]'); if (el) el.textContent = text; };
@@ -173,5 +205,11 @@
     },
     done: () => { try { localStorage.removeItem(GROUP); } catch { /* storage is optional */ } },
   });
+  globalThis.SiteWaiterCode = body => {
+    if (!esc || !body?.idempotencyKey || !Array.isArray(body.items)) return;
+    ui();
+    waiterCode(body);
+    if (!dialog.open) dialog.showModal();
+  };
   globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show ? open() : fromAddress()) : undefined), { pack, unpack });
 })();

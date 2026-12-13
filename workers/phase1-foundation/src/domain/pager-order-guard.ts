@@ -25,7 +25,10 @@ export const repeatWindowMs = 10 * 60_000;
 
 export type GuardResult =
   | { ok: true; orderId: string; flagged: boolean; repeat: boolean }
-  | { ok: false; reason: "device" | "table"; retryAfterSeconds: number };
+  | { ok: false; reason: "device" | "table"; retryAfterSeconds: number }
+  // the guest's phone names its order (its idempotency key): an id already taken is the same order sent twice
+  // (a double tap, a retry, or the waiter scanning the guest's order code), answered as already received
+  | { ok: false; reason: "known" };
 
 /** A table number as the guard counts it: "a3" and "A3" are the same table. */
 export const tableKey = (tableNumber: string) => tableNumber.trim().toUpperCase().slice(0, 12);
@@ -45,13 +48,14 @@ export async function repeatKey(pageId: string, table: string, lines: Array<{ na
   return Array.from(digest.slice(0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: number | null; ignored: number; blocked: number; repeats: number };
+type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: number | null; ignored: number; blocked: number; repeats: number; known: number };
 
-/** One D1 round trip: reads this phone's and this table's recent rows, then writes the order (or one 'blocked' row). */
-export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; repeatKey?: string; now?: number; newId?: () => string }): Promise<GuardResult> {
+/** One D1 round trip: reads this phone's and this table's recent rows, then writes the order (or one 'blocked' row).
+ * orderId: the id the guest's phone gave the order; the first copy of an id wins, a second writes nothing. */
+export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; repeatKey?: string; now?: number; newId?: () => string; orderId?: string }): Promise<GuardResult> {
   const now = input.now ?? Date.now();
   const newId = input.newId ?? (() => crypto.randomUUID());
-  const orderId = newId();
+  const orderId = input.orderId ?? newId();
   const table = tableKey(input.table);
   const deviceSince = now - deviceGapMs;
   const waitingSince = now - waitingWindowMs;
@@ -64,11 +68,13 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
         (SELECT MIN(created_at) FROM pager_order_guard WHERE page_id=?1 AND table_key=?4 AND state='waiting' AND created_at>?5) AS oldestWaiting,
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state='ignored' AND created_at>?6) AS ignored,
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state='blocked' AND created_at>?6) AS blocked,
-        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND table_key=?4 AND repeat_key=?7 AND state!='blocked' AND created_at>?8) AS repeats`)
-      .bind(pageId, device, deviceSince, table, waitingSince, flagSince, input.repeatKey ?? null, now - repeatWindowMs),
+        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND table_key=?4 AND repeat_key=?7 AND state!='blocked' AND created_at>?8) AS repeats,
+        (SELECT COUNT(*) FROM pager_order_guard WHERE id=?9) AS known`)
+      .bind(pageId, device, deviceSince, table, waitingSince, flagSince, input.repeatKey ?? null, now - repeatWindowMs, orderId),
     db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,repeat_key)
         SELECT ?1,?2,?3,?4,'waiting',?5,?9
-        WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE page_id=?2 AND device_key=?4 AND state!='blocked' AND created_at>?6)
+        WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1)
+          AND NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE page_id=?2 AND device_key=?4 AND state!='blocked' AND created_at>?6)
           AND (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?2 AND table_key=?3 AND state='waiting' AND created_at>?7) < ?8
         RETURNING id`)
       .bind(orderId, pageId, table, device, now, deviceSince, waitingSince, tableWaitingMax, input.repeatKey ?? null),
@@ -84,11 +90,22 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
     const flagged = Number(stats.ignored ?? 0) >= flagAfterIgnored || Number(stats.blocked ?? 0) >= flagAfterBlocked;
     return { ok: true, orderId, flagged, repeat: Number(stats.repeats ?? 0) > 0 };
   }
+  if (Number(stats.known ?? 0) > 0) return { ok: false, reason: "known" };
   if (stats.lastDevice != null) {
     return { ok: false, reason: "device", retryAfterSeconds: Math.max(1, Math.ceil((Number(stats.lastDevice) + deviceGapMs - now) / 1000)) };
   }
   const oldest = stats.oldestWaiting != null ? Number(stats.oldestWaiting) : now;
   return { ok: false, reason: "table", retryAfterSeconds: Math.max(1, Math.ceil((oldest + waitingWindowMs - now) / 1000)) };
+}
+
+/** A guest's order brought in by staff: the waiter scanned the order code on the guest's phone (its own id, made by
+ * that phone). No limits apply (staff chose to send it), but the first copy of an id still wins: false when the order
+ * already reached the restaurant (sent from the guest's phone, or scanned before), and nothing is written. */
+export async function takeScannedOrder(db: D1Database, input: { pageId: string; table: string; device: string; orderId: string; now?: number }): Promise<boolean> {
+  const row = await db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at)
+      SELECT ?1,?2,?3,?4,'waiting',?5 WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1) RETURNING id`)
+    .bind(input.orderId, input.pageId, tableKey(input.table), input.device, input.now ?? Date.now()).first();
+  return Boolean(row);
 }
 
 /** The ring reached no phone: the order never happened, so it must not hold the guest's next try or the table's place. */

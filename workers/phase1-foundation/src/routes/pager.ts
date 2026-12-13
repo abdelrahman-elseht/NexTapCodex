@@ -99,9 +99,13 @@ router.post("/api/pager/:slug", async (c) => {
     setCookie(c, deviceCookie, phoneId, { path: "/api/pager", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
   }
   const guardTable = remote ? await remoteKey(order.mode as "delivery" | "pickup", page.pageId, phone!) : order.tableNumber!;
+  // The order's id is the guest phone's idempotency key, so the same order sent twice (or scanned by a waiter after it
+  // arrived) is one order: the second copy writes nothing and rings no one.
+  const orderId = order.idempotencyKey.toLowerCase();
   const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip),
-    repeatKey: await repeatKey(page.pageId, guardTable, order.items) });
+    repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId });
   if (!guard.ok) {
+    if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
     const message = guard.reason === "table" ? "This table already has orders waiting. Please ask a staff member." : "You just sent an order. You can send another in {n} min.";
     return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
@@ -178,7 +182,7 @@ router.post("/api/pager/:slug/cancel", async (c) => {
   return c.json({ state: "cancelled" });
 });
 
-async function orderClaim(env: Env, input: { orderId: string; businessId: string; pageId: string; phone: string; name: string }): Promise<string | null> {
+export async function orderClaim(env: Env, input: { orderId: string; businessId: string; pageId: string; phone: string; name: string }): Promise<string | null> {
   let secret: string;
   try { secret = loyaltyPhoneSecret(env); } catch { return null; }
   const firstName = input.name.trim().split(/\s+/)[0]?.slice(0, 40) || null;

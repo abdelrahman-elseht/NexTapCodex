@@ -14,15 +14,6 @@ const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 const FALLBACK_SECONDARY = "#c9a34e";
 const CONFETTI_GOLD = "#f6c945";
 
-/** Relative luminance of a #rrggbb colour (WCAG). */
-function luminance(hex: string): number {
-  const channel = (offset: number) => {
-    const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
-
 const COPY = {
   en: {
     title: "Your free item", only: "This page only shows a code for the cashier. No login or payment.",
@@ -85,9 +76,13 @@ const SCRIPT = `(() => {
     if (!swarm) return false;
     const canvas = document.createElement("canvas");
     box.append(canvas);
-    const ink = body.dataset.ink;
-    swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: false, shown: true, paper: "#ffffff",
-      gradient: { angle: 0, stops: [[0, ink], [1, ink]] }, labels: { label: box.dataset.label } });
+    // NexTap's own drawing: the gold gradient, the N mark in the middle and the swarm animation (the component settles
+    // without the swarm under reduced motion). It starts as the gift reveal fades.
+    const qr = swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: true, shown: false, paper: "#ffffff", labels: { label: box.dataset.label } });
+    // the swarm sets the width attribute back to 248 after sizing for devicePixelRatio: sized again so a 3x phone shows it whole
+    canvas.width = canvas.height = Math.round(248 * Math.max(1, window.devicePixelRatio || 1));
+    canvas.style.width = canvas.style.height = "248px";
+    setTimeout(() => qr.update({ shown: true }), still ? 0 : 1500);
     return true;
   };
   const reveal = () => {
@@ -130,7 +125,6 @@ export function renderFreeItemPage(page: FreeItemPage, options: FreeItemPageOpti
   const copy = ar ? COPY.ar : COPY.en;
   const primary = page.primary ?? sitePageColor;
   const secondary = page.secondary ?? FALLBACK_SECONDARY;
-  const ink = luminance(primary) < 0.2 ? primary : "#1d1b1a";
   const reward = ((ar ? page.rewardAr : page.rewardEn).trim()) || copy.fallbackReward;
   const name = page.businessName;
   const logoSrc = page.logo && (page.logo.mediaAssetId || page.logo.src) ? siteImageSrc(page.mediaBasePath, page.logo) : "";
@@ -152,7 +146,7 @@ export function renderFreeItemPage(page: FreeItemPage, options: FreeItemPageOpti
 ${share.join("\n")}
 <style nonce="${nonce}">:root{--primary:${primary};--secondary:${secondary}}${STYLE}</style>
 </head>
-<body data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-ink="${ink}" data-confetti="${primary},${secondary},${CONFETTI_GOLD}">
+<body data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-confetti="${primary},${secondary},${CONFETTI_GOLD}">
 <main class="card">
 <div class="brand">${logo}<span class="name">${escapeHtml(name)}</span></div>
 <h1>${escapeHtml(copy.title)}</h1>

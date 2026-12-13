@@ -9,15 +9,17 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signInCashier } from "../domain/counter";
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
-import { pagerPublicKeyCacheBust } from "../domain/pager-push";
 import { subscriptionInput } from "./owner-pager";
 import { cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
-import { markPagerOrder } from "../domain/pager-order-guard";
-import { claimOrderByPhone, stampOrder } from "../domain/loyalty-guest";
+import { deviceKey, markPagerOrder, releaseOrder, takeScannedOrder } from "../domain/pager-order-guard";
+import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
+import { tableNumberWithin } from "../domain/pager-tables";
+import { orderClaim } from "./pager";
+import { claimOrderByPhone, deleteOrderClaim, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, orderStampAnswer } from "./owner-loyalty";
 import { getLateMinutes } from "../domain/late-order-settings";
 
@@ -102,6 +104,50 @@ router.post(counter + "/orders/:orderId", async (context) => {
   const result = await markPagerOrder(context.env.DB, lock.pageId, orderId, body.action, lock.cashierName ?? lock.label ?? "");
   if (!result.ok) return context.notFound();
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
+});
+
+// The waiter scanned a guest's order code (the QR on the guest's phone when its order could not be sent, or while it
+// waits): the order reaches the staff phones as if the guest had sent it. The code is the guest's, so every field is
+// checked as the guest route checks it, and the first copy of the order id wins: an order that already arrived (or was
+// scanned) answers { already: true } and writes and rings nothing. No prices travel; staff see names and quantities.
+const oneLine = /^[^\p{Cc}]+$/u;
+const scannedOrder = z.object({
+  orderId: z.string().uuid(),
+  tableNumber: z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9-]+$/),
+  customerName: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional(),
+  phone: z.string().max(40).optional(),
+  note: z.string().trim().max(100).refine((value) => value === "" || oneLine.test(value)).optional(),
+  items: z.array(z.object({ name: z.string().trim().min(1).max(80).regex(oneLine), quantity: z.number().int().min(1).max(99),
+    options: z.array(z.string().trim().min(1).max(60).regex(oneLine)).max(8).optional() }).strict()).min(1).max(40),
+}).strict();
+router.post(counter + "/orders/scan", async (context) => {
+  const denied = await requireCounter(context, false);
+  if (denied) return denied;
+  const parsed = scannedOrder.safeParse(await context.req.json().catch(() => null));
+  if (!parsed.success) return context.json({ error: "invalid_order_code" }, 400);
+  const order = parsed.data;
+  const lock = context.get("counterLock")!;
+  const env = context.env;
+  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn FROM business_pages p
+    LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id WHERE p.id=? AND p.business_id=?`)
+    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null }>();
+  if (!page) return context.notFound();
+  const table = tableNumberWithin(order.tableNumber, page.tableCount ?? null);
+  if (page.tableCount != null && table === null) return context.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return context.json({ error: "staff_unavailable" }, 503);
+  const phone = order.phone ? normalizePhone(order.phone) : null;
+  const orderId = order.orderId.toLowerCase();
+  const taken = await takeScannedOrder(env.DB, { pageId: lock.pageId, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, "") });
+  if (!taken) return context.json({ already: true });
+  const stamp = phone ? await orderClaim(env, { orderId, businessId: lock.businessId, pageId: lock.pageId, phone, name: order.customerName ?? "" }) : null;
+  const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber,
+    ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
+    ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
+    items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
+  { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
+  if (result.delivered) return context.json({ sent: true }, 201);
+  await Promise.all([releaseOrder(env.DB, lock.pageId, orderId), stamp ? deleteOrderClaim(env.DB, orderId) : null]);
+  return context.json({ error: "staff_unavailable" }, 503);
 });
 
 // One-tap stamp from an order card: the order's own phone number (domain/loyalty-guest.ts), by the signed-in cashier.
