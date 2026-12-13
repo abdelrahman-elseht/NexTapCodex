@@ -423,7 +423,8 @@ app.get("/b/:slug", async (context) => {
       AND p.published_publication_id IS NOT NULL AND p.availability_state = 'available' AND p.deleted_at IS NULL`)
       .bind(slug).first<{ found: number }>();
     if (!live) return context.notFound();
-    return context.html(await localDemoPage(context.env, slug, context.req.query("lang") === "ar"), 200,
+    const arabic = context.req.query("lang") === "ar";
+    return context.html(await localDemoPage(context.env, slug, arabic, demoPageUrl(context, arabic)), 200,
       { "cache-control": STATIC_PAGE_CACHE_CONTROL });
   }
   return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticPageKey(slug), context.req.header("if-none-match"))
@@ -442,16 +443,25 @@ app.get("/local/live/b/:slug", async (context) => {
   // real published page (pager orders, offline). Its saved content is kept and comes back when the variable is unset.
   const slug = context.req.param("slug");
   if (context.env.LOCAL_DEMO_PAGE_SLUG && context.env.LOCAL_DEMO_PAGE_SLUG === slug) {
-    return context.html(await localDemoPage(context.env, slug, context.req.query("lang") === "ar"), 200, { "cache-control": "no-store" });
+    const arabic = context.req.query("lang") === "ar";
+    return context.html(await localDemoPage(context.env, slug, arabic, demoPageUrl(context, arabic)), 200, { "cache-control": "no-store" });
   }
   const artifact = await context.env.PUBLIC_OUTPUT.get(row.key);
   return artifact ? new Response(await artifact.arrayBuffer(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }) : context.notFound();
 });
 
+// The demo page's address for its link preview: the Host it was asked on, when asked over https (directly or via the codespace
+// or tunnel's x-forwarded-proto); plain http (localhost) gives null and the page keeps the text tags only. Local routes only.
+function demoPageUrl(context: { req: { url: string; header(name: string): string | undefined } }, arabic: boolean): string | null {
+  const url = new URL(context.req.url), host = context.req.header("host") ?? url.host;
+  const https = url.protocol === "https:" || context.req.header("x-forwarded-proto")?.split(",")[0]?.trim() === "https";
+  return https && /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `https://${host}${url.pathname}${arabic ? "?lang=ar" : ""}` : null;
+}
+
 // The demo page named by content hash like a published page, so the files are the ones a publish would store.
-async function localDemoPage(env: Env, slug: string, arabic: boolean): Promise<string> {
+async function localDemoPage(env: Env, slug: string, arabic: boolean, pageUrl: string | null): Promise<string> {
   const page = await fingerprintSitePage(renderSitePage(arabic ? northsideDemoProfileAr : northsideDemoProfile,
-    { publicPageSlug: slug, scriptBundle: env.SITE_SCRIPT_BUNDLE === "true" }), assetsSource(env.ASSETS));
+    { publicPageSlug: slug, scriptBundle: env.SITE_SCRIPT_BUNDLE === "true", pageUrl }), assetsSource(env.ASSETS));
   await storeSiteAssets(env.PUBLIC_OUTPUT, page.files);
   await storeSharedStaticFiles(env, assetsSource(env.ASSETS));
   return page.html;

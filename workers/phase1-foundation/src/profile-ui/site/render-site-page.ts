@@ -20,6 +20,7 @@ import { withEditorSamples } from "./site-editor-samples";
 import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
 import { siteMessages } from "./site-messages";
+import { siteShareMetaTags } from "./site-share-meta";
 import { siteFirstScreenPreloads, siteRevealPreloads } from "./site-reveal-preloads";
 import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
 
@@ -108,6 +109,8 @@ const deferScriptTag = (name: string) => scriptTag(name).replace("></script>", '
 
 interface ShellOptions {
   title: string;
+  /** Link preview tags after the title (site-share-meta.ts); the public page only. */
+  shareMeta?: string[];
   bodyClass: string;
   body: string;
   siteData: SiteData;
@@ -129,7 +132,7 @@ interface ShellOptions {
   head?: string[];
 }
 
-function documentShell({ title, bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts }: ShellOptions): string {
+function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts }: ShellOptions): string {
   const rtl = language === "ar";
   // The page scripts sit at the end of the body, after the embedded site data (about 100 KB in), so the browser met them only
   // when the whole page had arrived; a preload in the head starts them with the first bytes (they still run in order, after parsing).
@@ -143,6 +146,7 @@ function documentShell({ title, bodyClass, body, siteData, fontLinks, revealPrel
     // Browser bars in the page colour (--primary in site.css): Chrome on Android and Safari before iOS 26 read this.
     `<meta name="theme-color" content="${sitePageColor}">`,
     `<title>${title}</title>`,
+    ...shareMeta,
     firstPaintGate,
     // The two stylesheets sit in the body (about 16 KB in) and block the first paint, so they are asked for before the fonts and photos: on a
     // 3G line six requests run at a time, and the stylesheet found later waited a round trip (2 s) behind the preloads.
@@ -190,7 +194,8 @@ function editorOverlays(overlays: string): string {
     .replace('id="cart-summary"', 'id="cart-summary" data-edit-section="order-charges"');
 }
 
-export function renderSitePage(model: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean } = {}): string {
+/** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
+export function renderSitePage(model: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null } = {}): string {
   const editor = options.editor === true;
   const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
@@ -213,6 +218,7 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
   const profileTitle = language === "ar" ? copy("Profile") : "Profile";
   return documentShell({
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
+    ...(editor ? {} : { shareMeta: siteShareMetaTags(model, options.pageUrl) }),
     bodyClass: "",
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays,
     siteData,

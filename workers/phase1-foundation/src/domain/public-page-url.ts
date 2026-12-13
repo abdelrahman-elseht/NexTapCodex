@@ -16,7 +16,12 @@ export async function publicPageUrl(
   if (!row) return null;
   const slug = encodeURIComponent(row.slug);
   if (env.APP_ENV === "local") return `/local/live/b/${slug}`;
+  return publicProfileUrlForSlug(env, row.slug);
+}
+
+/** The absolute https address of a published profile on PUBLIC_PROFILE_ORIGIN, or null when that origin is unset or not https. */
+export function publicProfileUrlForSlug(env: { PUBLIC_PROFILE_ORIGIN?: string }, slug: string): string | null {
   const origin = env.PUBLIC_PROFILE_ORIGIN?.trim().replace(/\/$/, "");
   if (!origin || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) return null;
-  return `${origin}/b/${slug}`;
+  return `${origin}/b/${encodeURIComponent(slug)}`;
 }

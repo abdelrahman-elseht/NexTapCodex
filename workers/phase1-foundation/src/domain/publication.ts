@@ -20,6 +20,7 @@ import { resolveProfilePresentation } from "./profile-presentation";
 import { resolveQuickActionsPerRow } from "./profile-quick-actions";
 import { assetsSource, fingerprintSitePage, storeSiteAssets } from "./publication-site-assets";
 import { queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
+import { publicProfileUrlForSlug } from "./public-page-url";
 import {
   applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia, transformProfileMedia,
   type PublicationMediaRow,
@@ -199,6 +200,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     html = template.renderProfile(effective.profile, {
       catalog: effective.catalog,
       publicPageSlug: page.operates === 1 ? page.slug : null,
+      // The link preview's og:url and og:image need the public origin; without it the page carries the text tags only.
+      pageUrl: publicProfileUrlForSlug(env, page.slug),
     });
   } catch {
     // loadProfile only checks the stored shape; a profile the template cannot render is invalid input, not a server fault.

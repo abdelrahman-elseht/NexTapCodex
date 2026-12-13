@@ -1,0 +1,91 @@
+// Link preview tags of the public page (WhatsApp, Facebook, X and other apps that read Open Graph): description, og:* and
+// twitter:* in the document head. Business-level values only (name, About text, cover or logo); never guest data.
+// Owns the choice of preview text and image and their absolute URLs; excludes the rest of the head (render-site-page.ts).
+import { escapeHtml, type BusinessProfileViewModel, type ProfileImage } from "../profile-view-model";
+import { PHOTO_SLOT_PIXELS } from "../../domain/media-slots";
+import { siteImageSrc, siteLargeImageSrc } from "./site-profile-helpers";
+
+const DESCRIPTION_MAX = 160;
+
+/** The page's own absolute https URL (origin, path and query), or null for anything else, so no relative or http URL is ever shared. */
+export function shareablePageUrl(pageUrl: string | null | undefined): URL | null {
+  if (!pageUrl) return null;
+  try {
+    const url = new URL(pageUrl);
+    return url.protocol === "https:" && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One short honest line: the About text (whitespace folded, cut at a word near 160 characters), else a plain fallback. */
+export function shareDescription(model: BusinessProfileViewModel): string {
+  const about = (model.about?.body ?? "").replace(/\s+/g, " ").trim();
+  if (!about) return model.language === "ar" ? `القائمة والعروض والطلبات في ${model.businessName}` : `Menu, offers and orders at ${model.businessName}`;
+  if (about.length <= DESCRIPTION_MAX) return about;
+  const cut = about.slice(0, DESCRIPTION_MAX - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > DESCRIPTION_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:،-]+$/, "")}…`;
+}
+
+const hasFile = (image: ProfileImage | undefined): image is ProfileImage => Boolean(image && (image.mediaAssetId || image.src));
+
+/** An absolute https URL for a page-relative path ("/media/x.avif") or an https URL; null for data:, protocol-relative or other URLs. */
+function absoluteImageUrl(path: string, origin: string): string | null {
+  if (/^\/(?!\/)/.test(path)) return `${origin}${path}`;
+  return shareablePageUrl(path)?.href ?? null;
+}
+
+interface ShareImage { url: string; alt: string; type?: string; width?: number; height?: number; large: boolean }
+
+/** The cover (a wide card) when the page has one, else the logo's larger file, else the logo. */
+function shareImage(model: BusinessProfileViewModel, origin: string): ShareImage | null {
+  const candidates: Array<{ image: ProfileImage | undefined; path: (image: ProfileImage) => string; slot: keyof typeof PHOTO_SLOT_PIXELS; large: boolean; owned: (image: ProfileImage) => boolean }> = [
+    { image: model.cover, path: (image) => siteImageSrc(model.mediaBasePath, image), slot: "cover", large: true, owned: (image) => Boolean(image.mediaAssetId) },
+    { image: model.logo, path: (image) => siteLargeImageSrc(model.mediaBasePath, image), slot: "logo-view", large: false, owned: (image) => Boolean(image.mediaLargeAssetId) },
+    { image: model.logo, path: (image) => siteImageSrc(model.mediaBasePath, image), slot: "logo", large: false, owned: (image) => Boolean(image.mediaAssetId) },
+  ];
+  for (const candidate of candidates) {
+    if (!hasFile(candidate.image)) continue;
+    const path = candidate.path(candidate.image);
+    const url = absoluteImageUrl(path, origin);
+    if (!url) continue;
+    const type = /\.webp$/i.test(path) ? "image/webp" : /\.avif$/i.test(path) ? "image/avif" : /\.png$/i.test(path) ? "image/png" : /\.jpe?g$/i.test(path) ? "image/jpeg" : undefined;
+    // An uploaded file is cut to its slot's size (media-slots.ts); a bundled demo file's size is not known here.
+    const size = candidate.owned(candidate.image) ? PHOTO_SLOT_PIXELS[candidate.slot] : undefined;
+    return { url, alt: candidate.image.alt || model.businessName, large: candidate.large, ...(type ? { type } : {}), ...(size ? { width: size.width, height: size.height } : {}) };
+  }
+  return null;
+}
+
+/**
+ * The head tags of a link preview. With pageUrl (the page's absolute https address) they add og:url and an absolute
+ * og:image; without one (local previews, an environment with no public origin) only the text tags are written.
+ */
+export function siteShareMetaTags(model: BusinessProfileViewModel, pageUrl: string | null | undefined): string[] {
+  const name = model.businessName;
+  const description = shareDescription(model);
+  const page = shareablePageUrl(pageUrl);
+  const image = page ? shareImage(model, page.origin) : null;
+  const tag = (attribute: "name" | "property", key: string, value: string) => `<meta ${attribute}="${key}" content="${escapeHtml(value)}">`;
+  return [
+    tag("name", "description", description),
+    tag("property", "og:type", "website"),
+    tag("property", "og:site_name", name),
+    tag("property", "og:title", name),
+    tag("property", "og:description", description),
+    tag("property", "og:locale", model.language === "ar" ? "ar_AR" : "en_US"),
+    ...(page ? [tag("property", "og:url", page.href), `<link rel="canonical" href="${escapeHtml(page.href)}">`] : []),
+    ...(image ? [
+      tag("property", "og:image", image.url),
+      tag("property", "og:image:secure_url", image.url),
+      ...(image.type ? [tag("property", "og:image:type", image.type)] : []),
+      ...(image.width && image.height ? [tag("property", "og:image:width", String(image.width)), tag("property", "og:image:height", String(image.height))] : []),
+      tag("property", "og:image:alt", image.alt),
+    ] : []),
+    tag("name", "twitter:card", image?.large ? "summary_large_image" : "summary"),
+    tag("name", "twitter:title", name),
+    tag("name", "twitter:description", description),
+    ...(image ? [tag("name", "twitter:image", image.url), tag("name", "twitter:image:alt", image.alt)] : []),
+  ];
+}
