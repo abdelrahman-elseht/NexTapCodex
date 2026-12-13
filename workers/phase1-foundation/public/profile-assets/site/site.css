@@ -936,6 +936,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     height: 2.75em;   /* browsers without the lh unit */
     height: 2lh;
     overflow: hidden;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;   /* a longer name ends in … instead of stopping mid-name */
     color: var(--card-name-color);
     font: 600 var(--fs-body)/normal 'Open Sans', sans-serif;
     text-wrap: balance;
@@ -1180,11 +1181,12 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      Owner (2026-12-13, later): that was too small. 8% of it back at the top and 5% at the bottom: 1.188 x 1.13 = 1.342,
      and 3% of 1.188 more bottom padding (0.036) lifts the centre so the top grows more than the bottom. */
   .sheet-dialog {
-    --sheet-base: calc((100vh - 153px) * 0.92 * 0.85);
+    --sheet-base: calc((var(--app-h, 100vh) - 153px) * 0.92 * 0.85);
     padding: 16px 16px calc(16px + var(--sheet-base) * 0.116);
     align-items: center;
   }
-  @supports (height: 100dvh) { .sheet-dialog { --sheet-base: calc((100dvh - 153px) * 0.92 * 0.85); } }
+  /* --app-h is the screen's height in the app's own pixels (appFitScript). 100vh inside the zoomed app is multiplied by its
+     zoom, so the window ran off the top of larger phones, tablets and desktops and came out small on narrow phones. */
   .sheet-dialog .sheet { width: 334px; max-height: calc(var(--sheet-base) * 1.342); }
   /* The photo block sits 12px over the text and the photo 12px over its dots; one photo has no dots, so their row goes too (owner, Dec 11). */
   .sheet-dialog .sheet-photos { height: 175px; gap: var(--space-3); }

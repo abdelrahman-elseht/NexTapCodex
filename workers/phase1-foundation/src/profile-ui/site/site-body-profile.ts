@@ -18,9 +18,9 @@ import { siteImageSrc } from "./site-profile-helpers";
 // a centred column scaled to the screen's height (1x to 1.5x) on the brand backdrop (html.is-wide, site.css).
 export const appFitScript = "<script>(() => { const a = document.currentScript.parentElement; (self.nxFit = () => {"
   + " const e = document.documentElement, w = e.clientWidth || innerWidth, h = innerHeight * Math.min(1, w / innerWidth),"
-  + " z = w <= 600 || (matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 700 && w <= h) ? w / 390"
+  + " z = w <= Math.min(600, h) || (matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 700 && w <= h) ? w / 390"
   + " : Math.min(w / 390, Math.max(1, Math.min(1.5, h / 760)));"
-  + " a.dataset.scale = z; a.style.zoom = z; a.style.height = h / z + 'px'; a.style.left = w / (2 * z) - 195 + 'px';"
+  + " a.dataset.scale = z; a.style.zoom = z; a.style.height = h / z + 'px'; a.style.setProperty('--app-h', h / z + 'px'); a.style.left = w / (2 * z) - 195 + 'px';"
   + " e.classList.toggle('is-wide', w > 390 * z + 2); })(); })();</script>";
 
 // Pull-to-refresh sign (shell.js): sits in the gap that opens above the page as it is pulled down, under the page layer.

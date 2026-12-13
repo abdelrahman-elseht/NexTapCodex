@@ -103,4 +103,10 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* A grid with no column classes has one auto column, which grows to its widest field (a long select, a search box, a
+     list row) and pushed cards past the edge of a 320px phone. One column that can shrink fits the screen instead; any
+     grid-cols-* class still wins, and grids that place or flow their columns themselves keep the browser's default. */
+  :where(.grid:not([class*="grid-flow-col"], [class*="auto-cols"], [class*="justify-"], [class*="place-content"])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

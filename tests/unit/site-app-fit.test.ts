@@ -7,7 +7,7 @@ import { appFitScript } from "../../workers/phase1-foundation/src/profile-ui/sit
 
 type Screen = { clientWidth: number; innerWidth: number; innerHeight: number; screen: [number, number]; coarse: boolean };
 function fit({ clientWidth, innerWidth, innerHeight, screen, coarse }: Screen) {
-  const style: Record<string, unknown> = {}, dataset: Record<string, unknown> = {};
+  const style: Record<string, unknown> = { setProperty: (name: string, value: string) => { style[name] = value; } }, dataset: Record<string, unknown> = {};
   let wide = false;
   const code = appFitScript.replace(/^<script>/, "").replace(/<\/script>$/, "");
   const self: Record<string, unknown> = {};
@@ -15,7 +15,7 @@ function fit({ clientWidth, innerWidth, innerHeight, screen, coarse }: Screen) {
     matchMedia: () => ({ matches: coarse }),
     document: { currentScript: { parentElement: { style, dataset } },
       documentElement: { clientWidth, classList: { toggle: (_name: string, on: boolean) => { wide = on; } } } } });
-  return { zoom: Number(style.zoom), left: parseFloat(String(style.left)), wide, refit: typeof self.nxFit === "function" };
+  return { zoom: Number(style.zoom), left: parseFloat(String(style.left)), appHeight: parseFloat(String(style["--app-h"])), wide, refit: typeof self.nxFit === "function" };
 }
 const phone = (width: number, height: number, extra: Partial<Screen> = {}) =>
   fit({ clientWidth: width, innerWidth: width, innerHeight: height, screen: [width, height], coarse: true, ...extra });
@@ -43,5 +43,12 @@ describe("customer page fit", () => {
     expect(fit({ clientWidth: 820, innerWidth: 820, innerHeight: 1180, screen: [820, 1180], coarse: true }).wide).toBe(true);
     expect(fit({ clientWidth: 1440, innerWidth: 1440, innerHeight: 900, screen: [1440, 900], coarse: false }).wide).toBe(true);
     expect(phone(915, 412, { screen: [412, 915] }).wide).toBe(true);
+    // a small phone turned sideways is narrower than 600 too; full width there made the app 1.46x and only 219px tall
+    expect(phone(568, 320, { screen: [320, 568] })).toMatchObject({ wide: true, zoom: 1 });
+  });
+  it("gives the item window the screen's height in the app's own pixels", () => {
+    // 100vh inside the zoomed app grows with the zoom, so the item window measures from --app-h instead
+    expect(phone(430, 932).appHeight).toBeCloseTo(932 / (430 / 390));
+    expect(fit({ clientWidth: 1920, innerWidth: 1920, innerHeight: 1080, screen: [1920, 1080], coarse: false }).appHeight).toBeCloseTo(760);
   });
 });
