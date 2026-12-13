@@ -10,7 +10,7 @@ export const staffRoles: readonly StaffRole[] = ["administrator", "publisher", "
 
 /** Mirrors `security/capabilities.ts` so the confirm dialog can say what a role change adds or removes. */
 export const roleCapabilities: Readonly<Record<StaffRole, readonly string[]>> = {
-  administrator: ["read", "edit", "media", "publish", "inventory", "export", "delete", "entitlement:manage", "leads:read", "leads:export"],
+  administrator: ["read", "edit", "media", "publish", "inventory", "export", "delete", "entitlement:manage", "leads:read", "leads:export", "palettes:manage"],
   publisher: ["read", "edit", "media", "publish"],
   editor: ["read", "edit", "media"],
   inventory: ["read", "inventory", "export"],
@@ -36,6 +36,7 @@ const capabilityNames: Record<string, [string, string]> = {
   "entitlement:manage": ["plans and features", "إدارة الاستحقاقات"],
   "leads:read": ["read leads", "قراءة العملاء المحتملين"],
   "leads:export": ["export leads", "تصدير العملاء المحتملين"],
+  "palettes:manage": ["manage color palettes", "إدارة لوحات الألوان"],
 };
 
 const pick = (pair: [string, string], locale: AccessLocale) => pair[locale === "ar" ? 1 : 0];

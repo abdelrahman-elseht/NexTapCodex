@@ -138,12 +138,12 @@ describe("plan entitlements through local request routes", () => {
       .bind(id, pageId, `private/image-cap/${index}.avif`, String(index).padStart(64, "0"), now)));
     const profileUpdate = await app.request(`/admin/businesses/image-cap/pages/${pageId}/sections/profile-view`, {
       method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 1, content: { gallery: assets.slice(0, 84).map((mediaAssetId) => ({ mediaAssetId })) } }),
+      body: JSON.stringify({ expectedRevision: 1, content: { gallery: assets.slice(0, 30).map((mediaAssetId) => ({ mediaAssetId })) } }),
     }, env);
     expect(profileUpdate.status).toBe(200);
     const catalogPath = `/admin/businesses/image-cap/pages/${pageId}/catalog`;
     const catalogUpdate = await app.request(catalogPath, { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 1, products: assets.slice(84, 86).map((imageAssetId, index) => ({
+      body: JSON.stringify({ expectedRevision: 1, products: assets.slice(30, 86).map((imageAssetId, index) => ({
         id: `product-${index}`, productCode: `product-${index}`, title: { en: `Item ${index}`, ar: `صنف ${index}` }, options: [],
         priceMinor: null, visible: true, priceVisible: true, imageAssetId,
       })) }),
@@ -153,6 +153,6 @@ describe("plan entitlements through local request routes", () => {
       (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) AS images
       FROM page_catalogs pc LEFT JOIN catalog_products cp ON cp.page_id = pc.page_id WHERE pc.page_id = ?`)
       .bind(pageId, pageId).first<{ revision: number; products: number; images: number }>();
-    expect(state).toMatchObject({ revision: 1, products: 0, images: 84 });
+    expect(state).toMatchObject({ revision: 1, products: 0, images: 30 });
   });
 });

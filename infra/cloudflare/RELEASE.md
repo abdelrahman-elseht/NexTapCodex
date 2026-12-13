@@ -1,0 +1,36 @@
+# Release pipeline (Phase 3 task 1)
+
+Built 2026-12-13. Rules behind it: [Release, promotion and rollback](../../docs/REBUILD_EXECUTION_PLAN.md).
+
+## How code moves
+
+| Branch | Who pushes | What deploys |
+|---|---|---|
+| `claude/project-thread-yl8kz5` (demo branch) | agent sessions | the public demo only (`public-demo.yml`) |
+| `release/staging` | you, by merging a pull request | staging, after the tests pass (`staging.yml`) |
+| `release/production` | you, by merging `release/staging` into it | production, after the tests pass and you approve (`production.yml`) |
+
+- **Test gate** (`tests.yml`): migration check, types, unit, integration and screen tests, production build. Any failure stops the deploy before anything changes. It also runs on every pull request into a release branch, as the check named `Tests`.
+- **Migration check** (`scripts/release/check-migrations.mjs`): numbers unique and in order with no gaps, and no migration that already ran is changed or deleted (D1 never runs a changed one again).
+- **Staging deploy order:** migrations, staff Worker, owner Worker, secrets, then a check that staging answers. The Access sign-in settings are read from the Cloudflare account on each run, so staging never goes out locked.
+- **Production** runs only code whose files match a staging deploy that passed. Production itself is Phase 3 task 10; until then the approved job deploys nothing and fails on purpose.
+- `main` and `staging` are not used: they still hold the old Next.js app, and Vercel deploys `main` as the live site. Production moves to `main` only at the cutover.
+
+## Your steps in GitHub (once)
+
+Repository Settings, as the owner.
+
+1. **Environment `staging`** (it holds the Cloudflare token): Environments > `staging` > Deployment branches and tags > Selected branches and tags. Keep exactly two rules: `release/staging` and `claude/project-thread-yl8kz5`. Remove any other. No reviewers.
+2. **Environment `nextap-production`**: Environments > New environment > `nextap-production`. Tick Required reviewers and add yourself; leave Prevent self-review off. Deployment branches and tags > Selected > add `release/production` only. No secrets yet (task 10). The name is not `production` because Vercel already uses that name in this repository.
+3. **Branch rules**: Rules > Rulesets > New ruleset > New branch ruleset. Name `Release branches`, Enforcement Active, bypass list empty. Target branches > Add target > Include by pattern: `release/staging`, then `release/production`. Tick Restrict deletions, Block force pushes, Require a pull request before merging (required approvals 0, since GitHub doesn't let you approve your own pull request) and Require status checks to pass, then add the check `Tests`. Create.
+
+## Releasing
+
+1. Pull requests > New > base `release/staging`, compare `claude/project-thread-yl8kz5`. Wait for `Tests`, then Merge. Staging deploys by itself.
+2. When staging is accepted: New pull request > base `release/production`, compare `release/staging`. Merge, then approve the run under Actions > Production (GitHub emails you).
+3. Roll back: Workers & Pages > the Worker > Deployments > roll back, staff and owner together. It never undoes database changes, so migrations only add.
+
+## Limits
+
+- Agent sessions act on GitHub with your account, so branch rules cannot tell them from you. Agents are told never to merge or approve; the hard wall for production is its own Cloudflare account (task 10).
+- Staging and the demo share one Cloudflare token with full rights on one account, so the demo branch can still reach staging resources. A token of staging's own (secret `STAGING_CLOUDFLARE_API_TOKEN` in a separate environment) or a separate account would close that.

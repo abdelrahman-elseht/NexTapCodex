@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 // Drives the real owner photo worker (automatic-compression-worker.ts) in Node by polyfilling the browser image APIs it calls.
 // Only the browser plumbing is replaced (createImageBitmap, OffscreenCanvas, ImageData, self); the crop, AVIF search, WebP fallback and keep-original code runs unmodified.
 // Sharp (transitive dependency, used for PNG/AVIF/WebP codecs) backs the polyfill; the canvas resampler is a box filter, so pixel values differ slightly from Chromium.
@@ -34,6 +35,8 @@ vi.mock("@jsquash/avif/encode.js", async (importOriginal) => {
 
 const require = createRequire(import.meta.url);
 const assetFolder = "F:/projects/Components/receipt-printer/confirm-bottom-up/assets";
+// The sample photos live on the owner's computer only; elsewhere (CI, other machines) these measurements are skipped.
+const hasSamplePhotos = existsSync(assetFolder);
 const evidenceFolder = "E:/nextap-tmp/evidence/photo-pipeline-5";
 
 const globalsToRestore = ["self", "createImageBitmap", "OffscreenCanvas", "ImageData"] as const;
@@ -226,7 +229,7 @@ describe("owner photo pipeline through the real worker", () => {
     expect(alphaAt(80, 112)).toBeGreaterThan(223);
   });
 
-  it("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
+  it.skipIf(!hasSamplePhotos)("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
     const photo = new Uint8Array(await readFile(join(assetFolder, "coffee.png")));
     const file = asFile(photo, "coffee.png", "image/png");
     hooks.failEncode = true;
@@ -335,7 +338,7 @@ describe("owner slot photo rescue size", () => {
 });
 
 describe("owner photo slot measurement through the real worker", () => {
-  it("runs every slot and bundled PNG, and writes quality evidence", async () => {
+  it.skipIf(!hasSamplePhotos)("runs every slot and bundled PNG, and writes quality evidence", async () => {
     const pngNames = (await readdir(assetFolder)).filter((name) => name.endsWith(".png")).sort();
     expect(pngNames).toHaveLength(14);
     const photos = await Promise.all(pngNames.map(async (name) => ({ name, bytes: new Uint8Array(await readFile(join(assetFolder, name))) })));

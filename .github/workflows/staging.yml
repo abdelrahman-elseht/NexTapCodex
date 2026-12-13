@@ -1,16 +1,14 @@
-# Real staging: every push to the branch deploys two Workers on staging's own D1, R2 and KV, behind Cloudflare Access
-# sign-in: nextap-staging-staff (staff app and customer page) and nextap-staging-owner (owner app). It is not the public
-# demo (public-demo.yml): no test identities, no demo data, no open access. It never names a production or demo resource
-# (scripts/build-staging-hosted.mjs stops if it would).
-# Off until the owner turns it on: the job only runs when the repository variable STAGING_ENABLED is "yes", and it stops
-# at its first step until the GitHub environment "nextap-staging" has the two secrets below. Until the Access settings
-# are added too it deploys locked: every staff and owner call answers 401.
-# Guide: infra/cloudflare/STAGING.md.
+# Staging: a push to release/staging (a merge you approve, infra/cloudflare/RELEASE.md) runs the test gate first and
+# deploys only when it passes: D1 migrations, then the staff Worker, then the owner Worker, then their secrets, on
+# staging's own D1, R2 and KV, behind Cloudflare Access. Agent branches never deploy here: the GitHub environment
+# "staging" only admits release/staging and the demo branch. It never names a production or demo resource
+# (scripts/build-staging-hosted.mjs stops if it would). Guide: infra/cloudflare/STAGING.md.
 name: Staging
 
 on:
   push:
-    branches: [claude/project-thread-yl8kz5]
+    branches: [release/staging]
+  workflow_dispatch: {}
 
 concurrency:
   group: staging
@@ -20,67 +18,58 @@ permissions:
   contents: read
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+    with:
+      since: ${{ github.event.before }}
+
   deploy:
-    if: vars.STAGING_ENABLED == 'yes'
+    needs: tests
+    if: github.ref == 'refs/heads/release/staging'
     runs-on: ubuntu-latest
-    environment: nextap-staging
+    timeout-minutes: 30
+    environment: staging
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID }}
+      # A token of staging's own, once added to this environment, replaces the shared one (owner, 2026-12-13).
+      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      # Optional: the Access settings are looked up on the account when these are empty.
       STAGING_ACCESS_ISSUER: ${{ vars.STAGING_ACCESS_ISSUER }}
       STAGING_STAFF_ACCESS_AUD: ${{ vars.STAGING_STAFF_ACCESS_AUD }}
       STAGING_OWNER_ACCESS_AUD: ${{ vars.STAGING_OWNER_ACCESS_AUD }}
       STAGING_RESEND_FROM: ${{ vars.STAGING_RESEND_FROM }}
       WRANGLER_SEND_METRICS: "false"
     steps:
-      - name: Check staging is set up
-        id: ready
+      - name: Check the Cloudflare token is there
         run: |
-          missing=""
-          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing STAGING_CLOUDFLARE_API_TOKEN(secret)"
-          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing STAGING_CLOUDFLARE_ACCOUNT_ID(secret)"
-          if [ -n "$missing" ]; then
-            echo "::notice::Staging is not set up yet; nothing deployed. Missing in the nextap-staging environment:$missing (see infra/cloudflare/STAGING.md)."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          fi
-          # Before the Access apps exist, staging deploys but every staff and owner call answers 401 (no one can sign in).
-          if [ -z "$STAGING_ACCESS_ISSUER" ] || [ -z "$STAGING_STAFF_ACCESS_AUD" ] || [ -z "$STAGING_OWNER_ACCESS_AUD" ]; then
-            echo "::warning::Access settings not added yet: staging deploys locked (every sign-in refused). See infra/cloudflare/STAGING.md."
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::No Cloudflare token in the GitHub environment \"staging\"; nothing deployed (infra/cloudflare/RELEASE.md)."
+            exit 1
           fi
       - uses: actions/checkout@v4
-        if: steps.ready.outputs.go == 'true'
       - uses: actions/setup-node@v4
-        if: steps.ready.outputs.go == 'true'
         with:
           node-version: 22
           cache: npm
       - name: Install
-        if: steps.ready.outputs.go == 'true'
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Build the owner and staff apps
-        if: steps.ready.outputs.go == 'true'
         run: npm run build:apps
-      - name: Find or create staging's own database, cache and storage
-        if: steps.ready.outputs.go == 'true'
-        run: node scripts/build-staging-hosted.mjs --resources >> "$GITHUB_ENV"
-      - name: Build the two staging Workers
-        if: steps.ready.outputs.go == 'true'
-        run: node scripts/build-staging-hosted.mjs
-      - name: Update the staging database
-        if: steps.ready.outputs.go == 'true'
+      - name: Find staging's database, cache, storage and sign-in settings
+        run: |
+          node scripts/build-staging-hosted.mjs --resources >> "$GITHUB_ENV"
+          node scripts/release/staging-access.mjs >> "$GITHUB_ENV"
+      - name: Build the two staging Workers (stops if any sign-in setting is missing)
+        run: node scripts/build-staging-hosted.mjs --require-access
+      - name: 1. Database migrations
         run: node scripts/build-staging-hosted.mjs --migrate --remote
-      - name: Deploy the staff Worker
-        if: steps.ready.outputs.go == 'true'
+      - name: 2. Staff Worker
         run: npx wrangler deploy --config .wrangler/staging-hosted/staff/wrangler.json
-      - name: Deploy the owner Worker
-        if: steps.ready.outputs.go == 'true'
+      - name: 3. Owner Worker
         run: npx wrangler deploy --config .wrangler/staging-hosted/owner/wrangler.json
       # Pager push keys, the invitation key and the loyalty key: made once, kept after (scripts/staging-secrets.mjs).
       # Optional STAGING_* secrets replace them; STAGING_RESEND_API_KEY turns on invitation emails. No value is printed.
-      - name: Give staging its secrets
-        if: steps.ready.outputs.go == 'true'
+      - name: 4. Secrets
         env:
           STAGING_VAPID_PUBLIC_KEY: ${{ secrets.STAGING_VAPID_PUBLIC_KEY }}
           STAGING_VAPID_PRIVATE_KEY: ${{ secrets.STAGING_VAPID_PRIVATE_KEY }}
@@ -89,3 +78,11 @@ jobs:
           STAGING_LOYALTY_PHONE_KEY: ${{ secrets.STAGING_LOYALTY_PHONE_KEY }}
           STAGING_RESEND_API_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
         run: node scripts/staging-secrets.mjs
+      - name: Check staging answers
+        run: |
+          base="https://nextap-staging-staff.${STAGING_WORKERS_SUBDOMAIN}.workers.dev"
+          health=$(curl -fsS --retry 5 --retry-delay 3 "$base/health")
+          echo "$health" | grep -q '"environment":"staging"' || { echo "::error::staff /health did not answer as staging"; exit 1; }
+          owner=$(curl -s -o /dev/null -w '%{http_code}' "https://nextap-staging-owner.${STAGING_WORKERS_SUBDOMAIN}.workers.dev/owner/")
+          case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac
+          echo "Staging runs ${GITHUB_SHA::12}: staff /health ok, owner app answers $owner (sign-in)." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,53 @@
+# Production: a push to release/production, made only by merging release/staging into it (infra/cloudflare/RELEASE.md).
+# It checks that the code is exactly what passed on staging, runs the test gate again, then waits for your approval in
+# the GitHub environment "nextap-production" (only release/production may use it). Production itself is Phase 3 task 10:
+# until it exists, the approved job deploys nothing and fails on purpose, so no run can look like a production deploy.
+name: Production
+
+on:
+  push:
+    branches: [release/production]
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  same-as-staging:
+    name: Same code as a passed staging deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare with the last successful staging deploys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/staging.yml/runs?branch=release/staging&status=success&per_page=30" --jq '.workflow_runs[].head_sha'); do
+            if [ "$(git rev-parse "$sha^{tree}" 2>/dev/null)" = "$tree" ]; then
+              echo "Same code as staging deploy of ${sha::12}." >> "$GITHUB_STEP_SUMMARY"; exit 0
+            fi
+          done
+          echo "::error::This code never passed a staging deploy. Merge release/staging into release/production after staging passes; nothing else goes to production."
+          exit 1
+
+  tests:
+    uses: ./.github/workflows/tests.yml
+    with:
+      since: ${{ github.event.before }}
+
+  deploy:
+    needs: [same-as-staging, tests]
+    runs-on: ubuntu-latest
+    environment: nextap-production
+    steps:
+      - name: Production is not built yet
+        run: |
+          echo "::error::Production does not exist yet (Phase 3 task 10: its own Cloudflare account or token, resources and deploy steps). Nothing deployed."
+          exit 1
