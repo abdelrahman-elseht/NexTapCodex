@@ -18,8 +18,8 @@
   const CART = `nextap:cart:${pageId}`, GROUP = `nextap:group:${pageId}`;
   const HOUR = 36e5, MAX_MEMBERS = 30;
   const w = ar
-    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
-    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
+    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   const group = () => { const g = read(GROUP); return g && Date.now() - g.at < 6 * HOUR && Array.isArray(g.members) ? g : { at: Date.now(), ids: [], members: [] }; };
@@ -53,22 +53,29 @@
   };
   // the page; a code's address keeps the query too (?lang=ar on the demo), so the camera app opens the same page
   const here = () => location.origin + location.pathname;
-  const catalog = () => { try { return globalThis.SiteCatalogData.embedded().PRODUCTS || []; } catch { return []; } };
+  // the cart's menu: the products, then each bundle offer as an item, in catalog.js's order so indexes agree (Dec 13: a
+  // code made from a cart with a bundle offer carried no items, as the offers were left out here)
+  const catalog = () => {
+    try {
+      const { PRODUCTS = [], OFFERS = [] } = globalThis.SiteCatalogData.embedded();
+      return [...PRODUCTS, ...OFFERS.filter(o => o.cartProductId).map(o => ({ id: o.cartProductId, name: o.title, price: o.priceMinor / 100, options: o.options || [] }))];
+    } catch { return []; }
+  };
   const check = id => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) & 255, 7);
   // A cart line keeps the option names of the language it was added in, so a choice is matched in either language
   // (label or alt), and an option with no choice is left out (Dec 13: a line saved on the other language's page sent a
   // choice no menu has, and the scanning phone said "another place").
-  const toCode = l => {
-    const index = catalog().findIndex(p => p.id === l.productId), product = catalog()[index];
+  const toCode = (l, menu = catalog()) => {
+    const index = menu.findIndex(p => p.id === l.productId), product = menu[index];
     return product && [index, check(product.id), l.qty, l.options.filter(o => o.value).map(o => {
       const g = product.options.findIndex(group => group.label === o.name || group.alt === o.name);
       return [g, product.options[g]?.choices.findIndex(c => c.label === o.value || c.alt === o.value) ?? -1];
     })];
   };
   // the item at its menu place, or, when the menu moved since the code was made, the one item whose check byte matches
-  const fromCode = ([index, sum, qty, picks]) => {
-    const moved = catalog().filter(p => check(p.id) === sum);
-    const product = check(catalog()[index]?.id || '') === sum ? catalog()[index] : moved.length === 1 ? moved[0] : null;
+  const fromCode = ([index, sum, qty, picks], menu = catalog()) => {
+    const moved = menu.filter(p => check(p.id) === sum);
+    const product = check(menu[index]?.id || '') === sum ? menu[index] : moved.length === 1 ? moved[0] : null;
     if (!product) return null;
     const options = picks.map(([g, c]) => ({ name: product.options[g]?.label, value: product.options[g]?.choices[c]?.label }));
     return options.every(o => o.name && o.value) && { productId: product.id, name: product.name, quantity: qty, priceMinor: Math.round(product.price * 100), options };
@@ -142,7 +149,8 @@
     const before = g.from[friend];
     // this phone's own code, an already added code, or one older than that friend's last one
     if (friend === read('nextap:friend') || g.ids.includes(code.i) || (before && !(code.t > before.t))) return w.again;
-    const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(fromCode).filter(Boolean) }, Date.now()) || [];
+    const menu = catalog();
+    const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(c => fromCode(c, menu)).filter(Boolean) }, Date.now()) || [];
     if (!lines.length) return w.none;
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
@@ -176,9 +184,26 @@
   let reader = null;
   const stop = () => { clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; reader?.end(); reader = null; };
   // Reads a QR from the camera: the browser's BarcodeDetector, or else the reader worker on a frame cut to 640 px at most
-  // (Dec 13: iPhone Safari has no BarcodeDetector, so Scan there only said to use the camera app). failed() runs when
+  // (Dec 13: iPhone Safari has no BarcodeDetector, so Scan there only said to use the camera app). Every other frame goes
+  // in plain black and white (inkOnly), which reads the dotted code at sizes the colour frame misses. failed() runs when
   // the worker cannot load (offline before its first fetch).
   const QR_WORKER = '/profile-assets/site/assets/vendor/qr-reader-worker.js';
+  // each pixel to black or white at the cut that best splits the frame's shades (Otsu)
+  const inkOnly = px => {
+    const shade = new Uint32Array(256), all = px.length / 4;
+    for (let i = 0; i < px.length; i += 4) shade[px[i] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8]++;
+    let sum = 0, below = 0, seen = 0, best = 0, cut = 0;
+    for (let v = 0; v < 256; v++) sum += v * shade[v];
+    for (let v = 0; v < 255; v++) {
+      seen += shade[v];
+      below += v * shade[v];
+      if (!seen || seen === all) continue;
+      const gap = seen * (all - seen) * (below / seen - (sum - below) / (all - seen)) ** 2;
+      if (gap > best) { best = gap; cut = v; }
+    }
+    for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = px[i] > cut ? 255 : 0;
+    return px;
+  };
   const qrReader = failed => {
     if (globalThis.BarcodeDetector) {
       const detector = new BarcodeDetector({ formats: ['qr_code'] });
@@ -187,7 +212,7 @@
     const worker = new Worker(QR_WORKER), canvas = document.createElement('canvas');
     const pen = canvas.getContext('2d', { willReadFrequently: true });
     // an error after the first answer is one bad frame; before it, the worker never loaded
-    let id = 0, heard = false, answer = () => {};
+    let id = 0, heard = false, answer = () => {}, turn = 0;
     worker.onmessage = e => { heard = true; if (e.data?.id === id) answer(e.data.data || ''); };
     worker.onerror = () => { answer(''); if (!heard) failed(); };
     return {
@@ -198,8 +223,10 @@
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
         pen.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const frame = pen.getImageData(0, 0, canvas.width, canvas.height);
+        if (turn++ % 2) inkOnly(frame.data);
         answer = done;
-        worker.postMessage({ id: ++id, type: 'decode', data: pen.getImageData(0, 0, canvas.width, canvas.height) });
+        worker.postMessage({ id: ++id, type: 'decode', data: frame });
       }),
       end: () => worker.terminate(),
     };
@@ -303,15 +330,17 @@
     if (mine?.key === key && Date.now() - mine.at < 2 * HOUR) return mine;
     let friend = read('nextap:friend');
     if (!/^[0-9a-f]{8}$/.test(friend || '')) write('nextap:friend', friend = [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join(''));
-    const at = Date.now(), value = `${here()}${location.search}#gc=${encode({ f: friend, t: Math.floor(at / 1e3), n: name, p: phone, l: lines.map(toCode).filter(Boolean) })}`;
-    mine = { key, at, phone, empty: !lines.length, value: value.length > 480 ? '' : value };
+    // an item the menu no longer has makes no code, rather than one that silently leaves it out
+    const menu = catalog(), packed = lines.map(l => toCode(l, menu)), at = Date.now();
+    const value = `${here()}${location.search}#gc=${encode({ f: friend, t: Math.floor(at / 1e3), n: name, p: phone, l: packed })}`;
+    mine = { key, at, phone, empty: !lines.length, gone: !packed.every(Boolean), value: value.length > 480 || !packed.every(Boolean) ? '' : value };
     if (!mine.empty && mine.value) mine.code = mountCode(mine.value);
     return mine;
   };
   const showView = () => {
     const code = ownCode();
     if (code.empty) return paint(`<p class="pay-note">${esc(w.empty)}</p>`);
-    if (!code.value) return paint(`<p class="pay-note">${esc(w.many)}</p>`);
+    if (!code.value) return paint(`<p class="pay-note">${esc(code.gone ? w.gone : w.many)}</p>`);
     paint(`<p class="pay-note">${esc(w.show)}</p><div data-gc-slot></div>${data?.loyalty?.group && !code.phone ? `<p class="pay-note">${esc(w.stamp)}</p>` : ''}<button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
     code.code.then(place, failed);
   };
@@ -381,5 +410,5 @@
   }, { ahead: true });
   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
   const ready = () => { try { ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };
-  globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode, fromCode });
+  globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode: l => toCode(l), fromCode: c => fromCode(c), inkOnly });
 })();
