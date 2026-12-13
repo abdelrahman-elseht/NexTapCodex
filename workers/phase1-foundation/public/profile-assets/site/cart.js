@@ -471,13 +471,14 @@
     // an order sent earlier and not yet confirmed shows again (sent-order.js)
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
     try { if (localStorage.getItem(SENT_KEY)) window.SiteSentOrder?.(); } catch { /* storage is optional */ }
-    // An order the server saved (its id and the request body), kept as { id, at, body } on this phone until staff confirm
-    // it, and the cart empties for a next round. Table orders call it here; delivery and pickup orders from phone.js once
-    // their order reaches staff phones. No id: nothing was saved, and the cart stays as it was.
+    // An order the server saved (its id and the request body), added as { id, at, body } to this phone's list of orders
+    // waiting for staff (an older page kept one object), and the cart empties for a next round. Table orders call it here;
+    // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the
+    // cart stays as it was. sent-order.js drops orders past 3 hours.
     let codeBody = null, lost = {};
     const keepSentOrder = (id, body) => {
       if (!id) return;
-      try { localStorage.setItem(SENT_KEY, JSON.stringify({ id, at: Date.now(), body: { ...body, idempotencyKey: undefined } })); } catch { /* storage is optional */ }
+      try { localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }])); } catch { /* storage is optional */ }
       ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.(); window.SiteGroupCart?.done();
     };
     window.SiteCartSent = keepSentOrder;
@@ -799,6 +800,7 @@
         // the receipt's Order code button beside "Show this to your waiter", sent or not: the code carries this order's id,
         // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
         codeBody = body;
+        window.SiteWaiterCode?.(body, 'ready');   // drawn ahead in idle time, before a tap
         showConfirmReceipt(sent);
         keepSentOrder(saved, body);
         return;

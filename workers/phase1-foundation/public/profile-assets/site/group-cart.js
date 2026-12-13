@@ -207,25 +207,43 @@
     holder.className = 'gc-qr';
     holder.append(canvas);
     const size = Math.max(220, Math.min(340, Math.floor(Math.min(window.innerWidth, 420) - 24 - 32 - 28)));
-    const qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { value, size, showLogo: true, shown: false, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' } });
-    // the swarm sets the width attribute back after sizing for devicePixelRatio: sized again so a 3x phone shows it whole
-    canvas.width = canvas.height = Math.round(size * Math.max(1, window.devicePixelRatio || 1));
+    // drawn at 2x at most (owner, Dec 13: the animation felt heavy): a 3x phone would push 2.25 times the pixels through
+    // each frame, and a camera reads 2x as well. The swarm reads devicePixelRatio as it mounts, so it sees the cap then.
+    const was = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    try { Object.defineProperty(window, 'devicePixelRatio', { value: Math.min(2, window.devicePixelRatio || 1), configurable: true }); } catch { /* the screen's own ratio */ }
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    let qr;
+    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { value, size, showLogo: true, shown: false, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' } }); }
+    finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
+    // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
+    canvas.width = canvas.height = Math.round(size * dpr);
     canvas.style.width = canvas.style.height = `${size}px`;
     return { holder, qr, shown: false };
   };
-  // the code in the window's slot; its swarm plays once, so opening the same code again shows it at once, settled
+  // the code in the window's slot; its swarm plays once, a frame after the window shows, so opening the same code again
+  // (here or from another button) shows it at once, settled
   const place = code => {
     dialog.querySelector('[data-gc-slot]')?.replaceWith(code.holder);
-    if (!code.shown) { code.qr.update({ shown: true }); code.shown = true; }
+    if (!code.shown) { code.shown = true; requestAnimationFrame(() => code.qr.update({ shown: true })); }
   };
   const failed = () => dialog.querySelector('[data-gc-slot]')?.replaceWith(Object.assign(document.createElement('p'), { className: 'pay-note', textContent: w.many }));
 
-  const waiterCode = async body => {
-    const value = `NXO1:${await pack({ i: body.idempotencyKey, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '',
-      l: body.items.map(i => [i.name, i.quantity, i.options || []]) })}`;
-    if (value.length > 900) return paint(`<p class="pay-note">${esc(w.many)}</p>`);
+  // The waiter's order codes drawn so far, by what they carry (owner, Dec 13: built ahead and kept): cart.js and
+  // sent-order.js ask for one in idle time once an order is sent, the receipt and the waiting order's card share it, and
+  // only a changed order draws a new one. The last 4 are kept; one that failed is drawn again on the next ask.
+  const codes = new Map();
+  const waiterCode = (body, show) => {
+    const plain = { i: body.idempotencyKey, t: body.tableNumber, n: body.customerName || '', p: body.phone || '', o: body.note || '',
+      l: body.items.map(i => [i.name, i.quantity, i.options || []]) }, key = JSON.stringify(plain);
+    let code = codes.get(key);
+    if (!code) {
+      codes.set(key, code = pack(plain).then(packed => (packed.length > 895 ? null : mountCode(`NXO1:${packed}`))));
+      code.catch(() => codes.delete(key));
+      if (codes.size > 4) codes.delete(codes.keys().next().value);
+    }
+    if (!show) return;
     paint(`<p class="pay-note">${esc(w.waiter)}</p><div data-gc-slot></div>`, w.order);
-    mountCode(value).then(place, failed);
+    code.then(c => (c ? place(c) : failed()), failed);
   };
 
   // This phone's own code, built ahead (owner, Dec 13: opening it felt slow): while the cart shows "Ordering with
@@ -305,10 +323,12 @@
     },
     done: () => { try { localStorage.removeItem(GROUP); } catch { /* storage is optional */ } },
   });
-  globalThis.SiteWaiterCode = body => {
+  // SiteWaiterCode(body) opens the window with the order's code; SiteWaiterCode(body, 'ready') only draws it ahead
+  globalThis.SiteWaiterCode = (body, ready) => {
     if (!esc || !body?.idempotencyKey || !Array.isArray(body.items)) return;
+    if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => waiterCode(body));
     ui();
-    waiterCode(body);
+    waiterCode(body, true);
     if (!dialog.open) dialog.showModal();
   };
   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
