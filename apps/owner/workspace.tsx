@@ -8,12 +8,11 @@ import { LocaleProvider } from "@/apps/shared/locale";
 import type { NavigationGroup } from "@/apps/shared/types";
 import type { PaletteAction } from "@/apps/shared/action-palette";
 import { Button } from "@/apps/shared/components/ui/button";
-import { ownerPath, ownerRequest } from "./api";
+import { ownerPath, ownerRequest, ownerRequestErrorCode } from "./api";
 import { labels, pathFor, asError, LocalDemoOwnerNotice } from "./ui";
 import type { DiscoveryBusiness } from "./types";
 import { PagerOrderCard, usePagerOpenMessages, type MarkAlready } from "./screens/pager-order";
 import { readOrderStamp, type OrderStampAnswer } from "./screens/guest-card-share";
-import { ApiRequestError } from "@/apps/shared/api-client";
 import { QuickActions } from "./quick-actions";
 import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
@@ -268,7 +267,8 @@ function OwnerWorkspace({
         .then((answer) => answer?.already ?? true, () => false)}
         onStamp={(orderId, idempotencyKey, guest) => ownerRequest<OrderStampAnswer>(ownerPath(businessId, pageId, `/loyalty/orders/${encodeURIComponent(orderId)}/stamp`),
           { method: "POST", body: JSON.stringify({ idempotencyKey, ...guest }) }).then((answer) => readOrderStamp(answer, locale === "ar", activePage.title),
-          (error: unknown) => ({ ok: false as const, error: error instanceof ApiRequestError ? error.code : "offline" }))} />}
+          // a refusal keeps its code (order_cancelled, already_stamped); only a failed request is offline (Dec 13)
+          (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))} />}
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
       {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key. */}

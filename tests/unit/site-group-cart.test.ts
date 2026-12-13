@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
+type Product = { id: string; name: string; price: number; options: { label: string; alt: string; choices: { label: string; alt: string }[] }[] };
+let menu: Product[] = [];
 // Exercises how a friend's group-cart code is applied to the collecting phone's cart, without a DOM.
 const script = new URL("../../workers/phase1-foundation/public/profile-assets/site/group-cart.js", import.meta.url);
 const context = createContext({
@@ -10,6 +12,7 @@ const context = createContext({
   __nextapSiteData: { catalog: { pageId: "page-1" } },
   SiteEscape: { html: (value: string) => value },
   SiteCartOrder: {},
+  SiteCatalogData: { embedded: () => ({ PRODUCTS: menu }) },
   TextEncoder, TextDecoder, btoa, atob,
 });
 (context as { window?: unknown }).window = context;
@@ -22,6 +25,8 @@ const group = (context as unknown as { SiteGroup: {
   apply(mine: Line[], before: [string, number][] | undefined, lines: Line[]): Applied;
   encode(code: Code): string;
   decode(text: string): (Omit<Code, "t"> & { t: number; i: string }) | null;
+  toCode(line: Line): [number, number, number, [number, number][]] | undefined;
+  fromCode(entry: [number, number, number, [number, number][]]): { productId: string; options: { name: string; value: string }[] } | null | false;
 } }).SiteGroup;
 const apply = group.apply;
 
@@ -89,5 +94,51 @@ describe("group cart: the friend's code", () => {
     expect(group.decode(`${text}AA`)).toBeNull();
     expect(group.decode("zAbCd")).toBeNull();
     expect(group.decode("b")).toBeNull();
+  });
+});
+
+describe("group cart: items in a friend's code (Dec 13: a scan said 'another place' and added nothing)", () => {
+  const latte: Product = { id: "honey-oat-latte", name: "Honey oat latte", price: 95, options: [
+    { label: "Size", alt: "الحجم", choices: [{ label: "Small", alt: "صغير" }, { label: "Large", alt: "كبير" }] },
+    { label: "Milk", alt: "الحليب", choices: [{ label: "Oat", alt: "شوفان" }, { label: "Whole", alt: "كامل" }] },
+  ] };
+  const tea: Product = { id: "mint-tea", name: "Mint tea", price: 40, options: [] };
+  const cartLine = (options: { name: string; value: string }[]): Line => ({ productId: latte.id, name: latte.name, qty: 1, options });
+
+  it("matches a choice saved on the other language's page, so the item reaches the friend's cart", () => {
+    menu = [tea, latte];
+    const entry = group.toCode(cartLine([{ name: "الحجم", value: "كبير" }, { name: "Milk", value: "Oat" }]))!;
+    expect(entry[3]).toEqual([[0, 1], [1, 0]]);
+    expect(group.fromCode(entry)).toMatchObject({ productId: latte.id, options: [{ name: "Size", value: "Large" }, { name: "Milk", value: "Oat" }] });
+  });
+
+  it("leaves out an option with no choice instead of sending one no menu has", () => {
+    menu = [tea, latte];
+    expect(group.toCode(cartLine([{ name: "Size", value: "Small" }, { name: "Milk", value: "" }]))![3]).toEqual([[0, 0]]);
+  });
+
+  it("finds the item when the menu order changed since the code was made", () => {
+    menu = [tea, latte];
+    const entry = group.toCode(cartLine([]))!;
+    menu = [latte, tea];
+    expect(group.fromCode(entry)).toMatchObject({ productId: latte.id });
+  });
+
+  it("adds nothing for an item that is not on this menu", () => {
+    menu = [tea, latte];
+    const entry = group.toCode(cartLine([]))!;
+    menu = [tea];
+    expect(group.fromCode(entry)).toBeNull();
+  });
+});
+
+describe("group cart: the code's address", () => {
+  const source = readFileSync(script, "utf8");
+  it("keeps the page's query (?lang=ar), and the in-site scan compares the page path only", () => {
+    expect(source).toContain("value = `${here()}${location.search}#gc=");
+    expect(source).toContain("where.split('?')[0] === here()");
+  });
+  it("tells the guest the items are missing instead of 'another place' when a code reads but nothing matches", () => {
+    expect(source).toMatch(/if \(!lines\.length\) return w\.none;/);
   });
 });

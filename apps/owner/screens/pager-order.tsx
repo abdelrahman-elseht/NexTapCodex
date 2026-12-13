@@ -178,8 +178,12 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
     // A dropped connection keeps the key, so a second tap still gives one stamp.
     if (answer.ok || answer.error !== "offline") stampKey.current = newStampKey();
     if (answer.ok) { setStamped(answer); markKeptOrder(order.id, "stamped"); markAnswered(order.id); setAnsweredAt(Date.now()); return; }
+    // The guest cancelled it: the card says so and offers no stamp, as after Confirm (Dec 13)
+    if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }
     setStampError(stampProblem(answer.error, ar, "nextStampAt" in answer ? answer.nextStampAt : null));
   };
+  // A guest-cancelled order offers no stamp (owner, Dec 13: staff tried to stamp one)
+  const cancelled = Boolean(already?.guestCancelled);
   const chat = order.phone ? whatsappLink(order.phone) : null;
   const call = order.phone ? callLink(order.phone) : null;
   const sharePhone = order.phone ?? (order.stampByPhone ? typed : "");
@@ -221,7 +225,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>
         </div>
       )}
-      {order.groupStamps && (order.stamp || order.stampByPhone) && onStamp && !stamped ? (
+      {order.groupStamps && (order.stamp || order.stampByPhone) && onStamp && !stamped && !cancelled ? (
         // Each other guest's card is stamped only when staff count them here; the rest of the group gets nothing.
         <div className="grid gap-1.5 rounded-md border border-amber-300 p-3">
           <p className="text-sm font-medium">{ar ? `طلب جماعي: ${order.groupStamps} من الضيوف الآخرين أضافوا أرقامهم.`
@@ -235,7 +239,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
           </div>
         </div>
       ) : null}
-      {(order.stamp || order.stampByPhone) && onStamp && (stamped ? (
+      {(order.stamp || order.stampByPhone) && onStamp && !cancelled && (stamped ? (
         <div className="grid gap-2 rounded-md border p-3" aria-live="polite">
           <p className="text-sm font-medium">{ar ? `تم الختم: ${stampsTowardNext(stamped.card)} من ${stamped.card.stampsNeeded}` : `Stamped: ${stampsTowardNext(stamped.card)} of ${stamped.card.stampsNeeded}`}
             {stamped.card.rewardsReady > 0 ? (ar ? " · الهدية جاهزة" : " · free item ready") : ""}</p>

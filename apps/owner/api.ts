@@ -130,6 +130,12 @@ function missingFieldsFrom(body: unknown): string[] {
   return [];
 }
 
+/** The Worker's error code for a refused ownerRequest (a 409 arrives as OwnerConflictError, a 401 or 403 as
+ *  OwnerAccessError), or "offline" when the request itself failed. A refusal never reads as a lost connection. */
+export function ownerRequestErrorCode(error: unknown): string {
+  return error instanceof ApiRequestError || error instanceof OwnerConflictError || error instanceof OwnerAccessError ? error.code : "offline";
+}
+
 /** Fields the Worker reported as missing for the failed request, or an empty list. */
 export function ownerErrorMissingFields(error: unknown): string[] {
   return error instanceof ApiRequestError ? missingFieldsByError.get(error) ?? [] : [];
