@@ -227,6 +227,24 @@ describe("guest pager submission", () => {
       expect((await submit(tableBody("A3", "a4444444-4444-4444-8444-444444444444"))).status).toBe(202);
     });
 
+    it("reads 05 and Arabic digits as the same table, for the count, the waiting limit and the waiter's section", async () => {
+      for (const id of ["w1", "w2"]) await addSubscription(id);
+      await owner("/settings", "PUT", { tableCount: 10 });
+      await owner("/subscriptions/w1", "PATCH", { label: null, tables: "1-5" });
+      await owner("/subscriptions/w2", "PATCH", { label: null, tables: "6-10" });
+      fetchMock.mockClear();
+      expect((await submit(tableBody("05", "d1111111-1111-4111-8111-111111111111"))).status).toBe(202);
+      expect((await submit(tableBody("٥", "d2222222-2222-4222-8222-222222222222"))).status).toBe(202);
+      expect(rung()).toEqual(["w1", "w1"]);
+      expect((await submit(tableBody("5", "d3333333-3333-4333-8333-333333333333"))).status).toBe(202);
+      // Three orders already wait for table 5, however it was typed.
+      const fourth = await submit(tableBody("0005", "d4444444-4444-4444-8444-444444444444"));
+      expect(fourth.status).toBe(429);
+      expect(await fourth.json()).toMatchObject({ reason: "table" });
+      expect((await submit(tableBody("١١", "d5555555-5555-4555-8555-555555555555"))).status).toBe(422);
+      expect((await submit(tableBody("0", "d6666666-6666-4666-8666-666666666666"))).status).toBe(422);
+    });
+
     it("rings the waiter for that table, phones with every table, and everyone for a table no one has", async () => {
       for (const id of ["w1", "w2", "all"]) await addSubscription(id);
       await owner("/settings", "PUT", { tableCount: 20 });

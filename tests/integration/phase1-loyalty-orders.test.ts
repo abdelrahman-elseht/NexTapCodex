@@ -327,6 +327,35 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(1);
   });
 
+  it("gives one stamp for one order and one stamp for one key, even on a double tap with no gap between stamps", async () => {
+    const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await order({ mode: "delivery", phone, details: "12 Nile St" })).status).toBe(202);
+    const orderId = await orderIdOf();
+    // Two taps on the same order card at once (two keys, or the owner app and the counter): one stamp.
+    const taps = await Promise.all([
+      call(`${counter}/orders/${orderId}/stamp`, { body: { idempotencyKey: "race-0001" }, cookie }),
+      call(`${settings}/orders/${orderId}/stamp`, { body: { idempotencyKey: "race-0002" } }),
+    ]);
+    expect(taps.map((tap) => tap.status).sort()).toEqual([201, 409]);
+    const stampsOf = async () => (await DB.prepare("SELECT stamps FROM loyalty_cards").first<{ stamps: number }>())!.stamps;
+    expect(await stampsOf()).toBe(1);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events").first("n")).toBe(1);
+    // The same counter stamp sent twice at once (a retry): one stamp, one event, and both answers name it.
+    const retries = await Promise.all([1, 2].map(() => call(counter + "/stamp", { body: { phone, idempotencyKey: "race-0003" }, cookie })));
+    expect(await stampsOf()).toBe(2);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events").first("n")).toBe(2);
+    expect(retries.map((retry) => retry.status).sort()).toEqual([200, 201]);
+    // A stamp that failed (the program was turned off meanwhile) leaves the order free to stamp later.
+    expect((await order({ mode: "delivery", phone, details: "12 Nile St" })).status).toBe(202);
+    const laterId = await orderIdOf();
+    await DB.prepare("UPDATE loyalty_programs SET enabled=0").run();
+    expect((await call(`${settings}/orders/${laterId}/stamp`, { body: { idempotencyKey: "race-0004" } })).status).toBe(409);
+    await DB.prepare("UPDATE loyalty_programs SET enabled=1").run();
+    expect((await call(`${settings}/orders/${laterId}/stamp`, { body: { idempotencyKey: "race-0005" } })).status).toBe(201);
+    expect(await stampsOf()).toBe(3);
+  });
+
   it("lowering the stamps needed gives free items now by default, or stops cards one short when the owner picks that", async () => {
     const put = (stampsNeeded: number, existingCards?: string) => call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded,
       rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 0, cashierDailyCap: 200, ...(existingCards ? { existingCards } : {}) } });

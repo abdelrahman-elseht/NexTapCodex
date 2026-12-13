@@ -1,6 +1,6 @@
 // Owns the pager table rules (lists, ranges, sections and which phones ring); excludes storage and delivery.
 import { describe, expect, it } from "vitest";
-import { clipStoredTables, formatTableList, pagerRecipients, parseTableList, sectionSummary, tableNumberWithin } from "../../workers/phase1-foundation/src/domain/pager-tables";
+import { canonicalTableNumber, clipStoredTables, formatTableList, pagerRecipients, parseTableList, sectionSummary, tableNumberWithin } from "../../workers/phase1-foundation/src/domain/pager-tables";
 
 describe("pager tables", () => {
   it("reads owner lists in English or Arabic digits", () => {
@@ -14,6 +14,12 @@ describe("pager tables", () => {
   it("writes compact ranges", () => {
     expect(formatTableList([5, 1, 2, 3, 9, 10])).toBe("1-3,5,9-10");
   });
+  it("gives one form per guest table", () => {
+    for (const typed of ["5", "05", " 0005 ", "٥", "٠٥", "۵"]) expect(canonicalTableNumber(typed), typed).toBe("5");
+    expect(canonicalTableNumber("0")).toBe("0");
+    expect(canonicalTableNumber("A3")).toBe("A3");
+  });
+
   it("checks a guest's table against the count", () => {
     expect(tableNumberWithin("7", 10)).toBe(7);
     expect(tableNumberWithin("11", 10)).toBeNull();

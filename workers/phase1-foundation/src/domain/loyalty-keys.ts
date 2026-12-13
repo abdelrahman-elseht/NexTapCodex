@@ -21,18 +21,27 @@ export function asciiDigits(value: string): string {
 
 /**
  * One canonical form per phone number: digits only; a leading + or 00 is dropped; an Egyptian number written with the
- * country code (+20 1x xxxx xxxx) becomes its local form (01x xxxx xxxx), so both ways of typing it find the same card.
+ * country code (+20 1x xxxx xxxx) or without its leading 0 (1x xxxx xxxx) becomes its local form (01x xxxx xxxx), so
+ * every way of typing it finds the same card.
  * Returns null when the result is not 7 to 15 digits.
  */
 export function normalizePhone(raw: string): string | null {
-  const trimmed = asciiDigits(raw).trim();
-  if (trimmed.length > 40 || /[^0-9+\s().-]/.test(trimmed) || trimmed.lastIndexOf("+") > 0) return null;
-  let digits = trimmed.replace(/[^0-9]/g, "");
-  let international = trimmed.startsWith("+");
+  // A number copied from WhatsApp or contacts on an Arabic phone carries invisible direction marks (U+200E, U+202A...)
+  // and may use a non-breaking hyphen; those are dropped or read as a separator before the checks.
+  const trimmed = asciiDigits(raw).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/[\u2010-\u2015]/g, "-").trim();
+  if (trimmed.length > 40 || /[^0-9+\s().-]/.test(trimmed)) return null;
+  // A + may only lead the number, after any opening bracket: "(+20) 10..." is fine, "010+123" is not.
+  const compact = trimmed.replace(/[\s().-]/g, "");
+  if (compact.lastIndexOf("+") > 0) return null;
+  let digits = compact.replace(/[^0-9]/g, "");
+  let international = compact.startsWith("+");
   if (!international && digits.startsWith("00")) { digits = digits.slice(2); international = true; }
   // Egypt: +20 1x xxxx xxxx (or 20 1x... without the +, or +20 01x... with the local 0 kept) is 01x xxxx xxxx.
   if ((international || digits.length === 12) && /^201\d{9}$/.test(digits)) digits = "0" + digits.slice(2);
   else if (international && /^2001\d{9}$/.test(digits)) digits = digits.slice(2);
+  // A local mobile typed without its leading 0 (10 1234 5678) is the same number; no other country's 10-digit number
+  // written without a country code starts with 10, 11, 12 or 15.
+  else if (!international && /^1[0125]\d{8}$/.test(digits)) digits = "0" + digits;
   return /^\d{7,15}$/.test(digits) ? digits : null;
 }
 

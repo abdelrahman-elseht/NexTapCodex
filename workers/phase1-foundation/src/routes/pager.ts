@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { pagerBackground, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
-import { tableNumberWithin } from "../domain/pager-tables";
+import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { createOrderClaim, deleteOrderClaim, guestCard, isCardToken } from "../domain/loyalty-guest";
@@ -20,7 +20,7 @@ const oneLine = /^[^\p{Cc}]+$/u;
 const schema = z.object({
   idempotencyKey: z.string().uuid(),
   mode: z.enum(["dine_in", "delivery", "pickup"]).default("dine_in"),
-  tableNumber: z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9-]+$/).optional(),
+  tableNumber: z.string().max(40).transform(canonicalTableNumber).pipe(z.string().min(1).max(12).regex(/^[A-Za-z0-9-]+$/)).optional(),
   // The guest's name: one line, only passed on in the push (never stored; a loyalty card may keep the first name).
   // Required for table and pickup orders; the delivery form has no name field.
   customerName: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional(),

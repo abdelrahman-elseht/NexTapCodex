@@ -115,8 +115,9 @@ export async function setStampCount(db: D1Database, input: { businessId: string;
 export async function stampCard(db: D1Database, actor: StampActor, input: { key: string; last3: string; firstName?: string | null; idempotencyKey: string }, now: Date): Promise<{ card: LoyaltyCardView; eventId: string; replayed: boolean; program: LoyaltyProgram }> {
   const program = await getProgram(db, actor.businessId);
   requireEnabled(program);
-  const replay = await db.prepare(`SELECT e.id,e.card_id FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id
+  const findReplay = () => db.prepare(`SELECT e.id,e.card_id FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id
     WHERE e.business_id=? AND e.idempotency_key=? AND e.kind='stamp' AND c.phone_key=?`).bind(actor.businessId, input.idempotencyKey, input.key).first<{ id: string }>();
+  const replay = await findReplay();
   if (replay) return { card: await view(db, (await cardRow(db, actor.businessId, input.key))!, program, now), eventId: replay.id, replayed: true, program };
   const day = localDay(now, await pageTimezone(db, actor.pageId));
   // Counted through the business's day index (a cashier's own index would cost a written row on every stamp).
@@ -134,9 +135,12 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
   await db.batch([
     db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
       VALUES (?,?,?,?,?,0,0,?,?) ON CONFLICT(business_id,phone_key) DO NOTHING`).bind(crypto.randomUUID(), actor.businessId, input.key, input.last3, name, at, at),
+    // The key is checked here too: with no gap between stamps, a retry racing its first send would otherwise add a
+    // second stamp with no event of its own.
     db.prepare(`UPDATE loyalty_cards SET stamps=stamps+1, last_stamp_at=?, updated_at=?, first_name=COALESCE(first_name,?)
-      WHERE business_id=? AND phone_key=? AND (last_stamp_at IS NULL OR ?=0 OR last_stamp_at<=?)`)
-      .bind(at, at, name, actor.businessId, input.key, program.cooldownMinutes, cutoff),
+      WHERE business_id=? AND phone_key=? AND (last_stamp_at IS NULL OR ?=0 OR last_stamp_at<=?)
+      AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
+      .bind(at, at, name, actor.businessId, input.key, program.cooldownMinutes, cutoff, actor.businessId, input.idempotencyKey),
     db.prepare(`INSERT INTO loyalty_events (id,business_id,page_id,card_id,kind,cashier_id,cashier_name,idempotency_key,local_day,created_at)
       SELECT ?,?,?,id,'stamp',?,?,?,?,? FROM loyalty_cards WHERE business_id=? AND phone_key=? AND last_stamp_at=?
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
@@ -144,7 +148,12 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
   ]);
   const card = (await cardRow(db, actor.businessId, input.key))!;
   const written = await db.prepare("SELECT id FROM loyalty_events WHERE id=?").bind(eventId).first();
-  if (!written) throw new DomainError("too_soon", 409, undefined, { card: await view(db, card, program, now) });
+  if (!written) {
+    // A retry that raced its first send: answer with the first send's stamp.
+    const raced = await findReplay();
+    if (raced) return { card: await view(db, card, program, now), eventId: raced.id, replayed: true, program };
+    throw new DomainError("too_soon", 409, undefined, { card: await view(db, card, program, now) });
+  }
   return { card: await view(db, card, program, now), eventId, replayed: false, program };
 }
 
