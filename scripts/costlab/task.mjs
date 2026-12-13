@@ -70,9 +70,22 @@ if (candidates.length === 1) {
   }
 } else console.log("administrator: NOT set (people matched:", candidates.length + ")");
 
+
+// 0. Sign-in diagnostics: Access apps (settings only) and recent Access sign-in events (no emails, no ids).
+for (const a of apps.filter((x) => /NexTap staging (staff|owners)/.test(x.name))) {
+  console.log("app", a.name, "| domain host:", a.domain?.split(".")[0], "| idps:", (a.allowed_idps ?? []).length, "| auto redirect:", a.auto_redirect_to_identity,
+    "| session:", a.session_duration, "| same site:", a.same_site_cookie_attribute ?? "-", "| http only:", a.http_only_cookie_attribute ?? "-",
+    "| binding cookie:", a.enable_binding_cookie ?? "-", "| options preflight:", a.options_preflight_bypass ?? "-");
+}
+const idpTypes = (await api("GET", "/access/identity_providers").catch(() => [])).map((p) => p.type);
+console.log("identity providers:", idpTypes.join(","));
+const logs = await api("GET", "/access/logs/access_requests?limit=40&direction=desc").catch((e) => { console.log("access logs:", String(e)); return []; });
+for (const l of logs) console.log("access log", l.created_at, "| host:", (l.app_domain ?? "").split(".")[0], "| action:", l.action, "| allowed:", l.allowed, "| via:", l.connection ?? "", "| ray:", l.ray_id ?? "");
+
 // 2. Resend.
 const resendKey = process.env.STAGING_RESEND_API_KEY;
-if (resendKey) {
+const hasMailKey = (await api("GET", "/workers/scripts/nextap-staging-staff/secrets").catch(() => [])).some((x) => x.name === "RESEND_API_KEY");
+if (resendKey && !hasMailKey) {
   // A sending-only key can't list domains (401 restricted_api_key), so the check is a test send to Resend's own
   // delivered@resend.dev test address, which reaches no person.
   const from = process.env.STAGING_RESEND_FROM || "NexTap <noreply@notify.nextap.services>";
@@ -102,7 +115,7 @@ if (resendKey) {
     run("npx", ["wrangler", "deploy", "--config", ".wrangler/staging-hosted/owner/wrangler.json"], inWt);
     run("node", ["scripts/staging-secrets.mjs"], inWt);
   }
-} else console.log("resend: no key given");
+} else console.log(resendKey ? "resend: key already on the Workers, no redeploy" : "resend: no key given");
 for (const name of ["nextap-staging-staff", "nextap-staging-owner"]) {
   const secrets = await api("GET", `/workers/scripts/${name}/secrets`).catch(() => []);
   console.log(name, "has mail key:", secrets.some((s) => s.name === "RESEND_API_KEY"), "| secrets:", secrets.length);
