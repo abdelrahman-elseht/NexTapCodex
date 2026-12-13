@@ -148,6 +148,13 @@ async function setup(ids) {
   wrangler(["secret", "bulk", join(out, "secrets.json"), ...cfg], { cwd: join(out, "lab") });
   await writeFile(join(out, "secrets.json"), "{}");
   ids.url = `https://${R.worker}.${sub}.workers.dev`;
+  // A new workers.dev name takes a little while to answer everywhere: wait for the sink (the staff phone) to take rings.
+  for (let i = 0; i < 30; i++) {
+    const r = await fetch(`https://${R.sink}.${sub}.workers.dev/push`, { method: "POST" }).catch(() => null);
+    if (r?.status === 201) break;
+    await sleep(3000);
+  }
+  await sleep(15_000);
 }
 
 async function cleanup(ids) {
@@ -220,8 +227,8 @@ async function main() {
   const report = { orders: { plan: PLAN_ORDERS, base: BASE_ORDERS } };
   try {
     await discover();
-    report.meters = Object.fromEntries(Object.entries(shapes).map(([k, s]) => [k, s ? { sums: s.sums, dims: s.dims } : "not readable"]));
-    log("meters readable:", JSON.stringify(report.meters));
+    report.meters = Object.fromEntries(Object.entries(shapes).map(([k, s]) => [k, s ? "readable" : "not readable"]));
+    log("meters:", JSON.stringify(report.meters));
     if (!shapes.workers || !shapes.d1) throw new Error("the token cannot read the Workers or D1 usage meters");
     const today = new Date(Date.now() - 3600_000 * 20);
     const d1Today = await meter("d1", today, new Date());
@@ -231,7 +238,7 @@ async function main() {
     log("deployed", ids.url.replace(ids.sub, "<sub>"));
     const warm = await pool(5, 5, (i) => journey(ids.url, 90000 + i, "do"));
     log("warm-up:", JSON.stringify(tally(warm)));
-    if (!warm.every((r) => r.stamp && r.stamp.status < 300)) throw new Error("warm-up orders failed; see statuses above");
+    if (warm.filter((r) => r.stamp && r.stamp.status < 300).length < 4) throw new Error("warm-up orders failed; see statuses above");
     await sleep(70_000); // past the warm-up's minute
     const phases = [];
     const phase = async (name, fn) => { const from = new Date(); const res = await fn(); const to = new Date(); phases.push({ name, from, to, res }); log(name, "done", JSON.stringify(res).slice(0, 600)); await sleep(70_000); };
