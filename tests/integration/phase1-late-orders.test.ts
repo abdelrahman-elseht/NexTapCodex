@@ -1,5 +1,6 @@
-// Covers the owner's late-order setting route: default 5, saving per business, the 1 to 60 limits at the boundary, and
-// who may read or change it.
+// Covers the owner's late-order setting route: default 5, saving per business, the 1 to 240 limits at the boundary, and
+// who may read or change it. Also the owner's guest-order limits route (/order-limits): defaults 3 and 2, the 1 to 20 and
+// 0 to 30 bounds, and that saving one setting keeps the other.
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +15,7 @@ const ownerHeaders = { "content-type": "application/json", "x-local-test-owner":
   "x-owner-page-grant-revision": "0" };
 const route = (business: string, page: string) => `/owner/businesses/${business}/pages/${page}/late-orders`;
 const base = route("late-business", "late-branch");
+const limitsBase = "/owner/businesses/late-business/pages/late-branch/order-limits";
 
 describe("owner late-order setting", () => {
   let miniflare: Miniflare;
@@ -65,15 +67,15 @@ describe("owner late-order setting", () => {
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual({ minutes: 1 });
     expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 1 });
-    expect((await save(60)).status).toBe(200);
-    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 60 });
+    expect((await save(240)).status).toBe(200);
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 240 });
     const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM business_counter_settings WHERE business_id='late-business'").first<{ n: number }>();
     expect(row?.n).toBe(1);
   });
 
-  it("rejects minutes outside 1 to 60, fractions, text and unknown fields, and keeps the saved value", async () => {
+  it("rejects minutes outside 1 to 240, fractions, text and unknown fields, and keeps the saved value", async () => {
     await save(7);
-    for (const bad of [0, 61, -3, 2.5, "5", null]) expect((await save(bad)).status).toBe(400);
+    for (const bad of [0, 241, -3, 2.5, "5", null]) expect((await save(bad)).status).toBe(400);
     expect((await app.request(base, { method: "PUT", headers: ownerHeaders, body: JSON.stringify({ minutes: 5, extra: 1 }) }, env)).status).toBe(400);
     expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 7 });
   });
@@ -84,5 +86,46 @@ describe("owner late-order setting", () => {
     expect((await save(2, collaborator)).status).toBe(403);
     expect((await app.request(route("other-business", "other-branch"), { headers: ownerHeaders }, env)).status).toBe(403);
     expect((await app.request(route("late-business", "late-main"), { headers: ownerHeaders }, env)).status).toBe(404);
+  });
+
+  const saveLimits = (body: unknown, headers: Record<string, string> = ownerHeaders) => app.request(limitsBase, { method: "PUT", headers, body: JSON.stringify(body) }, env);
+  const readLimits = async () => (await app.request(limitsBase, { headers: ownerHeaders }, env)).json();
+
+  it("answers the default order limits until the owner saves them, then keeps them for the business", async () => {
+    expect(await readLimits()).toEqual({ tableWaitingMax: 3, phoneGapMinutes: 2 });
+    const saved = await saveLimits({ tableWaitingMax: 20, phoneGapMinutes: 0 });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ tableWaitingMax: 20, phoneGapMinutes: 0 });
+    expect(await readLimits()).toEqual({ tableWaitingMax: 20, phoneGapMinutes: 0 });
+    expect((await saveLimits({ tableWaitingMax: 1, phoneGapMinutes: 30 })).status).toBe(200);
+    expect(await readLimits()).toEqual({ tableWaitingMax: 1, phoneGapMinutes: 30 });
+  });
+
+  it("saving the order limits keeps the late minutes, and saving the late minutes keeps the order limits", async () => {
+    await save(9);
+    await saveLimits({ tableWaitingMax: 6, phoneGapMinutes: 4 });
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 9 });
+    await save(11);
+    expect(await readLimits()).toEqual({ tableWaitingMax: 6, phoneGapMinutes: 4 });
+    // A first save of the limits leaves the late minutes at their default.
+    await env.DB.prepare("DELETE FROM business_counter_settings").run();
+    await saveLimits({ tableWaitingMax: 5, phoneGapMinutes: 1 });
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 5 });
+  });
+
+  it("rejects order limits outside 1 to 20 and 0 to 30, fractions, text, missing and unknown fields, and keeps the saved values", async () => {
+    await saveLimits({ tableWaitingMax: 4, phoneGapMinutes: 3 });
+    for (const bad of [{ tableWaitingMax: 0, phoneGapMinutes: 2 }, { tableWaitingMax: 21, phoneGapMinutes: 2 }, { tableWaitingMax: 3, phoneGapMinutes: -1 },
+      { tableWaitingMax: 3, phoneGapMinutes: 31 }, { tableWaitingMax: 2.5, phoneGapMinutes: 2 }, { tableWaitingMax: "3", phoneGapMinutes: 2 },
+      { tableWaitingMax: 3 }, { tableWaitingMax: 3, phoneGapMinutes: 2, extra: 1 }]) expect((await saveLimits(bad)).status).toBe(400);
+    expect(await readLimits()).toEqual({ tableWaitingMax: 4, phoneGapMinutes: 3 });
+  });
+
+  it("needs page edit on a branch of the business for the order limits", async () => {
+    const collaborator = { ...ownerHeaders, "x-local-test-owner": "late-collab", "x-local-test-owner-email": "late-collab@example.test" };
+    expect((await app.request(limitsBase, { headers: collaborator }, env)).status).toBe(403);
+    expect((await saveLimits({ tableWaitingMax: 5, phoneGapMinutes: 1 }, collaborator)).status).toBe(403);
+    expect((await app.request("/owner/businesses/other-business/pages/other-branch/order-limits", { headers: ownerHeaders }, env)).status).toBe(403);
+    expect((await app.request("/owner/businesses/late-business/pages/late-main/order-limits", { headers: ownerHeaders }, env)).status).toBe(404);
   });
 });

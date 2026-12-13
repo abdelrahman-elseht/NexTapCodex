@@ -194,6 +194,22 @@ describe("loyalty stamps and cashier mode", () => {
     expect(await json(await call(counter + "/undo", { body: { phone, eventId: third.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
   });
 
+  it("lets the owner set the undo window, and keeps it when an older app saves without it", async () => {
+    const { cookie, mona } = await lockedPhone({ undoMinutes: 30, cooldownMinutes: 43200, cashierDailyCap: 9999 });
+    expect((await json(await call(settings + "/settings"))).program).toMatchObject({ undoMinutes: 30, cooldownMinutes: 43200, cashierDailyCap: 9999 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const stamped = await json(await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-undo-01" }, cookie }));
+    // 20 minutes on: inside the owner's 30, past the old fixed 10.
+    await DB.prepare("UPDATE loyalty_events SET created_at=? WHERE id=?").bind(new Date(Date.now() - 20 * 60_000).toISOString(), stamped.eventId).run();
+    expect((await json(await call(counter + "/undo", { body: { phone, eventId: stamped.eventId }, cookie }))).card).toMatchObject({ stamps: 0 });
+    const base = { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200 };
+    expect((await call(settings + "/settings", { method: "PUT", body: base })).status).toBe(200);
+    expect((await json(await call(settings + "/settings"))).program.undoMinutes).toBe(30);
+    for (const wrong of [{ undoMinutes: 0 }, { undoMinutes: 121 }, { cooldownMinutes: 43201 }, { cashierDailyCap: 10000 }]) {
+      expect((await call(settings + "/settings", { method: "PUT", body: { ...base, ...wrong } })).status).toBe(400);
+    }
+  });
+
   it("gives a free item once, even on a double tap, and keeps the name editable", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });

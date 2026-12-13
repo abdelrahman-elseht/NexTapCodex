@@ -5,7 +5,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { pruneOldest } from "./prune-oldest";
 
-export type LoyaltyProgram = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number;
+export type LoyaltyProgram = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number;
   /** The line under the optional number at checkout: built from the program, the owner's own text (lineEn, lineAr), or none. */
   lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string };
 export type LoyaltyCardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
@@ -13,30 +13,31 @@ export type LoyaltyCardView = { last3: string; firstName: string | null; stamps:
 /** cashierId is null for a stamp from the owner app (no cashier signed in): the per-cashier daily cap does not apply. */
 export type StampActor = { businessId: string; pageId: string; cashierId: string | null; cashierName: string };
 
-export const defaultProgram: LoyaltyProgram = { enabled: false, stampsNeeded: 8, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200,
+export const defaultProgram: LoyaltyProgram = { enabled: false, stampsNeeded: 8, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200, undoMinutes: 10,
   lineMode: "default", lineEn: "", lineAr: "" };
+/** Default minutes a stamp can be undone (the owner sets 1 to 120, migration 0036). */
 export const UNDO_MINUTES = 10;
 export const EVENT_RETENTION_DAYS = 90;
 
-type ProgramRow = { enabled: number; stamps_needed: number; reward_en: string; reward_ar: string; cooldown_minutes: number; cashier_daily_cap: number;
+type ProgramRow = { enabled: number; stamps_needed: number; reward_en: string; reward_ar: string; cooldown_minutes: number; cashier_daily_cap: number; undo_minutes: number;
   phone_line_mode: LoyaltyProgram["lineMode"]; phone_line_en: string; phone_line_ar: string };
 type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null };
 
 export async function getProgram(db: D1Database, businessId: string): Promise<LoyaltyProgram> {
-  const row = await db.prepare(`SELECT enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,phone_line_mode,phone_line_en,phone_line_ar FROM loyalty_programs WHERE business_id=?`)
+  const row = await db.prepare(`SELECT enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,undo_minutes,phone_line_mode,phone_line_en,phone_line_ar FROM loyalty_programs WHERE business_id=?`)
     .bind(businessId).first<ProgramRow>();
   return row ? { enabled: row.enabled === 1, stampsNeeded: row.stamps_needed, rewardEn: row.reward_en, rewardAr: row.reward_ar,
-    cooldownMinutes: row.cooldown_minutes, cashierDailyCap: row.cashier_daily_cap,
+    cooldownMinutes: row.cooldown_minutes, cashierDailyCap: row.cashier_daily_cap, undoMinutes: row.undo_minutes,
     lineMode: row.phone_line_mode, lineEn: row.phone_line_en, lineAr: row.phone_line_ar } : { ...defaultProgram };
 }
 
 export async function saveProgram(db: D1Database, businessId: string, program: LoyaltyProgram, now: string): Promise<void> {
-  await db.prepare(`INSERT INTO loyalty_programs (business_id,enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,phone_line_mode,phone_line_en,phone_line_ar,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET enabled=excluded.enabled, stamps_needed=excluded.stamps_needed,
+  await db.prepare(`INSERT INTO loyalty_programs (business_id,enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,undo_minutes,phone_line_mode,phone_line_en,phone_line_ar,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET enabled=excluded.enabled, stamps_needed=excluded.stamps_needed,
     reward_en=excluded.reward_en, reward_ar=excluded.reward_ar, cooldown_minutes=excluded.cooldown_minutes,
-    cashier_daily_cap=excluded.cashier_daily_cap, phone_line_mode=excluded.phone_line_mode,
+    cashier_daily_cap=excluded.cashier_daily_cap, undo_minutes=excluded.undo_minutes, phone_line_mode=excluded.phone_line_mode,
     phone_line_en=excluded.phone_line_en, phone_line_ar=excluded.phone_line_ar, updated_at=excluded.updated_at`)
-    .bind(businessId, program.enabled ? 1 : 0, program.stampsNeeded, program.rewardEn, program.rewardAr, program.cooldownMinutes, program.cashierDailyCap,
+    .bind(businessId, program.enabled ? 1 : 0, program.stampsNeeded, program.rewardEn, program.rewardAr, program.cooldownMinutes, program.cashierDailyCap, program.undoMinutes,
       program.lineMode, program.lineEn, program.lineAr, now).run();
 }
 
@@ -84,7 +85,7 @@ async function view(db: D1Database, card: CardRow, program: LoyaltyProgram, now:
   const next = card.last_stamp_at && program.cooldownMinutes > 0 ? new Date(Date.parse(card.last_stamp_at) + program.cooldownMinutes * 60_000) : null;
   const last = await db.prepare(`SELECT id FROM loyalty_events WHERE card_id=? AND kind='stamp' AND undone_at IS NULL AND created_at>=?
     AND NOT EXISTS (SELECT 1 FROM loyalty_events r WHERE r.card_id=loyalty_events.card_id AND r.kind='redeem' AND r.created_at>=loyalty_events.created_at)
-    ORDER BY created_at DESC LIMIT 1`).bind(card.id, new Date(now.getTime() - UNDO_MINUTES * 60_000).toISOString()).first<{ id: string }>();
+    ORDER BY created_at DESC LIMIT 1`).bind(card.id, new Date(now.getTime() - program.undoMinutes * 60_000).toISOString()).first<{ id: string }>();
   return { last3: card.phone_last3, firstName: card.first_name, stamps: card.stamps, stampsNeeded: program.stampsNeeded,
     rewardsReady: Math.floor(card.stamps / program.stampsNeeded), rewardsRedeemed: card.rewards_redeemed,
     nextStampAt: next && next > now ? next.toISOString() : null, lastStampEventId: last?.id ?? null };
@@ -169,11 +170,11 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
   return { card: await view(db, card, program, now), eventId, replayed: false, program };
 }
 
-/** Takes back the card's latest stamp within UNDO_MINUTES, unless a free item was given after it. */
+/** Takes back the card's latest stamp within the program's undo minutes, unless a free item was given after it. */
 export async function undoStamp(db: D1Database, businessId: string, key: string, eventId: string, now: Date): Promise<LoyaltyCardView> {
   const program = await getProgram(db, businessId);
   const at = now.toISOString();
-  const cutoff = new Date(now.getTime() - UNDO_MINUTES * 60_000).toISOString();
+  const cutoff = new Date(now.getTime() - program.undoMinutes * 60_000).toISOString();
   await db.batch([
     db.prepare(`UPDATE loyalty_events SET undone_at=? WHERE id=? AND business_id=? AND kind='stamp' AND undone_at IS NULL AND created_at>=?
       AND card_id=(SELECT id FROM loyalty_cards WHERE business_id=? AND phone_key=?)

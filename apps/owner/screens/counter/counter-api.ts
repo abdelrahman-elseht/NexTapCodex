@@ -2,7 +2,7 @@
 // part small, and keeps error details (the card on too_soon, the time on pin_locked) that the shared owner client drops.
 export type CardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
-export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number;
+export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number;
   lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string };
 export type CounterState = { program: Program; label: string | null; pageTitle: string;
   cashiers: Array<{ id: string; name: string; role: "cashier" | "manager"; tables?: string | null }>;
