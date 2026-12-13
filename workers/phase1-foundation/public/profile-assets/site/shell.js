@@ -53,22 +53,10 @@
     window.SiteGlide = { by, reveal };
   })();
 
-  // Fit the 390px design to the screen. Phones (up to 600px wide, whatever their pixel density: an Android with a small
-  // display size reports 480-560px, owner Dec 13) get their full width. Tablets and desktops keep a centred column scaled to
-  // the screen's height (1x to 1.5x, never wider than the screen), on the brand backdrop (html.is-wide, site.css).
+  // Fit the 390px design to the screen: self.nxFit comes from the script inside .app (site-body-profile.ts appFitScript),
+  // which already fitted the page before the first paint. Here it runs again as the window changes.
   (() => {
-    const app = document.querySelector('.app');
-    // CSS zoom (not transform scale) so the browser lays everything out at real pixel size:
-    // scaled rounded corners and glass edges otherwise get resampled and look jagged.
-    const fit = () => {
-      const w = window.innerWidth, h = window.innerHeight;
-      const z = w <= 600 ? w / 390 : Math.min(w / 390, Math.max(1, Math.min(1.5, h / 760)));
-      app.dataset.scale = z;
-      app.style.zoom = z;
-      app.style.height = `${h / z}px`;
-      app.style.left = `${w / (2 * z) - 195}px`;   // centred on screen
-      document.documentElement.classList.toggle('is-wide', w > 390 * z + 2);
-    };
+    const fit = self.nxFit || (() => {});
     fit();
     window.addEventListener('resize', fit);
     // After a turn of the phone (portrait, landscape, portrait) some browsers send resize before the new height is in,

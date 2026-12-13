@@ -402,7 +402,10 @@
       setFlow(summaryEl.querySelector('.cart-sum-total'), totalOf(mode));
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
       // a group at one table: friends send their items to one phone by QR (group-cart.js), for table orders to staff phones
-      summaryEl.querySelector('.cart-group').hidden = SEGMENTS[mode].id !== 'dine_in' || !SitePagerRequest.endpoint(SITE_RAW);
+      const group = summaryEl.querySelector('.cart-group');
+      group.hidden = SEGMENTS[mode].id !== 'dine_in' || !SitePagerRequest.endpoint(SITE_RAW);
+      // this phone's group code is built in idle time after each change, so the window opens at once (group-cart.js)
+      if (!group.hidden && ITEMS.length) (window.requestIdleCallback || setTimeout)(() => window.SiteGroup?.('ready'));
       syncConfirm();
     };
     // The cart line for an item window's choice set (the same shape for a new line and an edited one)
@@ -465,7 +468,7 @@
     // An order the server saved (its id and the request body), kept as { id, at, body } on this phone until staff confirm
     // it, and the cart empties for a next round. Table orders call it here; delivery and pickup orders from phone.js once
     // their order reaches staff phones. No id: nothing was saved, and the cart stays as it was.
-    let unsentBody = null, lost = {};
+    let codeBody = null, lost = {};
     const keepSentOrder = (id, body) => {
       if (!id) return;
       try { localStorage.setItem(SENT_KEY, JSON.stringify({ id, at: Date.now(), body: { ...body, idempotencyKey: undefined } })); } catch { /* storage is optional */ }
@@ -594,12 +597,12 @@
                 <p class="cf-steps-title">${esc(CF.whatsapp.title)}</p>
                 <p class="cf-hint">${esc(CF.whatsapp.steps)}</p>
               </section>` : `
-              <section class="cf-steps">
-                <p class="cf-steps-title">${esc(CF.onsite.title)}</p>
-                <p class="cf-hint">${esc(CF.onsite.text)}</p>
+              <section class="cf-steps${codeBody ? ' cf-steps-code' : ''}">
+                <div><p class="cf-steps-title">${esc(CF.onsite.title)}</p>
+                <p class="cf-hint">${esc(CF.onsite.text)}</p></div>
+                ${codeBody ? `<button class="nx-code" type="button" data-cf-code><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${SiteCopy.t('Order code')}</span></button>` : ''}
               </section>`}
               ${!viaWA && pagerSent ? `<p class="cf-thanks">${esc(CF.onsite.thanks)}</p>` : ''}
-              ${!viaWA && !pagerSent && unsentBody ? `<button class="cf-ghost" type="button" data-cf-code>${SiteCopy.t('Show order code')}</button>` : ''}
             </div>
           </article>
           <div class="cf-slot" aria-hidden="true"></div>
@@ -612,7 +615,7 @@
       cfKey = e => { if (e.key === 'Escape') closeConfirmReceipt(); };
       document.addEventListener('keydown', cfKey);
       // a tap anywhere outside the receipt closes it (the overlay itself, not the receipt or its buttons)
-      host.addEventListener('click', e => { if (e.target === host) closeConfirmReceipt(); if (e.target.closest('[data-cf-code]')) window.SiteWaiterCode?.(unsentBody); });
+      host.addEventListener('click', e => { if (e.target === host) closeConfirmReceipt(); if (e.target.closest('[data-cf-code]')) window.SiteWaiterCode?.(codeBody); });
       if (viaWA) {
         const cancel = host.querySelector('[data-cf-cancel]');
         // at zero the same tab goes to WhatsApp (as final-next does): a new tab would be blank on iOS Safari
@@ -782,11 +785,14 @@
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }
         finally { button.disabled = waiting; }
-        unsentBody = sent ? null : body;   // not sent (weak internet): the receipt offers the order code a waiter scans
+        // the receipt's Order code button beside "Show this to your waiter", sent or not: the code carries this order's id,
+        // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
+        codeBody = body;
         showConfirmReceipt(sent);
         keepSentOrder(saved, body);
         return;
       }
+      codeBody = null;
       showConfirmReceipt();
     });
 

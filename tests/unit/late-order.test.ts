@@ -21,7 +21,7 @@ describe("late order rule", () => {
 
   it("uses 5 minutes when the setting is missing or invalid", () => {
     expect(LATE_MINUTES_DEFAULT).toBe(5);
-    for (const missing of [undefined, null, 0, 61, 2.5, "7", Number.NaN]) {
+    for (const missing of [undefined, null, 0, 241, 2.5, "7", Number.NaN]) {
       expect(lateMinutesOrDefault(missing)).toBe(5);
       expect(lateDueAt(arrivedAt, missing)).toBe(arrivedAt + 5 * minute);
     }
@@ -29,9 +29,9 @@ describe("late order rule", () => {
     expect(isLateOrder({ arrivedAt, answeredAt: null, minutes: undefined, now: arrivedAt + 5 * minute })).toBe(true);
   });
 
-  it("accepts whole minutes from 1 to 60 only", () => {
-    expect([1, 5, 60].map(parseLateMinutes)).toEqual([1, 5, 60]);
-    expect([0, -1, 61, 1.5, "5", null, undefined, Number.POSITIVE_INFINITY].map(parseLateMinutes)).toEqual(Array(8).fill(null));
+  it("accepts whole minutes from 1 to 240 only", () => {
+    expect([1, 5, 60, 240].map(parseLateMinutes)).toEqual([1, 5, 60, 240]);
+    expect([0, -1, 241, 1.5, "5", null, undefined, Number.POSITIVE_INFINITY].map(parseLateMinutes)).toEqual(Array(8).fill(null));
   });
 });
 

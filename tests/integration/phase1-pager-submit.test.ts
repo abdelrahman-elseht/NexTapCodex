@@ -460,6 +460,55 @@ describe("guest pager submission", () => {
       expect((await order("7", crypto.randomUUID())).status).toBe(202);
     });
 
+    // The owner's limits (business_counter_settings, migration 0036) replace the defaults of 3 orders and 2 minutes.
+    const setLimits = (tableWaitingMax: number, phoneGapMinutes: number) => env.DB.prepare(`INSERT INTO business_counter_settings
+      (business_id,table_waiting_max,phone_gap_minutes,updated_at) VALUES ('pager-business',?,?,'now')`).bind(tableWaitingMax, phoneGapMinutes).run();
+
+    it("holds a table at the owner's waiting limit instead of 3", async () => {
+      await addSubscription("s1");
+      await setLimits(1, 2);
+      expect((await order("7", crypto.randomUUID())).status).toBe(202);
+      const second = await order("7", crypto.randomUUID());
+      expect(second.status).toBe(429);
+      expect(await second.json()).toMatchObject({ error: "order_limit", reason: "table" });
+      await env.DB.prepare("UPDATE business_counter_settings SET table_waiting_max=5").run();
+      for (let i = 0; i < 4; i++) expect((await order("7", crypto.randomUUID())).status).toBe(202);
+      expect((await order("7", crypto.randomUUID())).status).toBe(429);
+    });
+
+    it("asks a phone to wait the owner's minutes, and not at all with 0", async () => {
+      await addSubscription("s1");
+      await setLimits(20, 10);
+      expect((await order("4", phoneA)).status).toBe(202);
+      const second = await order("4", phoneA);
+      expect(second.status).toBe(429);
+      const reply = await second.json() as { reason: string; retryAfterSeconds: number; n: number };
+      expect(reply.reason).toBe("device");
+      expect(reply.retryAfterSeconds).toBeGreaterThan(590); expect(reply.retryAfterSeconds).toBeLessThanOrEqual(600);
+      expect(reply.n).toBe(10);
+      // Past 2 minutes (the default) the phone is still held, because the owner chose 10.
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      expect((await order("4", phoneA)).status).toBe(429);
+      await env.DB.prepare("UPDATE business_counter_settings SET phone_gap_minutes=0").run();
+      for (let i = 0; i < 3; i++) expect((await order(String(10 + i), phoneA)).status).toBe(202);
+    });
+
+    it("uses the defaults through guardOrder when no limits are given, and a custom gap when they are", async () => {
+      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      const now = Date.UTC(2026, 11, 13, 9, 0, 0);
+      const device = await guard.deviceKey("pager-branch", phoneA, "192.0.2.10");
+      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now })).ok).toBe(true);
+      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 1000 })).toMatchObject({ ok: false, reason: "device", retryAfterSeconds: 119 });
+      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 2 * 60_000 + 1 })).ok).toBe(true);
+      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 2 * 60_000 + 2, limits: { tableWaitingMax: 20, phoneGapMinutes: 5 } }))
+        .toMatchObject({ ok: false, reason: "device", retryAfterSeconds: 300 });
+      // Invalid stored values fall back to the defaults: 2 orders wait on table 2, a 3rd from a new phone fits, a 4th does not.
+      const other = () => guard.deviceKey("pager-branch", crypto.randomUUID(), "192.0.2.10");
+      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device: await other(), now: now + 3 * 60_000, limits: { tableWaitingMax: 0, phoneGapMinutes: 99 } })).ok).toBe(true);
+      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device: await other(), now: now + 3 * 60_000, limits: { tableWaitingMax: null, phoneGapMinutes: null } }))
+        .toMatchObject({ ok: false, reason: "table" });
+    });
+
     it("does not hold the phone or the table when the ring reached nobody", async () => {
       expect((await order("4", phoneA)).status).toBe(503);
       expect(await guardRows()).toEqual([]);
