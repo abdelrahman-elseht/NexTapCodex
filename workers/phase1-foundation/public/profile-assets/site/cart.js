@@ -399,7 +399,10 @@
       setFlow(summaryEl.querySelector('.cart-sum-total'), totalOf(mode));
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
       // a group at one table: friends send their items to one phone by QR (group-cart.js), for table orders to staff phones
-      summaryEl.querySelector('.cart-group').hidden = SEGMENTS[mode].id !== 'dine_in' || !SitePagerRequest.endpoint(SITE_RAW);
+      const group = summaryEl.querySelector('.cart-group');
+      group.hidden = SEGMENTS[mode].id !== 'dine_in' || !SitePagerRequest.endpoint(SITE_RAW);
+      // this phone's group code is built in idle time after each change, so the window opens at once (group-cart.js)
+      if (!group.hidden && ITEMS.length) (window.requestIdleCallback || setTimeout)(() => window.SiteGroup?.('ready'));
       syncConfirm();
     };
     // The cart line for an item window's choice set (the same shape for a new line and an edited one)
