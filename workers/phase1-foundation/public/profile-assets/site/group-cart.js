@@ -4,7 +4,8 @@
    QR reader) or opens it with its own camera app; the items join that cart and the friend is kept as a group member.
    Nothing goes through the server until the one order is sent: cart.js then adds the members (SiteGroupCart.body) so the
    owner's group stamp setting can stamp each friend who gave a number. Staff see one order, as before.
-   Keys: 'nextap:cart:<pageId>' (the cart, cart.js's format) and 'nextap:group:<pageId>' ({ at, ids, members }, 6 hours).
+   Keys: 'nextap:cart:<pageId>' (the cart, cart.js's format) and 'nextap:group:<pageId>' ({ at, ids, members, from }, 6 hours),
+   'nextap:friend' (this phone's own friend id, so a newer code from it replaces its earlier items).
    Loaded by lazy-loader.js (window.SiteGroup) on the cart's button, or when a code opened the page or a group is kept. */
 (() => {
   const data = globalThis.__nextapSiteData;
@@ -15,8 +16,8 @@
   const CART = `nextap:cart:${pageId}`, GROUP = `nextap:group:${pageId}`;
   const HOUR = 36e5, MAX_MEMBERS = 30;
   const w = ar
-    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
-    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', old: 'This code is old. Ask for a new one.', other: 'This code is for another place', friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
+    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', updated: n => `تم تحديث أصناف ${n}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', updated: n => `Updated items from ${n}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   const group = () => { const g = read(GROUP); return g && Date.now() - g.at < 6 * HOUR && Array.isArray(g.members) ? g : { at: Date.now(), ids: [], members: [] }; };
@@ -57,29 +58,43 @@
     return options.every(o => o.name && o.value) && { productId: product.id, name: product.name, quantity: qty, priceMinor: Math.round(product.price * 100), options };
   };
 
-  // the friend's items join this cart: the same product with the same choices adds up (99 at most), as a second add would
+  // The friend's items join this cart, never replacing what is already there: the same product with the same choices adds
+  // up (99 at most), as a second add would. A newer code from the same friend (their phone's id `f`) first takes that
+  // friend's earlier items back out, so 1 then 2 of an item leaves their 2, not 3. Codes from before the friend's last one
+  // count as already added.
   const merge = async packed => {
     let code;
     try { code = await unpack(packed); } catch { return w.other; }
     if (!code || code.v !== 1 || !Array.isArray(code.l)) return w.other;
     if (!(Date.now() - code.t < 3 * HOUR)) return w.old;
     const g = group();
-    if (g.ids.includes(code.i)) return w.again;
+    g.from = g.from && typeof g.from === 'object' ? g.from : {};
+    const friend = typeof code.f === 'string' ? code.f.slice(0, 12) : code.i;
+    const before = g.from[friend];
+    // this phone's own code, an already added code, or one older than that friend's last one
+    if (friend === read('nextap:friend') || g.ids.includes(code.i) || (before && !(code.t > before.t))) return w.again;
     const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(fromCode).filter(Boolean) }, Date.now()) || [];
     if (!lines.length) return w.other;
-    const mine = order.fromStored(read(CART), Date.now()) || [];
+    let mine = order.fromStored(read(CART), Date.now()) || [];
     const key = l => JSON.stringify([l.productId, l.options.map(o => [o.name, o.value])]);
+    // that friend's earlier items out first (as many as they sent, never below what the collector added themselves)
+    for (const [k, qty] of before?.lines || []) {
+      const same = mine.find(m => key(m) === k);
+      if (same) same.qty -= qty;
+    }
+    mine = mine.filter(m => m.qty > 0);
     for (const line of lines) {
       const same = mine.find(m => key(m) === key(line));
       if (same) same.qty = Math.min(99, same.qty + line.qty); else mine.push(line);
     }
     write(CART, order.toStored(mine, Date.now()));
     const name = String(code.n || '').trim().slice(0, 40), phone = phoneOf(code.p);
-    g.ids = [...g.ids, code.i].slice(-30);
-    if (!g.members.some(m => m.id === code.i)) g.members.push({ id: code.i, name, phone });
+    g.ids = [...g.ids, code.i].slice(-60);
+    g.from[friend] = { t: code.t, lines: lines.map(l => [key(l), l.qty]) };
+    g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name, phone }];
     write(GROUP, g);
     window.Cart?.sync();
-    return w.added(name || w.friend, lines.reduce((n, l) => n + l.qty, 0));
+    return before ? w.updated(name || w.friend) : w.added(name || w.friend, lines.reduce((n, l) => n + l.qty, 0));
   };
 
   // the window: built once, a native modal dialog with its own few styles
@@ -88,9 +103,9 @@
   const ui = () => {
     if (dialog) return dialog;
     const style = document.createElement('style');
-    style.textContent = `.gc{border:0;border-radius:20px;padding:20px;max-width:340px;width:calc(100% - 32px);text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
+    style.textContent = `.gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0;max-width:420px;width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
 .gc button{display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px solid currentColor;background:none;font:600 15px/1.2 'Open Sans',sans-serif;color:inherit}
-.gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video,.gc canvas{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc p{margin:10px 0 0}`;
+.gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`;
     document.head.append(style);
     dialog = document.createElement('dialog');
     dialog.className = 'gc';
@@ -112,18 +127,24 @@
   };
   const menu = () => paint(`${members()}<button class="gc-main" type="button" data-gc="scan">${esc(w.scan)}</button><button type="button" data-gc="show">${esc(w.send)}</button>`);
 
-  // NexTap's own QR drawing: the gold gradient, the N mark in the middle and the swarm animation (the component settles
-  // without the swarm under reduced motion), into the window's canvas
-  const drawCode = (value, size = 260) => {
+  // NexTap's own QR drawing (the N mark in the middle and the swarm animation; the component settles without the swarm
+  // under reduced motion), made for scanning (owner, Dec 13: pale gold on white was hard to scan): nearly the window's
+  // width, on a dark burgundy panel, with deep burgundy-to-dark-gold modules on a cream square. The square stays light
+  // because many phone cameras cannot read a light-on-dark code.
+  const INK = { angle: Math.PI / 4, stops: [[0, '#3d0a1c'], [0.5, '#5c3d0c'], [1, '#3d0a1c']] };
+  const drawCode = value => {
     const canvas = dialog.querySelector('canvas');
+    const size = Math.max(220, Math.min(340, Math.floor(Math.min(window.innerWidth, 420) - 24 - 32 - 28)));
+    canvas.outerHTML = '<div class="gc-qr"><canvas aria-label="QR"></canvas></div>';
     const draw = () => {
+      const canvas = dialog.querySelector('.gc-qr canvas');
       try {
-        const qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { value, size, showLogo: true, shown: false, paper: '#ffffff', labels: { label: 'QR' } });
+        const qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { value, size, showLogo: true, shown: false, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' } });
         // the swarm sets the width attribute back after sizing for devicePixelRatio: sized again so a 3x phone shows it whole
         canvas.width = canvas.height = Math.round(size * Math.max(1, window.devicePixelRatio || 1));
         canvas.style.width = canvas.style.height = `${size}px`;
         qr.update({ shown: true });
-      } catch { canvas.replaceWith(Object.assign(document.createElement('p'), { className: 'pay-note', textContent: w.many })); }
+      } catch { dialog.querySelector('.gc-qr')?.replaceWith(Object.assign(document.createElement('p'), { className: 'pay-note', textContent: w.many })); }
     };
     if (globalThis.GoldQrSwarm) return draw();
     const script = document.createElement('script');
@@ -140,7 +161,7 @@
       l: body.items.map(i => [i.name, i.quantity, i.options || []]) })}`;
     if (value.length > 900) return paint(`<p class="pay-note">${esc(w.many)}</p>`);
     paint(`<p class="pay-note">${esc(w.waiter)}</p><canvas aria-label="QR"></canvas>`, w.order);
-    drawCode(value, 280);
+    drawCode(value);
   };
 
   const showView = async () => {
@@ -148,8 +169,10 @@
     if (!lines.length) return paint(`<p class="pay-note">${esc(w.empty)}</p>`);
     const name = (field('cart-name') || guest.name || '').trim().slice(0, 40);
     const phone = phoneOf(field('cart-phone') || guest.phone);
-    const id = crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
-    const value = `${here()}#gc=${await pack({ v: 1, i: id, t: Date.now(), n: name, p: phone, l: lines.map(toCode).filter(Boolean) })}`;
+    const rand = () => (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
+    const friend = read('nextap:friend') || rand();
+    write('nextap:friend', friend);
+    const value = `${here()}#gc=${await pack({ v: 1, i: rand(), f: friend, t: Date.now(), n: name, p: phone, l: lines.map(toCode).filter(Boolean) })}`;
     if (value.length > 480) return paint(`<p class="pay-note">${esc(w.many)}</p>`);
     paint(`<p class="pay-note">${esc(w.show)}</p><canvas aria-label="QR"></canvas>${data?.loyalty?.group && !phone ? `<p class="pay-note">${esc(w.stamp)}</p>` : ''}<button class="gc-main" type="button" data-gc="given">${esc(w.given)}</button>`);
     drawCode(value);
