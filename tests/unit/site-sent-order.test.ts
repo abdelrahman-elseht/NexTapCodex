@@ -8,7 +8,7 @@ const KEY = "nextap:sent:cafe";
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const order = (n: number, at: number) => ({ id: id(n), at, body: { tableNumber: "4", items: [{ name: `Item ${n}`, quantity: 1 }] } });
 
-function page(stored: unknown, states: Record<string, string>, ahead = true) {
+function page(stored: unknown, states: Record<string, string>, ahead = true, reach = false) {
   const store = new Map<string, string>([[KEY, JSON.stringify(stored)]]);
   type Card = { innerHTML: string; removed: boolean; status: { textContent: string }; tap: (action: string) => void };
   const cards: Card[] = [];
@@ -19,7 +19,8 @@ function page(stored: unknown, states: Record<string, string>, ahead = true) {
     document: {
       documentElement: { lang: "en" },
       addEventListener: () => undefined,
-      querySelector: () => null,
+      // the page's call link, when the test page has one
+      querySelector: (selector: string) => (reach && selector.includes("tel:") ? { getAttribute: () => "tel:+201000000000" } : null),
       createElement: () => {
         const card = { innerHTML: "", removed: false, className: "", status: { textContent: "" }, tap: (_action: string) => undefined as void,
           addEventListener: (_type: string, handler: (e: unknown) => void) => { card.tap = (action) => handler({ target: { closest: () => ({ dataset: { sent: action } }) } }); },
@@ -30,7 +31,7 @@ function page(stored: unknown, states: Record<string, string>, ahead = true) {
       getElementById: () => ({ before: () => undefined }),
     },
     addEventListener: () => undefined,
-    __nextapSiteData: { publicPageSlug: "cafe" },
+    __nextapSiteData: { publicPageSlug: "cafe", ...(reach ? { settings: { whatsapp: "https://wa.me/201000000000" } } : {}) },
     SiteEscape: { html: (value: string) => value },
     // the page's order code: drawn ahead only through a page that says it knows 'ready' (.ahead), never opened by it
     SiteWaiterCode: Object.assign((body: { idempotencyKey: string }, mode: string) => { (mode === "ready" ? ready : opened).push(body.idempotencyKey); }, ahead ? { ahead: true } : {}),
@@ -181,5 +182,17 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     expect(view.kept().map(o => o.id)).toEqual([id(3)]);
     // nothing reaches the server: no cancel, and no new order
     expect(view.posts.filter(p => !p.startsWith("status"))).toEqual([]);
+  });
+  it("shows WhatsApp and call on every card, new or late, with Cancel or Remove as the same outlined pill", async () => {
+    const now = Date.now();
+    const view = page([order(1, now - 11 * 60e3), order(2, now - 60e3)], {}, true, true);
+    view.mount();
+    await settle();
+    for (const card of view.cards) {
+      expect(card.innerHTML).toContain('href="https://wa.me/201000000000');
+      expect(card.innerHTML).toContain('href="tel:+201000000000"');
+    }
+    expect(view.cards[0]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="hide">');
+    expect(view.cards[1]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="drop">');
   });
 });

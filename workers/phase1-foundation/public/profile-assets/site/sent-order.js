@@ -7,8 +7,8 @@
    Check, never on a loop: POST /api/pager/<slug>/status. Confirmed (any staff phone) shows "Confirmed" and clears that
    order; cancelled or unknown clears it too. A table order has an Order code button (the QR a waiter scans; it carries
    this order's id, so it never adds the order twice), drawn ahead in idle time by group-cart.js. With no confirm after
-   5 minutes it offers the restaurant's WhatsApp (the order written out) with a round call button when the page has them
-   (no Send again: each tap was a new order and a second ring for staff, owner Dec 13). Cancel order (a second tap
+   5 minutes it says so. Every card has the restaurant's WhatsApp (the order written out) with a round call button when
+   the page has them (owner, Dec 13; no Send again: each tap was a new order and a second ring for staff, owner Dec 13). Cancel order (a second tap
    cancels; owner, Dec 13), for the first 10 minutes, closes a waiting order: POST /api/pager/<slug>/cancel, which
    cancels only while no staff phone confirmed it, removes its stamp claims, rings staff a notice, and makes the order
    code refuse it at the waiter's scan. After 10 minutes, or when the server keeps the order, the card says it is too late
@@ -54,7 +54,8 @@
       const late = state !== 'ok' && Date.now() - o.at >= LATE;
       const canDrop = !stuck && Date.now() - o.at < DROP;
       const tel = document.querySelector('a[href^="tel:"]')?.getAttribute('href');
-      // late: the restaurant's WhatsApp (the cart's own destination rule), with this order written out, and a round call button
+      // every card: the restaurant's WhatsApp (the cart's own destination rule), with this order written out, and a round
+      // call button (owner, Dec 13: on every order card, not only late ones)
       const lines = o.body.items.map(i => `${i.quantity} × ${i.name}${i.options?.length ? ` (${i.options.join(', ')})` : ''}`);
       const wa = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(data.settings?.whatsapp || '') && (globalThis.profileCartRouting?.whatsappHandoffUrl(data.settings.whatsapp, w.ask(time, `${o.body.tableNumber ? `#${o.body.tableNumber}\n` : ''}${lines.join('\n')}`)) ?? data.settings.whatsapp);
       const items = lines.map(l => `<p class="pay-note">${esc(l)}</p>`).join('');
@@ -64,10 +65,10 @@
         ${state === 'ok' ? '' : `${canDrop ? '' : `<p class="pay-note">${esc(stuck ? w.noDrop : w.tooLate)}</p>`}<div class="so-actions">
           ${dineIn(o) ? `<button class="so-btn" type="button" data-sent="code"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(w.code)}</span></button>` : ''}
           <button class="so-btn so-alt" type="button" data-sent="check">${esc(w.check)}</button>
-          ${late && wa ? `<div class="so-reach"><a class="so-btn so-alt" href="${esc(wa)}" target="_blank" rel="noopener"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-whatsapp"/></svg><span>${esc(w.wa)}</span></a>${tel ? `<a class="so-btn so-alt so-round" href="${esc(tel)}" aria-label="${esc(w.call)}"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-call"/></svg></a>` : ''}</div>`
-            : late && tel ? `<a class="so-btn so-alt so-wide" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
-          ${canDrop ? `<button class="so-drop" type="button" data-sent="drop">${esc(armed === 'drop' ? w.dropSure : w.drop)}</button>`
-            : `<button class="so-drop" type="button" data-sent="hide">${esc(armed === 'hide' ? w.hideSure : w.hide)}</button>`}
+          ${wa ? `<div class="so-reach"><a class="so-btn so-alt" href="${esc(wa)}" target="_blank" rel="noopener"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-whatsapp"/></svg><span>${esc(w.wa)}</span></a>${tel ? `<a class="so-btn so-alt so-round" href="${esc(tel)}" aria-label="${esc(w.call)}"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-call"/></svg></a>` : ''}</div>`
+            : tel ? `<a class="so-btn so-alt so-wide" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
+          ${canDrop ? `<button class="so-btn so-alt so-drop" type="button" data-sent="drop">${esc(armed === 'drop' ? w.dropSure : w.drop)}</button>`
+            : `<button class="so-btn so-alt so-drop" type="button" data-sent="hide">${esc(armed === 'hide' ? w.hideSure : w.hide)}</button>`}
         </div>`}`;
       // the order code is drawn ahead (in idle time, group-cart.js), so its first opening only plays the animation
       // (only through a page that knows 'ready': an older one would open the window, owner Dec 13)
