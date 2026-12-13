@@ -1,7 +1,7 @@
 // Owns the owner's "Loyalty stamps" screen: the program (on/off, stamps per free item, wording, minutes between stamps,
 // a cashier's daily cap), cashiers and their PINs, turning cashier mode on for this phone or off for another, the daily
 // view, and removing a guest's card on request. Requests go to routes/owner-loyalty.ts; rules live in the Worker.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { ownerGet, ownerPath, ownerPost, ownerPut, ownerRequest, OwnerConflictError } from "../api";
@@ -46,6 +46,12 @@ function say(error: unknown, ar: boolean, at: Spot): string {
 
 type NumberKey = "stampsNeeded" | "cooldownMinutes" | "cashierDailyCap";
 const limits: Record<NumberKey, [number, number]> = { stampsNeeded: [2, 20], cooldownMinutes: [0, 1440], cashierDailyCap: [1, 2000] };
+/** The gap between stamps can be typed in minutes or hours; the Worker always gets minutes (0 to 1440). */
+export type GapUnit = "min" | "h";
+export const gapLimits = (unit: GapUnit): [number, number] => (unit === "h" ? [0, 24] : limits.cooldownMinutes);
+/** How a saved gap first shows: whole hours as hours, anything else as minutes. */
+export const gapShown = (minutes: number): { unit: GapUnit; text: string } =>
+  minutes >= 60 && minutes % 60 === 0 ? { unit: "h", text: String(minutes / 60) } : { unit: "min", text: String(minutes) };
 /** Whole number in range from what was typed (Arabic digits too), or null. "01" reads as 1. */
 export function wholeIn(raw: string, [min, max]: [number, number]): number | null {
   const digits = typedDigits(raw).trim();
@@ -66,6 +72,7 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
   const [draft, setDraft] = useState<Record<NumberKey, string>>({ stampsNeeded: "", cooldownMinutes: "", cashierDailyCap: "" });
   const [bad, setBad] = useState<Partial<Record<NumberKey | "rewardEn" | "rewardAr" | "lineEn" | "lineAr", true | undefined>>>({});
   const [busy, setBusy] = useState(false);
+  const [gapUnit, setGapUnit] = useState<GapUnit>("min");
   const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "", tables: "" });
   const [tablesFor, setTablesFor] = useState<{ id: string; tables: string } | null>(null);
   const [pinFor, setPinFor] = useState<{ id: string; pin: string } | null>(null);
@@ -83,7 +90,9 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
     try {
       const [loaded, daily] = await Promise.all([ownerGet<Settings>(businessId, pageId, "/loyalty/settings"), ownerGet<Summary>(businessId, pageId, "/loyalty/summary?days=14")]);
       setSettings(loaded); setProgram(loaded.program); setSummary(daily);
-      setDraft({ stampsNeeded: String(loaded.program.stampsNeeded), cooldownMinutes: String(loaded.program.cooldownMinutes), cashierDailyCap: String(loaded.program.cashierDailyCap) });
+      const gap = gapShown(loaded.program.cooldownMinutes);
+      setGapUnit(gap.unit);
+      setDraft({ stampsNeeded: String(loaded.program.stampsNeeded), cooldownMinutes: gap.text, cashierDailyCap: String(loaded.program.cashierDailyCap) });
     } catch (caught) { setErrorAt({ at: "top", text: say(caught, ar, "top") }); }
   };
   useEffect(() => { void load(); }, [businessId, pageId]);
@@ -106,8 +115,9 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
     const next = { ...program, rewardEn: program.rewardEn.trim(), rewardAr: program.rewardAr.trim(), lineEn: program.lineEn.trim(), lineAr: program.lineAr.trim() };
     const wrong: typeof bad = {};
     for (const key of Object.keys(limits) as NumberKey[]) {
-      const value = wholeIn(draft[key], limits[key]);
-      if (value === null) wrong[key] = true; else next[key] = value;
+      const gap = key === "cooldownMinutes";
+      const value = wholeIn(draft[key], gap ? gapLimits(gapUnit) : limits[key]);
+      if (value === null) wrong[key] = true; else next[key] = gap && gapUnit === "h" ? value * 60 : value;
     }
     if (!next.rewardEn) wrong.rewardEn = true;
     if (!next.rewardAr) wrong.rewardAr = true;
@@ -118,11 +128,29 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
     void act(() => ownerPut(businessId, pageId, "/loyalty/settings", { ...next, ...(lowered ? { existingCards } : {}) }), tr("Program saved.", "تم حفظ البرنامج."), "program");
   };
   const hint = (show: boolean | undefined, en: string, arabic: string) => (show ? <span className="text-xs text-destructive">{tr(en, arabic)}</span> : null);
-  const numberBox = (key: NumberKey, label: [string, string], rule: [string, string]) => (
-    <label className={field}>{tr(label[0], label[1])}
-      <Input type="text" inputMode="numeric" dir="ltr" value={draft[key]} aria-invalid={bad[key] ? true : undefined}
-        onChange={(event) => typed(key, event.target.value)} onBlur={() => tidy(key)} />
-      {hint(bad[key], rule[0], rule[1])}</label>
+  // Every number the owner sets shows its unit next to the box and one plain line on what it does (owner, Dec 13).
+  const numberBox = (key: NumberKey, label: [string, string], rule: [string, string], unit: ReactNode, help: [string, string]) => (
+    <div className={field}><label htmlFor={`loyalty-${key}`}>{tr(label[0], label[1])}</label>
+      <div className="flex items-center gap-2">
+        <Input id={`loyalty-${key}`} className="w-24" type="text" inputMode="numeric" dir="ltr" value={draft[key]} aria-invalid={bad[key] ? true : undefined}
+          aria-describedby={`loyalty-${key}-help`} onChange={(event) => typed(key, event.target.value)} onBlur={() => tidy(key)} />
+        {unit}</div>
+      <span id={`loyalty-${key}-help`} className="text-xs text-muted-foreground">{tr(help[0], help[1])}</span>
+      {hint(bad[key], rule[0], rule[1])}</div>
+  );
+  const unitText = (en: string, arabic: string) => <span className="text-muted-foreground">{tr(en, arabic)}</span>;
+  // Switching units converts the typed number when it converts to a whole number; otherwise the box is cleared.
+  const switchGap = (unit: GapUnit) => {
+    if (unit === gapUnit) return;
+    const value = wholeIn(draft.cooldownMinutes, [0, 99999]);
+    const minutes = value === null ? null : gapUnit === "h" ? value * 60 : value;
+    const text = minutes === null ? "" : unit === "min" ? String(minutes) : minutes % 60 === 0 ? String(minutes / 60) : "";
+    setGapUnit(unit); setDraft({ ...draft, cooldownMinutes: text }); setBad({ ...bad, cooldownMinutes: undefined });
+  };
+  const gapPicker = (
+    <select aria-label={tr("Unit", "الوحدة")} className="h-9 rounded-md border bg-background px-2 text-sm" value={gapUnit} onChange={(event) => switchGap(event.target.value as GapUnit)}>
+      <option value="min">{tr("minutes", "دقائق")}</option><option value="h">{tr("hours", "ساعات")}</option>
+    </select>
   );
   // the program's own line: the saved stamp count and the free item as typed in the boxes
   const defaultLine = pageLoyalty({ ...program, enabled: true, lineMode: "default" })!.line!;
@@ -138,13 +166,19 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
         <h2 className="font-semibold">{tr("Program", "البرنامج")}</h2>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={program.enabled} onChange={(event) => setProgram({ ...program, enabled: event.target.checked })} />{tr("Stamps are on", "الأختام مفعّلة")}</label>
         <div className="grid gap-3 sm:grid-cols-2">
-          {numberBox("stampsNeeded", ["Stamps for one free item", "أختام لكل هدية"], ["Use 2 to 20 stamps.", "من ٢ إلى ٢٠ ختمًا."])}
-          {numberBox("cooldownMinutes", ["Minutes between stamps on one card", "دقائق بين ختمين لنفس البطاقة"], ["Use 0 to 1440 minutes.", "من ٠ إلى ١٤٤٠ دقيقة."])}
+          {numberBox("stampsNeeded", ["Stamps for one free item", "أختام لكل هدية"], ["Use 2 to 20 stamps.", "من ٢ إلى ٢٠ ختمًا."], unitText("stamps", "ختم"),
+            ["A guest gets the free item after collecting this many stamps.", "يحصل الضيف على الهدية بعد جمع هذا العدد من الأختام."])}
+          {numberBox("cooldownMinutes", ["Wait between stamps on one card", "المدة بين ختمين لنفس البطاقة"],
+            gapUnit === "h" ? ["Use 0 to 24 hours.", "من ٠ إلى ٢٤ ساعة."] : ["Use 0 to 1440 minutes (24 hours).", "من ٠ إلى ١٤٤٠ دقيقة (٢٤ ساعة)."], gapPicker,
+            ["After a stamp, the same card can't get another one until this time passes. This stops double stamps for one visit. 0 means no wait.",
+              "بعد الختم لا تأخذ نفس البطاقة ختمًا آخر حتى تمر هذه المدة، حتى لا يُختم الزيارة مرتين. ٠ تعني بلا انتظار."])}
           <label className={field}>{tr("Free item (English)", "الهدية (بالإنجليزية)")}<Input value={program.rewardEn} maxLength={60} aria-invalid={bad.rewardEn ? true : undefined} onChange={(event) => { setProgram({ ...program, rewardEn: event.target.value }); setBad({ ...bad, rewardEn: undefined }); }} />
             {hint(bad.rewardEn, "Write the free item.", "اكتب الهدية.")}</label>
           <label className={field}>{tr("Free item (Arabic)", "الهدية (بالعربية)")}<Input value={program.rewardAr} maxLength={60} dir="rtl" aria-invalid={bad.rewardAr ? true : undefined} onChange={(event) => { setProgram({ ...program, rewardAr: event.target.value }); setBad({ ...bad, rewardAr: undefined }); }} />
             {hint(bad.rewardAr, "Write the free item.", "اكتب الهدية.")}</label>
-          {numberBox("cashierDailyCap", ["Most stamps one cashier can give a day", "أقصى أختام لكاشير في اليوم"], ["Use 1 to 2000.", "من ١ إلى ٢٠٠٠."])}
+          {numberBox("cashierDailyCap", ["Most stamps one cashier can give a day", "أقصى أختام لكاشير في اليوم"], ["Use 1 to 2000.", "من ١ إلى ٢٠٠٠."], unitText("stamps a day", "ختم في اليوم"),
+            ["Once a cashier gives this many stamps in one day, their screen stops giving more until tomorrow. It limits mistakes and misuse.",
+              "عندما يعطي الكاشير هذا العدد من الأختام في يوم واحد تتوقف شاشته عن الختم حتى الغد، للحد من الأخطاء وسوء الاستخدام."])}
         </div>
         {(() => { const typedNeeded = wholeIn(draft.stampsNeeded, limits.stampsNeeded); return typedNeeded !== null && typedNeeded < program.stampsNeeded ? (
           <fieldset className="grid gap-2 rounded-md border p-3 text-sm">

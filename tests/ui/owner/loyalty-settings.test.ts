@@ -1,7 +1,7 @@
 // Covers how the Loyalty stamps screen reads typed numbers and PINs before saving: leading zeros, Arabic digits,
 // ranges and the 4 to 6 digit PIN. Excludes the screen's layout and server rules, which the Worker tests own.
 import { describe, expect, it } from "vitest";
-import { pinOk, wholeIn } from "@/apps/owner/screens/loyalty";
+import { gapLimits, gapShown, pinOk, wholeIn } from "@/apps/owner/screens/loyalty";
 import { readFileSync } from "node:fs";
 
 describe("loyalty settings input", () => {
@@ -47,5 +47,19 @@ describe("loyalty settings input", () => {
     expect(screen.match(/maxLength=\{80\}/g)).toHaveLength(2);
     // custom text needs both languages before it is saved
     expect(screen).toContain('if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }');
+  });
+});
+
+describe("stamp gap units", () => {
+  it("shows whole hours as hours and anything else as minutes", () => {
+    expect(gapShown(120)).toEqual({ unit: "h", text: "2" });
+    expect(gapShown(90)).toEqual({ unit: "min", text: "90" });
+    expect(gapShown(30)).toEqual({ unit: "min", text: "30" });
+    expect(gapShown(0)).toEqual({ unit: "min", text: "0" });
+  });
+  it("keeps the Worker's 0 to 1440 minute range in either unit", () => {
+    expect(gapLimits("min")).toEqual([0, 1440]);
+    expect(gapLimits("h")).toEqual([0, 24]);
+    expect(wholeIn("25", gapLimits("h"))).toBeNull();
   });
 });
