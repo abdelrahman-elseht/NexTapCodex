@@ -369,7 +369,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
         </section>
       )}
       {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
-      <StampHelp ar={ar} cooldownMinutes={state.program.cooldownMinutes} />
+      <StampHelp ar={ar} cooldownMinutes={state.program.cooldownMinutes} undoMinutes={state.program.undoMinutes} />
       <div className="mt-6 flex justify-between gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => void counterCall(base + "/sign-out", {}).then(onSignedOut)}>{tr("Sign out", "تسجيل الخروج")}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={onLeave}>{tr("Leave cashier mode", "الخروج من وضع الكاشير")}</Button>

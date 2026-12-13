@@ -1,5 +1,5 @@
 // The owner's late-order wait on the Pager devices screen: how many minutes an incoming order may wait for Confirm or
-// Ignore before the cashier screen marks it Late. Saved per business (the Worker keeps 1 to 60, default 5). The rule is
+// Ignore before the cashier screen marks it Late. Saved per business (the Worker keeps 1 to 240, default 5). The rule is
 // domain/late-order.ts; the badge is late-badge.tsx.
 import { useEffect, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";

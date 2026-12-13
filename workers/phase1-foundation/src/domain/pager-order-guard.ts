@@ -1,13 +1,11 @@
-// Owns the guest order limits and spam flags (owner-approved 2026-12-12): one order per phone every 2 minutes, at most
-// 3 waiting orders per table, and a flag on orders from a phone that staff ignored or that kept hitting the limits.
+// Owns the guest order limits and spam flags (owner-approved 2026-12-12): one order per phone every few minutes and a
+// cap on waiting orders per table, both per-business owner settings (domain/order-limits.ts: default 2 minutes and 3
+// orders, migration 0036), and a flag on orders from a phone that staff ignored or that kept hitting the limits.
 // Stores no order content (see migration 0023). The Worker's rate limiters (routes/pager.ts) still run first.
 import type { D1Database } from "@cloudflare/workers-types";
+import { orderLimitsOrDefault } from "./order-limits";
 import { pruneOldest } from "./prune-oldest";
 
-/** A phone can send its next order this long after its last one. */
-export const deviceGapMs = 2 * 60_000;
-/** Orders a table can have waiting at once. */
-export const tableWaitingMax = 3;
 /** An order staff never marked done stops counting as waiting after this long (staff often answer from the notification). */
 export const waitingWindowMs = 10 * 60_000;
 /** Strikes count over the last day. */
@@ -51,12 +49,18 @@ export async function repeatKey(pageId: string, table: string, lines: Array<{ na
 type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: number | null; ignored: number; blocked: number; repeats: number; known: number };
 
 /** One D1 round trip: reads this phone's and this table's recent rows, then writes the order (or one 'blocked' row).
+ * `limits` are the business's settings (the order route reads them with the page); missing or invalid values use the
+ * defaults. A phone gap of 0 minutes lets a phone order again at once.
  * orderId: the id the guest's phone gave the order; the first copy of an id wins, a second writes nothing. */
-export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; repeatKey?: string; now?: number; newId?: () => string; orderId?: string }): Promise<GuardResult> {
+export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; repeatKey?: string; now?: number; newId?: () => string; orderId?: string;
+  limits?: { tableWaitingMax?: unknown; phoneGapMinutes?: unknown } | null }): Promise<GuardResult> {
   const now = input.now ?? Date.now();
   const newId = input.newId ?? (() => crypto.randomUUID());
   const orderId = input.orderId ?? newId();
   const table = tableKey(input.table);
+  const { tableWaitingMax, phoneGapMinutes } = orderLimitsOrDefault(input.limits);
+  const deviceGapMs = phoneGapMinutes * 60_000;
+  // created_at > now matches no earlier order, so a 0 gap never holds the phone.
   const deviceSince = now - deviceGapMs;
   const waitingSince = now - waitingWindowMs;
   const flagSince = now - flagWindowMs;

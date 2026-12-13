@@ -77,12 +77,15 @@ router.post("/api/pager/:slug", async (c) => {
   // The local and hosted demo's own page (APP_ENV local, LOCAL_DEMO_PAGE_SLUG) takes orders from /local/preview/site before
   // it is ever published, as that preview is its customer page; every other page must be published.
   const demoPage = c.env.APP_ENV === "local" && Boolean(c.env.LOCAL_DEMO_PAGE_SLUG) && c.env.LOCAL_DEMO_PAGE_SLUG === slug;
-  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn FROM slug_registry s
+  // The business's order limits (business_counter_settings) come with the page, so the order path adds no D1 round trip.
+  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,
+      bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes FROM slug_registry s
     JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id
     LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN page_counter_settings cs ON cs.page_id=p.id
-    LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id
+    LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null }>();
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null;
+      tableWaitingMax: number | null; phoneGapMinutes: number | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   // With a table count set, only tables 1 to that count can order; the guest page shows the range from tableCount.
   // A delivery or pickup order has no table: it rings every phone.
@@ -91,8 +94,9 @@ router.post("/api/pager/:slug", async (c) => {
   if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
     console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
   }
-  // One order per phone every 2 minutes and at most 3 waiting per table (domain/pager-order-guard.ts). The phone is known by
-  // a random id in an HttpOnly cookie that only this route reads; a phone without one gets one now.
+  // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
+  // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random
+  // id in an HttpOnly cookie that only this route reads; a phone without one gets one now.
   let phoneId = getCookie(c, deviceCookie) ?? "";
   if (!/^[0-9a-f-]{36}$/.test(phoneId)) {
     phoneId = crypto.randomUUID();
@@ -103,7 +107,7 @@ router.post("/api/pager/:slug", async (c) => {
   // arrived) is one order: the second copy writes nothing and rings no one.
   const orderId = order.idempotencyKey.toLowerCase();
   const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip),
-    repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId });
+    repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes } });
   if (!guard.ok) {
     if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.

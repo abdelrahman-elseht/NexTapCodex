@@ -51,7 +51,8 @@ router.put(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
   const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
-    cooldownMinutes: z.number().int().min(0).max(1440), cashierDailyCap: z.number().int().min(1).max(2000),
+    cooldownMinutes: z.number().int().min(0).max(43200), cashierDailyCap: z.number().int().min(1).max(9999),
+    undoMinutes: z.number().int().min(1).max(120).optional(),
     // the line under the guest's optional number at checkout: the program's default text, the owner's own (both languages), or none
     lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
     // a group order (guests' items sent by QR to one phone): stamp only the guest who placed it, or each guest who added a number too
@@ -59,8 +60,10 @@ router.put(owner + "/settings", async (context) => {
     // Fewer stamps needed: cards already past the new count get their free item now ("reward", the default), or stop one short ("cap").
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
-  const { existingCards, ...program } = body;
+  const { existingCards, undoMinutes, ...rest } = body;
   const before = await getProgram(context.env.DB, businessOf(context));
+  // an older owner app sends no undoMinutes: the saved value stays
+  const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes };
   await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString());
   if (existingCards === "cap" && program.stampsNeeded < before.stampsNeeded) {
     await capProgressAfterLowering(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
