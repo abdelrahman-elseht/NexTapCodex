@@ -16,6 +16,9 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      # Staging mail (Phase 3 task 2): optional; empty until the owner adds them to the staging environment.
+      STAGING_RESEND_API_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
+      STAGING_RESEND_FROM: ${{ vars.STAGING_RESEND_FROM }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: claude/project-thread-gdm0an }
