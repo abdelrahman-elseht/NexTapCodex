@@ -324,13 +324,13 @@
     done: () => { try { localStorage.removeItem(GROUP); } catch { /* storage is optional */ } },
   });
   // SiteWaiterCode(body) opens the window with the order's code; SiteWaiterCode(body, 'ready') only draws it ahead
-  globalThis.SiteWaiterCode = (body, ready) => {
+  globalThis.SiteWaiterCode = Object.assign((body, ready) => {
     if (!esc || !body?.idempotencyKey || !Array.isArray(body.items)) return;
     if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => waiterCode(body));
     ui();
     waiterCode(body, true);
     if (!dialog.open) dialog.showModal();
-  };
+  }, { ahead: true });
   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
   const ready = () => { try { ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };
   globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode });

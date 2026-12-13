@@ -14,7 +14,7 @@ export type PagerItem = { name: string; quantity: number; options?: string[] };
 // staff see the count only, never their names.
 // offers (`of`): the checkout offers the guest's cart applied, one line each, so staff charge the same total.
 // repeat (`r`): the same items came from the same table (or number) in the last 10 minutes ("Possible repeat"; never blocked).
-// kind "cancel": the guest tapped "Waiter took my order" on order `o` of table `table` (or a delivery or pickup order, `m`).
+// kind "cancel": the guest cancelled waiting order `o` of table `table` (or a delivery or pickup order, `m`).
 export type PagerMessage = { kind?: "pager" | "test" | "cancel"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; items?: PagerItem[];
   mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number };
 const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};

@@ -7,9 +7,11 @@
    Check, never on a loop: POST /api/pager/<slug>/status. Confirmed (any staff phone) shows "Confirmed" and clears that
    order; cancelled or unknown clears it too. A table order has an Order code button (the QR a waiter scans; it carries
    this order's id, so it never adds the order twice), drawn ahead in idle time by group-cart.js. With no confirm after
-   5 minutes it offers Send again (a second tap sends) and the restaurant's number when the page has one. "Waiter took
-   my order" was removed (owner, Dec 13: unclear; the order code does that job, and its cancel would undo an order the
-   waiter scanned). Buttons are NexTap's own (.so-*, site.css). Exposes window.SiteSentOrder (load hook). */
+   5 minutes it offers Send again (a second tap sends), and the restaurant's WhatsApp (the order written out) with a
+   round call button when the page has them. Cancel order (a second tap cancels; owner, Dec 13) closes a waiting order:
+   POST /api/pager/<slug>/cancel, which cancels only while no staff phone confirmed it, rings staff a notice, and makes
+   the order code refuse it at the waiter's scan. Buttons are NexTap's own (.so-*, site.css). Exposes
+   window.SiteSentOrder (load hook). */
 (() => {
   const data = globalThis.__nextapSiteData;
   const slug = data?.publicPageSlug;
@@ -18,8 +20,8 @@
   const ar = document.documentElement.lang === 'ar';
   const MIN = 6e4, LATE = 5 * MIN, KEEP = 3 * 36e5;
   const w = ar
-    ? { title: 'طلبك', sent: t => `أُرسل الساعة ${t}`, wait: 'تم الإرسال، في انتظار تأكيد المطعم', late: 'لم يتم التأكيد بعد. يمكنك إرساله مرة أخرى أو الاتصال بالمطعم.', ok: 'تم تأكيد طلبك', check: 'تحقق من الحالة', again: 'أرسل مرة أخرى', sure: 'اضغط مرة أخرى للإرسال', code: 'كود الطلب', call: 'اتصل بالمطعم', fail: 'لم يُرسل. حاول مرة أخرى.' }
-    : { title: 'Your order', sent: t => `Sent at ${t}`, wait: 'Sent, waiting for the restaurant to confirm', late: 'Not confirmed yet. You can send it again or call the restaurant.', ok: 'Your order is confirmed', check: 'Check status', again: 'Send again', sure: 'Tap again to send', code: 'Order code', call: 'Call the restaurant', fail: 'Not sent. Try again.' };
+    ? { title: 'طلبك', sent: t => `أُرسل الساعة ${t}`, wait: 'تم الإرسال، في انتظار تأكيد المطعم', late: 'لم يتم التأكيد بعد. يمكنك إرساله مرة أخرى أو الاتصال بالمطعم.', ok: 'تم تأكيد طلبك', check: 'تحقق من الحالة', again: 'أرسل مرة أخرى', sure: 'اضغط مرة أخرى للإرسال', code: 'كود الطلب', call: 'اتصل بالمطعم', wa: 'واتساب', ask: (t, x) => `مرحبًا، أرسلت هذا الطلب الساعة ${t} ولم يتم تأكيده بعد:\n${x}`, fail: 'لم يُرسل. حاول مرة أخرى.', drop: 'إلغاء الطلب', dropSure: 'اضغط مرة أخرى للإلغاء', dropped: 'تم إلغاء الطلب', dropFail: 'لم يُلغَ. حاول مرة أخرى.' }
+    : { title: 'Your order', sent: t => `Sent at ${t}`, wait: 'Sent, waiting for the restaurant to confirm', late: 'Not confirmed yet. You can send it again or call the restaurant.', ok: 'Your order is confirmed', check: 'Check status', again: 'Send again', sure: 'Tap again to send', code: 'Order code', call: 'Call the restaurant', wa: 'WhatsApp', ask: (t, x) => `Hi, I sent this order at ${t} and it is not confirmed yet:\n${x}`, fail: 'Not sent. Try again.', drop: 'Cancel order', dropSure: 'Tap again to cancel', dropped: 'Order cancelled', dropFail: 'Not cancelled. Try again.' };
   // every order kept, oldest first; an older page kept one order as a single object. Orders past 3 hours drop off.
   const list = () => { try { return [].concat(JSON.parse(localStorage.getItem(key) || '[]')).filter(o => usable(o, Date.now())); } catch { return []; } };
   const save = orders => { try { orders.length ? localStorage.setItem(key, JSON.stringify(orders)) : localStorage.removeItem(key); } catch { /* storage is optional */ } };
@@ -36,7 +38,7 @@
   const cards = [];
   const card = id => {
     const c = { id, last: 0 }, host = document.createElement('section');
-    let timer = 0, busy = false, armed = false, done = false;
+    let timer = 0, busy = false, armed = '', done = false;
     const order = () => list().find(o => o.id === c.id);
     const keep = next => save(list().map(o => (o.id === c.id ? next : o)));
     const post = (path, body) => fetch(`/api/pager/${encodeURIComponent(slug)}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -46,24 +48,31 @@
       const time = new Date(o.at).toLocaleTimeString(ar ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
       const late = state !== 'ok' && Date.now() - o.at >= LATE;
       const tel = document.querySelector('a[href^="tel:"]')?.getAttribute('href');
-      const items = o.body.items.map(i => `<p class="pay-note">${esc(String(i.quantity))} × ${esc(i.name)}${i.options?.length ? ` (${esc(i.options.join(', '))})` : ''}</p>`).join('');
+      // late: the restaurant's WhatsApp (the cart's own destination rule), with this order written out, and a round call button
+      const lines = o.body.items.map(i => `${i.quantity} × ${i.name}${i.options?.length ? ` (${i.options.join(', ')})` : ''}`);
+      const wa = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(data.settings?.whatsapp || '') && (globalThis.profileCartRouting?.whatsappHandoffUrl(data.settings.whatsapp, w.ask(time, `${o.body.tableNumber ? `#${o.body.tableNumber}\n` : ''}${lines.join('\n')}`)) ?? data.settings.whatsapp);
+      const items = lines.map(l => `<p class="pay-note">${esc(l)}</p>`).join('');
       host.innerHTML = `<p class="cart-card-title">${esc(w.title)}${o.body.tableNumber ? ` · ${esc(o.body.tableNumber)}` : ''}</p>
         <p class="pay-note">${esc(w.sent(time))}</p>${items}
         <p class="cart-status" role="status">${esc(state === 'ok' ? w.ok : note || (late ? w.late : w.wait))}</p>
         ${state === 'ok' ? '' : `<div class="so-actions">
-          ${late ? `<button class="so-btn so-wide" type="button" data-sent="again">${esc(armed ? w.sure : w.again)}</button>` : ''}
+          ${late ? `<button class="so-btn so-wide" type="button" data-sent="again">${esc(armed === 'again' ? w.sure : w.again)}</button>` : ''}
           ${dineIn(o) ? `<button class="so-btn" type="button" data-sent="code"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(w.code)}</span></button>` : ''}
           <button class="so-btn so-alt" type="button" data-sent="check">${esc(w.check)}</button>
-          ${late && tel ? `<a class="so-btn so-alt so-wide" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
+          ${late && wa ? `<div class="so-reach"><a class="so-btn so-alt" href="${esc(wa)}" target="_blank" rel="noopener"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-whatsapp"/></svg><span>${esc(w.wa)}</span></a>${tel ? `<a class="so-btn so-alt so-round" href="${esc(tel)}" aria-label="${esc(w.call)}"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-call"/></svg></a>` : ''}</div>`
+            : late && tel ? `<a class="so-btn so-alt so-wide" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
+          <button class="so-drop" type="button" data-sent="drop">${esc(armed === 'drop' ? w.dropSure : w.drop)}</button>
         </div>`}`;
       // the order code is drawn ahead (in idle time, group-cart.js), so its first opening only plays the animation
-      if (state !== 'ok' && dineIn(o)) window.SiteWaiterCode?.(codeOf(o), 'ready');
+      // (only through a page that knows 'ready': an older one would open the window, owner Dec 13)
+      if (state !== 'ok' && dineIn(o) && window.SiteWaiterCode?.ahead) window.SiteWaiterCode(codeOf(o), 'ready');
     };
     // this card and its order go; the others stay
     const forget = () => save(list().filter(o => o.id !== c.id));
     const close = () => { forget(); clearTimeout(timer); host.remove(); cards.splice(cards.indexOf(c), 1); };
     const answer = (status, reply) => {
-      if (status === 404 || reply.state === 'cancelled') return close();
+      if (status === 404) return close();
+      if (reply.state === 'cancelled') { done = true; forget(); clearTimeout(timer); host.querySelector('.so-actions')?.remove(); host.querySelector('.cart-status').textContent = w.dropped; setTimeout(close, 3000); return; }
       if (reply.state === 'confirmed') { paint('ok'); forget(); clearTimeout(timer); done = true; setTimeout(close, 4000); return; }
       paint('wait');
     };
@@ -92,12 +101,19 @@
         }), () => paint('wait', w.fail))
         .finally(() => { busy = false; schedule(); });
     };
+    // the server cancels only a waiting order; a confirmed one answers 409 with its state, shown as usual
+    const drop = () => {
+      if (busy || done) return;
+      busy = true;
+      post('/cancel', { orderId: c.id }).then(r => r.json().catch(() => ({})).then(reply => (reply.state ? answer(r.status, reply) : r.status === 404 ? close() : paint('wait', w.dropFail))), () => paint('wait', w.dropFail))
+        .finally(() => { busy = false; schedule(); });
+    };
     host.className = 'cart-card';
     host.addEventListener('click', e => {
       const action = e.target.closest('[data-sent]')?.dataset.sent;
       if (action === 'check') c.check();
-      // Send again needs a second tap, so a stray touch never sends the order twice
-      if (action === 'again') { if (armed) { armed = false; resend(); } else { armed = true; paint('wait'); } }
+      // Send again and Cancel need a second tap, so a stray touch never sends twice or cancels
+      if (action === 'again' || action === 'drop') { if (armed === action) { armed = ''; action === 'drop' ? drop() : resend(); } else { armed = action; paint('wait'); } }
       if (action === 'code') { const o = order(); if (o) window.SiteWaiterCode?.(codeOf(o)); }
     });
     document.getElementById('cart-items')?.before(host);

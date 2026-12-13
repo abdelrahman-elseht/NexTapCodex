@@ -119,13 +119,18 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
 }
 
 /** A guest's order brought in by staff: the waiter scanned the order code on the guest's phone (its own id, made by
- * that phone). No limits apply (staff chose to send it), but the first copy of an id still wins: false when the order
- * already reached the restaurant (sent from the guest's phone, or scanned before), and nothing is written. */
-export async function takeScannedOrder(db: D1Database, input: { pageId: string; table: string; device: string; orderId: string; now?: number }): Promise<boolean> {
-  const row = await db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at)
+ * that phone). No limits apply (staff chose to send it), but the first copy of an id still wins: 'already' when the order
+ * already reached the restaurant (sent from the guest's phone, or scanned before), 'cancelled' when the guest cancelled
+ * it, and then nothing is written. One D1 round trip (the read is one row by its key). */
+export async function takeScannedOrder(db: D1Database, input: { pageId: string; table: string; device: string; orderId: string; now?: number }): Promise<"taken" | "already" | "cancelled"> {
+  const [insert, read] = await db.batch([
+    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at)
       SELECT ?1,?2,?3,?4,'waiting',?5 WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1) RETURNING id`)
-    .bind(input.orderId, input.pageId, tableKey(input.table), input.device, input.now ?? Date.now()).first();
-  return Boolean(row);
+      .bind(input.orderId, input.pageId, tableKey(input.table), input.device, input.now ?? Date.now()),
+    db.prepare("SELECT guest_cancelled AS cancelled FROM pager_order_guard WHERE id=? AND page_id=?").bind(input.orderId, input.pageId),
+  ]);
+  if (insert?.results?.length) return "taken";
+  return Number((read?.results?.[0] as { cancelled?: number } | undefined)?.cancelled) === 1 ? "cancelled" : "already";
 }
 
 /** The ring reached no phone: the order never happened, so it must not hold the guest's next try or the table's place. */
@@ -160,7 +165,7 @@ export async function markPagerOrder(db: D1Database, pageId: string, orderId: st
 }
 
 /** What the guest's page shows for its order: 'waiting' until staff confirm it (an order staff marked fake still reads
- * 'waiting', so a spammer learns nothing), 'confirmed', or 'cancelled' after "Waiter took my order". null when the order
+ * 'waiting', so a spammer learns nothing), 'confirmed', or 'cancelled' after the guest cancelled it. null when the order
  * is not on this page or was pruned. One D1 read; the order id (a random UUID only the guest's phone and staff phones
  * know) is the guest's key. */
 export async function guestOrderState(db: D1Database, slug: string, orderId: string): Promise<"waiting" | "confirmed" | "cancelled" | null> {
@@ -171,7 +176,7 @@ export async function guestOrderState(db: D1Database, slug: string, orderId: str
   return Number(row.guestCancelled) === 1 ? "cancelled" : "confirmed";
 }
 
-/** The guest tapped "Waiter took my order": a waiting order closes ('done', so its table place frees) as cancelled by the
+/** The guest cancelled a waiting order (the Cancel button on its card): it closes ('done', so its table place frees) as cancelled by the
  * guest. Returns the page and the table key for the staff notice, or null when the order is not waiting any more. */
 export async function cancelGuestOrder(db: D1Database, slug: string, orderId: string): Promise<{ pageId: string; table: string } | null> {
   const row = await db.prepare(`UPDATE pager_order_guard SET state='done',guest_cancelled=1

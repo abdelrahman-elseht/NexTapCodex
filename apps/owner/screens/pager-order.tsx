@@ -213,7 +213,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
         </p>
       )}
       {already && <p role="status" className="rounded-md bg-muted p-2 text-sm">{already.guestCancelled
-        ? (ar ? "ألغى الضيف الطلب: أخذه نادل يدويًا. لا تحضّر طلب التطبيق." : "Guest cancelled: a waiter took this order by hand. Don't make the app order.")
+        ? (ar ? "ألغى الضيف هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.")
         : already.by ? (ar ? `تم التأكيد بالفعل من ${already.by}.` : `Already confirmed by ${already.by}.`) : (ar ? "تم التأكيد بالفعل من هاتف آخر." : "Already confirmed on another phone.")}</p>}
       {order.id && onMark && !stamped && !already && (
         <div className="flex flex-wrap gap-2">

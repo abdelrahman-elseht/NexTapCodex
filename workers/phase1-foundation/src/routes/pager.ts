@@ -1,5 +1,5 @@
 // Owns public guest order submission (table, delivery and pickup orders), rate limiting, the order limits, the loyalty
-// order claim, the guest's order status and "Waiter took my order" routes, and the guest's private stamp card route;
+// order claim, the guest's order status and cancel routes, and the guest's private stamp card route;
 // excludes owner subscriptions and catalog validation.
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
@@ -191,8 +191,8 @@ router.post("/api/pager/:slug/status", async (c) => {
   return state ? c.json({ state }) : c.json({ error: "not_found" }, 404);
 });
 
-// "Waiter took my order": a waiting order closes as cancelled by the guest, and staff phones get a notice so nobody makes
-// the app order too. The notice rings the table's section (every phone for delivery and pickup) after the answer.
+// The guest cancels a waiting order (the Cancel button on its card): it closes as cancelled by the guest, and staff
+// phones get a notice so nobody makes it. The notice rings the table's section (every phone for delivery and pickup) after the answer.
 router.post("/api/pager/:slug/cancel", async (c) => {
   c.header("cache-control", "private, no-store");
   const request = await guestOrderRequest(c);

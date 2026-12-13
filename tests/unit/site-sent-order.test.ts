@@ -8,17 +8,22 @@ const KEY = "nextap:sent:cafe";
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const order = (n: number, at: number) => ({ id: id(n), at, body: { tableNumber: "4", items: [{ name: `Item ${n}`, quantity: 1 }] } });
 
-function page(stored: unknown, states: Record<string, string>) {
+function page(stored: unknown, states: Record<string, string>, ahead = true) {
   const store = new Map<string, string>([[KEY, JSON.stringify(stored)]]);
-  const cards: { innerHTML: string; removed: boolean }[] = [];
+  type Card = { innerHTML: string; removed: boolean; status: { textContent: string }; tap: (action: string) => void };
+  const cards: Card[] = [];
   const ready: string[] = [];
+  const opened: string[] = [];
+  const posts: string[] = [];
   const context = createContext({
     document: {
       documentElement: { lang: "en" },
       addEventListener: () => undefined,
       querySelector: () => null,
       createElement: () => {
-        const card = { innerHTML: "", removed: false, className: "", addEventListener: () => undefined, remove() { card.removed = true; } };
+        const card = { innerHTML: "", removed: false, className: "", status: { textContent: "" }, tap: (_action: string) => undefined as void,
+          addEventListener: (_type: string, handler: (e: unknown) => void) => { card.tap = (action) => handler({ target: { closest: () => ({ dataset: { sent: action } }) } }); },
+          querySelector: (selector: string) => (selector === ".cart-status" ? card.status : null), remove() { card.removed = true; } };
         cards.push(card);
         return card;
       },
@@ -27,10 +32,15 @@ function page(stored: unknown, states: Record<string, string>) {
     addEventListener: () => undefined,
     __nextapSiteData: { publicPageSlug: "cafe" },
     SiteEscape: { html: (value: string) => value },
-    SiteWaiterCode: (body: { idempotencyKey: string }, mode: string) => { if (mode === "ready") ready.push(body.idempotencyKey); },
+    // the page's order code: drawn ahead only through a page that says it knows 'ready' (.ahead), never opened by it
+    SiteWaiterCode: Object.assign((body: { idempotencyKey: string }, mode: string) => { (mode === "ready" ? ready : opened).push(body.idempotencyKey); }, ahead ? { ahead: true } : {}),
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
-    fetch: async (_url: string, init: { body: string }) => {
-      const state = states[JSON.parse(init.body).orderId as string] ?? "waiting";
+    fetch: async (url: string, init: { body: string }) => {
+      const orderId = JSON.parse(init.body).orderId as string;
+      posts.push(`${url.split("/").pop()}:${orderId}`);
+      const state = states[orderId] ?? "waiting";
+      // the server cancels only a waiting order; a confirmed one answers 409 with its state
+      if (url.endsWith("/cancel")) return state === "waiting" ? { status: 200, json: async () => ({ state: "cancelled" }) } : { status: 409, json: async () => ({ state }) };
       return { status: 200, json: async () => ({ state }) };
     },
     setTimeout: () => 0, clearTimeout: () => undefined,
@@ -40,7 +50,7 @@ function page(stored: unknown, states: Record<string, string>) {
   runInContext(script, context);
   const mount = (context as unknown as { SiteSentOrder: () => void }).SiteSentOrder;
   const kept = () => JSON.parse(store.get(KEY) ?? "[]") as { id: string }[];
-  return { mount, cards, kept, ready, store };
+  return { mount, cards, kept, ready, opened, posts, store };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -79,5 +89,50 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     view.mount();
     expect(view.cards).toHaveLength(2);
     expect(view.cards[1]!.innerHTML).toContain("Item 7");
+  });
+
+  it("never opens the order code by itself, and draws it ahead only through a page that knows how", async () => {
+    const now = Date.now();
+    const view = page([order(1, now - 60e3)], {});
+    view.mount();
+    await settle();
+    expect(view.opened).toEqual([]);
+    expect(view.ready).toContain(id(1));
+    // an older cached page whose code window has no 'ready' mode: nothing is drawn ahead, and nothing opens
+    const older = page([order(2, now - 60e3)], {}, false);
+    older.mount();
+    await settle();
+    expect(older.ready).toEqual([]);
+    expect(older.opened).toEqual([]);
+  });
+
+  it("cancels a waiting order on a second tap, and a confirmed one stays confirmed", async () => {
+    const now = Date.now();
+    const view = page([order(1, now - 60e3), order(2, now - 30e3)], {});
+    view.mount();
+    await settle();
+    expect(view.cards[0]!.innerHTML).toContain("Cancel order");
+    view.cards[0]!.tap("drop");
+    await settle();
+    // the first tap only asks again
+    expect(view.posts.filter(p => p.startsWith("cancel"))).toEqual([]);
+    expect(view.cards[0]!.innerHTML).toContain("Tap again to cancel");
+    view.cards[0]!.tap("drop");
+    await settle();
+    expect(view.posts).toContain(`cancel:${id(1)}`);
+    expect(view.cards[0]!.status.textContent).toBe("Order cancelled");
+    expect(view.kept().map(o => o.id)).toEqual([id(2)]);
+
+    // staff confirmed it first: the cancel answers 409 with the state, and the card shows it confirmed
+    const states: Record<string, string> = {};
+    const late = page([order(3, now - 60e3)], states);
+    late.mount();
+    await settle();
+    late.cards[0]!.tap("drop");
+    states[id(3)] = "confirmed";   // staff confirm between the guest's two taps
+    late.cards[0]!.tap("drop");
+    await settle();
+    expect(late.cards[0]!.innerHTML).toContain("Your order is confirmed");
+    expect(late.cards[0]!.status.textContent).toBe("");
   });
 });

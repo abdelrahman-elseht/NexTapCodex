@@ -800,7 +800,7 @@
         // the receipt's Order code button beside "Show this to your waiter", sent or not: the code carries this order's id,
         // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
         codeBody = body;
-        window.SiteWaiterCode?.(body, 'ready');   // drawn ahead in idle time, before a tap
+        if (window.SiteWaiterCode?.ahead) window.SiteWaiterCode(body, 'ready');   // drawn ahead in idle time, never opened
         showConfirmReceipt(sent);
         keepSentOrder(saved, body);
         return;

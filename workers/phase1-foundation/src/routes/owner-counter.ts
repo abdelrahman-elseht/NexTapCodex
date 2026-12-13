@@ -110,7 +110,7 @@ router.post(counter + "/orders/:orderId", async (context) => {
 // The waiter scanned a guest's order code (the QR on the guest's phone when its order could not be sent, or while it
 // waits): the order reaches the staff phones as if the guest had sent it. The code is the guest's, so every field is
 // checked as the guest route checks it, and the first copy of the order id wins: an order that already arrived (or was
-// scanned) answers { already: true } and writes and rings nothing. No prices travel; staff see names and quantities.
+// scanned) answers { already: true } and writes and rings nothing; one the guest cancelled adds cancelled: true. No prices travel; staff see names and quantities.
 const oneLine = /^[^\p{Cc}]+$/u;
 const scannedOrder = z.object({
   orderId: z.string().uuid(),
@@ -139,7 +139,8 @@ router.post(counter + "/orders/scan", async (context) => {
   const phone = order.phone ? normalizePhone(order.phone) : null;
   const orderId = order.orderId.toLowerCase();
   const taken = await takeScannedOrder(env.DB, { pageId: lock.pageId, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, "") });
-  if (!taken) return context.json({ already: true });
+  // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
+  if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
   const stamp = phone ? await orderClaim(env, { orderId, businessId: lock.businessId, pageId: lock.pageId, phone, name: order.customerName ?? "" }) : null;
   const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber,
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),

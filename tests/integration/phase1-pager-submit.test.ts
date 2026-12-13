@@ -611,7 +611,7 @@ describe("guest pager submission", () => {
       expect((await guardRows()).map((row) => row.state)).toEqual(["done"]);
     });
 
-    it("lets the guest read the status, the first confirm win, and the guest cancel a waiting order", async () => {
+    it("lets the guest read the status, the first confirm win, the guest cancel a waiting order, and the scan refuse its code", async () => {
       await addSubscription("s1");
       const sent = await order("4", phoneA);
       expect(sent.status).toBe(202);
@@ -641,6 +641,14 @@ describe("guest pager submission", () => {
       expect(fetchMock.mock.calls.length).toBe(pushes + 1);
       expect(await (await guest("status", next)).json()).toEqual({ state: "cancelled" });
       expect(await (await ownerMark(next, "done")).json()).toEqual({ already: { by: "", guestCancelled: true } });
+      // The waiter scans the order codes: a cancelled one stops working, one that arrived adds nothing, a new one goes in.
+      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      const scan = (orderId: string) => guard.takeScannedOrder(env.DB, { pageId: "pager-branch", table: "4", device: "f".repeat(32), orderId });
+      expect(await scan(next)).toBe("cancelled");
+      expect(await scan(orderId)).toBe("already");
+      expect(await scan("cccccccc-cccc-4ccc-8ccc-cccccccccccc")).toBe("taken");
+      expect(await scan("cccccccc-cccc-4ccc-8ccc-cccccccccccc")).toBe("already");
+      expect(await (await guest("status", next)).json()).toEqual({ state: "cancelled" });
     });
 
     it("marks the same items from the same table within 10 minutes as a possible repeat", async () => {

@@ -75,8 +75,9 @@
   window.SiteSentOrder = () => loadScript('sent-order').then(() => globalThis.SiteSentOrder(), () => {});
   // group-cart.js: friends' carts sent to one phone by QR; cart.js asks for it on a tap, or when a friend's code opened the page.
   window.SiteGroup = (open) => loadScript('group-cart').then(() => globalThis.SiteGroup(open), () => {});
-  // the same file shows the order code a waiter scans (an order not sent, or one still waiting); 'ready' draws it ahead
-  window.SiteWaiterCode = (body, ready) => loadScript('group-cart').then(() => globalThis.SiteWaiterCode(body, ready), () => {});
+  // the same file shows the order code a waiter scans (an order not sent, or one still waiting); 'ready' draws it ahead and
+  // never opens it, so callers draw ahead only where .ahead says this page knows 'ready', and an older group-cart.js is skipped
+  window.SiteWaiterCode = Object.assign((body, ready) => loadScript('group-cart').then(() => (!ready || globalThis.SiteWaiterCode.ahead) && globalThis.SiteWaiterCode(body, ready), () => {}), { ahead: true });
 
   // Replays held taps whose groups are now all loaded; taps still waiting stay queued.
   const flush = () => {

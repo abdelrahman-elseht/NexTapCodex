@@ -99,7 +99,7 @@ self.addEventListener("push", (event) => {
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
   const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة" }
     : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", repeat: "Possible repeat", delivery: "Delivery", pickup: "Pickup", note: "Note" };
-  // A guest said a waiter took the order by hand (routes/pager.ts /cancel): close that order's notification and say so.
+  // The guest cancelled a waiting order (routes/pager.ts /cancel): close that order's notification and say so.
   // The tag does not start with "pager-", so counter mode neither rings for it nor lists it.
   if (payload.kind === "cancel") {
     const id = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
@@ -107,7 +107,7 @@ self.addEventListener("push", (event) => {
     event.waitUntil(self.registration.getNotifications().then((shown) => {
       for (const shownOne of shown) if (id && shownOne.data?.order?.id === id) shownOne.close();
       return self.registration.showNotification(ar ? `${where}: ألغى الضيف الطلب` : `${where}: guest cancelled`, {
-        body: ar ? "أخذ نادل هذا الطلب يدويًا. لا تحضّر طلب التطبيق." : "A waiter took this order by hand. Don't make the app order.",
+        body: ar ? "ألغى الضيف هذا الطلب قبل تأكيده. لا تحضّره." : "The guest cancelled this order before it was confirmed. Don't make it.",
         tag: `nextap-cancel-${id || Date.now()}`, data: { url: "/owner/" } });
     }));
     return;

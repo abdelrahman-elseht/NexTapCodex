@@ -2,7 +2,7 @@
 // internet) or while it waits (public/profile-assets/site/group-cart.js SiteWaiterCode). The code is "NXO1:" and the
 // order packed as base64url (deflate-raw when the guest's browser could, 'z', or plain JSON, 'j'). The scan shows the
 // order for a last look, then sends it (routes/owner-counter.ts POST .../counter/orders/scan): the server checks every
-// field and takes the first copy of the order id, so an order that already arrived answers "Already received".
+// field and takes the first copy of the order id, so an order that already arrived answers "Already received" and one the guest cancelled says so.
 import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { counterCall } from "./counter-api";
@@ -48,9 +48,10 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   const send = async () => {
     if (!order) return;
     setBusy(true);
-    const answer = await counterCall<{ sent?: true; already?: true }>(`${base}/orders/scan`, order);
+    const answer = await counterCall<{ sent?: true; already?: true; cancelled?: true }>(`${base}/orders/scan`, order);
     setBusy(false);
-    if (answer.ok) { setOrder(null); setNote(answer.data.already ? tr("Already received. Nothing was sent twice.", "وصل الطلب من قبل. لم يُرسل مرتين.") : tr("Sent to the staff phones.", "أُرسل إلى هواتف الفريق.")); return; }
+    if (answer.ok) { setOrder(null); setNote(answer.data.cancelled ? tr("The guest cancelled this order. Nothing was sent.", "ألغى الضيف هذا الطلب. لم يُرسل شيء.")
+      : answer.data.already ? tr("Already received. Nothing was sent twice.", "وصل الطلب من قبل. لم يُرسل مرتين.") : tr("Sent to the staff phones.", "أُرسل إلى هواتف الفريق.")); return; }
     if (answer.status === 401 || answer.error === "counter_required") { onSignedOut(); return; }
     setNote(answer.error === "table_out_of_range" ? tr("That table number is not on this page.", "رقم الطاولة غير موجود في هذه الصفحة.")
       : answer.error === "offline" ? tr("No connection. Try again.", "لا يوجد اتصال. حاول مرة أخرى.")
