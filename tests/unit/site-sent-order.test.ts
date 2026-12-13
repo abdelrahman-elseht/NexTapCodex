@@ -8,7 +8,7 @@ const KEY = "nextap:sent:cafe";
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const order = (n: number, at: number) => ({ id: id(n), at, body: { tableNumber: "4", items: [{ name: `Item ${n}`, quantity: 1 }] } });
 
-function page(stored: unknown, states: Record<string, string>, ahead = true) {
+function page(stored: unknown, states: Record<string, string>, ahead = true, reach = false) {
   const store = new Map<string, string>([[KEY, JSON.stringify(stored)]]);
   type Card = { innerHTML: string; removed: boolean; status: { textContent: string }; tap: (action: string) => void };
   const cards: Card[] = [];
@@ -19,7 +19,8 @@ function page(stored: unknown, states: Record<string, string>, ahead = true) {
     document: {
       documentElement: { lang: "en" },
       addEventListener: () => undefined,
-      querySelector: () => null,
+      // the page's call link, when the test page has one
+      querySelector: (selector: string) => (reach && selector.includes("tel:") ? { getAttribute: () => "tel:+201000000000" } : null),
       createElement: () => {
         const card = { innerHTML: "", removed: false, className: "", status: { textContent: "" }, tap: (_action: string) => undefined as void,
           addEventListener: (_type: string, handler: (e: unknown) => void) => { card.tap = (action) => handler({ target: { closest: () => ({ dataset: { sent: action } }) } }); },
@@ -30,7 +31,7 @@ function page(stored: unknown, states: Record<string, string>, ahead = true) {
       getElementById: () => ({ before: () => undefined }),
     },
     addEventListener: () => undefined,
-    __nextapSiteData: { publicPageSlug: "cafe" },
+    __nextapSiteData: { publicPageSlug: "cafe", ...(reach ? { settings: { whatsapp: "https://wa.me/201000000000" } } : {}) },
     SiteEscape: { html: (value: string) => value },
     // the page's order code: drawn ahead only through a page that says it knows 'ready' (.ahead), never opened by it
     SiteWaiterCode: Object.assign((body: { idempotencyKey: string }, mode: string) => { (mode === "ready" ? ready : opened).push(body.idempotencyKey); }, ahead ? { ahead: true } : {}),
@@ -71,14 +72,14 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     expect(view.ready).toContain(id(2));
   });
 
-  it("reads an order an older page kept as one object, and drops orders past 3 hours", () => {
+  it("reads an order an older page kept as one object, and drops orders not confirmed in an hour", () => {
     const now = Date.now();
     const legacy = page(order(3, now - 60e3), {});
     legacy.mount();
     expect(legacy.cards).toHaveLength(1);
     expect(legacy.kept().map(o => o.id)).toEqual([id(3)]);
 
-    const old = page([order(4, now - 4 * 36e5), order(5, now - 60e3)], {});
+    const old = page([order(4, now - 61 * 60e3), order(5, now - 50 * 60e3)], {});
     old.mount();
     expect(old.cards).toHaveLength(1);
     expect(old.kept().map(o => o.id)).toEqual([id(5)]);
@@ -153,17 +154,45 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     await settle();
     expect(kept.cards[0]!.innerHTML).toContain("Can't cancel now. Please ask a waiter.");
     expect(kept.kept().map(o => o.id)).toEqual([id(2)]);
+    // the server keeps it, so Cancel gives way to Remove from my screen
+    expect(kept.cards[0]!.innerHTML).not.toContain("Cancel order");
+    expect(kept.cards[0]!.innerHTML).toContain("Remove from my screen");
   });
 
-  it("sends a late order again first, then cancels the old copy", async () => {
-    const view = page([order(1, Date.now() - 6 * 60e3)], {});
+  it("offers no Send again, and after 10 minutes removes the card from this phone only, sending nothing", async () => {
+    const now = Date.now();
+    const late = page([order(1, now - 6 * 60e3)], {});
+    late.mount();
+    await settle();
+    expect(late.cards[0]!.innerHTML).not.toContain("Send again");
+    expect(late.cards[0]!.innerHTML).not.toContain("Remove from my screen");
+
+    const view = page([order(2, now - 11 * 60e3), order(3, now - 60e3)], {});
     view.mount();
     await settle();
-    view.cards[0]!.tap("again");
-    view.cards[0]!.tap("again");
+    const card = view.cards[0]!;
+    expect(card.innerHTML).toContain("Too late to cancel here. Please ask a waiter.");
+    card.tap("hide");
+    // the first tap says plainly that the order still stands
+    expect(card.innerHTML).toContain("Tap again to remove. The order is not cancelled.");
+    expect(card.removed).toBe(false);
+    card.tap("hide");
     await settle();
+    expect(card.removed).toBe(true);
+    expect(view.kept().map(o => o.id)).toEqual([id(3)]);
+    // nothing reaches the server: no cancel, and no new order
+    expect(view.posts.filter(p => !p.startsWith("status"))).toEqual([]);
+  });
+  it("shows WhatsApp and call on every card, new or late, with Cancel or Remove as the same outlined pill", async () => {
+    const now = Date.now();
+    const view = page([order(1, now - 11 * 60e3), order(2, now - 60e3)], {}, true, true);
+    view.mount();
     await settle();
-    expect(view.posts.slice(-2)).toEqual(["cafe:undefined", `cancel:${id(1)}`]);
-    expect(view.kept().map(o => o.id)).toEqual([id(9)]);
+    for (const card of view.cards) {
+      expect(card.innerHTML).toContain('href="https://wa.me/201000000000');
+      expect(card.innerHTML).toContain('href="tel:+201000000000"');
+    }
+    expect(view.cards[0]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="hide">');
+    expect(view.cards[1]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="drop">');
   });
 });

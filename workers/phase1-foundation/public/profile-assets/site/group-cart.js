@@ -33,10 +33,18 @@
   // (two digits a byte, '+' as 10), line count, then each line: menu index (2 bytes), a check byte of the product id, qty,
   // choice count, (option group, choice) index pairs]. Names and prices come from this page's own menu on the phone that
   // scans it, never from the code; a menu that changed in between fails the check byte and that item is left out.
-  // The waiter's order code (NXO1:) stays deflated JSON, read by the staff app.
+  // The waiter's order code is deflated JSON, read by the staff app: NXO2: + base45 (RFC 9285), whose letters are all in the
+  // QR's alphanumeric set, 5.5 bits a letter in place of base64's 8 (owner, Dec 13: the code felt heavy): a one-latte order
+  // drops from 77 to 65 modules a side, so each frame of the swarm draws about 30% fewer. NXO1: (base64url) without deflate.
   const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64 = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
   const pipe = (bytes, stream) => new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer().then(b => new Uint8Array(b));
+  const B45 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+  const b45 = bytes => { let out = ''; for (let i = 0; i < bytes.length; i += 2) { let n = i + 1 < bytes.length ? bytes[i] * 256 + bytes[i + 1] : bytes[i]; const k = i + 1 < bytes.length ? 3 : 2; for (let j = 0; j < k; j++, n = Math.floor(n / 45)) out += B45[n % 45]; } return out; };
+  const waiterPack = async value => {
+    if (globalThis.CompressionStream) { try { return `NXO2:${b45(await pipe(new TextEncoder().encode(JSON.stringify(value)), new CompressionStream('deflate-raw')))}`; } catch { /* plain below */ } }
+    return `NXO1:${await pack(value)}`;
+  };
   const pack = async value => {
     const bytes = new TextEncoder().encode(JSON.stringify(value));
     if (globalThis.CompressionStream) { try { return `z${b64(await pipe(bytes, new CompressionStream('deflate-raw')))}`; } catch { /* plain below */ } }
@@ -237,7 +245,7 @@
       l: body.items.map(i => [i.name, i.quantity, i.options || []]) }, key = JSON.stringify(plain);
     let code = codes.get(key);
     if (!code) {
-      codes.set(key, code = pack(plain).then(packed => (packed.length > 895 ? null : mountCode(`NXO1:${packed}`))));
+      codes.set(key, code = waiterPack(plain).then(packed => (packed.length > 900 ? null : mountCode(packed))));
       code.catch(() => codes.delete(key));
       if (codes.size > 4) codes.delete(codes.keys().next().value);
     }
@@ -326,7 +334,8 @@
   // SiteWaiterCode(body) opens the window with the order's code; SiteWaiterCode(body, 'ready') only draws it ahead
   globalThis.SiteWaiterCode = Object.assign((body, ready) => {
     if (!esc || !body?.idempotencyKey || !Array.isArray(body.items)) return;
-    if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => waiterCode(body));
+    // ahead: the window itself is built too (its style is added now, not on the tap, so the tap restyles no page)
+    if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => { ui(); waiterCode(body); });
     ui();
     waiterCode(body, true);
     if (!dialog.open) dialog.showModal();
