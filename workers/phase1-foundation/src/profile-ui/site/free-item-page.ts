@@ -1,7 +1,7 @@
 // Owns the free-item page (`/b/<slug>/free#t=<token>`): one small server-rendered document with the business's name,
 // logo and colours and the reward's wording, which only shows a code for the cashier. No inputs, login or payment. The
 // guest's card token stays in the address fragment: the inline script reads it, POSTs it to /api/loyalty/card/<slug>
-// (routes/pager.ts) and, when a free item is ready, draws a QR whose content is the token alone with the site's gold QR
+// (routes/pager.ts) and, when a free item is ready, draws a QR whose content is the token alone with NexTap's gold QR (N mark, swarm animation)
 // script (public/profile-assets/site/assets/vendor/gold-qr-swarm.js), under a short "you won" reveal. Data comes from
 // domain/loyalty-guest.ts freeItemPage; link preview tags from site-share-meta.ts; the route is routes/loyalty-free.ts.
 import { escapeHtml } from "../profile-view-model";
@@ -13,15 +13,6 @@ import { sitePageColor } from "./site-page-color";
 const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 const FALLBACK_SECONDARY = "#c9a34e";
 const CONFETTI_GOLD = "#f6c945";
-
-/** Relative luminance of a #rrggbb colour (WCAG). */
-function luminance(hex: string): number {
-  const channel = (offset: number) => {
-    const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
 
 const COPY = {
   en: {
@@ -85,11 +76,15 @@ const SCRIPT = `(() => {
     if (!swarm) return false;
     const canvas = document.createElement("canvas");
     box.append(canvas);
-    const ink = body.dataset.ink;
-    swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: false, shown: true, paper: "#ffffff",
-      gradient: { angle: 0, stops: [[0, ink], [1, ink]] }, labels: { label: box.dataset.label } });
+    // NexTap's own QR (owner, Dec 13): its gold gradient, the N mark in the centre and the swarm animation, which starts as
+    // the gift reveal ends. Error correction H keeps the code readable under the mark; reduced motion settles without the swarm.
+    qr = swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: true, shown: false, paper: "#ffffff", labels: { label: box.dataset.label } });
+    // The swarm sizes its store to size x devicePixelRatio and then resets the width attribute; sized again so a 3x phone scans it.
+    canvas.width = canvas.height = Math.round(248 * Math.max(1, devicePixelRatio || 1));
     return true;
   };
+  let qr = null;
+  const showQr = () => qr?.update({ shown: true });
   const reveal = () => {
     const layer = document.getElementById("reveal");
     if (!layer) return;
@@ -104,7 +99,7 @@ const SCRIPT = `(() => {
       bit.style.animationDelay = Math.round(Math.random() * 180) + "ms";
       layer.append(bit);
     }
-    setTimeout(() => { layer.classList.add("done"); setTimeout(() => layer.remove(), 400); }, 1500);
+    setTimeout(() => { layer.classList.add("done"); showQr(); setTimeout(() => layer.remove(), 400); }, 1500);
   };
   fetch(body.dataset.api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
     credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" })
@@ -115,7 +110,7 @@ const SCRIPT = `(() => {
       await domReady;
       show("ready");
       if (!drawQr()) { show("offline"); return; }
-      if (still) document.getElementById("reveal")?.remove(); else reveal();
+      if (still) { document.getElementById("reveal")?.remove(); showQr(); } else reveal();
     }, () => show("offline"));
 })();`;
 
@@ -130,7 +125,6 @@ export function renderFreeItemPage(page: FreeItemPage, options: FreeItemPageOpti
   const copy = ar ? COPY.ar : COPY.en;
   const primary = page.primary ?? sitePageColor;
   const secondary = page.secondary ?? FALLBACK_SECONDARY;
-  const ink = luminance(primary) < 0.2 ? primary : "#1d1b1a";
   const reward = ((ar ? page.rewardAr : page.rewardEn).trim()) || copy.fallbackReward;
   const name = page.businessName;
   const logoSrc = page.logo && (page.logo.mediaAssetId || page.logo.src) ? siteImageSrc(page.mediaBasePath, page.logo) : "";
@@ -152,7 +146,7 @@ export function renderFreeItemPage(page: FreeItemPage, options: FreeItemPageOpti
 ${share.join("\n")}
 <style nonce="${nonce}">:root{--primary:${primary};--secondary:${secondary}}${STYLE}</style>
 </head>
-<body data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-ink="${ink}" data-confetti="${primary},${secondary},${CONFETTI_GOLD}">
+<body data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-confetti="${primary},${secondary},${CONFETTI_GOLD}">
 <main class="card">
 <div class="brand">${logo}<span class="name">${escapeHtml(name)}</span></div>
 <h1>${escapeHtml(copy.title)}</h1>
