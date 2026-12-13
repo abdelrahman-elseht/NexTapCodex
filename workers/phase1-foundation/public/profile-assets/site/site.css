@@ -922,6 +922,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     inset-inline: var(--space-2);   /* 8px from both edges at any card width: a lone product fills the row */
     bottom: var(--space-2);
     transform: translate3d(0, 0, 0);
+    /* a real layer, like the + (which stayed on screen): a Xiaomi phone left one card with only its photo and +, the text under the glass */
+    will-change: transform;
     display: flex;
     flex-direction: column;
     gap: var(--space-05);
@@ -931,6 +933,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      One word on a line or two lines: the price and the description stay where they are. */
   .product-name {
     width: 92px;
+    height: 2.75em;   /* browsers without the lh unit */
     height: 2lh;
     overflow: hidden;
     color: var(--card-name-color);
