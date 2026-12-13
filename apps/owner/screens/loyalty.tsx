@@ -11,7 +11,8 @@ import type { ContextProps } from "../types";
 import { pageLoyalty } from "@/workers/phase1-foundation/src/domain/loyalty-page-line";
 import { typedDigits, type Program } from "./counter/counter-api";
 
-type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null };
+/** tables: a waiter's tables ("1-5,8"); null for a cashier who takes every table. */
+type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null; tables?: string | null };
 type Phone = { id: string; label: string | null; cashierName: string | null; createdAt: string };
 type Settings = { program: Program; cashiers: Cashier[]; phones: Phone[] };
 type GuestCard = { stamps: number; rewardsReady: number; stampsNeeded: number; firstName: string | null; last3: string };
@@ -65,7 +66,8 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
   const [draft, setDraft] = useState<Record<NumberKey, string>>({ stampsNeeded: "", cooldownMinutes: "", cashierDailyCap: "" });
   const [bad, setBad] = useState<Partial<Record<NumberKey | "rewardEn" | "rewardAr" | "lineEn" | "lineAr", true | undefined>>>({});
   const [busy, setBusy] = useState(false);
-  const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "" });
+  const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "", tables: "" });
+  const [tablesFor, setTablesFor] = useState<{ id: string; tables: string } | null>(null);
   const [pinFor, setPinFor] = useState<{ id: string; pin: string } | null>(null);
   const [phoneLabel, setPhoneLabel] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
@@ -186,8 +188,10 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
           {settings.cashiers.map((cashier) => (
             <li key={cashier.id} className="grid gap-2 rounded-lg border p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className={cashier.active ? "font-medium" : "text-muted-foreground line-through"}>{cashier.name} · {cashier.role === "manager" ? tr("Manager", "مدير") : tr("Cashier", "كاشير")}</span>
+                <span className={cashier.active ? "font-medium" : "text-muted-foreground line-through"}>{cashier.name} · {cashier.role === "manager" ? tr("Manager", "مدير") : cashier.tables ? tr("Waiter", "ويتر") : tr("Cashier", "كاشير")}
+                  {cashier.tables && <span className="font-normal text-muted-foreground"> · {tr("Tables", "طاولات")} <span dir="ltr">{cashier.tables}</span></span>}</span>
                 <span className="flex gap-1">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setTablesFor({ id: cashier.id, tables: cashier.tables ?? "" })}>{tr("Tables", "الطاولات")}</Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => setPinFor({ id: cashier.id, pin: "" })}>{tr("New PIN", "رقم جديد")}</Button>
                   <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
                     { method: "PATCH", body: JSON.stringify({ active: !cashier.active }) }), cashier.active ? tr("Cashier turned off.", "تم إيقاف الكاشير.") : tr("Cashier turned on.", "تم تشغيل الكاشير."), "cashiers")}>
@@ -195,6 +199,15 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
                 </span>
               </div>
               {cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now() && <p className="text-xs">{tr("Locked after wrong PINs. Setting a new PIN unlocks.", "مقفول بعد محاولات خاطئة. الرقم الجديد يفتحه.")}</p>}
+              {tablesFor?.id === cashier.id && (
+                <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
+                  { method: "PATCH", body: JSON.stringify({ tables: tablesFor.tables.trim() || null }) }), tr("Tables saved.", "تم حفظ الطاولات."), "cashiers").then((ok) => { if (ok) setTablesFor(null); }); }}>
+                  <Input className="max-w-48" dir="ltr" value={tablesFor.tables} maxLength={100} placeholder="1-5, 8" aria-label={tr("Tables", "الطاولات")}
+                    onChange={(event) => setTablesFor({ id: cashier.id, tables: event.target.value })} />
+                  <Button type="submit" disabled={busy}>{tr("Save", "حفظ")}</Button>
+                  <span className="basis-full text-xs text-muted-foreground">{tr("Leave empty for every table. A phone signed in as this person gets order alerts for these tables only.", "اتركها فارغة لكل الطاولات. الهاتف المسجّل باسم هذا الشخص تصله تنبيهات طلبات هذه الطاولات فقط.")}</span>
+                </form>
+              )}
               {pinFor?.id === cashier.id && (
                 <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); if (!pinOk(pinFor.pin)) return; void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
                   { method: "PATCH", body: JSON.stringify({ pin: typedDigits(pinFor.pin).trim() }) }), tr("PIN changed.", "تم تغيير الرقم السري."), "cashiers").then((ok) => { if (ok) setPinFor(null); }); }}>
@@ -207,26 +220,27 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
             </li>
           ))}
         </ul>
-        <form className="grid gap-2 sm:grid-cols-[1fr_auto_8rem_auto] sm:items-end" onSubmit={(event) => { event.preventDefault();
+        <form className="grid gap-2 sm:grid-cols-[1fr_auto_8rem_7rem_auto] sm:items-end" onSubmit={(event) => { event.preventDefault();
           if (!pinOk(newCashier.pin) || !newCashier.name.trim()) return;
-          void act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", { ...newCashier, name: newCashier.name.trim(), pin: typedDigits(newCashier.pin).trim() }), tr("Cashier added.", "تمت إضافة الكاشير."), "cashiers")
-            .then((ok) => { if (ok) setNewCashier({ name: "", role: "cashier", pin: "" }); }); }}>
+          void act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", { ...newCashier, name: newCashier.name.trim(), pin: typedDigits(newCashier.pin).trim(), tables: newCashier.tables.trim() || null }), tr("Cashier added.", "تمت إضافة الكاشير."), "cashiers")
+            .then((ok) => { if (ok) setNewCashier({ name: "", role: "cashier", pin: "", tables: "" }); }); }}>
           <label className={field}>{tr("Name", "الاسم")}<Input value={newCashier.name} maxLength={40} onChange={(event) => setNewCashier({ ...newCashier, name: event.target.value })} /></label>
           <label className={field}>{tr("Role", "الدور")}
             <select className="h-8 rounded-lg border bg-transparent px-2 text-sm" value={newCashier.role} onChange={(event) => setNewCashier({ ...newCashier, role: event.target.value as Cashier["role"] })}>
               <option value="cashier">{tr("Cashier", "كاشير")}</option><option value="manager">{tr("Manager", "مدير")}</option>
             </select></label>
           <label className={field}>{tr("PIN", "الرقم السري")}<Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={newCashier.pin} aria-invalid={newPinBad ? true : undefined} onChange={(event) => setNewCashier({ ...newCashier, pin: event.target.value })} /></label>
+          <label className={field}>{tr("Tables (waiter)", "طاولات (للويتر)")}<Input dir="ltr" value={newCashier.tables} maxLength={100} placeholder="1-5" onChange={(event) => setNewCashier({ ...newCashier, tables: event.target.value })} /></label>
           <Button type="submit" disabled={busy || !newCashier.name.trim() || !pinOk(newCashier.pin)}>{tr("Add", "إضافة")}</Button>
-          {newPinBad && <span className="text-xs text-destructive sm:col-span-4">{tr("The PIN is 4 to 6 digits.", "الرقم السري من ٤ إلى ٦ أرقام.")}</span>}
+          {newPinBad && <span className="text-xs text-destructive sm:col-span-5">{tr("The PIN is 4 to 6 digits.", "الرقم السري من ٤ إلى ٦ أرقام.")}</span>}
         </form>
         {errorAt("cashiers")}
       </section>
 
       <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Cashier mode", "وضع الكاشير")}>
         <h2 className="font-semibold">{tr("Cashier mode", "وضع الكاشير")}</h2>
-        <p className="text-sm text-muted-foreground">{tr("On the counter phone, connect it in Pager devices first, then turn on cashier mode here. The phone then shows only orders and stamps; menu, offers and publishing are hidden until a manager's PIN is entered.",
-          "على هاتف الكاشير، اربطه من أجهزة الاستدعاء أولًا، ثم شغّل وضع الكاشير هنا. بعدها يعرض الهاتف الطلبات والأختام فقط؛ وتختفي القائمة والعروض والنشر حتى يُدخل المدير رقمه السري.")}</p>
+        <p className="text-sm text-muted-foreground">{tr("On a staff phone, open /owner/staff once (or turn on cashier mode here). The phone then shows only orders and stamps, and gets order alerts for whoever signs in there: a waiter only for their own tables. Menu, offers and publishing stay hidden until a manager's PIN is entered.",
+          "على هاتف الموظف، افتح ‎/owner/staff‎ مرة واحدة (أو شغّل وضع الكاشير هنا). بعدها يعرض الهاتف الطلبات والأختام فقط، ويستلم تنبيهات الطلبات لمن سجّل الدخول عليه: النادل لطاولاته فقط. وتبقى القائمة والعروض والنشر مخفية حتى يُدخل المدير رقمه السري.")}</p>
         <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setBusy(true); setErrorAt(null);
           ownerPost(businessId, pageId, "/loyalty/counter-phones", { label: phoneLabel.trim() || null })
             .then(() => { setCounterPhone(true); window.location.replace("/owner/"); })

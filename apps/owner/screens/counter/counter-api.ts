@@ -5,7 +5,8 @@ export type CardView = { last3: string; firstName: string | null; stamps: number
 export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number;
   lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string };
 export type CounterState = { program: Program; label: string | null; pageTitle: string;
-  cashiers: Array<{ id: string; name: string; role: "cashier" | "manager" }>; signedIn: { id: string; name: string } | null; lockedUntil: string | null };
+  cashiers: Array<{ id: string; name: string; role: "cashier" | "manager"; tables?: string | null }>;
+  signedIn: { id: string; name: string; tables?: string | null } | null; lockedUntil: string | null; vapidPublicKey?: string | null };
 export type Lock = { locked: false } | { locked: true; otherAccount: true } | { locked: true; otherAccount?: undefined; businessId: string; pageId: string; label: string | null };
 export type Answer<T> = { ok: true; data: T } | { ok: false; status: number; error: string; body: Record<string, unknown> };
 

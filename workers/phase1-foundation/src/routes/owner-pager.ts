@@ -13,7 +13,7 @@ import { markPagerOrder } from "../domain/pager-order-guard";
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
 const router = new Hono<App>();
-const subscriptionInput = z.object({
+export const subscriptionInput = z.object({
   endpoint: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "https_required"),
   keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]+$/).max(128), auth: z.string().regex(/^[A-Za-z0-9_-]+$/).max(64) }).strict(),
 }).strict();

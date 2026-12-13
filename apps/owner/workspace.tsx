@@ -22,6 +22,7 @@ import { useCounterRingWanted } from "./counter-ring/flag";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
 const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
+const StaffSetup = lazy(() => import("./screens/counter/staff-setup"));
 const LoyaltySettings = lazy(() => import("./screens/loyalty"));
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
@@ -136,6 +137,7 @@ export function OwnerApplication() {
           path="/owner/businesses/:businessId/pages/:pageId/*"
           element={<OwnerWorkspace locale={locale} setLocale={setLocale} />}
         />
+        <Route path="/owner/staff" element={<Suspense fallback={<LoadingState />}><StaffSetup locale={locale} /></Suspense>} />
         <Route
           path="/owner/invitations/:token"
           element={<Suspense fallback={<LoadingState />}><InvitationBlocked locale={locale} /></Suspense>}

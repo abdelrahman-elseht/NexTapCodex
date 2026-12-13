@@ -137,6 +137,24 @@ describe("loyalty stamps and cashier mode", () => {
     expect(await json(await call("/owner/counter"))).toEqual({ locked: false });
   });
 
+  it("gives a waiter their own tables, and the phone they sign in on gets order alerts for those tables only", async () => {
+    const { cookie } = await lockedPhone();
+    const ali = (await json(await call(settings + "/cashiers", { body: { name: "Ali", role: "cashier", pin: "3333", tables: "5, 1-3" } }))).id as string;
+    expect((await call(settings + "/cashiers", { body: { name: "Bad", role: "cashier", pin: "4444", tables: "three" } })).status).toBe(422);
+    expect((await json(await call(settings + "/settings"))).cashiers.find((c: { id: string }) => c.id === ali)).toMatchObject({ tables: "1-3,5" });
+    const device = { endpoint: "https://push.example.test/ali-phone", keys: { p256dh: "BKey_1", auth: "auth_1" } };
+    expect((await call(counter + "/pager-device", { body: device, cookie })).status).toBe(401);
+    expect((await call(counter + "/sign-in", { body: { cashierId: ali, pin: "3333" }, cookie })).status).toBe(200);
+    expect((await json(await call(counter + "/state", { cookie }))).signedIn).toMatchObject({ name: "Ali", tables: "1-3,5" });
+    expect(await json(await call(counter + "/pager-device", { body: device, cookie }))).toMatchObject({ tables: "1-3,5" });
+    const row = () => DB.prepare("SELECT tables, counter_lock_id AS lockId FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first<{ tables: string | null; lockId: string | null }>();
+    expect(await row()).toMatchObject({ tables: "1-3,5" });
+    expect((await row())?.lockId).toBeTruthy();
+    // the owner moves Ali to other tables: the phone he is signed in on follows
+    expect((await call(settings + "/cashiers/" + ali, { method: "PATCH", body: { tables: "6-8" } })).status).toBe(200);
+    expect(await row()).toMatchObject({ tables: "6-8" });
+  });
+
   it("stamps by phone with a gap between stamps, replays a double tap, and undoes only the latest stamp", async () => {
     const { cookie, mona } = await lockedPhone();
     expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "cashier_sign_in_required" });
@@ -278,7 +296,7 @@ describe("loyalty stamps and cashier mode", () => {
   it("signs a cashier out of the phone when the owner turns the cashier off", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
-    expect((await json(await call(counter + "/state", { cookie }))).signedIn).toEqual({ id: mona, name: "Mona" });
+    expect((await json(await call(counter + "/state", { cookie }))).signedIn).toEqual({ id: mona, name: "Mona", tables: null });
     expect((await call(settings + "/cashiers/" + mona, { method: "PATCH", body: { active: false } })).status).toBe(200);
     const state = await json(await call(counter + "/state", { cookie }));
     expect(state.signedIn).toBeNull();

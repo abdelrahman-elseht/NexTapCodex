@@ -15,6 +15,7 @@ import { ShareCard } from "./share-card";
 import { StampHelp } from "./stamp-help";
 import { readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "../guest-card-share";
 import { CounterRingButton } from "../../counter-ring/ring-button";
+import { subscribeThisPhone } from "../../pager-devices";
 
 type Locale = "en" | "ar";
 type Props = { locale: Locale; setLocale: (value: Locale) => void; onLeave: () => void };
@@ -64,11 +65,35 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
   }, [onLeave]);
   useEffect(() => { void load(); }, [load]);
 
+  // Order alerts on this phone: once a cashier or waiter signs in, the phone's push subscription is linked to them, so a
+  // waiter gets only the tables the owner gave them. Done by itself when notifications are already allowed; otherwise one
+  // button asks (the browser needs a tap for that).
+  const [alerts, setAlerts] = useState<"idle" | "on" | "failed">("idle");
+  const linkedFor = useRef("");
+  const signedInId = state?.signedIn?.id ?? "";
+  const turnOnAlerts = useCallback(async () => {
+    if (!lock?.locked || lock.otherAccount || !state?.vapidPublicKey || !signedInId) return;
+    try {
+      if (Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") { setAlerts("failed"); return; }
+      const subscription = await subscribeThisPhone(state.vapidPublicKey);
+      const answer = await counterCall(counterBase(lock) + "/pager-device", subscription);
+      linkedFor.current = signedInId;
+      setAlerts(answer.ok ? "on" : "failed");
+    } catch { setAlerts("failed"); }
+  }, [lock, state?.vapidPublicKey, signedInId]);
+  useEffect(() => {
+    if (!signedInId || linkedFor.current === signedInId) return;
+    setAlerts("idle");
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") void turnOnAlerts();
+  }, [signedInId, turnOnAlerts]);
+  const pushable = typeof Notification !== "undefined" && "serviceWorker" in navigator && !!state?.vapidPublicKey;
+  const tables = state?.signedIn?.tables;
+
   const header = (
     <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold">{state?.signedIn?.name ?? tr("Cashier mode", "وضع الكاشير")}</p>
-        <p className="truncate text-xs text-muted-foreground">{[state?.pageTitle, state?.label].filter(Boolean).join(" · ")}</p>
+        <p className="truncate text-xs text-muted-foreground">{[tables ? tr(`Tables ${tables}`, `الطاولات ${tables}`) : "", state?.pageTitle, state?.label].filter(Boolean).join(" · ")}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <CounterRingButton locale={locale} />
@@ -96,7 +121,17 @@ export default function CashierApp({ locale, setLocale, onLeave }: Props) {
   return (
     <div className="min-h-dvh bg-background text-foreground" data-testid="cashier-app">
       {header}
-      <main className="mx-auto grid max-w-md gap-4 p-4">{body}</main>
+      <main className="mx-auto grid max-w-md gap-4 p-4">
+        {signedInId && pushable && alerts !== "on" ? (
+          <div className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm" data-testid="staff-alerts">
+            <span>{alerts === "failed" ? tr("Order alerts are off on this phone.", "تنبيهات الطلبات متوقفة على هذا الهاتف.")
+              : tables ? tr(`Get alerts for tables ${tables} on this phone.`, `استلم تنبيهات الطاولات ${tables} على هذا الهاتف.`)
+                : tr("Get order alerts on this phone.", "استلم تنبيهات الطلبات على هذا الهاتف.")}</span>
+            <Button type="button" size="sm" onClick={() => void turnOnAlerts()}>{tr("Turn on", "تشغيل")}</Button>
+          </div>
+        ) : null}
+        {body}
+      </main>
     </div>
   );
 }

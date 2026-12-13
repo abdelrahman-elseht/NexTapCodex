@@ -89,6 +89,15 @@ export async function savePagerDevice(businessId: string, pageId: string, id: st
     { method: "PATCH", body: JSON.stringify(value), headers: { "content-type": "application/json" } }));
 }
 
+/** This phone's push subscription for the pager (the service worker and its keys); asks nothing of the server. */
+export async function subscribeThisPhone(vapidPublicKey: string): Promise<{ endpoint: string; keys: { p256dh: string; auth: string } }> {
+  const registration = await activeRegistration(await navigator.serviceWorker.register("/pager-sw.js", { scope: "/owner/" }));
+  const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeApplicationServerKey(vapidPublicKey) });
+  const json = subscription.toJSON();
+  if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error("The browser returned an incomplete push subscription.");
+  return { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } };
+}
+
 export async function connectThisDevice(businessId: string, pageId: string): Promise<{ id: string }> {
   if (pagerSupport() === "denied") throw new Error("Notification permission is denied.");
   if (pagerSupport() !== "ok") throw new Error("Web Push is unavailable in this browser.");
@@ -96,10 +105,7 @@ export async function connectThisDevice(businessId: string, pageId: string): Pro
   if (permission !== "granted") throw new Error("Notification permission was not granted.");
   const listed = await withPagerApiErrors(() => ownerGet<PagerListResponse>(businessId, pageId, "/pager/subscriptions"));
   if (!listed.vapidPublicKey) throw Object.assign(new Error("Web Push is not configured."), { code: "pager_not_configured" });
-  const registration = await activeRegistration(await navigator.serviceWorker.register("/pager-sw.js", { scope: "/owner/" }));
-  const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeApplicationServerKey(listed.vapidPublicKey) });
-  const json = subscription.toJSON();
-  if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error("The browser returned an incomplete push subscription.");
+  const json = await subscribeThisPhone(listed.vapidPublicKey);
   const result = await withPagerApiErrors(() => ownerPost<{ id: string }>(businessId, pageId, "/pager/subscriptions", { endpoint: json.endpoint, keys: json.keys }));
   localStorage.setItem(storageKey(pageId), result.id);
   return result;

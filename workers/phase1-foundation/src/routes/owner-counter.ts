@@ -6,7 +6,10 @@ import type { MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { checkPin, findLock, listCashiers, revokeLock, signInCashier } from "../domain/counter";
+import { checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signInCashier } from "../domain/counter";
+import { upsertPagerSubscription } from "../domain/pager-subscriptions";
+import { pagerPublicKeyCacheBust } from "../domain/pager-push";
+import { subscriptionInput } from "./owner-pager";
 import { counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { DomainError } from "../domain/errors";
@@ -134,8 +137,23 @@ router.get(counter + "/state", async (context) => {
   const [program, cashiers, page] = await Promise.all([getProgram(context.env.DB, lock.businessId), listCashiers(context.env.DB, lock.businessId, true),
     context.env.DB.prepare("SELECT title FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string }>()]);
   return context.json({ program, label: lock.label, pageTitle: page?.title ?? "",
-    cashiers: cashiers.map(({ id, name, role }) => ({ id, name, role })),
-    signedIn: lock.cashierId ? { id: lock.cashierId, name: lock.cashierName } : null, lockedUntil: lock.lockedUntil });
+    cashiers: cashiers.map(({ id, name, role, tables }) => ({ id, name, role, tables })),
+    signedIn: lock.cashierId ? { id: lock.cashierId, name: lock.cashierName, tables: lock.cashierTables ?? null } : null, lockedUntil: lock.lockedUntil,
+    vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });
+});
+
+// The staff phone's order notifications: saved for this page, for the signed-in waiter's tables (every table for a
+// cashier). Called after each sign-in, so the next waiter on the same phone gets their own tables.
+router.post(counter + "/pager-device", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, subscriptionInput);
+  const lock = context.get("counterLock")!;
+  const now = new Date().toISOString();
+  const saved = await upsertPagerSubscription(context.env.DB, { pageId: lock.pageId, endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, now });
+  await linkStaffPhonePush(context.env.DB, lock, saved.id, now);
+  pagerPublicKeyCacheBust(lock.pageId);
+  return context.json({ id: saved.id, tables: lock.cashierTables ?? null });
 });
 
 // How long an incoming order may wait before the cashier screen marks it Late (the owner's setting, domain/late-order.ts).

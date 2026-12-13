@@ -12,6 +12,8 @@ import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
 import { authorizeBranch } from "./owner-pager";
+import { formatTableList, parseTableList } from "../domain/pager-tables";
+import { pagerTableCount } from "../domain/pager-subscriptions";
 import { input, type OwnerContext } from "./owner-route-helpers";
 import { setCounterCookie } from "./owner-counter";
 
@@ -26,6 +28,15 @@ const pinInput = z.string().max(12).transform((value, ctx) => {
   return pin;
 });
 const role = z.enum(["cashier", "manager"]);
+// A waiter's tables as typed ("1-5, 8"); empty or null: every table (a cashier).
+const tablesInput = z.string().max(600).nullable().optional();
+async function staffTables(context: OwnerContext, raw: string | null | undefined): Promise<string | null | undefined> {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw.trim() === "") return null;
+  const parsed = parseTableList(raw, await pagerTableCount(context.env.DB, context.req.param("pageId") ?? ""));
+  if (!parsed.ok) throw new DomainError(parsed.error === "out_of_range" ? "tables_out_of_range" : "tables_invalid", 422);
+  return formatTableList(parsed.tables);
+}
 const businessOf = (context: { req: { param(name: string): string | undefined } }) => context.req.param("businessId") ?? "";
 
 router.get(owner + "/settings", async (context) => {
@@ -58,16 +69,17 @@ router.put(owner + "/settings", async (context) => {
 router.post(owner + "/cashiers", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
-  const body = await input(context, z.object({ name: oneLine(40), role, pin: pinInput }).strict());
-  const id = await createCashier(context.env.DB, businessOf(context), body, new Date().toISOString());
+  const { tables, ...body } = await input(context, z.object({ name: oneLine(40), role, pin: pinInput, tables: tablesInput }).strict());
+  const id = await createCashier(context.env.DB, businessOf(context), { ...body, tables: (await staffTables(context, tables)) ?? null }, new Date().toISOString());
   return context.json({ id }, 201);
 });
 
 router.patch(owner + "/cashiers/:cashierId", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
-  const body = await input(context, z.object({ name: oneLine(40).optional(), role: role.optional(), pin: pinInput.optional(), active: z.boolean().optional() }).strict());
-  await updateCashier(context.env.DB, businessOf(context), context.req.param("cashierId") ?? "", body, new Date().toISOString());
+  const { tables, ...body } = await input(context, z.object({ name: oneLine(40).optional(), role: role.optional(), pin: pinInput.optional(), active: z.boolean().optional(), tables: tablesInput }).strict());
+  const typed = await staffTables(context, tables);
+  await updateCashier(context.env.DB, businessOf(context), context.req.param("cashierId") ?? "", { ...body, ...(typed === undefined ? {} : { tables: typed }) }, new Date().toISOString());
   return context.json({ updated: true });
 });
 
