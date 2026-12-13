@@ -411,8 +411,28 @@
       old.style.visibility = old.style.opacity = old.style.transition = ""
       viewer._trigger = t
     }
+    viewer._step = (dir) => {   // one photo on, never past the first or the last (no wrap on a mis-swipe)
+      const n = Math.min(pics.length - 1, Math.max(0, at + dir))
+      if (n !== at) track.scrollTo({ left: pics[n].offsetLeft - pics[0].offsetLeft, behavior: reduced() ? "auto" : "smooth" })
+    }
     Promise.resolve(pics[at].decode?.()).catch(() => {}).then(() => { if (!viewer.open) open(viewer, img) })
   }
+  // A swipe anywhere on the open viewer, not only on the photo, moves to the next or previous photo (owner, Dec 13).
+  // Only a clear sideways swipe counts: 50px, or 30px fast, and twice as wide as it is tall, so a tap or a slip of the
+  // finger does nothing, and a swipe that ends outside the photo does not also close the viewer. On the photo itself the
+  // row's own scroll does it.
+  let swipe = null
+  viewer?.addEventListener("pointerdown", (e) => { swipe = e.target.closest(".pv-track") ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp } })
+  viewer?.addEventListener("pointerup", (e) => {
+    if (!swipe) return
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, fast = Math.abs(dx) / (e.timeStamp - swipe.t || 1) > 0.5
+    swipe = null
+    if (!(Math.abs(dx) >= 50 || (fast && Math.abs(dx) >= 30)) || Math.abs(dx) < 2 * Math.abs(dy)) return
+    pressed = null   // the click that follows is not a tap on the backdrop
+    const rtl = getComputedStyle(viewer).direction === "rtl"
+    viewer._step?.((dx < 0) !== rtl ? 1 : -1)
+  })
+  viewer?.addEventListener("pointercancel", () => { swipe = null })
 
   let pressed = null
   document.addEventListener("pointerdown", (e) => { pressed = e.target })
