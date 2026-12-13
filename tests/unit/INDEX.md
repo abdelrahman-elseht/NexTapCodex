@@ -8,6 +8,8 @@ Important files: `site-profile-body.test.ts` (bound site profile: empty sections
 
 `owner-order-history.test.ts` covers pager orders kept on the staff phone: the service worker saves each order in IndexedDB (no test rings, a repeated push keeps the first copy, 60 days and 5,000 limits, the notification still shows when storage fails), the owner app lists, marks and clears one page's orders, and the CSV (BOM, local time, Arabic headers, formula-safe cells), counting orders since the last download, asking the browser to keep storage, telling iPhone, Android and computer (installed or tab, which browser) apart, and the once-a-day download reminder.
 
+`cost-model.test.ts` covers the daily cost check's sums: each resource's environment (staging and production apart), month-end projection, the bill split by use, the account and per-environment limits, the error alarm and the logs estimate.
+
 `site-wifi-qr.test.ts` covers the customer page's Wi-Fi join payload (escaping, open networks).
 
 `wifi-lead-values.test.ts` covers the Wi-Fi form rules checked again on the server (Egyptian mobile numbers, emails, Instagram links).

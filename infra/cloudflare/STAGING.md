@@ -20,7 +20,7 @@ Both use staging's own resources and nothing else: D1 `nextap-staging-app`, R2 `
 
 ## Setup steps (owner, each needs your yes)
 
-1. **Cloudflare API tokens.** My Profile > API Tokens > Create Token, template **Edit Cloudflare Workers**, add **Account > D1 > Edit**, limit it to this account. A separate token from the demo's is safer, because it can be deleted on its own. With the cost plan, make two more small tokens: one with only **Account Analytics: Read** and **Zone Analytics: Read** (nightly tap totals and the daily cache and cost check), and one with only **Zone > Cache Purge** on the NexTap zone (publishing clears a café's pages).
+1. **Cloudflare API tokens.** My Profile > API Tokens > Create Token, template **Edit Cloudflare Workers**, add **Account > D1 > Edit**, limit it to this account. A separate token from the demo's is safer, because it can be deleted on its own. With the cost plan, make two more small tokens: one with only **Account Analytics: Read** and **Zone Analytics: Read** (nightly tap totals), and one read-only token for the daily cache, cost and error check with **Account Analytics: Read**, **Workers Scripts: Read**, **D1: Read**, **Workers KV Storage: Read** and **Zone Analytics: Read**, saved as the repository secret `CLOUDFLARE_ANALYTICS_TOKEN` with `CLOUDFLARE_ACCOUNT_ID`, and one with only **Zone > Cache Purge** on the NexTap zone (publishing clears a café's pages).
 2. **GitHub.** Settings > Environments > New environment `nextap-staging`, with secrets `STAGING_CLOUDFLARE_API_TOKEN` and `STAGING_CLOUDFLARE_ACCOUNT_ID`. Then Settings > Secrets and variables > Actions > Variables > `STAGING_ENABLED` = `yes`.
 3. **First deploy, locked.** Push to the branch, or re-run the latest Staging run. It creates the four staging resources, both Workers and their secrets. Until step 5 every staff and owner call answers 401; customer pages work.
 4. **Sign-in (Cloudflare Access).** Zero Trust needs a team (free for up to 50 users); its domain is `<team>.cloudflareaccess.com`.
@@ -40,3 +40,5 @@ Set `STAGING_ENABLED` to anything else (deploys stop), then delete the two Worke
 ## Local check
 
 `npm run build:apps`, `node scripts/build-staging-hosted.mjs`, `node scripts/build-staging-hosted.mjs --migrate --local`, then `npx wrangler dev --local --config .wrangler/staging-hosted/staff/wrangler.json`. `/health` answers `"environment":"staging"`, and every staff call answers 401, test headers included, because there is no Access token locally.
+
+**Billing backup (owner, one step).** The daily check emails through GitHub. As a second alarm that does not depend on GitHub, add a Cloudflare budget alert: Manage Account > Billing > Billable Usage > **Create budget alert**, amount **$25** (it counts usage only, without the $5 plan fee, so it matches the check's $30 bill), sent to your email. If Cloudflare already made a $10 alert for the account, keep it as the early warning.
