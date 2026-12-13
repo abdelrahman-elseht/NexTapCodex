@@ -124,6 +124,16 @@ export async function retrySound(): Promise<void> {
   if (sound) await catchUp();
 }
 
+/** Rings with no tap first, where the browser allows it (an installed app it has seen used). Refused: quiet, no "blocked"
+ * notice, the tap bar still asks for a tap. Started: sound counts as unlocked from here on. */
+async function ringWithoutTap(): Promise<boolean> {
+  if (!state.wanted || typeof document === "undefined" || document.visibilityState !== "visible") return false;
+  if ((await ringer.start()) !== "ringing") { ringer.stop(); return false; }
+  update({ armed: true, ringing: true, blocked: false });
+  void awake.keep();
+  return true;
+}
+
 async function ring(): Promise<boolean> {
   const result = await ringer.start();
   update({ ringing: true, blocked: result === "blocked" });
@@ -161,9 +171,14 @@ const listed = (order: CounterOrder) => (state.orders.some((o) => o.tag === orde
 /** Handles one order message and answers the worker: "ringing" only once the sound really started. */
 export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing" | "off") => void): Promise<void> {
   if (!state.wanted) { answer("off"); return; }
-  // Sound is not unlocked yet (the app was just reopened): the notification rings, and the order is listed here with
-  // its details, so the cashier can still open it.
-  if (!state.armed) { update({ orders: listed(order) }); answer("off"); return; }
+  // Sound is not unlocked yet (the app was just reopened, often from a notification tap). The order is listed, and the
+  // ring is tried anyway: an installed app on Android may play without a tap. Refused, the notification rings instead.
+  if (!state.armed) {
+    update({ orders: listed(order) });
+    const started = await Promise.race([ringWithoutTap(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
+    answer(started ? "ringing" : "off");
+    return;
+  }
   update({ orders: listed(order) });
   // If the sound has not started in time, the notification keeps its own sound: two sounds beat a missed order.
   const started = await Promise.race([ring(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
@@ -198,8 +213,9 @@ export async function catchUp(): Promise<void> {
   const missed = ordersFromNotifications(shown, window.location.origin).filter((order) => !known.has(order.tag));
   if (!missed.length) return;
   update({ orders: [...missed.sort((a, b) => b.at - a.at), ...state.orders].slice(0, MAX_ORDERS) });
-  // Before the tap that unlocks sound they are listed only; the order bar asks for that tap.
-  if (state.armed) await ring();
+  // Before the tap that unlocks sound the ring is tried once (allowed on some phones); refused, they are listed only and
+  // the order bar asks for that tap.
+  if (state.armed) await ring(); else await ringWithoutTap();
 }
 
 /** Orders to handle, oldest first: the order they came in, so a burst is worked through from the top. */

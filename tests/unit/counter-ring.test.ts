@@ -38,11 +38,11 @@ describe("counter mode ring sound", () => {
   });
 });
 
-async function startStore(startResult: "ringing" | "blocked" | "never" = "ringing") {
+async function startStore(startResult: "ringing" | "blocked" | "never" = "ringing", wanted = false) {
   const start = vi.fn(() => (startResult === "never" ? new Promise<never>(() => undefined) : Promise.resolve(startResult)));
   vi.doMock("../../apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = start; stop = vi.fn(); ringing = false; } }));
   vi.doMock("../../apps/owner/counter-ring/wake-lock", () => ({ ScreenAwake: class { keep = vi.fn(async () => undefined); release = vi.fn(); state = "off"; } }));
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+  vi.stubGlobal("localStorage", { getItem: () => (wanted ? "1" : null), setItem: () => undefined, removeItem: () => undefined });
   vi.stubGlobal("window", { dispatchEvent: () => true, location: { origin } });
   const store = await import("../../apps/owner/counter-ring/store");
   return { store, start };
@@ -336,6 +336,34 @@ describe("pager service worker and counter mode", () => {
       expect(typeof data.at).toBe("number");
       expect(data.test).toBe(!("table" in push));
     }
+  });
+});
+
+describe("counter mode after the app reopened from a notification, before any tap", () => {
+  beforeEach(() => vi.resetModules());
+  afterEach(() => vi.unstubAllGlobals());
+  const message = { type: "nextap-pager-order", tag: "pager-4-1", title: "Table 4", body: "2 × Latte", url: `${origin}/owner/`, test: false };
+  const visible = () => vi.stubGlobal("document", { visibilityState: "visible", addEventListener: () => undefined, removeEventListener: () => undefined });
+
+  it("rings at once where the phone allows sound without a tap, and counts sound as unlocked", async () => {
+    visible();
+    const { store, start } = await startStore("ringing", true);
+    expect(store.getCounterState()).toMatchObject({ wanted: true, armed: false });
+    const answer = vi.fn();
+    await store.receiveOrder(store.readOrderMessage(message, origin)!, answer);
+    expect(answer).toHaveBeenCalledWith("ringing");
+    expect(start).toHaveBeenCalled();
+    expect(store.getCounterState()).toMatchObject({ armed: true, ringing: true, blocked: false });
+  });
+
+  it("lists the order and leaves the ring to the notification where sound needs a tap", async () => {
+    visible();
+    const { store } = await startStore("blocked", true);
+    const answer = vi.fn();
+    await store.receiveOrder(store.readOrderMessage(message, origin)!, answer);
+    expect(answer).toHaveBeenCalledWith("off");
+    expect(store.getCounterState()).toMatchObject({ armed: false, ringing: false, blocked: false });
+    expect(store.getCounterState().orders.map((o) => o.tag)).toEqual(["pager-4-1"]);
   });
 });
 
