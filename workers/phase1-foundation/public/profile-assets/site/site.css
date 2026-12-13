@@ -1405,46 +1405,45 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   /* Cart and receipt: the light press (final-next's page-wide rule) for controls with no press of their own; the tactile rule below overrides it for buttons */
   /* Text links get no press, except the receipt's WhatsApp link (a.cf-done), which presses like a button (final-next). */
-  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
-  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: scale(0.98); }
+  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .sel-row), a.cf-done) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: scale(0.98); }
   @media (prefers-reduced-motion: reduce) {
-    :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: none; }
+    :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: none; }
   }
 
   /* Light press for the catalog cards and any other role=button (final-next's page-wide press): transform only, 160 ms,
      0.98 while pressed. The tactile buttons below override it for buttons; the choice rows are role=radio/checkbox.
      The category chips are left out: a pressed chip's scale gave it its own layer order, which put its photo and label
      under the shared pill, so the selected chip showed as an empty pill while a finger held it (a swipe of the row). */
-  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
-  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: scale(0.98); }
+  :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: scale(0.98); }
   @media (prefers-reduced-motion: reduce) {
-    :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: none; }
+    :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: none; }
   }
 
   /* ---------- Primary buttons: layered "tactile" depth. The stack is defined once here and shared.
      Only transform and filter animate; the shadow switches on press, it is never animated per frame. ---------- */
+  /* .text-link: a <button> that reads as words, like the item window's See more or the cart's "Ordering with friends?"
+     (owner, Dec 12 and 13): left out of every press, depth and hover rule here. It stays a <button> for keyboard and screen readers. */
   /* ---------- Buttons: one component. Every button gets the same tactile depth, a brightness lift on hover, and a press
      (a light scale with a 1px sink). Only transform and filter animate. The nav tab hit areas and the photo chips are not buttons in this sense. ---------- */
   /* .pay tiles take the resting elevation only: they are not in the :active rule below, so they have no press */
-  :where(button, .qa, .flip-cta, .pay):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) {
+  :where(button, .qa, .flip-cta, .pay):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row) {
     box-shadow: var(--shadow-button-elevated);
     transition: transform 150ms var(--button-press-ease), filter 150ms ease;
   }
-  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):hover {
+  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row):hover {
     filter: brightness(1.05);
   }
-  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active {
+  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row):active {
     box-shadow: var(--shadow-button-pressed);
     transform: translateY(1px) scale(0.98);
     filter: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    :where(button, .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
-    :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active { transform: none; }
+    :where(button, .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
+    :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row):active { transform: none; }
   }
-  /* The item window's More reads as a word at the end of the description, not a button (owner, Dec 12): no depth, press
-     or hover from the shared button rules above. It stays a <button> for keyboard and screen readers. */
-  .sheet-dialog .sheet-more, .sheet-dialog .sheet-more:is(:hover, :active) { box-shadow: none; transform: none; filter: none; transition: none; }
   /* quick-action tiles keep their own resting shadow in press too (final-next's .qa rule comes after the shared depth) */
   .qa {
     box-shadow:

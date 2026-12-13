@@ -226,7 +226,7 @@
         <button class="cart-confirm" type="button" aria-describedby="cart-confirm-hint"></button>
         <p class="cart-desc cart-confirm-hint" id="cart-confirm-hint" hidden>${SiteCopy.t('Complete the details above to confirm')}</p>
         <p class="cart-desc cart-status" role="status" hidden></p>
-        <button class="cart-group" type="button" hidden>${SiteCopy.t('Ordering with friends?')}</button>`;
+        <button class="cart-group text-link" type="button" hidden>${SiteCopy.t('Ordering with friends?')}</button>`;
 
     const receiveEl = document.getElementById('cart-receive');
     const detailsEl = document.getElementById('cart-details');
