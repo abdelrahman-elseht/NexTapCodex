@@ -18,8 +18,8 @@
   const CART = `nextap:cart:${pageId}`, GROUP = `nextap:group:${pageId}`;
   const HOUR = 36e5, MAX_MEMBERS = 30;
   const w = ar
-    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
-    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
+    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', back: (n, c) => `رجعت ${c} أصناف من ${n} إلى السلة`, updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', back: (n, c) => `Put ${c} item${c === 1 ? '' : 's'} from ${n} back in the cart`, updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   const group = () => { const g = read(GROUP); return g && Date.now() - g.at < 6 * HOUR && Array.isArray(g.members) ? g : { at: Date.now(), ids: [], members: [] }; };
@@ -137,9 +137,10 @@
 
   // A scanned or opened friend's code: checked, applied to this phone's cart, the friend recorded. `kept` holds what the
   // friend dropped, offered as a Keep button until the next code or the window closes.
-  let kept = null;
+  let kept = null, good = false;
   const merge = async packed => {
     kept = null;
+    good = false;
     const code = decode(packed);
     if (!code) return w.other;
     if (!(Date.now() - code.t < 3 * HOUR)) return w.old;
@@ -147,19 +148,34 @@
     g.from = g.from && typeof g.from === 'object' ? g.from : {};
     const friend = code.f;
     const before = g.from[friend];
-    // this phone's own code, an already added code, or one older than that friend's last one
-    if (friend === read('nextap:friend') || g.ids.includes(code.i) || (before && !(code.t > before.t))) return w.again;
+    // this phone's own code, or one older than that friend's last one
+    if (friend === read('nextap:friend') || (before && code.t < before.t)) return w.again;
     const menu = catalog();
     const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(c => fromCode(c, menu)).filter(Boolean) }, Date.now()) || [];
     if (!lines.length) return w.none;
+    const name = code.n.trim() || w.friend, phone = phoneOf(code.p);
+    // a code already added: only what was taken out of the cart since goes back in (owner, Dec 13: scan, remove the
+    // items, scan the same code again and they return); with all of it still in the cart it is a true repeat
+    if (g.ids.includes(code.i) || (before && code.t === before.t)) {
+      const cart = order.fromStored(read(CART), Date.now()) || [];
+      const have = k => cart.reduce((n, l) => n + (lineKey(l) === k ? l.qty : 0), 0);
+      const back = lines.map(l => ({ ...l, qty: l.qty - have(lineKey(l)) })).filter(l => l.qty > 0);
+      if (!back.length) return w.again;
+      write(CART, order.toStored(addLines(cart, back), Date.now()));
+      g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name: name === w.friend ? '' : name, phone }];
+      write(GROUP, g);
+      window.Cart?.sync();
+      good = true;
+      return w.back(name, back.reduce((n, l) => n + l.qty, 0));
+    }
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
-    const name = code.n.trim() || w.friend, phone = phoneOf(code.p);
     g.ids = [...g.ids, code.i].slice(-60);
     g.from[friend] = { t: code.t, lines: lines.map(l => [lineKey(l), l.qty]) };
     g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name: name === w.friend ? '' : name, phone }];
     write(GROUP, g);
     window.Cart?.sync();
+    good = true;
     if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
     return before ? w.updated(name) : w.added(name, lines.reduce((n, l) => n + l.qty, 0));
   };
@@ -236,7 +252,10 @@
     const style = document.createElement('style');
     style.textContent = `.gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0;max-width:420px;width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
 .gc button{display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px solid currentColor;background:none;font:600 15px/1.2 'Open Sans',sans-serif;color:inherit}
-.gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`;
+.gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc-cam{position:relative;margin:12px auto 0;width:fit-content;max-width:100%;border-radius:12px;overflow:hidden;outline:3px solid transparent;transition:outline-color .2s}.gc-cam video{margin:0}
+.gc-cam::after{content:'';position:absolute;left:8%;right:8%;top:10%;height:2px;border-radius:2px;background:#f3d48a;box-shadow:0 0 12px 2px rgb(243 212 138/.75);animation:gc-scan 1.6s ease-in-out infinite alternate}@keyframes gc-scan{to{top:88%}}
+.gc-cam.gc-ok{outline-color:#1f9d55}.gc-cam.gc-ok::after{content:'\\2713';inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:#1f9d55;box-shadow:none;color:#fff;font:700 34px/64px sans-serif;text-align:center;animation:gc-pop .25s ease-out}@keyframes gc-pop{from{transform:scale(.4);opacity:0}}
+.gc .gc-ok[role=status]{color:#1f9d55;font-weight:600}@media (prefers-reduced-motion:reduce){.gc-cam::after{animation:none;top:50%}}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`;
     document.head.append(style);
     dialog = document.createElement('dialog');
     dialog.className = 'gc';
@@ -348,8 +367,10 @@
   const status = text => { const el = dialog?.querySelector('[role="status"]'); if (el) el.textContent = text; };
   const scanView = async () => {
     if (!navigator.mediaDevices?.getUserMedia || !(globalThis.BarcodeDetector || globalThis.Worker)) return paint(`${members()}<p class="pay-note">${esc(w.noScan)}</p>`);
-    paint(`<p class="pay-note" role="status">${esc(w.camera)}</p><video playsinline muted></video>${members()}`);
-    const video = dialog.querySelector('video');
+    // the window opens clean (owner, Dec 13: the friends line from an earlier scan read as if this one had worked); a
+    // gold line sweeps the picture while it looks, and an added code turns it green with a tick for a moment
+    paint(`<p class="pay-note" role="status">${esc(w.camera)}</p><div class="gc-cam"><video playsinline muted></video></div><p class="pay-note" data-gc-members></p>`);
+    const video = dialog.querySelector('video'), cam = dialog.querySelector('.gc-cam');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
       video.srcObject = stream;
@@ -366,7 +387,13 @@
         if (raw && raw !== last) {
           last = raw;
           const [where, packed] = raw.split('#gc=');
-          status(where.split('?')[0] === here() && packed ? await merge(packed) : w.other);
+          status(where.split('?')[0] === here() && packed ? await merge(packed) : (good = false, w.other));
+          dialog.querySelector('[role="status"]')?.classList.toggle('gc-ok', good);
+          if (good) {
+            cam.classList.add('gc-ok');
+            navigator.vibrate?.(40);
+            setTimeout(() => cam.classList.remove('gc-ok'), 1600);
+          }
           offer();
           dialog.querySelector('[data-gc-members]').outerHTML = members();
         }
@@ -384,7 +411,7 @@
     history.replaceState(null, '', here() + location.search);
     const note = await merge(packed);
     document.querySelector('.tab[data-index="2"]')?.click();
-    paint(`<p class="pay-note" role="status">${esc(note)}</p>${members()}`);
+    paint(`<p class="pay-note${good ? ' gc-ok' : ''}" role="status">${esc(note)}</p>${members()}`);
     offer();
     if (!dialog.open) dialog.showModal();
   };
@@ -410,5 +437,5 @@
   }, { ahead: true });
   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
   const ready = () => { try { ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };
-  globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode: l => toCode(l), fromCode: c => fromCode(c), inkOnly });
+  globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode: l => toCode(l), fromCode: c => fromCode(c), inkOnly, merge });
 })();
