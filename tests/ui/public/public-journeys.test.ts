@@ -68,7 +68,9 @@ describe("prototype public order journey", () => {
     await expect.poll(() => page.locator("#item-sheet").getAttribute("open")).toBeNull();
     await page.getByRole("button", { name: "Cart", exact: true }).click();
     await expect.poll(() => page.locator("#cart-items").innerText()).toContain("House cappuccino");
-    await page.locator("#cart-summary .cart-confirm").click();
+    // With details missing the button reads as disabled (aria-disabled) but a tap still shows what is missing, so the
+    // click is forced past Playwright's enabled check.
+    await page.locator("#cart-summary .cart-confirm").click({ force: true });
     await expect.poll(() => page.locator("#table-number").getAttribute("aria-invalid")).toBe("true");
     await page.locator("#table-number").fill("12");
     await page.locator("#cart-name").fill("Ahmed");
