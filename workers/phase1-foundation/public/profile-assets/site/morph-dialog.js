@@ -432,7 +432,6 @@
     const rtl = getComputedStyle(viewer).direction === "rtl"
     viewer._step?.((dx < 0) !== rtl ? 1 : -1)
   })
-  viewer?.addEventListener("pointercancel", () => { swipe = null })
 
   let pressed = null
   document.addEventListener("pointerdown", (e) => { pressed = e.target })
