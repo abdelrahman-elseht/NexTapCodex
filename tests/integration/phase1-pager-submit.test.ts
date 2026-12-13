@@ -408,6 +408,15 @@ describe("guest pager submission", () => {
       expect(statuses.filter((status) => status === 202)).toHaveLength(10);
       expect(statuses.filter((status) => status === 429)).toHaveLength(5);
     });
+
+    it("counts a guest address's order checks per page, so one mobile network across many cafés is not held back", async () => {
+      const keys: string[] = [];
+      env.PAGER_IP_LIMITER = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true }; } } as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+      const orderId = crypto.randomUUID();
+      await app.request(`${submitUrl}/status`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" },
+        body: JSON.stringify({ orderId }) }, env);
+      expect(keys).toEqual(["order:203.0.113.9:pager-branch"]);
+    });
   });
 
   describe("order limits and spam flags", () => {

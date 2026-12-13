@@ -22,13 +22,18 @@ export const defaultProgram: LoyaltyProgram = { enabled: false, stampsNeeded: 8,
 export const UNDO_MINUTES = 10;
 export const EVENT_RETENTION_DAYS = 90;
 
-type ProgramRow = { enabled: number; stamps_needed: number; reward_en: string; reward_ar: string; cooldown_minutes: number; cashier_daily_cap: number; undo_minutes: number;
+export type ProgramRow = { enabled: number; stamps_needed: number; reward_en: string; reward_ar: string; cooldown_minutes: number; cashier_daily_cap: number; undo_minutes: number;
   phone_line_mode: LoyaltyProgram["lineMode"]; phone_line_en: string; phone_line_ar: string; group_stamps: LoyaltyProgram["groupStamps"] };
 type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null };
 
+/** The program row's SELECT, shared with batched reads (loyalty-order-stamp.ts); read it with programFromRow. */
+export const PROGRAM_SELECT = "SELECT enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,undo_minutes,phone_line_mode,phone_line_en,phone_line_ar,group_stamps FROM loyalty_programs WHERE business_id=?";
+
 export async function getProgram(db: D1Database, businessId: string): Promise<LoyaltyProgram> {
-  const row = await db.prepare(`SELECT enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,undo_minutes,phone_line_mode,phone_line_en,phone_line_ar,group_stamps FROM loyalty_programs WHERE business_id=?`)
-    .bind(businessId).first<ProgramRow>();
+  return programFromRow(await db.prepare(PROGRAM_SELECT).bind(businessId).first<ProgramRow>());
+}
+
+export function programFromRow(row: ProgramRow | null | undefined): LoyaltyProgram {
   return row ? { enabled: row.enabled === 1, stampsNeeded: row.stamps_needed, rewardEn: row.reward_en, rewardAr: row.reward_ar,
     cooldownMinutes: row.cooldown_minutes, cashierDailyCap: row.cashier_daily_cap, undoMinutes: row.undo_minutes,
     lineMode: row.phone_line_mode, lineEn: row.phone_line_en, lineAr: row.phone_line_ar, groupStamps: row.group_stamps === "members" ? "members" : "owner" } : { ...defaultProgram };

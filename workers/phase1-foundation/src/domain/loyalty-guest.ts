@@ -9,6 +9,7 @@ import { DomainError } from "./errors";
 import { stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
 import { stampGroupCards } from "./loyalty-group-stamps";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
+import { stampSingleOrder } from "./loyalty-order-stamp";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
 
 /** Staff can stamp an order this long after it arrived. */
@@ -97,6 +98,8 @@ type GroupClaimRow = { seq: number; phone_key: string; phone_last3: string; firs
 export async function stampOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0):
   Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
   const since = new Date(now.getTime() - ORDER_STAMP_HOURS * 3_600_000).toISOString();
+  // no group guests approved: the same rules in two D1 round trips (loyalty-order-stamp.ts)
+  if (!group) return stampSingleOrder(db, secret, actor, orderId, idempotencyKey, now, since);
   const at = now.toISOString();
   // The order is taken first, in one write, so two taps at once (owner app and counter, or a double tap with no gap
   // between stamps) give one stamp; a stamp that is then refused hands the order back.

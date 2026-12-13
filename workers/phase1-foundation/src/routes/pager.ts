@@ -152,7 +152,10 @@ router.post("/api/pager/:slug", async (c) => {
 });
 
 const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).strict();
-/** A small JSON body with the order id (POST keeps it out of addresses and logs), under the IP limiter with its own key. */
+/**
+ * A small JSON body with the order id (POST keeps it out of addresses and logs), under the IP limiter with its own key per
+ * page: guests on one mobile network share an address, so a count across every café would hold their checks back.
+ */
 async function guestOrderRequest(c: { req: { header(name: string): string | undefined; param(name: string): string | undefined; json(): Promise<unknown> }; env: Env }):
   Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
   if (Number(c.req.header("Content-Length") ?? 0) > 256) return "invalid";
@@ -160,7 +163,7 @@ async function guestOrderRequest(c: { req: { header(name: string): string | unde
   const slug = c.req.param("slug") ?? "";
   if (!parsed.success || !slug || slug.length > 120) return "invalid";
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-  if (c.env.PAGER_IP_LIMITER && !(await c.env.PAGER_IP_LIMITER.limit({ key: `order:${ip}` })).success) return "limited";
+  if (c.env.PAGER_IP_LIMITER && !(await c.env.PAGER_IP_LIMITER.limit({ key: `order:${ip}:${slug}` })).success) return "limited";
   return { slug, orderId: parsed.data.orderId };
 }
 
