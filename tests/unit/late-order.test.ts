@@ -39,7 +39,7 @@ describe("late orders in counter mode", () => {
   beforeEach(() => vi.resetModules());
 
   async function startStore() {
-    vi.doMock("../../apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = vi.fn(async () => "ringing"); stop = vi.fn(); ringing = false; } }));
+    vi.doMock("../../apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = vi.fn(async () => "ringing"); stop = vi.fn(); off = vi.fn(); prepare = vi.fn(); shown = vi.fn(); ringing = false; } }));
     vi.doMock("../../apps/owner/counter-ring/wake-lock", () => ({ ScreenAwake: class { keep = vi.fn(async () => undefined); release = vi.fn(); state = "off"; } }));
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
     vi.stubGlobal("window", { dispatchEvent: () => true, location: { origin: "https://owner.nextap.example" } });

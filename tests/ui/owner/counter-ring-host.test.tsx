@@ -20,7 +20,7 @@ function memoryStorage(entries: [string, string][] = []) {
 async function load(wanted: boolean, session = memoryStorage()) {
   vi.resetModules();
   const unlock = vi.fn<(quiet?: boolean) => Promise<boolean>>().mockResolvedValue(true);
-  vi.doMock("@/apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = unlock; start = vi.fn(async () => "ringing"); stop = vi.fn(); ringing = false; } }));
+  vi.doMock("@/apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = unlock; start = vi.fn(async () => "ringing"); stop = vi.fn(); off = vi.fn(); prepare = vi.fn(); shown = vi.fn(); ringing = false; } }));
   vi.doMock("@/apps/owner/counter-ring/wake-lock", () => ({ ScreenAwake: class { keep = vi.fn(async () => undefined); release = vi.fn(); state = "off"; } }));
   vi.stubGlobal("localStorage", memoryStorage(wanted ? [["nextap.owner.counterRing", "1"]] : []));
   vi.stubGlobal("sessionStorage", session);

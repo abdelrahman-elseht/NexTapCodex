@@ -4,7 +4,8 @@
 // app was hidden (another app in front, screen off) is still in the phone's notification list; when the app is shown
 // again it rings for those (catchUp). Orders staff opened or hid are kept as "handled" on this phone for a while, so
 // they can be opened again (to stamp, for example) and are never counted as new after the app is closed and reopened.
-// No polling, no server calls.
+// No polling, no server calls. The ring starts in the same task that receives the order (ringer.ts keeps it loaded and
+// warm), so it sounds at the moment the notification appears.
 import { useSyncExternalStore } from "react";
 import { counterRingWanted, setCounterRingWanted } from "./flag";
 import { Ringer } from "./ringer";
@@ -81,7 +82,7 @@ export async function turnCounterRingOn(): Promise<{ sound: boolean }> {
 }
 
 export function turnCounterRingOff(): void {
-  ringer.stop();
+  ringer.off();
   awake.release();
   setCounterRingWanted(false);
   update({ wanted: false, armed: false, ringing: false, blocked: false, orders: [] });
@@ -174,14 +175,17 @@ export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing
   // Sound is not unlocked yet (the app was just reopened, often from a notification tap). The order is listed, and the
   // ring is tried anyway: an installed app on Android may play without a tap. Refused, the notification rings instead.
   if (!state.armed) {
+    const ringing = ringWithoutTap();
     update({ orders: listed(order) });
-    const started = await Promise.race([ringWithoutTap(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
+    const started = await Promise.race([ringing, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
     answer(started ? "ringing" : "off");
     return;
   }
+  // Sound first, then the list: the ring starts before the screen redraws for this order.
+  const ringing = ring();
   update({ orders: listed(order) });
   // If the sound has not started in time, the notification keeps its own sound: two sounds beat a missed order.
-  const started = await Promise.race([ring(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
+  const started = await Promise.race([ringing, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
   answer(started ? "ringing" : "off");
 }
 
@@ -247,9 +251,16 @@ function listenForFirstTap(): void {
   tapEvents.forEach((name) => document.addEventListener(name, onTap, { capture: true, passive: true }));
 }
 
+ringer.onBlocked = () => update({ blocked: true });
+
 if (typeof document !== "undefined") {
-  if (state.wanted) listenForFirstTap();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void catchUp(); });
+  // The ring is built and loaded now, not when the first order comes.
+  if (state.wanted) { ringer.prepare(); listenForFirstTap(); }
+  document.addEventListener("visibilitychange", () => {
+    const visible = document.visibilityState === "visible";
+    ringer.shown(visible);
+    if (visible) void catchUp();
+  });
   // The app was just opened: list the orders still waiting in the notification list (they ring after the unlock tap).
   void catchUp();
 }

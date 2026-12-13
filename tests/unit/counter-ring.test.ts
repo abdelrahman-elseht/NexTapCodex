@@ -40,7 +40,7 @@ describe("counter mode ring sound", () => {
 
 async function startStore(startResult: "ringing" | "blocked" | "never" = "ringing", wanted = false) {
   const start = vi.fn(() => (startResult === "never" ? new Promise<never>(() => undefined) : Promise.resolve(startResult)));
-  vi.doMock("../../apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = start; stop = vi.fn(); ringing = false; } }));
+  vi.doMock("../../apps/owner/counter-ring/ringer", () => ({ Ringer: class { unlock = vi.fn(async () => true); start = start; stop = vi.fn(); off = vi.fn(); prepare = vi.fn(); shown = vi.fn(); ringing = false; } }));
   vi.doMock("../../apps/owner/counter-ring/wake-lock", () => ({ ScreenAwake: class { keep = vi.fn(async () => undefined); release = vi.fn(); state = "off"; } }));
   vi.stubGlobal("localStorage", { getItem: () => (wanted ? "1" : null), setItem: () => undefined, removeItem: () => undefined });
   vi.stubGlobal("window", { dispatchEvent: () => true, location: { origin } });
@@ -86,6 +86,15 @@ describe("counter mode order messages", () => {
     expect(store.getCounterState().orders).toHaveLength(2);
     store.dismissOrders(["pager-5-2", "pager-4-1"]);
     expect(store.getCounterState().orders).toEqual([]);
+  });
+
+  it("starts the sound before the screen updates for a new order", async () => {
+    const { store, start } = await startStore();
+    await store.turnCounterRingOn();
+    const startsWhenListed: number[] = [];
+    store.subscribeCounter(() => { if (store.getCounterState().orders.length) startsWhenListed.push(start.mock.calls.length); });
+    await store.receiveOrder(store.readOrderMessage(order(), origin)!, vi.fn());
+    expect(startsWhenListed[0]).toBe(1);
   });
 
   it("answers off when the browser refused the sound or it did not start in time", async () => {
