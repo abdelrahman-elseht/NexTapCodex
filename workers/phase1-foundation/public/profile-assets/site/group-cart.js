@@ -16,8 +16,8 @@
   const CART = `nextap:cart:${pageId}`, GROUP = `nextap:group:${pageId}`;
   const HOUR = 36e5, MAX_MEMBERS = 30;
   const w = ar
-    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', updated: n => `تم تحديث أصناف ${n}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
-    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', updated: n => `Updated items from ${n}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
+    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   const group = () => { const g = read(GROUP); return g && Date.now() - g.at < 6 * HOUR && Array.isArray(g.members) ? g : { at: Date.now(), ids: [], members: [] }; };
@@ -58,11 +58,40 @@
     return options.every(o => o.name && o.value) && { productId: product.id, name: product.name, quantity: qty, priceMinor: Math.round(product.price * 100), options };
   };
 
-  // The friend's items join this cart, never replacing what is already there: the same product with the same choices adds
-  // up (99 at most), as a second add would. A newer code from the same friend (their phone's id `f`) first takes that
-  // friend's earlier items back out, so 1 then 2 of an item leaves their 2, not 3. Codes from before the friend's last one
-  // count as already added.
+  // A friend's code applied to a cart (pure: tests run it through SiteGroup.apply). The friend's items join the cart,
+  // never replacing what is already there: the same product with the same choices adds up (99 at most), as a second add
+  // would. A newer code from the same friend (their phone's id `f`) is their whole cart now, so their earlier items
+  // (`before`, [[key, qty]]) come out first: 1 then 2 of an item leaves their 2, not 3. What they dropped since their last
+  // code comes back as `gone` (copies of the cart's lines with the dropped quantity), and `added` is what is new, so the
+  // collector sees "Ahmed: Cappuccino removed, Pepsi added" and can keep the cappuccino (owner, Dec 13). All on this phone.
+  const lineKey = l => JSON.stringify([l.productId, l.options.map(o => [o.name, o.value])]);
+  const addLines = (mine, lines) => {
+    for (const line of lines) {
+      const same = mine.find(m => lineKey(m) === lineKey(line));
+      if (same) same.qty = Math.min(99, same.qty + line.qty); else mine.push({ ...line });
+    }
+    return mine;
+  };
+  const apply = (mine, before = [], lines) => {
+    const count = (list, k) => list.reduce((n, l) => n + (lineKey(l) === k ? l.qty : 0), 0);
+    const was = new Map(before), gone = [];
+    for (const [k, qty] of before) {
+      const same = mine.find(m => lineKey(m) === k);
+      if (!same) continue;
+      const dropped = Math.min(same.qty, qty - count(lines, k));
+      if (dropped > 0) gone.push({ ...same, qty: dropped });
+      same.qty -= qty;
+    }
+    const added = lines.map(l => ({ ...l, qty: l.qty - (was.get(lineKey(l)) || 0) })).filter(l => l.qty > 0);
+    return { mine: addLines(mine.filter(m => m.qty > 0), lines), gone, added };
+  };
+  const names = list => list.map(l => (l.qty > 1 ? `${l.qty} × ${l.name}` : l.name)).join(', ');
+
+  // A scanned or opened friend's code: checked, applied to this phone's cart, the friend recorded. `kept` holds what the
+  // friend dropped, offered as a Keep button until the next code or the window closes.
+  let kept = null;
   const merge = async packed => {
+    kept = null;
     let code;
     try { code = await unpack(packed); } catch { return w.other; }
     if (!code || code.v !== 1 || !Array.isArray(code.l)) return w.other;
@@ -75,26 +104,31 @@
     if (friend === read('nextap:friend') || g.ids.includes(code.i) || (before && !(code.t > before.t))) return w.again;
     const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(fromCode).filter(Boolean) }, Date.now()) || [];
     if (!lines.length) return w.other;
-    let mine = order.fromStored(read(CART), Date.now()) || [];
-    const key = l => JSON.stringify([l.productId, l.options.map(o => [o.name, o.value])]);
-    // that friend's earlier items out first (as many as they sent, never below what the collector added themselves)
-    for (const [k, qty] of before?.lines || []) {
-      const same = mine.find(m => key(m) === k);
-      if (same) same.qty -= qty;
-    }
-    mine = mine.filter(m => m.qty > 0);
-    for (const line of lines) {
-      const same = mine.find(m => key(m) === key(line));
-      if (same) same.qty = Math.min(99, same.qty + line.qty); else mine.push(line);
-    }
+    const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
-    const name = String(code.n || '').trim().slice(0, 40), phone = phoneOf(code.p);
+    const name = String(code.n || '').trim().slice(0, 40) || w.friend, phone = phoneOf(code.p);
     g.ids = [...g.ids, code.i].slice(-60);
-    g.from[friend] = { t: code.t, lines: lines.map(l => [key(l), l.qty]) };
-    g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name, phone }];
+    g.from[friend] = { t: code.t, lines: lines.map(l => [lineKey(l), l.qty]) };
+    g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name: name === w.friend ? '' : name, phone }];
     write(GROUP, g);
     window.Cart?.sync();
-    return before ? w.updated(name || w.friend) : w.added(name || w.friend, lines.reduce((n, l) => n + l.qty, 0));
+    if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
+    return before ? w.updated(name) : w.added(name, lines.reduce((n, l) => n + l.qty, 0));
+  };
+  // the Keep button under the status line: the dropped items go back as the collector's own (a later code from that
+  // friend does not take them out again)
+  const offer = () => {
+    dialog.querySelector('[data-gc="keep"]')?.remove();
+    if (kept) dialog.querySelector('[role="status"]')?.insertAdjacentHTML('afterend', `<button class="gc-main" type="button" data-gc="keep">${esc(w.keep(names(kept)))}</button>`);
+  };
+  const keep = () => {
+    if (!kept) return;
+    write(CART, order.toStored(addLines(order.fromStored(read(CART), Date.now()) || [], kept), Date.now()));
+    window.Cart?.sync();
+    const text = w.kept(names(kept));
+    kept = null;
+    offer();
+    status(text);
   };
 
   // the window: built once, a native modal dialog with its own few styles
@@ -109,10 +143,11 @@
     document.head.append(style);
     dialog = document.createElement('dialog');
     dialog.className = 'gc';
-    dialog.addEventListener('close', stop);
+    dialog.addEventListener('close', () => { stop(); kept = null; });
     dialog.addEventListener('click', e => {
       const act = e.target.closest('[data-gc]')?.dataset.gc;
       if (act === 'close') dialog.close();
+      if (act === 'keep') keep();
       if (act === 'scan') scanView();
       if (act === 'show') showView();
       if (act === 'given') { try { localStorage.removeItem(CART); } catch { /* storage is optional */ } window.Cart?.sync(); dialog.close(); }
@@ -198,6 +233,7 @@
           last = raw;
           const [where, packed] = raw.split('#gc=');
           status(where === here() && packed ? await merge(packed) : w.other);
+          offer();
           dialog.querySelector('[data-gc-members]').outerHTML = members();
         }
       } catch { /* a frame the reader could not read */ }
@@ -215,6 +251,7 @@
     const note = await merge(packed);
     document.querySelector('.tab[data-index="2"]')?.click();
     paint(`<p class="pay-note" role="status">${esc(note)}</p>${members()}`);
+    offer();
     if (!dialog.open) dialog.showModal();
   };
   // another tab of this browser added a friend: this cart reads it again
@@ -234,5 +271,5 @@
     waiterCode(body);
     if (!dialog.open) dialog.showModal();
   };
-  globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show ? open() : fromAddress()) : undefined), { pack, unpack });
+  globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show ? open() : fromAddress()) : undefined), { pack, unpack, apply });
 })();
