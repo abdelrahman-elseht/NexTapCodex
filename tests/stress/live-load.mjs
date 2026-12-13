@@ -82,7 +82,7 @@ async function orderJourney(i) {
     note: "load test", items }, guest);
   j.submit = { status: submit.status, ms: Math.round(submit.ms), body: submit.status === 202 ? undefined : submit.body?.slice(0, 160) };
   if (submit.status !== 202) return j;
-  if (i % 4 === 0) { const scan = await post(`${STAFF}/api/pager/${SLUG}`, { idempotencyKey: id, mode: "dine_in", tableNumber: String(1 + (i % 40)), items }, guest);
+  if (i % 4 === 0) { const scan = await post(`${STAFF}/api/pager/${SLUG}`, { idempotencyKey: id, mode: "dine_in", tableNumber: String(1 + (i % 40)), customerName: "Waiter scan", items }, guest);
     j.waiterScan = { status: scan.status, ms: Math.round(scan.ms), already: /"already":true/.test(scan.body ?? "") }; }
   await sleep(2000); // the staff member picks up the phone
   const accept = await post(`${ownerPage}/pager/orders/${id}`, { action: "done" }, ownerHeaders);
@@ -114,7 +114,17 @@ function orderSummary(list) {
 async function main() {
   out.page = await findAssets();
   console.log("page", out.page);
-  if (MODE === "smoke") {
+  if (MODE === "orders") {
+    // The order journeys alone, after a full run whose browse ramp used the request budget.
+    const list = [];
+    await Promise.all(Array.from({ length: 40 }, async (_, i) => { await sleep(i * 5000); list.push(await orderJourney(100 + i)); }));
+    out.orderJourneys = list; out.orderSummary = orderSummary(list);
+    await sleep(61_000);
+    const burst = await Promise.all(Array.from({ length: 20 }, (_, k) => orderJourney(300 + k)));
+    const checks = await Promise.all(Array.from({ length: 20 }, () => post(`${STAFF}/api/pager/${SLUG}/status`, { orderId: out.orderIds[0] })));
+    out.limitProbe = { ordersAtOnce: burst.reduce((m, j) => { const s = j.submit?.status ?? "none"; m[s] = (m[s] ?? 0) + 1; return m; }, {}),
+      statusChecksAtOnce: checks.reduce((m, r) => { m[r.status] = (m[r.status] ?? 0) + 1; return m; }, {}) };
+  } else if (MODE === "smoke") {
     out.browse.push(await browseStep(5, 10));
     const list = []; for (let i = 0; i < 2; i++) list.push(await orderJourney(i));
     out.orderJourneys = list; out.orderSummary = orderSummary(list);
