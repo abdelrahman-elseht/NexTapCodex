@@ -88,7 +88,7 @@
   const mount = () => {
     const card = detailsEl.querySelector('.cart-card');
     const onsite = Boolean(detailsEl.querySelector('#table-number'));
-    if (!card || detailsEl.querySelector('#cart-phone') || (onsite && !loyalty)) return false;
+    if (!card || detailsEl.querySelector('#cart-phone') || (onsite && !loyalty)) return;
     const before = card.offsetHeight;
     card.insertAdjacentHTML('beforeend', fieldHTML(phone, countText(kept?.card), onsite));
     // while the card's height animates (cart.js animateDetails), its end height grows by the field's own height (scrollHeight
@@ -97,18 +97,15 @@
     // The cart checked Confirm before this field existed (it mounts after each redraw), so a saved number left Confirm
     // dimmed though every detail was in (owner, Dec 13): check again now that the field and its number are here.
     detailsEl.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
   };
-  new MutationObserver(() => mount()).observe(detailsEl, { childList: true });
-  const mounted = mount();
+  new MutationObserver(mount).observe(detailsEl, { childList: true });
+  mount();
   // typing takes the number's hint away (on-site it is shown by the cart's Confirm; delivery and pickup show it through their rule)
   detailsEl.addEventListener('input', e => {
     if (e.target.id !== 'cart-phone') return;
     phone = e.target.value;
     if (valid(phone) || !phone.trim()) { document.getElementById('cart-phone-error').hidden = true; e.target.removeAttribute('aria-invalid'); }
   });
-  // Confirm dims until the number is in: the cart's own input handler re-checks every rule (mount did so if the field went in)
-  if (!mounted) detailsEl.dispatchEvent(new Event('input', { bubbles: true }));
 
   const showCount = () => {
     const line = detailsEl.querySelector('[data-stamps]');

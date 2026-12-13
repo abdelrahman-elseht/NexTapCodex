@@ -12,6 +12,14 @@ export function whatsappNumber(phone: string): string | null {
   return digits;
 }
 
+/** A tel: link that starts a phone call to the guest (owner, Dec 13: a Call button beside WhatsApp). A local 01x number
+ * is dialled as it is; any other is dialled with its country code (+). Null when it is not a phone number. */
+export function callLink(phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  if (/^0\d{7,14}$/.test(digits)) return `tel:${digits}`;
+  return /^\d{8,15}$/.test(digits) ? `tel:+${digits}` : null;
+}
+
 /** A link that opens a WhatsApp chat with the guest, with the message typed in and not sent. */
 export function whatsappLink(phone: string, message = ""): string | null {
   const number = whatsappNumber(phone);

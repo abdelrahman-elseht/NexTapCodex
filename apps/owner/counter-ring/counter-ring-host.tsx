@@ -3,9 +3,9 @@
 // one big button. After that tap: the orders wait in one queue, oldest first, with the count ("5 waiting"); the oldest is
 // shown big with one button to open it (its card has Done, Ignore and Stamp). While an order is open the queue shrinks
 // to a "Next order" button, and the next order slides in once the card closes. Nothing is dropped: Hide only folds the
-// queue into a small button that keeps the count. Orders staff opened stay under "Earlier orders" for a while. Loaded by
+// queue into a small button that keeps the count. Orders staff opened and have not confirmed or ignored stay under "Not confirmed" (swipe or tap to answer). Loaded by
 // the workspace only on phones that turned counter mode on (flag.ts).
-import { useState, type RefCallback } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type RefCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -15,7 +15,9 @@ import { readPagerOrder, type PagerOrder } from "../screens/pager-order";
 import { ringCopy } from "./copy";
 import { isLate, useLateMinutes, useLateTick } from "./late";
 import { LateBadge } from "./late-badge";
-import { dismissOrders, queueOf, retrySound, silence, useCounterRing, type CounterOrder } from "./store";
+import { dismissOrders, markOrderAnswered, queueOf, retrySound, silence, useCounterRing, type CounterOrder } from "./store";
+import { ownerRequest } from "../api";
+import { counterCall } from "../screens/counter/counter-api";
 
 /** The order's details from its `#order=` link (null for a test ring or an order from an older app version). */
 const linesOf = (order: CounterOrder): PagerOrder | null => {
@@ -28,6 +30,80 @@ const historyOf = (order: CounterOrder | undefined): string | null => {
   const page = order?.url ? /^\/owner\/businesses\/[^/]+\/pages\/[^/#]+\//.exec(order.url)?.[0] : null;
   return page && !isCounterPhone() ? `${page}order-history` : null;
 };
+
+/** Confirms or ignores an earlier order from the list, through the same route its order card uses (owner app or cashier
+ * screen). True when the server took it (or another phone already had). */
+async function answerFromList(order: CounterOrder, action: "done" | "ignore"): Promise<boolean> {
+  const id = linesOf(order)?.id;
+  const page = order.url ? /^\/owner\/businesses\/[^/]+\/pages\/([^/#]+)\//.exec(order.url) : null;
+  if (!id || !page) return false;
+  const deviceId = localStorage.getItem(`nextap.pager.deviceId.${decodeURIComponent(page[1]!)}`) ?? undefined;
+  const ok = isCounterPhone()
+    ? (await counterCall(`${page[0]}counter/orders/${encodeURIComponent(id)}`, { action })).ok
+    : await ownerRequest(`${page[0]}pager/orders/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action, deviceId }) }).then(() => true, () => false);
+  if (!ok) return false;
+  markOrderAnswered(id);
+  void import("../order-history/store").then((history) => history.markKeptOrder(id, action === "done" ? "done" : "ignored")).catch(() => undefined);
+  return true;
+}
+
+/** One earlier order, compact: swipe toward the end to confirm, toward the start to ignore (owner, Dec 13), or use its
+ * buttons. A confirmed or ignored order leaves the list (it stays in order history). */
+function EarlierRow({ order, locale, late, time, onOpen }: { order: CounterOrder; locale: "en" | "ar"; late: boolean; time: string; onOpen: () => void }) {
+  const t = ringCopy[locale];
+  const row = useRef<HTMLLIElement>(null);
+  const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const answerable = Boolean(linesOf(order)?.id);
+  const run = async (action: "done" | "ignore") => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    const ok = await answerFromList(order, action);
+    setBusy(false);
+    if (!ok) { setFailed(true); if (row.current) row.current.style.transform = ""; }
+  };
+  const sign = locale === "ar" ? -1 : 1;   // toward the end of the line is right in English, left in Arabic
+  const move = (event: ReactPointerEvent<HTMLLIElement>) => {
+    const d = drag.current;
+    if (!d || !row.current) return;
+    const dx = event.clientX - d.x;
+    if (!d.on && Math.abs(event.clientY - d.y) > Math.abs(dx)) { drag.current = null; return; }   // a scroll, not a swipe
+    if (!d.on && Math.abs(dx) < 8) return;
+    d.on = true;
+    d.dx = dx;
+    row.current.style.transform = `translateX(${dx}px)`;
+    row.current.dataset.swipe = dx * sign > 0 ? "done" : "ignore";
+  };
+  const end = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!row.current || !d?.on) return;
+    const far = Math.abs(d.dx) > Math.min(110, row.current.offsetWidth * 0.33);
+    row.current.style.transition = "transform 160ms ease-out";
+    row.current.style.transform = far ? `translateX(${Math.sign(d.dx) * row.current.offsetWidth}px)` : "";
+    window.setTimeout(() => { if (row.current) row.current.style.transition = ""; }, 170);
+    if (far) void run(d.dx * sign > 0 ? "done" : "ignore");
+  };
+  return (
+    <li ref={row} className="relative grid min-w-0 touch-pan-y gap-1 rounded-lg bg-muted/60 p-2.5"
+      onPointerDown={answerable ? (event) => { drag.current = { x: event.clientX, y: event.clientY, dx: 0, on: false }; } : undefined}
+      onPointerMove={answerable ? move : undefined} onPointerUp={end} onPointerCancel={end}>
+      <div className="flex items-center justify-between gap-2">
+        <Heading order={order} size="text-sm" locale={locale} late={late} />
+        <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{time}</span>
+      </div>
+      <OrderBody order={order} locale={locale} max={2} />
+      <div className="flex flex-wrap gap-1.5">
+        {answerable && <Button type="button" size="sm" disabled={busy} onClick={() => void run("done")}>{t.confirm}</Button>}
+        {answerable && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run("ignore")}>{t.ignore}</Button>}
+        <Button type="button" size="sm" variant="ghost" onClick={onOpen}>{t.open}</Button>
+      </div>
+      {failed && <p role="alert" className="text-xs text-destructive">{t.answerFailed}</p>}
+    </li>
+  );
+}
 
 /** A short slide up when the next order takes the place of the one just handled; skipped for "reduce motion".
  * Transform and opacity only, so a weak phone does not redraw the page. */
@@ -77,6 +153,8 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
   const dir = locale === "ar" ? "rtl" : "ltr";
   // Late: one shared timer for every listed order (late.ts); the rule is the Worker's domain/late-order.ts.
   const everyOrder = [...state.orders, ...state.handled];
+  // Earlier orders: opened on this phone and still not confirmed or ignored (owner, Dec 13: confirmed ones leave the list).
+  const earlier = state.handled.filter((order) => order.answeredAt === undefined && !order.test);
   const minutesOf = useLateMinutes(everyOrder.map((order) => order.url));
   useLateTick(everyOrder, minutesOf);
   const lateOf = (order: CounterOrder) => isLate(order, minutesOf(order.url));
@@ -153,9 +231,9 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     return <>{tapBar}{cardOpen ? pill(t.nextOrder(queue.length), () => open(queue[0]!), true) : pill(t.waiting(queue.length), () => setFolded(false), true)}</>;
   }
 
-  const shown = view === "earlier" && state.handled.length ? "earlier" : queue.length ? "new" : null;
+  const shown = view === "earlier" && earlier.length ? "earlier" : queue.length ? "new" : null;
   if (shown) {
-    const list = shown === "new" ? queue : state.handled;
+    const list = shown === "new" ? queue : earlier;
     const history = historyOf(list[0]);
     const heading = shown === "new" ? t.waiting(list.length) : t.earlierTitle;
     const current = shown === "new" && !all ? list[0] : undefined;
@@ -182,8 +260,12 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
             <Button type="button" size="touch" className="w-full" onClick={() => open(current)}>{openLabel(current)}</Button>
           </div>
         ) : (
-          <ol className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain p-3">
-            {list.map((order, index) => (
+          <ol className="grid min-h-0 gap-2 overflow-y-auto overflow-x-hidden overscroll-contain p-3">
+            {shown === "earlier" && <p className="text-xs text-muted-foreground">{t.swipeHelp}</p>}
+            {shown === "earlier" ? list.map((order) => (
+              <EarlierRow key={order.tag} order={order} locale={locale} late={lateOf(order)} time={time(order.at)}
+                onOpen={() => { setView(null); if (order.url) navigate(order.url); }} />
+            )) : list.map((order, index) => (
               <li key={order.tag} className="grid min-w-0 gap-2 rounded-lg bg-muted/60 p-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2">
@@ -204,9 +286,9 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
             ))}
           </ol>
         )}
-        {history || (shown === "new" && state.handled.length) || (shown === "earlier" && queue.length) ? (
+        {history || (shown === "new" && earlier.length) || (shown === "earlier" && queue.length) ? (
           <div className="flex shrink-0 flex-wrap gap-2 border-t p-2">
-            {shown === "new" && state.handled.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => setView("earlier")}>{t.earlier(state.handled.length)}</Button>}
+            {shown === "new" && earlier.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => setView("earlier")}>{t.earlier(earlier.length)}</Button>}
             {shown === "earlier" && queue.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => setView("new")}>{t.backToNew}</Button>}
             {history && <Button type="button" variant="ghost" size="sm" onClick={() => { setView(null); navigate(history); }}>{t.history}</Button>}
           </div>
@@ -216,6 +298,6 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     return <>{tapBar}{sheet}</>;
   }
 
-  if (state.armed && state.handled.length) return pill(t.earlier(state.handled.length), () => setView("earlier"));
+  if (state.armed && earlier.length) return pill(t.earlier(earlier.length), () => setView("earlier"));
   return null;
 }

@@ -86,10 +86,10 @@ describe("counter mode screen", () => {
     expect(markup).toContain("Next order · 2 waiting");
     expect(markup).toContain("start-3");
     store.dismissOrders(["a", "b"]);
-    // handled orders leave the queue but stay reachable for a while from a small "Earlier orders" button
+    // handled orders leave the queue but stay reachable, until confirmed or ignored, from a small "Not confirmed" button
     markup = render();
     expect(markup).not.toContain('data-testid="counter-sheet"');
-    expect(markup).toContain("Earlier orders (2)");
+    expect(markup).toContain("Not confirmed (2)");
     expect(markup).toContain("start-3");
     expect(markup).not.toContain("end-3");
   });
@@ -190,7 +190,7 @@ describe("counter mode screen", () => {
         store.dismissOrders([tag]);
       }
       markup = render();
-      expect(markup).toContain(`Earlier orders (${count})`);
+      expect(markup).toContain(`Not confirmed (${count})`);
     });
   }
 

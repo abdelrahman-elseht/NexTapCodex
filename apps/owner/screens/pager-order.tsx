@@ -8,8 +8,8 @@
 // WhatsApp button (counter/share-card.tsx) opens a chat to the guest's number with the thank-you message typed in.
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Button } from "@/apps/shared/components/ui/button";
-import { latinDigits, whatsappLink } from "./guest-card-share";
+import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
+import { callLink, latinDigits, whatsappLink } from "./guest-card-share";
 import { ShareCard } from "./counter/share-card";
 import { OrderLines, orderHeading } from "./order-lines";
 import { isLate, useLateMinutes, useLateTick } from "../counter-ring/late";
@@ -174,6 +174,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
     setStampError(stampProblem(answer.error, ar, "nextStampAt" in answer ? answer.nextStampAt : null));
   };
   const chat = order.phone ? whatsappLink(order.phone) : null;
+  const call = order.phone ? callLink(order.phone) : null;
   const sharePhone = order.phone ?? (order.stampByPhone ? typed : "");
   const time = new Date(order.receivedAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
   return (
@@ -190,8 +191,11 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
       </div>
       <OrderLines order={order} locale={locale} />
       {order.phone && (
-        <p className="text-sm"><span className="font-medium">{ar ? "واتساب: " : "WhatsApp: "}</span>
-          {chat ? <a className="underline" dir="ltr" href={chat} target="_blank" rel="noreferrer">{order.phone}</a> : <span dir="ltr">{order.phone}</span>}</p>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span><span className="font-medium">{ar ? "رقم الضيف: " : "Guest's number: "}</span><span dir="ltr">{order.phone}</span></span>
+          {chat && <a className={buttonVariants({ size: "sm", variant: "outline" })} href={chat} target="_blank" rel="noreferrer">{ar ? "واتساب" : "WhatsApp"}</a>}
+          {call && <a className={buttonVariants({ size: "sm", variant: "outline" })} href={call}>{ar ? "اتصال" : "Call"}</a>}
+        </div>
       )}
       {order.flagged && <p role="note" className="rounded-md bg-amber-100 p-2 text-sm text-amber-950">{ar ? "تحقق قبل التحضير: هذا الهاتف تجاهل الموظفون طلبًا منه أو تجاوز حد الطلبات اليوم." : "Check before you make it: staff ignored an order from this phone, or it kept hitting the order limit, today."}</p>}
       {order.repeat && (

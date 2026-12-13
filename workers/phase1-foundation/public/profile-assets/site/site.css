@@ -2079,6 +2079,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .sg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-name b { font-weight: 600; color: var(--primary); }
 .sg-price { flex: none; color: var(--small-txt); font-size: var(--fs-small); }
+/* a recent search: its label sits before a forget button (catalog.js showRecent) */
+.sg-recent .sg-name { flex: 1; }
+.sg-forget { flex: none; width: 28px; height: 28px; margin-inline-end: calc(-1 * var(--space-2)); border-radius: 50%; color: var(--small-txt); font-size: 18px; line-height: 1; }
 /* Filters window (catalog.js): pills for the sort and the owner's keywords, a price slider, and the count on the button.
    A dot on the Filters button shows that filters are on. */
 .filter-btn { position: relative; }

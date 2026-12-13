@@ -18,6 +18,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Uncategorised (hidden from customers)": "غير مصنفة (مخفية عن العملاء)",
   "Categories": "الفئات",
   "Category": "فئة",
+  "Recent": "بحث سابق",
   "Sort by": "ترتيب حسب",
   "Price": "السعر",
   "Tags": "الوسوم",

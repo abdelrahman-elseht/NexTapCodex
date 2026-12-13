@@ -744,10 +744,12 @@
   // A tap on a suggestion clears the search and goes to that category (owner). An item also opens its window once the
   // list has landed there, from its own card; an item past the first two opens its section's SEE MORE first.
   const pick = (choice) => {
-    searchInput.value = '';
-    setQuery('');
+    remember(choice.recent ? choice.name : state.raw);
+    searchInput.value = choice.recent ? choice.name : '';   // a recent search runs again in the field, as if typed
+    setQuery(searchInput.value);
     showSuggest(false);
     searchInput.blur();
+    if (choice.recent) return;
     const p = choice.product;
     const i = p ? Math.max(0, CHIPS.findIndex((c) => c.category === p.section)) : choice.chip;
     if (p) state.expanded[p.section] ||= views.find((v) => v.id === p.section).products.indexOf(p) >= PREVIEW_COUNT;
@@ -782,12 +784,41 @@
     }));
     if (suggestEl.hidden) showSuggest(true);
   }
+  // Recent searches (owner, Dec 13: what was searched before showed nowhere). Kept in this browser only, per page, the
+  // newest 5. A search is kept once it found something and the visitor settled on it (Enter, a pick, leaving the field).
+  // An empty field shows them on focus; a tap runs that search again, the x forgets it.
+  const RECENT = `nextap:recent-search:${location.pathname}`;
+  const recent = () => { try { return JSON.parse(localStorage[RECENT]).slice(0, 5); } catch { return []; } };
+  const keep = (list) => { try { localStorage[RECENT] = JSON.stringify(list.slice(0, 5)); } catch { /* storage is optional */ } };
+  const remember = (text) => { const t = text.trim().slice(0, 60); if (t.length > 1) keep([t, ...recent().filter((r) => fold(r) !== fold(t))]); };
+  const showRecent = () => {
+    picks = recent().map((name) => ({ name, recent: true }));
+    if (!picks.length || searchInput.value.trim()) return showSuggest(false);
+    suggestEl.replaceChildren(...picks.map((c, i) => {
+      const row = el('li', 'sg sg-recent'), x = el('button', 'sg-forget', '×');
+      row.id = `sg-${i}`;
+      row.setAttribute('role', 'option');
+      x.type = 'button';
+      x.ariaLabel = SiteCopy.t('Remove');
+      x.onclick = (e) => { e.stopPropagation(); keep(recent().filter((r) => r !== c.name)); showRecent(); };
+      row.append(el('span', 'sg-name', c.name), el('span', 'sg-price', SiteCopy.t('Recent')), x);
+      row.onmousedown = (e) => e.preventDefault();
+      row.onclick = () => pick(c);
+      return row;
+    }));
+    showSuggest(true);
+  };
   searchInput.addEventListener('input', (e) => {
     setQuery(e.target.value);
-    suggest();
+    if (e.target.value.trim()) suggest(); else showRecent();
   });
-  searchInput.addEventListener('blur', () => showSuggest(false));
+  searchInput.addEventListener('focus', () => { if (!searchInput.value.trim()) showRecent(); });
+  searchInput.addEventListener('blur', () => {
+    showSuggest(false);
+    if ([...scores.values()].some((v) => v < Infinity)) remember(searchInput.value);
+  });
   searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (suggestEl.hidden || at < 0)) { remember(searchInput.value); searchInput.blur(); return; }
     if (suggestEl.hidden) return;
     if (e.key === 'Escape') return showSuggest(false);
     if (e.key === 'Enter' && at >= 0) { e.preventDefault(); return pick(picks[at]); }
