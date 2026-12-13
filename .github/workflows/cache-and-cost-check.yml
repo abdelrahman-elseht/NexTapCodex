@@ -1,6 +1,8 @@
 name: Daily cache and cost check
 # Fails (GitHub emails the repo owner) when guests' files are answered from Cloudflare's cache under 95% of the time,
-# or projected monthly Cloudflare cost passes $30. Scheduled runs start only once this file is on the default branch.
+# the projected monthly Cloudflare bill passes $30, one environment's use passes its own limit, or production or staging
+# Workers fail more than 2% of requests (limits: infra/cloudflare/cost-environments.json). The run summary shows the
+# bill per meter and per environment. Scheduled runs start only once this file is on the default branch.
 on:
   schedule:
     - cron: "15 5 * * *"

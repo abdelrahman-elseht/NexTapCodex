@@ -1,0 +1,13 @@
+{
+  "_about": "Read by scripts/ops/cache-and-cost-check.mjs. Each Cloudflare resource (Worker, D1 database, R2 bucket, KV namespace, Analytics Engine dataset) is counted under the first environment whose pattern matches its name; Durable Objects count under the Worker that owns them. Anything unmatched counts as 'other' (older test rounds and other projects on the same account). budgetUsd per environment is checked against that environment's usage at list price with no free allowance, so a runaway staging or demo is caught long before the account's free allowance runs out. accountBudgetUsd is checked against the account's projected bill, Workers plan fee included.",
+  "accountBudgetUsd": 30,
+  "environments": [
+    { "name": "production", "patterns": ["^nextap-prod(uction)?([-_]|$)", "^nextap_prod(uction)?_"], "budgetUsd": 30, "watchErrors": true },
+    { "name": "staging", "patterns": ["^nextap-staging-(staff|owner)$", "^nextap-staging-app([-_]|$)", "^nextap_staging_"], "budgetUsd": 5, "watchErrors": true },
+    { "name": "demo", "patterns": ["^nextap-public-demo"], "budgetUsd": 5, "watchErrors": false },
+    { "name": "cost lab", "patterns": ["^nextap-costlab"], "budgetUsd": 5, "watchErrors": false }
+  ],
+  "other": { "name": "other", "label": "older test rounds and other projects", "budgetUsd": 5 },
+  "errors": { "maxRate": 0.02, "minErrors": 10 },
+  "logs": { "maxHeadSamplingRate": 0.05, "bytesPerEvent": 1500, "consoleLinesPerRequest": 1 }
+}
