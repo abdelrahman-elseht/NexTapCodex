@@ -1,7 +1,10 @@
-// Owns the free-item page (`/b/<slug>/free#t=<token>`): one small server-rendered document with the business's name,
-// logo and colours and the reward's wording, which only shows a code for the cashier. No inputs, login or payment. The
-// guest's card token stays in the address fragment: the inline script reads it, POSTs it to /api/loyalty/card/<slug>
-// (routes/pager.ts) and, when a free item is ready, draws a QR whose content is the token alone with NexTap's gold QR (N mark, swarm animation)
+// Owns the free-item page (`/b/<slug>/free#t=<token>`): one small document with the business's name, logo and colours,
+// which only shows a code for the cashier. No inputs, login or payment. It holds only the live publication's facts, so it
+// is written to the static host with the page (domain/public-static-host.ts) and cached like `/b/<slug>`; its CSP is a
+// <meta> with the hashes of its one style and one script, because R2 cannot send headers. The reward's wording comes
+// from the card call, so an owner's new wording needs no republish. The guest's card token stays in the address
+// fragment: the inline script reads it, POSTs it to /api/loyalty/card/<slug> (routes/pager.ts) and, when a free item is
+// ready, draws a QR whose content is the token alone with NexTap's gold QR (N mark, swarm animation)
 // script (public/profile-assets/site/assets/vendor/gold-qr-swarm.js), under a short "you won" reveal. Data comes from
 // domain/loyalty-guest.ts freeItemPage; link preview tags from site-share-meta.ts; the route is routes/loyalty-free.ts.
 import { escapeHtml } from "../profile-view-model";
@@ -17,7 +20,7 @@ const CONFETTI_GOLD = "#f6c945";
 const COPY = {
   en: {
     title: "Your free item", only: "This page only shows a code for the cashier. No login or payment.",
-    checking: "Checking your code…", won: (reward: string) => `You won ${reward}!`, fallbackReward: "a free item",
+    checking: "Checking your code…", won: "You won {reward}!", fallbackReward: "a free item",
     show: "Show this code to the cashier.", qr: "Free item code for the cashier",
     none: "No free item is ready on this code right now. Keep collecting stamps on your next visits.",
     offline: "We could not check your code. Check your connection and reload this page.",
@@ -25,7 +28,7 @@ const COPY = {
   },
   ar: {
     title: "هديتك المجانية", only: "هذه الصفحة تعرض كودًا للكاشير فقط. بدون تسجيل دخول أو دفع.",
-    checking: "جارٍ التحقق من الكود…", won: (reward: string) => `كسبت ${reward}!`, fallbackReward: "هدية مجانية",
+    checking: "جارٍ التحقق من الكود…", won: "كسبت {reward}!", fallbackReward: "هدية مجانية",
     show: "اعرض هذا الكود على الكاشير.", qr: "كود الهدية المجانية للكاشير",
     none: "لا توجد هدية جاهزة على هذا الكود الآن. استمر في جمع الأختام في زياراتك القادمة.",
     offline: "تعذر التحقق من الكود. تأكد من الاتصال وأعد تحميل الصفحة.",
@@ -108,6 +111,9 @@ const SCRIPT = `(() => {
       if (!response.ok && response.status !== 404 && response.status !== 400) { show("offline"); return; }
       if (!response.ok || data.state !== "card" || !(data.rewardsReady > 0)) { show("none"); return; }
       await domReady;
+      const won = document.getElementById("won");
+      const reward = String((document.documentElement.dir === "rtl" ? data.rewardAr : data.rewardEn) || "").trim() || won.dataset.fallback;
+      won.textContent = won.dataset.template.replace("{reward}", reward);
       show("ready");
       if (!drawQr()) { show("offline"); return; }
       if (still) { document.getElementById("reveal")?.remove(); showQr(); } else reveal();
@@ -118,14 +124,16 @@ const GIFT_SVG = `<svg class="gift" viewBox="0 0 64 64" aria-hidden="true"><rect
 <rect x="4" y="18" width="56" height="12" rx="3" fill="var(--primary)"/><rect x="28" y="18" width="8" height="40" fill="var(--secondary)"/>
 <path d="M32 18c-6-12-20-10-16-2 2 4 10 3 16 2zm0 0c6-12 20-10 16-2-2 4-10 3-16 2z" fill="none" stroke="var(--secondary)" stroke-width="4" stroke-linejoin="round"/></svg>`;
 
-export type FreeItemPageOptions = { slug: string; pageUrl: string | null; nonce: string };
+export type FreeItemPageOptions = { slug: string; pageUrl: string | null };
 
-export function renderFreeItemPage(page: FreeItemPage, options: FreeItemPageOptions): string {
+const cspHash = async (text: string) => `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))))}'`;
+
+/** The page and its Content-Security-Policy (also in the page as a <meta>, for the static host, which sends no headers). */
+export async function renderFreeItemPage(page: FreeItemPage, options: FreeItemPageOptions): Promise<{ html: string; csp: string }> {
   const ar = page.language === "ar";
   const copy = ar ? COPY.ar : COPY.en;
   const primary = page.primary ?? sitePageColor;
   const secondary = page.secondary ?? FALLBACK_SECONDARY;
-  const reward = ((ar ? page.rewardAr : page.rewardEn).trim()) || copy.fallbackReward;
   const name = page.businessName;
   const logoSrc = page.logo && (page.logo.mediaAssetId || page.logo.src) ? siteImageSrc(page.mediaBasePath, page.logo) : "";
   const logo = logoSrc ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="" width="48" height="48">`
@@ -133,18 +141,22 @@ export function renderFreeItemPage(page: FreeItemPage, options: FreeItemPageOpti
   const share = siteShareMetaTags({ businessName: name, language: page.language, logo: page.logo ?? { src: "", alt: "" },
     cover: page.cover ?? { src: "", alt: "" }, ...(page.mediaBasePath ? { mediaBasePath: page.mediaBasePath } : {}) },
   options.pageUrl, { title: copy.shareTitle(name), description: copy.shareDescription });
-  const nonce = escapeHtml(options.nonce);
-  return `<!doctype html>
+  const style = `:root{--primary:${primary};--secondary:${secondary}}${STYLE}`;
+  // frame-ancestors has no effect in a <meta>; the Worker route also sends this policy as a header, where it does.
+  const csp = `default-src 'none'; script-src 'self' ${await cspHash(SCRIPT)}; style-src ${await cspHash(style)}; img-src 'self' https: data:; `
+    + "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'";
+  return { csp: `${csp}; frame-ancestors 'none'`, html: `<!doctype html>
 <html lang="${ar ? "ar" : "en"}" dir="${ar ? "rtl" : "ltr"}">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${escapeHtml(csp)}">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="${primary}">
 <title>${escapeHtml(copy.shareTitle(name))}</title>
 ${share.join("\n")}
-<style nonce="${nonce}">:root{--primary:${primary};--secondary:${secondary}}${STYLE}</style>
+<style>${style}</style>
 </head>
 <body data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-confetti="${primary},${secondary},${CONFETTI_GOLD}">
 <main class="card">
@@ -153,7 +165,7 @@ ${share.join("\n")}
 <p class="only">${escapeHtml(copy.only)}</p>
 <p class="state calm" id="checking" role="status">${escapeHtml(copy.checking)}</p>
 <section class="state" id="ready" hidden>
-<p class="won">${escapeHtml(copy.won(reward))}</p>
+<p class="won" id="won" data-template="${escapeHtml(copy.won)}" data-fallback="${escapeHtml(copy.fallbackReward)}"></p>
 <div class="stage"><div class="qr" id="qr" data-label="${escapeHtml(copy.qr)}"></div><div class="reveal" id="reveal" aria-hidden="true">${GIFT_SVG}</div></div>
 <p class="show">${escapeHtml(copy.show)}</p>
 </section>
@@ -161,7 +173,7 @@ ${share.join("\n")}
 <p class="state calm" id="offline" role="alert" hidden>${escapeHtml(copy.offline)}</p>
 </main>
 <script src="${QR_SCRIPT}" defer></script>
-<script nonce="${nonce}">${SCRIPT}</script>
+<script>${SCRIPT}</script>
 </body>
-</html>`;
+</html>` };
 }

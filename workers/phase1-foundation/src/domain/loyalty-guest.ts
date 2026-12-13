@@ -2,11 +2,12 @@
 // table order sent through NexTap carries a phone number (so staff stamp it with one tap, which also marks the order
 // done), and the card a guest's signed card token shows (domain/loyalty-keys.ts cardToken; nothing is stored for a
 // token). There is no lookup by phone number from the public page. Also the business-level facts the free-item page
-// shows (freeItemPage: name, logo, colours, reward wording; never guest data). Stamping rules (gap between stamps, caps,
+// shows (freeItemPage: name, logo, colours; never guest data). Stamping rules (gap between stamps, caps,
 // loyalty off) stay in loyalty.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
+import { stampGroupCards } from "./loyalty-group-stamps";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
 
@@ -58,7 +59,8 @@ export type GroupMemberClaim = { key: string; last3: string; firstName: string |
 /**
  * A group order (guests at one table sent their items by QR to one phone): the other guests who added a number get a
  * claim each, so the order's one stamp tap stamps their cards too. Only when the business has loyalty on and the owner
- * chose "members" for group orders, and only up to the owner's cap (loyalty_programs.group_max); one write. Returns how many claims were made (0 when the owner chose "owner").
+ * chose "members" for group orders; at most MAX_GROUP_MEMBERS rows (NexTap's ceiling, no business cap); one write.
+ * Returns how many claims were made (0 when the owner chose "owner").
  * The caller passes distinct numbers that are not the order owner's, at most one per item ordered beyond the owner's.
  */
 export async function createGroupClaims(db: D1Database, input: { orderId: string; businessId: string; pageId: string; members: GroupMemberClaim[] }, now: Date): Promise<number> {
@@ -124,11 +126,11 @@ export async function stampOrder(db: D1Database, secret: string, actor: StampAct
 }
 
 /**
- * The group guests' cards for an order (createGroupClaims), stamped before the order owner's with the same rules: a card
- * still inside the gap between stamps, or a cashier at today's cap, is skipped without stopping the others. Each claim is
- * marked as soon as its card is stamped, so a second tap (after the owner's card said "too soon") never stamps it twice.
- * Only the first `group` claims (the number staff counted at the table, at most MAX_GROUP_MEMBERS); 0 reads nothing.
- * Returns the cards stamped.
+ * The group guests' cards for an order (createGroupClaims), stamped before the order owner's with the same rules
+ * (loyalty-group-stamps.ts stampGroupCards: a card still inside the gap between stamps, or a cashier at today's cap, is skipped
+ * without stopping the others). The claims read are marked in the same write batch as their stamps, so a second tap
+ * (after the owner's card said "too soon") never stamps one twice. Only the first `group` claims (the number staff
+ * counted at the table, at most MAX_GROUP_MEMBERS); 0 reads nothing. Returns the cards stamped.
  */
 async function stampGroupClaims(db: D1Database, actor: StampActor, orderId: string, idempotencyKey: string, since: string, now: Date, group: number): Promise<number> {
   const limit = Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS);
@@ -136,18 +138,11 @@ async function stampGroupClaims(db: D1Database, actor: StampActor, orderId: stri
   const claims = (await db.prepare(`SELECT seq,phone_key,phone_last3,first_name FROM loyalty_group_claims
     WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=? AND stamped_at IS NULL ORDER BY seq LIMIT ?`)
     .bind(orderId, actor.businessId, actor.pageId, since, limit).all<GroupClaimRow>()).results ?? [];
-  let stamped = 0;
-  for (const member of claims) {
-    try {
-      await stampCard(db, actor, { key: member.phone_key, last3: member.phone_last3, idempotencyKey: `${idempotencyKey.slice(0, 60)}:g${member.seq}`,
-        ...(member.first_name ? { firstName: member.first_name } : {}) }, now);
-      stamped += 1;
-    } catch (error) {
-      if (!(error instanceof DomainError) || (error.code !== "too_soon" && error.code !== "cashier_daily_cap")) throw error;
-    }
-    await db.prepare("UPDATE loyalty_group_claims SET stamped_at=? WHERE order_id=? AND seq=? AND stamped_at IS NULL").bind(now.toISOString(), orderId, member.seq).run();
-  }
-  return stamped;
+  if (!claims.length) return 0;
+  const mark = db.prepare(`UPDATE loyalty_group_claims SET stamped_at=? WHERE order_id=? AND stamped_at IS NULL AND seq IN (${claims.map(() => "?").join(",")})`)
+    .bind(now.toISOString(), orderId, ...claims.map((claim) => claim.seq));
+  return stampGroupCards(db, actor, claims.map((member) => ({ key: member.phone_key, last3: member.phone_last3, firstName: member.first_name,
+    idempotencyKey: `${idempotencyKey.slice(0, 60)}:g${member.seq}` })), now, [mark]);
 }
 
 /** The card token of an existing card, for the WhatsApp message with the count. Reads one row, writes nothing. */
@@ -184,10 +179,10 @@ export async function guestCard(db: D1Database, secret: string, slug: string, to
 
 /** What the free-item page (`/b/<slug>/free`) shows before it reads the guest's token: business-level facts only. */
 export type FreeItemPage = { businessName: string; language: "en" | "ar"; logo: ProfileImage | null; cover: ProfileImage | null;
-  mediaBasePath: string | undefined; primary: string | null; secondary: string | null; loyaltyOn: boolean; rewardEn: string; rewardAr: string };
+  mediaBasePath: string | undefined; primary: string | null; secondary: string | null };
 
 type FreePageRow = { name: string | null; business: string; language: string | null; page_language: string; logo: string | null; cover: string | null;
-  media: string | null; primary_color: string | null; secondary_color: string | null; enabled: number | null; reward_en: string | null; reward_ar: string | null };
+  media: string | null; primary_color: string | null; secondary_color: string | null };
 
 const imageOf = (json: string | null): ProfileImage | null => {
   if (!json) return null;
@@ -201,8 +196,9 @@ const imageOf = (json: string | null): ProfileImage | null => {
 const hexColor = (value: string | null) => (value && /^#[0-9a-f]{6}$/i.test(value) ? value : null);
 
 /**
- * The live page's name, logo, cover and colours from its published snapshot (as the public page shows them), and the
- * reward wording from loyalty_programs. One D1 read; the snapshot's fields are picked in SQL so the catalog is not parsed.
+ * The live page's name, logo, cover and colours from its published snapshot (as the public page shows them). The reward's
+ * wording is not here: the page reads it from the card call, so the page only changes when the publication does. One D1
+ * read; the snapshot's fields are picked in SQL so the catalog is not parsed.
  * Null when the slug names no live page (unpublishedToo: the local demo page, which is shown unpublished).
  */
 export async function freeItemPage(db: D1Database, slug: string, unpublishedToo = false): Promise<FreeItemPage | null> {
@@ -211,16 +207,13 @@ export async function freeItemPage(db: D1Database, slug: string, unpublishedToo 
       json_extract(pub.snapshot_json,'$.profile.logo') AS logo, json_extract(pub.snapshot_json,'$.profile.cover') AS cover,
       json_extract(pub.snapshot_json,'$.profile.mediaBasePath') AS media,
       json_extract(pub.snapshot_json,'$.presentation.palette.primary') AS primary_color,
-      json_extract(pub.snapshot_json,'$.presentation.palette.secondary') AS secondary_color,
-      p.enabled, p.reward_en, p.reward_ar
+      json_extract(pub.snapshot_json,'$.presentation.palette.secondary') AS secondary_color
     FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
     LEFT JOIN page_publications pub ON pub.id=bp.published_publication_id
-    LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
     WHERE s.slug=? AND b.status='active' AND bp.availability_state='available' AND bp.deleted_at IS NULL AND (pub.id IS NOT NULL OR ?=1) LIMIT 1`).bind(slug, unpublishedToo ? 1 : 0).first<FreePageRow>();
   if (!row) return null;
   const language = row.language === "ar" || row.language === "en" ? row.language : row.page_language === "ar" ? "ar" : "en";
   return { businessName: (typeof row.name === "string" && row.name.trim()) || row.business, language, logo: imageOf(row.logo), cover: imageOf(row.cover),
     mediaBasePath: typeof row.media === "string" && /^\/[A-Za-z0-9/_-]*$/.test(row.media) ? row.media : undefined,
-    primary: hexColor(row.primary_color), secondary: hexColor(row.secondary_color), loyaltyOn: row.enabled === 1,
-    rewardEn: row.reward_en ?? "", rewardAr: row.reward_ar ?? "" };
+    primary: hexColor(row.primary_color), secondary: hexColor(row.secondary_color) };
 }

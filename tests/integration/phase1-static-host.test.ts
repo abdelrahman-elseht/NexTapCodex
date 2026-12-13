@@ -117,6 +117,8 @@ describe("static public host in R2", () => {
     expect(pageObject!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
     expect(pageObject!.customMetadata?.publicationId).toBe(first.publicationId);
     expect(await rawDb.prepare("SELECT COUNT(*) AS n FROM static_page_sync").first<{ n: number }>()).toEqual({ n: 0 });
+    // Its free-item page is written beside it, with the same page policy (it holds business-level facts only).
+    expect((await rawBucket.head("b/static-page/free"))?.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
 
     // The photo is at the path the page links to, and the plain files the page loads by name are stored.
     const mediaPath = /(\/media\/[A-Za-z0-9_%.-]+\.avif)/.exec(html)?.[1];
@@ -161,6 +163,7 @@ describe("static public host in R2", () => {
     expect((await availability("unavailable", "off-1")).status).toBe(204);
     expect(await rawBucket.head("b/static-page")).toBeNull();
     expect((await request("/b/static-page")).status).toBe(404);
+    expect(await rawBucket.head("b/static-page/free")).toBeNull();
     expect((await availability("available", "on-1")).status).toBe(204);
     expect((await rawBucket.head("b/static-page"))!.customMetadata?.publicationId).toBe(second.publicationId);
 
@@ -202,7 +205,8 @@ describe("static public host in R2", () => {
     expect(third.status, await third.clone().text()).toBe(200);
     const purges = fetchSpy.mock.calls.filter(([target]) => String(target).includes("/purge_cache"))
       .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as { files: string[] });
-    expect(purges).toContainEqual({ files: ["https://nextap.example/b/static-page", "https://nextap.example/b/static-renamed"] });
+    expect(purges).toContainEqual({ files: ["https://nextap.example/b/static-page", "https://nextap.example/b/static-page/free",
+      "https://nextap.example/b/static-renamed", "https://nextap.example/b/static-renamed/free"] });
     expect(purges.flatMap((purge) => purge.files).every((file) => file.startsWith("https://nextap.example/"))).toBe(true);
 
     console.log(JSON.stringify({ publishCounts, republishCounts, staticViewCounts, workerViewCounts, htmlBytes: html.length }));

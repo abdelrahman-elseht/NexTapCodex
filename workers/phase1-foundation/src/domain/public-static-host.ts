@@ -1,13 +1,16 @@
 // Owns the static public host's files in PUBLIC_OUTPUT, whose R2 keys are the public URL paths: `b/<slug>` (the live page of
-// every slug a page has), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
+// every slug a page has) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
 // (`sw.js` and its routing script, the QR drawing script). Also purges a page's own URLs from the edge cache by URL.
 // Excludes rendering, publication activation (publication.ts), hashed site files (publication-site-assets.ts) and the
 // private-to-public photo copy (publication-media/derivatives.ts).
 //
-// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
+// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticFreePageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
 // queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
+import { freeItemPage } from "./loyalty-guest";
+import { publicProfileUrlForSlug } from "./public-page-url";
+import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
 import type { SiteAssetSource } from "./publication-site-assets";
 
 /** Same as the static export's page policy (scripts/public-cache-policy.mjs). Publish purges the edge copy, and the
@@ -29,6 +32,7 @@ export interface StaticHostEnvironment {
 }
 
 export const staticPageKey = (slug: string) => `b/${slug}`;
+export const staticFreePageKey = (slug: string) => `b/${slug}/free`;
 /** The file extension of a stored photo: AVIF or WebP, or JPEG for a cover's or logo's link-preview share copy. */
 export const mediaFileExtension = (contentType: string): "avif" | "webp" | "jpg" =>
   contentType === "image/webp" ? "webp" : contentType === "image/jpeg" ? "jpg" : "avif";
@@ -80,7 +84,8 @@ async function readPageState(db: D1Database, pageId: string): Promise<PageState>
 }
 
 /**
- * Makes `b/<slug>` match D1 for every slug of the page: the live HTML when the page is public, nothing when it is not.
+ * Makes `b/<slug>` and `b/<slug>/free` match D1 for every slug of the page: the live HTML when the page is public, nothing
+ * when it is not.
  * Each write is conditional on the copy it replaces, and D1 is read again afterwards, so two runs that overlap cannot leave
  * an older version in place. Returns the page's public paths, which are then purged.
  */
@@ -112,12 +117,38 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
       });
       if (!written) raced = true;
     }
+    for (const slug of state.slugs) if (!await syncFreePage(env, slug, state.live !== null)) raced = true;
     const after = await readPageState(env.DB, pageId);
     if (!raced && after.live?.publicationId === state.live?.publicationId && after.slugs.join() === state.slugs.join()) {
-      return state.slugs.map((slug) => `/${staticPageKey(slug)}`);
+      return state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`]);
     }
   }
   throw new Error("static_page_sync_raced");
+}
+
+/**
+ * Makes `b/<slug>/free` match the live page: rendered from the live publication's name, logo and colours (one D1 read), or
+ * removed when the page is not public. It is compared by the rendered bytes' SHA-256, so a deploy that changes the page
+ * is picked up at the next sync of each page. False when another write replaced the copy first.
+ */
+async function syncFreePage(env: StaticHostEnvironment, slug: string, live: boolean): Promise<boolean> {
+  const key = staticFreePageKey(slug);
+  const current = await env.PUBLIC_OUTPUT.head(key);
+  const page = live ? await freeItemPage(env.DB, slug) : null;
+  if (!page) {
+    if (current) await env.PUBLIC_OUTPUT.delete(key);
+    return true;
+  }
+  const profile = publicProfileUrlForSlug(env, slug);
+  const { html, csp } = await renderFreeItemPage(page, { slug, pageUrl: profile ? `${profile}/free` : null });
+  const bytes = new TextEncoder().encode(html) as Uint8Array<ArrayBuffer>;
+  const sha256 = await sha256Hex(bytes);
+  if (current?.customMetadata?.sha256 === sha256) return true;
+  return Boolean(await env.PUBLIC_OUTPUT.put(key, bytes, {
+    onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256,
+    // The policy is kept beside the copy so the Worker route (routes/loyalty-free.ts) can also send it as a header.
+    httpMetadata: { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL }, customMetadata: { sha256, csp },
+  }));
 }
 
 /** Syncs one page's static copies and purges its URLs, then clears its queue row unless a newer change queued it again.

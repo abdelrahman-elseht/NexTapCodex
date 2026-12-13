@@ -335,6 +335,31 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(await orderIdOf()).first("n")).toBe(3);
   });
 
+  it("stamps a whole group in one batch: skips a card inside the gap, stops at the cashier's cap, never stamps twice", async () => {
+    const { cookie, mona } = await lockedPhone({ groupStamps: "members", cashierDailyCap: 6 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const members = Array.from({ length: 8 }, (_, i) => ({ phone: `010${String(30000000 + i)}`, name: `Guest ${i}` }));
+    // guest 0 was stamped a minute ago (inside the 30-minute gap): skipped, and it does not use up the cap
+    await call(counter + "/stamp", { body: { phone: members[0]!.phone, idempotencyKey: "group-pre-1" }, cookie });
+    expect((await order({ tableNumber: "9", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 9 }], members })).status).toBe(202);
+    const id = await orderIdOf();
+    const stamped = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0101", group: 8 }, cookie });
+    // cap 6, one used before: guests 1 to 5 get a stamp, then the cap stops guests 6 and 7 and the order owner's own stamp
+    expect(stamped.status).toBe(409);
+    expect((await json(stamped)).error).toBe("cashier_daily_cap");
+    const stampsOf = async (p: string) => (await DB.prepare("SELECT stamps FROM loyalty_cards WHERE phone_last3=? ORDER BY created_at DESC LIMIT 1")
+      .bind(p.slice(-3)).first<{ stamps: number }>())?.stamps ?? 0;
+    expect(await Promise.all(members.map((member) => stampsOf(member.phone)))).toEqual([1, 1, 1, 1, 1, 1, 0, 0]);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(6);
+    // every claim read was closed with the stamps, so a second tap (cap raised) stamps only the order owner
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=? AND stamped_at IS NULL").bind(id).first("n")).toBe(0);
+    await DB.prepare("UPDATE loyalty_programs SET cashier_daily_cap=200").run();
+    const again = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0102", group: 8 }, cookie });
+    expect(again.status).toBe(201);
+    expect((await json(again)).groupStamped).toBe(0);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(7);
+  });
+
   it("shows nothing when loyalty is turned off, and drops the claim when no staff phone took the order", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
