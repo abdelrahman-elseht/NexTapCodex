@@ -30,6 +30,8 @@ describe("pager order link", () => {
     const order = { table: "7", items: [] };
     expect(cleanPagerOrder({ ...order, repeat: true })).toHaveProperty("repeat", true);
     expect(cleanPagerOrder(order)).not.toHaveProperty("repeat");
+    expect(cleanPagerOrder({ ...order, offers: ["Free delivery -25.00 EGP", 3, ""] })).toHaveProperty("offers", ["Free delivery -25.00 EGP"]);
+    expect(cleanPagerOrder(order)).not.toHaveProperty("offers");
     for (const repeat of [false, 1, "true", null]) {
       expect(cleanPagerOrder({ ...order, repeat })).not.toHaveProperty("repeat");
     }

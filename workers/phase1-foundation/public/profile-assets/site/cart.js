@@ -756,6 +756,9 @@
               items,
               ...(lost.sig === sig ? { idempotencyKey: lost.key } : {}),
             }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}), ...window.SiteGroupCart?.body() };
+            // the offers the cart applied, one line each, so staff charge the same total
+            const offers = orderAmounts(mode).deals.map(d => `${dealText(d)} -${money(d.minor / 100)}`);
+            if (offers.length) body.offers = offers;
             lost = { sig, key: body.idempotencyKey };   // kept until the server saves it (cleared below)
             const response = await fetch(endpoint, {
               // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits

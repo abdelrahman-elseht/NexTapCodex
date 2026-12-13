@@ -22,6 +22,7 @@ export type PagerOrder = { table: string; name: string; items: Array<{ n: string
   /** The server saw the same items from this table or phone number in the last 10 minutes. */ repeat?: boolean;
   /** A delivery or pickup order (a table order has none), with the guest's WhatsApp number and the address or pickup time. */
   mode?: "delivery" | "pickup"; phone?: string; details?: string;
+  /** The checkout offers the guest's cart applied, one line each (`of` in the push). */ offers?: string[];
   /** The delivery form's building / floor / apartment line, kept apart from the street and area in `details`. */ building?: string;
   /** The guest's delivery instructions (gate code, landmark), kept apart from the address. */ instructions?: string;
   /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean;
@@ -74,6 +75,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     const quantity = Number(entry.q);
     return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}) }];
   }) : [];
+  const offers = Array.isArray(raw.offers) ? raw.offers.slice(0, 5).map((line) => text(line, 80)).filter(Boolean) : [];
   const receivedAt = Number(raw.receivedAt);
   const id = typeof raw.id === "string" && /^[0-9a-f-]{36}$/.test(raw.id) ? raw.id : null;
   const mode = raw.mode === "delivery" || raw.mode === "pickup" ? raw.mode : null;
@@ -83,7 +85,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const instructions = mode === "delivery" ? text(raw.instructions, 100) : "";
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
-    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}),
+    ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}), ...(offers.length ? { offers } : {}),
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
     ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) <= 30 ? { groupStamps: raw.groupStamps as number } : {}) };
 }

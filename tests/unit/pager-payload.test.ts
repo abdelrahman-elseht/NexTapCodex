@@ -7,6 +7,13 @@ describe("pager push payload", () => {
     const payload = formatPagerPayload({ tableNumber: "12", items: Array.from({ length: count }, (_, i) => ({ name: `Item ${i}`, quantity: 1 })) });
     expect(payload.byteLength + 86 + 1 + 16).toBeLessThanOrEqual(4096);
   });
+  it("carries the checkout offers the guest's cart applied, and still fits with 40 long items", () => {
+    const offers = ["Buy 1 get 1 free -50.00 EGP", "Free delivery -25.00 EGP"];
+    const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", offers, items: [{ name: "Tea", quantity: 2 }] }))) as { of?: string[] };
+    expect(value.of).toEqual(offers);
+    const full = formatPagerPayload({ tableNumber: "4", offers: Array(5).fill("ع".repeat(80)), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
+    expect(full.byteLength + 86 + 1 + 16).toBeLessThanOrEqual(4096);
+  });
   it("carries the guest's name beside the table", () => {
     const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", customerName: "أحمد", items: [{ name: "Tea", quantity: 1 }] }))) as { table: string; name?: string };
     expect(value).toMatchObject({ table: "4", name: "أحمد" });

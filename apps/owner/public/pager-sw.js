@@ -120,7 +120,9 @@ self.addEventListener("push", (event) => {
   const flagged = !isTest && payload.f === 1;
   const repeat = !isTest && payload.r === 1;
   const note = typeof payload.note === "string" ? payload.note : "";
-  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", summary, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  // `of`: the checkout offers the guest's cart applied, one line each
+  const offers = Array.isArray(payload.of) ? payload.of.filter((line) => typeof line === "string" && line).slice(0, 5) : [];
+  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
   // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
   // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
   const quiet = !isTest && payload.q === 1;
@@ -130,7 +132,7 @@ self.addEventListener("push", (event) => {
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
   const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Date.now(),
-    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}),
+    ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}), ...(offers.length ? { offers } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
     ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: payload.bu.slice(0, 100) } : {}),
     ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),

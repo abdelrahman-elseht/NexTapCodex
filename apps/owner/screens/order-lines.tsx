@@ -7,9 +7,9 @@ import type { PagerOrder } from "./pager-order";
 
 const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
-    note: "Note", none: "No items in this order.", more: (n: number) => `${n} more items did not fit in the notification.` },
+    note: "Note", offers: "Offers", none: "No items in this order.", more: (n: number) => `${n} more items did not fit in the notification.` },
   ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
-    note: "ملاحظة", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `و${n} أصناف أخرى لم تسعها الرسالة.` },
+    note: "ملاحظة", offers: "العروض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `و${n} أصناف أخرى لم تسعها الرسالة.` },
 };
 
 /** "Table 2 · Mona", "Delivery · Ali" or "Pickup". */
@@ -42,7 +42,7 @@ export function OrderLines({ order, locale, large = false, max }: { order: Pager
   const t = words[locale];
   const items = max ? order.items.slice(0, max) : order.items;
   const hidden = order.items.length - items.length + order.truncated;
-  const extras = order.details || order.building || order.instructions || order.note;
+  const extras = order.details || order.building || order.instructions || order.note || order.offers?.length;
   return (
     <div className={`grid min-w-0 gap-2 text-start ${large ? "text-xl" : "text-sm"}`}>
       {items.length ? (
@@ -67,6 +67,7 @@ export function OrderLines({ order, locale, large = false, max }: { order: Pager
           {order.details && <Fact label={order.mode === "pickup" ? t.pickupTime : t.address} value={order.details} />}
           {order.building && <Fact label={t.building} value={order.building} />}
           {order.instructions && <Fact label={t.instructions} value={order.instructions} />}
+          {order.offers?.length ? <Fact label={t.offers} value={order.offers.join(" · ")} /> : null}
           {order.note && <Fact label={t.note} value={order.note} />}
         </div>
       )}

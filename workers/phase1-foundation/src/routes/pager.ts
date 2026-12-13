@@ -45,6 +45,8 @@ const schema = z.object({
   instructions: z.string().trim().max(100).refine((value) => value === "" || oneLine.test(value)).optional(),
   // The guest's special instructions for the order.
   note: z.string().trim().max(100).optional(),
+  // The checkout offers the guest's cart applied ("Buy 1 get 1 free -50.00 EGP"), so staff charge the same total.
+  offers: z.array(z.string().trim().min(1).max(80).refine((value) => oneLine.test(value))).max(5).optional(),
   items: z.array(z.object({ name: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(99),
     options: z.array(z.string().trim().min(1).max(60)).max(8).optional() }).strict()).min(1).max(40),
   // A group order (table orders only): the other guests at the table who sent their items to this phone by QR
@@ -142,7 +144,7 @@ router.post("/api/pager/:slug", async (c) => {
     ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
     ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
     // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
-    ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}),
+    ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(order.offers?.length ? { offers: order.offers } : {}),
     items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it.
