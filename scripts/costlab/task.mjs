@@ -1,0 +1,113 @@
+// One-off staging step (Phase 3 task 2, Dec 13). Runs from the cost lab workflow with the staging environment's token.
+// 1. First staff administrator: the one person who is both on the staff Access allow rule and known to Access (has
+//    signed in to this Zero Trust team), matched to the owner by a hash of their email if more than one fits.
+// 2. Resend: when STAGING_RESEND_API_KEY is given, checks the key and its domains, then redeploys staging from the demo
+//    branch with the key and sender, as staging.yml does.
+// 3. Checks both staging Workers from outside (health, Access in front, public paths open).
+// Prints counts, yes/no and statuses only, never a secret, an email address or a user id.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+
+const token = process.env.CLOUDFLARE_API_TOKEN, account = process.env.CLOUDFLARE_ACCOUNT_ID;
+const OWNER_EMAIL_SHA256 = "c2e044152dbfed4bcc6bbed484ca8822a0af543a5fa65fe9e5b6b9bfe51b8dbf";
+const api = async (method, path, body) => {
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
+    method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success === false) throw new Error(`${method} ${path.split("?")[0].split("/").slice(0, 3).join("/")} ${r.status} ${(j.errors ?? []).map((e) => e.code + " " + e.message).join("; ")}`);
+  return j.result;
+};
+const run = (cmd, args, opts = {}) => {
+  console.log(`$ ${cmd} ${args.join(" ")}`);
+  const res = spawnSync(cmd, args, { stdio: opts.capture ? ["ignore", "pipe", "inherit"] : "inherit", encoding: "utf8", ...opts });
+  if (res.status !== 0) throw new Error(`${cmd} ${args[0]} failed`);
+  return res.stdout ?? "";
+};
+const sha = (s) => createHash("sha256").update(s.trim().toLowerCase()).digest("hex");
+
+const sub = (await api("GET", "/workers/subdomain")).subdomain;
+const staffHost = `nextap-staging-staff.${sub}.workers.dev`, ownerHost = `nextap-staging-owner.${sub}.workers.dev`;
+const db = (await api("GET", "/d1/database?name=nextap-staging-app")).find((d) => d.name === "nextap-staging-app");
+if (!db) throw new Error("staging database not found");
+const q = async (sql, params = []) => (await api("POST", `/d1/database/${db.uuid}/query`, { sql, params }))[0].results;
+
+// 1. First administrator.
+const apps = await api("GET", "/access/apps");
+const staffApp = apps.find((a) => a.name === "NexTap staging staff");
+if (!staffApp) throw new Error("staff Access app missing");
+const policies = await api("GET", `/access/apps/${staffApp.id}/policies`);
+const include = policies.filter((p) => p.decision === "allow").flatMap((p) => p.include ?? []);
+const allowed = new Set(include.map((r) => r.email?.email).filter(Boolean).map((e) => e.toLowerCase()));
+const domains = include.map((r) => r.email_domain?.domain).filter(Boolean).map((d) => d.toLowerCase());
+console.log("staff rule kinds:", include.map((r) => Object.keys(r)[0]).join(","), "| emails:", allowed.size, "| domains:", domains.length);
+const users = [];
+for (let page = 1; page < 20; page++) {
+  const batch = await api("GET", `/access/users?per_page=50&page=${page}`).catch((e) => { console.log("access users:", String(e)); return []; });
+  users.push(...batch); if (batch.length < 50) break;
+}
+const fits = (u) => u.email && (allowed.has(u.email.toLowerCase()) || domains.some((d) => u.email.toLowerCase().endsWith("@" + d)));
+let candidates = users.filter(fits);
+console.log("access users:", users.length, "| on staff rule:", candidates.length, "| signed in before:", candidates.filter((u) => u.last_successful_login).length);
+if (candidates.length > 1) candidates = candidates.filter((u) => sha(u.email) === OWNER_EMAIL_SHA256);
+const admins = await q("SELECT subject, active FROM staff_identities WHERE role = 'administrator'");
+console.log("staff rows:", (await q("SELECT COUNT(*) AS n FROM staff_identities"))[0].n, "| active administrators:", admins.filter((a) => a.active).length);
+if (candidates.length === 1) {
+  const u = candidates[0];
+  console.log("owner match:", sha(u.email) === OWNER_EMAIL_SHA256 ? "yes" : "no", "| last sign-in:", u.last_successful_login ?? "never");
+  const have = await q("SELECT role, active FROM staff_identities WHERE subject = ?", [u.id]);
+  if (have.length && have[0].role === "administrator" && have[0].active) console.log("administrator: already set");
+  else if (sha(u.email) !== OWNER_EMAIL_SHA256) console.log("administrator: NOT set (only person found is not the owner)");
+  else {
+    await q(`INSERT INTO staff_identities (subject, role, active, created_at, updated_at) VALUES (?, 'administrator', 1, datetime('now'), datetime('now'))
+      ON CONFLICT(subject) DO UPDATE SET role = 'administrator', active = 1, updated_at = datetime('now')`, [u.id]);
+    console.log("administrator: SET");
+  }
+} else console.log("administrator: NOT set (people matched:", candidates.length + ")");
+
+// 2. Resend.
+const resendKey = process.env.STAGING_RESEND_API_KEY;
+if (resendKey) {
+  const r = await fetch("https://api.resend.com/domains", { headers: { authorization: `Bearer ${resendKey}` } });
+  const j = await r.json().catch(() => ({}));
+  const doms = j.data ?? [];
+  console.log("resend key works:", r.ok, r.status, "| domains:", doms.map((d) => `${d.name}=${d.status}`).join(", ") || "none");
+  const verified = doms.find((d) => d.status === "verified");
+  const from = process.env.STAGING_RESEND_FROM || (verified ? `NexTap <noreply@${verified.name}>` : "NexTap <onboarding@resend.dev>");
+  console.log("sender:", from, verified || process.env.STAGING_RESEND_FROM ? "" : "(test sender: only reaches the Resend account's own email)");
+  if (r.ok) {
+    const org = await api("GET", "/access/organizations");
+    const owner = apps.find((a) => a.name === "NexTap staging owners");
+    const wt = join(process.cwd(), "..", "staging-src");
+    run("git", ["fetch", "--depth", "1", "origin", "claude/project-thread-yl8kz5"]);
+    run("git", ["worktree", "add", "--detach", wt, "FETCH_HEAD"]);
+    const env = { ...process.env, STAGING_ACCESS_ISSUER: `https://${org.auth_domain}`, STAGING_STAFF_ACCESS_AUD: staffApp.aud,
+      STAGING_OWNER_ACCESS_AUD: owner.aud, STAGING_RESEND_FROM: from, WRANGLER_SEND_METRICS: "false" };
+    const inWt = { cwd: wt, env };
+    console.log("source commit:", run("git", ["rev-parse", "--short", "HEAD"], { ...inWt, capture: true }).trim());
+    run("npm", ["ci", "--no-audit", "--no-fund"], inWt);
+    run("npm", ["run", "build:apps"], inWt);
+    for (const line of run("node", ["scripts/build-staging-hosted.mjs", "--resources"], { ...inWt, capture: true }).split("\n")) {
+      const m = line.match(/^(STAGING_[A-Z0-9_]+)=(.*)$/); if (m) env[m[1]] = m[2];
+    }
+    run("node", ["scripts/build-staging-hosted.mjs", "--require-access"], inWt);
+    run("node", ["scripts/build-staging-hosted.mjs", "--migrate", "--remote"], inWt);
+    run("npx", ["wrangler", "deploy", "--config", ".wrangler/staging-hosted/staff/wrangler.json"], inWt);
+    run("npx", ["wrangler", "deploy", "--config", ".wrangler/staging-hosted/owner/wrangler.json"], inWt);
+    run("node", ["scripts/staging-secrets.mjs"], inWt);
+  }
+} else console.log("resend: no key given");
+for (const name of ["nextap-staging-staff", "nextap-staging-owner"]) {
+  const secrets = await api("GET", `/workers/scripts/${name}/secrets`).catch(() => []);
+  console.log(name, "has mail key:", secrets.some((s) => s.name === "RESEND_API_KEY"), "| secrets:", secrets.length);
+}
+
+// 3. Outside checks.
+const check = async (host, path) => {
+  const r = await fetch(`https://${host}${path}`, { redirect: "manual" });
+  const loc = r.headers.get("location") ?? "";
+  console.log(`${host.split(".")[0]} ${path}:`, r.status, /cloudflareaccess\.com/.test(loc) ? "-> Access sign-in" : "", r.status === 200 && path === "/health" ? (await r.text()).slice(0, 100) : "");
+};
+for (const p of ["/health", "/", "/admin/businesses", "/b/no-such-cafe", "/api/no-such"]) await check(staffHost, p);
+for (const p of ["/health", "/", "/owner/"]) await check(ownerHost, p);
+console.log("staging task done");
