@@ -35,7 +35,7 @@ export type OrderStampCard = { firstName: string | null; stamps: number; stampsN
 /** Stamps the order on the server with this retry key. `guest` is the number staff typed for a table order (it goes on a
  *  card with the order's name). `link` is the guest's private card address, when one could be made; `freeLink` the guest's
  *  free-item page, once a free item is ready. */
-export type StampPagerOrder = (orderId: string, idempotencyKey: string, guest?: { phone: string; firstName?: string }) => Promise<
+export type StampPagerOrder = (orderId: string, idempotencyKey: string, guest?: { phone?: string; firstName?: string; group?: number }) => Promise<
   { ok: true; card: OrderStampCard; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | { ok: false; error: string; nextStampAt?: string | null }>;
 
 const newStampKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
@@ -143,7 +143,9 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
   const [stampError, setStampError] = useState("");
   // The number staff type for a table order; after its stamp it is the number the WhatsApp button opens.
   const [guestPhone, setGuestPhone] = useState("");
-  useEffect(() => { setStamped(null); setStampError(""); setGuestPhone(""); stampKey.current = newStampKey(); }, [location.hash]);
+  // A group order: how many of the other guests' cards staff approve (none until they count who is at the table).
+  const [group, setGroup] = useState(0);
+  useEffect(() => { setStamped(null); setStampError(""); setGuestPhone(""); setGroup(0); stampKey.current = newStampKey(); }, [location.hash]);
   // Opened from counter mode's list or order history further down the page: bring the card into view.
   const card = useRef<HTMLElement>(null);
   useEffect(() => { if (order) card.current?.scrollIntoView?.({ block: "start" }); }, [order]);
@@ -168,7 +170,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
     if (!order.id || !onStamp || stamping) return;
     if (order.stampByPhone && !/^\+?\d{7,15}$/.test(typed)) { setStampError(stampProblem("invalid_phone", ar)); return; }
     setStamping(true); setStampError("");
-    const guest = order.stampByPhone ? { phone: typed, ...(order.name ? { firstName: order.name } : {}) } : undefined;
+    const guest = { ...(order.stampByPhone ? { phone: typed, ...(order.name ? { firstName: order.name } : {}) } : {}), ...(group > 0 ? { group } : {}) };
     const answer = await onStamp(order.id, stampKey.current, guest).catch(() => ({ ok: false as const, error: "offline" }));
     setStamping(false);
     // A dropped connection keeps the key, so a second tap still gives one stamp.
@@ -217,6 +219,20 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>
         </div>
       )}
+      {order.groupStamps && (order.stamp || order.stampByPhone) && onStamp && !stamped ? (
+        // Each other guest's card is stamped only when staff count them here; the rest of the group gets nothing.
+        <div className="grid gap-1.5 rounded-md border border-amber-300 p-3">
+          <p className="text-sm font-medium">{ar ? `طلب جماعي: ${order.groupStamps} من الضيوف الآخرين أضافوا أرقامهم.`
+            : `Group order: ${order.groupStamps} other ${order.groupStamps === 1 ? "guest" : "guests"} added a number.`}</p>
+          <p className="text-xs text-muted-foreground">{ar ? "اختم فقط للضيوف الموجودين على الطاولة. العدد يبدأ من صفر."
+            : "Stamp only the guests you can see at the table. It starts at zero."}</p>
+          <div className="flex items-center gap-3">
+            <Button type="button" size="sm" variant="outline" aria-label={ar ? "أقل" : "Fewer"} disabled={group === 0} onClick={() => setGroup(group - 1)}>−</Button>
+            <span className="min-w-28 text-center text-sm tabular-nums" aria-live="polite">{ar ? `${group} بطاقات إضافية` : `${group} more ${group === 1 ? "card" : "cards"}`}</span>
+            <Button type="button" size="sm" variant="outline" aria-label={ar ? "أكثر" : "More"} disabled={group >= order.groupStamps} onClick={() => setGroup(group + 1)}>+</Button>
+          </div>
+        </div>
+      ) : null}
       {(order.stamp || order.stampByPhone) && onStamp && (stamped ? (
         <div className="grid gap-2 rounded-md border p-3" aria-live="polite">
           <p className="text-sm font-medium">{ar ? `تم الختم: ${stampsTowardNext(stamped.card)} من ${stamped.card.stampsNeeded}` : `Stamped: ${stampsTowardNext(stamped.card)} of ${stamped.card.stampsNeeded}`}
@@ -240,10 +256,6 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
           <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping} onClick={() => void stamp()}>{ar ? "ختم بطاقة الولاء" : "Stamp loyalty card"}</Button>
         </div>
       ))}
-      {order.groupStamps && (order.stamp || order.stampByPhone) && onStamp && !stamped ? (
-        <p className="text-xs text-muted-foreground">{ar ? `طلب جماعي: الختم يضيف ختمًا لـ ${order.groupStamps} من الضيوف على الطاولة أيضًا.`
-          : `Group order: the stamp also stamps ${order.groupStamps} other ${order.groupStamps === 1 ? "guest" : "guests"} at this table.`}</p>
-      ) : null}
       {stampError && <p role="alert" className="text-sm text-destructive">{stampError}</p>}
       {failed && <p role="alert" className="text-sm text-destructive">{ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again."}</p>}
     </section>

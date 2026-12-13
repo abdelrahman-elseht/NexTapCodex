@@ -19,7 +19,7 @@ import { deviceKey, markPagerOrder, releaseOrder, takeScannedOrder } from "../do
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { claimOrderByPhone, deleteOrderClaim, stampOrder } from "../domain/loyalty-guest";
+import { claimOrderByPhone, deleteOrderClaim, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, orderStampAnswer } from "./owner-loyalty";
 import { getLateMinutes } from "../domain/late-order-settings";
 
@@ -157,7 +157,7 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
   if (denied) return denied;
   // A table order has no number: the cashier types the guest's WhatsApp number (`phone`) and the order's name goes on a
   // new card (domain/loyalty-guest.ts claimOrderByPhone).
-  const body = await input(context, z.object({ idempotencyKey: key, phone: phone.optional(), firstName: firstName.optional() }).strict());
+  const body = await input(context, z.object({ idempotencyKey: key, phone: phone.optional(), firstName: firstName.optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   if (body.phone) {
@@ -166,7 +166,7 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
     await claimOrderByPhone(context.env.DB, { orderId, businessId: lock.businessId, pageId: lock.pageId, key: card.key, last3: card.last3,
       firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
   }
-  return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, loyaltyCardSecret(context.env), actorOf(context), orderId, body.idempotencyKey, new Date())), 201);
+  return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, loyaltyCardSecret(context.env), actorOf(context), orderId, body.idempotencyKey, new Date(), body.group ?? 0)), 201);
 });
 
 // The guest's card token (signed, nothing stored), for a private link to their card.

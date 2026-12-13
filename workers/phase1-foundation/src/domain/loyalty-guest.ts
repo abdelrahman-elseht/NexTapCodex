@@ -82,7 +82,7 @@ type GroupClaimRow = { seq: number; phone_key: string; phone_last3: string; firs
  * (domain/pager-order-guard.ts), so staff need no second tap. `shareToken` is the guest's card token, for the WhatsApp
  * message with the count.
  */
-export async function stampOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date):
+export async function stampOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0):
   Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
   const since = new Date(now.getTime() - ORDER_STAMP_HOURS * 3_600_000).toISOString();
   const at = now.toISOString();
@@ -98,13 +98,16 @@ export async function stampOrder(db: D1Database, secret: string, actor: StampAct
   let result: Awaited<ReturnType<typeof stampCard>>;
   let groupStamped = 0;
   try {
-    // the group guests' cards first (each marked as it is stamped, so a second tap never stamps one twice)
-    groupStamped = await stampGroupClaims(db, actor, orderId, idempotencyKey, since, now);
+    // the group guests' cards staff approved (`group`, counted at the table) first, each marked as it is stamped, so a
+    // second tap never stamps one twice
+    groupStamped = await stampGroupClaims(db, actor, orderId, idempotencyKey, since, now, group);
     result = await stampCard(db, actor, { key: claim.phone_key, last3: claim.phone_last3, idempotencyKey, ...(claim.first_name ? { firstName: claim.first_name } : {}) }, now);
   } catch (error) {
     await db.prepare("UPDATE loyalty_order_claims SET stamped_at=NULL WHERE order_id=? AND stamped_at=?").bind(orderId, at).run();
     throw error;
   }
+  // the group guests staff did not approve are closed with no stamp, so no later tap can stamp them
+  await db.prepare("UPDATE loyalty_group_claims SET stamped_at=? WHERE order_id=? AND stamped_at IS NULL").bind(at, orderId).run();
   await db.prepare("UPDATE pager_order_guard SET state='done',closed_by=? WHERE id=? AND page_id=? AND state='waiting'").bind(actor.cashierName.slice(0, 40), orderId, actor.pageId).run();
   return { card: result.card, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, claim.phone_key),
     rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
@@ -114,12 +117,15 @@ export async function stampOrder(db: D1Database, secret: string, actor: StampAct
  * The group guests' cards for an order (createGroupClaims), stamped before the order owner's with the same rules: a card
  * still inside the gap between stamps, or a cashier at today's cap, is skipped without stopping the others. Each claim is
  * marked as soon as its card is stamped, so a second tap (after the owner's card said "too soon") never stamps it twice.
- * Returns the cards stamped. Reads nothing when the order has no group claims.
+ * Only the first `group` claims (the number staff counted at the table, at most MAX_GROUP_MEMBERS); 0 reads nothing.
+ * Returns the cards stamped.
  */
-async function stampGroupClaims(db: D1Database, actor: StampActor, orderId: string, idempotencyKey: string, since: string, now: Date): Promise<number> {
+async function stampGroupClaims(db: D1Database, actor: StampActor, orderId: string, idempotencyKey: string, since: string, now: Date, group: number): Promise<number> {
+  const limit = Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS);
+  if (limit === 0) return 0;
   const claims = (await db.prepare(`SELECT seq,phone_key,phone_last3,first_name FROM loyalty_group_claims
-    WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=? AND stamped_at IS NULL ORDER BY seq`)
-    .bind(orderId, actor.businessId, actor.pageId, since).all<GroupClaimRow>()).results ?? [];
+    WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=? AND stamped_at IS NULL ORDER BY seq LIMIT ?`)
+    .bind(orderId, actor.businessId, actor.pageId, since, limit).all<GroupClaimRow>()).results ?? [];
   let stamped = 0;
   for (const member of claims) {
     try {

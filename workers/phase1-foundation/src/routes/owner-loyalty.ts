@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { capProgressAfterLowering, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
-import { claimOrderByPhone, createCardLink, stampOrder } from "../domain/loyalty-guest";
+import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
@@ -153,7 +153,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
   if (denied) return denied;
   // A table order has no number: staff type the guest's WhatsApp number (`phone`) and the order's name goes on a new card.
   const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), phone: z.string().min(1).max(40).optional(),
-    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional() }).strict());
+    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   if (body.phone) {
@@ -164,7 +164,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
       firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
   }
   const result = await stampOrder(context.env.DB, loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
-    orderId, body.idempotencyKey, new Date());
+    orderId, body.idempotencyKey, new Date(), body.group ?? 0);
   return context.json(await orderStampAnswer(context, result), 201);
 });
 
