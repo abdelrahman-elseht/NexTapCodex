@@ -34,7 +34,10 @@ describe("public service-worker routing", () => {
     expect(routing.classify("GET", "/media/id.avif")).toBe("stable");
     expect(routing.classify("GET", "/catalogs/page/current.json")).toBe("stable");
     expect(routing.classify("GET", `/catalogs/page/${"c".repeat(64)}.json`)).toBe("immutable");
-    for (const path of ["/owner", "/staff", "/admin", "/api/profile", "/profile-assets/site/catalog.js", "/profile-assets/profile-cart-routing.js"]) {
+    expect(routing.classify("GET", "/local/preview/site")).toBe("profile");
+    expect(routing.classify("GET", "/profile-assets/site/catalog.js")).toBe("stable");
+    expect(routing.classify("GET", "/profile-assets/profile-cart-routing.js")).toBe("stable");
+    for (const path of ["/owner", "/staff", "/admin", "/api/profile", "/local/preview/other", "/profile-assets/site/../x.js"]) {
       expect(routing.classify("GET", path)).toBe("pass");
     }
     expect(routing.classify("POST", "/b/cafe/")).toBe("pass");

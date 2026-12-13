@@ -1171,14 +1171,16 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
      the cart tab stays visible. Text sizes and the touch targets stay as they are; the photo keeps the window's 3:2
      proportion inside the narrower box, and the content scrolls inside the box with the price row pinned. */
   /* Owner (2026-12-11): the window reaches 20% of that height further up and 12% further down (1.32 x the height).
-     The extra bottom padding (8% of it) moves the centred window up by 4%, so the top grows 20% and the bottom 12%. */
+     The extra bottom padding (8% of it) moves the centred window up by 4%, so the top grows 20% and the bottom 12%.
+     Owner (2026-12-13): 10% shorter again, about 5% off the top and 5% off the bottom (same centre): 1.32 x 0.9 = 1.188.
+     A long item still opens with an option cut by the window's edge, so it reads as scrollable. */
   .sheet-dialog {
     --sheet-base: calc((100vh - 153px) * 0.92 * 0.85);
     padding: 16px 16px calc(16px + var(--sheet-base) * 0.08);
     align-items: center;
   }
   @supports (height: 100dvh) { .sheet-dialog { --sheet-base: calc((100dvh - 153px) * 0.92 * 0.85); } }
-  .sheet-dialog .sheet { width: 334px; max-height: calc(var(--sheet-base) * 1.32); }
+  .sheet-dialog .sheet { width: 334px; max-height: calc(var(--sheet-base) * 1.188); }
   /* The photo block sits 12px over the text and the photo 12px over its dots; one photo has no dots, so their row goes too (owner, Dec 11). */
   .sheet-dialog .sheet-photos { height: 175px; gap: var(--space-3); }
   .sheet-dialog .sheet-photos.is-single { height: 153px; }
@@ -1507,6 +1509,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* the 390px design lives in .app; a small script scales it to the screen width */
   /* fixed to the screen: nothing can scroll the app away from the navbar and leave the page colour showing below it */
   .app { position: fixed; top: 0; width: 390px; height: 100vh; }
+  /* tablets and desktops (shell.js sets is-wide when the column is narrower than the screen): the column stands on a
+     soft brand backdrop with a lifted edge, so the sides read as a frame and not as empty space */
+  html.is-wide { background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--secondary) 26%, var(--primary)) 0%, var(--primary) 62%, color-mix(in srgb, #000 22%, var(--primary)) 100%); }
+  html.is-wide .app { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 30px 80px rgba(0, 0, 0, 0.35); }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   /* each page is its own scroll area; all pages share one grid cell; horizontal drags are ours, vertical ones scroll */
   .stage { position: absolute; inset: 0; display: grid; width: 390px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }

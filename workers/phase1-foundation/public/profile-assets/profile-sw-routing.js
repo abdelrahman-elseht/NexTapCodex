@@ -8,6 +8,8 @@ globalThis.profileSwRouting = Object.freeze({
   classify(method, pathname) {
     if (method !== "GET") return "pass";
     if (/^\/b\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:index\.html|catalog\.json)?)?$/.test(pathname)) return "profile";
+    // The hosted demo's customer page (APP_ENV=local only; production answers 404 here) is saved like a published page.
+    if (pathname === "/local/preview/site") return "profile";
     if (/^\/profile-assets\/profile-cart-routing\.[a-f0-9]{16}\.js$/.test(pathname)) return "immutable";
     if (/^\/profile-assets\/bundles\/[a-f0-9]{16}\.(?:css|js)$/.test(pathname)) return "immutable";
     if (/^\/profile-assets\/fonts\/[A-Za-z0-9-]+\.[a-f0-9]{16}\.woff2$/.test(pathname)) return "immutable";
@@ -19,6 +21,10 @@ globalThis.profileSwRouting = Object.freeze({
     if (/^\/catalogs\/[^/]+\/[a-f0-9]{64}\.json$/.test(pathname)) return "immutable";
     if (/^\/media\/[A-Za-z0-9_%.-]+\.(?:avif|webp)$/.test(pathname)) return "stable";
     if (/^\/catalogs\/[^/]+\/current\.json$/.test(pathname)) return "stable";
+    // Plain-named site files: only the demo preview uses them (a published page links hashed copies through its asset map).
+    // Network-first, so an online visit always gets the deployed file; the saved copy answers only offline (owner, Dec 13).
+    if (/^\/profile-assets\/site\/[A-Za-z0-9._/-]+\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(pathname) && !pathname.includes("..")) return "stable";
+    if (pathname === "/profile-assets/profile-cart-routing.js") return "stable";
     return "pass";
   },
   // Files the page loads later from its embedded data (menu photos, item-window photos, the Wi-Fi QR and its drawing

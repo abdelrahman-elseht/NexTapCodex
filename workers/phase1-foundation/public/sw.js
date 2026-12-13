@@ -97,6 +97,10 @@ async function cacheIfMissing(cache, url) {
   if (response.ok) await cache.put(request, response);
 }
 
+// lazy-loader.js GROUPS plus the files cart.js asks for (phone.js, sent-order.js), by their plain names
+const DEMO_LAZY_FILES = ["site-overlay.css", "catalog-data.js", "select-pill.js", "morph-dialog.js", "catalog.js", "windows.js",
+  "cart-order.js", "pager-request.js", "cart.js", "phone.js", "sent-order.js", "fonts/fonts.css"].map((name) => `/profile-assets/site/${name}`)
+  .concat("/profile-assets/profile-cart-routing.js");
 const PHOTO_DELAY_MS = 8000;   // after the intro and first-view loading, so the saved photos never slow the first screen
 const PHOTO_LIMIT = 200;       // a very large menu stops here; photos the visitor opens are still saved as they load
 
@@ -203,6 +207,9 @@ self.addEventListener("message", (event) => {
     const html = await response.clone().text();
     await cache.put(request, await withFetchTime(response));
     await cacheProfileResources(cache, html, request.url);
+    // The demo preview has no asset map: its later-loaded code (lazy-loader.js groups) goes by plain names the page markup
+    // never lists, so they are saved here, or the catalog and cart would not open offline.
+    if (!html.includes('id="nextap-asset-map"')) await Promise.all(DEMO_LAZY_FILES.map((path) => cacheSharedResource(cache, new URL(path, request.url).href).catch(() => {})));
     await trimProfiles(cache);
     await cacheOfflineExtras(cache, html, request.url);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
