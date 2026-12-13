@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
-import { callLink, latinDigits, whatsappLink } from "./guest-card-share";
+import { callLink, latinDigits, stampsTowardNext, whatsappLink } from "./guest-card-share";
 import { ShareCard } from "./counter/share-card";
 import { OrderLines, orderHeading } from "./order-lines";
 import { isLate, useLateMinutes, useLateTick } from "../counter-ring/late";
@@ -216,7 +216,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
       )}
       {(order.stamp || order.stampByPhone) && onStamp && (stamped ? (
         <div className="grid gap-2 rounded-md border p-3" aria-live="polite">
-          <p className="text-sm font-medium">{ar ? `تم الختم: ${stamped.card.stamps} من ${stamped.card.stampsNeeded}` : `Stamped: ${stamped.card.stamps} of ${stamped.card.stampsNeeded}`}
+          <p className="text-sm font-medium">{ar ? `تم الختم: ${stampsTowardNext(stamped.card)} من ${stamped.card.stampsNeeded}` : `Stamped: ${stampsTowardNext(stamped.card)} of ${stamped.card.stampsNeeded}`}
             {stamped.card.rewardsReady > 0 ? (ar ? " · الهدية جاهزة" : " · free item ready") : ""}</p>
           <p className="text-xs text-muted-foreground">{ar ? "تم تسجيل الطلب كمكتمل." : "The order is marked done."}</p>
           {sharePhone && <ShareCard ar={ar} phone={sharePhone} card={{ ...stamped.card, firstName: stamped.card.firstName ?? (order.name || null) }}

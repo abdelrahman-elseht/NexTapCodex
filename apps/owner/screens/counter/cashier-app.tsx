@@ -13,7 +13,7 @@ import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardVi
 import { PinPad } from "./pin-pad";
 import { ShareCard } from "./share-card";
 import { StampHelp } from "./stamp-help";
-import { readOrderStamp, type OrderStampAnswer } from "../guest-card-share";
+import { readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "../guest-card-share";
 import { CounterRingButton } from "../../counter-ring/ring-button";
 
 type Locale = "en" | "ar";
@@ -234,7 +234,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           {card ? (
             <>
               <Stamps card={card} />
-              <p className="text-sm">{tr(`${card.stamps} of ${card.stampsNeeded} stamps`, `${card.stamps} من ${card.stampsNeeded} أختام`)}
+              <p className="text-sm">{tr(`${stampsTowardNext(card)} of ${card.stampsNeeded} stamps`, `${stampsTowardNext(card)} من ${card.stampsNeeded} أختام`)}
                 {card.rewardsReady > 0 && <strong> · {tr(`${card.rewardsReady} ${reward} ready`, `${reward} جاهز (${card.rewardsReady})`)}</strong>}</p>
             </>
           ) : (

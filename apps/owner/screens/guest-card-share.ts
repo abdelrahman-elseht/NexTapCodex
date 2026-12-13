@@ -75,6 +75,11 @@ export function countMessage(input: CountMessage): string {
   ].filter(Boolean).join("\n");
 }
 
+/** Stamps toward the next free item. The card keeps its raw count, so after the owner lowers the stamps needed (8 to 5)
+ *  a card with 7 reads "2 of 5" with one free item ready, never "7 of 5". */
+export const stampsTowardNext = (card: { stamps: number; stampsNeeded: number; rewardsReady: number }) =>
+  Math.max(0, card.stamps - card.rewardsReady * card.stampsNeeded);
+
 /** Arabic or Persian digits typed by staff become 0-9, so the WhatsApp link works for a number typed on an Arabic keyboard. */
 export const latinDigits = (value: string) => value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String((d.charCodeAt(0) & 0xf) % 10));
 

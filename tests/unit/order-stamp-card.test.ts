@@ -2,7 +2,7 @@
 // message, private card address); excludes the Worker routes (tests/integration/phase1-loyalty-orders.test.ts).
 import { describe, expect, it } from "vitest";
 import { readPagerOrder } from "../../apps/owner/screens/pager-order";
-import { cardAddress, countMessage, latinDigits, readOrderStamp, whatsappLink, whatsappNumber } from "../../apps/owner/screens/guest-card-share";
+import { callLink, cardAddress, countMessage, latinDigits, readOrderStamp, stampsTowardNext, whatsappLink, whatsappNumber } from "../../apps/owner/screens/guest-card-share";
 import { ShareCard } from "../../apps/owner/screens/counter/share-card";
 
 const encode = (value: unknown) => `#order=${Buffer.from(JSON.stringify(value)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
@@ -119,5 +119,19 @@ describe("order card layout", () => {
     // Loyalty off when the order came (no mark), or no stamp route: no number box.
     expect(render({ ...table, stampByPhone: false })).not.toContain("stamp-guest-phone");
     expect(render(table, "en", false)).not.toContain("stamp-guest-phone");
+  });
+});
+
+describe("stamp count after the owner changes the stamps needed", () => {
+  it("counts toward the next free item, not the raw total", () => {
+    // 7 stamps, then the owner lowers 8 to 5: one free item ready and 2 toward the next.
+    expect(stampsTowardNext({ stamps: 7, stampsNeeded: 5, rewardsReady: 1 })).toBe(2);
+    expect(stampsTowardNext({ stamps: 4, stampsNeeded: 8, rewardsReady: 0 })).toBe(4);
+    expect(stampsTowardNext({ stamps: 10, stampsNeeded: 5, rewardsReady: 2 })).toBe(0);
+  });
+
+  it("call links dial the number as typed or with its country code", () => {
+    expect(callLink("01012345678")).toBe("tel:01012345678");
+    expect(callLink("+20 101 234 5678")).toBe("tel:+201012345678");
   });
 });
