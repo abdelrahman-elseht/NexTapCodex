@@ -370,6 +370,17 @@ export const staffApi = {
   ownerInvitations(businessId: string, signal?: AbortSignal) {
     return api.get<{ grantRevision: number; invitations: Array<{ invitationId: string; businessId: string; invitedEmailKey: string; membershipKind: string; expiresAt: string; createdAt: string; revokedAt: string | null; redeemedAt: string | null }> }>(`${businessPath(businessId)}/owner-invitations`, requestOptions(signal)).then(unwrap);
   },
+  resendOwnerInvitation(businessId: string, invitationId: string, input: { expectedGrantRevision: number; idempotencyKey: string }) {
+    return api.post<Record<string, never>, { invitationId: string; deliveryStatus: "pending" | "processing" | "sent" | "failed" | "unknown"; deliveryError?: string }>(
+      `${businessPath(businessId)}/owner-invitations/${encodeURIComponent(invitationId)}/resend`, {},
+      { headers: { "x-expected-grant-revision": String(input.expectedGrantRevision), "idempotency-key": input.idempotencyKey } },
+    ).then(unwrap);
+  },
+  revokeOwnerInvitation(businessId: string, invitationId: string, input: { expectedGrantRevision: number; idempotencyKey: string }) {
+    return api.request(`${businessPath(businessId)}/owner-invitations/${encodeURIComponent(invitationId)}`, {
+      method: "DELETE", headers: { "x-expected-grant-revision": String(input.expectedGrantRevision), "idempotency-key": input.idempotencyKey },
+    }).then(unwrap);
+  },
   issueOwnerInvitation(businessId: string, input: { email: string; expectedGrantRevision: number; idempotencyKey: string }) {
     return api.post<{ email: string }, { invitationId: string; expiresAt: string; grantRevision: number; deliveryStatus: "pending" | "processing" | "sent" | "failed" | "unknown"; deliveryError?: string }>(
       `${businessPath(businessId)}/owner-invitations`, { email: input.email },

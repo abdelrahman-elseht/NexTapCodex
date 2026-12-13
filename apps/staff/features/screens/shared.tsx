@@ -54,3 +54,22 @@ export function operationError(error: unknown, ar: boolean, reload: () => void) 
   }
   return issue.message;
 }
+
+/**
+ * Confirm a destructive staff action. A failure stays inside the open dialog (role="alert") so it is not hidden
+ * behind the overlay; the dialog closes only after the action succeeds or the person cancels.
+ */
+export function ConfirmDeleteDialog({ open, title, description, confirmLabel, cancelLabel, pending, pendingLabel, error, onCancel, onConfirm, locale }: {
+  open: boolean; title: string; description: string; confirmLabel: string; cancelLabel: string; pending: boolean; pendingLabel?: string; error: string;
+  onCancel: () => void; onConfirm: () => void; locale: "en" | "ar";
+}) {
+  const ar = locale === "ar";
+  return <AlertDialog open={open} onOpenChange={(value) => { if (!value && !pending) onCancel(); }}><AlertDialogContent>
+    <AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{description}</AlertDialogDescription></AlertDialogHeader>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <AlertDialogFooter>
+      <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
+      <AlertDialogAction disabled={pending} onClick={(event) => { event.preventDefault(); onConfirm(); }}>{pending ? (pendingLabel ?? (ar ? "جارٍ الحذف…" : "Deleting…")) : error ? (ar ? "أعد المحاولة" : "Try again") : confirmLabel}</AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent></AlertDialog>;
+}

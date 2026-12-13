@@ -42,6 +42,16 @@ export const failed = (error: unknown, locale: StaffLocale = documentLocale()): 
   return { code: error.code, message: known ? known[index] : error.message, ...(error.requestId ? { requestId: error.requestId } : {}) };
 };
 
+/** Waits until typing pauses before a search value is used, so each keystroke does not send a request. */
+export function useDebouncedValue<T>(value: T, delayMs = 300): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
+}
+
 export function useRequest<T>(load: (signal: AbortSignal) => Promise<{ data: T }>, key: string) {
   const locale = useLocale();
   const [state, setState] = useState<LoadState<T>>({ status: "loading" });

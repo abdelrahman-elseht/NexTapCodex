@@ -25,7 +25,7 @@ const BusinessDirectory = lazy(() => import("./features/business-directory").the
 function StaffRoutes() {
   const { businessId = "" } = useParams();
   return <Routes>
-    <Route path="/" element={<Suspense fallback={<div role="status" className="text-sm text-muted-foreground">Loading business directory…</div>}><BusinessDirectory /></Suspense>} />
+    <Route path="/" element={<Suspense fallback={<RouteLoading />}><BusinessDirectory /></Suspense>} />
     <Route path="/business/:businessId" element={<Suspense fallback={<RouteLoading />}><BusinessWorkspace /></Suspense>} />
     <Route path="/business/:businessId/branches" element={<Suspense fallback={<RouteLoading />}><BranchesScreen /></Suspense>} />
     <Route path="/business/:businessId/profile" element={<Suspense fallback={<RouteLoading />}><ProfileFactoryScreen /></Suspense>} />
