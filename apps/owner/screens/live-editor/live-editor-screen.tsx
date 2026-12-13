@@ -1,6 +1,7 @@
-// Owns the owner Pages route: the customer preview iframe, bridge events, the section and card editor dialogs, and saving.
+// Owns the owner Pages route: the Edit and Customer view preview iframes, bridge events, the section and card editor
+// dialogs, and saving.
 // Excludes rendering the public page (the Worker renders it) and per-section field markup (editors/ owns it).
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { labels } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
@@ -18,6 +19,7 @@ import { PreviewFrame, type PreviewHandle } from "./preview-frame";
 import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setSectionHidden } from "./model-updates";
 import { pageCurrency } from "./editors/currency";
 import { isMovableSection, type ProfileModel } from "./profile-model";
+import { SampleNote } from "./sample-note";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { pick } from "./copy";
@@ -41,23 +43,44 @@ type DialogState = {
 
 
 export default function LiveEditor({ businessId, pageId, locale, onToggleLocale }: ContextProps & { onToggleLocale: () => void }) {
-  const previewRef = useRef<PreviewHandle>(null);
+  const editRef = useRef<PreviewHandle>(null);
+  const customerRef = useRef<PreviewHandle>(null);
   const frameBoxRef = useRef<HTMLDivElement>(null);
+  const backgroundReloadRef = useRef<number | null>(null);
   const [mode, setMode] = useState<PreviewMode>("edit");
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  /** Section ids that show example cards in the preview (from the ready message). */
+  /** Section ids that show example cards in Edit (from the Edit frame's ready message); Customer view hides them. */
   const [samples, setSamples] = useState<ReadonlySet<string>>(new Set());
-  const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => previewRef.current?.reload() });
+  const [editLoaded, setEditLoaded] = useState(false);
+  const [customerLoaded, setCustomerLoaded] = useState(false);
+  const draft = useProfileDraft({ businessId, pageId, locale, onDraftChanged: () => reloadPreviews() });
   const { model, commit } = draft;
   // Edit shows the page with Edit pills and example content; Customer view is the same draft rendered exactly as the
   // published page renders it (the Worker's ?view=customer), so it can be tapped through like a customer would.
-  const previewSrc = ownerPath(businessId, pageId, mode === "customer" ? "/preview?view=customer" : "/preview");
+  // Both frames start loading with the page, alongside the draft, and stay mounted: switching views only shows the
+  // other frame, so it is instant. Customer view loads once Edit has (or at once if the owner switches first).
+  const customerMounted = editLoaded || mode === "customer";
+  const visibleLoaded = mode === "customer" ? customerLoaded : editLoaded;
+
+  useEffect(() => () => { if (backgroundReloadRef.current !== null) window.clearTimeout(backgroundReloadRef.current); }, []);
+
+  /** After a save: the view on screen reloads now and the other one shortly after, so it is current when switched to. */
+  function reloadPreviews() {
+    const [shown, other] = mode === "customer" ? [customerRef, editRef] : [editRef, customerRef];
+    shown.current?.reload();
+    if (backgroundReloadRef.current !== null) window.clearTimeout(backgroundReloadRef.current);
+    backgroundReloadRef.current = window.setTimeout(() => { backgroundReloadRef.current = null; other.current?.reload(); }, 800);
+  }
+
+  function editFrame(): HTMLIFrameElement | null {
+    return frameBoxRef.current?.querySelector<HTMLIFrameElement>('iframe[data-testid="live-editor-preview"]') ?? null;
+  }
 
   /** Converts a rect in preview CSS pixels to viewport pixels, using the iframe's on-screen size. */
   function viewportRect(rect: PreviewRect): PreviewRect | null {
     // Zero-size rects (for example display: contents wrappers) cannot be morphed from; the dialog then fades in.
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const frame = frameBoxRef.current?.querySelector("iframe");
+    const frame = editFrame();
     if (!frame) return null;
     const box = frame.getBoundingClientRect();
     const scale = box.width / (frame.contentWindow?.innerWidth || box.width || 1);
@@ -134,8 +157,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   /** Scrolls the preview to a section the publish check reported and opens its editor. */
   function openSectionFromIssue(section: string) {
     setMode("edit");
-    const frame = frameBoxRef.current?.querySelector("iframe");
-    frame?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
+    editFrame()?.contentDocument?.querySelector(`[data-edit-section="${section}"]`)?.scrollIntoView({ block: "center" });
     if (model) openEditor(section, null, null, model, false);
   }
 
@@ -156,7 +178,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
         publishing={draft.publishing}
         disabled={!model}
         onToggleLocale={onToggleLocale}
-        onModeChange={(next) => { setSamples(new Set()); setMode(next); }}
+        onModeChange={setMode}
         onPublish={() => void draft.publish()}
       />
       <div className="relative flex min-h-0 flex-1 justify-center md:pb-4">
@@ -187,15 +209,11 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             </Button>
           </div>
         )}
-        {draft.loading ? (
-          <div className="flex flex-1 items-center justify-center p-4">
-            <LoadingState label={pick(locale, "Loading your page", "جارٍ تحميل صفحتك")} />
-          </div>
-        ) : draft.loadError ? (
+        {draft.loadError ? (
           <div className="flex flex-1 items-center justify-center p-4">
             <ErrorState error={{ code: "draft_load_failed", message: draft.loadError.message }} onRetry={() => void draft.reload()} />
           </div>
-        ) : !model ? (
+        ) : !draft.loading && !model ? (
           <div className="flex flex-1 items-center justify-center p-4">
             <EmptyState
               title={pick(locale, "No editable page", "لا توجد صفحة قابلة للتحرير")}
@@ -203,16 +221,42 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             />
           </div>
         ) : (
-          <div
-            ref={frameBoxRef}
-            className="relative min-h-0 flex-1 overflow-hidden bg-background md:h-full md:max-h-[844px] md:w-[390px] md:flex-none md:rounded-[2.5rem] md:border md:shadow-xl"
-          >
-            <PreviewFrame
-              ref={previewRef}
-              src={previewSrc}
-              title={mode === "customer" ? pick(locale, "Your page as customers will see it", "صفحتك كما سيراها العملاء") : pick(locale, "Your page, ready to edit", "صفحتك جاهزة للتعديل")}
-              onMessage={handleBridge}
+          <div className="flex min-h-0 w-full flex-1 flex-col md:w-[390px] md:flex-none">
+            <SampleNote
+              locale={locale}
+              mode={mode}
+              samples={samples}
+              onAdd={(section) => openSectionFromIssue(section)}
             />
+            <div
+              ref={frameBoxRef}
+              className="relative min-h-0 flex-1 overflow-hidden bg-background md:max-h-[844px] md:rounded-[2.5rem] md:border md:shadow-xl"
+            >
+              <PreviewFrame
+                ref={editRef}
+                src={ownerPath(businessId, pageId, "/preview")}
+                title={pick(locale, "Your page, ready to edit", "صفحتك جاهزة للتعديل")}
+                hidden={mode !== "edit"}
+                onLoaded={() => setEditLoaded(true)}
+                onMessage={handleBridge}
+              />
+              {customerMounted && (
+                <PreviewFrame
+                  ref={customerRef}
+                  src={ownerPath(businessId, pageId, "/preview?view=customer")}
+                  title={pick(locale, "Your page as customers will see it", "صفحتك كما سيراها العملاء")}
+                  hidden={mode !== "customer"}
+                  testId="live-editor-customer-preview"
+                  onLoaded={() => setCustomerLoaded(true)}
+                  onMessage={() => undefined}
+                />
+              )}
+              {(!visibleLoaded || draft.loading) && (
+                <div className="absolute inset-0 flex items-center justify-center bg-background p-4">
+                  <LoadingState label={pick(locale, "Loading your page", "جارٍ تحميل صفحتك")} />
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -225,7 +269,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           onRequestClose={closeDialog}
           onClosed={() => {
             setDialog(null);
-            frameBoxRef.current?.querySelector("iframe")?.focus();
+            editFrame()?.focus();
           }}
         >
           {isExternalSection(active.section) ? (
@@ -235,7 +279,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
               item={active.item}
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}
-              onSaved={() => { closeDialog(); previewRef.current?.reload(); }}
+              onSaved={() => { closeDialog(); reloadPreviews(); }}
               onCancel={closeDialog}
             />
           ) : (
