@@ -32,9 +32,9 @@ export const DEMO_APPS = ["staff", "owner"];
 export const APP_ASSET_HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n";
 // The Worker answers these paths first, as the local demo's Vite proxy sends them to the Worker
 // (apps/shared/dev-worker-proxy.ts); every other path is the app's files, with its index.html for app pages.
-const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/health", "/diagnostics"];
+export const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/health", "/diagnostics"];
 
-async function compatibilityDate() {
+export async function compatibilityDate() {
   const date = /"compatibility_date":\s*"([\d-]+)"/.exec(await readFile(join(root, "wrangler.jsonc"), "utf8"))?.[1];
   if (!date) throw new Error("build-demo-hosted: compatibility_date not found in wrangler.jsonc");
   return date;
@@ -92,7 +92,7 @@ export function assertDemoOnly(config) {
   if (config.triggers || config.services) throw new Error("build-demo-hosted: the demo has no crons and no service bindings");
 }
 
-async function copyNoClash(from, to) {
+export async function copyNoClash(from, to) {
   for (const entry of await readdir(from, { withFileTypes: true })) {
     const source = join(from, entry.name), target = join(to, entry.name);
     if (entry.isDirectory()) {
