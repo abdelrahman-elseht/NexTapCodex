@@ -10,7 +10,8 @@ import { verifiedOfferLines } from "../domain/order-deals";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
-import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { cardToken as makeCardToken, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { lab } from "../costlab/hook";
 import { createGroupClaims, createOrderClaim, deleteOrderClaim, guestCard, isCardToken, MAX_GROUP_MEMBERS, type GroupMemberClaim } from "../domain/loyalty-guest";
 type App = { Bindings: Env; Variables: AppVariables };
 
@@ -135,8 +136,13 @@ router.post("/api/pager/:slug", async (c) => {
   // The order's id is the guest phone's idempotency key, so the same order sent twice (or scanned by a waiter after it
   // arrived) is one order: the second copy writes nothing and rings no one.
   const orderId = order.idempotencyKey.toLowerCase();
+  // Cost lab only: the claim and the order's summary ride in the guard's own row (costlab/guard-object.ts), no D1 write.
+  const labKey = lab.ns && phone && page.loyaltyOn === 1 ? await labPhoneKey(c.env, page.businessId, phone) : null;
+  const labExtra = lab.ns ? { labClaim: labKey ? { phoneKey: labKey, last3: phone!.slice(-3), firstName: order.customerName?.trim().split(/\s+/)[0]?.slice(0, 40) || null } : null,
+    labSummary: lab.summaries ? JSON.stringify({ m: order.mode, ...(order.customerName ? { n: order.customerName } : {}), i: order.items.map((i) => [i.name, i.quantity]),
+      ...(offers.length ? { o: order.offers } : {}) }) : null } : {};
   const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
-    repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes } });
+    repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes }, ...labExtra });
   if (!guard.ok) {
     if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
@@ -146,7 +152,7 @@ router.post("/api/pager/:slug", async (c) => {
   }
   // With a number and loyalty on, the order can be stamped with one tap and the guest's phone gets its private card token
   // (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
-  const cardToken = phone ? await orderClaim(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, phone, name: order.customerName ?? "" }) : null;
+  const cardToken = lab.ns ? (labKey ? await makeCardToken(loyaltyCardSecret(c.env), page.businessId, labKey, "view") : null) : phone ? await orderClaim(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, phone, name: order.customerName ?? "" }) : null;
   const group = !remote && order.members?.length && page.loyaltyOn === 1
     ? await groupClaims(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, owner: phone, members: order.members, items: order.items }) : 0;
   const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}),
@@ -217,6 +223,10 @@ router.post("/api/pager/:slug/cancel", async (c) => {
   }
   return c.json({ state: "cancelled" });
 });
+
+async function labPhoneKey(env: Env, businessId: string, phone: string): Promise<string | null> {
+  try { return await phoneKey(loyaltyPhoneSecret(env), businessId, phone); } catch { return null; }
+}
 
 export async function orderClaim(env: Env, input: { orderId: string; businessId: string; pageId: string; phone: string; name: string }): Promise<string | null> {
   let secret: string;

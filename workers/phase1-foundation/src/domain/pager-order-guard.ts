@@ -2,6 +2,8 @@
 // cap on waiting orders per table, both per-business owner settings (domain/order-limits.ts: default 2 minutes and 3
 // orders, migration 0036), and a flag on orders from a phone that staff ignored or that kept hitting the limits.
 // Stores no order content (see migration 0023). The Worker's rate limiters (routes/pager.ts) still run first.
+import { lab, labStub } from "../costlab/hook";
+import type { LabClaim } from "../costlab/guard-object";
 import type { D1Database } from "@cloudflare/workers-types";
 import { orderLimitsOrDefault } from "./order-limits";
 import { pruneOldest } from "./prune-oldest";
@@ -64,13 +66,15 @@ type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: n
  * defaults. A phone gap of 0 minutes lets a phone order again at once.
  * orderId: the id the guest's phone gave the order; the first copy of an id wins, a second writes nothing. */
 export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; address?: string; newDevice?: boolean; repeatKey?: string; now?: number; newId?: () => string; orderId?: string;
-  limits?: { tableWaitingMax?: unknown; phoneGapMinutes?: unknown } | null }): Promise<GuardResult> {
+  limits?: { tableWaitingMax?: unknown; phoneGapMinutes?: unknown } | null; labClaim?: LabClaim | null; labSummary?: string | null }): Promise<GuardResult> {
   const now = input.now ?? Date.now();
   const newId = input.newId ?? (() => crypto.randomUUID());
   const orderId = input.orderId ?? newId();
   const table = tableKey(input.table);
   const { tableWaitingMax, phoneGapMinutes } = orderLimitsOrDefault(input.limits);
   const deviceGapMs = phoneGapMinutes * 60_000;
+  if (lab.ns) return labStub(input.pageId).guard({ table, device: input.device, address: input.address ?? null, newDevice: Boolean(input.newDevice),
+    repeatKey: input.repeatKey ?? null, orderId, tableWaitingMax, deviceGapMs, now, claim: input.labClaim ?? null, summary: input.labSummary ?? null });
   // created_at > now matches no earlier order, so a 0 gap never holds the phone.
   const deviceSince = now - deviceGapMs;
   const waitingSince = now - waitingWindowMs;
@@ -122,6 +126,7 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
  * that phone). No limits apply (staff chose to send it), but the first copy of an id still wins: false when the order
  * already reached the restaurant (sent from the guest's phone, or scanned before), and nothing is written. */
 export async function takeScannedOrder(db: D1Database, input: { pageId: string; table: string; device: string; orderId: string; now?: number }): Promise<boolean> {
+  if (lab.ns) return labStub(input.pageId).takeScanned({ table: tableKey(input.table), device: input.device, orderId: input.orderId, now: input.now ?? Date.now() });
   const row = await db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at)
       SELECT ?1,?2,?3,?4,'waiting',?5 WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1) RETURNING id`)
     .bind(input.orderId, input.pageId, tableKey(input.table), input.device, input.now ?? Date.now()).first();
@@ -130,6 +135,7 @@ export async function takeScannedOrder(db: D1Database, input: { pageId: string; 
 
 /** The ring reached no phone: the order never happened, so it must not hold the guest's next try or the table's place. */
 export async function releaseOrder(db: D1Database, pageId: string, orderId: string): Promise<void> {
+  if (lab.ns) { await labStub(pageId).release(orderId); return; }
   await db.prepare("DELETE FROM pager_order_guard WHERE id=? AND page_id=? AND state='waiting'").bind(orderId, pageId).run();
 }
 
@@ -143,6 +149,7 @@ export type MarkResult = { ok: true } | { ok: true; already: ClosedBefore } | { 
  * (or that the guest cancelled it). Ignore still works on a confirmed order, and Confirm on an ignored one.
  * { ok: false } when the order is not on this page or is too old to be kept. One D1 round trip. */
 export async function markPagerOrder(db: D1Database, pageId: string, orderId: string, action: "done" | "ignore", by = ""): Promise<MarkResult> {
+  if (lab.ns) return labStub(pageId).mark(orderId, action, by);
   if (action === "ignore") {
     const result = await db.prepare("UPDATE pager_order_guard SET state='ignored' WHERE id=? AND page_id=? AND state IN ('waiting','done','ignored') AND guest_cancelled=0")
       .bind(orderId, pageId).run();
@@ -164,6 +171,7 @@ export async function markPagerOrder(db: D1Database, pageId: string, orderId: st
  * is not on this page or was pruned. One D1 read; the order id (a random UUID only the guest's phone and staff phones
  * know) is the guest's key. */
 export async function guestOrderState(db: D1Database, slug: string, orderId: string): Promise<"waiting" | "confirmed" | "cancelled" | null> {
+  if (lab.ns) { const page = await labPage(db, slug); return page ? labStub(page).state(orderId) : null; }
   const row = await db.prepare(`SELECT g.state,g.guest_cancelled AS guestCancelled FROM pager_order_guard g JOIN slug_registry s ON s.page_id=g.page_id
     WHERE s.slug=? AND g.id=?`).bind(slug, orderId).first<{ state: string; guestCancelled: number }>();
   if (!row || row.state === "blocked") return null;
@@ -174,10 +182,15 @@ export async function guestOrderState(db: D1Database, slug: string, orderId: str
 /** The guest tapped "Waiter took my order": a waiting order closes ('done', so its table place frees) as cancelled by the
  * guest. Returns the page and the table key for the staff notice, or null when the order is not waiting any more. */
 export async function cancelGuestOrder(db: D1Database, slug: string, orderId: string): Promise<{ pageId: string; table: string } | null> {
+  if (lab.ns) { const page = await labPage(db, slug); const row = page ? await labStub(page).cancel(orderId) : null; return row && page ? { pageId: page, table: row.table } : null; }
   const row = await db.prepare(`UPDATE pager_order_guard SET state='done',guest_cancelled=1
     WHERE id=?2 AND state='waiting' AND page_id=(SELECT page_id FROM slug_registry WHERE slug=?1) RETURNING page_id AS pageId,table_key AS tableKey`)
     .bind(slug, orderId).first<{ pageId: string; tableKey: string }>();
   return row ? { pageId: row.pageId, table: row.tableKey } : null;
+}
+
+async function labPage(db: D1Database, slug: string): Promise<string | null> {
+  return (await db.prepare("SELECT page_id FROM slug_registry WHERE slug=?").bind(slug).first<{ page_id: string }>())?.page_id ?? null;
 }
 
 /** Hourly cron: removes rows past retention until caught up, 2,000 a round and at most 20 rounds a run

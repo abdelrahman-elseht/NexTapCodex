@@ -6,6 +6,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { localDay, PROGRAM_SELECT, programFromRow, type LoyaltyCardView, type LoyaltyProgram, type ProgramRow, type StampActor } from "./loyalty";
 import { cardToken } from "./loyalty-keys";
+import { lab, labStub, uuidv7 } from "../costlab/hook";
 
 type ClaimRow = { phone_key: string; phone_last3: string; first_name: string | null; stamped_at: string | null };
 type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null };
@@ -36,6 +37,7 @@ export type OrderStampResult = { card: LoyaltyCardView; last3: string; shareToke
  * same as stampOrder's: order_not_found, already_stamped, loyalty_off, too_soon, cashier_daily_cap.
  */
 export async function stampSingleOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, since: string): Promise<OrderStampResult> {
+  if (lab.ns) return labStampSingleOrder(db, secret, actor, orderId, idempotencyKey, now, since);
   const at = now.toISOString();
   const claimKey = "(SELECT phone_key FROM loyalty_order_claims WHERE order_id=? AND business_id=? AND page_id=?)";
   // Round trip 1: take the order (one write, so a second tap at once finds it taken), and read what the rules need.
@@ -115,4 +117,53 @@ export async function stampSingleOrder(db: D1Database, secret: string, actor: St
   }
   if (!card) throw new DomainError("too_soon", 409);
   throw new DomainError("too_soon", 409, undefined, { card: await viewOf(db, actor.businessId, key, card, program, now) });
+}
+
+/**
+ * Cost lab only: the same stamp with the claim and the order's state in the page's Durable Object (costlab/guard-object.ts).
+ * The object takes the claim and closes the order in one write while D1 reads the program; D1 then writes only the card and
+ * the event (a time-ordered id). Refusals hand the claim back and answer too_soon or the cap without the detailed card.
+ */
+async function labStampSingleOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, since: string): Promise<OrderStampResult> {
+  const at = now.toISOString();
+  const stub = labStub(actor.pageId);
+  const [taken, reads] = await Promise.all([
+    stub.takeClaim(orderId, Date.parse(since), at, actor.cashierName),
+    db.batch([db.prepare(PROGRAM_SELECT).bind(actor.businessId), db.prepare("SELECT timezone FROM business_pages WHERE id=?").bind(actor.pageId)]),
+  ]);
+  if (taken === "known") throw new DomainError("already_stamped", 409);
+  if (!taken) throw new DomainError("order_not_found", 404);
+  const handBack = () => stub.handBack(orderId, at, taken.prevState);
+  const program = programFromRow(reads[0]?.results?.[0] as ProgramRow | undefined);
+  if (!program.enabled) { await handBack(); throw new DomainError("loyalty_off", 409); }
+  const cutoff = new Date(now.getTime() - program.cooldownMinutes * 60_000).toISOString();
+  const day = localDay(now, (reads[1]?.results?.[0] as { timezone?: string } | undefined)?.timezone ?? "Africa/Cairo");
+  const eventId = uuidv7(now.getTime());
+  const { phoneKey: key, last3, firstName: name } = taken.claim;
+  const capOk = `(?1 IS NULL OR (SELECT COUNT(*) FROM loyalty_events WHERE business_id=?2 AND local_day=?3 AND cashier_id=?1 AND kind='stamp' AND undone_at IS NULL) < ?4)`;
+  const capArgs = [actor.cashierId, actor.businessId, day, program.cashierDailyCap] as const;
+  const results = await db.batch([
+    db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
+      SELECT ?5,?2,?6,?7,?8,0,0,?9,?9 WHERE ${capOk} ON CONFLICT(business_id,phone_key) DO NOTHING`)
+      .bind(...capArgs, crypto.randomUUID(), key, last3, name, at),
+    db.prepare(`UPDATE loyalty_cards SET stamps=stamps+1, last_stamp_at=?5, updated_at=?5, first_name=COALESCE(first_name,?6)
+      WHERE business_id=?2 AND phone_key=?7 AND (last_stamp_at IS NULL OR ?8=0 OR last_stamp_at<=?9)
+      AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?2 AND idempotency_key=?10) AND ${capOk}`)
+      .bind(...capArgs, at, name, key, program.cooldownMinutes, cutoff, idempotencyKey),
+    db.prepare(`INSERT INTO loyalty_events (id,business_id,page_id,card_id,kind,cashier_id,cashier_name,idempotency_key,local_day,created_at)
+      SELECT ?,?,?,id,'stamp',?,?,?,?,? FROM loyalty_cards WHERE business_id=? AND phone_key=? AND last_stamp_at=?
+      AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
+      .bind(eventId, actor.businessId, actor.pageId, actor.cashierId, actor.cashierName, idempotencyKey, day, at, actor.businessId, key, at, actor.businessId, idempotencyKey),
+    db.prepare(CARD_SELECT).bind(actor.businessId, key),
+    db.prepare("SELECT id FROM loyalty_events WHERE id=?").bind(eventId),
+    db.prepare(LAST_UNDOABLE).bind(actor.businessId, key, new Date(now.getTime() - program.undoMinutes * 60_000).toISOString()),
+  ]);
+  const card = (results[3]?.results?.[0] as CardRow | undefined) ?? null;
+  if (card && results[4]?.results?.length) {
+    const last = (results[5]?.results?.[0] as { id: string } | undefined)?.id ?? null;
+    return { card: cardView(card, program, last, now), last3, shareToken: await cardToken(secret, actor.businessId, key),
+      rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
+  }
+  await handBack();
+  throw new DomainError("too_soon", 409);
 }
