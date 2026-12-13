@@ -114,11 +114,11 @@ describe("static public host in R2", () => {
     const pageObject = await rawBucket.get("b/static-page");
     expect(pageObject).not.toBeNull();
     expect(await pageObject!.text()).toBe(html);
-    expect(pageObject!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
+    expect(pageObject!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=3600" });
     expect(pageObject!.customMetadata?.publicationId).toBe(first.publicationId);
     expect(await rawDb.prepare("SELECT COUNT(*) AS n FROM static_page_sync").first<{ n: number }>()).toEqual({ n: 0 });
     // Its free-item page is written beside it, with the same page policy (it holds business-level facts only).
-    expect((await rawBucket.head("b/static-page/free"))?.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
+    expect((await rawBucket.head("b/static-page/free"))?.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=3600" });
 
     // The photo is at the path the page links to, and the plain files the page loads by name are stored.
     const mediaPath = /(\/media\/[A-Za-z0-9_%.-]+\.avif)/.exec(html)?.[1];
@@ -143,7 +143,7 @@ describe("static public host in R2", () => {
     const staticViewCounts = snapshot();
     expect(served.status).toBe(200);
     expect(await served.text()).toBe(html);
-    expect(served.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=60");
+    expect(served.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=3600");
     const etag = served.headers.get("etag")!;
     expect((await request("/b/static-page", "GET", undefined, { "if-none-match": etag })).status).toBe(304);
     expect((await request(mediaPath!)).status).toBe(200);

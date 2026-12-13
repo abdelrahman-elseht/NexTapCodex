@@ -13,9 +13,10 @@ import { publicProfileUrlForSlug } from "./public-page-url";
 import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
 import type { SiteAssetSource } from "./publication-site-assets";
 
-/** Same as the static export's page policy (scripts/public-cache-policy.mjs). Publish purges the edge copy, and the
- *  service worker always asks the network first, so a phone that was online sees the new version. */
-export const STATIC_PAGE_CACHE_CONTROL = "public, max-age=60, s-maxage=60";
+/** Phones keep a page 60 s, as in the static export (scripts/public-cache-policy.mjs); Cloudflare's edge keeps it an hour,
+ *  because publish purges the edge copy by URL, so the hour only matters if a purge fails. A one-hour edge copy keeps R2
+ *  reads for pages near zero (cost plan, 99% cache target). The service worker always asks the network first. */
+export const STATIC_PAGE_CACHE_CONTROL = "public, max-age=60, s-maxage=3600";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const HTML = "text/html; charset=utf-8";
 
