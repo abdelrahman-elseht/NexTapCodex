@@ -288,6 +288,27 @@ describe("phone.js on checkout", () => {
     expect(JSON.parse(h.store.get("nextap:guest")!)).toMatchObject({ phone: "010 1234 5678" });
   });
 
+  it("hands an order the server saved to the cart, which keeps it on the page until staff confirm it", async () => {
+    const h = harness({ store: { "nextap:cart:p1": JSON.stringify({ lines: [{ name: "Latte", qty: 1, options: [] }] }) },
+      answers: [{ status: 202, body: { orderId: "11111111-1111-4111-8111-111111111111" } }] });
+    const kept: [unknown, Record<string, unknown>][] = [];
+    h.context.SiteCartSent = (id: unknown, body: Record<string, unknown>) => kept.push([id, body]);
+    h.inputs.get("cart-phone")!.value = "01012345678";
+    h.receipt().tap();
+    await h.context.SiteOrderSending;
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.[0]).toBe("11111111-1111-4111-8111-111111111111");
+    expect(kept[0]?.[1]).toMatchObject({ mode: "delivery", phone: "01012345678", items: [{ name: "Latte", quantity: 1 }] });
+
+    const refused = harness({ answers: [{ status: 503, body: { error: "staff_unavailable" } }] });
+    const none: unknown[] = [];
+    refused.context.SiteCartSent = (id: unknown) => { if (id) none.push(id); };   // no id: cart.js keeps nothing
+    refused.inputs.get("cart-phone")!.value = "01012345678";
+    refused.receipt().tap();
+    await refused.context.SiteOrderSending;
+    expect(none).toEqual([]);
+  });
+
   it("sends at once on a tap on Open WhatsApp, and never after Cancel or a stopped tap", async () => {
     const tapped = harness({ mode: "pickup" });
     tapped.inputs.get("cart-phone")!.value = "01012345678";
@@ -355,6 +376,14 @@ describe("the cart without phone.js", () => {
     expect(cart).toContain("if (phoneText && !SitePhone.valid(phoneText))");
     expect(cart).toContain("...(phoneText ? { phone: SitePhone.clean(phoneText) } : {})");
     expect(cart).toContain("SitePhone.remember(phoneText, reply)");
+  });
+
+  it("keeps a saved delivery or pickup order like a table order, and waits for its answer before opening WhatsApp", () => {
+    expect(cart).toContain("window.SiteCartSent = keepSentOrder;");
+    expect(cart).toContain("keepSentOrder(saved, body);");
+    expect(cart).toContain("if (!id) return;");
+    expect(cart).toContain("JSON.stringify({ id, at: Date.now(), body: { ...body, idempotencyKey: undefined } })");
+    expect(cart).toContain("Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; });");
   });
 
   it("asks for no number by itself: until phone.js is in, or if it never loads, Confirm needs only the cart's own fields", () => {

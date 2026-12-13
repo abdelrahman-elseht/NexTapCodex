@@ -135,16 +135,19 @@
     if (!link || !mode || !valid(number) || !endpoint) return;
     const value = id => (document.getElementById(id)?.value || '').trim();
     const detail = mode === 'delivery' ? value('cart-address') : detailsEl.querySelector('.pickup-text')?.textContent || '';
-    const saved = read(`nextap:cart:${data.catalog?.pageId}`);
-    const lines = globalThis.SiteCartOrder?.fromStored(saved, Date.now()) || [];
+    const lines = globalThis.SiteCartOrder?.fromStored(read(`nextap:cart:${data.catalog?.pageId}`), Date.now()) || [];
     let sent = false;
     const send = () => {
       if (sent || !host.isConnected) return;
       sent = true;
       write('nextap:guest', { ...(read('nextap:guest') || {}), phone: number.trim() });
-      fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(orderBody({ mode, phone: number, name: value('cart-name'), detail, building: value('cart-building'), instructions: value('cart-instructions'), note: value('cart-note-text'), lines })) })
-        .then(response => response.json())
-        .then(reply => { if (typeof reply.cardToken === 'string') write(CARD_KEY, reply.cardToken); })
+      const body = orderBody({ mode, phone: number, name: value('cart-name'), detail, building: value('cart-building'), instructions: value('cart-instructions'), note: value('cart-note-text'), lines });
+      // saved by the server: the order waits on this page until staff confirm it, as a table order does (cart.js SiteCartSent)
+      globalThis.SiteOrderSending = fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        .then(response => response.json().then(reply => {
+          if (typeof reply.cardToken === 'string') write(CARD_KEY, reply.cardToken);
+          globalThis.SiteCartSent?.(reply.orderId, body);   // only a saved order (202) has an id
+        }))
         .catch(() => {});
     };
     link.addEventListener('click', e => { if (!e.defaultPrevented) send(); });

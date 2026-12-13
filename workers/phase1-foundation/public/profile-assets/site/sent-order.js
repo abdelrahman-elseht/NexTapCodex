@@ -1,4 +1,4 @@
-/* A table order the server saved, kept on this phone until staff confirm it (owner-approved 2026-12-12). cart.js stores it
+/* An order the server saved (a table order, or a delivery or pickup order as the guest leaves for WhatsApp), kept on this phone until staff confirm it (owner-approved 2026-12-12). cart.js stores it
    under 'nextap:sent:<slug>' ({ id, at, body }: the order id, when it was sent, and the request body) as the cart empties,
    and loads this file then, or on a later visit while one is kept. The order shows locked on the cart page: "Sent, waiting
    for the restaurant". It asks the server a few times (20 s, 1, 2, 4 and 6 minutes after sending), when the guest comes back
@@ -43,7 +43,7 @@
         ${late ? `<button class="cf-done" type="button" data-sent="again">${esc(armed ? w.sure : w.again)}</button>` : ''}
       </div>
       ${late && tel ? `<a class="cf-ghost" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
-      <button class="cf-ghost" type="button" data-sent="waiter">${esc(w.waiter)}</button>`}`;
+      ${order.body.mode && order.body.mode !== 'dine_in' ? '' : `<button class="cf-ghost" type="button" data-sent="waiter">${esc(w.waiter)}</button>`}`}`;
   };
 
   const close = () => { drop(); clearTimeout(timer); host?.remove(); host = null; };

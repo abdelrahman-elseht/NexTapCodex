@@ -33,7 +33,8 @@ describe("gallery photo window", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
     expect(html.match(/<button class="gallery-card" type="button" data-md-trigger aria-controls="gallery-view"/g)).toHaveLength(3);
     expect(html).toContain('<dialog class="md-dialog sheet-dialog" id="gallery-view"');
-    const templates = [...html.matchAll(/<template>(.*?)<\/template>/g)].map((m) => (m[1] ?? "").match(/class="gallery-extra"/g)?.length ?? 0);
+    const templates = [...html.matchAll(/<template>(.*?)<\/template>/g)].map((m) => (m[1] ?? "").match(/class="gallery-extra[ "]/g)?.length ?? 0);
+    // an extra with a blurred preview carries one more class after gallery-extra
     expect(templates).toEqual([8, 2, 4]);
     expect(html).toContain('alt="Coffee at the bar" width="460" height="264" decoding="async"');
   });

@@ -42,6 +42,14 @@ connected phone).
 On-site orders from the customer demo (`/local/preview/site`) go to the seeded page `synthetic-profile`. That page is never
 published, so the order route accepts it unpublished only in a Worker with `APP_ENV=local` and `LOCAL_DEMO_PAGE_SLUG` naming
 it (routes/pager.ts); every real page still has to be published. The receipt says Sent once a connected phone took the push.
+Delivery and pickup orders go to the same phones when the guest leaves for WhatsApp. Every order the server saved, of any
+kind, stays locked on the customer page until staff confirm it, then clears (cart.js keepSentOrder, sent-order.js).
+
+## Loyalty on the demo
+
+The seed turns stamps on for the demo business: 8 stamps for a free coffee, no wait between stamps (owner-link.sql, `INSERT OR
+IGNORE`, so settings the owner saved in the demo stay). An order with a WhatsApp number (required for delivery and pickup,
+optional on-site) shows a stamp button on its order card in the pager; the owner's Loyalty stamps screen sets the program.
 
 On an iPhone the owner app has to be added to the Home Screen (Share > Add to Home Screen) and opened from there before
 it can connect, as on the real site.

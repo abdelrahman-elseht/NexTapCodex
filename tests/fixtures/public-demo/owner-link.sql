@@ -43,3 +43,9 @@ INSERT OR IGNORE INTO owner_page_module_assignments(page_id,module_id,assigned,r
 SELECT 'page-test-001',m.module_id,1,1,'2026-12-12T00:00:00.000Z'
 FROM (SELECT 'profile' AS module_id UNION ALL SELECT 'catalog' UNION ALL SELECT 'analytics' UNION ALL SELECT 'wifi_leads' UNION ALL SELECT 'schedule') m
 WHERE EXISTS (SELECT 1 FROM business_pages WHERE id='page-test-001');
+
+-- Loyalty stamps on, as the customer demo page shows them ("Collect 8 stamps, get a free coffee"), so orders with a
+-- WhatsApp number come to the owner's order cards with a stamp button (every order type). No wait between two stamps of
+-- one number, for testing. Kept once the owner saves the program on the Loyalty stamps screen.
+INSERT OR IGNORE INTO loyalty_programs (business_id, enabled, stamps_needed, reward_en, reward_ar, cooldown_minutes, updated_at)
+VALUES ('biz-test-001', 1, 8, 'A free coffee', 'قهوة مجانية', 0, '2026-12-12T00:00:00.000Z');

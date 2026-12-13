@@ -446,9 +446,18 @@
     }));
     else { try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage is optional */ } }
     window.Cart = { add: addItem, edit: updateItem };
-    // a table order sent earlier and not yet confirmed shows again (sent-order.js)
+    // an order sent earlier and not yet confirmed shows again (sent-order.js)
     const SENT_KEY = `nextap:sent:${SITE_RAW.publicPageSlug}`;
     try { if (localStorage.getItem(SENT_KEY)) window.SiteSentOrder?.(); } catch { /* storage is optional */ }
+    // An order the server saved (its id and the request body), kept as { id, at, body } on this phone until staff confirm
+    // it, and the cart empties for a next round. Table orders call it here; delivery and pickup orders from phone.js once
+    // their order reaches staff phones. No id: nothing was saved, and the cart stays as it was.
+    const keepSentOrder = (id, body) => {
+      if (!id) return;
+      try { localStorage.setItem(SENT_KEY, JSON.stringify({ id, at: Date.now(), body: { ...body, idempotencyKey: undefined } })); } catch { /* storage is optional */ }
+      ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.();
+    };
+    window.SiteCartSent = keepSentOrder;
 
     paintOrder();
 
@@ -604,7 +613,12 @@
           document.getElementById(rule.input)?.closest('.cart-card')?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
           return true;
         };
-        const openWhatsApp = () => { if (!pickupGone()) location.href = waUrl; };
+        // the order to staff phones (phone.js) left a second ago: its answer is waited for, at most 1.5 s, so the order is kept
+        // on this page before the tab goes to WhatsApp
+        const openWhatsApp = () => {
+          if (pickupGone()) return;
+          Promise.race([window.SiteOrderSending, new Promise(done => setTimeout(done, 1500))]).finally(() => { location.href = waUrl; });
+        };
         // Cancel closes the receipt and returns to the cart; nothing is sent and the cart is unchanged
         cancel.addEventListener('click', () => {
           stopped = true;
@@ -696,11 +710,11 @@
           return;
         }
         button.disabled = true;
-        let sent = false, saved = null;
+        let sent = false, saved, body;   // saved: the id of an order the server took
         try {
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
           if (endpoint) {
-            const body = { ...SitePagerRequest.body({
+            body = { ...SitePagerRequest.body({
               tableNumber: details.tableNumber,
               customerName: details.name,
               note: details.note,
@@ -739,17 +753,14 @@
             // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
             if (sent) {
               const reply = await response.json().catch(() => ({}));
-              saved = { id: reply.orderId, at: Date.now(), body: { ...body, idempotencyKey: undefined } };
+              saved = reply.orderId;
               if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
             }
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }
         finally { button.disabled = waiting; }
         showConfirmReceipt(sent);
-        if (saved?.id) {
-          try { localStorage.setItem(SENT_KEY, JSON.stringify(saved)); } catch { /* storage is optional */ }
-          ITEMS.length = 0; saveCart(); paintOrder(); window.SiteSentOrder?.();
-        }
+        keepSentOrder(saved, body);
         return;
       }
       showConfirmReceipt();

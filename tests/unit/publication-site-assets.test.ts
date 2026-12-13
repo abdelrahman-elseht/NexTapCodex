@@ -95,7 +95,8 @@ describe("content-hashed site files on a published page", () => {
     const shell = (html: string) => /src="(\/profile-assets\/site\/shell\.[a-f0-9]{16}\.js)"/.exec(html)?.[1];
     expect(shell(changed.html)).toBeDefined();
     expect(shell(changed.html)).not.toBe(shell(first.html));
-    expect(changed.html.replace(/shell\.[a-f0-9]{16}/, "")).toBe(first.html.replace(/shell\.[a-f0-9]{16}/, ""));
+    // the shell is named twice (its early preload and its script tag), so every mention changes and nothing else does
+    expect(changed.html.replace(/shell\.[a-f0-9]{16}/g, "")).toBe(first.html.replace(/shell\.[a-f0-9]{16}/g, ""));
   });
 
   it("keeps the plain name of a file the deployment does not have", async () => {
