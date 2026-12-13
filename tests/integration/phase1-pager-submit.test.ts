@@ -318,6 +318,22 @@ describe("guest pager submission", () => {
       expect((await submit(delivery({ instructions: "x".repeat(101) }))).status).toBe(400);
     });
 
+    it("sends staff only the published offers that are live today, named by the server", async () => {
+      await addSubscription("s1");
+      const orderDeals = [{ id: "bogo", kind: "buy_get", on: true, buy: 1, get: 1, productIds: ["p1"] }, { id: "fd", kind: "free_delivery", on: true },
+        { id: "old", kind: "free_delivery", on: true, to: "2020-01-01" }, { id: "off", kind: "buy_get", on: false, buy: 2, get: 1, productIds: ["p1"] }];
+      await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'").bind(JSON.stringify({ profile: { orderDeals } })).run();
+      expect((await submit(delivery({ offers: ["bogo", "fd", "old", "off", "made-up"] }))).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ offers: ["Buy 1 get 1 free", "Free delivery"] });
+      // free delivery never shows on a table order; an order whose offers are all unknown shows none
+      expect((await submit({ ...goodBody, idempotencyKey: crypto.randomUUID(), offers: ["fd", "bogo"] })).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ offers: ["Buy 1 get 1 free"] });
+      expect((await submit(delivery({ offers: ["made-up"] }))).status).toBe(202);
+      expect((await sent()).at(-1)).not.toHaveProperty("offers");
+      // free text (an invented discount) is refused outright
+      expect((await submit(delivery({ offers: ["Everything free -500 EGP"] }))).status).toBe(400);
+    });
+
     it("lets the owner choose whether counter mode rings for delivery and pickup orders, and remembers it", async () => {
       await addSubscription("s1");
       expect(await settings()).toBe(true);

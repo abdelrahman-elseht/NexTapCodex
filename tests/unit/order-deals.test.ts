@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { dealIsLive, validateOrderDeals, type OrderDeal } from "../../workers/phase1-foundation/src/domain/order-deals";
+import { dealIsLive, validateOrderDeals, verifiedOfferLines, type OrderDeal } from "../../workers/phase1-foundation/src/domain/order-deals";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { siteCartSettings } from "../../workers/phase1-foundation/src/profile-ui/site/site-cart-settings";
 
@@ -87,5 +87,27 @@ describe("cart applies the offers", () => {
     const text = cart.orderMessage({ language: "en", modeId: "pickup", details: "x", orderNo: 1, items: [], rows: cart.chargeRows(charges, "pickup", computed), totalMinor: computed.totalMinor, currency: "EGP", words: {} });
     expect(text).toContain("Buy 1 get 1 free: -50.00 EGP");
     expect(text).toContain("Total: 55.00 EGP");
+  });
+});
+
+describe("verifiedOfferLines (the order route's check)", () => {
+  const published: OrderDeal[] = [{ id: "mon", kind: "buy_get", on: true, buy: 1, get: 1, productIds: ["p1"], days: [1] },
+    { id: "fd", kind: "free_delivery", on: true, from: "2026-12-14" }];
+  // 23:30 UTC on Sunday Dec 13 is already Monday Dec 14 in Cairo: the page's zone decides, never the phone's clock
+  const now = new Date("2026-12-13T23:30:00Z");
+  const check = (ids: string[], mode: "dine_in" | "delivery" = "delivery", timeZone = "Africa/Cairo") =>
+    verifiedOfferLines(published, ids, { mode, now, timeZone, language: "en" });
+
+  it("keeps only published offers live today in the page's time zone", () => {
+    expect(check(["mon", "fd", "nope"])).toEqual(["Buy 1 get 1 free", "Free delivery"]);
+    expect(check(["mon", "fd"], "delivery", "UTC")).toEqual([]);
+    expect(check(["fd"], "dine_in")).toEqual([]);
+    expect(check(["mon", "mon"])).toEqual(["Buy 1 get 1 free"]);
+    expect(verifiedOfferLines(published, ["mon"], { mode: "delivery", now, timeZone: "Africa/Cairo", language: "ar" })).toEqual(["اشترِ 1 واحصل على 1 مجانًا"]);
+  });
+
+  it("drops everything when the stored offers are missing or broken", () => {
+    expect(verifiedOfferLines(undefined, ["mon"], { mode: "delivery", now, timeZone: "Africa/Cairo", language: "en" })).toEqual([]);
+    expect(verifiedOfferLines([{ id: "x" }], ["x"], { mode: "delivery", now, timeZone: "Africa/Cairo", language: "en" })).toEqual([]);
   });
 });

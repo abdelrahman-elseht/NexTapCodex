@@ -71,13 +71,48 @@ export function localDay(now: Date): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-/** True when the deal is on and today falls inside its dates and week days. The cart's liveDeals uses the same rule. */
-export function dealIsLive(deal: OrderDeal, now: Date): boolean {
-  const day = localDay(now);
-  return deal.on && (!deal.from || deal.from <= day) && (!deal.to || day <= deal.to) && (!deal.days || deal.days.includes(now.getDay()));
+const WEEK_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** The date and week day (0 Sun..6 Sat) at now: in the page's time zone when given (the server's check, Africa/Cairo when the
+ * zone is unknown), else on the device clock (the cart's rule). */
+function dayAt(now: Date, timeZone?: string): { day: string; weekday: number } {
+  if (!timeZone) return { day: localDay(now), weekday: now.getDay() };
+  const format = (zone: string) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" })
+    .formatToParts(now).map((part) => [part.type, part.value]));
+  let parts: Record<string, string>;
+  try { parts = format(timeZone); } catch { parts = format("Africa/Cairo"); }
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, weekday: WEEK_DAYS.indexOf(parts.weekday ?? "") };
+}
+
+/** True when the deal is on and today falls inside its dates and week days. The cart's liveDeals uses the same rule on the
+ * phone's clock; the order route passes the page's time zone so a phone's wrong date cannot turn an offer on. */
+export function dealIsLive(deal: OrderDeal, now: Date, timeZone?: string): boolean {
+  const { day, weekday } = dayAt(now, timeZone);
+  return deal.on && (!deal.from || deal.from <= day) && (!deal.to || day <= deal.to) && (!deal.days || deal.days.includes(weekday));
 }
 
 /** True when the deal can never apply again (its last day has passed). */
 export function dealHasEnded(deal: OrderDeal, now: Date): boolean {
   return Boolean(deal.to && deal.to < localDay(now));
+}
+
+const OFFER_WORDS = {
+  en: { free_delivery: "Free delivery", buy_get: "Buy {b} get {g} free" },
+  ar: { free_delivery: "توصيل مجاني", buy_get: "اشترِ {b} واحصل على {g} مجانًا" },
+} as const;
+
+/**
+ * The staff lines for the offers a guest's order claims (deal ids), checked on the server: only a published deal that is
+ * live today in the page's time zone, and free delivery only on a delivery order. Anything else is dropped, so a guest who
+ * edits the request cannot show staff an offer the owner did not publish. The lines carry no amount: the guest never
+ * sends prices, so staff apply the named offer to the order themselves.
+ */
+export function verifiedOfferLines(published: unknown, ids: readonly string[], input: { mode: "dine_in" | "delivery" | "pickup"; now: Date; timeZone: string; language: "en" | "ar" }): string[] {
+  let deals: OrderDeal[] = [];
+  try { validateOrderDeals(published); deals = published ?? []; } catch { return []; }
+  const words = OFFER_WORDS[input.language] ?? OFFER_WORDS.en;
+  return [...new Set(ids)].flatMap((id) => {
+    const deal = deals.find((candidate) => candidate.id === id);
+    if (!deal || !dealIsLive(deal, input.now, input.timeZone) || (deal.kind === "free_delivery" && input.mode !== "delivery")) return [];
+    return [words[deal.kind].replace("{b}", String(deal.buy ?? 1)).replace("{g}", String(deal.get ?? 1))];
+  });
 }

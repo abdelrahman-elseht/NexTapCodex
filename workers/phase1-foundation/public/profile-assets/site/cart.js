@@ -756,8 +756,8 @@
               items,
               ...(lost.sig === sig ? { idempotencyKey: lost.key } : {}),
             }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}), ...window.SiteGroupCart?.body() };
-            // the offers the cart applied, one line each, so staff charge the same total
-            const offers = orderAmounts(mode).deals.map(d => `${dealText(d)} -${money(d.minor / 100)}`);
+            // the ids of the offers the cart applied; the server keeps the published, live ones and names them for staff
+            const offers = orderAmounts(mode).deals.map(d => d.id);
             if (offers.length) body.offers = offers;
             lost = { sig, key: body.idempotencyKey };   // kept until the server saves it (cleared below)
             const response = await fetch(endpoint, {

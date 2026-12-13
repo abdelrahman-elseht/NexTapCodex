@@ -61,8 +61,9 @@
     );
     const fee = modeId === 'delivery' ? computed.deliveryFeeMinor : 0;
     const free = live.filter((deal) => fee && deal.kind === 'free_delivery');
-    if (free.some((deal) => computed.subtotalMinor >= (deal.minSubtotalMinor || 0))) {
-      deals.push({ kind: 'free_delivery', minor: fee });
+    const hit = free.find((deal) => computed.subtotalMinor >= (deal.minSubtotalMinor || 0));
+    if (hit) {
+      deals.push({ id: hit.id, kind: 'free_delivery', minor: fee });
       computed.totalMinor -= fee;
     } else if (free.length) hint = Math.min(...free.map((deal) => deal.minSubtotalMinor)) - computed.subtotalMinor;
     return { ...computed, deals, hint };

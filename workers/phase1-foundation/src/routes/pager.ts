@@ -6,6 +6,7 @@ import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { pagerBackground, sendPager } from "../domain/pager-push";
+import { verifiedOfferLines } from "../domain/order-deals";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
@@ -45,8 +46,9 @@ const schema = z.object({
   instructions: z.string().trim().max(100).refine((value) => value === "" || oneLine.test(value)).optional(),
   // The guest's special instructions for the order.
   note: z.string().trim().max(100).optional(),
-  // The checkout offers the guest's cart applied ("Buy 1 get 1 free -50.00 EGP"), so staff charge the same total.
-  offers: z.array(z.string().trim().min(1).max(80).refine((value) => oneLine.test(value))).max(5).optional(),
+  // The ids of the checkout offers the guest's cart applied. The route keeps only the page's published offers that are live
+  // today in the page's time zone and sends staff its own lines for them (domain/order-deals.ts verifiedOfferLines).
+  offers: z.array(z.string().regex(/^[a-z0-9-]{1,24}$/)).max(10).optional(),
   items: z.array(z.object({ name: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(99),
     options: z.array(z.string().trim().min(1).max(60)).max(8).optional() }).strict()).min(1).max(40),
   // A group order (table orders only): the other guests at the table who sent their items to this phone by QR
@@ -94,15 +96,25 @@ router.post("/api/pager/:slug", async (c) => {
   // it is ever published, as that preview is its customer page; every other page must be published.
   const demoPage = c.env.APP_ENV === "local" && Boolean(c.env.LOCAL_DEMO_PAGE_SLUG) && c.env.LOCAL_DEMO_PAGE_SLUG === slug;
   // The business's order limits (business_counter_settings) come with the page, so the order path adds no D1 round trip.
+  // So do the page's checkout offers when the order claims any: the published ones, or the draft's on the demo page that
+  // takes orders before it is published; the CASE skips both reads for an order without offers.
   const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,
-      bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes FROM slug_registry s
+      bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,p.timezone AS timezone,p.language AS language,
+      CASE WHEN ?3=1 THEN CASE WHEN ?2=1
+        THEN (SELECT json_extract(d.content_json,'$.orderDeals') FROM page_sections d WHERE d.page_id=p.id AND d.section_kind='profile-view')
+        ELSE (SELECT json_extract(pp.snapshot_json,'$.profile.orderDeals') FROM page_publications pp WHERE pp.id=p.published_publication_id) END END AS deals
+    FROM slug_registry s
     JOIN business_pages p ON p.id=s.page_id JOIN businesses b ON b.id=p.business_id
     LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN page_counter_settings cs ON cs.page_id=p.id
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null;
-      tableWaitingMax: number | null; phoneGapMinutes: number | null }>();
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null;
+      tableWaitingMax: number | null; phoneGapMinutes: number | null; timezone: string | null; language: string | null; deals: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
+  let published: unknown;
+  try { published = page.deals ? JSON.parse(page.deals) : undefined; } catch { published = undefined; }
+  const offers = order.offers?.length ? verifiedOfferLines(published, order.offers, { mode: order.mode, now: new Date(), timeZone: page.timezone ?? "Africa/Cairo",
+    language: page.language === "ar" ? "ar" : "en" }) : [];
   // With a table count set, only tables 1 to that count can order; the guest page shows the range from tableCount.
   // A delivery or pickup order has no table: it rings every phone.
   const table = remote ? null : tableNumberWithin(order.tableNumber!, page.tableCount ?? null);
@@ -144,7 +156,7 @@ router.post("/api/pager/:slug", async (c) => {
     ...(order.mode === "delivery" && order.instructions ? { instructions: order.instructions } : {}), ...(remote && page.ringRemote === 0 ? { counterQuiet: true } : {}),
     ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
     // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
-    ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(order.offers?.length ? { offers: order.offers } : {}),
+    ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
     items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it.
