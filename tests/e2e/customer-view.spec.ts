@@ -4,6 +4,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const siteUrl = "http://127.0.0.1:8787/local/preview/site";
+// site.css is written into the page; ?sheet=file loads it as a file again, for the slow-stylesheet checks
+const linkedSheetUrl = `${siteUrl}?sheet=file`;
 const staffHeaders = { "x-local-test-staff": "test-admin" };
 const siteCssPattern = "**/profile-assets/site/site.css";
 
@@ -129,7 +131,7 @@ test.describe("customer view (repo page)", () => {
   // 1. Slow stylesheet: the page must never show unstyled, and the tab bar must be drawn once CSS arrives.
   test("slow-css: no unstyled content shown", async ({ page }) => {
     await prepare(page, { cssDelayMs: 6_000 });
-    await page.goto(siteUrl, { waitUntil: "commit" });
+    await page.goto(linkedSheetUrl, { waitUntil: "commit" });
     const leaks: Array<{ t: number; visible: string[] }> = [];
     for (let t = 0; t < 7_000; t += 250) {
       const sample = await page.evaluate(() => {
@@ -147,7 +149,7 @@ test.describe("customer view (repo page)", () => {
   test("slow-css: tab bar drawn (active bubble + other icons)", async ({ page }) => {
     await prepare(page, { cssDelayMs: 6_000 });
     const cssArrived = page.waitForResponse((response) => response.url().endsWith("/profile-assets/site/site.css"));
-    await page.goto(siteUrl, { waitUntil: "commit" });
+    await page.goto(linkedSheetUrl, { waitUntil: "commit" });
     await cssArrived;
     await page.waitForTimeout(800);
     await expectTabBarDrawn(page);
@@ -155,7 +157,7 @@ test.describe("customer view (repo page)", () => {
 
   test("slow-css: 0 console errors, 0 failed requests", async ({ page }) => {
     const watch = await prepare(page, { cssDelayMs: 6_000 });
-    await page.goto(siteUrl, { waitUntil: "commit" });
+    await page.goto(linkedSheetUrl, { waitUntil: "commit" });
     await page.waitForFunction(() => {
       const preloader = document.getElementById("preloader");
       return !preloader || getComputedStyle(preloader).visibility === "hidden";

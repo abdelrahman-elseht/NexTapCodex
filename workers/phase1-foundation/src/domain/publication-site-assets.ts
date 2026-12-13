@@ -3,7 +3,8 @@
 // worker can keep it (it saves only hashed names) and an old page keeps the exact files it was published with.
 // Excludes rendering (render-site-page.ts), the page's other artifacts (publication.ts) and serving (index.ts).
 //
-// Map: siteAssetContentType, LAZY_SITE_ASSET_PATHS, fingerprintSitePage, plainSiteAssetHtml, storeSiteAssets, assetsSource.
+// Map: siteAssetContentType, LAZY_SITE_ASSET_PATHS, fingerprintSitePage, inlineSiteStylesheet, readSiteStylesheet,
+// plainSiteAssetHtml, storeSiteAssets, assetsSource.
 import type { Fetcher, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
 import { writeAndVerify } from "./publication-media/derivatives";
@@ -69,10 +70,40 @@ function resolveCssReference(reference: string, cssPath: string): string | null 
   return parts.join("/");
 }
 
+// The page's own stylesheet (site.css) is written into the page (owner, 2026-12-13: "do it anyway", after being told it
+// saves no time on a first visit, since the intro covers the download, and adds about 15 KB to every load). The <style>
+// takes the <link>'s place in the body, so the cascade is the same, and the head preload goes. Its url()s are absolute.
+// Undo: drop the inlineSiteStylesheet calls (here and in index.ts's /local/preview/site); nothing else depends on it.
+const SITE_SHEET = "/profile-assets/site/site.css";
+const siteSheetLink = /<link rel="stylesheet" href="(\/profile-assets\/site\/site(?:\.[a-f0-9]{16})?\.css)">/;
+const siteSheetPreload = /<link rel="preload" href="\/profile-assets\/site\/site(?:\.[a-f0-9]{16})?\.css" as="style">/;
+
+// The marks let plainSiteAssetHtml give back the renderer's own page (the static export compares with it).
+const inlineSheetMark = "<!-- site.css inline -->";
+const inlineSheet = /<style data-site-sheet>[\s\S]*?<\/style>/;
+
+/** The page with site.css written in place of its <link> (and a short mark in place of its preload). Unchanged without the
+ *  sheet's text, or when the text could end the <style> early. */
+export function inlineSiteStylesheet(html: string, css: string | null): string {
+  if (!css || /<\/style/i.test(css) || !siteSheetLink.test(html)) return html;
+  return html.replace(siteSheetPreload, inlineSheetMark).replace(siteSheetLink, () => `<style data-site-sheet>${css}</style>`);
+}
+
+/** site.css as deployed, with its url()s made absolute so it works inside the page; null when the deployment lacks it. */
+export async function readSiteStylesheet(source: SiteAssetSource): Promise<string | null> {
+  const bytes = await source(SITE_SHEET);
+  if (!bytes) return null;
+  return new TextDecoder().decode(bytes).replace(cssUrl, (whole, quote: string, reference: string) => {
+    const path = reference ? resolveCssReference(reference, SITE_SHEET) : null;
+    return path ? `url(${quote}${path}${quote})` : whole;
+  });
+}
+
 /**
  * Gives the site CSS, JS, fonts and icons the page loads a content-hashed name. A stylesheet's own url() references are renamed first (and
  * made absolute), so its hash covers the names it points to. A file the source does not have keeps its plain name.
- * Returns the page with the new names and, before </body>, the lazy loader's list of hashed names.
+ * Returns the page with the new names, site.css written into it (inlineSiteStylesheet) and, before </body>, the lazy
+ * loader's list of hashed names.
  */
 export async function fingerprintSitePage(html: string, source: SiteAssetSource): Promise<{ html: string; files: SiteAssetFile[] }> {
   const named = new Map<string, Promise<SiteAssetFile | null>>();
@@ -109,6 +140,9 @@ export async function fingerprintSitePage(html: string, source: SiteAssetSource)
     const file = pageFiles.get(path);
     return file ? `${attribute}="${file.path}"` : whole;
   });
+  const sheetPath = siteSheetLink.exec(result)?.[1];
+  const sheet = [...pageFiles.values()].find((file) => file !== null && file.path === sheetPath);
+  result = inlineSiteStylesheet(result, sheet ? new TextDecoder().decode(sheet.bytes) : null);
   const map = Object.fromEntries(lazyFiles.flatMap(([path, file]) => file ? [[path, file.path]] : []));
   const end = result.lastIndexOf("</body>");
   if (Object.keys(map).length > 0 && end >= 0) {
@@ -125,7 +159,10 @@ export async function fingerprintSitePage(html: string, source: SiteAssetSource)
 
 /** The page as the renderer wrote it: plain site file names and no hashed-name list (the static export compares with it). */
 export function plainSiteAssetHtml(html: string): string {
-  return html.replace(assetMapScript, "").replace(attributeReference, (whole, attribute: string, path: string) => hashedSiteAsset.test(path)
+  return html.replace(assetMapScript, "")
+    .replace(inlineSheetMark, `<link rel="preload" href="${SITE_SHEET}" as="style">`)
+    .replace(inlineSheet, () => `<link rel="stylesheet" href="${SITE_SHEET}">`)
+    .replace(attributeReference, (whole, attribute: string, path: string) => hashedSiteAsset.test(path)
     ? `${attribute}="${path.replace(/\.[a-f0-9]{16}(\.[a-z0-9]+)$/, "$1")}"` : whole);
 }
 

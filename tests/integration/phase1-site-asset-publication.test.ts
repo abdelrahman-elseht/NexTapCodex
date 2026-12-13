@@ -84,7 +84,11 @@ describe("content-hashed site files at publication", () => {
       expect(served.status, path).toBe(200);
       expect(served.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     }
-    const css = await request(refs.find((path) => /\/site\.[a-f0-9]{16}\.css$/.test(path))!);
+    // site.css is written into the page; its hashed file is still stored and served with the right type
+    expect(first.html).toContain("<style data-site-sheet>");
+    const sheetKey = first.manifest.artifacts.find((artifact) => /^profile-assets\/site\/site\.[a-f0-9]{16}\.css$/.test(artifact.key))?.key;
+    expect(sheetKey).toBeDefined();
+    const css = await request(`/${sheetKey}`);
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
     // A stored file is never written twice (writeAndVerify only puts a missing key).
     const listed = async () => (await PUBLIC_OUTPUT.list({ prefix: "profile-assets/" })).objects.map((object) => object.key).sort();

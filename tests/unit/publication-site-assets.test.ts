@@ -6,7 +6,8 @@ import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profil
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import {
-  LAZY_SITE_ASSET_PATHS, fingerprintSitePage, hashedSiteAsset, plainSiteAssetHtml, storeSiteAssets, type SiteAssetSource,
+  LAZY_SITE_ASSET_PATHS, fingerprintSitePage, hashedSiteAsset, inlineSiteStylesheet, plainSiteAssetHtml, readSiteStylesheet,
+  storeSiteAssets, type SiteAssetSource,
 } from "../../workers/phase1-foundation/src/domain/publication-site-assets";
 
 const publicRoot = new URL("../../workers/phase1-foundation/public", import.meta.url);
@@ -36,8 +37,14 @@ describe("content-hashed site files on a published page", () => {
     }
     // markup photos keep their plain names (the photo comparisons in catalog.js and morph-dialog.js)
     expect(html).toContain('src="/profile-assets/site/assets/logo-photo.avif"');
-    expect(html).toContain('href="/profile-assets/site/site.');
-    expect(html).not.toContain('/profile-assets/site/site.css"');
+    // site.css is written into the page, where its <link> was, with absolute names; no request and no preload for it
+    expect(html).not.toMatch(/href="\/profile-assets\/site\/site[.a-f0-9]*\.css"/);
+    const sheet = /<style data-site-sheet>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
+    expect(sheet).toContain("--app-css");
+    expect(html.indexOf("<style data-site-sheet>")).toBeGreaterThan(html.indexOf("<body"));
+    expect(sheet).not.toMatch(/url\(\s*["']?\.\//);
+    expect(sheet).toMatch(/url\("\/profile-assets\/site\/assets\/nav-tab-home\.[a-f0-9]{16}\.svg"\)/);
+    expect(html).toContain('href="/profile-assets/site/shell.');
     // The renderer's own page comes back exactly when the names are undone (the static export compares this way).
     expect(plainSiteAssetHtml(html)).toBe(plain);
   });
@@ -97,6 +104,20 @@ describe("content-hashed site files on a published page", () => {
     expect(shell(changed.html)).not.toBe(shell(first.html));
     // the shell is named twice (its early preload and its script tag), so every mention changes and nothing else does
     expect(changed.html.replace(/shell\.[a-f0-9]{16}/g, "")).toBe(first.html.replace(/shell\.[a-f0-9]{16}/g, ""));
+  });
+
+  it("writes site.css into the local demo page too, with its relative names made absolute", async () => {
+    const css = await readSiteStylesheet(fromPublicFolder);
+    expect(css).not.toBeNull();
+    expect(css).toContain('url("/profile-assets/site/assets/nav-tab-home.svg")');
+    expect(css).toContain('url("")');
+    const plain = renderSitePage(northsideDemoProfile);
+    const page = inlineSiteStylesheet(plain, css);
+    expect(page).not.toContain('/profile-assets/site/site.css"');
+    expect(page).toContain(`<style data-site-sheet>${css}</style>`);
+    expect(plainSiteAssetHtml(page)).toBe(plain);
+    expect(inlineSiteStylesheet(plain, null)).toBe(plain);
+    expect(inlineSiteStylesheet(plain, "a{}</style><script>")).toBe(plain);
   });
 
   it("keeps the plain name of a file the deployment does not have", async () => {

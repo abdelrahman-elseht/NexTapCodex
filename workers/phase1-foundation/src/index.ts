@@ -18,7 +18,7 @@ import { createBusiness, createPage, renamePage } from "./domain/pages";
 import { updateSection } from "./domain/drafts";
 import { getEntitlements } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
-import { hashedSiteAsset, siteAssetContentType } from "./domain/publication-site-assets";
+import { assetsSource, hashedSiteAsset, inlineSiteStylesheet, readSiteStylesheet, siteAssetContentType } from "./domain/publication-site-assets";
 import { refreshStaticPage } from "./domain/public-static-host";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows } from "./domain/publication-media";
 import { resolveProfilePresentation } from "./domain/profile-presentation";
@@ -105,7 +105,7 @@ app.get("/local/preview/demo", authenticateStaff, (context) => {
   return context.html(renderSitePage(northsideDemoProfile));
 });
 
-app.get("/local/preview/site", authenticateStaff, (context) => {
+app.get("/local/preview/site", authenticateStaff, async (context) => {
   const denied = requireCapability(context, "read");
   if (denied) return denied;
   if (context.env.APP_ENV !== "local") return context.json({ error: "not_found" }, 404);
@@ -115,9 +115,13 @@ app.get("/local/preview/site", authenticateStaff, (context) => {
   // Without it the preview has no page to send to and every on-site order shows the "not sent" receipt.
   // ?hours=weekly shows the hours as a published weekly schedule would, through the same schedule code, so the grouped
   // rows ("Mon – Fri") can be seen locally without publishing anything.
+  // site.css is written into the page, as on a published page (publication-site-assets.ts inlineSiteStylesheet);
+  // ?sheet=file keeps it a file (the slow-stylesheet browser checks, tests/e2e/customer-view.spec.ts).
   const demo = context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile;
-  return context.html(renderSitePage(context.req.query("hours") === "weekly" ? withDemoWeeklySchedule(demo) : demo,
-    { scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true", publicPageSlug: context.env.LOCAL_DEMO_PAGE_SLUG || null }));
+  const html = renderSitePage(context.req.query("hours") === "weekly" ? withDemoWeeklySchedule(demo) : demo,
+    { scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true", publicPageSlug: context.env.LOCAL_DEMO_PAGE_SLUG || null });
+  if (context.req.query("sheet") === "file") return context.html(html);
+  return context.html(inlineSiteStylesheet(html, await readSiteStylesheet(assetsSource(context.env.ASSETS))));
 });
 
 app.get("/local/preview/site-raw", authenticateStaff, (context) => {
