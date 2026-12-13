@@ -1,0 +1,23 @@
+# Cost lab (Dec 13): measures the cost plan on its own Worker and resources (nextap-costlab-*), never the demo or production.
+name: Cost lab
+on:
+  push:
+    branches: [claude/project-thread-gdm0an]
+concurrency:
+  group: costlab
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/costlab/probe.mjs
