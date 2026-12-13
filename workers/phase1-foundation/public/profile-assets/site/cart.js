@@ -340,7 +340,9 @@
     // load (once it is in, window.SitePhone is its helpers, no longer the loader function). Until it is in, the order goes by
     // WhatsApp only, or on-site without a number.
     const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);
-    cartPage.onclick = loadPhone;
+    // a listener, not onclick: an onclick that returns false cancels every link's tap on the cart page (the late order's
+    // WhatsApp and call buttons did nothing, Dec 13)
+    cartPage.addEventListener('click', loadPhone);
     // The same load starts as the guest opens the Cart tab (shell.js lifts inert off the page it shows), so the field is
     // there by their first tap on On-site, not 2 s later on a slow connection. Not during the first page load or intro.
     const cartHost = cartPage.closest('#page-cart');
@@ -411,7 +413,7 @@
       const group = summaryEl.querySelector('.cart-group');
       group.hidden = SEGMENTS[mode].id !== 'dine_in' || !SitePagerRequest.endpoint(SITE_RAW);
       // this phone's group code is built in idle time after each change, so the window opens at once (group-cart.js)
-      if (!group.hidden && ITEMS.length) (window.requestIdleCallback || setTimeout)(() => window.SiteGroup?.('ready'));
+      if (!group.hidden && ITEMS.length) (window.requestIdleCallback || setTimeout)(() => { window.SiteGroup?.('ready'); codeAhead(); });
       syncConfirm();
     };
     // The cart line for an item window's choice set (the same shape for a new line and an edited one)
@@ -476,6 +478,29 @@
     // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the
     // cart stays as it was. sent-order.js drops orders past 3 hours.
     let codeBody = null, lost = {};
+    // The table order as it will be sent, and its signature. Its id is chosen ahead (nextKey) so the waiter's order code can be
+    // drawn while the guest is still in the cart (owner, Dec 13: no wait at all on Order code); the same order again after a
+    // send whose answer never came keeps that send's id, and every send attempt takes a fresh id for the next one.
+    let nextKey = crypto.randomUUID();
+    const orderBody = (tableNumber, phoneText) => {
+      const items = ITEMS.map(item => ({ name: item.name, quantity: item.qty, options: item.options.map(option => `${option.name}: ${option.value}`) }));
+      const sig = JSON.stringify([tableNumber, items]);
+      return { sig, body: { ...SitePagerRequest.body({ tableNumber, customerName: details.name, note: details.note, items,
+        idempotencyKey: lost.sig === sig ? lost.key : nextKey }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}) } };
+    };
+    // the order code drawn ahead in idle time, 0.6 s after the cart or a field last changed; only a changed order draws anew
+    let aheadTimer = 0;
+    const codeAhead = () => {
+      clearTimeout(aheadTimer);
+      aheadTimer = setTimeout(() => {
+        const table = detailsEl.querySelector('#table-number')?.value.trim() || '';
+        const phoneText = (detailsEl.querySelector('#cart-phone')?.value || '').trim();
+        if (SEGMENTS[mode].id !== 'dine_in' || !ITEMS.length || !/^\d{1,4}$/.test(table) || !window.SiteWaiterCode?.ahead || !SitePagerRequest.endpoint(SITE_RAW)) return;
+        if (phoneText && !(typeof SitePhone?.valid === 'function' && SitePhone.valid(phoneText))) return;
+        window.SiteWaiterCode(orderBody(table, phoneText).body, 'ready');
+      }, 600);
+    };
+    cartPage.addEventListener('input', codeAhead);
     const keepSentOrder = (id, body) => {
       if (!id) return;
       try { localStorage.setItem(SENT_KEY, JSON.stringify([...[].concat(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')), { id, at: Date.now(), body: { ...body, idempotencyKey: undefined } }])); } catch { /* storage is optional */ }
@@ -742,21 +767,11 @@
         try {
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
           if (endpoint) {
-            const items = ITEMS.map(item => ({
-              name: item.name,
-              quantity: item.qty,
-              options: item.options.map(option => `${option.name}: ${option.value}`),
-            }));
             // the same order again after a send whose answer never came (it may have arrived): the same id, so the
             // server answers "already received" instead of taking it twice
-            const sig = JSON.stringify([details.tableNumber, items]);
-            body = { ...SitePagerRequest.body({
-              tableNumber: details.tableNumber,
-              customerName: details.name,
-              note: details.note,
-              items,
-              ...(lost.sig === sig ? { idempotencyKey: lost.key } : {}),
-            }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}), ...window.SiteGroupCart?.body() };
+            const order = orderBody(details.tableNumber, phoneText), sig = order.sig;
+            body = { ...order.body, ...window.SiteGroupCart?.body() };
+            nextKey = crypto.randomUUID();
             // the ids of the offers the cart applied; the server keeps the published, live ones and names them for staff
             const offers = orderAmounts(mode).deals.map(d => d.id);
             if (offers.length) body.offers = offers;

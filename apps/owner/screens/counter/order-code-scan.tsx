@@ -1,6 +1,7 @@
 // Owns the waiter's scan of a guest's order code: the QR the guest's page shows when its order could not be sent (weak
-// internet) or while it waits (public/profile-assets/site/group-cart.js SiteWaiterCode). The code is "NXO1:" and the
-// order packed as base64url (deflate-raw when the guest's browser could, 'z', or plain JSON, 'j'). The scan shows the
+// internet) or while it waits (public/profile-assets/site/group-cart.js SiteWaiterCode). The code is "NXO2:" and the
+// order's JSON deflated (deflate-raw) in base45 (RFC 9285, the QR's alphanumeric letters, so the code is smaller), or
+// "NXO1:" from a browser without deflate (or an older page): base64url, deflated ('z') or plain JSON ('j'). The scan shows the
 // order for a last look, then sends it (routes/owner-counter.ts POST .../counter/orders/scan): the server checks every
 // field and takes the first copy of the order id, so an order that already arrived answers "Already received" and one the guest cancelled says so.
 import { useState } from "react";
@@ -11,18 +12,36 @@ import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
 export type ScannedOrder = { orderId: string; tableNumber: string; customerName?: string; phone?: string; note?: string;
   items: Array<{ name: string; quantity: number; options?: string[] }> };
 
-const PREFIX = "NXO1:";
+const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+const inflate = async (bytes: Uint8Array) => new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+/** RFC 9285 base45: three letters for two bytes, two for a last one; null on a letter or value outside it. */
+export function fromBase45(text: string): Uint8Array | null {
+  const out: number[] = [];
+  for (let i = 0; i < text.length; i += 3) {
+    const part = [...text.slice(i, i + 3)].map((c) => B45.indexOf(c));
+    if (part.length < 2 || part.includes(-1)) return null;
+    const n = part[0]! + part[1]! * 45 + (part[2] ?? 0) * 2025;
+    if (part.length === 3 ? n > 0xffff : n > 0xff) return null;
+    if (part.length === 3) out.push(n >> 8, n & 255); else out.push(n);
+  }
+  return Uint8Array.from(out);
+}
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 /** The order in a code, or null when it is not an order code or does not read as one. Every field is checked again by the server. */
 export async function readOrderCode(raw: string): Promise<ScannedOrder | null> {
-  if (!raw.startsWith(PREFIX)) return null;
+  if (!raw.startsWith("NXO1:") && !raw.startsWith("NXO2:")) return null;
   try {
-    const packed = raw.slice(PREFIX.length);
-    const bytes = Uint8Array.from(atob(packed.slice(1).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-    const plain = packed[0] === "z"
-      ? new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer())
-      : bytes;
+    const packed = raw.slice(5);
+    let plain: Uint8Array;
+    if (raw.startsWith("NXO2:")) {
+      const bytes = fromBase45(packed);
+      if (!bytes) return null;
+      plain = await inflate(bytes);
+    } else {
+      const bytes = Uint8Array.from(atob(packed.slice(1).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      plain = packed[0] === "z" ? await inflate(bytes) : bytes;
+    }
     const code = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
     const items = Array.isArray(code.l) ? code.l.slice(0, 40).map((line: unknown) => {
       const [name, quantity, options] = Array.isArray(line) ? line : [];
@@ -60,7 +79,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   };
 
   if (scanning) {
-    return <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} accept={(raw) => (raw.startsWith(PREFIX) ? raw : null)}
+    return <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} accept={(raw) => (/^NXO[12]:/.test(raw) ? raw : null)}
       wrong={tr("That is not an order code.", "هذا ليس كود طلب.")}
       onCode={(raw) => { setScanning(false); void readOrderCode(raw).then((read) => { setOrder(read); setNote(read ? "" : tr("This order code cannot be read.", "تعذرت قراءة كود الطلب.")); }); }} />;
   }

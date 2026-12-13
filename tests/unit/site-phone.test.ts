@@ -367,7 +367,9 @@ describe("the cart without phone.js", () => {
 
   it("loads it only from a tap in the cart while delivery or pickup is shown, or on-site with loyalty on, handing over its rules", () => {
     expect(cart).toContain("const loadPhone = () => typeof window.SitePhone === 'function' && (SITE_RAW.loyalty || !detailsEl.querySelector('#table-number')) && SitePhone(detailsEl.rules = REQUIRED);");
-    expect(cart).toContain("cartPage.onclick = loadPhone;");
+    expect(cart).toContain("cartPage.addEventListener('click', loadPhone);");
+    // never as onclick: its false return would cancel every link on the cart page (WhatsApp, call, directions)
+    expect(cart).not.toMatch(/\.onclick\s*=/);
     // and the same load starts when the Cart tab opens (the page loses its inert), not only on the first tap inside
     expect(cart).toContain("phoneWatch.observe(cartHost, { attributes: true, attributeFilter: ['inert'] });");
   });
@@ -390,7 +392,9 @@ describe("the cart without phone.js", () => {
   it("asks for no number by itself: until phone.js is in, or if it never loads, Confirm needs only the cart's own fields", () => {
     const required = cart.slice(cart.indexOf("const REQUIRED = {"), cart.indexOf("const rulesFor"));
     expect(required).not.toContain("phone");
-    // on-site the number is optional and only read when phone.js put its field in
-    expect(cart.match(/cart-phone/g)).toHaveLength(2);
+    // on-site the number is optional and only read when phone.js put its field in (at Confirm, and for the order code
+    // drawn ahead)
+    expect(cart.match(/cart-phone/g)).toHaveLength(3);
+    expect(cart).toContain("(detailsEl.querySelector('#cart-phone')?.value || '').trim()");
   });
 });

@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 // receipt or the waiting order's card, puts the same drawing back without playing its animation again.
 const script = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/group-cart.js", import.meta.url), "utf8");
 
-function page() {
+function page(deflate = false) {
+  let styles = 0;
   const mounts: { value: string; ratio: number }[] = [];
   const plays: string[] = [];
   const placed: unknown[] = [];
@@ -18,7 +19,7 @@ function page() {
   const context = createContext({
     document: {
       documentElement: { lang: "en" },
-      head: { append: () => undefined },
+      head: { append: () => { styles += 1; } },
       body: { append: () => undefined },
       createElement: (tag: string) => (tag === "dialog" ? dialog : element()),
       getElementById: () => null,
@@ -38,13 +39,14 @@ function page() {
       },
     },
     TextEncoder, TextDecoder, btoa, atob, JSON, Promise, Math, Object, Map,
+    ...(deflate ? { CompressionStream, Response, Blob, Uint8Array } : {}),
   });
   (context as { window?: unknown }).window = context;
   runInContext(script, context);
   const code = (context as unknown as { SiteWaiterCode: (body: unknown, ready?: string) => void }).SiteWaiterCode;
-  return { code, mounts, plays, placed, ratio: () => (context as { devicePixelRatio: number }).devicePixelRatio };
+  return { code, mounts, plays, placed, styles: () => styles, opened: () => dialog.open, ratio: () => (context as { devicePixelRatio: number }).devicePixelRatio };
 }
-const settle = () => new Promise(resolve => setTimeout(resolve, 10));
+const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 const body = (item: string) => ({ idempotencyKey: "00000000-0000-4000-8000-000000000001", tableNumber: "4", items: [{ name: item, quantity: 1 }] });
 
 describe("order code: drawn ahead and kept", () => {
@@ -55,6 +57,9 @@ describe("order code: drawn ahead and kept", () => {
     await settle();
     expect(view.mounts).toHaveLength(1);
     expect(view.plays).toHaveLength(0);   // drawn hidden, not played
+    // the window and its style are built ahead too, so the tap adds no style to the page; it is not opened
+    expect(view.styles()).toBe(1);
+    expect(view.opened()).toBe(false);
 
     view.code(body("Latte"));
     await settle();
@@ -74,5 +79,34 @@ describe("order code: drawn ahead and kept", () => {
     expect(view.mounts).toHaveLength(2);
     expect(view.mounts.every(m => m.ratio === 2)).toBe(true);
     expect(view.ratio()).toBe(3);
+  });
+
+  it("packs the order in the QR's alphanumeric letters (NXO2), and the staff app reads it back", async () => {
+    const view = page(true);
+    const order = { idempotencyKey: "6f1c2b3a-1d2e-4f5a-8b9c-0d1e2f3a4b5c", tableNumber: "1", customerName: "Sara", phone: "01012345678",
+      items: [{ name: "Honey oat latte", quantity: 1, options: ["Size: Small", "Milk: Full cream", "Temperature: Hot"] }] };
+    view.code(order, "ready");
+    await settle();
+    const value = view.mounts[0]!.value;
+    expect(value).toMatch(/^NXO2:[0-9A-Z $%*+\-./:]+$/);
+    // a one-latte order: about 220 letters, a 65-module code at the swarm's level H (it was 202 bytes, 77 modules)
+    expect(value.length).toBeLessThan(240);
+    const { readOrderCode } = await import("../../apps/owner/screens/counter/order-code-scan");
+    expect(await readOrderCode(value)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", customerName: "Sara", phone: "01012345678", items: order.items });
+    expect(await readOrderCode("NXO2:@@@")).toBeNull();
+    // an older page's code (NXO1, base64url) still reads
+    const older = Buffer.from(JSON.stringify({ i: order.idempotencyKey, t: "1", l: [["Tea", 2, []]] })).toString("base64url");
+    expect(await readOrderCode(`NXO1:j${older}`)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", items: [{ name: "Tea", quantity: 2 }] });
+  });
+
+  it("is drawn while the guest is still in the cart, with the id the send will use", () => {
+    const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
+    // the id is chosen ahead; a resend of an order whose answer never came keeps its id; every send takes a fresh one next
+    expect(cart).toContain("idempotencyKey: lost.sig === sig ? lost.key : nextKey");
+    expect(cart).toContain("body = { ...order.body, ...window.SiteGroupCart?.body() };\n            nextKey = crypto.randomUUID();");
+    // drawn after each cart change and each typed field, never opened
+    expect(cart).toContain("cartPage.addEventListener('input', codeAhead);");
+    expect(cart).toContain("window.SiteGroup?.('ready'); codeAhead();");
+    expect(cart).toContain("window.SiteWaiterCode(orderBody(table, phoneText).body, 'ready');");
   });
 });
