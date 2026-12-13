@@ -34,7 +34,8 @@ async function freePage(context: Context<App>, local: boolean) {
   if (local && context.env.APP_ENV !== "local") return context.notFound();
   const slug = context.req.param("slug") ?? "";
   if (!slug || slug.length > 120) return context.notFound();
-  const found = await freeItemPage(context.env.DB, slug);
+  const demo = context.env.APP_ENV === "local" && context.env.LOCAL_DEMO_PAGE_SLUG === slug;
+  const found = await freeItemPage(context.env.DB, slug, demo);
   if (!found) return context.notFound();
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
   const html = renderFreeItemPage(withLocalDemo(context, slug, found), { slug, pageUrl: sharedAddress(context, slug, local), nonce });

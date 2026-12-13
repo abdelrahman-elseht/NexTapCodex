@@ -125,9 +125,9 @@ const hexColor = (value: string | null) => (value && /^#[0-9a-f]{6}$/i.test(valu
 /**
  * The live page's name, logo, cover and colours from its published snapshot (as the public page shows them), and the
  * reward wording from loyalty_programs. One D1 read; the snapshot's fields are picked in SQL so the catalog is not parsed.
- * Null when the slug names no live page.
+ * Null when the slug names no live page (unpublishedToo: the local demo page, which is shown unpublished).
  */
-export async function freeItemPage(db: D1Database, slug: string): Promise<FreeItemPage | null> {
+export async function freeItemPage(db: D1Database, slug: string, unpublishedToo = false): Promise<FreeItemPage | null> {
   const row = await db.prepare(`SELECT json_extract(pub.snapshot_json,'$.profile.businessName') AS name, b.name AS business,
       json_extract(pub.snapshot_json,'$.profile.language') AS language, bp.language AS page_language,
       json_extract(pub.snapshot_json,'$.profile.logo') AS logo, json_extract(pub.snapshot_json,'$.profile.cover') AS cover,
@@ -136,9 +136,9 @@ export async function freeItemPage(db: D1Database, slug: string): Promise<FreeIt
       json_extract(pub.snapshot_json,'$.presentation.palette.secondary') AS secondary_color,
       p.enabled, p.reward_en, p.reward_ar
     FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
-    JOIN page_publications pub ON pub.id=bp.published_publication_id
+    LEFT JOIN page_publications pub ON pub.id=bp.published_publication_id
     LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
-    WHERE s.slug=? AND b.status='active' AND bp.availability_state='available' AND bp.deleted_at IS NULL LIMIT 1`).bind(slug).first<FreePageRow>();
+    WHERE s.slug=? AND b.status='active' AND bp.availability_state='available' AND bp.deleted_at IS NULL AND (pub.id IS NOT NULL OR ?=1) LIMIT 1`).bind(slug, unpublishedToo ? 1 : 0).first<FreePageRow>();
   if (!row) return null;
   const language = row.language === "ar" || row.language === "en" ? row.language : row.page_language === "ar" ? "ar" : "en";
   return { businessName: (typeof row.name === "string" && row.name.trim()) || row.business, language, logo: imageOf(row.logo), cover: imageOf(row.cover),
