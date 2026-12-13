@@ -73,13 +73,14 @@ if (candidates.length === 1) {
 // 2. Resend.
 const resendKey = process.env.STAGING_RESEND_API_KEY;
 if (resendKey) {
-  const r = await fetch("https://api.resend.com/domains", { headers: { authorization: `Bearer ${resendKey}` } });
+  // A sending-only key can't list domains (401 restricted_api_key), so the check is a test send to Resend's own
+  // delivered@resend.dev test address, which reaches no person.
+  const from = process.env.STAGING_RESEND_FROM || "NexTap <noreply@notify.nextap.services>";
+  const r = await fetch("https://api.resend.com/emails", { method: "POST",
+    headers: { authorization: `Bearer ${resendKey}`, "content-type": "application/json" },
+    body: JSON.stringify({ from, to: ["delivered@resend.dev"], subject: "NexTap staging mail check", text: "Staging mail key check." }) });
   const j = await r.json().catch(() => ({}));
-  const doms = j.data ?? [];
-  console.log("resend key works:", r.ok, r.status, "| domains:", doms.map((d) => `${d.name}=${d.status}`).join(", ") || "none");
-  const verified = doms.find((d) => d.status === "verified");
-  const from = process.env.STAGING_RESEND_FROM || (verified ? `NexTap <noreply@${verified.name}>` : "NexTap <onboarding@resend.dev>");
-  console.log("sender:", from, verified || process.env.STAGING_RESEND_FROM ? "" : "(test sender: only reaches the Resend account's own email)");
+  console.log("resend test send:", r.status, r.ok ? "accepted" : (j.name ?? "") + " " + (j.message ?? ""), "| sender:", from);
   if (r.ok) {
     const org = await api("GET", "/access/organizations");
     const owner = apps.find((a) => a.name === "NexTap staging owners");
