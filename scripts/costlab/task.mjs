@@ -92,6 +92,11 @@ for (const host of [staffHost, ownerHost]) {
 }
 for (const a of apps.filter((x) => /NexTap staging/.test(x.name))) console.log("app", a.name, "| domain:", a.domain?.replace(/^[^.]+\./, "*."), "| self-hosted domains:", (a.self_hosted_domains ?? a.destinations?.map((d) => d.uri) ?? []).length, "| type:", a.type, "| path cookie:", a.path_cookie_attribute ?? "-", "| skip interstitial:", a.skip_interstitial ?? "-", "| created:", a.created_at, "| updated:", a.updated_at);
 
+for (const p of await api("GET", "/access/identity_providers").catch(() => [])) console.log("idp", p.type, "| name:", p.name, "| config keys:", Object.keys(p.config ?? {}).join(","));
+for (const a of apps.filter((x) => !/NexTap staging/.test(x.name))) console.log("other app", a.name, "| domain:", (a.domain ?? "").replace(/^[^.]+\./, "*."), "| idps:", (a.allowed_idps ?? []).length, "| auto redirect:", a.auto_redirect_to_identity, "| same site:", a.same_site_cookie_attribute ?? "-");
+const org2 = await api("GET", "/access/organizations");
+console.log("org", "| auth domain host:", org2.auth_domain?.split(".").slice(1).join("."), "| login design:", Boolean(org2.login_design), "| user seat expiry:", org2.user_seat_expiration_inactive_time ?? "-", "| session:", org2.session_duration ?? "-", "| warp auth:", org2.warp_auth_session_duration ?? "-", "| allow iframe:", org2.allow_authenticate_via_warp ?? "-", "| ui read only:", org2.is_ui_read_only);
+
 // 2. Resend.
 const resendKey = process.env.STAGING_RESEND_API_KEY;
 const hasMailKey = (await api("GET", "/workers/scripts/nextap-staging-staff/secrets").catch(() => [])).some((x) => x.name === "RESEND_API_KEY");
