@@ -22,7 +22,7 @@ const phone = (width: number, height: number, extra: Partial<Screen> = {}) =>
 
 describe("customer page fit", () => {
   it("gives common phones their full width", () => {
-    for (const [w, h] of [[360, 780], [384, 832], [412, 915], [375, 812], [390, 844], [430, 932]]) {
+    for (const [w, h] of [[360, 780], [384, 832], [412, 915], [375, 812], [390, 844], [430, 932]] as const) {
       const result = phone(w, h);
       expect(result.zoom).toBeCloseTo(w / 390);
       expect(result.left).toBeCloseTo(0);
