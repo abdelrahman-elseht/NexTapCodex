@@ -326,4 +326,25 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect((await order({ mode: "delivery", phone: "01099999999", details: "Home" })).status).toBe(503);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(1);
   });
+
+  it("lowering the stamps needed gives free items now by default, or stops cards one short when the owner picks that", async () => {
+    const put = (stampsNeeded: number, existingCards?: string) => call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded,
+      rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 0, cashierDailyCap: 200, ...(existingCards ? { existingCards } : {}) } });
+    const seed = async (counts: number[]) => {
+      await DB.prepare("DELETE FROM loyalty_cards").run();
+      for (const [i, stamps] of counts.entries()) await DB.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
+        VALUES (?,'loyal-business',?,'678',NULL,?,0,'now','now')`).bind(`card-${i}`, String(i).repeat(64), stamps).run();
+    };
+    const counts = async () => (await DB.prepare("SELECT stamps FROM loyalty_cards ORDER BY id").all<{ stamps: number }>()).results.map((row) => row.stamps);
+    expect((await put(8)).status).toBe(200);
+    await seed([3, 6, 11]);
+    expect((await put(5)).status).toBe(200);
+    expect(await counts()).toEqual([3, 6, 11]);
+    expect((await put(8)).status).toBe(200);
+    expect((await put(5, "cap")).status).toBe(200);
+    // 6 of 8 stops at 4 of 5; 11 (one free item and 3 toward the next) keeps its free item: 5 + 3.
+    expect(await counts()).toEqual([3, 4, 8]);
+    expect((await put(6, "cap")).status).toBe(200);
+    expect(await counts()).toEqual([3, 4, 8]);
+  });
 });

@@ -40,6 +40,18 @@ export async function saveProgram(db: D1Database, businessId: string, program: L
       program.lineMode, program.lineEn, program.lineAr, now).run();
 }
 
+/**
+ * After the owner lowers the stamps needed and picks "stop one short": each card keeps the free items it already had
+ * under the old count, and its stamps toward the next one stop one short of the new count (the next visit earns it).
+ * Integer division keeps whole free items: 6 of old 8 under new 5 becomes 4; 11 (one ready, 3 toward) becomes 5 + 3 = 8.
+ */
+export async function capProgressAfterLowering(db: D1Database, businessId: string, oldNeeded: number, newNeeded: number, now: string): Promise<number> {
+  if (!(newNeeded < oldNeeded) || newNeeded < 2) return 0;
+  const result = await db.prepare(`UPDATE loyalty_cards SET stamps=(stamps/CAST(?1 AS INTEGER))*CAST(?2 AS INTEGER) + MIN(stamps%CAST(?1 AS INTEGER), CAST(?2 AS INTEGER)-1), updated_at=?3
+    WHERE business_id=?4 AND stamps >= ?2`).bind(oldNeeded, newNeeded, now, businessId).run();
+  return result.meta.changes ?? 0;
+}
+
 /** The branch's calendar day (YYYY-MM-DD) for a moment, so the owner's daily view matches the cafe's day. */
 export function localDay(at: Date, timezone: string): string {
   try { return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at); }

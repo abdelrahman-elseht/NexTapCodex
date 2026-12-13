@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
-import { getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
+import { capProgressAfterLowering, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
 import { claimOrderByPhone, createCardLink, stampOrder } from "../domain/loyalty-guest";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
@@ -42,10 +42,17 @@ router.put(owner + "/settings", async (context) => {
   const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
     cooldownMinutes: z.number().int().min(0).max(1440), cashierDailyCap: z.number().int().min(1).max(2000),
     // the line under the guest's optional number at checkout: the program's default text, the owner's own (both languages), or none
-    lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default("") }).strict()
+    lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
+    // Fewer stamps needed: cards already past the new count get their free item now ("reward", the default), or stop one short ("cap").
+    existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
-  await saveProgram(context.env.DB, businessOf(context), body, new Date().toISOString());
-  return context.json({ program: body });
+  const { existingCards, ...program } = body;
+  const before = existingCards === "cap" ? await getProgram(context.env.DB, businessOf(context)) : null;
+  await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString());
+  if (before && program.stampsNeeded < before.stampsNeeded) {
+    await capProgressAfterLowering(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
+  }
+  return context.json({ program });
 });
 
 router.post(owner + "/cashiers", async (context) => {

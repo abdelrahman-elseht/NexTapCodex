@@ -74,6 +74,8 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
   const [fixCard, setFixCard] = useState<GuestCard | null>(null);
   const [fixStamps, setFixStamps] = useState(0);
   const [confirmFix, setConfirmFix] = useState(false);
+  // Fewer stamps needed than saved: what happens to cards already past the new count (owner, Dec 13: free item by default).
+  const [existingCards, setExistingCards] = useState<"reward" | "cap">("reward");
 
   const load = async () => {
     try {
@@ -110,7 +112,8 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
     if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }
     setBad(wrong);
     if (Object.keys(wrong).length) { setNotice(null); setErrorAt({ at: "program", text: tr("Fix the boxes marked in red above.", "صحّح الخانات المحددة بالأحمر أعلاه.") }); return; }
-    void act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), tr("Program saved.", "تم حفظ البرنامج."), "program");
+    const lowered = next.stampsNeeded < program.stampsNeeded;
+    void act(() => ownerPut(businessId, pageId, "/loyalty/settings", { ...next, ...(lowered ? { existingCards } : {}) }), tr("Program saved.", "تم حفظ البرنامج."), "program");
   };
   const hint = (show: boolean | undefined, en: string, arabic: string) => (show ? <span className="text-xs text-destructive">{tr(en, arabic)}</span> : null);
   const numberBox = (key: NumberKey, label: [string, string], rule: [string, string]) => (
@@ -141,6 +144,16 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
             {hint(bad.rewardAr, "Write the free item.", "اكتب الهدية.")}</label>
           {numberBox("cashierDailyCap", ["Most stamps one cashier can give a day", "أقصى أختام لكاشير في اليوم"], ["Use 1 to 2000.", "من ١ إلى ٢٠٠٠."])}
         </div>
+        {(() => { const typedNeeded = wholeIn(draft.stampsNeeded, limits.stampsNeeded); return typedNeeded !== null && typedNeeded < program.stampsNeeded ? (
+          <fieldset className="grid gap-2 rounded-md border p-3 text-sm">
+            <legend className="px-1 font-medium">{tr(`Guests who already have ${typedNeeded} or more stamps`, `الضيوف الذين لديهم ${typedNeeded} أختام أو أكثر`)}</legend>
+            {(["reward", "cap"] as const).map((choice) => (
+              <label key={choice} className="flex items-start gap-2">
+                <input type="radio" name="loyalty-existing" className="mt-1 size-4 shrink-0" checked={existingCards === choice} onChange={() => setExistingCards(choice)} />
+                <span>{choice === "reward" ? tr("Get their free item now", "يحصلون على الهدية الآن") : tr("Stop one short: the next visit earns it", "يتوقفون قبلها بختم: الزيارة التالية تمنحهم الهدية")}</span>
+              </label>
+            ))}
+          </fieldset>) : null; })()}
         <fieldset className="grid gap-2 text-sm">
           <legend className="font-medium">{tr("Line under the guest's number at checkout", "السطر تحت رقم الضيف عند الطلب")}</legend>
           <p className="text-muted-foreground">{tr("The number box shows when stamps are on. Under this line, guests always read: We only use your number for this order and your stamps.",
