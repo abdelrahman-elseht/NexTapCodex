@@ -29,6 +29,17 @@ async function viewOf(db: D1Database, businessId: string, key: string, card: Car
   return cardView(card, program, last?.id ?? null, now);
 }
 
+/** Why an order could not be taken for a stamp: stamped already, cancelled by the guest (the cancel removed its claims,
+ * domain/pager-order-guard.ts cancelGuestOrder), or unknown or too old. One or two reads, only on a refusal. */
+export async function stampRefusal(db: D1Database, actor: StampActor, orderId: string, since: string): Promise<DomainError> {
+  const [known, cancelled] = await db.batch([
+    db.prepare("SELECT 1 AS ok FROM loyalty_order_claims WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?").bind(orderId, actor.businessId, actor.pageId, since),
+    db.prepare("SELECT 1 AS ok FROM pager_order_guard WHERE id=? AND page_id=? AND guest_cancelled=1").bind(orderId, actor.pageId),
+  ]);
+  if (known?.results?.length) return new DomainError("already_stamped", 409);
+  return cancelled?.results?.length ? new DomainError("order_cancelled", 409) : new DomainError("order_not_found", 404);
+}
+
 export type OrderStampResult = { card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number };
 
 /**
@@ -48,11 +59,7 @@ export async function stampSingleOrder(db: D1Database, secret: string, actor: St
       .bind(actor.businessId, orderId, actor.businessId, actor.pageId),
   ]);
   const claim = (claimed?.results?.[0] as ClaimRow | undefined) ?? null;
-  if (!claim) {
-    const known = await db.prepare("SELECT 1 AS ok FROM loyalty_order_claims WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?")
-      .bind(orderId, actor.businessId, actor.pageId, since).first();
-    throw known ? new DomainError("already_stamped", 409) : new DomainError("order_not_found", 404);
-  }
+  if (!claim) throw await stampRefusal(db, actor, orderId, since);
   const handBack = () => db.prepare("UPDATE loyalty_order_claims SET stamped_at=NULL WHERE order_id=? AND stamped_at=?").bind(orderId, at).run();
   const program = programFromRow(programRead?.results?.[0] as ProgramRow | undefined);
   if (!program.enabled) { await handBack(); throw new DomainError("loyalty_off", 409); }

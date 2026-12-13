@@ -191,7 +191,8 @@ router.post("/api/pager/:slug/status", async (c) => {
   return state ? c.json({ state }) : c.json({ error: "not_found" }, 404);
 });
 
-// The guest cancels a waiting order (the Cancel button on its card): it closes as cancelled by the guest, and staff
+// The guest cancels a waiting order in its first 10 minutes (the Cancel button on its card): it closes as cancelled by the guest,
+// its unstamped stamp claims go, and staff
 // phones get a notice so nobody makes it. The notice rings the table's section (every phone for delivery and pickup) after the answer.
 router.post("/api/pager/:slug/cancel", async (c) => {
   c.header("cache-control", "private, no-store");

@@ -316,6 +316,37 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n")).toBe(before);
   });
 
+  it("a cancelled order loses its stamp claims, so no tap stamps it, with its number or one staff type", async () => {
+    const { cookie, mona } = await lockedPhone({ groupStamps: "members" });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const cancel = (orderId: string) => app.request("/api/pager/loyal-branch/cancel", { method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify({ orderId }) }, env);
+    // a group order with the owner's number and a friend's: both claims go with the cancel
+    const members = [{ phone: "01020000001", name: "Friend" }];
+    expect((await order({ tableNumber: "4", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 2 }], members })).status).toBe(202);
+    const id = await orderIdOf();
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(id).first("n")).toBe(1);
+    expect(await json(await cancel(id))).toEqual({ state: "cancelled" });
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims WHERE order_id=?").bind(id).first("n")).toBe(0);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(id).first("n")).toBe(0);
+    const tap = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "cancel-0001", group: 1 }, cookie });
+    expect(tap.status).toBe(409);
+    expect((await json(tap)).error).toBe("order_cancelled");
+    // a table order with no number: staff typing one gives no stamp either
+    expect((await order({ tableNumber: "5", customerName: "Omar" })).status).toBe(202);
+    const plain = await orderIdOf();
+    expect((await cancel(plain)).status).toBe(200);
+    const typed = await call(`${counter}/orders/${plain}/stamp`, { body: { idempotencyKey: "cancel-0002", phone: "01011111111" }, cookie });
+    expect((await json(typed)).error).toBe("order_cancelled");
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(0);
+    // a stamped order cannot be cancelled: it is no longer waiting
+    expect((await order({ tableNumber: "6", customerName: "Mona", phone: "01022222222" })).status).toBe(202);
+    const kept = await orderIdOf();
+    expect((await call(`${counter}/orders/${kept}/stamp`, { body: { idempotencyKey: "cancel-0003" }, cookie })).status).toBe(201);
+    expect((await cancel(kept)).status).toBe(409);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims WHERE order_id=?").bind(kept).first("n")).toBe(1);
+  });
+
   it("a group order of 20 claims 20 guests, and stamps only as many as staff approve at the table", async () => {
     const { cookie, mona } = await lockedPhone({ groupStamps: "members" });
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });

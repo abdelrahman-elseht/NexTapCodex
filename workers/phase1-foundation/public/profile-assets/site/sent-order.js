@@ -7,10 +7,10 @@
    Check, never on a loop: POST /api/pager/<slug>/status. Confirmed (any staff phone) shows "Confirmed" and clears that
    order; cancelled or unknown clears it too. A table order has an Order code button (the QR a waiter scans; it carries
    this order's id, so it never adds the order twice), drawn ahead in idle time by group-cart.js. With no confirm after
-   5 minutes it offers Send again (a second tap sends), and the restaurant's WhatsApp (the order written out) with a
-   round call button when the page has them. Cancel order (a second tap cancels; owner, Dec 13) closes a waiting order:
-   POST /api/pager/<slug>/cancel, which cancels only while no staff phone confirmed it, rings staff a notice, and makes
-   the order code refuse it at the waiter's scan. Buttons are NexTap's own (.so-*, site.css). Exposes
+   5 minutes it offers Send again (a second tap sends a new copy, then cancels the old one), and the restaurant's WhatsApp (the order written out) with a
+   round call button when the page has them. Cancel order (a second tap cancels; owner, Dec 13), for the first 10
+   minutes, closes a waiting order: POST /api/pager/<slug>/cancel, which cancels only while no staff phone confirmed it,
+   removes its stamp claims, rings staff a notice, and makes the order code refuse it at the waiter's scan. Buttons are NexTap's own (.so-*, site.css). Exposes
    window.SiteSentOrder (load hook). */
 (() => {
   const data = globalThis.__nextapSiteData;
@@ -18,10 +18,11 @@
   const esc = globalThis.SiteEscape?.html;
   const key = `nextap:sent:${slug}`;
   const ar = document.documentElement.lang === 'ar';
-  const MIN = 6e4, LATE = 5 * MIN, KEEP = 3 * 36e5;
+  // Cancel shows for the first 10 minutes (the server's guestCancelWindowMs); later, staff may already have made it
+  const MIN = 6e4, LATE = 5 * MIN, DROP = 10 * MIN, KEEP = 3 * 36e5;
   const w = ar
-    ? { title: 'طلبك', sent: t => `أُرسل الساعة ${t}`, wait: 'تم الإرسال، في انتظار تأكيد المطعم', late: 'لم يتم التأكيد بعد. يمكنك إرساله مرة أخرى أو الاتصال بالمطعم.', ok: 'تم تأكيد طلبك', check: 'تحقق من الحالة', again: 'أرسل مرة أخرى', sure: 'اضغط مرة أخرى للإرسال', code: 'كود الطلب', call: 'اتصل بالمطعم', wa: 'واتساب', ask: (t, x) => `مرحبًا، أرسلت هذا الطلب الساعة ${t} ولم يتم تأكيده بعد:\n${x}`, fail: 'لم يُرسل. حاول مرة أخرى.', drop: 'إلغاء الطلب', dropSure: 'اضغط مرة أخرى للإلغاء', dropped: 'تم إلغاء الطلب', dropFail: 'لم يُلغَ. حاول مرة أخرى.' }
-    : { title: 'Your order', sent: t => `Sent at ${t}`, wait: 'Sent, waiting for the restaurant to confirm', late: 'Not confirmed yet. You can send it again or call the restaurant.', ok: 'Your order is confirmed', check: 'Check status', again: 'Send again', sure: 'Tap again to send', code: 'Order code', call: 'Call the restaurant', wa: 'WhatsApp', ask: (t, x) => `Hi, I sent this order at ${t} and it is not confirmed yet:\n${x}`, fail: 'Not sent. Try again.', drop: 'Cancel order', dropSure: 'Tap again to cancel', dropped: 'Order cancelled', dropFail: 'Not cancelled. Try again.' };
+    ? { title: 'طلبك', sent: t => `أُرسل الساعة ${t}`, wait: 'تم الإرسال، في انتظار تأكيد المطعم', late: 'لم يتم التأكيد بعد. يمكنك إرساله مرة أخرى أو الاتصال بالمطعم.', ok: 'تم تأكيد طلبك', check: 'تحقق من الحالة', again: 'أرسل مرة أخرى', sure: 'اضغط مرة أخرى للإرسال', code: 'كود الطلب', call: 'اتصل بالمطعم', wa: 'واتساب', ask: (t, x) => `مرحبًا، أرسلت هذا الطلب الساعة ${t} ولم يتم تأكيده بعد:\n${x}`, fail: 'لم يُرسل. حاول مرة أخرى.', drop: 'إلغاء الطلب', dropSure: 'اضغط مرة أخرى للإلغاء', dropped: 'تم إلغاء الطلب', dropFail: 'لم يُلغَ. حاول مرة أخرى.', noDrop: 'لا يمكن الإلغاء الآن. من فضلك اسأل النادل.' }
+    : { title: 'Your order', sent: t => `Sent at ${t}`, wait: 'Sent, waiting for the restaurant to confirm', late: 'Not confirmed yet. You can send it again or call the restaurant.', ok: 'Your order is confirmed', check: 'Check status', again: 'Send again', sure: 'Tap again to send', code: 'Order code', call: 'Call the restaurant', wa: 'WhatsApp', ask: (t, x) => `Hi, I sent this order at ${t} and it is not confirmed yet:\n${x}`, fail: 'Not sent. Try again.', drop: 'Cancel order', dropSure: 'Tap again to cancel', dropped: 'Order cancelled', dropFail: 'Not cancelled. Try again.', noDrop: "Can't cancel now. Please ask a waiter." };
   // every order kept, oldest first; an older page kept one order as a single object. Orders past 3 hours drop off.
   const list = () => { try { return [].concat(JSON.parse(localStorage.getItem(key) || '[]')).filter(o => usable(o, Date.now())); } catch { return []; } };
   const save = orders => { try { orders.length ? localStorage.setItem(key, JSON.stringify(orders)) : localStorage.removeItem(key); } catch { /* storage is optional */ } };
@@ -61,7 +62,7 @@
           <button class="so-btn so-alt" type="button" data-sent="check">${esc(w.check)}</button>
           ${late && wa ? `<div class="so-reach"><a class="so-btn so-alt" href="${esc(wa)}" target="_blank" rel="noopener"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-whatsapp"/></svg><span>${esc(w.wa)}</span></a>${tel ? `<a class="so-btn so-alt so-round" href="${esc(tel)}" aria-label="${esc(w.call)}"><svg width="20" height="20" aria-hidden="true"><use href="#site-icon-call"/></svg></a>` : ''}</div>`
             : late && tel ? `<a class="so-btn so-alt so-wide" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
-          <button class="so-drop" type="button" data-sent="drop">${esc(armed === 'drop' ? w.dropSure : w.drop)}</button>
+          ${Date.now() - o.at < DROP ? `<button class="so-drop" type="button" data-sent="drop">${esc(armed === 'drop' ? w.dropSure : w.drop)}</button>` : ''}
         </div>`}`;
       // the order code is drawn ahead (in idle time, group-cart.js), so its first opening only plays the animation
       // (only through a page that knows 'ready': an older one would open the window, owner Dec 13)
@@ -82,8 +83,8 @@
       clearTimeout(timer);
       const wait = nextCheck(o.at, Date.now());
       if (wait != null) timer = setTimeout(c.check, wait);
-      // the late note appears at 5 minutes even if no check is due then
-      else if (Date.now() - o.at < LATE) timer = setTimeout(() => paint('wait'), o.at + LATE - Date.now());
+      // the late note appears at 5 minutes, and Cancel goes at 10, even if no check is due then
+      else { const edge = [LATE, DROP].map(t => o.at + t).find(t => t > Date.now()); if (edge) timer = setTimeout(() => paint('wait'), edge - Date.now()); }
     };
     c.check = () => {
       if (busy || done || !order()) return;
@@ -96,16 +97,18 @@
       busy = true;
       post('', { ...o.body, idempotencyKey: crypto.randomUUID() })
         .then(r => r.json().catch(() => ({})).then(reply => {
-          if (r.status === 202 && reply.orderId) { keep({ ...o, id: reply.orderId, at: Date.now() }); c.id = reply.orderId; paint('wait'); return; }
+          // the new copy is in: the old one is cancelled (if still waiting), so staff never make both
+          if (r.status === 202 && reply.orderId) { keep({ ...o, id: reply.orderId, at: Date.now() }); c.id = reply.orderId; paint('wait'); post('/cancel', { orderId: o.id }).catch(() => {}); return; }
           paint('wait', r.status === 429 && reply.message ? (globalThis.SiteCopy?.t(reply.message, reply) ?? reply.message) : w.fail);
         }), () => paint('wait', w.fail))
         .finally(() => { busy = false; schedule(); });
     };
-    // the server cancels only a waiting order; a confirmed one answers 409 with its state, shown as usual
+    // the server cancels only a waiting order in its first 10 minutes; a confirmed one answers 409 with its state, shown
+    // as usual, and one it will not cancel (too old, or marked fake, which reads 'waiting') says to ask a waiter
     const drop = () => {
       if (busy || done) return;
       busy = true;
-      post('/cancel', { orderId: c.id }).then(r => r.json().catch(() => ({})).then(reply => (reply.state ? answer(r.status, reply) : r.status === 404 ? close() : paint('wait', w.dropFail))), () => paint('wait', w.dropFail))
+      post('/cancel', { orderId: c.id }).then(r => r.json().catch(() => ({})).then(reply => (reply.state === 'waiting' ? paint('wait', w.noDrop) : reply.state ? answer(r.status, reply) : r.status === 404 ? close() : paint('wait', w.dropFail))), () => paint('wait', w.dropFail))
         .finally(() => { busy = false; schedule(); });
     };
     host.className = 'cart-card';

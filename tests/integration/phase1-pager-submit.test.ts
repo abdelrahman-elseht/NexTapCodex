@@ -651,6 +651,33 @@ describe("guest pager submission", () => {
       expect(await (await guest("status", next)).json()).toEqual({ state: "cancelled" });
     });
 
+    it("cancels only in the first 10 minutes, and flags a phone, or a new phone's address, after 2 cancels in 30 minutes", async () => {
+      await addSubscription("s1");
+      const cancel = (orderId: string) => app.request(`${submitUrl}/cancel`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify({ orderId }) }, env);
+      const sent = async (deviceId: string | undefined, ip = "192.0.2.20") => { expect((await order("4", deviceId, ip)).status).toBe(202); return lastOrderId(); };
+      const flagOf = async () => { const calls = vi.mocked((await import("../../workers/phase1-foundation/src/domain/pager-push")).sendPager).mock.calls;
+        return Boolean((calls.at(-1)?.[2] as { flagged?: boolean } | undefined)?.flagged); };
+      const ageAll = (ms: number) => env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-?").bind(ms).run();
+      // past 10 minutes the guest's cancel is refused, and the order reads waiting (staff may already have made it)
+      const old = await sent(phoneA);
+      await ageAll(11 * 60_000);
+      const late = await cancel(old);
+      expect(late.status).toBe(409);
+      expect(await late.json()).toEqual({ state: "waiting" });
+      // the same phone cancels twice: its third order reaches staff flagged
+      for (const _ of [1, 2]) { expect((await cancel(await sent(phoneA))).status).toBe(200); await ageAll(3 * 60_000); }
+      await sent(phoneA);
+      expect(await flagOf()).toBe(true);
+      // another phone with its cookie on the same Wi-Fi is not flagged by those cancels
+      await sent("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+      expect(await flagOf()).toBe(false);
+      // a script that drops its cookie: two cancels from its address flag its next order
+      await ageAll(31 * 60_000);
+      for (const _ of [1, 2]) expect((await cancel(await sent(undefined, "198.51.100.7"))).status).toBe(200);
+      await sent(undefined, "198.51.100.7");
+      expect(await flagOf()).toBe(true);
+    });
+
     it("marks the same items from the same table within 10 minutes as a possible repeat", async () => {
       const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
       const lines = [{ name: "Falafel wrap", quantity: 2 }];

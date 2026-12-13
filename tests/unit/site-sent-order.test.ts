@@ -39,9 +39,12 @@ function page(stored: unknown, states: Record<string, string>, ahead = true) {
       const orderId = JSON.parse(init.body).orderId as string;
       posts.push(`${url.split("/").pop()}:${orderId}`);
       const state = states[orderId] ?? "waiting";
-      // the server cancels only a waiting order; a confirmed one answers 409 with its state
-      if (url.endsWith("/cancel")) return state === "waiting" ? { status: 200, json: async () => ({ state: "cancelled" }) } : { status: 409, json: async () => ({ state }) };
-      return { status: 200, json: async () => ({ state }) };
+      // a resend is a new order with a new id
+      if (!url.endsWith("/cancel") && !url.endsWith("/status")) return { status: 202, json: async () => ({ orderId: id(9) }) };
+      // the server cancels only a waiting order; a confirmed one answers 409 with its state, and one it keeps
+      // (too old, or marked fake: "kept" here) answers 409 waiting
+      if (url.endsWith("/cancel")) return state === "waiting" ? { status: 200, json: async () => ({ state: "cancelled" }) } : { status: 409, json: async () => ({ state: state === "kept" ? "waiting" : state }) };
+      return { status: 200, json: async () => ({ state: state === "kept" ? "waiting" : state }) };
     },
     setTimeout: () => 0, clearTimeout: () => undefined,
     Date, JSON, Promise, crypto,
@@ -134,5 +137,33 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     await settle();
     expect(late.cards[0]!.innerHTML).toContain("Your order is confirmed");
     expect(late.cards[0]!.status.textContent).toBe("");
+  });
+
+  it("offers Cancel only in the first 10 minutes, and says to ask a waiter when the server keeps the order", async () => {
+    const now = Date.now();
+    const old = page([order(1, now - 11 * 60e3)], {});
+    old.mount();
+    await settle();
+    expect(old.cards[0]!.innerHTML).not.toContain("Cancel order");
+    const kept = page([order(2, now - 60e3)], { [id(2)]: "kept" });
+    kept.mount();
+    await settle();
+    kept.cards[0]!.tap("drop");
+    kept.cards[0]!.tap("drop");
+    await settle();
+    expect(kept.cards[0]!.innerHTML).toContain("Can't cancel now. Please ask a waiter.");
+    expect(kept.kept().map(o => o.id)).toEqual([id(2)]);
+  });
+
+  it("sends a late order again first, then cancels the old copy", async () => {
+    const view = page([order(1, Date.now() - 6 * 60e3)], {});
+    view.mount();
+    await settle();
+    view.cards[0]!.tap("again");
+    view.cards[0]!.tap("again");
+    await settle();
+    await settle();
+    expect(view.posts.slice(-2)).toEqual(["cafe:undefined", `cancel:${id(1)}`]);
+    expect(view.kept().map(o => o.id)).toEqual([id(9)]);
   });
 });

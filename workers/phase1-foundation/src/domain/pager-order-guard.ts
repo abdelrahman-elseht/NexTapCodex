@@ -14,6 +14,12 @@ export const flagWindowMs = 24 * 60 * 60_000;
 export const flagAfterIgnored = 1;
 /** So do this many stopped attempts (each counted at most once a minute). */
 export const flagAfterBlocked = 3;
+/** And this many orders the guest cancelled in the last 30 minutes, from the phone (or, for a phone with no cookie yet,
+ * from its address): a script that sends and cancels to get past the table's waiting limit (owner, Dec 13: flag, never
+ * block). Guests share a café's Wi-Fi, so the address counts only for a phone without the cookie, as for ignored orders. */
+export const flagAfterCancelled = 2;
+/** The guest can cancel a waiting order for this long after sending it; later, staff may already have made it. */
+export const guestCancelWindowMs = waitingWindowMs;
 const blockedLogGapMs = 60_000;
 /** A phone with no cookie yet (new, or a script that drops it) is flagged when its address had an order staff ignored, or
  * kept hitting the limits, this recently. Short, because guests share a cafe's Wi-Fi address. */
@@ -57,7 +63,7 @@ export async function repeatKey(pageId: string, table: string, lines: Array<{ na
 }
 
 type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: number | null; ignored: number; blocked: number; repeats: number; known: number;
-  addressIgnored: number; addressBlocked: number };
+  addressIgnored: number; addressBlocked: number; cancelled: number; addressCancelled: number };
 
 /** One D1 round trip: reads this phone's and this table's recent rows, then writes the order (or one 'blocked' row).
  * `limits` are the business's settings (the order route reads them with the page); missing or invalid values use the
@@ -87,7 +93,9 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND table_key=?4 AND repeat_key=?7 AND state!='blocked' AND created_at>?8) AS repeats,
         (SELECT COUNT(*) FROM pager_order_guard WHERE id=?9) AS known,
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND ip_key=?10 AND state='ignored' AND created_at>?11) AS addressIgnored,
-        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND ip_key=?10 AND state='blocked' AND created_at>?11) AS addressBlocked`)
+        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND ip_key=?10 AND state='blocked' AND created_at>?11) AS addressBlocked,
+        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state='done' AND guest_cancelled=1 AND created_at>?11) AS cancelled,
+        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND ip_key=?10 AND state='done' AND guest_cancelled=1 AND created_at>?11) AS addressCancelled`)
       .bind(pageId, device, deviceSince, table, waitingSince, flagSince, input.repeatKey ?? null, now - repeatWindowMs, orderId,
         input.newDevice ? address : null, now - addressFlagWindowMs),
     db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,repeat_key,ip_key)
@@ -107,7 +115,8 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
   const stats = (statsResult?.results?.[0] ?? {}) as Partial<Stats>;
   if (insertResult?.results?.length) {
     const flagged = Number(stats.ignored ?? 0) >= flagAfterIgnored || Number(stats.blocked ?? 0) >= flagAfterBlocked
-      || Number(stats.addressIgnored ?? 0) >= flagAfterIgnored || Number(stats.addressBlocked ?? 0) >= flagAfterBlocked;
+      || Number(stats.addressIgnored ?? 0) >= flagAfterIgnored || Number(stats.addressBlocked ?? 0) >= flagAfterBlocked
+      || Number(stats.cancelled ?? 0) >= flagAfterCancelled || Number(stats.addressCancelled ?? 0) >= flagAfterCancelled;
     return { ok: true, orderId, flagged, repeat: Number(stats.repeats ?? 0) > 0 };
   }
   if (Number(stats.known ?? 0) > 0) return { ok: false, reason: "known" };
@@ -176,12 +185,20 @@ export async function guestOrderState(db: D1Database, slug: string, orderId: str
   return Number(row.guestCancelled) === 1 ? "cancelled" : "confirmed";
 }
 
-/** The guest cancelled a waiting order (the Cancel button on its card): it closes ('done', so its table place frees) as cancelled by the
- * guest. Returns the page and the table key for the staff notice, or null when the order is not waiting any more. */
-export async function cancelGuestOrder(db: D1Database, slug: string, orderId: string): Promise<{ pageId: string; table: string } | null> {
-  const row = await db.prepare(`UPDATE pager_order_guard SET state='done',guest_cancelled=1
-    WHERE id=?2 AND state='waiting' AND page_id=(SELECT page_id FROM slug_registry WHERE slug=?1) RETURNING page_id AS pageId,table_key AS tableKey`)
-    .bind(slug, orderId).first<{ pageId: string; tableKey: string }>();
+/** The guest cancelled a waiting order (the Cancel button on its card): it closes ('done', so its table place frees) as
+ * cancelled by the guest, within guestCancelWindowMs of sending it. In the same transaction its stamp claims not yet
+ * stamped go (the order's and its group guests'), so no stamp tap can stamp a cancelled order. Returns the page and the
+ * table key for the staff notice, or null when the order is not waiting any more or is too old to cancel. One D1 round trip. */
+export async function cancelGuestOrder(db: D1Database, slug: string, orderId: string, now = Date.now()): Promise<{ pageId: string; table: string } | null> {
+  const cancelledHere = "EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1 AND guest_cancelled=1)";
+  const [update] = await db.batch([
+    db.prepare(`UPDATE pager_order_guard SET state='done',guest_cancelled=1
+      WHERE id=?2 AND state='waiting' AND created_at>?3 AND page_id=(SELECT page_id FROM slug_registry WHERE slug=?1) RETURNING page_id AS pageId,table_key AS tableKey`)
+      .bind(slug, orderId, now - guestCancelWindowMs),
+    db.prepare(`DELETE FROM loyalty_order_claims WHERE order_id=?1 AND stamped_at IS NULL AND ${cancelledHere}`).bind(orderId),
+    db.prepare(`DELETE FROM loyalty_group_claims WHERE order_id=?1 AND stamped_at IS NULL AND ${cancelledHere}`).bind(orderId),
+  ]);
+  const row = update?.results?.[0] as { pageId: string; tableKey: string } | undefined;
   return row ? { pageId: row.pageId, table: row.tableKey } : null;
 }
 

@@ -273,6 +273,7 @@ function stampProblem(error: string, ar: boolean, nextStampAt?: string | null): 
     cashier_daily_cap: ["You reached today's stamp limit.", "وصلت لحد الأختام اليوم."],
     loyalty_off: ["Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها."],
     invalid_phone: ["Check the number. Type it as the guest uses it on WhatsApp.", "تأكد من الرقم. اكتبه كما يستخدمه الضيف على واتساب."],
+    order_cancelled: ["The guest cancelled this order, so it can't be stamped.", "ألغى الضيف هذا الطلب، لذلك لا يمكن ختمه."],
     order_not_found: ["This order can no longer be stamped. Orders can be stamped for 24 hours.", "لم يعد ممكنًا ختم هذا الطلب. يمكن ختم الطلبات خلال 24 ساعة."],
     offline: ["No connection. Try again.", "لا يوجد اتصال. حاول مرة أخرى."],
   };
