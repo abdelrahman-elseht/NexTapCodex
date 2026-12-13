@@ -97,6 +97,22 @@ for (const a of apps.filter((x) => !/NexTap staging/.test(x.name))) console.log(
 const org2 = await api("GET", "/access/organizations");
 console.log("org", "| auth domain host:", org2.auth_domain?.split(".").slice(1).join("."), "| login design:", Boolean(org2.login_design), "| user seat expiry:", org2.user_seat_expiration_inactive_time ?? "-", "| session:", org2.session_duration ?? "-", "| warp auth:", org2.warp_auth_session_duration ?? "-", "| allow iframe:", org2.allow_authenticate_via_warp ?? "-", "| ui read only:", org2.is_ui_read_only);
 
+// Staff sign-in by emailed one-time code only (Dec 13): Cloudflare-account and Google sign-in on the phone left the browser
+// and came back to "Invalid login session". Same people (policy untouched); only the login method changes.
+const idpList = await api("GET", "/access/identity_providers").catch(() => []);
+const otpIdp = idpList.find((p) => p.type === "onetimepin");
+for (const a of apps.filter((x) => /Phase 4.5 Admin|phase2-admin/.test(x.name))) console.log("earlier admin app idp types:", (a.allowed_idps ?? []).map((id) => idpList.find((p) => p.id === id)?.type).join(","));
+if (otpIdp && !(staffApp.allowed_idps?.length === 1 && staffApp.allowed_idps[0] === otpIdp.id && staffApp.auto_redirect_to_identity)) {
+  const full = await api("GET", `/access/apps/${staffApp.id}`);
+  const keep = ["name", "domain", "type", "session_duration", "app_launcher_visible", "self_hosted_domains", "destinations", "http_only_cookie_attribute",
+    "enable_binding_cookie", "options_preflight_bypass", "skip_interstitial", "policies"];
+  const body = Object.fromEntries(keep.filter((k) => full[k] !== undefined).map((k) => [k, k === "policies" ? full[k].map((p) => ({ id: p.id, precedence: p.precedence })) : full[k]]));
+  await api("PUT", `/access/apps/${staffApp.id}`, { ...body, allowed_idps: [otpIdp.id], auto_redirect_to_identity: true });
+  const after = await api("GET", `/access/apps/${staffApp.id}`);
+  console.log("staff app now: idps", (after.allowed_idps ?? []).map((id) => idpList.find((p) => p.id === id)?.type).join(","), "| auto redirect:", after.auto_redirect_to_identity,
+    "| allow policies:", (after.policies ?? []).filter((p) => p.decision === "allow").length, "| rule kinds:", (after.policies ?? []).flatMap((p) => p.include ?? []).map((r) => Object.keys(r)[0]).join(","));
+} else console.log("staff app: one-time code only already");
+
 // 2. Resend.
 const resendKey = process.env.STAGING_RESEND_API_KEY;
 const hasMailKey = (await api("GET", "/workers/scripts/nextap-staging-staff/secrets").catch(() => [])).some((x) => x.name === "RESEND_API_KEY");
