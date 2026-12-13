@@ -133,7 +133,9 @@ self.addEventListener("push", (event) => {
     ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
     ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: payload.bu.slice(0, 100) } : {}),
-    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}) };
+    ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
+    // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
+    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}) };
   const where = mode ? words[mode] : `${words.table} ${table}`;
   const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
   // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not
@@ -234,7 +236,8 @@ async function askOpenAppToRing(message) {
 // and the owner app shows it only once the owner's own sign-in and access to that page are confirmed.
 function orderUrl(data) {
   const base = new URL(data?.url || "/owner/", self.location.origin);
-  if (!base.pathname.startsWith("/owner/")) return new URL("/owner/", self.location.origin).href;
+  // only this app's own owner pages: a link to another site is never opened from a notification
+  if (base.origin !== self.location.origin || !base.pathname.startsWith("/owner/")) return new URL("/owner/", self.location.origin).href;
   if (data?.order) {
     const bytes = new TextEncoder().encode(JSON.stringify(data.order));
     let binary = "";

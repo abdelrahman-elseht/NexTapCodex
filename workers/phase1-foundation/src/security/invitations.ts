@@ -268,10 +268,11 @@ export async function revokeOwnerInvitation(
   db: D1Database, input: OwnerMutationContext & { invitationId: string; expectedBusinessId: string; actor: InvitationActor; expectedGrantRevision: number; now?: Date },
 ): Promise<{ invitationId: string; grantRevision: number; replayed?: boolean }> {
   assertContext(input);
-  const row = await db.prepare("SELECT business_id FROM owner_invitations WHERE token_digest = ? AND business_id = ?")
-    .bind(input.invitationId, input.expectedBusinessId).first<{ business_id: string }>();
+  const row = await db.prepare("SELECT business_id, membership_kind FROM owner_invitations WHERE token_digest = ? AND business_id = ?")
+    .bind(input.invitationId, input.expectedBusinessId).first<{ business_id: string; membership_kind: "owner" | "staff" }>();
   if (!row) throw new Error("invitation_invalid");
-  await assertInvitationActor(db, input.actor, row.business_id, "staff");
+  // The invitation's own kind: a business owner may cancel a collaborator's invitation, never an owner (recovery) one.
+  await assertInvitationActor(db, input.actor, row.business_id, row.membership_kind);
   const prior = await readReceipt(db, input); if (prior) return parseOwnerInvitationRevocationResult(prior);
   await assertGrantRevision(db, row.business_id, input.expectedGrantRevision);
   const now = (input.now ?? new Date()).toISOString();

@@ -7,7 +7,7 @@ import { siteBodyOverlaysMarkup } from "./site-body-overlays";
 import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
-import { renderSiteProfileBody } from "./site-body-profile";
+import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import { escapeHtml } from "../profile-view-model";
 import { renderSiteDataScript, siteCatalogData, type SiteData } from "./site-data";
@@ -142,7 +142,7 @@ function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontL
     `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${sitePageColor}">`,
     "<head>",
     '<meta charset="UTF-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">',
     // Browser bars in the page colour (--primary in site.css): Chrome on Android and Safari before iOS 26 read this.
     `<meta name="theme-color" content="${sitePageColor}">`,
     `<title>${title}</title>`,
@@ -240,7 +240,7 @@ export function renderSitePageRaw(): string {
   return documentShell({
     title: "Northside Coffee – Profile",
     bodyClass: ' class="raw-abs"',
-    body: sitePreloaderMarkup + '<!-- site stylesheet -->' + siteBodyProfileRawMarkup + siteBodyOverlaysMarkup,
+    body: sitePreloaderMarkup + '<!-- site stylesheet -->' + siteBodyProfileRawMarkup.replace('<div class="app">', '<div class="app">' + appFitScript) + siteBodyOverlaysMarkup,
     siteData: siteDataFixture,
     fontLinks: selfHostedFontLinks,
     scripts: bodyScripts,

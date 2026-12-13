@@ -138,7 +138,7 @@ function quickTiles(model: BusinessProfileViewModel, ed: EditorMarks): string[] 
     const body = tile.label === "DIRECTIONS"
       ? `<span class="abs" style="${edge}:22px; top:7.5px; width:24px; height:24px; overflow:hidden;"><span class="abs" style="${edge}:4px; top:2px; width:16px; height:20px;"><span class="abs" style="${edge}:-1px; top:-1px; width:18px; height:22px;">${siteGlyph("directions", "qa-directions")}</span></span></span>`
       : siteGlyph(tile.icon, "qa-icon");
-    return `<a class="qa" href="${escapeHtml(safeHref(tile.href))}" style="${left}" aria-label="${copy(tile.aria)}"${analyticsAttr(model.analyticsActions, tile.action)}>${body}<span class="qa-label">${copy(tile.label)}</span></a>`;
+    return `<a class="qa" href="${safeHref(tile.href)}" style="${left}" aria-label="${copy(tile.aria)}"${analyticsAttr(model.analyticsActions, tile.action)}>${body}<span class="qa-label">${copy(tile.label)}</span></a>`;
   }).concat(model.wifi ? [wifiTile(model, tiles.length, ed)] : []);
 }
 

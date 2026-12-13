@@ -46,6 +46,13 @@ export function storedTables(value: string | null): number[] | null {
   return parsed.ok ? parsed.tables : [];
 }
 
+/** A guest's table text as one form per table, so limits, repeats and sections see one table: Arabic-Indic digits become
+ * 0-9 and a number loses its leading zeros ("٠٥", "05" and "5" are table 5). Other text (such as "A3") is kept. */
+export function canonicalTableNumber(text: string): string {
+  const ascii = text.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+  return /^\d+$/.test(ascii) ? String(Number(ascii)) : ascii;
+}
+
 /** A guest's table number as a whole number within the owner's count, or null when it is outside. Without a count any
  * table text the guest route accepts is fine and the number is only used to pick phones. */
 export function tableNumberWithin(tableNumber: string, tableCount: number | null): number | null {

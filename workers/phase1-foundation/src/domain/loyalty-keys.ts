@@ -21,18 +21,27 @@ export function asciiDigits(value: string): string {
 
 /**
  * One canonical form per phone number: digits only; a leading + or 00 is dropped; an Egyptian number written with the
- * country code (+20 1x xxxx xxxx) becomes its local form (01x xxxx xxxx), so both ways of typing it find the same card.
+ * country code (+20 1x xxxx xxxx) or without its leading 0 (1x xxxx xxxx) becomes its local form (01x xxxx xxxx), so
+ * every way of typing it finds the same card.
  * Returns null when the result is not 7 to 15 digits.
  */
 export function normalizePhone(raw: string): string | null {
-  const trimmed = asciiDigits(raw).trim();
-  if (trimmed.length > 40 || /[^0-9+\s().-]/.test(trimmed) || trimmed.lastIndexOf("+") > 0) return null;
-  let digits = trimmed.replace(/[^0-9]/g, "");
-  let international = trimmed.startsWith("+");
+  // A number copied from WhatsApp or contacts on an Arabic phone carries invisible direction marks (U+200E, U+202A...)
+  // and may use a non-breaking hyphen; those are dropped or read as a separator before the checks.
+  const trimmed = asciiDigits(raw).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/[\u2010-\u2015]/g, "-").trim();
+  if (trimmed.length > 40 || /[^0-9+\s().-]/.test(trimmed)) return null;
+  // A + may only lead the number, after any opening bracket: "(+20) 10..." is fine, "010+123" is not.
+  const compact = trimmed.replace(/[\s().-]/g, "");
+  if (compact.lastIndexOf("+") > 0) return null;
+  let digits = compact.replace(/[^0-9]/g, "");
+  let international = compact.startsWith("+");
   if (!international && digits.startsWith("00")) { digits = digits.slice(2); international = true; }
   // Egypt: +20 1x xxxx xxxx (or 20 1x... without the +, or +20 01x... with the local 0 kept) is 01x xxxx xxxx.
   if ((international || digits.length === 12) && /^201\d{9}$/.test(digits)) digits = "0" + digits.slice(2);
   else if (international && /^2001\d{9}$/.test(digits)) digits = digits.slice(2);
+  // A local mobile typed without its leading 0 (10 1234 5678) is the same number; no other country's 10-digit number
+  // written without a country code starts with 10, 11, 12 or 15.
+  else if (!international && /^1[0125]\d{8}$/.test(digits)) digits = "0" + digits;
   return /^\d{7,15}$/.test(digits) ? digits : null;
 }
 
@@ -79,19 +88,26 @@ export async function verifyPin(pin: string, salt: string, expectedHash: string)
   return difference === 0;
 }
 
-const cardMac = async (secret: string, businessId: string, phoneKeyHex: string) =>
-  new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`card\n${businessId}\n${phoneKeyHex}`))).slice(0, 16);
+/**
+ * What a card token may do. "card": the token staff send to the guest's own WhatsApp (card link, stamp message); it shows
+ * the card and the cashier can scan it to give the free item. "view": the token an order answers with, for whatever number
+ * was typed (there is no SMS check), so it only shows the count on the guest page and never redeems.
+ */
+export type CardTokenPurpose = "card" | "view";
+
+const cardMac = async (secret: string, businessId: string, phoneKeyHex: string, purpose: CardTokenPurpose) =>
+  new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`${purpose}\n${businessId}\n${phoneKeyHex}`))).slice(0, 16);
 
 /**
  * The guest's private card token: the card's phone key (32 bytes) and 16 bytes of HMAC over the business and that key,
  * as 64 base64url characters. Nothing is stored for it, so it costs no database write, and one guest always gets the same
  * token. The phone key cannot be turned back into a number without the phone secret.
  */
-export async function cardToken(secret: string, businessId: string, phoneKeyHex: string): Promise<string> {
+export async function cardToken(secret: string, businessId: string, phoneKeyHex: string, purpose: CardTokenPurpose = "card"): Promise<string> {
   const key = Uint8Array.from(phoneKeyHex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
   const token = new Uint8Array(48);
   token.set(key, 0);
-  token.set(await cardMac(secret, businessId, phoneKeyHex), 32);
+  token.set(await cardMac(secret, businessId, phoneKeyHex, purpose), 32);
   return base64url(token);
 }
 
@@ -102,14 +118,18 @@ export function cardTokenKey(token: string): string | null {
   return bytes.length === 48 ? hex(bytes.slice(0, 32)) : null;
 }
 
-/** True when the token was signed for this business with this secret (compared in constant time). */
-export async function cardTokenValid(secret: string, businessId: string, token: string): Promise<boolean> {
+/** True when the token was signed for this business with this secret for one of `purposes` (compared in constant time). */
+export async function cardTokenValid(secret: string, businessId: string, token: string, purposes: readonly CardTokenPurpose[] = ["card"]): Promise<boolean> {
   const key = cardTokenKey(token);
   if (!key) return false;
-  const expected = await cardToken(secret, businessId, key);
-  let difference = expected.length ^ token.length;
-  for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ token.charCodeAt(index);
-  return difference === 0;
+  let valid = false;
+  for (const purpose of purposes) {
+    const expected = await cardToken(secret, businessId, key, purpose);
+    let difference = expected.length ^ token.length;
+    for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ token.charCodeAt(index);
+    valid ||= difference === 0;
+  }
+  return valid;
 }
 
 /** A new cashier-mode cookie value and the hash stored for it. */

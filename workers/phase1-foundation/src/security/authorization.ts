@@ -20,6 +20,8 @@ export interface OwnerAuthorizationInput {
 export interface OwnerAuthorizationResult {
   allowed: boolean;
   staleRevision?: boolean;
+  /** The page was deleted or archived by NexTap staff. */
+  pageGone?: boolean;
   grantRevision?: number;
   /** Business-wide revision that people and invitation changes are fenced on (separate from the owner's own grant revision). */
   businessGrantRevision?: number;
@@ -29,7 +31,8 @@ export interface OwnerAuthorizationResult {
   pageGrantRevision?: number;
 }
 
-/** Fail-closed owner authorization; staff authentication and grants are intentionally not consulted. */
+/** Fail-closed owner authorization; staff authentication and grants are intentionally not consulted. A deleted or archived
+ * page (both set by NexTap staff) cannot be read or changed from the owner app. */
 export async function authorizeOwnerPage(db: D1Database, input: OwnerAuthorizationInput): Promise<OwnerAuthorizationResult> {
   const moduleId = ownerCapabilityModule[input.capability];
   if (!moduleId || !Number.isInteger(input.expectedGrantRevision) || !Number.isInteger(input.expectedServiceRevision) ||
@@ -37,7 +40,7 @@ export async function authorizeOwnerPage(db: D1Database, input: OwnerAuthorizati
 
   const row = await db.prepare(`SELECT m.id AS membership_id, m.membership_kind, m.grant_revision,
       s.enabled AS service_enabled, s.grant_revision AS service_revision,
-      p.id AS page_id, p.business_id,
+      p.id AS page_id, p.business_id, p.deleted_at, p.archived_at,
       a.revision AS assignment_revision, ma.assigned, ma.revision AS module_revision,
       g.revision AS page_grant_revision, g.active AS page_grant_active,
       read_grant.revision AS page_read_revision, read_grant.active AS page_read_active
@@ -54,11 +57,14 @@ export async function authorizeOwnerPage(db: D1Database, input: OwnerAuthorizati
     .first<{
       membership_id: string; membership_kind: "owner" | "staff"; grant_revision: number;
       service_enabled: number; service_revision: number; page_id: string; business_id: string;
+      deleted_at: string | null; archived_at: string | null;
       assignment_revision: number; assigned: number; module_revision: number;
       page_grant_revision: number | null; page_grant_active: number | null;
       page_read_revision: number | null; page_read_active: number | null;
     }>();
   if (!row || row.service_enabled !== 1) return { allowed: false };
+  // Only a member of this business learns that the page is gone; the owner app shows that as not found.
+  if (row.deleted_at || row.archived_at) return { allowed: false, pageGone: true };
   if (row.grant_revision !== input.expectedGrantRevision || row.service_revision !== input.expectedServiceRevision ||
     row.assignment_revision !== input.expectedAssignmentRevision || row.module_revision !== input.expectedModuleRevision) {
     return { allowed: false, staleRevision: true };

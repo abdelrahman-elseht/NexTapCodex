@@ -97,9 +97,9 @@ async function cacheIfMissing(cache, url) {
   if (response.ok) await cache.put(request, response);
 }
 
-// lazy-loader.js GROUPS plus the files cart.js asks for (phone.js, sent-order.js), by their plain names
+// lazy-loader.js GROUPS plus the files cart.js asks for (phone.js, sent-order.js, group-cart.js), by their plain names
 const DEMO_LAZY_FILES = ["site-overlay.css", "catalog-data.js", "select-pill.js", "morph-dialog.js", "catalog.js", "windows.js",
-  "cart-order.js", "pager-request.js", "cart.js", "phone.js", "sent-order.js", "fonts/fonts.css"].map((name) => `/profile-assets/site/${name}`)
+  "cart-order.js", "pager-request.js", "cart.js", "phone.js", "sent-order.js", "group-cart.js", "fonts/fonts.css"].map((name) => `/profile-assets/site/${name}`)
   .concat("/profile-assets/profile-cart-routing.js");
 const PHOTO_DELAY_MS = 8000;   // after the intro and first-view loading, so the saved photos never slow the first screen
 const PHOTO_LIMIT = 200;       // a very large menu stops here; photos the visitor opens are still saved as they load

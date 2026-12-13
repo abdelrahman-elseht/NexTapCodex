@@ -1162,7 +1162,7 @@
   //    row of choices above the gap is cut, never a clean break that looks like the last option.
   const sheetBox = itemSheet.querySelector('.sheet');
   // See more opens the rest of the description; See less, under the opened text, closes it again (owner, Dec 13).
-  const sheetMore = Object.assign(el('button', 'sheet-more', SiteCopy.t('See more')), { type: 'button', hidden: true });
+  const sheetMore = Object.assign(el('button', 'sheet-more text-link', SiteCopy.t('See more')), { type: 'button', hidden: true });
   sheetDesc.after(sheetMore);
   const openDesc = (open) => {
     sheetDesc.classList.toggle('is-open', open);

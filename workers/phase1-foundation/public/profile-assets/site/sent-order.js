@@ -3,8 +3,11 @@
    and loads this file then, or on a later visit while one is kept. The order shows locked on the cart page: "Sent, waiting
    for the restaurant". It asks the server a few times (20 s, 1, 2, 4 and 6 minutes after sending), when the guest comes back
    to the page and on a tap of Check, never on a loop: POST /api/pager/<slug>/status. Confirmed (any staff phone) shows
-   "Confirmed" and clears it; "Waiter took my order" (optional) cancels it. With no confirm after 5 minutes it offers Send
-   again (a second tap sends) and the restaurant's number when the page has one. Exposes window.SiteSentOrder (load hook). */
+   "Confirmed" and clears it. A table order has an Order code button (the QR a waiter scans; it carries this order's id, so
+   it never adds the order twice). With no confirm after 5 minutes it offers Send again (a second tap sends) and the
+   restaurant's number when the page has one. "Waiter took my order" was removed (owner, Dec 13: unclear; the order code
+   does that job, and its cancel would undo an order the waiter scanned). Buttons are NexTap's own (.so-*, site.css).
+   Exposes window.SiteSentOrder (load hook). */
 (() => {
   const data = globalThis.__nextapSiteData;
   const slug = data?.publicPageSlug;
@@ -13,8 +16,8 @@
   const ar = document.documentElement.lang === 'ar';
   const MIN = 6e4, LATE = 5 * MIN, KEEP = 3 * 36e5;
   const w = ar
-    ? { title: 'طلبك', sent: t => `أُرسل الساعة ${t}`, wait: 'تم الإرسال، في انتظار تأكيد المطعم', late: 'لم يتم التأكيد بعد. يمكنك إرساله مرة أخرى أو الاتصال بالمطعم.', ok: 'تم تأكيد طلبك', check: 'تحقق', again: 'أرسل مرة أخرى', sure: 'اضغط مرة أخرى للإرسال', waiter: 'النادل أخذ طلبي', call: 'اتصل بالمطعم', fail: 'لم يُرسل. حاول مرة أخرى.' }
-    : { title: 'Your order', sent: t => `Sent at ${t}`, wait: 'Sent, waiting for the restaurant to confirm', late: 'Not confirmed yet. You can send it again or call the restaurant.', ok: 'Your order is confirmed', check: 'Check', again: 'Send again', sure: 'Tap again to send', waiter: 'Waiter took my order', call: 'Call the restaurant', fail: 'Not sent. Try again.' };
+    ? { title: 'طلبك', sent: t => `أُرسل الساعة ${t}`, wait: 'تم الإرسال، في انتظار تأكيد المطعم', late: 'لم يتم التأكيد بعد. يمكنك إرساله مرة أخرى أو الاتصال بالمطعم.', ok: 'تم تأكيد طلبك', check: 'تحقق من الحالة', again: 'أرسل مرة أخرى', sure: 'اضغط مرة أخرى للإرسال', code: 'كود الطلب', call: 'اتصل بالمطعم', fail: 'لم يُرسل. حاول مرة أخرى.' }
+    : { title: 'Your order', sent: t => `Sent at ${t}`, wait: 'Sent, waiting for the restaurant to confirm', late: 'Not confirmed yet. You can send it again or call the restaurant.', ok: 'Your order is confirmed', check: 'Check status', again: 'Send again', sure: 'Tap again to send', code: 'Order code', call: 'Call the restaurant', fail: 'Not sent. Try again.' };
   const read = () => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const drop = () => { try { localStorage.removeItem(key); } catch { /* storage is optional */ } };
   const keep = order => { try { localStorage.setItem(key, JSON.stringify(order)); } catch { /* storage is optional */ } };
@@ -38,12 +41,12 @@
     host.innerHTML = `<p class="cart-card-title">${esc(w.title)}${order.body.tableNumber ? ` · ${esc(order.body.tableNumber)}` : ''}</p>
       <p class="pay-note">${esc(w.sent(time))}</p>${items}
       <p class="cart-status" role="status">${esc(state === 'ok' ? w.ok : note || (late ? w.late : w.wait))}</p>
-      ${state === 'ok' ? '' : `<div class="cf-actions">
-        <button class="cf-ghost" type="button" data-sent="check">${esc(w.check)}</button>
-        ${late ? `<button class="cf-done" type="button" data-sent="again">${esc(armed ? w.sure : w.again)}</button>` : ''}
-      </div>
-      ${late && tel ? `<a class="cf-ghost" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
-      ${order.body.mode && order.body.mode !== 'dine_in' ? '' : `<button class="cf-ghost" type="button" data-sent="waiter">${esc(w.waiter)}</button>`}`}`;
+      ${state === 'ok' ? '' : `<div class="so-actions">
+        ${late ? `<button class="so-btn so-wide" type="button" data-sent="again">${esc(armed ? w.sure : w.again)}</button>` : ''}
+        ${order.body.mode && order.body.mode !== 'dine_in' ? '' : `<button class="so-btn" type="button" data-sent="code"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zm8-2h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>${esc(w.code)}</span></button>`}
+        <button class="so-btn so-alt" type="button" data-sent="check">${esc(w.check)}</button>
+        ${late && tel ? `<a class="so-btn so-alt so-wide" href="${esc(tel)}">${esc(w.call)}</a>` : ''}
+      </div>`}`;
   };
 
   const close = () => { drop(); clearTimeout(timer); host?.remove(); host = null; };
@@ -88,9 +91,10 @@
       host.addEventListener('click', e => {
         const action = e.target.closest('[data-sent]')?.dataset.sent;
         if (action === 'check') check();
-        if (action === 'waiter' && !busy) { busy = true; api('cancel').then(answer, () => paint('wait', w.fail)).finally(() => { busy = false; }); }
         // Send again needs a second tap, so a stray touch never sends the order twice
         if (action === 'again') { if (armed) { armed = false; resend(); } else { armed = true; paint('wait'); } }
+        // the order code a waiter scans: its id is this order's, so scanning an order that arrived sends nothing twice
+        if (action === 'code') { const order = read(); if (order) window.SiteWaiterCode?.({ ...order.body, idempotencyKey: order.id }); }
       });
     }
     paint('wait');

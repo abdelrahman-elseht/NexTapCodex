@@ -18,8 +18,19 @@ export function inlineStart(language: SiteCopyLanguage): "left" | "right" {
   return language === "ar" ? "right" : "left";
 }
 
+/** An empty 1x1 GIF: what a photo shows when its saved address is not one a page may load. */
+const BLANK_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+/** A photo address the page may load: this site's own path, an https address or an inline image; nothing else (no
+ * javascript:, plain http or protocol-relative "//" address). */
+export function safeImageSrc(src: string): string {
+  const value = src.trim();
+  if (/^\/(?![/\\])/.test(value) || /^https:\/\/[^\s\\]+$/i.test(value) || /^data:image\/(?:png|gif|jpeg|webp|avif|svg\+xml);/i.test(value)) return value;
+  return BLANK_IMAGE;
+}
+
 export function siteImageSrc(mediaBasePath: string | undefined, image: ProfileImage): string {
-  if (!image.mediaAssetId) return image.src;
+  if (!image.mediaAssetId) return safeImageSrc(image.src);
   const extension = image.mediaContentType === "image/webp" ? "webp" : "avif";
   return `${mediaBasePath ?? "/media"}/${encodeURIComponent(image.mediaAssetId)}.${extension}`;
 }

@@ -12,7 +12,7 @@ import { validateProfileContentFields, validateProfileRatings, validateProfileSo
 
 export async function updateSection(
   db: D1Database,
-  input: { pageId: string; businessId: string; sectionKind: string; content: unknown; expectedRevision: number; actorId: string },
+  input: { pageId: string; businessId: string; sectionKind: string; content: unknown; expectedRevision: number; actorId: string; ownerOnlyFieldsLocked?: boolean },
 ): Promise<number> {
   if (input.sectionKind === "profile-view") {
     if (!input.content || typeof input.content !== "object" || Array.isArray(input.content)) throw new DomainError("invalid_profile_view", 422);
@@ -35,6 +35,7 @@ export async function updateSection(
   const section = await db.prepare("SELECT content_json FROM page_sections WHERE page_id = ? AND section_kind = ?")
     .bind(input.pageId, input.sectionKind).first<{ content_json: string }>();
   if (!section) throw new DomainError("section_not_found", 404);
+  if (input.ownerOnlyFieldsLocked && input.sectionKind === "profile-view") input = { ...input, content: withStoredOwnerFields(input.content, section.content_json) };
 
   const now = new Date().toISOString();
   const references = collectMediaReferences(input.content);
@@ -63,6 +64,21 @@ export async function updateSection(
   return input.expectedRevision + 1;
 }
 
+
+/** The fields only the business's owner may change (where guests send money, and the fees added to an order). */
+const OWNER_ONLY_PROFILE_FIELDS = ["vodafoneCash", "orderCharges"] as const;
+
+/** A collaborator's edit keeps the saved owner-only fields as they are: whatever the edit says about them is dropped. */
+function withStoredOwnerFields(content: unknown, storedJson: string): unknown {
+  if (!content || typeof content !== "object" || Array.isArray(content)) return content;
+  let stored: Record<string, unknown> = {};
+  try { const parsed = JSON.parse(storedJson) as unknown; if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) stored = parsed as Record<string, unknown>; } catch { /* nothing saved */ }
+  const next: Record<string, unknown> = { ...(content as Record<string, unknown>) };
+  for (const field of OWNER_ONLY_PROFILE_FIELDS) {
+    if (field in stored) next[field] = stored[field]; else delete next[field];
+  }
+  return next;
+}
 
 export async function setQuickActionsPerRow(db: D1Database, input: {
   businessId: string; pageId: string; expectedRevision: number; quickActionsPerRow: QuickActionsPerRow; actorId: string;

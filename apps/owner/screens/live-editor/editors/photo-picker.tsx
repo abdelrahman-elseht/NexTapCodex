@@ -137,6 +137,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       payload.set("photo", prepared.photo.blob, prepared.photo.fileName);
       if (prepared.photo.preview) payload.set("preview", prepared.photo.preview);
       if (prepared.companion) payload.set("companion", prepared.companion.blob, prepared.companion.fileName);
+      // The cover's or logo's JPEG copy for link previews (WhatsApp shows no AVIF or WebP); absent when the browser made none.
+      if (prepared.share) payload.set("share", prepared.share.blob, prepared.share.fileName);
       const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
         method: "POST",
         body: payload,

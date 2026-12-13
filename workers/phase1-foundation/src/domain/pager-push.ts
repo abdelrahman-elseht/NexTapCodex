@@ -10,15 +10,17 @@ export type PagerItem = { name: string; quantity: number; options?: string[] };
 // apartment line), instructions (`di`, delivery instructions, kept apart from the address) and stamp (`s`: the
 // order can be stamped with one tap) come with delivery and pickup orders. counterQuiet (`q`): the owner set counter mode
 // to ring only for table orders, so an open counter app does not ring for this one (a normal notification still comes).
+// groupStamps (`g`): a group order whose stamp also stamps that many other guests' cards (the owner chose "members");
+// staff see the count only, never their names.
 // repeat (`r`): the same items came from the same table (or number) in the last 10 minutes ("Possible repeat"; never blocked).
 // kind "cancel": the guest tapped "Waiter took my order" on order `o` of table `table` (or a delivery or pickup order, `m`).
 export type PagerMessage = { kind?: "pager" | "test" | "cancel"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; items?: PagerItem[];
-  mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean };
+  mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number };
 const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};
 const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: message.orderId } : {}), ...(message.flagged ? { f: 1 } : {}),
   ...(message.mode ? { m: message.mode } : {}), ...(message.phone ? { ph: message.phone } : {}), ...(message.details ? { ad: message.details } : {}),
   ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
-  ...(message.repeat ? { r: 1 } : {}) });
+  ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}) });
 export function formatPagerPayload(message: PagerMessage): Uint8Array {
   const items = [...(message.items ?? [])];
   const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[] }> }), ...(message.note ? { note: message.note } : {}) };

@@ -151,7 +151,10 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(result.card).toMatchObject({ stamps: 1, stampsNeeded: 3, firstName: "Ali", last3: "678" });
     expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(orderId).first("state")).toBe("done");
     // The answer carries the reward's name and the guest's card link for the WhatsApp message with the count.
-    expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { token: cardToken, url: expect.stringMatching(/\/b\//) } });
+    // The order gave the phone a view-only code; the link the cashier sends to the guest's own number is the full card code.
+    expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { url: expect.stringMatching(/\/b\//) } });
+    expect(result.link.token).not.toBe(cardToken);
+    expect(await json(await guestCard(result.link.token))).toMatchObject({ state: "card", stamps: 1 });
     // The guest's next order brings the same token, so the phone keeps its count.
     const again = await order({ mode: "delivery", phone: "01012345678", details: "12 Nile St" });
     expect((await json(again)).cardToken).toBe(cardToken);
@@ -313,6 +316,50 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n")).toBe(before);
   });
 
+  it("a group order of 20 claims 20 guests, and stamps only as many as staff approve at the table", async () => {
+    const { cookie, mona } = await lockedPhone({ groupStamps: "members" });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const members = Array.from({ length: 20 }, (_, i) => ({ phone: `010${String(20000000 + i)}`, name: `Guest ${i}` }));
+    // one item each and one for the order owner: no business cap on the group, one stamp per item ordered
+    const sent = await order({ tableNumber: "7", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 21 }], members });
+    expect(sent.status).toBe(202);
+    const id = await orderIdOf();
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(id).first("n")).toBe(20);
+    // staff counted 2 guests at the table: 2 cards stamped, the other 18 closed with no stamp
+    const stamped = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0001", group: 2 }, cookie });
+    expect(stamped.status).toBe(201);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(3);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE stamped_at IS NULL").first("n")).toBe(0);
+    // fewer items than guests: the claims stop at the items
+    expect((await order({ tableNumber: "8", customerName: "Omar", items: [{ name: "Latte", quantity: 3 }], members })).status).toBe(202);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(await orderIdOf()).first("n")).toBe(3);
+  });
+
+  it("stamps a whole group in one batch: skips a card inside the gap, stops at the cashier's cap, never stamps twice", async () => {
+    const { cookie, mona } = await lockedPhone({ groupStamps: "members", cashierDailyCap: 6 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const members = Array.from({ length: 8 }, (_, i) => ({ phone: `010${String(30000000 + i)}`, name: `Guest ${i}` }));
+    // guest 0 was stamped a minute ago (inside the 30-minute gap): skipped, and it does not use up the cap
+    await call(counter + "/stamp", { body: { phone: members[0]!.phone, idempotencyKey: "group-pre-1" }, cookie });
+    expect((await order({ tableNumber: "9", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 9 }], members })).status).toBe(202);
+    const id = await orderIdOf();
+    const stamped = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0101", group: 8 }, cookie });
+    // cap 6, one used before: guests 1 to 5 get a stamp, then the cap stops guests 6 and 7 and the order owner's own stamp
+    expect(stamped.status).toBe(409);
+    expect((await json(stamped)).error).toBe("cashier_daily_cap");
+    const stampsOf = async (p: string) => (await DB.prepare("SELECT stamps FROM loyalty_cards WHERE phone_last3=? ORDER BY created_at DESC LIMIT 1")
+      .bind(p.slice(-3)).first<{ stamps: number }>())?.stamps ?? 0;
+    expect(await Promise.all(members.map((member) => stampsOf(member.phone)))).toEqual([1, 1, 1, 1, 1, 1, 0, 0]);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(6);
+    // every claim read was closed with the stamps, so a second tap (cap raised) stamps only the order owner
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=? AND stamped_at IS NULL").bind(id).first("n")).toBe(0);
+    await DB.prepare("UPDATE loyalty_programs SET cashier_daily_cap=200").run();
+    const again = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0102", group: 8 }, cookie });
+    expect(again.status).toBe(201);
+    expect((await json(again)).groupStamped).toBe(0);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(7);
+  });
+
   it("shows nothing when loyalty is turned off, and drops the claim when no staff phone took the order", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
@@ -325,6 +372,35 @@ describe("loyalty for guest orders and the guest's own card", () => {
     pagerPublicKeyCacheBust();
     expect((await order({ mode: "delivery", phone: "01099999999", details: "Home" })).status).toBe(503);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(1);
+  });
+
+  it("gives one stamp for one order and one stamp for one key, even on a double tap with no gap between stamps", async () => {
+    const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await order({ mode: "delivery", phone, details: "12 Nile St" })).status).toBe(202);
+    const orderId = await orderIdOf();
+    // Two taps on the same order card at once (two keys, or the owner app and the counter): one stamp.
+    const taps = await Promise.all([
+      call(`${counter}/orders/${orderId}/stamp`, { body: { idempotencyKey: "race-0001" }, cookie }),
+      call(`${settings}/orders/${orderId}/stamp`, { body: { idempotencyKey: "race-0002" } }),
+    ]);
+    expect(taps.map((tap) => tap.status).sort()).toEqual([201, 409]);
+    const stampsOf = async () => (await DB.prepare("SELECT stamps FROM loyalty_cards").first<{ stamps: number }>())!.stamps;
+    expect(await stampsOf()).toBe(1);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events").first("n")).toBe(1);
+    // The same counter stamp sent twice at once (a retry): one stamp, one event, and both answers name it.
+    const retries = await Promise.all([1, 2].map(() => call(counter + "/stamp", { body: { phone, idempotencyKey: "race-0003" }, cookie })));
+    expect(await stampsOf()).toBe(2);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events").first("n")).toBe(2);
+    expect(retries.map((retry) => retry.status).sort()).toEqual([200, 201]);
+    // A stamp that failed (the program was turned off meanwhile) leaves the order free to stamp later.
+    expect((await order({ mode: "delivery", phone, details: "12 Nile St" })).status).toBe(202);
+    const laterId = await orderIdOf();
+    await DB.prepare("UPDATE loyalty_programs SET enabled=0").run();
+    expect((await call(`${settings}/orders/${laterId}/stamp`, { body: { idempotencyKey: "race-0004" } })).status).toBe(409);
+    await DB.prepare("UPDATE loyalty_programs SET enabled=1").run();
+    expect((await call(`${settings}/orders/${laterId}/stamp`, { body: { idempotencyKey: "race-0005" } })).status).toBe(201);
+    expect(await stampsOf()).toBe(3);
   });
 
   it("lowering the stamps needed gives free items now by default, or stops cards one short when the owner picks that", async () => {
@@ -341,10 +417,23 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect((await put(5)).status).toBe(200);
     expect(await counts()).toEqual([3, 6, 11]);
     expect((await put(8)).status).toBe(200);
+    await seed([3, 6, 11]);
     expect((await put(5, "cap")).status).toBe(200);
     // 6 of 8 stops at 4 of 5; 11 (one free item and 3 toward the next) keeps its free item: 5 + 3.
     expect(await counts()).toEqual([3, 4, 8]);
-    expect((await put(6, "cap")).status).toBe(200);
-    expect(await counts()).toEqual([3, 4, 8]);
+  });
+
+  it("raising the stamps needed keeps free items already earned and the stamps toward the next one", async () => {
+    const put = (stampsNeeded: number) => call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded,
+      rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 0, cashierDailyCap: 200 } });
+    expect((await put(8)).status).toBe(200);
+    for (const [i, stamps] of [5, 9, 17].entries()) await DB.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
+      VALUES (?,'loyal-business',?,'678',NULL,?,0,'now','now')`).bind(`card-${i}`, String(i).repeat(64), stamps).run();
+    expect((await put(10)).status).toBe(200);
+    // 5 of 8 stays 5 of 10; 9 (one free item, 1 toward) becomes 10 + 1; 17 (two, 1 toward) becomes 20 + 1.
+    const counts = (await DB.prepare("SELECT stamps FROM loyalty_cards ORDER BY id").all<{ stamps: number }>()).results.map((row) => row.stamps);
+    expect(counts).toEqual([5, 11, 21]);
+    expect((await put(10)).status).toBe(200);
+    expect((await DB.prepare("SELECT stamps FROM loyalty_cards ORDER BY id").all<{ stamps: number }>()).results.map((row) => row.stamps)).toEqual([5, 11, 21]);
   });
 });

@@ -78,6 +78,30 @@ describe("staff profile palettes and business-type presets", () => {
     expect(audit?.count).toBe(1);
   });
 
+  it("lets only an administrator create, clone, update or archive the shared palettes", async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO staff_identities(subject,role,active,created_at,updated_at) VALUES('staff-editor','editor',1,'now','now')"),
+      env.DB.prepare("INSERT INTO staff_business_grants(subject,business_id,granted_by,created_at) VALUES('staff-editor','biz','staff-admin','now')"),
+    ]);
+    const editor = { ...headers, "x-local-test-staff": "staff-editor" };
+    const body = JSON.stringify({ nameEn: "Mint", nameAr: "نعناع", primaryColor: "#118855", secondaryColor: "#ddeeff" });
+    const editorCreate = await app.request("/admin/profile-palettes", { method: "POST", headers: editor, body }, env);
+    expect(editorCreate.status).toBe(403);
+    await expect(env.DB.prepare("SELECT COUNT(*) AS count FROM profile_palettes WHERE name_en='Mint'").first()).resolves.toEqual({ count: 0 });
+    const adminCreate = await app.request("/admin/profile-palettes", { method: "POST", headers, body }, env);
+    expect(adminCreate.status).toBe(201);
+    const palette = await adminCreate.json() as { id: string };
+    for (const [method, path, payload] of [
+      ["POST", `/admin/profile-palettes/${palette.id}/clone`, { nameEn: "Mint Clone", nameAr: "نسخة" }],
+      ["PUT", `/admin/profile-palettes/${palette.id}`, { expectedRevision: 1, nameEn: "Mint 2", nameAr: "نعناع", primaryColor: "#118855", secondaryColor: "#ddeeff" }],
+      ["POST", `/admin/profile-palettes/${palette.id}/archive`, { expectedRevision: 1 }],
+    ] as const) {
+      const refused = await app.request(path, { method, headers: editor, body: JSON.stringify(payload) }, env);
+      expect(refused.status, path).toBe(403);
+    }
+    expect((await app.request("/admin/profile-palettes", { headers: editor }, env)).status).toBe(200);
+  });
+
   it("assigns a code-defined page preset with revision CAS and atomic audit", async () => {
     await env.DB.prepare("INSERT INTO page_sections(id,page_id,section_kind,position,enabled,content_json,revision,updated_at) VALUES('profile-view','page','profile-view',0,1,'{}',1,'now')").run();
     const registry = await app.request("/admin/business-type-presets", { headers }, env);

@@ -8,6 +8,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { cardToken, loyaltyCardSecret, loyaltyPhoneSecret, phoneKey } from "../../workers/phase1-foundation/src/domain/loyalty-keys";
+import { refreshStaticPage } from "../../workers/phase1-foundation/src/domain/public-static-host";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const owner = { "content-type": "application/json", "x-local-test-owner": "loyal-owner", "x-local-test-owner-email": "loyal-owner@example.test",
@@ -136,24 +137,55 @@ describe("free-item code", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='redeem'").first("n")).toBe(0);
   });
 
+  it("shows the card for the view-only code an order answers with, but never gives the free item with it", async () => {
+    // Security review 2026-12-13: anyone can type any number at checkout, so the code the order answers with is signed
+    // "view": the guest page shows the count with it, and the cashier's scan refuses it like an unknown code.
+    const cookie = await signedInCashier();
+    await readyCard(cookie);
+    const key = await phoneKey(loyaltyPhoneSecret(env), "loyal-business", "01012345678");
+    const viewOnly = await cardToken(loyaltyCardSecret(env), "loyal-business", key, "view");
+    const card = await app.request("/api/loyalty/card/loyal-branch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: viewOnly }) }, env);
+    expect(card.status).toBe(200);
+    expect(await card.json()).toMatchObject({ state: "card", rewardsReady: 1 });
+    for (const path of ["/lookup-token", "/redeem-token"]) {
+      const body = path === "/lookup-token" ? { token: viewOnly } : { token: viewOnly, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-v001" };
+      const refused = await call(counter + path, { body, cookie });
+      expect(refused.status).toBe(404);
+      expect(await json(refused)).toMatchObject({ error: "card_code_invalid" });
+    }
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='redeem'").first("n")).toBe(0);
+  });
+
+  it("limits how often one address can read cards", async () => {
+    let calls = 0;
+    env.PAGER_IP_LIMITER = { limit: async ({ key }: { key: string }) => ({ success: !key.startsWith("card:") || ++calls <= 2 }) } as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+    const token = await cardToken(loyaltyCardSecret(env), "loyal-business", await phoneKey(loyaltyPhoneSecret(env), "loyal-business", "01012345678"), "view");
+    const read = () => app.request("/api/loyalty/card/loyal-branch", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" }, body: JSON.stringify({ token }) }, env);
+    expect((await read()).status).not.toBe(429);
+    expect((await read()).status).not.toBe(429);
+    expect((await read()).status).toBe(429);
+  });
+
   it("needs a signed-in cashier on this business's cashier phone", async () => {
     const token = "A".repeat(64);
     expect((await call(counter + "/lookup-token", { body: { token } })).status).toBe(403);
     expect((await call(counter + "/redeem-token", { body: { token, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-0001" } })).status).toBe(403);
   });
 
-  it("serves the free-item page with preview tags, the business's colours and reward, no token, no store and no index", async () => {
+  it("serves the free-item page with preview tags and the business's colours, the reward's wording left to the card call, no token and no index", async () => {
     expect((await programOn()).status).toBe(200);
     for (const path of ["/b/loyal-branch/free", "/local/live/b/loyal-branch/free"]) {
       const response = await app.request(path, {}, env);
       expect(response.status).toBe(200);
-      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      // A live page's free page holds business-level facts only, so it caches like /b/<slug>; the local view never caches.
+      expect(response.headers.get("cache-control")).toBe(path.startsWith("/b/") ? "public, max-age=60, s-maxage=60" : "private, no-store");
       expect(response.headers.get("x-robots-tag")).toMatch(/noindex/);
       expect(response.headers.get("content-security-policy")).toMatch(/default-src 'none'/);
       const html = await response.text();
       expect(html).toContain('<meta name="robots" content="noindex,nofollow">');
       expect(html).toContain("Nile Cafe");
-      expect(html).toContain("You won A free drink!");
+      expect(html).toContain('data-template="You won {reward}!" data-fallback="a free item"');
+      expect(html).not.toContain("A free drink");
       expect(html).toContain("This page only shows a code for the cashier. No login or payment.");
       expect(html).toContain("--primary:#123456;--secondary:#ABCDEF");
       expect(html).toContain('data-api="/api/loyalty/card/loyal-branch"');
@@ -168,13 +200,47 @@ describe("free-item code", () => {
         expect(html).toContain('<meta name="twitter:title" content="Nile Cafe · Your free item">');
       }
     }
-    // The Arabic page: Arabic wording and reward.
+    // The Arabic page: Arabic wording; the reward's Arabic wording comes from the card call.
     await DB.prepare("UPDATE page_publications SET snapshot_json=json_set(snapshot_json,'$.profile.language','ar')").run();
     const arabic = await (await app.request("/b/loyal-branch/free", {}, env)).text();
     expect(arabic).toContain('dir="rtl"');
-    expect(arabic).toContain("كسبت مشروب مجاني!");
+    expect(arabic).toContain('data-template="كسبت {reward}!"');
     // An unknown or unpublished page has no free-item page.
     expect((await app.request("/b/unknown-page/free", {}, env)).status).toBe(404);
     expect((await app.request("/b/loyal-main/free", {}, env)).status).toBe(404);
+  });
+
+  it("writes the free-item page to the static host with the page, with a policy that matches its inline style and script, and removes it with the page", async () => {
+    const pageHtml = new TextEncoder().encode("<!doctype html><p>Nile Cafe</p>");
+    const pageSha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", pageHtml))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    await env.PUBLIC_OUTPUT.put("loyal.html", pageHtml);
+    await DB.prepare("UPDATE page_publications SET html_sha256=?, html_bytes=? WHERE id='loyal-pub'").bind(pageSha, pageHtml.byteLength).run();
+    expect(await refreshStaticPage(env, "loyal-branch")).toBe(true);
+    const stored = await env.PUBLIC_OUTPUT.get("b/loyal-branch/free");
+    expect(stored?.httpMetadata?.cacheControl).toBe("public, max-age=60, s-maxage=60");
+    const csp = stored?.customMetadata?.csp ?? "";
+    const html = await stored!.text();
+    expect(html).toContain('<meta property="og:url" content="https://cafes.example/b/loyal-branch/free">');
+    // The policy names the hashes of the one inline style and the one inline script, and is in the page as a <meta>.
+    const hash = async (text: string) => `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))))}'`;
+    const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+    expect(csp).toContain(`style-src ${await hash(style)}`);
+    expect(csp).toContain(`script-src 'self' ${await hash(script)}`);
+    expect(html).toContain('<meta http-equiv="Content-Security-Policy"');
+    expect(html).not.toMatch(/nonce=/);
+    // The Worker route serves that same copy, with the policy as a header too.
+    const served = await app.request("/b/loyal-branch/free", {}, env);
+    expect(served.headers.get("content-security-policy")).toBe(csp);
+    expect(await served.text()).toBe(html);
+    // A second sync with nothing changed leaves the copy alone.
+    const etag = stored!.etag;
+    expect(await refreshStaticPage(env, "loyal-branch")).toBe(true);
+    expect((await env.PUBLIC_OUTPUT.head("b/loyal-branch/free"))?.etag).toBe(etag);
+    // Unpublished: both copies go.
+    await DB.prepare("UPDATE business_pages SET published_publication_id=NULL WHERE id='loyal-branch'").run();
+    expect(await refreshStaticPage(env, "loyal-branch")).toBe(true);
+    expect(await env.PUBLIC_OUTPUT.head("b/loyal-branch/free")).toBeNull();
+    expect(await env.PUBLIC_OUTPUT.head("b/loyal-branch")).toBeNull();
   });
 });

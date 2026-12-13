@@ -42,7 +42,7 @@ describe("business brand hydration in preview and publication", () => {
     const PUBLIC_OUTPUT = await runtime.getR2Bucket("PUBLIC_OUTPUT");
     const env = {
       APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false",
-      DB, PUBLIC_OUTPUT, PRIVATE_MEDIA, LOOKUP_CACHE: await runtime.getKVNamespace("LOOKUP_CACHE"),
+      DB, PUBLIC_OUTPUT, PRIVATE_MEDIA, LOOKUP_CACHE: await runtime.getKVNamespace("LOOKUP_CACHE"), PUBLIC_PROFILE_ORIGIN: "https://nextap.example",
       ASSETS: { fetch: async () => new Response("missing", { status: 404 }) },
     } as unknown as Env;
     const request = (path: string, method: string, body?: unknown) => app.request(path, {
@@ -83,6 +83,19 @@ describe("business brand hydration in preview and publication", () => {
       .bind("brand-business").first()).toMatchObject({ palette_id: "berry", logo_media_asset_id: uploadedAssets[0]!.id,
         cover_media_asset_id: uploadedAssets[1]!.id });
 
+    // The cover's JPEG share copy for link previews (media_asset_share_images), as the owner's upload stores it: a JPEG frame
+    // header at 1200x630 is all the server reads, so no real picture is needed.
+    const shareBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 630 >> 8, 630 & 0xff, 1200 >> 8, 1200 & 0xff, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
+    const shareSha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", shareBytes)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const shareKey = `private/brand-business/brand-branch/${shareSha}.jpg`;
+    await PRIVATE_MEDIA.put(shareKey, shareBytes);
+    await DB.batch([
+      DB.prepare(`INSERT INTO media_assets (id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256, created_at, width, height)
+        VALUES ('cover-share', 'brand-business', 'brand-branch', 'private', 'original', ?, 'image/jpeg', ?, ?, '2026-12-13T00:00:00Z', 1200, 630)`)
+        .bind(shareKey, shareBytes.byteLength, shareSha),
+      DB.prepare("INSERT INTO media_asset_share_images (media_asset_id, share_asset_id) VALUES (?, 'cover-share')").bind(uploadedAssets[1]!.id),
+    ]);
+
     for (const pageId of ["brand-main", "brand-branch"]) {
       const preview = await app.request(`/local/preview/${pageId}`, { headers }, env);
       expect(preview.status).toBe(200);
@@ -106,7 +119,7 @@ describe("business brand hydration in preview and publication", () => {
         .bind(result.htmlKey).first<{ snapshot_json: string }>();
       const snapshot = JSON.parse(snapshotRow!.snapshot_json) as {
         brand: { paletteId: string; logoAssetId: string; coverAssetId: string; revision: number };
-        profile: { paletteId: string; presentation: unknown; logo: { mediaAssetId?: string }; cover: { mediaAssetId?: string } };
+        profile: { paletteId: string; presentation: unknown; logo: { mediaAssetId?: string; mediaShareAssetId?: string }; cover: { mediaAssetId?: string; mediaShareAssetId?: string } };
         presentation: { preset: { id: string; vocabulary: { catalog: { en: string; ar: string } } }; palette: { primary: string; secondary: string } };
       };
       expect(snapshot.brand).toMatchObject({ paletteId: "berry", logoAssetId: uploadedAssets[0]!.id,
@@ -119,11 +132,23 @@ describe("business brand hydration in preview and publication", () => {
       expect(snapshot.profile.logo.mediaAssetId).toContain(encodeURIComponent(uploadedAssets[0]!.id));
       expect(snapshot.profile.cover.mediaAssetId).toContain(encodeURIComponent(uploadedAssets[1]!.id));
       const manifestObject = await PUBLIC_OUTPUT.get(result.manifestKey);
-      const manifest = JSON.parse(await manifestObject!.text()) as { media: Array<{ key: string }> };
-      expect(manifest.media).toHaveLength(2);
+      const manifest = JSON.parse(await manifestObject!.text()) as { media: Array<{ key: string; publicKey: string; contentType: string }> };
+      // The logo, the cover and the cover's JPEG share copy, published with the page.
+      expect(manifest.media).toHaveLength(3);
+      const shareId = snapshot.profile.cover.mediaShareAssetId;
+      expect(shareId).toContain("cover-share");
+      expect(snapshot.profile.logo.mediaShareAssetId).toBeUndefined();
+      expect(manifest.media.find((entry) => entry.contentType === "image/jpeg")?.publicKey).toBe(`${shareId}.jpg`);
+      const staticShare = await PUBLIC_OUTPUT.get(`media/${shareId}.jpg`);
+      expect(staticShare?.httpMetadata?.contentType).toBe("image/jpeg");
+      expect(new Uint8Array(await staticShare!.arrayBuffer())).toEqual(shareBytes);
       const html = await PUBLIC_OUTPUT.get(result.htmlKey);
       const publishedHtml = await html!.text();
       expect(publishedHtml).toContain('id="page-home"');
+      // WhatsApp shows no AVIF/WebP preview: the link preview uses the JPEG share copy.
+      expect(publishedHtml).toContain(`<meta property="og:image" content="https://nextap.example/media/${shareId}.jpg">`);
+      expect(publishedHtml).toContain('<meta property="og:image:type" content="image/jpeg">');
+      expect(publishedHtml).toContain('<meta property="og:image:width" content="1200">');
       expect(publishedHtml).toContain(`/media/${snapshot.profile.logo.mediaAssetId}.avif`);
       expect(publishedHtml).toContain(`/media/${snapshot.profile.cover.mediaAssetId}.avif`);
     }

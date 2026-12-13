@@ -22,8 +22,9 @@ router.get("/admin/profile-palettes", async (context) => {
   return context.json({ palettes: await listProfilePalettes(context.env.DB) });
 });
 
+// The palettes are shared by every business, so only an administrator changes them (an editor may work on some businesses only).
 router.post("/admin/profile-palettes", async (context) => {
-  const denied = requireCapability(context, "edit");
+  const denied = requireCapability(context, "palettes:manage");
   if (denied) return denied;
   const body = await input(context, z.object({ nameEn: z.string().trim().min(1).max(100), nameAr: z.string().trim().min(1).max(100),
     primaryColor: z.string(), secondaryColor: z.string() }).strict());
@@ -31,7 +32,7 @@ router.post("/admin/profile-palettes", async (context) => {
 });
 
 router.post("/admin/profile-palettes/:paletteId/clone", async (context) => {
-  const denied = requireCapability(context, "edit");
+  const denied = requireCapability(context, "palettes:manage");
   if (denied) return denied;
   const body = await input(context, z.object({ nameEn: z.string().trim().min(1).max(100), nameAr: z.string().trim().min(1).max(100) }).strict());
   return context.json(await cloneProfilePalette(context.env.DB, { ...body, sourceId: context.req.param("paletteId") ?? "",
@@ -39,7 +40,7 @@ router.post("/admin/profile-palettes/:paletteId/clone", async (context) => {
 });
 
 router.put("/admin/profile-palettes/:paletteId", async (context) => {
-  const denied = requireCapability(context, "edit");
+  const denied = requireCapability(context, "palettes:manage");
   if (denied) return denied;
   const body = await input(context, z.object({ expectedRevision: revision, nameEn: z.string().trim().min(1).max(100),
     nameAr: z.string().trim().min(1).max(100), primaryColor: z.string(), secondaryColor: z.string() }).strict());
@@ -48,7 +49,7 @@ router.put("/admin/profile-palettes/:paletteId", async (context) => {
 });
 
 router.post("/admin/profile-palettes/:paletteId/archive", async (context) => {
-  const denied = requireCapability(context, "edit");
+  const denied = requireCapability(context, "palettes:manage");
   if (denied) return denied;
   const body = await input(context, z.object({ expectedRevision: revision }).strict());
   return context.json(await archiveProfilePalette(context.env.DB, { ...body, id: context.req.param("paletteId") ?? "",

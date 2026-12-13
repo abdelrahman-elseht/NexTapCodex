@@ -12,28 +12,36 @@ export type CompressionResponse =
   | { type: "error"; message: string; code?: "no_fit" };
 
 import { PHOTO_SLOT_PIXELS, companionSlotOf, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots";
+import { makeShareImage, type ShareImage } from "./share-image";
 export { COMPANION_SLOTS, PHOTO_SLOT_PIXELS, type PhotoSlot } from "../domain/media-slots";
 
 type Crop = { x: number; y: number; w: number; h: number };
 export type PhotoRendition = { blob: Blob; fileName: string; width: number; height: number; quality: number; contentType: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; /** Blurred preview data URI (blur-preview.ts); absent when the browser made none. */ preview?: string };
 // companion is the second file cut from the same source: a product photo's item-window file (slot "catalog") and a logo's
-// larger logo-view file (slot "logo"). Other slots have none.
-export type PreparedPhoto = { photo: PhotoRendition; companion?: PhotoRendition; slot: PhotoSlot };
+// larger logo-view file (slot "logo"). Other slots have none. share is the JPEG copy of a cover or logo for link previews
+// (share-image.ts); absent for other slots or when the browser could not make it (the photo uploads without it).
+export type PreparedPhoto = { photo: PhotoRendition; companion?: PhotoRendition; share?: ShareImage; slot: PhotoSlot };
 
 /** One stored file for a slot from the owner's crop, plus the companion file for a product photo or a logo.
  * The logo-view file uses the logo's own crop. Without a window crop, a product's item window is centred on the card crop
  * (or on the photo when there is no crop). */
 export async function preparePhoto(file: File, slot: PhotoSlot, crop?: Crop, windowCrop?: Crop): Promise<PreparedPhoto> {
   const companionSlot = companionSlotOf(slot);
-  if (!companionSlot) return { photo: await slotRendition(file, slot, crop), slot };
+  // The share copy (cover and logo only) never fails the photo: makeShareImage answers undefined instead.
+  const sharing = makeShareImage(file, slot, crop);
+  if (!companionSlot) {
+    const [photo, share] = await Promise.all([slotRendition(file, slot, crop), sharing]);
+    return { photo, ...(share ? { share } : {}), slot };
+  }
   // The two files come from separate workers, so they are made at the same time instead of one after the other.
-  const [photo, companion] = await Promise.all([
+  const [photo, companion, share] = await Promise.all([
     slotRendition(file, slot, crop),
     companionSlot === "logo-view"
       ? slotRendition(file, companionSlot, crop)
       : slotRendition(file, companionSlot, windowCrop, crop ? { x: crop.x + crop.w / 2, y: crop.y + crop.h / 2 } : undefined),
+    sharing,
   ]);
-  return { photo, companion, slot };
+  return { photo, companion, ...(share ? { share } : {}), slot };
 }
 
 // A worker that finished a slot file waits here for the next one, so the encoder loads once per session instead of once per

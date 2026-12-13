@@ -227,6 +227,24 @@ describe("guest pager submission", () => {
       expect((await submit(tableBody("A3", "a4444444-4444-4444-8444-444444444444"))).status).toBe(202);
     });
 
+    it("reads 05 and Arabic digits as the same table, for the count, the waiting limit and the waiter's section", async () => {
+      for (const id of ["w1", "w2"]) await addSubscription(id);
+      await owner("/settings", "PUT", { tableCount: 10 });
+      await owner("/subscriptions/w1", "PATCH", { label: null, tables: "1-5" });
+      await owner("/subscriptions/w2", "PATCH", { label: null, tables: "6-10" });
+      fetchMock.mockClear();
+      expect((await submit(tableBody("05", "d1111111-1111-4111-8111-111111111111"))).status).toBe(202);
+      expect((await submit(tableBody("٥", "d2222222-2222-4222-8222-222222222222"))).status).toBe(202);
+      expect(rung()).toEqual(["w1", "w1"]);
+      expect((await submit(tableBody("5", "d3333333-3333-4333-8333-333333333333"))).status).toBe(202);
+      // Three orders already wait for table 5, however it was typed.
+      const fourth = await submit(tableBody("0005", "d4444444-4444-4444-8444-444444444444"));
+      expect(fourth.status).toBe(429);
+      expect(await fourth.json()).toMatchObject({ reason: "table" });
+      expect((await submit(tableBody("١١", "d5555555-5555-4555-8555-555555555555"))).status).toBe(422);
+      expect((await submit(tableBody("0", "d6666666-6666-4666-8666-666666666666"))).status).toBe(422);
+    });
+
     it("rings the waiter for that table, phones with every table, and everyone for a table no one has", async () => {
       for (const id of ["w1", "w2", "all"]) await addSubscription(id);
       await owner("/settings", "PUT", { tableCount: 20 });
@@ -350,6 +368,23 @@ describe("guest pager submission", () => {
       expect(other.status).toBe(202);
     });
 
+    it("stops a flood from one address at its own limit without using up the page's shared limit", async () => {
+      const counts = new Map<string, number>();
+      const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
+      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      await addSubscription("s1");
+      const flood = await Promise.all(Array.from({ length: 50 }, (_, i) => app.request(submitUrl, { method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.66", ...newPhone() },
+        body: JSON.stringify({ ...goodBody, tableNumber: String((i % 9) + 1), idempotencyKey: crypto.randomUUID() }) }, env)));
+      expect(flood.filter((reply) => reply.status === 429).length).toBeGreaterThanOrEqual(40);
+      // only the 10 the address's own limit let through were counted against the page
+      expect(counts.get("30:pager-branch")).toBe(10);
+      const guest = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.40", ...newPhone() },
+        body: JSON.stringify({ ...goodBody, tableNumber: "12", idempotencyKey: crypto.randomUUID() }) }, env);
+      expect(guest.status).toBe(202);
+    });
+
     it("sends fifteen orders that arrive together when guests are on different networks, and holds the 11th to 15th from one Wi-Fi", async () => {
       const counts = new Map<string, number>();
       const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
@@ -372,6 +407,15 @@ describe("guest pager submission", () => {
       const statuses = sameWifi.map((reply) => reply.status);
       expect(statuses.filter((status) => status === 202)).toHaveLength(10);
       expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+    });
+
+    it("counts a guest address's order checks per page, so one mobile network across many cafés is not held back", async () => {
+      const keys: string[] = [];
+      env.PAGER_IP_LIMITER = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true }; } } as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+      const orderId = crypto.randomUUID();
+      await app.request(`${submitUrl}/status`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" },
+        body: JSON.stringify({ orderId }) }, env);
+      expect(keys).toEqual(["order:203.0.113.9:pager-branch"]);
     });
   });
 
@@ -425,6 +469,55 @@ describe("guest pager submission", () => {
       expect((await order("7", crypto.randomUUID())).status).toBe(202);
     });
 
+    // The owner's limits (business_counter_settings, migration 0036) replace the defaults of 3 orders and 2 minutes.
+    const setLimits = (tableWaitingMax: number, phoneGapMinutes: number) => env.DB.prepare(`INSERT INTO business_counter_settings
+      (business_id,table_waiting_max,phone_gap_minutes,updated_at) VALUES ('pager-business',?,?,'now')`).bind(tableWaitingMax, phoneGapMinutes).run();
+
+    it("holds a table at the owner's waiting limit instead of 3", async () => {
+      await addSubscription("s1");
+      await setLimits(1, 2);
+      expect((await order("7", crypto.randomUUID())).status).toBe(202);
+      const second = await order("7", crypto.randomUUID());
+      expect(second.status).toBe(429);
+      expect(await second.json()).toMatchObject({ error: "order_limit", reason: "table" });
+      await env.DB.prepare("UPDATE business_counter_settings SET table_waiting_max=5").run();
+      for (let i = 0; i < 4; i++) expect((await order("7", crypto.randomUUID())).status).toBe(202);
+      expect((await order("7", crypto.randomUUID())).status).toBe(429);
+    });
+
+    it("asks a phone to wait the owner's minutes, and not at all with 0", async () => {
+      await addSubscription("s1");
+      await setLimits(20, 10);
+      expect((await order("4", phoneA)).status).toBe(202);
+      const second = await order("4", phoneA);
+      expect(second.status).toBe(429);
+      const reply = await second.json() as { reason: string; retryAfterSeconds: number; n: number };
+      expect(reply.reason).toBe("device");
+      expect(reply.retryAfterSeconds).toBeGreaterThan(590); expect(reply.retryAfterSeconds).toBeLessThanOrEqual(600);
+      expect(reply.n).toBe(10);
+      // Past 2 minutes (the default) the phone is still held, because the owner chose 10.
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      expect((await order("4", phoneA)).status).toBe(429);
+      await env.DB.prepare("UPDATE business_counter_settings SET phone_gap_minutes=0").run();
+      for (let i = 0; i < 3; i++) expect((await order(String(10 + i), phoneA)).status).toBe(202);
+    });
+
+    it("uses the defaults through guardOrder when no limits are given, and a custom gap when they are", async () => {
+      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      const now = Date.UTC(2026, 11, 13, 9, 0, 0);
+      const device = await guard.deviceKey("pager-branch", phoneA, "192.0.2.10");
+      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now })).ok).toBe(true);
+      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 1000 })).toMatchObject({ ok: false, reason: "device", retryAfterSeconds: 119 });
+      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 2 * 60_000 + 1 })).ok).toBe(true);
+      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 2 * 60_000 + 2, limits: { tableWaitingMax: 20, phoneGapMinutes: 5 } }))
+        .toMatchObject({ ok: false, reason: "device", retryAfterSeconds: 300 });
+      // Invalid stored values fall back to the defaults: 2 orders wait on table 2, a 3rd from a new phone fits, a 4th does not.
+      const other = () => guard.deviceKey("pager-branch", crypto.randomUUID(), "192.0.2.10");
+      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device: await other(), now: now + 3 * 60_000, limits: { tableWaitingMax: 0, phoneGapMinutes: 99 } })).ok).toBe(true);
+      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device: await other(), now: now + 3 * 60_000, limits: { tableWaitingMax: null, phoneGapMinutes: null } }))
+        .toMatchObject({ ok: false, reason: "table" });
+    });
+
     it("does not hold the phone or the table when the ring reached nobody", async () => {
       expect((await order("4", phoneA)).status).toBe(503);
       expect(await guardRows()).toEqual([]);
@@ -447,6 +540,30 @@ describe("guest pager submission", () => {
       await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
       expect(await nextOrderFlag(phoneA)).toBe(true);
       expect(await nextOrderFlag(crypto.randomUUID())).toBe(false);
+    });
+
+    it("flags a new phone from the address of an order staff ignored, so dropping the cookie does not hide a prank", async () => {
+      await addSubscription("s1");
+      expect((await order("4", undefined, "203.0.113.20")).status).toBe(202);
+      expect((await ownerMark(await lastOrderId(), "ignore")).status).toBe(204);
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      let table = 10;
+      const next = async (ip: string, newDevice: boolean) => {
+        const result = await guard.guardOrder(env.DB, { pageId: "pager-branch", table: String(table++), device: await guard.deviceKey("pager-branch", crypto.randomUUID(), ip),
+          address: await guard.addressKey("pager-branch", ip), newDevice });
+        expect(result.ok).toBe(true);
+        return result.ok && result.flagged;
+      };
+      expect(await next("203.0.113.20", true)).toBe(true);
+      // a guest whose phone already had its cookie, and a new phone on another address, are not flagged
+      expect(await next("203.0.113.20", false)).toBe(false);
+      expect(await next("203.0.113.21", true)).toBe(false);
+      // the address's strike only counts for half an hour (guests share a cafe's Wi-Fi)
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-1800000 WHERE state='ignored'").run();
+      expect(await next("203.0.113.20", true)).toBe(false);
+      // the address is stored only as a hash
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard WHERE ip_key LIKE '%203.0.113%'").first("n")).toBe(0);
     });
 
     it("flags a phone that kept hitting the limit, writing at most one stopped row a minute", async () => {

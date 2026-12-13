@@ -106,6 +106,9 @@ export async function revokeLock(db: D1Database, businessId: string, lockId: str
 /**
  * Checks a PIN on a locked phone. Counts wrong tries on the cashier and on the phone, and refuses while either is
  * locked. With `managerOnly` only a manager's PIN passes (leaving cashier mode).
+ * Each try is counted before the PIN is checked, in one conditional write per counter, so many tries sent at once cannot
+ * all pass the "not locked yet" check and slip past the limit: the try that reaches the limit locks at once, and a right
+ * PIN clears both counters again.
  */
 export async function checkPin(db: D1Database, lock: CounterLock, cashierId: string, pin: string, now: Date, managerOnly = false): Promise<{ id: string; name: string; role: CashierRole }> {
   const at = now.toISOString();
@@ -114,22 +117,29 @@ export async function checkPin(db: D1Database, lock: CounterLock, cashierId: str
     .bind(cashierId, lock.businessId).first<{ id: string; name: string; role: CashierRole; pin_salt: string; pin_hash: string; locked_until: string | null }>();
   if (!cashier) throw new DomainError("cashier_not_found", 404);
   if (cashier.locked_until && cashier.locked_until > at) throw new DomainError("pin_locked", 429, undefined, { lockedUntil: cashier.locked_until });
+  // Leaving cashier mode needs a manager: a cashier's PIN is not checked at all, so it is neither guessed nor counted.
+  if (managerOnly && cashier.role !== "manager") throw new DomainError("manager_pin_required", 403);
+  const until = new Date(now.getTime() + PIN_LOCK_MINUTES * 60_000).toISOString();
+  const reserve = (table: "counter_locks" | "counter_cashiers", id: string, tries: number) => db.prepare(`UPDATE ${table}
+    SET locked_until=CASE WHEN failed_attempts+1>=?1 THEN ?2 ELSE NULL END, failed_attempts=CASE WHEN failed_attempts+1>=?1 THEN 0 ELSE failed_attempts+1 END
+    WHERE id=?3 AND (locked_until IS NULL OR locked_until<=?4) RETURNING id`).bind(tries, until, id, at).first();
+  const lockedNow = async (table: "counter_locks" | "counter_cashiers", id: string) => {
+    const row = await db.prepare(`SELECT locked_until AS lockedUntil FROM ${table} WHERE id=?`).bind(id).first<{ lockedUntil: string | null }>();
+    return new DomainError("pin_locked", 429, undefined, { lockedUntil: row?.lockedUntil ?? until });
+  };
+  if (!await reserve("counter_locks", lock.id, PHONE_PIN_TRIES)) throw await lockedNow("counter_locks", lock.id);
+  if (!await reserve("counter_cashiers", cashier.id, CASHIER_PIN_TRIES)) {
+    // the cashier was locked by a try sent at the same moment: this phone's try is handed back
+    await db.prepare("UPDATE counter_locks SET failed_attempts=failed_attempts-1 WHERE id=? AND failed_attempts>0").bind(lock.id).run();
+    throw await lockedNow("counter_cashiers", cashier.id);
+  }
   if (await verifyPin(pin, cashier.pin_salt, cashier.pin_hash)) {
-    if (managerOnly && cashier.role !== "manager") throw new DomainError("manager_pin_required", 403);
     await db.batch([
       db.prepare("UPDATE counter_cashiers SET failed_attempts=0, locked_until=NULL WHERE id=?").bind(cashier.id),
       db.prepare("UPDATE counter_locks SET failed_attempts=0, locked_until=NULL WHERE id=?").bind(lock.id),
     ]);
     return { id: cashier.id, name: cashier.name, role: cashier.role };
   }
-  const until = new Date(now.getTime() + PIN_LOCK_MINUTES * 60_000).toISOString();
-  await db.batch([
-    db.prepare(`UPDATE counter_cashiers SET locked_until=CASE WHEN failed_attempts+1>=? THEN ? ELSE locked_until END,
-      failed_attempts=CASE WHEN failed_attempts+1>=? THEN 0 ELSE failed_attempts+1 END WHERE id=?`)
-      .bind(CASHIER_PIN_TRIES, until, CASHIER_PIN_TRIES, cashier.id),
-    db.prepare(`UPDATE counter_locks SET locked_until=CASE WHEN failed_attempts+1>=? THEN ? ELSE locked_until END,
-      failed_attempts=CASE WHEN failed_attempts+1>=? THEN 0 ELSE failed_attempts+1 END WHERE id=?`).bind(PHONE_PIN_TRIES, until, PHONE_PIN_TRIES, lock.id),
-  ]);
   throw new DomainError("wrong_pin", 403);
 }
 

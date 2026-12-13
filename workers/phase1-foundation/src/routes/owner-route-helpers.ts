@@ -36,6 +36,7 @@ export async function authorizeOwnerRoute(context: OwnerContext, capability: str
     pageId: pageId ?? context.req.param("pageId") ?? "", capability, expectedGrantRevision, expectedServiceRevision,
     expectedAssignmentRevision, expectedModuleRevision,
     ...(pageGrantRevision === undefined ? {} : { expectedPageGrantRevision: pageGrantRevision }) });
+  if (result.pageGone) return context.json({ error: "not_found" }, 404);
   if (!result.allowed) return context.json({ error: result.staleRevision ? "stale_revision" : "forbidden" }, 403);
   context.header("x-owner-grant-revision", String(result.grantRevision));
   context.header("x-owner-service-revision", String(result.serviceRevision));
@@ -43,6 +44,25 @@ export async function authorizeOwnerRoute(context: OwnerContext, capability: str
   context.header(fenceScope ? `x-owner-${fenceScope}-module-revision` : "x-owner-module-revision", String(result.moduleRevision));
   context.header(fenceScope ? `x-owner-${fenceScope}-page-grant-revision` : "x-owner-page-grant-revision", String(result.pageGrantRevision ?? 0));
   return null;
+}
+
+/** True when the signed-in owner-app user is the business's owner (not a collaborator with page access). One D1 read. */
+export async function isBusinessOwner(context: OwnerContext): Promise<boolean> {
+  const actor = context.get("ownerActor");
+  if (!actor) return false;
+  return !!await context.env.DB.prepare(`SELECT 1 AS owner FROM owner_identities i
+    JOIN owner_memberships m ON m.identity_id=i.id AND m.business_id=? AND m.active=1 AND m.membership_kind='owner'
+    WHERE i.id=? AND i.issuer=? AND i.subject=? AND i.active=1`)
+    .bind(context.req.param("businessId") ?? "", actor.identityId, actor.issuer, actor.subject).first();
+}
+
+/**
+ * For a route that only the business's owner may use (cashier PINs and staff phones, guests' stamp counts), after
+ * authorizeOwnerRoute: a collaborator with page access is refused.
+ */
+export async function requireBusinessOwner(context: OwnerContext): Promise<Response | null> {
+  if (!context.get("ownerActor")) return context.json({ error: "unauthorized" }, 401);
+  return await isBusinessOwner(context) ? null : context.json({ error: "owner_only" }, 403);
 }
 
 /** Read-only iframe authorization uses the mapped identity and page:read grant without revision headers. */

@@ -12,6 +12,8 @@ export const HELPER_OUTPUT = new Set([
   "inner", "extra",
   // errorLine(key): the required-field message under a cart field; its id and text are escaped in its own template
   "errorLine(key)", "errorLine('pickupAt')", "errorLine('name')",
+  // group-cart.js: members() escapes the friends' names in its own template; paint(html) is only given templates that escape theirs
+  "members()", "html",
 ]);
 
 export const STATIC_VALUES = new Set([

@@ -1,7 +1,7 @@
 // Owner photo upload and delete routes (POST/DELETE /owner/businesses/:b/pages/:p/media) through the real Worker app
 // with Miniflare D1/R2. Covers the one-file-per-slot multipart upload, the product photo's item-window companion file,
-// the per-slot size/type/dimension/scope guards and delete.
-// Excludes: single-file (non-multipart) uploads and the browser-side compression (see tests/unit/owner-media-upload.test.ts).
+// the cover's and logo's JPEG share copy (media_asset_share_images), the per-slot size/type/dimension/scope guards and delete.
+// Single-file (non-multipart) uploads are covered only for the size limit. Excludes: the browser-side compression (see tests/unit/owner-media-upload.test.ts).
 import { readFile, readdir } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -12,6 +12,7 @@ import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { demoPhotoPreviews } from "../../workers/phase1-foundation/src/profile-ui/site/demo-photo-previews";
+import { OWNER_PHOTO_MAX_BYTES } from "../../workers/phase1-foundation/src/domain/media-slots";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const staff = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
@@ -39,11 +40,21 @@ async function solidAvif(width: number, height: number): Promise<Uint8Array> {
 }
 
 const avifBlob = (bytes: Uint8Array) => new Blob([bytes as BlobPart], { type: "image/avif" });
+const coverSize = { width: 780, height: 378 };
 
-function photoForm(parts: { photo?: Blob; companion?: Blob; slot?: string; preview?: string }): FormData {
+/** A JPEG's framing as the server reads it: start marker, a baseline frame header with the size, filler, end marker.
+ * The server never decodes the picture, so no real scan data is needed. */
+function jpegBytes(width: number, height: number, filler = 256): Uint8Array {
+  const frame = [0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+  return new Uint8Array([0xff, 0xd8, ...frame, ...new Array<number>(filler).fill(0x55), 0xff, 0xd9]);
+}
+const jpegBlob = (bytes: Uint8Array, type = "image/jpeg") => new Blob([bytes as BlobPart], { type });
+
+function photoForm(parts: { photo?: Blob; companion?: Blob; share?: Blob; slot?: string; preview?: string }): FormData {
   const body = new FormData();
   if (parts.photo) body.append("photo", parts.photo, "photo.avif");
   if (parts.companion) body.append("companion", parts.companion, "companion.avif");
+  if (parts.share) body.append("share", parts.share, "share.jpg");
   if (parts.slot !== undefined) body.append("slot", parts.slot);
   if (parts.preview !== undefined) body.append("preview", parts.preview);
   return body;
@@ -215,6 +226,37 @@ describe("owner photo upload and delete routes", () => {
     expect(await mediaRowCount("np")).toBe(0);
   });
 
+  it("stops reading an oversized single-file body at the photo limit, for the owner upload and the staff media PUT", async () => {
+    const total = OWNER_PHOTO_MAX_BYTES * 16;
+    for (const [path, method, headers] of [
+      ["/owner/businesses/nb/pages/np/media", "POST", owner],
+      ["/admin/businesses/nb/pages/np/media", "PUT", { "x-local-test-staff": "test-admin" }],
+    ] as const) {
+      const chunkSize = 16 * 1024;
+      let pulled = 0;
+      let cancelled = false;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (pulled >= total) { controller.close(); return; }
+          pulled += chunkSize;
+          controller.enqueue(new Uint8Array(chunkSize));
+        },
+        cancel() { cancelled = true; },
+      });
+      const request = new Request(`http://localhost${path}`, {
+        method, headers: { ...headers, "content-type": "image/avif" }, body: stream, duplex: "half",
+      } as RequestInit);
+      const response = await app.request(request, undefined, env);
+
+      expect(response.status, path).toBe(413);
+      expect(await response.json()).toEqual({ error: "invalid_media_size" });
+      expect(pulled, path).toBeLessThan(total);
+      expect(cancelled, path).toBe(true);
+    }
+    expect(await mediaRowCount("np")).toBe(0);
+    expect(await r2ObjectCount("")).toBe(0);
+  });
+
   it("rejects a PNG payload or plain text labelled as AVIF", async () => {
     const png = new Uint8Array(300);
     png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -336,5 +378,62 @@ describe("owner photo upload and delete routes", () => {
     const response = await app.request(`/owner/businesses/nb/pages/np/media/${companionAssetId}`, { method: "DELETE", headers: owner }, env);
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "media_still_referenced" });
+  });
+
+  it("stores a cover's JPEG share copy, links it, hides it from the library and deletes it with the cover", async () => {
+    const response = await postMedia("nb", "np", photoForm({ photo: avifBlob(await solidAvif(coverSize.width, coverSize.height)),
+      share: jpegBlob(jpegBytes(1200, 630)), slot: "cover" }));
+    expect(response.status).toBe(201);
+    const body = await response.json() as { id: string; shareAssetId: string; companionAssetId: string | null };
+    expect(body.companionAssetId).toBeNull();
+    expect(body.shareAssetId).toEqual(expect.any(String));
+    const share = await env.DB.prepare("SELECT content_type, width, height, object_key, deleted_at FROM media_assets WHERE id=?").bind(body.shareAssetId)
+      .first<{ content_type: string; width: number; height: number; object_key: string; deleted_at: string | null }>();
+    expect(share).toMatchObject({ content_type: "image/jpeg", width: 1200, height: 630, deleted_at: null });
+    expect(share!.object_key).toMatch(/^private\/nb\/np\/.+\.jpg$/);
+    expect(await env.PRIVATE_MEDIA.get(share!.object_key)).not.toBeNull();
+    expect(await env.DB.prepare("SELECT share_asset_id FROM media_asset_share_images WHERE media_asset_id=?").bind(body.id).first())
+      .toEqual({ share_asset_id: body.shareAssetId });
+
+    const listed = await app.request("/owner/businesses/nb/pages/np/media", { headers: owner }, env);
+    expect((await listed.json() as { assets: Array<{ id: string }> }).assets.map((asset) => asset.id)).toEqual([body.id]);
+    // The share copy cannot be deleted on its own while its cover links it.
+    const direct = await app.request(`/owner/businesses/nb/pages/np/media/${body.shareAssetId}`, { method: "DELETE", headers: owner }, env);
+    expect(direct.status).toBe(409);
+
+    const removed = await app.request(`/owner/businesses/nb/pages/np/media/${body.id}`, { method: "DELETE", headers: owner }, env);
+    expect(removed.status).toBe(204);
+    expect(await env.PRIVATE_MEDIA.get(share!.object_key)).toBeNull();
+    const retired = await env.DB.prepare("SELECT deleted_at FROM media_assets WHERE id=?").bind(body.shareAssetId).first<{ deleted_at: string | null }>();
+    expect(retired?.deleted_at).not.toBeNull();
+    expect(await env.DB.prepare("SELECT 1 AS linked FROM media_asset_share_images WHERE media_asset_id=?").bind(body.id).first()).toBeNull();
+  });
+
+  it("stores a logo with both its logo-view file and its 600x600 share copy", async () => {
+    const response = await postMedia("nb", "np", photoForm({ photo: avifBlob(await solidAvif(222, 222)), companion: avifBlob(await solidAvif(480, 480)),
+      share: jpegBlob(jpegBytes(600, 600)), slot: "logo" }));
+    expect(response.status).toBe(201);
+    const body = await response.json() as { id: string; companionAssetId: string; shareAssetId: string };
+    expect(await env.DB.prepare("SELECT role FROM media_asset_renditions WHERE media_asset_id=?").bind(body.id).first()).toEqual({ role: "logo-view" });
+    expect(await env.DB.prepare("SELECT share_asset_id FROM media_asset_share_images WHERE media_asset_id=?").bind(body.id).first())
+      .toEqual({ share_asset_id: body.shareAssetId });
+  });
+
+  it("rejects a bad share copy and stores nothing: wrong type, not a JPEG, too big, wrong size, or on a slot that has none", async () => {
+    const cover = avifBlob(await solidAvif(coverSize.width, coverSize.height));
+    const cases: Array<{ share: Blob; slot?: string; photo?: Blob; status: number; error: string }> = [
+      { share: jpegBlob(jpegBytes(1200, 630), "image/webp"), status: 415, error: "unsupported_or_mismatched_media_type" },
+      { share: jpegBlob(new TextEncoder().encode("not a jpeg at all, only text")), status: 415, error: "invalid_jpeg_image" },
+      { share: jpegBlob(jpegBytes(1200, 630, 150 * 1024)), status: 413, error: "invalid_media_size" },
+      { share: jpegBlob(jpegBytes(1200, 600)), status: 400, error: "media_dimensions_mismatch" },
+      { share: jpegBlob(jpegBytes(1200, 630)), slot: "gallery", photo: avifBlob(await solidAvif(gallerySize.width, gallerySize.height)), status: 400, error: "unexpected_media_share" },
+    ];
+    for (const entry of cases) {
+      const response = await postMedia("nb", "np", photoForm({ photo: entry.photo ?? cover, share: entry.share, slot: entry.slot ?? "cover" }));
+      expect(response.status, entry.error).toBe(entry.status);
+      expect(await response.json()).toEqual({ error: entry.error });
+    }
+    expect(await mediaRowCount("np")).toBe(0);
+    expect(await r2ObjectCount("private/nb/np/")).toBe(0);
   });
 });

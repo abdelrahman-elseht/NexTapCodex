@@ -6,15 +6,15 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
-import { capProgressAfterLowering, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
-import { claimOrderByPhone, createCardLink, stampOrder } from "../domain/loyalty-guest";
+import { capProgressAfterLowering, keepRewardsAfterRaising, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
+import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
 import { authorizeBranch } from "./owner-pager";
 import { formatTableList, parseTableList } from "../domain/pager-tables";
 import { pagerTableCount } from "../domain/pager-subscriptions";
-import { input, type OwnerContext } from "./owner-route-helpers";
+import { input, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
 import { setCounterCookie } from "./owner-counter";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -38,6 +38,9 @@ async function staffTables(context: OwnerContext, raw: string | null | undefined
   return formatTableList(parsed.tables);
 }
 const businessOf = (context: { req: { param(name: string): string | undefined } }) => context.req.param("businessId") ?? "";
+/** The program, cashier PINs, other phones' cashier mode and guests' counts are the owner's alone; a collaborator with page
+ * access can still read the settings, stamp orders and send card links. */
+const authorizeOwnerOnly = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
 
 router.get(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
@@ -48,26 +51,35 @@ router.get(owner + "/settings", async (context) => {
 });
 
 router.put(owner + "/settings", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
-    cooldownMinutes: z.number().int().min(0).max(1440), cashierDailyCap: z.number().int().min(1).max(2000),
+    cooldownMinutes: z.number().int().min(0).max(43200), cashierDailyCap: z.number().int().min(1).max(9999),
+    undoMinutes: z.number().int().min(1).max(120).optional(),
     // the line under the guest's optional number at checkout: the program's default text, the owner's own (both languages), or none
     lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
+    // a group order (guests' items sent by QR to one phone): stamp only the guest who placed it, or each guest who added a number too
+    groupStamps: z.enum(["owner", "members"]).default("owner"),
     // Fewer stamps needed: cards already past the new count get their free item now ("reward", the default), or stop one short ("cap").
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
-  const { existingCards, ...program } = body;
-  const before = existingCards === "cap" ? await getProgram(context.env.DB, businessOf(context)) : null;
+  const { existingCards, undoMinutes, ...rest } = body;
+  const before = await getProgram(context.env.DB, businessOf(context));
+  // an older owner app sends no undoMinutes: the saved value stays
+  const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes };
   await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString());
-  if (before && program.stampsNeeded < before.stampsNeeded) {
+  if (existingCards === "cap" && program.stampsNeeded < before.stampsNeeded) {
     await capProgressAfterLowering(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
+  }
+  // More stamps needed: free items already earned are kept (owner, Dec 13).
+  if (program.stampsNeeded > before.stampsNeeded) {
+    await keepRewardsAfterRaising(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
   }
   return context.json({ program });
 });
 
 router.post(owner + "/cashiers", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40), role, pin: pinInput, tables: tablesInput }).strict());
   const id = await createCashier(context.env.DB, businessOf(context), { ...body, tables: (await staffTables(context, tables)) ?? null }, new Date().toISOString());
@@ -75,7 +87,7 @@ router.post(owner + "/cashiers", async (context) => {
 });
 
 router.patch(owner + "/cashiers/:cashierId", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40).optional(), role: role.optional(), pin: pinInput.optional(), active: z.boolean().optional(), tables: tablesInput }).strict());
   const typed = await staffTables(context, tables);
@@ -96,7 +108,7 @@ router.post(owner + "/counter-phones", async (context) => {
 
 // Turns cashier mode off on another phone (for example when a manager PIN is forgotten).
 router.delete(owner + "/counter-phones/:lockId", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   if (!await revokeLock(context.env.DB, businessOf(context), context.req.param("lockId") ?? "", new Date().toISOString())) return context.notFound();
   return context.body(null, 204);
@@ -111,7 +123,7 @@ router.get(owner + "/summary", async (context) => {
 
 // A guest asked to be removed: their card, stamps and history are deleted.
 router.post(owner + "/remove-guest", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const body = await input(context, z.object({ phone: z.string().min(1).max(40) }).strict());
   const phone = normalizePhone(body.phone);
@@ -133,7 +145,7 @@ router.post(owner + "/guest-card", async (context) => {
 });
 
 router.post(owner + "/fix-count", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const body = await input(context, z.object({ phone: z.string().min(1).max(40), stamps: z.number().int().min(0).max(200) }).strict());
   const phone = normalizePhone(body.phone);
@@ -151,7 +163,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
   if (denied) return denied;
   // A table order has no number: staff type the guest's WhatsApp number (`phone`) and the order's name goes on a new card.
   const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), phone: z.string().min(1).max(40).optional(),
-    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional() }).strict());
+    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   if (body.phone) {
@@ -162,7 +174,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
       firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
   }
   const result = await stampOrder(context.env.DB, loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
-    orderId, body.idempotencyKey, new Date());
+    orderId, body.idempotencyKey, new Date(), body.group ?? 0);
   return context.json(await orderStampAnswer(context, result), 201);
 });
 

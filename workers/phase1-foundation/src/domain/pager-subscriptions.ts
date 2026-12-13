@@ -1,6 +1,7 @@
 // Owns D1 persistence for branch page push subscriptions; excludes push delivery and credential handling.
 import type { D1Database } from "@cloudflare/workers-types";
 import { clipStoredTables } from "./pager-tables";
+import { DomainError } from "./errors";
 
 // `tables` is the phone's waiter section as ranges ("1-5,8"); null means every table. See pager-tables.ts.
 export type PagerSubscriptionSummary = { id: string; createdAt: string; label: string | null; tables: string | null };
@@ -56,11 +57,33 @@ export async function updatePagerSubscription(db: D1Database, pageId: string, id
   return (result.meta?.changes ?? 0) > 0;
 }
 
+/** The browsers' own push services (Chrome, Edge, Firefox, Safari and the browsers built on them). A subscription must
+ * point at one, so the Worker never sends its signed requests to any other address. `.test` (reserved, never a real
+ * site) is for local tests. */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/,
+  /(^|\.)push\.apple\.com$/, /\.test$/];
+export function pushEndpointAllowed(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && PUSH_HOSTS.some((host) => host.test(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
+/** More phones than any branch has staff: a new one past this is refused (an existing one is still renewed). */
+export const MAX_PAGE_SUBSCRIPTIONS = 100;
+
 export async function upsertPagerSubscription(db: D1Database, input: {
   pageId: string; endpoint: string; p256dh: string; auth: string; now: string;
 }): Promise<{ id: string; created: boolean }> {
+  if (!pushEndpointAllowed(input.endpoint)) throw new DomainError("push_endpoint_not_allowed", 422);
   const existing = await db.prepare("SELECT id FROM pager_push_subscriptions WHERE page_id=? AND endpoint=?")
     .bind(input.pageId, input.endpoint).first<{ id: string }>();
+  if (!existing) {
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE page_id=?").bind(input.pageId).first<{ n: number }>();
+    if ((count?.n ?? 0) >= MAX_PAGE_SUBSCRIPTIONS) throw new DomainError("too_many_pager_phones", 409);
+  }
   const candidateId = existing?.id ?? crypto.randomUUID();
   // RETURNING reports the stored row's id, so a concurrent insert of the same endpoint never returns an unsaved id.
   const stored = await db.prepare(`INSERT INTO pager_push_subscriptions (id,page_id,endpoint,p256dh,auth,created_at,updated_at)

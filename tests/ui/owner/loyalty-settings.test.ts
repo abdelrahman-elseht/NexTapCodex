@@ -51,15 +51,19 @@ describe("loyalty settings input", () => {
 });
 
 describe("stamp gap units", () => {
-  it("shows whole hours as hours and anything else as minutes", () => {
+  it("shows whole days as days, whole hours as hours and anything else as minutes", () => {
+    expect(gapShown(2880)).toEqual({ unit: "d", text: "2" });
+    expect(gapShown(1440)).toEqual({ unit: "d", text: "1" });
     expect(gapShown(120)).toEqual({ unit: "h", text: "2" });
     expect(gapShown(90)).toEqual({ unit: "min", text: "90" });
     expect(gapShown(30)).toEqual({ unit: "min", text: "30" });
     expect(gapShown(0)).toEqual({ unit: "min", text: "0" });
   });
-  it("keeps the Worker's 0 to 1440 minute range in either unit", () => {
-    expect(gapLimits("min")).toEqual([0, 1440]);
-    expect(gapLimits("h")).toEqual([0, 24]);
-    expect(wholeIn("25", gapLimits("h"))).toBeNull();
+  it("keeps the Worker's 0 to 43200 minute range (30 days) in every unit", () => {
+    expect(gapLimits("min")).toEqual([0, 43200]);
+    expect(gapLimits("h")).toEqual([0, 720]);
+    expect(gapLimits("d")).toEqual([0, 30]);
+    expect(wholeIn("31", gapLimits("d"))).toBeNull();
+    expect(wholeIn("721", gapLimits("h"))).toBeNull();
   });
 });

@@ -1,7 +1,11 @@
-// Owns D1 persistence of the per-business late-order wait (table business_counter_settings, migration 0032). The rule and
-// limits are in domain/late-order.ts; HTTP is routes/owner-late-orders.ts.
+// Owns D1 persistence of the per-business counter settings (table business_counter_settings, migrations 0032 and 0036):
+// the late-order wait, and the two guest-order limits (orders a table can have waiting, minutes between two orders from one
+// phone). Each save touches only its own columns, so saving one setting never resets another. Rules and limits:
+// domain/late-order.ts and domain/order-limits.ts; HTTP: routes/owner-late-orders.ts and routes/owner-order-limits.ts. The
+// order route reads the limits with the page (routes/pager.ts), not through here.
 import type { D1Database } from "@cloudflare/workers-types";
 import { lateMinutesOrDefault } from "./late-order";
+import { orderLimitsOrDefault, type OrderLimits } from "./order-limits";
 
 /** The business's wait in minutes; the default while the owner never saved one. */
 export async function getLateMinutes(db: D1Database, businessId: string): Promise<number> {
@@ -12,4 +16,18 @@ export async function getLateMinutes(db: D1Database, businessId: string): Promis
 export async function setLateMinutes(db: D1Database, businessId: string, minutes: number, now: string): Promise<void> {
   await db.prepare(`INSERT INTO business_counter_settings (business_id, late_after_minutes, updated_at) VALUES (?,?,?)
     ON CONFLICT(business_id) DO UPDATE SET late_after_minutes=excluded.late_after_minutes, updated_at=excluded.updated_at`).bind(businessId, minutes, now).run();
+}
+
+/** The business's order limits; each one's default while the owner never saved it. */
+export async function getOrderLimits(db: D1Database, businessId: string): Promise<OrderLimits> {
+  const row = await db.prepare("SELECT table_waiting_max AS tableWaitingMax, phone_gap_minutes AS phoneGapMinutes FROM business_counter_settings WHERE business_id=?")
+    .bind(businessId).first<{ tableWaitingMax: number; phoneGapMinutes: number }>();
+  return orderLimitsOrDefault(row);
+}
+
+/** Saves both limits; the late-order wait keeps its value (or its column default on a new row). */
+export async function setOrderLimits(db: D1Database, businessId: string, limits: OrderLimits, now: string): Promise<void> {
+  await db.prepare(`INSERT INTO business_counter_settings (business_id, table_waiting_max, phone_gap_minutes, updated_at) VALUES (?,?,?,?)
+    ON CONFLICT(business_id) DO UPDATE SET table_waiting_max=excluded.table_waiting_max, phone_gap_minutes=excluded.phone_gap_minutes, updated_at=excluded.updated_at`)
+    .bind(businessId, limits.tableWaitingMax, limits.phoneGapMinutes, now).run();
 }

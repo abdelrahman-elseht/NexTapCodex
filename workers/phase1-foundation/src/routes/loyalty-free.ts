@@ -1,12 +1,15 @@
-// Owns the free-item page routes: `/b/<slug>/free` (production needs a Worker route for it on the profile host, which
-// otherwise serves /b/* from the static host) and the local live view's `/local/live/b/<slug>/free`. The page shows only
-// business-level facts; the guest's token stays in the fragment (profile-ui/site/free-item-page.ts). Mounted in
-// src/index.ts; the /local/live/ route answers only locally, like routes/domain.ts's other local live routes.
+// Owns the free-item page routes on the app's own host: `/b/<slug>/free` and the local live view's
+// `/local/live/b/<slug>/free`. In production the profile host serves `b/<slug>/free` straight from the static host, where
+// publish writes it (domain/public-static-host.ts), so no Worker route is needed there; this route serves that same copy,
+// and renders it only when the copy is not written yet. The page shows only business-level facts; the guest's token stays
+// in the fragment (profile-ui/site/free-item-page.ts). Mounted in src/index.ts; the /local/live/ route answers only
+// locally, like routes/domain.ts's other local live routes.
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppVariables, Env } from "../env";
 import { freeItemPage, type FreeItemPage } from "../domain/loyalty-guest";
 import { publicProfileUrlForSlug } from "../domain/public-page-url";
+import { STATIC_PAGE_CACHE_CONTROL, staticFreePageKey } from "../domain/public-static-host";
 import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
 import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
@@ -30,22 +33,29 @@ function withLocalDemo(context: Context<App>, slug: string, page: FreeItemPage):
   return { ...page, businessName: demo.businessName, language: demo.language, logo: demo.logo, cover: demo.cover, mediaBasePath: demo.mediaBasePath };
 }
 
+const PAGE_HEADERS = { "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
+
 async function freePage(context: Context<App>, local: boolean) {
   if (local && context.env.APP_ENV !== "local") return context.notFound();
   const slug = context.req.param("slug") ?? "";
   if (!slug || slug.length > 120) return context.notFound();
+  if (!local) {
+    const stored = await context.env.PUBLIC_OUTPUT.get(staticFreePageKey(slug));
+    if (stored) {
+      const headers = new Headers({ ...PAGE_HEADERS, etag: stored.httpEtag, "content-type": "text/html; charset=utf-8",
+        "cache-control": stored.httpMetadata?.cacheControl ?? STATIC_PAGE_CACHE_CONTROL });
+      if (stored.customMetadata?.csp) headers.set("content-security-policy", stored.customMetadata.csp);
+      if (context.req.header("if-none-match") === stored.httpEtag) return new Response(null, { status: 304, headers });
+      return new Response(await stored.arrayBuffer(), { headers });
+    }
+  }
   const demo = context.env.APP_ENV === "local" && context.env.LOCAL_DEMO_PAGE_SLUG === slug;
   const found = await freeItemPage(context.env.DB, slug, demo);
   if (!found) return context.notFound();
-  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-  const html = renderFreeItemPage(withLocalDemo(context, slug, found), { slug, pageUrl: sharedAddress(context, slug, local), nonce });
-  return context.html(html, 200, {
-    "cache-control": "private, no-store",
-    "x-robots-tag": "noindex, nofollow",
-    "referrer-policy": "no-referrer",
-    "content-security-policy": `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src 'self' https: data:; `
-      + "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  });
+  const { html, csp } = await renderFreeItemPage(withLocalDemo(context, slug, found), { slug, pageUrl: sharedAddress(context, slug, local) });
+  // A live page's copy is not written yet: the same business-level page, so it caches like the static one.
+  return context.html(html, 200, { ...PAGE_HEADERS, "content-security-policy": csp,
+    "cache-control": local || demo ? "private, no-store" : STATIC_PAGE_CACHE_CONTROL });
 }
 
 router.get("/b/:slug/free", (context) => freePage(context, false));

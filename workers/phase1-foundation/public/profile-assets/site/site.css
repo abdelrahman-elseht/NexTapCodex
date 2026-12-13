@@ -1405,46 +1405,45 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   /* Cart and receipt: the light press (final-next's page-wide rule) for controls with no press of their own; the tactile rule below overrides it for buttons */
   /* Text links get no press, except the receipt's WhatsApp link (a.cf-done), which presses like a button (final-next). */
-  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
-  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: scale(0.98); }
+  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .sel-row), a.cf-done) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: scale(0.98); }
   @media (prefers-reduced-motion: reduce) {
-    :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: none; }
+    :where(.cart-page, .cf-overlay) :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .sel-row), a.cf-done):active { transform: none; }
   }
 
   /* Light press for the catalog cards and any other role=button (final-next's page-wide press): transform only, 160 ms,
      0.98 while pressed. The tactile buttons below override it for buttons; the choice rows are role=radio/checkbox.
      The category chips are left out: a pressed chip's scale gave it its own layer order, which put its photo and label
      under the shared pill, so the selected chip showed as an empty pill while a finger held it (a swipe of the row). */
-  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
-  :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: scale(0.98); }
+  :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer) { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+  :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: scale(0.98); }
   @media (prefers-reduced-motion: reduce) {
-    :where(button:not(:disabled, .see-more, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: none; }
+    :where(button:not(:disabled, .see-more, .text-link, .cart-act, .cart-seg, .chip), [role="button"], .offer):active { transform: none; }
   }
 
   /* ---------- Primary buttons: layered "tactile" depth. The stack is defined once here and shared.
      Only transform and filter animate; the shadow switches on press, it is never animated per frame. ---------- */
+  /* .text-link: a <button> that reads as words, like the item window's See more or the cart's "Ordering with friends?"
+     (owner, Dec 12 and 13): left out of every press, depth and hover rule here. It stays a <button> for keyboard and screen readers. */
   /* ---------- Buttons: one component. Every button gets the same tactile depth, a brightness lift on hover, and a press
      (a light scale with a 1px sink). Only transform and filter animate. The nav tab hit areas and the photo chips are not buttons in this sense. ---------- */
   /* .pay tiles take the resting elevation only: they are not in the :active rule below, so they have no press */
-  :where(button, .qa, .flip-cta, .pay):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) {
+  :where(button, .qa, .flip-cta, .pay):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row) {
     box-shadow: var(--shadow-button-elevated);
     transition: transform 150ms var(--button-press-ease), filter 150ms ease;
   }
-  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):hover {
+  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row):hover {
     filter: brightness(1.05);
   }
-  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active {
+  :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row):active {
     box-shadow: var(--shadow-button-pressed);
     transform: translateY(1px) scale(0.98);
     filter: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    :where(button, .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
-    :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .cart-act, .cart-seg, .sel-row):active { transform: none; }
+    :where(button, .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row) { transition: filter 150ms ease; }
+    :where(button:not(:disabled), .qa, .flip-cta):not(.tab, .chip, .see-more, .text-link, .cart-act, .cart-seg, .sel-row):active { transform: none; }
   }
-  /* The item window's More reads as a word at the end of the description, not a button (owner, Dec 12): no depth, press
-     or hover from the shared button rules above. It stays a <button> for keyboard and screen readers. */
-  .sheet-dialog .sheet-more, .sheet-dialog .sheet-more:is(:hover, :active) { box-shadow: none; transform: none; filter: none; transition: none; }
   /* quick-action tiles keep their own resting shadow in press too (final-next's .qa rule comes after the shared depth) */
   .qa {
     box-shadow:
@@ -1640,6 +1639,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* details still missing: the button is dimmed (it stays tappable, and a tap shows what is missing) */
   .cart-confirm[aria-disabled="true"] { opacity: .45; }
   .cart-confirm-hint { margin-top: var(--space-2); text-align: center; }
+  /* group orders (group-cart.js): a quiet link under Confirm; its window is styled by group-cart.js itself */
+  .cart-group { display: block; margin: var(--space-3) auto 0; color: var(--primary); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; text-decoration: underline; }
 
   /* icons are the Figma SVG files as background images; the active segment swaps in the white variant */
   .slot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }
@@ -1804,6 +1805,17 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cf-actions .cf-done { flex: 1; width: auto; opacity: 1; animation: none; display: flex; align-items: center; justify-content: center; text-decoration: none; }
   .cf-ghost { flex: 0 0 110px; height: var(--control-xl); border-radius: var(--radius-button); border: 1px solid var(--white); background: var(--ink-dark); color: var(--white); font: 600 var(--fs-body-lg)/normal 'Open Sans', sans-serif; }
   .cf-steps { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); background: rgba(73, 15, 36, 0.06); }
+  /* the receipt's Order code button beside "Show this to your waiter" (owner, Dec 13): small, burgundy with a gold QR mark */
+  .cf-steps-code { grid-template-columns: 1fr auto; align-items: center; gap: var(--space-3); }
+  .nx-code, .so-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; }
+  .nx-code { height: var(--control-md); padding: 0 var(--space-3); }
+  .nx-code svg, .so-btn svg { color: var(--accent); flex: none; }
+  /* the sent order's card on the cart page (sent-order.js): NexTap buttons, burgundy and outlined, two to a row */
+  .so-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-3); }
+  .so-btn { height: var(--control-lg); padding: 0 var(--space-3); font-size: var(--fs-body); }
+  .so-alt { background: transparent; color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); }
+  .so-wide { grid-column: 1 / -1; }
+  .so-actions > :only-child { grid-column: 1 / -1; }
   .cf-steps-title { margin: 0; font: 600 var(--fs-small)/1.3 'Poppins', sans-serif; }
   .cf-hint { margin: var(--space-1) 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
   /* countdown banner: pinned to the top of the screen so it is the first thing the customer sees */

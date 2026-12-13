@@ -6,10 +6,10 @@ import { sha256Hex } from "../digests";
 import { DomainError } from "../errors";
 import { verifyR2Object } from "../operations";
 import type { PublicationMediaRow } from "./index";
-import { putStatic, staticMediaKey, storedCopyMatches } from "../public-static-host";
+import { mediaFileExtension, putStatic, staticMediaKey, storedCopyMatches } from "../public-static-host";
 
 export function derivativeObjectKey(asset: Pick<PublicationMediaRow, "business_id" | "page_id" | "sha256" | "content_type"> & { object_key?: string }): string {
-  const extension = asset.content_type === "image/webp" ? "webp" : "avif";
+  const extension = mediaFileExtension(asset.content_type);
   const pairedFile = asset.object_key?.split("/").at(-1);
   const name = pairedFile?.endsWith(`-${asset.sha256}.${extension}`) ? pairedFile : `${asset.sha256}.${extension}`;
   return `media/${encodeURIComponent(asset.business_id)}/${encodeURIComponent(asset.page_id)}/${name}`;
