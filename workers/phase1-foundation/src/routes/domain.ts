@@ -29,8 +29,9 @@ import ownerLateOrdersRouter from "./owner-late-orders";
 import staffAdminRouter from "./staff-admin";
 import staffTrackingRouter from "./staff-tracking";
 import staffInvitationRouter from "./staff-invitations";
-import pagerRouter from "./pager";
+import pagerRouter, { wifiLeadLimited } from "./pager";
 import { counterGate } from "./owner-counter";
+import { readOwnerPhotoBody } from "./owner-media";
 import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../profile-ui/site/render-site-page";
@@ -81,6 +82,7 @@ app.route('/', ownerShareRouter);
 app.route('/', ownerLateOrdersRouter);
 
 app.post("/api/wifi-forms/:formId/leads", async (context) => {
+  if (await wifiLeadLimited(context)) return context.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   const body = await input(context, z.object({ idempotencyKey, values: z.record(z.string(), z.string().max(500)) }).strict());
   const result = await submitWifiLead(context.env.DB, {
     formId: context.req.param("formId") ?? "", id: crypto.randomUUID(), idempotencyKey: body.idempotencyKey,
@@ -482,8 +484,7 @@ app.put(page + "/media", async (context) => {
   if (denied) return denied;
   const contentType = context.req.header("content-type");
   if (!contentType) throw new DomainError("media_type_required", 415);
-  const bytes = new Uint8Array(await context.req.arrayBuffer());
-  const asset = await uploadPrivateMedia(context.env, scope(context), { bytes, contentType });
+  const asset = await uploadPrivateMedia(context.env, scope(context), { bytes: await readOwnerPhotoBody(context.req.raw), contentType });
   return context.json({ id: asset.id, contentType: asset.contentType, byteLength: asset.byteLength, sha256: asset.sha256 }, 201);
 });
 

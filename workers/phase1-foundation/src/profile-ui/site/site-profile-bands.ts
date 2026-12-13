@@ -140,7 +140,7 @@ function socialBand(model: Model, ed: EditorMarks): string {
     const label = escapeHtml(link.label);
     const name = handle ? `${link.label}: ${handle}` : link.label;
     return [
-      `<a class="social"${itemAttr(ed, index)} href="${escapeHtml(safeHref(link.href))}" aria-label="${escapeHtml(name)}"${analyticsAttr(model.analyticsActions, `social:${socialPlatform(link)}`)}>`,
+      `<a class="social"${itemAttr(ed, index)} href="${safeHref(link.href)}" aria-label="${escapeHtml(name)}"${analyticsAttr(model.analyticsActions, `social:${socialPlatform(link)}`)}>`,
       `<span dir="auto" class="s-label">${label}</span>`,
       handle ? `<span dir="auto" class="s-handle">${escapeHtml(handle)}</span>` : "",
       icon ? `<svg class="s-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#site-icon-${icon}"/></svg>` : "",

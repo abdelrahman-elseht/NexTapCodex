@@ -88,9 +88,12 @@
     const mountFlows = root => root.querySelectorAll('flow-number[data-money]').forEach(f => { f.format = NF_MONEY; });
     const setFlow = (root, v) => { const f = root && root.querySelector('flow-number'); if (f) f.setAttribute('value', String(v)); };
 
+    // a photo address inside CSS url(''): quotes, brackets, backslashes and spaces are percent-encoded, as the HTML
+    // escape is undone before the CSS is read
+    const cssUrl = v => String(v ?? '').replace(/['"()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
     const itemsHTML = () => ITEMS.length ? ITEMS.map((it, i) => `
       <article class="cart-item" data-index="${i}">
-        <div class="cart-photo" data-open-item data-md-trigger aria-controls="item-sheet" tabindex="-1" style="background-image: url('${esc(it.photo)}')"><img class="product-photo" data-part="image" src="${esc(it.photo)}" alt="" decoding="async"></div>
+        <div class="cart-photo" data-open-item data-md-trigger aria-controls="item-sheet" tabindex="-1" style="background-image: url('${esc(cssUrl(it.photo))}')"><img class="product-photo" data-part="image" src="${esc(it.photo)}" alt="" decoding="async"></div>
         <div class="cart-item-info">
           <div class="cart-item-top">
             <div class="cart-line">

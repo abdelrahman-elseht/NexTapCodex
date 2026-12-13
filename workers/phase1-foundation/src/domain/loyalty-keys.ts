@@ -88,19 +88,26 @@ export async function verifyPin(pin: string, salt: string, expectedHash: string)
   return difference === 0;
 }
 
-const cardMac = async (secret: string, businessId: string, phoneKeyHex: string) =>
-  new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`card\n${businessId}\n${phoneKeyHex}`))).slice(0, 16);
+/**
+ * What a card token may do. "card": the token staff send to the guest's own WhatsApp (card link, stamp message); it shows
+ * the card and the cashier can scan it to give the free item. "view": the token an order answers with, for whatever number
+ * was typed (there is no SMS check), so it only shows the count on the guest page and never redeems.
+ */
+export type CardTokenPurpose = "card" | "view";
+
+const cardMac = async (secret: string, businessId: string, phoneKeyHex: string, purpose: CardTokenPurpose) =>
+  new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`${purpose}\n${businessId}\n${phoneKeyHex}`))).slice(0, 16);
 
 /**
  * The guest's private card token: the card's phone key (32 bytes) and 16 bytes of HMAC over the business and that key,
  * as 64 base64url characters. Nothing is stored for it, so it costs no database write, and one guest always gets the same
  * token. The phone key cannot be turned back into a number without the phone secret.
  */
-export async function cardToken(secret: string, businessId: string, phoneKeyHex: string): Promise<string> {
+export async function cardToken(secret: string, businessId: string, phoneKeyHex: string, purpose: CardTokenPurpose = "card"): Promise<string> {
   const key = Uint8Array.from(phoneKeyHex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
   const token = new Uint8Array(48);
   token.set(key, 0);
-  token.set(await cardMac(secret, businessId, phoneKeyHex), 32);
+  token.set(await cardMac(secret, businessId, phoneKeyHex, purpose), 32);
   return base64url(token);
 }
 
@@ -111,14 +118,18 @@ export function cardTokenKey(token: string): string | null {
   return bytes.length === 48 ? hex(bytes.slice(0, 32)) : null;
 }
 
-/** True when the token was signed for this business with this secret (compared in constant time). */
-export async function cardTokenValid(secret: string, businessId: string, token: string): Promise<boolean> {
+/** True when the token was signed for this business with this secret for one of `purposes` (compared in constant time). */
+export async function cardTokenValid(secret: string, businessId: string, token: string, purposes: readonly CardTokenPurpose[] = ["card"]): Promise<boolean> {
   const key = cardTokenKey(token);
   if (!key) return false;
-  const expected = await cardToken(secret, businessId, key);
-  let difference = expected.length ^ token.length;
-  for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ token.charCodeAt(index);
-  return difference === 0;
+  let valid = false;
+  for (const purpose of purposes) {
+    const expected = await cardToken(secret, businessId, key, purpose);
+    let difference = expected.length ^ token.length;
+    for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ token.charCodeAt(index);
+    valid ||= difference === 0;
+  }
+  return valid;
 }
 
 /** A new cashier-mode cookie value and the hash stored for it. */

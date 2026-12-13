@@ -187,6 +187,16 @@ describe("owner app service worker (pager-sw.js)", () => {
     await worker.dispatch("notificationclick", { notification: { close: () => undefined, data: shown.options.data } });
     expect(worker.opened[0]).toMatch(/^https:\/\/owner\.nextap\.example\/owner\/businesses\/biz1\/pages\/page1\/pager-devices#order=/);
   });
+
+  it("opens only this app's own owner pages from a notification, never another site's address", async () => {
+    const worker = loadWorker(built);
+    for (const url of ["https://evil.example/owner/steal", "//evil.example/owner/steal", "http://owner.nextap.example/owner/x", "/settings"]) {
+      await worker.dispatch("notificationclick", { notification: { close: () => undefined, data: { url, order: { table: "1" } } } });
+    }
+    expect(worker.opened).toEqual(Array(4).fill(`${origin}/owner/`));
+    await worker.dispatch("notificationclick", { notification: { close: () => undefined, data: { url: `${origin}/owner/orders` } } });
+    expect(worker.opened[4]).toBe(`${origin}/owner/orders`);
+  });
 });
 
 type FakeWorker = { state: string; postMessage: ReturnType<typeof vi.fn>; listeners: Array<() => void>; addEventListener: (n: string, h: () => void) => void };

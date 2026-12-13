@@ -277,6 +277,42 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await call(settings + "/settings", { cookie })).status).toBe(200);
   });
 
+  it("counts every wrong PIN sent at the same moment, so a burst never gets past the limit", async () => {
+    // Security review 2026-12-13: 40 wrong PINs sent together all passed the "not locked yet" check before any was counted.
+    const { cookie, mona } = await lockedPhone();
+    const replies = await Promise.all(Array.from({ length: 40 }, () => call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie })));
+    const errors = await Promise.all(replies.map(async (reply) => (await json(reply)).error as string));
+    expect(errors.filter((error) => error === "wrong_pin").length).toBeLessThanOrEqual(5);
+    expect(errors.filter((error) => error !== "wrong_pin" && error !== "pin_locked")).toEqual([]);
+    const locked = await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect(locked.status).toBe(429);
+    expect(await json(locked)).toMatchObject({ error: "pin_locked", lockedUntil: expect.any(String) });
+  });
+
+  it("lets a collaborator read the loyalty settings and stamp, but only the owner changes the program, PINs, phones and counts", async () => {
+    await DB.batch([
+      DB.prepare(`INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('loyal-collab-id','https://owner.cloudflareaccess.com','loyal-collab','loyal-collab@example.test','loyal-collab@example.test','now','now')`),
+      DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('loyal-collab-member','loyal-collab-id','loyal-business','staff',1,'now','now')"),
+      DB.prepare("INSERT INTO owner_page_grants (membership_id,business_id,page_id,capability,active,revision,updated_at) VALUES ('loyal-collab-member','loyal-business','loyal-branch','page:read',1,1,'now')"),
+      DB.prepare("INSERT INTO owner_page_grants (membership_id,business_id,page_id,capability,active,revision,updated_at) VALUES ('loyal-collab-member','loyal-business','loyal-branch','page:edit',1,1,'now')"),
+    ]);
+    const { mona } = await lockedPhone();
+    const collaborator = { ...headersFor("loyal-collab"), "x-owner-page-grant-revision": "1" };
+    expect((await call(settings + "/settings", { headers: collaborator })).status).toBe(200);
+    const program = { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200 };
+    const phones = (await json(await call(settings + "/settings"))).phones as Array<{ id: string }>;
+    for (const [method, path, body] of [["PUT", "/settings", program], ["POST", "/cashiers", { name: "Sara", role: "manager", pin: "2468" }],
+      ["PATCH", "/cashiers/" + mona, { pin: "4321" }], ["DELETE", "/counter-phones/" + phones[0]!.id, undefined],
+      ["POST", "/remove-guest", { phone }], ["POST", "/fix-count", { phone, stamps: 50 }]] as const) {
+      const refused = await call(settings + path, { method, body, headers: collaborator });
+      expect(refused.status, path).toBe(403);
+      expect(await json(refused)).toEqual({ error: "owner_only" });
+    }
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM counter_cashiers").first("n")).toBe(2);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM counter_locks WHERE revoked_at IS NULL").first("n")).toBe(1);
+  });
+
   it("locks the phone after 10 wrong PINs across cashiers, and the owner can end cashier mode from another phone", async () => {
     const { cookie, mona, omar } = await lockedPhone();
     for (let n = 0; n < 4; n += 1) await call(counter + "/sign-in", { body: { cashierId: mona, pin: "0000" }, cookie });

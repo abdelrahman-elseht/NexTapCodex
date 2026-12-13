@@ -17,6 +17,9 @@ export const flagAfterIgnored = 1;
 /** So do this many stopped attempts (each counted at most once a minute). */
 export const flagAfterBlocked = 3;
 const blockedLogGapMs = 60_000;
+/** A phone with no cookie yet (new, or a script that drops it) is flagged when its address had an order staff ignored, or
+ * kept hitting the limits, this recently. Short, because guests share a cafe's Wi-Fi address. */
+export const addressFlagWindowMs = 30 * 60_000;
 /** Rows are kept this long, then the hourly cron removes them. */
 export const guardRetentionMs = 2 * 24 * 60 * 60_000;
 
@@ -41,6 +44,13 @@ export async function deviceKey(pageId: string, deviceId: string | undefined, ip
   return Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** 32 hex of SHA-256 over the page and the guest's address: the address's strikes flag orders even when the phone cookie
+ * was dropped (a script looks like a new phone on every order). The address itself is never stored. */
+export async function addressKey(pageId: string, ip: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${pageId}:addr:${ip}`)));
+  return Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** 16 hex of SHA-256 over the page, the table (or the hashed number) and the ordered lines in order. No item names are kept. */
 export async function repeatKey(pageId: string, table: string, lines: Array<{ name: string; quantity: number; options?: string[] | undefined }>): Promise<string> {
   const source = JSON.stringify([pageId, tableKey(table), lines.map((line) => [line.name.trim().toLowerCase(), line.quantity, line.options ?? []])]);
@@ -48,11 +58,12 @@ export async function repeatKey(pageId: string, table: string, lines: Array<{ na
   return Array.from(digest.slice(0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: number | null; ignored: number; blocked: number; repeats: number; known: number };
+type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: number | null; ignored: number; blocked: number; repeats: number; known: number;
+  addressIgnored: number; addressBlocked: number };
 
 /** One D1 round trip: reads this phone's and this table's recent rows, then writes the order (or one 'blocked' row).
  * orderId: the id the guest's phone gave the order; the first copy of an id wins, a second writes nothing. */
-export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; repeatKey?: string; now?: number; newId?: () => string; orderId?: string }): Promise<GuardResult> {
+export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; address?: string; newDevice?: boolean; repeatKey?: string; now?: number; newId?: () => string; orderId?: string }): Promise<GuardResult> {
   const now = input.now ?? Date.now();
   const newId = input.newId ?? (() => crypto.randomUUID());
   const orderId = input.orderId ?? newId();
@@ -61,6 +72,7 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
   const waitingSince = now - waitingWindowMs;
   const flagSince = now - flagWindowMs;
   const { pageId, device } = input;
+  const address = input.address ?? null;
   const [statsResult, insertResult] = await db.batch([
     db.prepare(`SELECT
         (SELECT MAX(created_at) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state!='blocked' AND created_at>?3) AS lastDevice,
@@ -69,25 +81,29 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state='ignored' AND created_at>?6) AS ignored,
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND device_key=?2 AND state='blocked' AND created_at>?6) AS blocked,
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND table_key=?4 AND repeat_key=?7 AND state!='blocked' AND created_at>?8) AS repeats,
-        (SELECT COUNT(*) FROM pager_order_guard WHERE id=?9) AS known`)
-      .bind(pageId, device, deviceSince, table, waitingSince, flagSince, input.repeatKey ?? null, now - repeatWindowMs, orderId),
-    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,repeat_key)
-        SELECT ?1,?2,?3,?4,'waiting',?5,?9
+        (SELECT COUNT(*) FROM pager_order_guard WHERE id=?9) AS known,
+        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND ip_key=?10 AND state='ignored' AND created_at>?11) AS addressIgnored,
+        (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND ip_key=?10 AND state='blocked' AND created_at>?11) AS addressBlocked`)
+      .bind(pageId, device, deviceSince, table, waitingSince, flagSince, input.repeatKey ?? null, now - repeatWindowMs, orderId,
+        input.newDevice ? address : null, now - addressFlagWindowMs),
+    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,repeat_key,ip_key)
+        SELECT ?1,?2,?3,?4,'waiting',?5,?9,?10
         WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1)
           AND NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE page_id=?2 AND device_key=?4 AND state!='blocked' AND created_at>?6)
           AND (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?2 AND table_key=?3 AND state='waiting' AND created_at>?7) < ?8
         RETURNING id`)
-      .bind(orderId, pageId, table, device, now, deviceSince, waitingSince, tableWaitingMax, input.repeatKey ?? null),
+      .bind(orderId, pageId, table, device, now, deviceSince, waitingSince, tableWaitingMax, input.repeatKey ?? null, address),
     // Only when the order was refused, and at most once a minute per phone, so a script hammering the page writes little.
-    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at)
-        SELECT ?1,?2,?3,?4,'blocked',?5
+    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,ip_key)
+        SELECT ?1,?2,?3,?4,'blocked',?5,?8
         WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?6)
           AND NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE page_id=?2 AND device_key=?4 AND state='blocked' AND created_at>?7)`)
-      .bind(newId(), pageId, table, device, now, orderId, now - blockedLogGapMs),
+      .bind(newId(), pageId, table, device, now, orderId, now - blockedLogGapMs, address),
   ]);
   const stats = (statsResult?.results?.[0] ?? {}) as Partial<Stats>;
   if (insertResult?.results?.length) {
-    const flagged = Number(stats.ignored ?? 0) >= flagAfterIgnored || Number(stats.blocked ?? 0) >= flagAfterBlocked;
+    const flagged = Number(stats.ignored ?? 0) >= flagAfterIgnored || Number(stats.blocked ?? 0) >= flagAfterBlocked
+      || Number(stats.addressIgnored ?? 0) >= flagAfterIgnored || Number(stats.addressBlocked ?? 0) >= flagAfterBlocked;
     return { ok: true, orderId, flagged, repeat: Number(stats.repeats ?? 0) > 0 };
   }
   if (Number(stats.known ?? 0) > 0) return { ok: false, reason: "known" };

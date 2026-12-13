@@ -14,7 +14,7 @@ import { DomainError } from "../domain/errors";
 import { authorizeBranch } from "./owner-pager";
 import { formatTableList, parseTableList } from "../domain/pager-tables";
 import { pagerTableCount } from "../domain/pager-subscriptions";
-import { input, type OwnerContext } from "./owner-route-helpers";
+import { input, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
 import { setCounterCookie } from "./owner-counter";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -38,6 +38,9 @@ async function staffTables(context: OwnerContext, raw: string | null | undefined
   return formatTableList(parsed.tables);
 }
 const businessOf = (context: { req: { param(name: string): string | undefined } }) => context.req.param("businessId") ?? "";
+/** The program, cashier PINs, other phones' cashier mode and guests' counts are the owner's alone; a collaborator with page
+ * access can still read the settings, stamp orders and send card links. */
+const authorizeOwnerOnly = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
 
 router.get(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
@@ -48,7 +51,7 @@ router.get(owner + "/settings", async (context) => {
 });
 
 router.put(owner + "/settings", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
     cooldownMinutes: z.number().int().min(0).max(1440), cashierDailyCap: z.number().int().min(1).max(2000),
@@ -73,7 +76,7 @@ router.put(owner + "/settings", async (context) => {
 });
 
 router.post(owner + "/cashiers", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40), role, pin: pinInput, tables: tablesInput }).strict());
   const id = await createCashier(context.env.DB, businessOf(context), { ...body, tables: (await staffTables(context, tables)) ?? null }, new Date().toISOString());
@@ -81,7 +84,7 @@ router.post(owner + "/cashiers", async (context) => {
 });
 
 router.patch(owner + "/cashiers/:cashierId", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40).optional(), role: role.optional(), pin: pinInput.optional(), active: z.boolean().optional(), tables: tablesInput }).strict());
   const typed = await staffTables(context, tables);
@@ -102,7 +105,7 @@ router.post(owner + "/counter-phones", async (context) => {
 
 // Turns cashier mode off on another phone (for example when a manager PIN is forgotten).
 router.delete(owner + "/counter-phones/:lockId", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   if (!await revokeLock(context.env.DB, businessOf(context), context.req.param("lockId") ?? "", new Date().toISOString())) return context.notFound();
   return context.body(null, 204);
@@ -117,7 +120,7 @@ router.get(owner + "/summary", async (context) => {
 
 // A guest asked to be removed: their card, stamps and history are deleted.
 router.post(owner + "/remove-guest", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const body = await input(context, z.object({ phone: z.string().min(1).max(40) }).strict());
   const phone = normalizePhone(body.phone);
@@ -139,7 +142,7 @@ router.post(owner + "/guest-card", async (context) => {
 });
 
 router.post(owner + "/fix-count", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeOwnerOnly(context);
   if (denied) return denied;
   const body = await input(context, z.object({ phone: z.string().min(1).max(40), stamps: z.number().int().min(0).max(200) }).strict());
   const phone = normalizePhone(body.phone);

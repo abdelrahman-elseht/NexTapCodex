@@ -1,7 +1,7 @@
 // Owner photo upload and delete routes (POST/DELETE /owner/businesses/:b/pages/:p/media) through the real Worker app
 // with Miniflare D1/R2. Covers the one-file-per-slot multipart upload, the product photo's item-window companion file,
 // the cover's and logo's JPEG share copy (media_asset_share_images), the per-slot size/type/dimension/scope guards and delete.
-// Excludes: single-file (non-multipart) uploads and the browser-side compression (see tests/unit/owner-media-upload.test.ts).
+// Single-file (non-multipart) uploads are covered only for the size limit. Excludes: the browser-side compression (see tests/unit/owner-media-upload.test.ts).
 import { readFile, readdir } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -12,6 +12,7 @@ import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { demoPhotoPreviews } from "../../workers/phase1-foundation/src/profile-ui/site/demo-photo-previews";
+import { OWNER_PHOTO_MAX_BYTES } from "../../workers/phase1-foundation/src/domain/media-slots";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const staff = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
@@ -223,6 +224,37 @@ describe("owner photo upload and delete routes", () => {
     expect(await response.json()).toEqual({ error: "invalid_media_size" });
     expect(pulled).toBeLessThan(1_048_576);
     expect(await mediaRowCount("np")).toBe(0);
+  });
+
+  it("stops reading an oversized single-file body at the photo limit, for the owner upload and the staff media PUT", async () => {
+    const total = OWNER_PHOTO_MAX_BYTES * 16;
+    for (const [path, method, headers] of [
+      ["/owner/businesses/nb/pages/np/media", "POST", owner],
+      ["/admin/businesses/nb/pages/np/media", "PUT", { "x-local-test-staff": "test-admin" }],
+    ] as const) {
+      const chunkSize = 16 * 1024;
+      let pulled = 0;
+      let cancelled = false;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (pulled >= total) { controller.close(); return; }
+          pulled += chunkSize;
+          controller.enqueue(new Uint8Array(chunkSize));
+        },
+        cancel() { cancelled = true; },
+      });
+      const request = new Request(`http://localhost${path}`, {
+        method, headers: { ...headers, "content-type": "image/avif" }, body: stream, duplex: "half",
+      } as RequestInit);
+      const response = await app.request(request, undefined, env);
+
+      expect(response.status, path).toBe(413);
+      expect(await response.json()).toEqual({ error: "invalid_media_size" });
+      expect(pulled, path).toBeLessThan(total);
+      expect(cancelled, path).toBe(true);
+    }
+    expect(await mediaRowCount("np")).toBe(0);
+    expect(await r2ObjectCount("")).toBe(0);
   });
 
   it("rejects a PNG payload or plain text labelled as AVIF", async () => {

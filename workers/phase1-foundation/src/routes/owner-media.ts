@@ -59,13 +59,18 @@ router.post(owner + "/media", async (context) => {
       byteLength: stored.photo.byteLength, sha256: stored.photo.sha256, width: stored.photo.width, height: stored.photo.height }, 201);
   }
   if (!contentType) throw new DomainError("media_type_required", 415);
-  const bytes = new Uint8Array(await context.req.arrayBuffer());
+  // the size is checked while reading, so an oversized body is refused before it is all in memory
+  const bytes = await readBodyWithLimit(context.req.raw, OWNER_PHOTO_MAX_BYTES);
   const asset = await uploadPrivateMedia(context.env, { actorId: context.get("ownerActor")!.identityId,
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, { bytes, contentType });
   return context.json({ id: asset.id, contentType: asset.contentType, byteLength: asset.byteLength, sha256: asset.sha256 }, 201);
 });
 
-async function readBodyWithLimit(request: Request, maxBytes: number): Promise<Uint8Array> {
+/** The request body, refused with invalid_media_size (413) as soon as it passes maxBytes, so it is never all read first. */
+/** A photo upload body, refused with 413 as soon as it passes the owner photo limit. */
+export const readOwnerPhotoBody = (request: Request) => readBodyWithLimit(request, OWNER_PHOTO_MAX_BYTES);
+
+export async function readBodyWithLimit(request: Request, maxBytes: number): Promise<Uint8Array> {
   if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];

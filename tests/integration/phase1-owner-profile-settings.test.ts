@@ -217,4 +217,46 @@ describe("owner profile settings: Wi-Fi network, order types, sparse drafts", ()
     expect(JSON.parse(json!).publicPageSlug).toBe("main");
     expect((await app.request("/local/live/b/missing", {}, demoEnv)).status).toBe(404);
   });
+  it("keeps the owner-only Vodafone Cash and order charges when a collaborator saves the profile, while the owner can change them", async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('ci','https://owner.cloudflareaccess.com','collab-subject','collab@example.test','collab@example.test','now','now')`),
+      env.DB.prepare("INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('cm','ci','nb','staff',3,'now','now')"),
+      env.DB.prepare("INSERT INTO owner_page_grants(membership_id,business_id,page_id,capability,active,revision,updated_at) VALUES ('cm','nb','np','page:read',1,1,'now')"),
+      env.DB.prepare("INSERT INTO owner_page_grants(membership_id,business_id,page_id,capability,active,revision,updated_at) VALUES ('cm','nb','np','page:edit',1,1,'now')"),
+    ]);
+    const collaborator = { ...owner, "x-local-test-owner": "collab-subject", "x-local-test-owner-email": "collab@example.test", "x-owner-page-grant-revision": "1" };
+    const revisionNow = async () => (await env.DB.prepare("SELECT draft_revision AS r FROM business_pages WHERE id='np'").first<{ r: number }>())!.r;
+    const stored = async () => JSON.parse((await env.DB.prepare("SELECT content_json FROM page_sections WHERE page_id='np' AND section_kind='profile-view'").first<{ content_json: string }>())!.content_json) as Record<string, unknown>;
+    const put = (headers: Record<string, string>, expectedRevision: number, content: unknown) => app.request(`${base}/sections/profile-view`,
+      { method: "PUT", headers, body: JSON.stringify({ expectedRevision, content }) }, env);
+
+    // the owner clears them; with nothing stored the collaborator cannot add them
+    expect((await put(owner, await revisionNow(), { businessName: "Owner cafe" })).status).toBe(200);
+    expect(await stored()).not.toHaveProperty("vodafoneCash");
+    const added = await put(collaborator, await revisionNow(), { businessName: "Collab cafe", vodafoneCash: { number: "01099999999" }, orderCharges: { onsite: { taxPercent: 50 } } });
+    expect(added.status).toBe(200);
+    expect(await stored()).toMatchObject({ businessName: "Collab cafe" });
+    expect(await stored()).not.toHaveProperty("vodafoneCash");
+    expect(await stored()).not.toHaveProperty("orderCharges");
+
+    // the owner sets them
+    const set = await put(owner, await revisionNow(), { businessName: "Owner cafe", vodafoneCash: { number: "01012345678" }, orderCharges: { onsite: { taxPercent: 14 } } });
+    expect(set.status).toBe(200);
+    expect(await stored()).toMatchObject({ vodafoneCash: { number: "01012345678" }, orderCharges: { onsite: { taxPercent: 14 } } });
+
+    // the collaborator's change or removal of them is dropped, the rest of the edit is kept
+    const changed = await put(collaborator, await revisionNow(), { businessName: "Collab again", vodafoneCash: { number: "01099999999" }, orderCharges: { onsite: { taxPercent: 50 } } });
+    expect(changed.status).toBe(200);
+    expect(await stored()).toMatchObject({ businessName: "Collab again", vodafoneCash: { number: "01012345678" }, orderCharges: { onsite: { taxPercent: 14 } } });
+    const removed = await put(collaborator, await revisionNow(), { businessName: "Collab third" });
+    expect(removed.status).toBe(200);
+    expect(await stored()).toMatchObject({ businessName: "Collab third", vodafoneCash: { number: "01012345678" }, orderCharges: { onsite: { taxPercent: 14 } } });
+
+    // the owner can still change them
+    const ownerChange = await put(owner, await revisionNow(), { businessName: "Owner again", vodafoneCash: { number: "01198765432" } });
+    expect(ownerChange.status).toBe(200);
+    expect(await stored()).toMatchObject({ vodafoneCash: { number: "01198765432" } });
+    expect(await stored()).not.toHaveProperty("orderCharges");
+  });
 });

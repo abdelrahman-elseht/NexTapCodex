@@ -151,7 +151,10 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(result.card).toMatchObject({ stamps: 1, stampsNeeded: 3, firstName: "Ali", last3: "678" });
     expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(orderId).first("state")).toBe("done");
     // The answer carries the reward's name and the guest's card link for the WhatsApp message with the count.
-    expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { token: cardToken, url: expect.stringMatching(/\/b\//) } });
+    // The order gave the phone a view-only code; the link the cashier sends to the guest's own number is the full card code.
+    expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { url: expect.stringMatching(/\/b\//) } });
+    expect(result.link.token).not.toBe(cardToken);
+    expect(await json(await guestCard(result.link.token))).toMatchObject({ state: "card", stamps: 1 });
     // The guest's next order brings the same token, so the phone keeps its count.
     const again = await order({ mode: "delivery", phone: "01012345678", details: "12 Nile St" });
     expect((await json(again)).cardToken).toBe(cardToken);

@@ -25,7 +25,7 @@ import pagerRoutes from "./owner-pager";
 import loyaltyRoutes from "./owner-loyalty";
 import counterRoutes from "./owner-counter";
 import mediaRoutes from "./owner-media";
-import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview } from "./owner-route-helpers";
+import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
 import { getBusinessEntitlements } from "../domain/entitlements";
 import { assignBusinessPalette, listProfilePalettes } from "../domain/palettes";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
@@ -232,7 +232,9 @@ router.put(owner + "/sections/:sectionKind", async (context) => {
   const body = await input(context, z.object({ expectedRevision: revision, content: z.unknown() }).strict());
   const result = await updateSection(context.env.DB, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", sectionKind: context.req.param("sectionKind") ?? "",
-    content: body.content, expectedRevision: body.expectedRevision, actorId: context.get("ownerActor")!.identityId });
+    content: body.content, expectedRevision: body.expectedRevision, actorId: context.get("ownerActor")!.identityId,
+    // a collaborator can edit the page but not where guests send money or the fees on an order
+    ownerOnlyFieldsLocked: !await isBusinessOwner(context) });
   return context.json({ revision: result });
 });
 

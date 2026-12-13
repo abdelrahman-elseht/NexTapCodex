@@ -104,4 +104,21 @@ describe("owner pager subscriptions", () => {
     expect((await send({ endpoint: "https://push.example.test/device", keys: { p256dh: "a".repeat(129), auth: "b" } })).status).toBe(400);
     expect((await send({ endpoint: "https://push.example.test/device", keys: { p256dh: "a", auth: "b" }, extra: true })).status).toBe(400);
   });
+
+  it("only saves endpoints of the browsers' own push services, and at most 100 phones a page", async () => {
+    const send = (endpoint: string) => app.request(base, { method: "POST", headers: ownerHeaders,
+      body: JSON.stringify({ endpoint, keys: { p256dh: "a", auth: "b" } }) }, env);
+    for (const endpoint of ["https://169.254.169.254/latest", "https://attacker.example.com/hook", "https://user:pw@fcm.googleapis.com/x", "https://fcm.googleapis.com:8443/x"]) {
+      expect((await send(endpoint)).status).toBe(422);
+    }
+    expect((await send("https://fcm.googleapis.com/fcm/send/abc")).status).toBe(201);
+    expect((await send("https://updates.push.services.mozilla.com/wpush/v2/abc")).status).toBe(201);
+    await env.DB.batch(Array.from({ length: 98 }, (_, index) => env.DB.prepare(`INSERT INTO pager_push_subscriptions
+      (id,page_id,endpoint,p256dh,auth,created_at,updated_at) VALUES (?,'pager-branch',?,'a','b','now','now')`).bind(`sub-${index}`, `https://push.example.test/${index}`)));
+    const full = await send("https://fcm.googleapis.com/fcm/send/one-more");
+    expect(full.status).toBe(409);
+    expect(await full.json()).toMatchObject({ error: "too_many_pager_phones" });
+    // a phone already on the list can still refresh its keys
+    expect((await send("https://fcm.googleapis.com/fcm/send/abc")).status).toBe(200);
+  });
 });

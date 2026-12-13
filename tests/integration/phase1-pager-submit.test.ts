@@ -368,6 +368,23 @@ describe("guest pager submission", () => {
       expect(other.status).toBe(202);
     });
 
+    it("stops a flood from one address at its own limit without using up the page's shared limit", async () => {
+      const counts = new Map<string, number>();
+      const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
+      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      await addSubscription("s1");
+      const flood = await Promise.all(Array.from({ length: 50 }, (_, i) => app.request(submitUrl, { method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.66", ...newPhone() },
+        body: JSON.stringify({ ...goodBody, tableNumber: String((i % 9) + 1), idempotencyKey: crypto.randomUUID() }) }, env)));
+      expect(flood.filter((reply) => reply.status === 429).length).toBeGreaterThanOrEqual(40);
+      // only the 10 the address's own limit let through were counted against the page
+      expect(counts.get("30:pager-branch")).toBe(10);
+      const guest = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.40", ...newPhone() },
+        body: JSON.stringify({ ...goodBody, tableNumber: "12", idempotencyKey: crypto.randomUUID() }) }, env);
+      expect(guest.status).toBe(202);
+    });
+
     it("sends fifteen orders that arrive together when guests are on different networks, and holds the 11th to 15th from one Wi-Fi", async () => {
       const counts = new Map<string, number>();
       const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
@@ -465,6 +482,30 @@ describe("guest pager submission", () => {
       await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
       expect(await nextOrderFlag(phoneA)).toBe(true);
       expect(await nextOrderFlag(crypto.randomUUID())).toBe(false);
+    });
+
+    it("flags a new phone from the address of an order staff ignored, so dropping the cookie does not hide a prank", async () => {
+      await addSubscription("s1");
+      expect((await order("4", undefined, "203.0.113.20")).status).toBe(202);
+      expect((await ownerMark(await lastOrderId(), "ignore")).status).toBe(204);
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      let table = 10;
+      const next = async (ip: string, newDevice: boolean) => {
+        const result = await guard.guardOrder(env.DB, { pageId: "pager-branch", table: String(table++), device: await guard.deviceKey("pager-branch", crypto.randomUUID(), ip),
+          address: await guard.addressKey("pager-branch", ip), newDevice });
+        expect(result.ok).toBe(true);
+        return result.ok && result.flagged;
+      };
+      expect(await next("203.0.113.20", true)).toBe(true);
+      // a guest whose phone already had its cookie, and a new phone on another address, are not flagged
+      expect(await next("203.0.113.20", false)).toBe(false);
+      expect(await next("203.0.113.21", true)).toBe(false);
+      // the address's strike only counts for half an hour (guests share a cafe's Wi-Fi)
+      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-1800000 WHERE state='ignored'").run();
+      expect(await next("203.0.113.20", true)).toBe(false);
+      // the address is stored only as a hash
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard WHERE ip_key LIKE '%203.0.113%'").first("n")).toBe(0);
     });
 
     it("flags a phone that kept hitting the limit, writing at most one stopped row a minute", async () => {

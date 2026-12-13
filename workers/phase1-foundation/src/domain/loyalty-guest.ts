@@ -19,14 +19,16 @@ export const isCardToken = (value: unknown): value is string => typeof value ===
 export type OrderClaimInput = { orderId: string; businessId: string; pageId: string; key: string; last3: string; firstName: string | null };
 
 /**
- * Records the order's phone for a one-tap stamp, only when the business has loyalty on, and returns the guest's card
- * token (null when loyalty is off). One write: the program check is inside the insert.
+ * Records the order's phone for a one-tap stamp, only when the business has loyalty on, and returns a view-only card
+ * token (null when loyalty is off): anyone can type any number, so this token shows the count and never redeems the free
+ * item; the redeeming token reaches the guest only through staff's WhatsApp message. One write: the program check is
+ * inside the insert.
  */
 export async function createOrderClaim(db: D1Database, secret: string, input: OrderClaimInput, now: Date): Promise<string | null> {
   const row = await db.prepare(`INSERT INTO loyalty_order_claims (order_id,business_id,page_id,phone_key,phone_last3,first_name,created_at)
     SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM loyalty_programs WHERE business_id=? AND enabled=1) RETURNING order_id`)
     .bind(input.orderId, input.businessId, input.pageId, input.key, input.last3, input.firstName, now.toISOString(), input.businessId).first();
-  return row ? cardToken(secret, input.businessId, input.key) : null;
+  return row ? cardToken(secret, input.businessId, input.key, "view") : null;
 }
 
 /**
@@ -173,7 +175,7 @@ export async function guestCard(db: D1Database, secret: string, slug: string, to
     LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.phone_key=?
     LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
     WHERE s.slug=? LIMIT 1`).bind(key, slug).first<CardRow>();
-  if (!card || !await cardTokenValid(secret, card.business_id, token)) return { state: "none" };
+  if (!card || !await cardTokenValid(secret, card.business_id, token, ["card", "view"])) return { state: "none" };
   if (card.enabled !== 1 || !card.stamps_needed) return { state: "off" };
   if (card.stamps === null) return { state: "pending" };
   return { state: "card", stamps: card.stamps % card.stamps_needed, stampsNeeded: card.stamps_needed,

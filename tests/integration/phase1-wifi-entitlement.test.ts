@@ -143,6 +143,23 @@ describe("Wi-Fi lead business entitlement", () => {
     const rejected = await app.request(`/api/wifi-forms/${wifiForm!.id}/leads`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ idempotencyKey: "wifi-fields-invalid", values: { name: "Person" } }) }, env);
     expect(rejected.status).toBe(400);
+    // One address, or one form, can only send so many leads: the limiters are asked before anything is saved.
+    const keys: string[] = [];
+    let open = true;
+    const limiter = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: open }; } };
+    env.PAGER_IP_LIMITER = limiter as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+    env.PAGER_PAGE_LIMITER = limiter as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+    const send = (key: string) => app.request(`/api/wifi-forms/${wifiForm!.id}/leads`, { method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.7" },
+      body: JSON.stringify({ idempotencyKey: key, values: { email: "next@example.test" } }) }, env);
+    expect((await send("wifi-limit-ok")).status).toBe(201);
+    expect(keys).toEqual([`lead:198.51.100.7:${wifiForm!.id}`, `lead:${wifiForm!.id}`]);
+    open = false;
+    const limited = await send("wifi-limit-stop");
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({ error: "rate_limited" });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM wifi_leads").first("n")).toBe(2);
+    delete env.PAGER_IP_LIMITER; delete env.PAGER_PAGE_LIMITER;
   });
 
   it("does not derive permission from an analytics capability or plan tier", async () => {

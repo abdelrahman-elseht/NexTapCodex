@@ -74,7 +74,8 @@ async function cardKey(context: OwnerContext, rawPhone: string): Promise<{ key: 
 }
 
 /** The card a scanned free-item code names: the guest's signed card token, checked against this phone's business. A token
- * signed for another business, or with an older key, is refused like an unknown card. */
+ * signed for another business, with an older key, or only for viewing (the one an order answers with, for any typed
+ * number) is refused like an unknown card. */
 async function tokenCardKey(context: OwnerContext, token: string): Promise<string> {
   const businessId = context.get("counterLock")!.businessId;
   const key = cardTokenKey(token);

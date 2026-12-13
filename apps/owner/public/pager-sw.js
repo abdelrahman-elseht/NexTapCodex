@@ -236,7 +236,8 @@ async function askOpenAppToRing(message) {
 // and the owner app shows it only once the owner's own sign-in and access to that page are confirmed.
 function orderUrl(data) {
   const base = new URL(data?.url || "/owner/", self.location.origin);
-  if (!base.pathname.startsWith("/owner/")) return new URL("/owner/", self.location.origin).href;
+  // only this app's own owner pages: a link to another site is never opened from a notification
+  if (base.origin !== self.location.origin || !base.pathname.startsWith("/owner/")) return new URL("/owner/", self.location.origin).href;
   if (data?.order) {
     const bytes = new TextEncoder().encode(JSON.stringify(data.order));
     let binary = "";

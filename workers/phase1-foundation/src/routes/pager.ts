@@ -1,17 +1,27 @@
 // Owns public guest order submission (table, delivery and pickup orders), rate limiting, the order limits, the loyalty
 // order claim, the guest's order status and "Waiter took my order" routes, and the guest's private stamp card route;
 // excludes owner subscriptions and catalog validation.
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { pagerBackground, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
-import { cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
+import { addressKey, cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { createGroupClaims, createOrderClaim, deleteOrderClaim, guestCard, isCardToken, MAX_GROUP_MEMBERS, type GroupMemberClaim } from "../domain/loyalty-guest";
 type App = { Bindings: Env; Variables: AppVariables };
+
+/** The public Wi-Fi lead form: one guest address can send at most the per-guest limit a minute to one form, and one form
+ * takes at most the per-page limit a minute, so a script cannot fill the owner's lead list. Each limit is asked only after
+ * the one before passed, so one flooding address never uses up the form's shared limit. */
+export async function wifiLeadLimited(context: Context<App>): Promise<boolean> {
+  const ip = context.req.header("CF-Connecting-IP") ?? "unknown";
+  const formId = context.req.param("formId") ?? "";
+  return Boolean((context.env.PAGER_IP_LIMITER && !(await context.env.PAGER_IP_LIMITER.limit({ key: `lead:${ip}:${formId}` })).success)
+    || (context.env.PAGER_PAGE_LIMITER && !(await context.env.PAGER_PAGE_LIMITER.limit({ key: `lead:${formId}` })).success));
+}
 const router = new Hono<App>();
 const deviceCookie = "nx_pager";
 const oneLine = /^[^\p{Cc}]+$/u;
@@ -72,8 +82,12 @@ router.post("/api/pager/:slug", async (c) => {
   // Arabic digits and +20 / 0020 become one local form (loyalty-keys.ts). A table order's number is optional.
   const phone = order.phone ? normalizePhone(order.phone) : null;
   if (order.phone && !phone) return c.json({ error: "invalid_phone" }, 422);
-  const limiterResults = await Promise.all([c.env.PAGER_IP_LIMITER.limit({ key: `${ip}:${slug}` }), c.env.PAGER_PAGE_LIMITER.limit({ key: slug }), c.env.PAGER_DEDUPE_LIMITER.limit({ key: parsed.data.idempotencyKey })]);
-  if (limiterResults.some((r) => !r.success)) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
+  // One limiter after another, each only after the one before let the order through: a phone flooding the page is stopped
+  // by its own IP limit and never uses up the page's shared limit, which would lock every real guest out.
+  const limited = !(await c.env.PAGER_IP_LIMITER.limit({ key: `${ip}:${slug}` })).success
+    || !(await c.env.PAGER_DEDUPE_LIMITER.limit({ key: parsed.data.idempotencyKey })).success
+    || !(await c.env.PAGER_PAGE_LIMITER.limit({ key: slug })).success;
+  if (limited) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   // The local and hosted demo's own page (APP_ENV local, LOCAL_DEMO_PAGE_SLUG) takes orders from /local/preview/site before
   // it is ever published, as that preview is its customer page; every other page must be published.
   const demoPage = c.env.APP_ENV === "local" && Boolean(c.env.LOCAL_DEMO_PAGE_SLUG) && c.env.LOCAL_DEMO_PAGE_SLUG === slug;
@@ -94,7 +108,8 @@ router.post("/api/pager/:slug", async (c) => {
   // One order per phone every 2 minutes and at most 3 waiting per table (domain/pager-order-guard.ts). The phone is known by
   // a random id in an HttpOnly cookie that only this route reads; a phone without one gets one now.
   let phoneId = getCookie(c, deviceCookie) ?? "";
-  if (!/^[0-9a-f-]{36}$/.test(phoneId)) {
+  const newDevice = !/^[0-9a-f-]{36}$/.test(phoneId);
+  if (newDevice) {
     phoneId = crypto.randomUUID();
     setCookie(c, deviceCookie, phoneId, { path: "/api/pager", httpOnly: true, secure: true, sameSite: "Strict", maxAge: 30 * 86_400 });
   }
@@ -102,7 +117,7 @@ router.post("/api/pager/:slug", async (c) => {
   // The order's id is the guest phone's idempotency key, so the same order sent twice (or scanned by a waiter after it
   // arrived) is one order: the second copy writes nothing and rings no one.
   const orderId = order.idempotencyKey.toLowerCase();
-  const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip),
+  const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId });
   if (!guard.ok) {
     if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
@@ -221,6 +236,9 @@ router.post("/api/loyalty/card/:slug", async (c) => {
   const body = await c.req.json().catch(() => null) as { token?: unknown } | null;
   const slug = c.req.param("slug") ?? "";
   if (!body || !isCardToken(body.token) || slug.length > 120) return c.json({ error: "invalid_request" }, 400);
+  // A guest's page asks once a day; the per-address limit stops a script from trying tokens or reading cards in bulk.
+  const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  if (c.env.PAGER_IP_LIMITER && !(await c.env.PAGER_IP_LIMITER.limit({ key: `card:${ip}` })).success) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   let secret: string;
   try { secret = loyaltyCardSecret(c.env); } catch { return c.json({ error: "loyalty_not_configured" }, 503); }
   const card = await guestCard(c.env.DB, secret, slug, body.token);

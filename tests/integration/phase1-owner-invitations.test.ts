@@ -5,7 +5,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
-import { digestOwnerInvitationToken, issueOwnerInvitation, reissueOwnerRecoveryInvitation } from "../../workers/phase1-foundation/src/security/invitations";
+import { digestOwnerInvitationToken, issueOwnerInvitation, reissueOwnerRecoveryInvitation, revokeOwnerInvitation } from "../../workers/phase1-foundation/src/security/invitations";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headers = { "content-type": "application/json", "x-local-test-staff": "admin", "idempotency-key": "invite-1", "x-expected-grant-revision": "1" };
@@ -406,5 +406,30 @@ describe("owner invitation administration routes", () => {
     await expect(env.DB.prepare("SELECT count(*) AS count FROM audit_events").first()).resolves.toEqual(before[2]);
     await expect(env.DB.prepare("SELECT count(*) AS count FROM invitation_delivery_outbox").first()).resolves.toEqual(before[3]);
     await expect(env.DB.prepare("SELECT count(*) AS count FROM owner_invitations WHERE token_digest IS NULL OR length(token_digest) != 64").first()).resolves.toMatchObject({ count: 0 });
+  });
+  it("lets a business owner revoke a collaborator invitation but never an owner-kind invitation", async () => {
+    const ownerKind = "a".repeat(64);
+    const staffKind = "f".repeat(64);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,active,created_at,updated_at) VALUES ('boss','https://issuer.example','boss-sub','boss@example.test','boss@example.test',1,'now','now')"),
+      env.DB.prepare("INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,active,grant_revision,created_at,updated_at) VALUES ('boss-b','boss','b','owner',1,1,'now','now')"),
+      env.DB.prepare(`INSERT INTO owner_invitations(token_digest,business_id,invited_email,invited_email_key,membership_kind,created_by,created_at,expires_at)
+        VALUES ('${ownerKind}','b','next-owner@example.test','next-owner@example.test','owner','admin','now','2099-01-01T00:00:00Z'),
+        ('${staffKind}','b','helper@example.test','helper@example.test','staff','admin','now','2099-01-01T00:00:00Z')`),
+    ]);
+    const actor = { kind: "owner" as const, identityId: "boss", issuer: "https://issuer.example", subject: "boss-sub" };
+    const common = (key: string, invitationId: string) => ({ actorId: "boss", operationId: "owner.invitation.revoke", idempotencyKey: key,
+      requestFingerprint: "0".repeat(64), invitationId, expectedBusinessId: "b", actor, expectedGrantRevision: 1 });
+
+    await expect(revokeOwnerInvitation(env.DB, common("revoke-owner-kind", ownerKind))).rejects.toThrow("forbidden");
+    await expect(env.DB.prepare("SELECT revoked_at FROM owner_invitations WHERE token_digest=?").bind(ownerKind).first()).resolves.toMatchObject({ revoked_at: null });
+    await expect(env.DB.prepare("SELECT revision FROM owner_business_grant_state WHERE business_id='b'").first()).resolves.toMatchObject({ revision: 1 });
+
+    await expect(revokeOwnerInvitation(env.DB, common("revoke-staff-kind", staffKind))).resolves.toMatchObject({ invitationId: staffKind, grantRevision: 2 });
+    await expect(env.DB.prepare("SELECT revoked_at FROM owner_invitations WHERE token_digest=?").bind(staffKind).first()).resolves.toMatchObject({ revoked_at: expect.any(String) });
+
+    // a staff administrator granted on the business may still revoke the owner-kind invitation
+    await expect(revokeOwnerInvitation(env.DB, { ...common("admin-revoke-owner-kind", ownerKind), actorId: "admin", actor: { kind: "staff", actorId: "admin" }, expectedGrantRevision: 2 }))
+      .resolves.toMatchObject({ invitationId: ownerKind, grantRevision: 3 });
   });
 });

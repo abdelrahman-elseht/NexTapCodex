@@ -136,6 +136,35 @@ describe("free-item code", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='redeem'").first("n")).toBe(0);
   });
 
+  it("shows the card for the view-only code an order answers with, but never gives the free item with it", async () => {
+    // Security review 2026-12-13: anyone can type any number at checkout, so the code the order answers with is signed
+    // "view": the guest page shows the count with it, and the cashier's scan refuses it like an unknown code.
+    const cookie = await signedInCashier();
+    await readyCard(cookie);
+    const key = await phoneKey(loyaltyPhoneSecret(env), "loyal-business", "01012345678");
+    const viewOnly = await cardToken(loyaltyCardSecret(env), "loyal-business", key, "view");
+    const card = await app.request("/api/loyalty/card/loyal-branch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: viewOnly }) }, env);
+    expect(card.status).toBe(200);
+    expect(await card.json()).toMatchObject({ state: "card", rewardsReady: 1 });
+    for (const path of ["/lookup-token", "/redeem-token"]) {
+      const body = path === "/lookup-token" ? { token: viewOnly } : { token: viewOnly, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-v001" };
+      const refused = await call(counter + path, { body, cookie });
+      expect(refused.status).toBe(404);
+      expect(await json(refused)).toMatchObject({ error: "card_code_invalid" });
+    }
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='redeem'").first("n")).toBe(0);
+  });
+
+  it("limits how often one address can read cards", async () => {
+    let calls = 0;
+    env.PAGER_IP_LIMITER = { limit: async ({ key }: { key: string }) => ({ success: !key.startsWith("card:") || ++calls <= 2 }) } as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+    const token = await cardToken(loyaltyCardSecret(env), "loyal-business", await phoneKey(loyaltyPhoneSecret(env), "loyal-business", "01012345678"), "view");
+    const read = () => app.request("/api/loyalty/card/loyal-branch", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" }, body: JSON.stringify({ token }) }, env);
+    expect((await read()).status).not.toBe(429);
+    expect((await read()).status).not.toBe(429);
+    expect((await read()).status).toBe(429);
+  });
+
   it("needs a signed-in cashier on this business's cashier phone", async () => {
     const token = "A".repeat(64);
     expect((await call(counter + "/lookup-token", { body: { token } })).status).toBe(403);
