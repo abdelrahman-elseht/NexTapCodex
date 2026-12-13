@@ -137,10 +137,11 @@
 
   // A scanned or opened friend's code: checked, applied to this phone's cart, the friend recorded. `kept` holds what the
   // friend dropped, offered as a Keep button until the next code or the window closes.
-  let kept = null, good = false;
+  let kept = null, good = false, flew = [];
   const merge = async packed => {
     kept = null;
     good = false;
+    flew = [];
     const code = decode(packed);
     if (!code) return w.other;
     if (!(Date.now() - code.t < 3 * HOUR)) return w.old;
@@ -166,6 +167,7 @@
       write(GROUP, g);
       window.Cart?.sync();
       good = true;
+      flew = back.map(l => l.productId);
       return w.back(name, back.reduce((n, l) => n + l.qty, 0));
     }
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
@@ -176,6 +178,7 @@
     write(GROUP, g);
     window.Cart?.sync();
     good = true;
+    flew = lines.map(l => l.productId);
     if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
     return before ? w.updated(name) : w.added(name, lines.reduce((n, l) => n + l.qty, 0));
   };
@@ -364,6 +367,31 @@
     code.code.then(place, failed);
   };
 
+  // an added code: the add-to-cart flight (catalog.js, .cart-fly in site.css) carries each added item's photo, up to
+  // four a beat apart, from the camera or the status line to the cart tab, and its badge pops as the last one lands;
+  // Android buzzes twice. iPhone Safari has no vibrate and ticks only on a real tap on a switch (catalog.js siteTap),
+  // which a scan is not, so an iPhone gets the green tick and the flight without a buzz.
+  const landed = from => {
+    navigator.vibrate?.([18, 60, 28]);
+    const to = document.querySelector('.tab[data-index="2"]')?.getBoundingClientRect(), menu = catalog(), ids = flew.slice(0, 4);
+    if (!from || !to?.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const a = from.getBoundingClientRect(), x = a.left + a.width / 2 - 22, y = a.top + a.height / 2 - 22;
+    ids.forEach((id, i) => {
+      const photo = menu.find(p => p.id === id)?.photo;
+      if (!photo) return;
+      const ghost = document.createElement('div');
+      ghost.className = 'cart-fly';
+      ghost.ariaHidden = 'true';
+      ghost.style.cssText = `left:${x}px;top:${y}px;background-image:url("${String(photo).replace(/['"()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}");animation-delay:${i * 110}ms;animation-fill-mode:both;--fly-dx:${to.left + to.width / 2 - 22 - x}px;--fly-dy:${to.top + to.height / 2 - 22 - y}px`;
+      ghost.onanimationend = () => {
+        ghost.remove();
+        const b = document.querySelector('.cart-badge');
+        if (b && i === ids.length - 1) { b.classList.remove('is-pop'); b.offsetWidth; b.classList.add('is-pop'); }
+      };
+      dialog.append(ghost);
+    });
+  };
+
   const status = text => { const el = dialog?.querySelector('[role="status"]'); if (el) el.textContent = text; };
   const scanView = async () => {
     if (!navigator.mediaDevices?.getUserMedia || !(globalThis.BarcodeDetector || globalThis.Worker)) return paint(`${members()}<p class="pay-note">${esc(w.noScan)}</p>`);
@@ -391,7 +419,7 @@
           dialog.querySelector('[role="status"]')?.classList.toggle('gc-ok', good);
           if (good) {
             cam.classList.add('gc-ok');
-            navigator.vibrate?.(40);
+            landed(cam);
             setTimeout(() => cam.classList.remove('gc-ok'), 1600);
           }
           offer();
@@ -414,6 +442,7 @@
     paint(`<p class="pay-note${good ? ' gc-ok' : ''}" role="status">${esc(note)}</p>${members()}`);
     offer();
     if (!dialog.open) dialog.showModal();
+    if (good) landed(dialog.querySelector('[role="status"]'));
   };
   // another tab of this browser added a friend: this cart reads it again
   window.addEventListener('storage', e => { if (e.key === CART) window.Cart?.sync(); });

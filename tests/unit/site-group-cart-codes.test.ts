@@ -100,6 +100,22 @@ describe("the Scan window", () => {
   });
 });
 
+describe("an added code's flight and buzz", () => {
+  it("flies each added item's photo to the cart tab like Add to cart and buzzes on Android", () => {
+    const source = site("group-cart.js");
+    const landed = source.slice(source.indexOf("const landed"), source.indexOf("const status ="));
+    expect(landed).toContain("navigator.vibrate?.([18, 60, 28])");
+    expect(landed).toContain("ghost.className = 'cart-fly'");
+    expect(landed).toContain("document.querySelector('.tab[data-index=\"2\"]')");
+    expect(landed).toContain("prefers-reduced-motion: reduce");
+    expect(landed).toContain("flew.slice(0, 4)");
+    expect(source).toContain("landed(cam);");
+    expect(source).toContain("if (good) landed(dialog.querySelector('[role=\"status\"]'));");
+    expect(source.match(/flew = (lines|back)\.map\(l => l\.productId\)/g)).toHaveLength(2);
+    expect(site("site.css")).toMatch(/\.cart-fly \{[^}]*animation: cart-fly/);
+  });
+});
+
 describe("the Scan reader's black-and-white frame", () => {
   it("turns the cream card white and the dots black", () => {
     const { SiteGroup } = page();
