@@ -3,7 +3,9 @@ import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { Hono } from "hono";
 import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../../workers/phase1-foundation/src/domain/media";
 import { DomainError } from "../../workers/phase1-foundation/src/domain/errors";
-import { OWNER_PHOTO_MAX_BYTES } from "../../workers/phase1-foundation/src/domain/media-slots";
+import { OWNER_PHOTO_MAX_BYTES, SHARE_IMAGE_MAX_BYTES, SHARE_IMAGE_PIXELS } from "../../workers/phase1-foundation/src/domain/media-slots";
+import { validateShareJpeg } from "../../workers/phase1-foundation/src/domain/image-processing";
+import { shareSourceRect } from "../../workers/phase1-foundation/src/browser-media/share-image";
 import ownerRoutes from "../../workers/phase1-foundation/src/routes/owner";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
 
@@ -159,5 +161,38 @@ describe("private AVIF media service", () => {
     fixture.first.mockResolvedValueOnce({ id: "media-2", business_id: "biz-1", page_id: "page-1", privacy: "public",
       media_role: "derivative", object_key: "public/biz-1/page-1/hash", deleted_at: null });
     await expect(deletePrivateMedia(fixture.env, scope, "media-2")).rejects.toMatchObject({ code: "media_scope_mismatch" });
+  });
+});
+
+describe("cover and logo JPEG share copy", () => {
+  // SOI, an APP0 segment, a frame header (SOF0 baseline or SOF2 progressive) with the size, filler, EOI.
+  const jpeg = (width: number, height: number, sof = 0xc0) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46,
+    0xff, sof, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0x55, 0x55, 0xff, 0xd9]);
+
+  it("reads the real size of a baseline or progressive JPEG and hashes it", async () => {
+    for (const sof of [0xc0, 0xc2]) {
+      const image = await validateShareJpeg({ bytes: jpeg(1200, 630, sof), declaredContentType: "image/jpeg" }, SHARE_IMAGE_MAX_BYTES);
+      expect(image).toMatchObject({ contentType: "image/jpeg", width: 1200, height: 630, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    }
+  });
+
+  it("rejects another declared type, a missing end marker, no frame header, an empty file and one over the cap", async () => {
+    const bytes = jpeg(600, 600);
+    await expect(validateShareJpeg({ bytes, declaredContentType: "image/png" }, SHARE_IMAGE_MAX_BYTES)).rejects.toMatchObject({ code: "unsupported_or_mismatched_media_type" });
+    await expect(validateShareJpeg({ bytes: bytes.subarray(0, -2), declaredContentType: "image/jpeg" }, SHARE_IMAGE_MAX_BYTES)).rejects.toMatchObject({ code: "invalid_jpeg_image" });
+    await expect(validateShareJpeg({ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 0, 0, 0xff, 0xd9]), declaredContentType: "image/jpeg" }, SHARE_IMAGE_MAX_BYTES)).rejects.toMatchObject({ code: "invalid_jpeg_image" });
+    await expect(validateShareJpeg({ bytes: new Uint8Array(), declaredContentType: "image/jpeg" }, SHARE_IMAGE_MAX_BYTES)).rejects.toMatchObject({ code: "invalid_media_size" });
+    await expect(validateShareJpeg({ bytes, declaredContentType: "image/jpeg" }, bytes.byteLength - 1)).rejects.toMatchObject({ code: "invalid_media_size" });
+  });
+
+  it("cuts the share box from the owner's crop at the share shape, centred and inside the photo", () => {
+    // A 2000x1000 photo with the cover crop over its full width: the 1200x630 box trims the sides.
+    const cover = shareSourceRect({ width: 2000, height: 1000 }, SHARE_IMAGE_PIXELS.cover, { x: 0, y: 0.1, w: 1, h: 0.8 });
+    expect(cover.h).toBeCloseTo(800);
+    expect(cover.w / cover.h).toBeCloseTo(1200 / 630);
+    expect(cover.x).toBeCloseTo((2000 - cover.w) / 2);
+    expect(cover.y).toBeCloseTo(100);
+    // A logo with no crop: the photo's centre square.
+    expect(shareSourceRect({ width: 900, height: 600 }, SHARE_IMAGE_PIXELS.logo)).toEqual({ x: 150, y: 0, w: 600, h: 600 });
   });
 });

@@ -4,7 +4,7 @@
 // Excludes rendering, publication activation (publication.ts), hashed site files (publication-site-assets.ts) and the
 // private-to-public photo copy (publication-media/derivatives.ts).
 //
-// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
+// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
 // queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
@@ -29,8 +29,10 @@ export interface StaticHostEnvironment {
 }
 
 export const staticPageKey = (slug: string) => `b/${slug}`;
-export const staticMediaKey = (publicId: string, contentType: string) =>
-  `media/${publicId}.${contentType === "image/webp" ? "webp" : "avif"}`;
+/** The file extension of a stored photo: AVIF or WebP, or JPEG for a cover's or logo's link-preview share copy. */
+export const mediaFileExtension = (contentType: string): "avif" | "webp" | "jpg" =>
+  contentType === "image/webp" ? "webp" : contentType === "image/jpeg" ? "jpg" : "avif";
+export const staticMediaKey = (publicId: string, contentType: string) => `media/${publicId}.${mediaFileExtension(contentType)}`;
 
 /** True when a head() result is a stored copy of exactly these bytes (the SHA-256 recorded at write time and the size). */
 export function storedCopyMatches(object: { size: number; customMetadata?: Record<string, string> } | null,

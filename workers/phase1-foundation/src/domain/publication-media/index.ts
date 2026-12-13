@@ -12,7 +12,8 @@ export interface PublicationMediaRow {
   object_key: string;
   byte_length: number;
   sha256: string;
-  content_type: "image/avif" | "image/webp";
+  /** AVIF or WebP; image/jpeg only for a cover's or logo's share copy (media_asset_share_images). */
+  content_type: "image/avif" | "image/webp" | "image/jpeg";
   width: number | null;
   height: number | null;
   publicId: string;
@@ -20,6 +21,8 @@ export interface PublicationMediaRow {
   companionAssetId?: string | null;
   /** The photo's blurred preview data URI (media_assets.preview); null for older photos. */
   preview?: string | null;
+  /** The JPEG share copy of a cover or logo (media_asset_share_images), for the page's link preview; null when none. */
+  shareAssetId?: string | null;
 }
 
 export async function loadPublicationMedia(
@@ -28,22 +31,31 @@ export async function loadPublicationMedia(
   businessId: string,
   brandAssetIds: string[],
 ): Promise<PublicationMediaRow[]> {
+  const companion = "(SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId";
+  const share = "(SELECT share_asset_id FROM media_asset_share_images WHERE media_asset_id=m.id) AS shareAssetId";
+  const sources = "SELECT media_asset_id FROM page_media_references WHERE page_id = ? UNION SELECT ? UNION SELECT ?";
   const result = await db.prepare(`SELECT DISTINCT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, m.preview,
-      (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId FROM page_media_references r
+      ${companion}, ${share} FROM page_media_references r
     JOIN media_assets m ON m.id = r.media_asset_id AND m.page_id = r.page_id
     WHERE r.page_id = ? AND m.privacy = 'private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     UNION
     SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, m.preview,
-      (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId FROM media_assets m
+      ${companion}, ${share} FROM media_assets m
     WHERE m.id IN (?, ?) AND m.business_id = ? AND m.privacy = 'private'
       AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     UNION
-    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, m.preview, NULL AS companionAssetId
+    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, m.preview, NULL AS companionAssetId, NULL AS shareAssetId
     FROM media_assets m JOIN media_asset_renditions r ON r.rendition_asset_id=m.id
-    WHERE r.media_asset_id IN (SELECT media_asset_id FROM page_media_references WHERE page_id = ? UNION SELECT ? UNION SELECT ?)
+    WHERE r.media_asset_id IN (${sources})
+      AND m.business_id = ? AND m.privacy='private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
+    UNION
+    SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, NULL AS preview, NULL AS companionAssetId, NULL AS shareAssetId
+    FROM media_assets m JOIN media_asset_share_images s ON s.share_asset_id=m.id
+    WHERE s.media_asset_id IN (${sources})
       AND m.business_id = ? AND m.privacy='private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     ORDER BY id`)
     .bind(pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId,
+      pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId,
       pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId).all<Omit<PublicationMediaRow, "publicId">>();
   if (brandAssetIds.some((id) => !(result.results ?? []).some((asset) => asset.id === id))) {
     throw new DomainError("publication_media_reference_missing", 409);
@@ -78,9 +90,11 @@ export function transformProfileMedia(
       const asset = assets.get(record.mediaAssetId);
       if (!asset) throw new DomainError("publication_media_reference_missing", 409);
       const large = asset.companionAssetId ? assets.get(asset.companionAssetId) : undefined;
+      const share = asset.shareAssetId ? assets.get(asset.shareAssetId) : undefined;
       return { ...(Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]))), mediaAssetId: asset.publicId, mediaContentType: asset.content_type,
         ...(asset.preview ? { preview: asset.preview } : {}),
-        ...(large ? { mediaLargeAssetId: large.publicId, mediaLargeContentType: large.content_type } : {}) };
+        ...(large ? { mediaLargeAssetId: large.publicId, mediaLargeContentType: large.content_type } : {}),
+        ...(share ? { mediaShareAssetId: share.publicId } : {}) };
     }
     return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));
   }

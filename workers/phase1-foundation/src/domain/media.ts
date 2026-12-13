@@ -2,10 +2,11 @@ import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { sha256Hex } from "./digests";
 import { getEntitlements } from "./entitlements";
-import { validateCompressedImage } from "./image-processing";
+import { validateCompressedImage, validateShareJpeg, type VerifiedImage } from "./image-processing";
 import { validMediaPreview } from "./media-preview";
 import { verifyR2Object } from "./operations";
-import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, companionSlotOf, isCompanionSlot, isPhotoSlot, photoSlotRescueCap } from "./media-slots";
+import { mediaFileExtension } from "./public-static-host";
+import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, SHARE_IMAGE_MAX_BYTES, companionSlotOf, isCompanionSlot, isPhotoSlot, photoSlotRescueCap, shareImageSizeOf } from "./media-slots";
 
 export interface MediaScope {
   actorId: string;
@@ -18,7 +19,8 @@ export interface MediaAsset {
   businessId: string;
   pageId: string;
   objectKey: string;
-  contentType: "image/avif" | "image/webp";
+  /** image/jpeg only for a cover's or logo's share copy (media_asset_share_images). */
+  contentType: "image/avif" | "image/webp" | "image/jpeg";
   byteLength: number;
   width: number;
   height: number;
@@ -63,14 +65,14 @@ function validatePrivatePhoto(input: { bytes: Uint8Array; contentType: string })
 async function storePrivateMedia(
   env: MediaEnvironment,
   scope: MediaScope,
-  image: Awaited<ReturnType<typeof validatePrivatePhoto>>,
+  image: VerifiedImage,
   pairKey?: string,
   preview?: string | null,
 ): Promise<MediaAsset> {
   const page = await env.DB.prepare(`SELECT id FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL`)
     .bind(scope.pageId, scope.businessId).first<{ id: string }>();
   if (!page) throw new DomainError("page_scope_not_found", 404);
-  const extension = image.contentType === "image/webp" ? "webp" : "avif";
+  const extension = mediaFileExtension(image.contentType);
   const objectName = pairKey ? `${pairKey}-${image.sha256}` : image.sha256;
   const objectKey = `private/${scope.businessId}/${scope.pageId}/${objectName}.${extension}`;
   const assetId = scopedMediaId("original", scope, objectName);
@@ -136,17 +138,21 @@ async function storePrivateMedia(
 
 /** Stores one owner photo for a slot, checked against the slot's exact size and byte cap. A product photo (slot "catalog")
  * or a logo may bring its companion file (item-window or logo-view), which is stored too and linked to the slot file
- * (media_asset_renditions, the role is the companion slot). */
+ * (media_asset_renditions, the role is the companion slot). A cover or a logo may also bring its JPEG share copy for link
+ * previews (SHARE_IMAGE_PIXELS, at most SHARE_IMAGE_MAX_BYTES), linked in media_asset_share_images. Every file is checked
+ * before any is stored. */
 export async function uploadOwnerPhoto(
   env: MediaEnvironment,
   scope: MediaScope,
-  input: { photo: { bytes: Uint8Array; contentType: string }; companion?: { bytes: Uint8Array; contentType: string }; slot: string; /** The browser's blurred preview of the photo (not its companion); stored only when it passes validMediaPreview. */ preview?: unknown },
-): Promise<{ photo: MediaAsset; companion?: MediaAsset }> {
+  input: { photo: { bytes: Uint8Array; contentType: string }; companion?: { bytes: Uint8Array; contentType: string }; share?: { bytes: Uint8Array; contentType: string }; slot: string; /** The browser's blurred preview of the photo (not its companion); stored only when it passes validMediaPreview. */ preview?: unknown },
+): Promise<{ photo: MediaAsset; companion?: MediaAsset; share?: MediaAsset }> {
   assertScope(scope);
   if (!isPhotoSlot(input.slot) || isCompanionSlot(input.slot)) throw new DomainError("unsupported_media_slot", 400);
   const slot = input.slot;
   const companionSlot = companionSlotOf(slot);
   if (input.companion && !companionSlot) throw new DomainError("unexpected_media_companion", 400);
+  const shareSize = shareImageSizeOf(slot);
+  if (input.share && !shareSize) throw new DomainError("unexpected_media_share", 400);
   const files = [{ file: input.photo, slot }, ...(input.companion && companionSlot ? [{ file: input.companion, slot: companionSlot }] : [])];
   if (files.some(({ file }) => !(file.contentType === "image/avif" || file.contentType === "image/webp"))) {
     throw new DomainError("unsupported_or_mismatched_media_type", 415);
@@ -157,17 +163,38 @@ export async function uploadOwnerPhoto(
     const size = PHOTO_SLOT_PIXELS[files[index]!.slot];
     return image.width !== size.width || image.height !== size.height;
   })) throw new DomainError("media_dimensions_mismatch", 400);
+  const shareImage = input.share && shareSize ? await validateShareJpeg({ bytes: input.share.bytes, declaredContentType: input.share.contentType }, SHARE_IMAGE_MAX_BYTES) : undefined;
+  if (shareImage && shareSize && (shareImage.width !== shareSize.width || shareImage.height !== shareSize.height)) throw new DomainError("media_dimensions_mismatch", 400);
   const [first, second] = images;
   // The pair key keeps a slot file with a different companion a separate asset from the same slot file alone.
   const pairKey = second ? await sha256Hex(new TextEncoder().encode(first!.sha256 + second.sha256)) : undefined;
   const photo = await storePrivateMedia(env, scope, first!, pairKey, validMediaPreview(input.preview));
-  if (!second || !companionSlot) return { photo };
-  const companion = await storePrivateMedia(env, scope, second, pairKey);
-  const linked = await env.DB.prepare(`INSERT INTO media_asset_renditions (media_asset_id, role, rendition_asset_id)
-    VALUES (?, ?, ?) ON CONFLICT(media_asset_id) DO UPDATE SET role = excluded.role, rendition_asset_id = excluded.rendition_asset_id`)
-    .bind(photo.id, companionSlot, companion.id).run();
-  if (!linked.success) throw new DomainError("media_rendition_link_failed", 503);
-  return { photo, companion };
+  let companion: MediaAsset | undefined;
+  if (second && companionSlot) {
+    companion = await storePrivateMedia(env, scope, second, pairKey);
+    const linked = await env.DB.prepare(`INSERT INTO media_asset_renditions (media_asset_id, role, rendition_asset_id)
+      VALUES (?, ?, ?) ON CONFLICT(media_asset_id) DO UPDATE SET role = excluded.role, rendition_asset_id = excluded.rendition_asset_id`)
+      .bind(photo.id, companionSlot, companion.id).run();
+    if (!linked.success) throw new DomainError("media_rendition_link_failed", 503);
+  }
+  if (!shareImage) return { photo, ...(companion ? { companion } : {}) };
+  // Keyed by the photo too, so one share file always belongs to one photo (share_asset_id is UNIQUE).
+  const share = await storePrivateMedia(env, scope, shareImage, await sha256Hex(new TextEncoder().encode(`share:${photo.id}`)));
+  // A photo uploaded again with a new share copy points at the new one; the replaced copy is retired like a deleted photo's.
+  const prior = await env.DB.prepare(`SELECT m.id, m.object_key FROM media_asset_share_images s JOIN media_assets m ON m.id = s.share_asset_id
+    WHERE s.media_asset_id = ? AND m.id <> ? AND m.deleted_at IS NULL`).bind(photo.id, share.id).first<{ id: string; object_key: string }>();
+  const linked = await env.DB.prepare(`INSERT INTO media_asset_share_images (media_asset_id, share_asset_id)
+    VALUES (?, ?) ON CONFLICT(media_asset_id) DO UPDATE SET share_asset_id = excluded.share_asset_id`)
+    .bind(photo.id, share.id).run();
+  if (!linked.success) throw new DomainError("media_share_link_failed", 503);
+  if (prior) await retirePrivateFile(env, prior);
+  return { photo, ...(companion ? { companion } : {}), share };
+}
+
+/** Soft-deletes a private companion or share file that nothing links any more, and removes its stored bytes. */
+async function retirePrivateFile(env: MediaEnvironment, file: { id: string; object_key: string }): Promise<void> {
+  await env.DB.prepare("UPDATE media_assets SET deleted_at=? WHERE id=? AND deleted_at IS NULL").bind(new Date().toISOString(), file.id).run();
+  await env.PRIVATE_MEDIA.delete(file.object_key);
 }
 
 export async function addPageMediaReference(
@@ -241,8 +268,9 @@ export async function deletePrivateMedia(
   // later publish of the business failed with publication_media_reference_missing.
   const ref = await env.DB.prepare(`SELECT 1 AS used FROM page_media_references WHERE page_id = ? AND media_asset_id = ?
     UNION SELECT 1 FROM media_asset_renditions WHERE rendition_asset_id = ?
+    UNION SELECT 1 FROM media_asset_share_images WHERE share_asset_id = ?
     UNION SELECT 1 FROM business_brand_settings WHERE business_id = ? AND (logo_media_asset_id = ? OR cover_media_asset_id = ?) LIMIT 1`)
-    .bind(scope.pageId, assetId, assetId, scope.businessId, assetId, assetId).first<{ used: number }>();
+    .bind(scope.pageId, assetId, assetId, assetId, scope.businessId, assetId, assetId).first<{ used: number }>();
   if (ref) throw new DomainError("media_still_referenced", 409);
   const rendition = await env.DB.prepare(`SELECT m.id,m.object_key FROM media_asset_renditions r JOIN media_assets m ON m.id=r.rendition_asset_id
     WHERE r.media_asset_id=? AND m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL`)
@@ -252,9 +280,15 @@ export async function deletePrivateMedia(
       .bind(scope.pageId, rendition.id).first<{ used: number }>();
     if (variantRef) throw new DomainError("media_still_referenced", 409);
     await env.DB.prepare("DELETE FROM media_asset_renditions WHERE media_asset_id=?").bind(assetId).run();
-    await env.DB.prepare("UPDATE media_assets SET deleted_at=? WHERE id=? AND deleted_at IS NULL")
-      .bind(new Date().toISOString(), rendition.id).run();
-    await env.PRIVATE_MEDIA.delete(rendition.object_key);
+    await retirePrivateFile(env, rendition);
+  }
+  // The share copy goes with its photo, as the companion does (nothing else ever references it).
+  const share = await env.DB.prepare(`SELECT m.id,m.object_key FROM media_asset_share_images s JOIN media_assets m ON m.id=s.share_asset_id
+    WHERE s.media_asset_id=? AND m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL`)
+    .bind(assetId, scope.businessId, scope.pageId).first<{ id: string; object_key: string }>();
+  if (share) {
+    await env.DB.prepare("DELETE FROM media_asset_share_images WHERE media_asset_id=?").bind(assetId).run();
+    await retirePrivateFile(env, share);
   }
   if (!row.deleted_at) {
     await env.DB.prepare("UPDATE media_assets SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL")
@@ -272,7 +306,7 @@ function scopedMediaId(role: "original", scope: MediaScope, objectName: string):
 }
 
 function toAsset(row: MediaRow): MediaAsset {
-  if (!(row.content_type === "image/avif" || row.content_type === "image/webp") || row.width === null || row.height === null) {
+  if (!(row.content_type === "image/avif" || row.content_type === "image/webp" || row.content_type === "image/jpeg") || row.width === null || row.height === null) {
     throw new DomainError("media_metadata_invalid", 409);
   }
   return {

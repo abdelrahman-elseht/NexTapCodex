@@ -3,7 +3,7 @@
 // Owns the choice of preview text and image and their absolute URLs; excludes the rest of the head (render-site-page.ts).
 // The free-item page (free-item-page.ts) passes its own title and description; image and site name come from here too.
 import { escapeHtml, type BusinessProfileViewModel, type ProfileImage } from "../profile-view-model";
-import { PHOTO_SLOT_PIXELS } from "../../domain/media-slots";
+import { PHOTO_SLOT_PIXELS, SHARE_IMAGE_PIXELS } from "../../domain/media-slots";
 import { siteImageSrc, siteLargeImageSrc } from "./site-profile-helpers";
 
 const DESCRIPTION_MAX = 160;
@@ -42,9 +42,10 @@ function absoluteImageUrl(path: string, origin: string): string | null {
 
 interface ShareImage { url: string; alt: string; type?: string; width?: number; height?: number; large: boolean }
 
-// JPEG twins of the bundled demo photos (public/profile-assets/site/assets/*-share.jpg, made once with sharp), because
-// WhatsApp shows no AVIF or WebP preview. Not loaded by the page. Uploaded photos have no JPEG companion yet (it would
-// need a media_asset_renditions role and a JPEG upload path), so a real page still shares its AVIF/WebP file.
+// WhatsApp shows no AVIF or WebP preview, so a JPEG comes first. An uploaded cover or logo has one when the owner's browser
+// made its share copy at upload (media_asset_share_images, published as /media/<id>.jpg at SHARE_IMAGE_PIXELS); older
+// photos have none and share their AVIF/WebP file. The bundled demo photos have JPEG twins
+// (public/profile-assets/site/assets/*-share.jpg, made once with sharp), never loaded by the page.
 const SITE_ASSETS = "/profile-assets/site/assets";
 const coverTwin = { path: `${SITE_ASSETS}/morning-bun-cover-share.jpg`, width: 1200, height: 630 };
 const logoTwin = { path: `${SITE_ASSETS}/logo-photo-share.jpg`, width: 600, height: 600 };
@@ -54,15 +55,20 @@ const BUNDLED_SHARE_TWINS: Readonly<Record<string, { path: string; width: number
   [`${SITE_ASSETS}/logo-photo-view.avif`]: logoTwin,
 };
 
-/** A JPEG share file for the cover, else for the logo; else the cover (a wide card), the logo's larger file, the logo. */
+/** A JPEG share file for the cover, else for the logo (uploaded share copy or bundled twin); else the cover (a wide card),
+ * the logo's larger file, the logo. */
 function shareImage(model: ShareModel, origin: string): ShareImage | null {
-  const candidates: Array<{ image: ProfileImage | undefined; path: (image: ProfileImage) => string; slot: keyof typeof PHOTO_SLOT_PIXELS; large: boolean; owned: (image: ProfileImage) => boolean }> = [
-    { image: model.cover, path: (image) => siteImageSrc(model.mediaBasePath, image), slot: "cover", large: true, owned: (image) => Boolean(image.mediaAssetId) },
-    { image: model.logo, path: (image) => siteLargeImageSrc(model.mediaBasePath, image), slot: "logo-view", large: false, owned: (image) => Boolean(image.mediaLargeAssetId) },
-    { image: model.logo, path: (image) => siteImageSrc(model.mediaBasePath, image), slot: "logo", large: false, owned: (image) => Boolean(image.mediaAssetId) },
+  const candidates: Array<{ image: ProfileImage | undefined; path: (image: ProfileImage) => string; slot: keyof typeof PHOTO_SLOT_PIXELS; share: keyof typeof SHARE_IMAGE_PIXELS; large: boolean; owned: (image: ProfileImage) => boolean }> = [
+    { image: model.cover, path: (image) => siteImageSrc(model.mediaBasePath, image), slot: "cover", share: "cover", large: true, owned: (image) => Boolean(image.mediaAssetId) },
+    { image: model.logo, path: (image) => siteLargeImageSrc(model.mediaBasePath, image), slot: "logo-view", share: "logo", large: false, owned: (image) => Boolean(image.mediaLargeAssetId) },
+    { image: model.logo, path: (image) => siteImageSrc(model.mediaBasePath, image), slot: "logo", share: "logo", large: false, owned: (image) => Boolean(image.mediaAssetId) },
   ];
   for (const candidate of candidates) {
-    if (!hasFile(candidate.image) || candidate.owned(candidate.image)) continue;
+    if (!hasFile(candidate.image)) continue;
+    const shareId = candidate.image.mediaAssetId ? candidate.image.mediaShareAssetId : undefined;
+    const shareUrl = shareId && absoluteImageUrl(`${model.mediaBasePath ?? "/media"}/${encodeURIComponent(shareId)}.jpg`, origin);
+    if (shareUrl) return { url: shareUrl, alt: candidate.image.alt || model.businessName, large: candidate.large, type: "image/jpeg", ...SHARE_IMAGE_PIXELS[candidate.share] };
+    if (candidate.owned(candidate.image)) continue;
     const twin = Object.hasOwn(BUNDLED_SHARE_TWINS, candidate.image.src) ? BUNDLED_SHARE_TWINS[candidate.image.src] : undefined;
     const url = twin && absoluteImageUrl(twin.path, origin);
     if (twin && url) return { url, alt: candidate.image.alt || model.businessName, large: candidate.large, type: "image/jpeg", width: twin.width, height: twin.height };

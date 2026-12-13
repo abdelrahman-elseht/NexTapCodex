@@ -1,7 +1,7 @@
 // Owns the free-item page (`/b/<slug>/free#t=<token>`): one small server-rendered document with the business's name,
 // logo and colours and the reward's wording, which only shows a code for the cashier. No inputs, login or payment. The
 // guest's card token stays in the address fragment: the inline script reads it, POSTs it to /api/loyalty/card/<slug>
-// (routes/pager.ts) and, when a free item is ready, draws a QR whose content is the token alone with the site's gold QR
+// (routes/pager.ts) and, when a free item is ready, draws a QR whose content is the token alone with NexTap's gold QR (N mark, swarm animation)
 // script (public/profile-assets/site/assets/vendor/gold-qr-swarm.js), under a short "you won" reveal. Data comes from
 // domain/loyalty-guest.ts freeItemPage; link preview tags from site-share-meta.ts; the route is routes/loyalty-free.ts.
 import { escapeHtml } from "../profile-view-model";
@@ -76,15 +76,15 @@ const SCRIPT = `(() => {
     if (!swarm) return false;
     const canvas = document.createElement("canvas");
     box.append(canvas);
-    // NexTap's own drawing: the gold gradient, the N mark in the middle and the swarm animation (the component settles
-    // without the swarm under reduced motion). It starts as the gift reveal fades.
-    const qr = swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: true, shown: false, paper: "#ffffff", labels: { label: box.dataset.label } });
-    // the swarm sets the width attribute back to 248 after sizing for devicePixelRatio: sized again so a 3x phone shows it whole
-    canvas.width = canvas.height = Math.round(248 * Math.max(1, window.devicePixelRatio || 1));
-    canvas.style.width = canvas.style.height = "248px";
-    setTimeout(() => qr.update({ shown: true }), still ? 0 : 1500);
+    // NexTap's own QR (owner, Dec 13): its gold gradient, the N mark in the centre and the swarm animation, which starts as
+    // the gift reveal ends. Error correction H keeps the code readable under the mark; reduced motion settles without the swarm.
+    qr = swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: true, shown: false, paper: "#ffffff", labels: { label: box.dataset.label } });
+    // The swarm sizes its store to size x devicePixelRatio and then resets the width attribute; sized again so a 3x phone scans it.
+    canvas.width = canvas.height = Math.round(248 * Math.max(1, devicePixelRatio || 1));
     return true;
   };
+  let qr = null;
+  const showQr = () => qr?.update({ shown: true });
   const reveal = () => {
     const layer = document.getElementById("reveal");
     if (!layer) return;
@@ -99,7 +99,7 @@ const SCRIPT = `(() => {
       bit.style.animationDelay = Math.round(Math.random() * 180) + "ms";
       layer.append(bit);
     }
-    setTimeout(() => { layer.classList.add("done"); setTimeout(() => layer.remove(), 400); }, 1500);
+    setTimeout(() => { layer.classList.add("done"); showQr(); setTimeout(() => layer.remove(), 400); }, 1500);
   };
   fetch(body.dataset.api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
     credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" })
@@ -110,7 +110,7 @@ const SCRIPT = `(() => {
       await domReady;
       show("ready");
       if (!drawQr()) { show("offline"); return; }
-      if (still) document.getElementById("reveal")?.remove(); else reveal();
+      if (still) { document.getElementById("reveal")?.remove(); showQr(); } else reveal();
     }, () => show("offline"));
 })();`;
 

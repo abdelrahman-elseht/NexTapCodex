@@ -55,6 +55,18 @@ export async function capProgressAfterLowering(db: D1Database, businessId: strin
   return result.meta.changes ?? 0;
 }
 
+/**
+ * After the owner raises the stamps needed: each card keeps the free items it already earned under the old count, and its
+ * stamps toward the next one stay as they were (owner, Dec 13). 9 of old 8 (one ready, 1 toward) under new 10 becomes
+ * 10 + 1 = 11; 5 of old 8 stays 5. Cards below the old count do not change.
+ */
+export async function keepRewardsAfterRaising(db: D1Database, businessId: string, oldNeeded: number, newNeeded: number, now: string): Promise<number> {
+  if (!(newNeeded > oldNeeded) || oldNeeded < 2) return 0;
+  const result = await db.prepare(`UPDATE loyalty_cards SET stamps=(stamps/CAST(?1 AS INTEGER))*CAST(?2 AS INTEGER) + stamps%CAST(?1 AS INTEGER), updated_at=?3
+    WHERE business_id=?4 AND stamps >= ?1`).bind(oldNeeded, newNeeded, now, businessId).run();
+  return result.meta.changes ?? 0;
+}
+
 /** The branch's calendar day (YYYY-MM-DD) for a moment, so the owner's daily view matches the cafe's day. */
 export function localDay(at: Date, timezone: string): string {
   try { return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at); }

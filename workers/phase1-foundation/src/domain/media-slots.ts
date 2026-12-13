@@ -55,6 +55,17 @@ export function photoSlotRescueCap(slot: PhotoSlot): number {
   return Math.max(photoSlotByteCap(slot), OWNER_PHOTO_RESCUE_BYTES);
 }
 
+/** The JPEG share copy a cover or logo upload may bring for link previews (og:image): WhatsApp shows no AVIF or WebP
+ * preview. The owner's browser makes it; the server checks the exact size and SHARE_IMAGE_MAX_BYTES only
+ * (media_asset_share_images). Other slots have none. */
+export const SHARE_IMAGE_PIXELS = { cover: { width: 1200, height: 630 }, logo: { width: 600, height: 600 } } as const satisfies Partial<Record<PhotoSlot, { width: number; height: number }>>;
+export type ShareImageSlot = keyof typeof SHARE_IMAGE_PIXELS;
+export const SHARE_IMAGE_MAX_BYTES = 150 * 1024;
+
+export function shareImageSizeOf(slot: PhotoSlot): { width: number; height: number } | undefined {
+  return (SHARE_IMAGE_PIXELS as Partial<Record<PhotoSlot, { width: number; height: number }>>)[slot];
+}
+
 export function isPhotoSlot(slot: string): slot is PhotoSlot {
   return Object.hasOwn(PHOTO_SLOT_PIXELS, slot);
 }

@@ -19,7 +19,7 @@ import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
 import { resolveProfilePresentation } from "./profile-presentation";
 import { resolveQuickActionsPerRow } from "./profile-quick-actions";
 import { assetsSource, fingerprintSitePage, storeSiteAssets } from "./publication-site-assets";
-import { queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
+import { mediaFileExtension, queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import {
   applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia, transformProfileMedia,
@@ -222,7 +222,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const mediaEntries = media.map((asset) => ({
     id: asset.publicId,
     key: derivativeObjectKey(asset),
-    publicKey: `${asset.publicId}.${asset.content_type === "image/webp" ? "webp" : "avif"}`,
+    publicKey: `${asset.publicId}.${mediaFileExtension(asset.content_type)}`,
     contentType: asset.content_type, byteLength: asset.byte_length, sha256: asset.sha256,
   }));
   const manifest = {

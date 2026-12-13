@@ -1,11 +1,11 @@
-// Owns the owner's private photo routes for one page: list assets, upload (multipart photo + companion + preview, or raw bytes) and delete.
+// Owns the owner's private photo routes for one page: list assets, upload (multipart photo + companion + share + preview, or raw bytes) and delete.
 // Excludes storage rules and slot limits (domain/media.ts, domain/media-slots.ts), authorization helpers (owner-route-helpers.ts) and
 // the draft/preview media read (owner.ts). Mounted from owner.ts under its /owner/businesses/:businessId auth middleware.
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { DomainError } from "../domain/errors";
 import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
-import { OWNER_PHOTO_MAX_BYTES } from "../domain/media-slots";
+import { OWNER_PHOTO_MAX_BYTES, SHARE_IMAGE_MAX_BYTES } from "../domain/media-slots";
 import { authorizeOwnerRoute } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -19,7 +19,8 @@ router.get(owner + "/media", async (context) => {
     (SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId,
     m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount
     FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id) ORDER BY m.created_at DESC LIMIT 500`)
+      AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id)
+      AND NOT EXISTS (SELECT 1 FROM media_asset_share_images s WHERE s.share_asset_id=m.id) ORDER BY m.created_at DESC LIMIT 500`)
     .bind(context.req.param("businessId"), context.req.param("pageId")).all();
   return context.json({ assets: rows.results ?? [] });
 });
@@ -29,7 +30,8 @@ router.post(owner + "/media", async (context) => {
   if (denied) return denied;
   const contentType = context.req.header("content-type") ?? "";
   if (contentType.toLowerCase().startsWith("multipart/form-data")) {
-    const maxBodyBytes = OWNER_PHOTO_MAX_BYTES * 2 + 8_192;
+    // photo + companion + the cover's or logo's JPEG share copy + form overhead
+    const maxBodyBytes = OWNER_PHOTO_MAX_BYTES * 2 + SHARE_IMAGE_MAX_BYTES + 8_192;
     const declaredLength = Number(context.req.header("content-length"));
     if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes) throw new DomainError("invalid_media_size", 413);
     const body = await readBodyWithLimit(context.req.raw, maxBodyBytes);
@@ -39,18 +41,21 @@ router.post(owner + "/media", async (context) => {
     });
     const photo = form.get("photo");
     const companion = form.get("companion");
+    const share = form.get("share");
     const slot = form.get("slot");
-    if (!(photo instanceof File) || typeof slot !== "string" || (companion !== null && !(companion instanceof File))) {
+    if (!(photo instanceof File) || typeof slot !== "string" || (companion !== null && !(companion instanceof File)) || (share !== null && !(share instanceof File))) {
       throw new DomainError("media_photo_required", 400);
     }
-    if (photo.size > OWNER_PHOTO_MAX_BYTES || (companion instanceof File && companion.size > OWNER_PHOTO_MAX_BYTES)) throw new DomainError("invalid_media_size", 413);
+    if (photo.size > OWNER_PHOTO_MAX_BYTES || (companion instanceof File && companion.size > OWNER_PHOTO_MAX_BYTES)
+      || (share instanceof File && share.size > SHARE_IMAGE_MAX_BYTES)) throw new DomainError("invalid_media_size", 413);
     const stored = await uploadOwnerPhoto(context.env, { actorId: context.get("ownerActor")!.identityId,
       businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, {
       slot, preview: form.get("preview"),
       photo: { bytes: new Uint8Array(await photo.arrayBuffer()), contentType: photo.type },
       ...(companion instanceof File ? { companion: { bytes: new Uint8Array(await companion.arrayBuffer()), contentType: companion.type } } : {}),
+      ...(share instanceof File ? { share: { bytes: new Uint8Array(await share.arrayBuffer()), contentType: share.type } } : {}),
     });
-    return context.json({ id: stored.photo.id, companionAssetId: stored.companion?.id ?? null, contentType: stored.photo.contentType,
+    return context.json({ id: stored.photo.id, companionAssetId: stored.companion?.id ?? null, shareAssetId: stored.share?.id ?? null, contentType: stored.photo.contentType,
       byteLength: stored.photo.byteLength, sha256: stored.photo.sha256, width: stored.photo.width, height: stored.photo.height }, 201);
   }
   if (!contentType) throw new DomainError("media_type_required", 415);
