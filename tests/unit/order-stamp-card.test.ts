@@ -1,6 +1,7 @@
 // Owns the owner app's delivery and pickup order card data and the guest-card share helpers (WhatsApp number, count
 // message, private card address); excludes the Worker routes (tests/integration/phase1-loyalty-orders.test.ts).
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { readPagerOrder } from "../../apps/owner/screens/pager-order";
 import { callLink, cardAddress, countMessage, latinDigits, readOrderStamp, stampsTowardNext, whatsappLink, whatsappNumber } from "../../apps/owner/screens/guest-card-share";
 import { ShareCard } from "../../apps/owner/screens/counter/share-card";
@@ -133,5 +134,17 @@ describe("stamp count after the owner changes the stamps needed", () => {
   it("call links dial the number as typed or with its country code", () => {
     expect(callLink("01012345678")).toBe("tel:01012345678");
     expect(callLink("+20 101 234 5678")).toBe("tel:+201012345678");
+  });
+});
+
+describe("a guest-cancelled order on the staff card", () => {
+  // The card's state comes from taps (no DOM here), so this reads the rule in its source (owner, Dec 13: staff could
+  // still press Stamp on a cancelled order and were told "No connection")
+  const source = readFileSync(new URL("../../apps/owner/screens/pager-order.tsx", import.meta.url), "utf8");
+  it("offers no stamp once the order is known cancelled, and a cancelled answer shows the cancelled note", () => {
+    expect(source).toContain("const cancelled = Boolean(already?.guestCancelled);");
+    expect(source).toContain("(order.stamp || order.stampByPhone) && onStamp && !cancelled && (stamped ?");
+    expect(source).toContain("onStamp && !stamped && !cancelled ? (");
+    expect(source).toContain('if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }');
   });
 });

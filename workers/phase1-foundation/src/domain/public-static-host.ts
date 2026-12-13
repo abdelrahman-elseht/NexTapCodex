@@ -188,11 +188,13 @@ export async function refreshQueuedStaticPages(env: StaticHostEnvironment, limit
 }
 
 /** Plain-named files a published page needs from the same host: the service worker (it must sit at the root to cover
- *  /b/), its routing script, and the QR drawing script windows.js loads by name. They change only with a deploy. */
+ *  /b/), its routing script, the QR drawing script windows.js loads by name, and the QR reader worker the group cart's
+ *  Scan button starts on browsers without BarcodeDetector. They change only with a deploy. */
 export const SHARED_STATIC_FILES = [
   { path: "/sw.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },
   { path: "/profile-assets/profile-sw-routing.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },
   { path: "/profile-assets/site/assets/vendor/gold-qr-swarm.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
+  { path: "/profile-assets/site/assets/vendor/qr-reader-worker.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
 ] as const;
 
 // Files this Worker instance already checked against R2, by path and content hash.

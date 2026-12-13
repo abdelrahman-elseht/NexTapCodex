@@ -1,6 +1,6 @@
 // Verifies owner API revision fences update from authorized Worker response headers.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ownerBusinessRequest, ownerGet, ownerPut, ownerRequest } from "../../../apps/owner/api";
+import { ownerBusinessRequest, ownerGet, ownerPut, ownerRequest, ownerRequestErrorCode } from "../../../apps/owner/api";
 import type { OwnerAccessError } from "../../../apps/owner/api";
 
 describe("owner API revision fences", () => {
@@ -147,5 +147,15 @@ describe("owner API revision fences", () => {
     expect(headersAt(3).get("x-expected-grant-revision")).toBe("7");
     await ownerBusinessRequest("team-b", "/collaborators").catch(() => undefined);
     expect(headersAt(4).get("x-expected-grant-revision")).toBe("8");
+  });
+
+  it("keeps a refusal's code, so a cancelled order's stamp never reads as a lost connection (Dec 13)", async () => {
+    const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(json({ error: "order_cancelled", message: "cancelled" }, 409))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch")));
+    const path = "/owner/businesses/b/pages/p/loyalty/orders/o/stamp";
+    expect(await ownerRequest(path, { method: "POST", body: "{}" }).then(() => "ok", ownerRequestErrorCode)).toBe("order_cancelled");
+    expect(await ownerRequest(path, { method: "POST", body: "{}" }).then(() => "ok", ownerRequestErrorCode)).toBe("offline");
   });
 });
