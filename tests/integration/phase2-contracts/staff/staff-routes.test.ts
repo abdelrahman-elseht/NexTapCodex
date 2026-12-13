@@ -371,7 +371,9 @@ describe("Phase 2 staff routes", () => {
     expect(denied.status).toBe(403);
     const listed = await app.request("/admin/staff-access", { headers: adminHeaders }, env);
     expect(listed.status).toBe(200);
-    const records = (await listed.json() as { staff: Array<{ subject: string; role: string; active: number; capabilities: string[] }> }).staff;
+    const listedBody = await listed.json() as { viewer: string; staff: Array<{ subject: string; role: string; active: number; capabilities: string[] }> };
+    expect(listedBody.viewer).toBe("staff-admin");
+    const records = listedBody.staff;
     expect(records.find((item) => item.subject === "staff-editor")).toMatchObject({ role: "editor", active: 1, capabilities: expect.arrayContaining(["edit", "media"]) });
     const initial = await env.DB.prepare("SELECT updated_at FROM staff_identities WHERE subject='staff-editor'").first<{ updated_at: string }>();
     const url = "/admin/staff-access/staff-editor";

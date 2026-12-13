@@ -149,7 +149,7 @@ export interface StaffSlugRequest { id: string; pageId: string; proposedSlug: st
 
 export const staffApi = {
   staffAccess(signal?: AbortSignal) {
-    return api.get<{ staff: StaffAccessRecord[] }>("/admin/staff-access", requestOptions(signal)).then(unwrap);
+    return api.get<{ staff: StaffAccessRecord[]; viewer?: string }>("/admin/staff-access", requestOptions(signal)).then(unwrap);
   },
   updateStaffAccess(subject: string, input: { role: StaffAccessRecord["role"]; active: boolean; expectedRole: StaffAccessRecord["role"]; expectedActive: boolean; expectedUpdatedAt: string; reason: string }) {
     return api.request(`/admin/staff-access/${encodeURIComponent(subject)}`, { method: "PUT", body: JSON.stringify(input) }).then(unwrap);

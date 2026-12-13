@@ -37,7 +37,26 @@ test("administrator manages staff access with audited, revision-safe role change
     originalAuditor = auditor;
     await expect(page.getByText("test-auditor", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Role for test-auditor")).toHaveValue(auditor.role);
-    await expect(auditorCard).toContainText(`${auditor.active ? "Active" : "Inactive"} \u00b7 ${auditor.capabilities.join(", ")}`);
+    await expect(auditorCard).toContainText(auditor.active ? "Active" : "Inactive");
+    await expect(auditorCard).toContainText("Can: read, read leads");
+    // Each change goes through a confirm dialog that says what it adds or removes and asks for the audit reason.
+    const confirmChange = async (reason: string) => {
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toBeVisible();
+      await dialog.getByLabel("Reason for this action").fill(reason);
+      await dialog.getByRole("button", { name: "Confirm" }).click();
+      await expect(dialog).toBeHidden();
+    };
+    const saveRole = async (role: StaffAccessRecord["role"], reason: string) => {
+      await page.getByLabel("Role for test-auditor").selectOption(role);
+      await auditorCard.getByRole("button", { name: "Save role" }).click();
+      await confirmChange(reason);
+    };
+    const toggle = async (label: "Activate" | "Deactivate", reason: string) => {
+      await auditorCard.getByRole("button", { name: label }).click();
+      await confirmChange(reason);
+    };
+    const updated = staffAccess.getByRole("status").filter({ hasText: "Staff access updated." });
 
     const update = (record: StaffAccessRecord, role: StaffAccessRecord["role"], active: boolean, reason: string) => ({
       role, active, expectedRole: record.role, expectedActive: Boolean(record.active),
@@ -70,37 +89,39 @@ test("administrator manages staff access with audited, revision-safe role change
     expect(concurrentWrite.status()).toBe(200);
     const inventoryRecord = await currentRecord();
 
-    await page.getByLabel("Reason for change").fill("E2E role change after stale revision");
-    await page.getByLabel("Role for test-auditor").selectOption("editor");
-    await expect(staffAccess.getByRole("status").filter({
+    await saveRole("editor", "E2E role change after stale revision");
+    await expect(staffAccess.getByRole("alert").filter({
       hasText: "Staff access changed since it was loaded. The list was refreshed; review the current role and try again.",
     })).toHaveText("Staff access changed since it was loaded. The list was refreshed; review the current role and try again.");
 
     // The rejected stale write leaves the concurrent role, active status, and capabilities intact.
     await expect(page.getByLabel("Role for test-auditor")).toHaveValue("inventory");
-    await expect(auditorCard.getByText(/^(Active|Inactive).*read, inventory, export/)).toBeVisible();
+    await expect(auditorCard.getByText("Can: read, inventory, export")).toBeVisible();
     expect(await currentRecord()).toMatchObject(inventoryRecord);
 
     // A fresh write demonstrates role-derived capabilities.
-    await page.getByLabel("Reason for change").fill("E2E capability verification");
-    await page.getByLabel("Role for test-auditor").selectOption("editor");
-    await expect(staffAccess.getByRole("status").filter({ hasText: "Staff access updated." })).toHaveText("Staff access updated.");
-    await expect(auditorCard.getByText(/^(Active|Inactive).*read, edit, media/)).toBeVisible();
+    await saveRole("editor", "E2E capability verification");
+    await expect(updated).toHaveText("Staff access updated.");
+    await expect(auditorCard.getByText("Can: read, edit, media")).toBeVisible();
 
     if (!auditor.active) {
-      await page.getByLabel("Reason for change").fill("E2E activate before status change verification");
-      await auditorCard.getByRole("button", { name: "Activate" }).click();
-      await expect(staffAccess.getByRole("status").filter({ hasText: "Staff access updated." })).toHaveText("Staff access updated.");
-      await expect(auditorCard.getByText(/^Active/)).toBeVisible();
+      await toggle("Activate", "E2E activate before status change verification");
+      await expect(updated).toHaveText("Staff access updated.");
+      await expect(auditorCard.getByRole("button", { name: "Deactivate" })).toBeVisible();
     }
-    await page.getByLabel("Reason for change").fill("E2E status change verification");
-    await auditorCard.getByRole("button", { name: "Deactivate" }).click();
-    await expect(staffAccess.getByRole("status").filter({ hasText: "Staff access updated." })).toHaveText("Staff access updated.");
-    await expect(auditorCard.getByText(/^Inactive · read, edit, media/)).toBeVisible();
-    await page.getByLabel("Reason for change").fill("E2E restore synthetic staff access");
-    await auditorCard.getByRole("button", { name: "Activate" }).click();
-    await expect(staffAccess.getByRole("status").filter({ hasText: "Staff access updated." })).toHaveText("Staff access updated.");
-    await expect(auditorCard.getByText(/^(Active|Inactive).*read, edit, media/)).toBeVisible();
+    await toggle("Deactivate", "E2E status change verification");
+    await expect(updated).toHaveText("Staff access updated.");
+    await expect(auditorCard).toContainText("Inactive");
+    await expect(auditorCard.getByText("Can: read, edit, media")).toBeVisible();
+    await toggle("Activate", "E2E restore synthetic staff access");
+    await expect(updated).toHaveText("Staff access updated.");
+    await expect(auditorCard.getByText("Can: read, edit, media")).toBeVisible();
+
+    // The administrator's own row cannot be demoted or deactivated from the screen.
+    const adminCard = page.locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "test-admin" }) });
+    await expect(adminCard.getByText("You", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Role for test-admin")).toBeDisabled();
+    await expect(adminCard.getByRole("button", { name: "Deactivate" })).toBeDisabled();
 
     // A non-administrator cannot mutate the directory, and the denied attempt is state-neutral.
     const editorRecord = await currentRecord();
@@ -146,7 +167,7 @@ test("non-administrator cannot open staff access administration", {
     await page.goto("http://127.0.0.1:4193/staff-access");
 
     await expect(page.getByRole("heading", { name: "Staff access" })).toBeVisible();
-    await expect(page.getByText("Your staff account does not have access to this business or operation. Ask a NexTap administrator to review your grant.")).toBeVisible();
+    await expect(page.getByText("Only an active administrator can manage staff access. Ask a NexTap administrator to change your role if you need this.")).toBeVisible();
     await expect(page.getByLabel("Role for test-auditor")).toHaveCount(0);
   } finally {
     await page.unrouteAll({ behavior: "wait" });

@@ -36,7 +36,8 @@ router.get("/admin/staff-access", async (context) => {
   const rows = await context.env.DB.prepare(`SELECT subject,role,active,updated_at AS updatedAt FROM staff_identities ORDER BY subject`).all<{
     subject: string; role: keyof typeof roleCapabilities; active: number; updatedAt: string;
   }>();
-  return context.json({ staff: (rows.results ?? []).map((row) => ({ ...row, capabilities: roleCapabilities[row.role] })) });
+  // `viewer` lets the screen mark the administrator's own row; the update route still refuses self demotion.
+  return context.json({ viewer: context.get("actor").subject, staff: (rows.results ?? []).map((row) => ({ ...row, capabilities: roleCapabilities[row.role] })) });
 });
 
 router.put("/admin/staff-access/:subject", async (context) => {
