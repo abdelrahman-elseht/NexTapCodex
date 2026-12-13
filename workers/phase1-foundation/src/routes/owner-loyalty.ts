@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
-import { capProgressAfterLowering, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
+import { capProgressAfterLowering, keepRewardsAfterRaising, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
 import { claimOrderByPhone, createCardLink, stampOrder } from "../domain/loyalty-guest";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
@@ -58,10 +58,14 @@ router.put(owner + "/settings", async (context) => {
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
   const { existingCards, ...program } = body;
-  const before = existingCards === "cap" ? await getProgram(context.env.DB, businessOf(context)) : null;
+  const before = await getProgram(context.env.DB, businessOf(context));
   await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString());
-  if (before && program.stampsNeeded < before.stampsNeeded) {
+  if (existingCards === "cap" && program.stampsNeeded < before.stampsNeeded) {
     await capProgressAfterLowering(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
+  }
+  // More stamps needed: free items already earned are kept (owner, Dec 13).
+  if (program.stampsNeeded > before.stampsNeeded) {
+    await keepRewardsAfterRaising(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
   }
   return context.json({ program });
 });

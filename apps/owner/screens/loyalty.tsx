@@ -189,7 +189,9 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
                 <span>{choice === "reward" ? tr("Get their free item now", "يحصلون على الهدية الآن") : tr("Stop one short: the next visit earns it", "يتوقفون قبلها بختم: الزيارة التالية تمنحهم الهدية")}</span>
               </label>
             ))}
-          </fieldset>) : null; })()}
+          </fieldset>) : typedNeeded !== null && typedNeeded > program.stampsNeeded ? (
+          <p className="text-sm text-muted-foreground">{tr("Guests keep the free items they already earned. Only new stamps count toward the new number.",
+            "يحتفظ الضيوف بالهدايا التي كسبوها بالفعل. الأختام الجديدة فقط تُحسب للعدد الجديد.")}</p>) : null; })()}
         <fieldset className="grid gap-2 text-sm">
           <legend className="font-medium">{tr("Line under the guest's number at checkout", "السطر تحت رقم الضيف عند الطلب")}</legend>
           <p className="text-muted-foreground">{tr("The number box shows when stamps are on. Under this line, guests always read: We only use your number for this order and your stamps.",
