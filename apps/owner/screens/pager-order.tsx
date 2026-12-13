@@ -85,7 +85,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}),
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
-    ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) < 10 ? { groupStamps: raw.groupStamps as number } : {}) };
+    ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) <= 30 ? { groupStamps: raw.groupStamps as number } : {}) };
 }
 
 /** The `#order=` part for an order kept on this phone, so order history can open its card again (Done, Stamp). */

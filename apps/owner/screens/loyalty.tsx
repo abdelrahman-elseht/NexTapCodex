@@ -221,8 +221,8 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
               <input type="radio" name="loyalty-group" className="mt-1 size-4 shrink-0" checked={(program.groupStamps ?? "owner") === choice} onChange={() => setProgram({ ...program, groupStamps: choice })} />
               <span>{choice === "owner" ? tr("One stamp, for the guest who sends the order", "ختم واحد لمن يرسل الطلب")
                 : tr("A stamp for each guest who added their number", "ختم لكل ضيف أضاف رقمه")}
-                {choice === "members" && <span className="block text-muted-foreground">{tr("Staff see how many guests added a number and stamp only the ones they count at the table, at most 9 and never more than items ordered. The wait between stamps and the cashier's daily limit still apply.",
-                  "يرى الموظفون عدد الضيوف الذين أضافوا أرقامهم ويختمون فقط لمن يرونهم على الطاولة، بحد أقصى 9 وليس أكثر من عدد الأصناف. المدة بين الختمين والحد اليومي للكاشير ما زالا يسريان.")}</span>}</span>
+                {choice === "members" && <span className="block text-muted-foreground">{tr("Staff see how many guests added a number and stamp only the ones they count at the table, never more than the items ordered. The wait between stamps and the cashier's daily limit still apply.",
+                  "يرى الموظفون عدد الضيوف الذين أضافوا أرقامهم ويختمون فقط لمن يرونهم على الطاولة، وليس أكثر من عدد الأصناف. المدة بين الختمين والحد اليومي للكاشير ما زالا يسريان.")}</span>}</span>
             </label>
           ))}
         </fieldset>

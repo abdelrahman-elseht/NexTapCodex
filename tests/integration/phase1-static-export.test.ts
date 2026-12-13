@@ -161,7 +161,7 @@ describe("local static publication export", () => {
     for (const plain of lazyFiles) {
       const hashed = assetMap[plain];
       expect(hashed).toMatch(/\.[a-f0-9]{16}\.(?:js|css)$/);
-      expect((await readFile(join(outputDirectory, hashed))).byteLength).toBeGreaterThan(0);
+      expect((await readFile(join(outputDirectory, hashed ?? ""))).byteLength).toBeGreaterThan(0);
     }
     await expect(readFile(join(outputDirectory, "profile-assets", "profile-cart-routing.js"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(canonical).toMatch(/\/profile-assets\/site\/assets\/[a-z0-9-]+\.[a-f0-9]{16}\.svg/);   // the bottom bar's icons are inline now

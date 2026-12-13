@@ -56,22 +56,30 @@ export type GroupMemberClaim = { key: string; last3: string; firstName: string |
 /**
  * A group order (guests at one table sent their items by QR to one phone): the other guests who added a number get a
  * claim each, so the order's one stamp tap stamps their cards too. Only when the business has loyalty on and the owner
- * chose "members" for group orders; one write. Returns how many claims were made (0 when the owner chose "owner").
+ * chose "members" for group orders, and only up to the owner's cap (loyalty_programs.group_max); one write. Returns how many claims were made (0 when the owner chose "owner").
  * The caller passes distinct numbers that are not the order owner's, at most one per item ordered beyond the owner's.
  */
 export async function createGroupClaims(db: D1Database, input: { orderId: string; businessId: string; pageId: string; members: GroupMemberClaim[] }, now: Date): Promise<number> {
   const members = input.members.slice(0, MAX_GROUP_MEMBERS);
   if (!members.length) return 0;
-  const rows = members.map(() => "(?,?,?,?,?,?,?,?)").join(",");
-  const values = members.flatMap((member, index) => [input.orderId, index + 1, input.businessId, input.pageId, member.key, member.last3, member.firstName, now.toISOString()]);
-  const result = await db.prepare(`INSERT INTO loyalty_group_claims (order_id,seq,business_id,page_id,phone_key,phone_last3,first_name,created_at)
-    SELECT * FROM (VALUES ${rows}) WHERE EXISTS (SELECT 1 FROM loyalty_programs WHERE business_id=? AND enabled=1 AND group_stamps='members')`)
-    .bind(...values, input.businessId).run();
-  return result.meta.changes ?? 0;
+  // D1 takes at most 100 bound values per statement: 12 guests (96 values) per statement, all in one batch
+  const statements = [];
+  for (let start = 0; start < members.length; start += 12) {
+    const part = members.slice(start, start + 12);
+    const values = part.flatMap((member, index) => [input.orderId, start + index + 1, input.businessId, input.pageId, member.key, member.last3, member.firstName, now.toISOString()]);
+    statements.push(db.prepare(`INSERT INTO loyalty_group_claims (order_id,seq,business_id,page_id,phone_key,phone_last3,first_name,created_at)
+      SELECT * FROM (VALUES ${part.map(() => "(?,?,?,?,?,?,?,?)").join(",")}) WHERE EXISTS (SELECT 1 FROM loyalty_programs WHERE business_id=? AND enabled=1 AND group_stamps='members')`)
+      .bind(...values, input.businessId));
+  }
+  const results = await db.batch(statements);
+  return results.reduce((sum, result) => sum + (result.meta.changes ?? 0), 0);
 }
 
-/** At most this many other guests in one group order get a stamp (a table of 10). */
-export const MAX_GROUP_MEMBERS = 9;
+/**
+ * No business cap on a group (owner, Dec 13: a group of 20 is fine): the limits are one stamp per item ordered and the
+ * count staff approve at the table. This is only NexTap's own ceiling on the claim rows and stamp writes one order can cause.
+ */
+export const MAX_GROUP_MEMBERS = 30;
 
 type ClaimRow = { phone_key: string; phone_last3: string; first_name: string | null; stamped_at: string | null };
 type GroupClaimRow = { seq: number; phone_key: string; phone_last3: string; first_name: string | null };

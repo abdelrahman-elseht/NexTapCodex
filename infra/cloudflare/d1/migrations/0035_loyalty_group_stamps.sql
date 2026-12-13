@@ -3,12 +3,13 @@
 -- (one stamp per order, as before); 'members' also stamps each guest in the group who added a WhatsApp number.
 -- loyalty_group_claims: those other guests' numbers for one order, as loyalty_order_claims keeps the order owner's: the keyed
 -- phone hash, the last 3 digits and the first name, never the number. They are stamped with the order's own stamp, under the
--- same gap between stamps and the cashier's daily cap; routes/pager.ts keeps at most one stamp per item ordered. Pruned with
+-- same gap between stamps and the cashier's daily cap; routes/pager.ts keeps at most one stamp per item ordered, and staff
+-- approve how many of them are stamped at the table. 30 is NexTap's own ceiling on rows per order, not a business cap. Pruned with
 -- the order claims (domain/loyalty.ts ORDER_CLAIM_RETENTION_DAYS). Staff never see these names.
 ALTER TABLE loyalty_programs ADD COLUMN group_stamps TEXT NOT NULL DEFAULT 'owner' CHECK (group_stamps IN ('owner','members'));
 CREATE TABLE loyalty_group_claims (
   order_id TEXT NOT NULL,
-  seq INTEGER NOT NULL CHECK (seq BETWEEN 1 AND 9),
+  seq INTEGER NOT NULL CHECK (seq BETWEEN 1 AND 30),
   business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
   page_id TEXT NOT NULL REFERENCES business_pages(id) ON DELETE CASCADE,
   phone_key TEXT NOT NULL CHECK (length(phone_key) = 64),
