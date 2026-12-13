@@ -55,13 +55,18 @@ console.log("staff rows:", (await q("SELECT COUNT(*) AS n FROM staff_identities"
 if (candidates.length === 1) {
   const u = candidates[0];
   console.log("owner match:", sha(u.email) === OWNER_EMAIL_SHA256 ? "yes" : "no", "| last sign-in:", u.last_successful_login ?? "never");
-  const have = await q("SELECT role, active FROM staff_identities WHERE subject = ?", [u.id]);
-  if (have.length && have[0].role === "administrator" && have[0].active) console.log("administrator: already set");
+  // The Access sign-in token's sub is the identity's user_uuid, not the Access users list id.
+  const seen = await api("GET", `/access/users/${u.id}/last_seen_identity`).catch((e) => { console.log("last seen identity:", String(e)); return null; });
+  console.log("last seen identity fields:", seen ? Object.keys(seen).join(",") : "none");
+  const subject = seen?.user_uuid;
+  console.log("sign-in id found:", Boolean(subject), "| same as users list id:", subject === u.id);
+  if (!subject) console.log("administrator: NOT set (no sign-in id)");
   else if (sha(u.email) !== OWNER_EMAIL_SHA256) console.log("administrator: NOT set (only person found is not the owner)");
   else {
     await q(`INSERT INTO staff_identities (subject, role, active, created_at, updated_at) VALUES (?, 'administrator', 1, datetime('now'), datetime('now'))
-      ON CONFLICT(subject) DO UPDATE SET role = 'administrator', active = 1, updated_at = datetime('now')`, [u.id]);
-    console.log("administrator: SET");
+      ON CONFLICT(subject) DO UPDATE SET role = 'administrator', active = 1, updated_at = datetime('now')`, [subject]);
+    if (subject !== u.id) console.log("removed wrong earlier row:", (await api("POST", `/d1/database/${db.uuid}/query`, { sql: "DELETE FROM staff_identities WHERE subject = ?", params: [u.id] }))[0].meta.changes);
+    console.log("administrator: SET; rows now:", (await q("SELECT COUNT(*) AS n FROM staff_identities WHERE active = 1 AND role = 'administrator'"))[0].n);
   }
 } else console.log("administrator: NOT set (people matched:", candidates.length + ")");
 
