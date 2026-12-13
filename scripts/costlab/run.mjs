@@ -240,6 +240,12 @@ async function metersOnly(windows) {
 }
 
 async function main() {
+  // One-off: the daily cache and cost check with this workflow's token, only while the checked-out commit's message has
+  // [cost-check], so it never skips or reruns a one-off step in task.mjs once another commit lands.
+  if ((spawnSync("git", ["log", "-1", "--format=%B"], { cwd: root, encoding: "utf8" }).stdout ?? "").includes("[cost-check]")) {
+    process.env.CLOUDFLARE_ANALYTICS_TOKEN = TOKEN;
+    return import("../ops/cache-and-cost-check.mjs");
+  }
   // One-off staging step (scripts/costlab/task.mjs present): runs it with this workflow's token instead of the lab.
   if (await import("node:fs/promises").then((fs) => fs.access(join(root, "scripts/costlab/task.mjs")).then(() => true, () => false))) {
     return import("./task.mjs");
