@@ -82,6 +82,8 @@ describe("prototype public order journey", () => {
     await expect.poll(() => page.locator("#cart-details").innerText()).toContain("Delivery address");
     await page.locator("#cart-address").fill("12 Main Street");
     await page.locator("#cart-building").fill("Floor 2, apartment 4");
+    // delivery also asks for the guest's WhatsApp number (phone.js adds the field and its rule)
+    await page.locator("#cart-phone").fill("01012345678");
     await page.locator("#cart-summary .cart-confirm").click();
     const receipt = page.locator(".cf-done");
     await page.locator("[data-cf-hint]").waitFor({ state: "visible" });
