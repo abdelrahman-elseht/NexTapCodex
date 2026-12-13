@@ -1,0 +1,25 @@
+name: Daily cache and cost check
+# Fails (GitHub emails the repo owner) when guests' files are answered from Cloudflare's cache under 95% of the time,
+# or projected monthly Cloudflare cost passes $30. Scheduled runs start only once this file is on the default branch.
+on:
+  schedule:
+    - cron: "15 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/ops/cache-and-cost-check.mjs
+        env:
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PUBLIC_ZONE_ID: ${{ vars.PUBLIC_ZONE_ID }}
+          PUBLIC_HOST: ${{ vars.PUBLIC_HOST }}
+          MIN_HIT_RATE: "0.95"
+          BUDGET_USD: "30"

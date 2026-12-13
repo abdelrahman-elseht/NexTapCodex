@@ -137,6 +137,22 @@ describe("static public host in R2", () => {
       expect(await rawBucket.head(match[1]!), match[1]).not.toBeNull();
     }
 
+    // Cache guard (cost plan, 99% cache target): every file a guest can load from the public host keeps a year-long,
+    // immutable cache time, except the few listed short ones. A new served path without it fails here.
+    const shortPolicy: Array<[RegExp, string]> = [
+      [/^b\//, "public, max-age=60, s-maxage=3600"],
+      [/^catalogs\/[^/]+\/current\.json$/, "public, max-age=60, s-maxage=60"],
+      [/^(sw\.js|profile-assets\/profile-sw-routing\.js)$/, "no-cache"],
+      [/^profile-assets\/site\/assets\/vendor\/gold-qr-swarm\.js$/, "public, max-age=60, s-maxage=60"],
+    ];
+    const listed = await rawBucket.list({ include: ["httpMetadata"] } as never);
+    const guestFiles = listed.objects.filter((object) => !object.key.startsWith("publications/"));
+    expect(guestFiles.length).toBeGreaterThan(3);
+    for (const object of guestFiles) {
+      const expected = shortPolicy.find(([pattern]) => pattern.test(object.key))?.[1] ?? "public, max-age=31536000, immutable";
+      expect(object.httpMetadata?.cacheControl, object.key).toBe(expected);
+    }
+
     // The local stand-in for the host serves the copy with the same headers, and a 304 for the same version.
     reset();
     const served = await request("/b/static-page");

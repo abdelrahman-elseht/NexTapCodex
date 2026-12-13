@@ -240,6 +240,11 @@ async function metersOnly(windows) {
 }
 
 async function main() {
+  // One-off: run the daily cache and cost check with this workflow's token (scripts/costlab/check-only present).
+  if (await import("node:fs/promises").then((fs) => fs.access(join(root, "scripts/costlab/check-only")).then(() => true, () => false))) {
+    process.env.CLOUDFLARE_ANALYTICS_TOKEN = TOKEN;
+    return import("../ops/cache-and-cost-check.mjs");
+  }
   const windowsFile = join(root, "scripts/costlab/windows.json");
   const windows = await import("node:fs/promises").then((fs) => fs.readFile(windowsFile, "utf8")).then(JSON.parse, () => null);
   if (windows) return metersOnly(windows);
