@@ -29,7 +29,8 @@
   "imageCap": {
     "bytes": 16384,
     "hardBytes": 25600,
-    "maxBetween": 9
+    "maxBetween": 9,
+    "shareBytes": 153600
   },
   "fontFamilies": [
     "Poppins",

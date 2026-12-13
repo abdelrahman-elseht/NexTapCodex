@@ -42,13 +42,31 @@ function absoluteImageUrl(path: string, origin: string): string | null {
 
 interface ShareImage { url: string; alt: string; type?: string; width?: number; height?: number; large: boolean }
 
-/** The cover (a wide card) when the page has one, else the logo's larger file, else the logo. */
+// JPEG twins of the bundled demo photos (public/profile-assets/site/assets/*-share.jpg, made once with sharp), because
+// WhatsApp shows no AVIF or WebP preview. Not loaded by the page. Uploaded photos have no JPEG companion yet (it would
+// need a media_asset_renditions role and a JPEG upload path), so a real page still shares its AVIF/WebP file.
+const SITE_ASSETS = "/profile-assets/site/assets";
+const coverTwin = { path: `${SITE_ASSETS}/morning-bun-cover-share.jpg`, width: 1200, height: 630 };
+const logoTwin = { path: `${SITE_ASSETS}/logo-photo-share.jpg`, width: 600, height: 600 };
+const BUNDLED_SHARE_TWINS: Readonly<Record<string, { path: string; width: number; height: number }>> = {
+  [`${SITE_ASSETS}/morning-bun-cover.avif`]: coverTwin,
+  [`${SITE_ASSETS}/logo-photo.avif`]: logoTwin,
+  [`${SITE_ASSETS}/logo-photo-view.avif`]: logoTwin,
+};
+
+/** A JPEG share file for the cover, else for the logo; else the cover (a wide card), the logo's larger file, the logo. */
 function shareImage(model: ShareModel, origin: string): ShareImage | null {
   const candidates: Array<{ image: ProfileImage | undefined; path: (image: ProfileImage) => string; slot: keyof typeof PHOTO_SLOT_PIXELS; large: boolean; owned: (image: ProfileImage) => boolean }> = [
     { image: model.cover, path: (image) => siteImageSrc(model.mediaBasePath, image), slot: "cover", large: true, owned: (image) => Boolean(image.mediaAssetId) },
     { image: model.logo, path: (image) => siteLargeImageSrc(model.mediaBasePath, image), slot: "logo-view", large: false, owned: (image) => Boolean(image.mediaLargeAssetId) },
     { image: model.logo, path: (image) => siteImageSrc(model.mediaBasePath, image), slot: "logo", large: false, owned: (image) => Boolean(image.mediaAssetId) },
   ];
+  for (const candidate of candidates) {
+    if (!hasFile(candidate.image) || candidate.owned(candidate.image)) continue;
+    const twin = Object.hasOwn(BUNDLED_SHARE_TWINS, candidate.image.src) ? BUNDLED_SHARE_TWINS[candidate.image.src] : undefined;
+    const url = twin && absoluteImageUrl(twin.path, origin);
+    if (twin && url) return { url, alt: candidate.image.alt || model.businessName, large: candidate.large, type: "image/jpeg", width: twin.width, height: twin.height };
+  }
   for (const candidate of candidates) {
     if (!hasFile(candidate.image)) continue;
     const path = candidate.path(candidate.image);

@@ -67,15 +67,22 @@ rule("minify-keeps-ios-fixes", "The CSS minifier once rewrote translate3d() to a
 rule("image-budget", "An 80 kB AVIF shipped on the prototype: site images are 16 kB max, at most 3, listed in the baseline, may be up to 25 kB (the largest photo spot cap in media-slots.ts), none above 25 kB. The list grows only with the owner's OK.", () => {
   const assetsDir = join(siteDir, "assets");
   const known = new Set(baseline.knownViolations.images);
-  const images = readdirSync(assetsDir).filter((name) => /\.(?:avif|webp|png|jpe?g)$/i.test(name))
+  // Link-preview twins (<photo>-share.jpg) are read by WhatsApp and other apps from og:image, never loaded by the page,
+  // so they have their own cap (baseline.imageCap.shareBytes) and are not page images.
+  const shareTwin = /-share\.jpg$/;
+  const shareProblems = readdirSync(assetsDir).filter((name) => shareTwin.test(name))
+    .map((name) => [`assets/${name}`, statSync(join(assetsDir, name)).size])
+    .filter(([, size]) => size > baseline.imageCap.shareBytes)
+    .map(([name, size]) => `${name}: ${size} B, above the ${baseline.imageCap.shareBytes} B link-preview cap`);
+  const images = readdirSync(assetsDir).filter((name) => /\.(?:avif|webp|png|jpe?g)$/i.test(name) && !shareTwin.test(name))
     .map((name) => [`assets/${name}`, statSync(join(assetsDir, name)).size]);
-  const problems = images.flatMap(([name, size]) => {
+  const problems = shareProblems.concat(images.flatMap(([name, size]) => {
     // The hard cap holds for listed images too.
     if (size > baseline.imageCap.hardBytes) return [`${name}: ${size} B, above the ${baseline.imageCap.hardBytes} B hard cap`];
     if (known.has(name)) return [];
     if (size > baseline.imageCap.bytes) return [`${name}: ${size} B, above the ${baseline.imageCap.bytes} B cap (not in knownViolations)`];
     return [];
-  });
+  }));
   const between = images.filter(([, size]) => size > baseline.imageCap.bytes && size <= baseline.imageCap.hardBytes);
   if (between.length > baseline.imageCap.maxBetween) problems.push(`${between.length} images between ${baseline.imageCap.bytes} and ${baseline.imageCap.hardBytes} B (max ${baseline.imageCap.maxBetween})`);
   for (const name of known) if (!images.some(([image]) => image === name)) notes.push(`knownViolations lists ${name}, which no longer exists; remove it from the baseline`);
