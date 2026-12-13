@@ -11,10 +11,17 @@ import { renderSiteTop } from "./site-profile-top";
 import { siteCopy } from "./site-copy";
 import { siteImageSrc } from "./site-profile-helpers";
 
-// Sizes the 390px app to the screen as soon as it opens, before the first paint. shell.js does the same (and keeps it
-// on resize), but it is deferred, so a reload painted the page at the wrong size and height first and then snapped.
-const appFitScript = "<script>(() => { const a = document.currentScript.parentElement, w = innerWidth, z = w <= 500 ? w / 390 : 1;"
-  + " a.dataset.scale = z; a.style.zoom = z; a.style.height = innerHeight / z + 'px'; a.style.left = w / (2 * z) - 195 + 'px'; })();</script>";
+// Sizes the 390px app to the screen as soon as it opens, before the first paint, and leaves the same fit as self.nxFit
+// for shell.js (deferred), which runs it again on resize. Phones get their full width: up to 600px wide, or any touch
+// screen under 700px on its short side held upright (owner, Dec 13: Samsung Internet reported a wide window and showed
+// the tablet column). The width is the layout width, which a zoomed-out window does not change. Tablets and desktops get
+// a centred column scaled to the screen's height (1x to 1.5x) on the brand backdrop (html.is-wide, site.css).
+export const appFitScript = "<script>(() => { const a = document.currentScript.parentElement; (self.nxFit = () => {"
+  + " const e = document.documentElement, w = e.clientWidth || innerWidth, h = innerHeight * Math.min(1, w / innerWidth),"
+  + " z = w <= 600 || (matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 700 && w <= h) ? w / 390"
+  + " : Math.min(w / 390, Math.max(1, Math.min(1.5, h / 760)));"
+  + " a.dataset.scale = z; a.style.zoom = z; a.style.height = h / z + 'px'; a.style.left = w / (2 * z) - 195 + 'px';"
+  + " e.classList.toggle('is-wide', w > 390 * z + 2); })(); })();</script>";
 
 // Pull-to-refresh sign (shell.js): sits in the gap that opens above the page as it is pulled down, under the page layer.
 // Its wording follows the pull: pull down, release to refresh, release to cancel (pulled back up), refreshing.
