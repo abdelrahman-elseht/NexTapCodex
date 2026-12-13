@@ -220,7 +220,29 @@ async function localCheck(url) {
   log("prune", JSON.stringify(await (await fetch(`${url}/costlab/prune`, { method: "POST", headers: h, body: JSON.stringify({ pageId: PAGE, before: Date.now() + 3600_000 }) })).json()));
 }
 
+// Re-reads the Workers meters for earlier windows (scripts/costlab/windows.json), every script, with the query shown.
+async function metersOnly(windows) {
+  await discover();
+  const s = shapes.workers;
+  log("workers filters:", s.filters.filter((f) => /date|script/i.test(f)).join(","));
+  for (const w of windows) {
+    const from = new Date(w.from), to = new Date(w.to);
+    for (const variant of ["datetime", "datetimeMinute", "date-only"]) {
+      const filter = variant === "date-only" ? { date_geq: w.from.slice(0, 10), date_leq: w.to.slice(0, 10) } : { [`${variant}_geq`]: from.toISOString(), [`${variant}_leq`]: to.toISOString() };
+      if (variant !== "date-only" && s.filters.includes("date_geq")) { filter.date_geq = w.from.slice(0, 10); filter.date_leq = w.to.slice(0, 10); }
+      try {
+        const q = `query($a:string!,$f:${await filterTypeName(s.ds)}){viewer{accounts(filter:{accountTag:$a}){x:${s.ds}(limit:1000,filter:$f){sum{requests cpuTimeUs subrequests} dimensions{scriptName}}}}}`;
+        const rows = (await gql(q, { a: ACCOUNT, f: filter })).viewer.accounts[0].x;
+        log(w.name, variant, JSON.stringify(rows.filter((r) => r.dimensions.scriptName.startsWith(P) || variant !== "date-only")).slice(0, 700));
+      } catch (e) { log(w.name, variant, "error", String(e).slice(0, 300)); }
+    }
+  }
+}
+
 async function main() {
+  const windowsFile = join(root, "scripts/costlab/windows.json");
+  const windows = await import("node:fs/promises").then((fs) => fs.readFile(windowsFile, "utf8")).then(JSON.parse, () => null);
+  if (windows) return metersOnly(windows);
   if (process.env.LAB_LOCAL_URL) return localCheck(process.env.LAB_LOCAL_URL);
   if (!ACCOUNT || !TOKEN) throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are needed");
   const ids = {};
