@@ -240,6 +240,10 @@ async function metersOnly(windows) {
 }
 
 async function main() {
+  // One-off staging step (scripts/costlab/task.mjs present): runs it with this workflow's token instead of the lab.
+  if (await import("node:fs/promises").then((fs) => fs.access(join(root, "scripts/costlab/task.mjs")).then(() => true, () => false))) {
+    return import("./task.mjs");
+  }
   // One-off: run the daily cache and cost check with this workflow's token (scripts/costlab/check-only present).
   if (await import("node:fs/promises").then((fs) => fs.access(join(root, "scripts/costlab/check-only")).then(() => true, () => false))) {
     process.env.CLOUDFLARE_ANALYTICS_TOKEN = TOKEN;
