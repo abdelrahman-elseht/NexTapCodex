@@ -1,7 +1,8 @@
 // Owns the guest-facing words and links staff send about a loyalty card: the WhatsApp chat link for a guest's number, the
 // prefilled message with their stamp count, and the private card link (the page address with `#card=<token>`, which the
-// guest's phone keeps; the token comes from the Worker's card-link routes, routes/owner-loyalty.ts). Staff press send in
-// WhatsApp themselves; nothing here sends a message.
+// guest's phone keeps; the token comes from the Worker's card-link routes, routes/owner-loyalty.ts), and the free-item link
+// (`<page>/free#t=<token>`, a page that only shows the cashier a QR of the token) once a free item is ready. Staff press
+// send in WhatsApp themselves; nothing here sends a message.
 
 /** The number in the form wa.me wants (country code, no +), or null when the country is unknown. The Worker stores
  * Egyptian mobiles as 01xxxxxxxxx and other international numbers as digits without the +. */
@@ -40,8 +41,35 @@ export function cardAddress(pageUrl: string | null, token: string, origin = glob
   }
 }
 
+/** The guest's free-item page: the page address (the cafe's own host; relative locally) with /free and the token after
+ * `#t=`, so the token never reaches a server log. Null without a page address or with a malformed token. */
+export function freeItemAddress(pageUrl: string | null | undefined, token: string, origin = globalThis.location?.origin ?? "https://nextap.invalid"): string | null {
+  if (!pageUrl || !/^[A-Za-z0-9_-]{64}$/.test(token)) return null;
+  try {
+    const url = new URL(pageUrl, origin);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    url.pathname = `${url.pathname.replace(/\/+$/, "")}/free`;
+    url.search = "";
+    url.hash = `t=${token}`;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** The token in a scanned free-item code: the raw 64-character token, or a free-item address carrying `#t=<token>`. */
+export function freeCodeToken(raw: string): string | null {
+  const value = raw.trim();
+  if (/^[A-Za-z0-9_-]{64}$/.test(value)) return value;
+  const hash = value.indexOf("#");
+  if (hash < 0) return null;
+  return /(?:^|&)t=([A-Za-z0-9_-]{64})(?:&|$)/.exec(value.slice(hash + 1))?.[1] ?? null;
+}
+
 export type CountMessage = { ar: boolean; firstName?: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
-  reward?: string | undefined; place?: string | undefined; link?: string | null | undefined };
+  reward?: string | undefined; place?: string | undefined; link?: string | null | undefined;
+  /** The free-item page (freeItemAddress); written only while a free item is ready. */
+  freeLink?: string | null | undefined };
 
 /** "5 stamps" in Arabic: 1 ختم واحد, 2 ختمان, 3-10 أختام, 11 and up ختمًا. */
 function arabicStamps(n: number): string {
@@ -64,6 +92,7 @@ export function countMessage(input: CountMessage): string {
       `${name ? `أهلًا ${name}` : "أهلًا"}، شكرًا لك${place ? ` من ${place}` : ""}!`,
       input.rewardsReady > 0 ? `هديتك جاهزة${reward ? `: ${reward}` : ""}. اعرض هذه الرسالة في زيارتك القادمة.`
         : `هذا ختمك رقم ${input.stamps} من ${input.stampsNeeded}. باقي ${arabicStamps(left)} على ${reward ? reward : "هديتك"}.`,
+      input.rewardsReady > 0 && input.freeLink ? `كود هديتك للكاشير: ${input.freeLink}` : "",
       input.link ? `بطاقتك: ${input.link}` : "",
     ].filter(Boolean).join("\n");
   }
@@ -71,6 +100,7 @@ export function countMessage(input: CountMessage): string {
     `${name ? `Hi ${name}` : "Hi"}, thank you${place ? ` from ${place}` : ""}!`,
     input.rewardsReady > 0 ? `Your ${reward || "reward"} is ready. Show this message on your next visit.`
       : `This is your stamp ${input.stamps} of ${input.stampsNeeded}. ${left} more to your ${reward || "reward"}.`,
+    input.rewardsReady > 0 && input.freeLink ? `Your free item code for the cashier: ${input.freeLink}` : "",
     input.link ? `Your card: ${input.link}` : "",
   ].filter(Boolean).join("\n");
 }
@@ -88,7 +118,9 @@ export type OrderStampAnswer = { card: { firstName: string | null; stamps: numbe
   rewardEn: string; rewardAr: string; link?: { token: string; url: string | null } };
 
 /** The order card's view of a stamp: the card and the reward in the staff phone's language. The card link stays out of
- *  the message for now (owner, Dec 12): the customer page has no room to open it, so the guest gets the count as text. */
+ *  the message for now (owner, Dec 12): the customer page has no room to open it, so the guest gets the count as text.
+ *  Once a free item is ready, the free-item link goes in (freeItemAddress). */
 export function readOrderStamp(answer: OrderStampAnswer, ar: boolean, place?: string) {
-  return { ok: true as const, card: answer.card, reward: ar ? answer.rewardAr : answer.rewardEn, place, link: null };
+  const freeLink = answer.card.rewardsReady > 0 && answer.link ? freeItemAddress(answer.link.url, answer.link.token) : null;
+  return { ok: true as const, card: answer.card, reward: ar ? answer.rewardAr : answer.rewardEn, place, link: null, freeLink };
 }

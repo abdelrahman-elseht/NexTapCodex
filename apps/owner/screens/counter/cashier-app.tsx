@@ -1,6 +1,7 @@
 // Owns the cashier screen a phone in cashier mode shows instead of the owner app: cashier sign-in by PIN, the pager order
-// opened from a notification, finding a guest's card by phone number, stamp, undo, free item (with a confirm step), the
-// guest's first name, and leaving cashier mode with a manager's PIN. Rules live in the Worker (domain/loyalty.ts,
+// opened from a notification, finding a guest's card by phone number or by scanning the guest's free-item code
+// (free-code-scan.tsx), stamp, undo, free item (with a confirm step), the guest's first name, and leaving cashier mode
+// with a manager's PIN. Rules live in the Worker (domain/loyalty.ts,
 // domain/counter.ts); requests in counter-api.ts. Loaded only on a phone in cashier mode.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -13,13 +14,15 @@ import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardVi
 import { PinPad } from "./pin-pad";
 import { ShareCard } from "./share-card";
 import { StampHelp } from "./stamp-help";
-import { readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "../guest-card-share";
+import { freeItemAddress, readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "../guest-card-share";
+import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
 import { CounterRingButton } from "../../counter-ring/ring-button";
 import { subscribeThisPhone } from "../../pager-devices";
 
 type Locale = "en" | "ar";
 type Props = { locale: Locale; setLocale: (value: Locale) => void; onLeave: () => void };
-type Found = { phone: string; last3: string; card: CardView | null };
+/** A card found by phone number, or by a scanned free-item code (`token`, no number: only the free item can be given). */
+type Found = { phone: string; last3: string; card: CardView | null; token?: string };
 
 const clock = (iso: string, ar: boolean) => new Date(iso).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -39,6 +42,8 @@ function problem(answer: Answer<unknown>, ar: boolean, rewardName: string): stri
     undo_unavailable: ["That stamp can no longer be undone.", "لم يعد ممكنًا إلغاء هذا الختم."],
     already_redeemed: [`This ${rewardName} was already given.`, `تم تسليم ${rewardName} بالفعل.`],
     not_enough_stamps: ["Not enough stamps for a free item yet.", "الأختام لا تكفي لهدية بعد."],
+    card_code_invalid: ["This code is not for this place, or it no longer works.", "هذا الكود ليس لهذا المكان، أو لم يعد صالحًا."],
+    card_not_found: ["No card found for this guest.", "لا توجد بطاقة لهذا الضيف."],
     offline: ["No connection, or your sign-in expired. Try again.", "لا يوجد اتصال، أو انتهى تسجيل الدخول. حاول مرة أخرى."],
   };
   const pair = messages[answer.error];
@@ -209,6 +214,9 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   const [message, setMessage] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  // The free-item link for the WhatsApp message, once the card (found by number) has a free item ready.
+  const [freeLink, setFreeLink] = useState<string | null>(null);
   // One key per press: a retry after a dropped connection sends the same key, so the guest still gets one stamp.
   const stampKey = useRef(newKey());
   const redeemKey = useRef(newKey());
@@ -227,8 +235,20 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
     if (card) setFound(found ? { ...found, card } : { phone, last3: card.last3, card });
     setMessage(problem(answer, ar, reward));
   };
-  const reset = () => { setFound(null); setPhone(""); setFirstName(""); setMessage(""); setDone(""); setConfirming(false); setEditingName(false); };
+  const reset = () => { setFound(null); setPhone(""); setFirstName(""); setMessage(""); setDone(""); setConfirming(false); setEditingName(false); setScanning(false); };
   const card = found?.card ?? null;
+  const byCode = Boolean(found?.token);
+  const freeReady = Boolean(card && card.rewardsReady > 0);
+  const linkPhone = found && !found.token && freeReady ? found.phone : "";
+  useEffect(() => {
+    setFreeLink(null);
+    if (!linkPhone) return;
+    let current = true;
+    void counterCall<{ token: string; url: string | null }>(base + "/card-link", { phone: linkPhone }).then((answer) => {
+      if (current && answer.ok) setFreeLink(freeItemAddress(answer.data.url, answer.data.token));
+    });
+    return () => { current = false; };
+  }, [base, linkPhone]);
   const waitUntil = card?.nextStampAt && Date.parse(card.nextStampAt) > Date.now() ? card.nextStampAt : null;
 
   return (
@@ -243,7 +263,14 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null };
         }} />
       {!state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
-      {!found ? (
+      {!found && scanning ? (
+        <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} onCode={(token) => {
+          setScanning(false);
+          void run<{ card: CardView; last3: string }>("/lookup-token", { token }, (data) => {
+            tap(); setFound({ phone: "", last3: data.last3, card: data.card, token }); setFirstName(data.card.firstName ?? "");
+          });
+        }} />
+      ) : !found ? (
         // Most guests only want a stamp: one tap stamps from the number (one request, no look-up first). Find card opens it
         // without stamping, for the free item, undo or the name. The order's first name goes only on a card that has none.
         <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void run<{ card: CardView }>("/stamp",
@@ -259,6 +286,11 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
             onClick={() => void run<{ card: CardView | null; last3: string }>("/lookup", { phone }, (data) => {
               setFound({ phone, last3: data.last3, card: data.card }); setFirstName(data.card?.firstName ?? orderName);
             })}>{tr("Find card", "ابحث عن البطاقة")}</Button>
+          {canScanFreeCodes() && (
+            <Button type="button" variant="outline" className="h-12 text-base" disabled={busy} onClick={() => { setMessage(""); setDone(""); setScanning(true); }}>
+              {tr("Scan free-item code", "امسح كود الهدية")}
+            </Button>
+          )}
         </form>
       ) : (
         <section className="grid gap-3 rounded-xl border bg-card p-4" aria-live="polite">
@@ -283,13 +315,20 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
               <p className="text-sm font-medium">{tr(`Give 1 ${reward} to ${card?.firstName ?? "this guest"}?`, `تسليم ${reward} إلى ${card?.firstName ?? "هذا الضيف"}؟`)}</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button type="button" variant="outline" onClick={() => setConfirming(false)}>{tr("Cancel", "إلغاء")}</Button>
-                <Button type="button" disabled={busy} onClick={() => void run<{ card: CardView }>("/redeem",
-                  { phone: found.phone, expectedRewardsRedeemed: card?.rewardsRedeemed ?? 0, idempotencyKey: redeemKey.current },
+                <Button type="button" disabled={busy} onClick={() => void run<{ card: CardView }>(found.token ? "/redeem-token" : "/redeem",
+                  { ...(found.token ? { token: found.token } : { phone: found.phone }), expectedRewardsRedeemed: card?.rewardsRedeemed ?? 0, idempotencyKey: redeemKey.current },
                   (data) => { tap(); setFound({ ...found, card: data.card }); setConfirming(false); setDone(tr(`${reward} given.`, `تم تسليم ${reward}.`)); }, redeemKey)}>
                   {tr("Give it", "سلّم")}
                 </Button>
               </div>
             </div>
+          ) : byCode ? (
+            // Found by the guest's free-item code: no phone number here, so only the free item can be given.
+            card && card.rewardsReady > 0 ? (
+              <Button type="button" variant="secondary" className="h-12 text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
+                {tr(`Give ${reward}`, `سلّم ${reward}`)}
+              </Button>
+            ) : <p role="status" className="text-sm">{tr("No free item is ready on this card.", "لا توجد هدية جاهزة على هذه البطاقة.")}</p>
           ) : (
             <>
               <Button type="button" className="h-12 text-base" disabled={busy || Boolean(waitUntil)} onClick={() => void run<{ card: CardView }>("/stamp",
@@ -310,7 +349,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
               )}
             </>
           )}
-          {card && (editingName ? (
+          {card && !byCode && (editingName ? (
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const name = firstName.trim() || null;
               void run<{ firstName: string | null }>("/name", { phone: found.phone, firstName: name }, (data) => {
                 setFound({ ...found, card: { ...card, firstName: data.firstName } }); setEditingName(false); }); }}>
@@ -323,7 +362,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
             </Button>
           ))}
           {done && <p role="status" className="text-sm text-[var(--text-success,inherit)]">{done}</p>}
-          {card && !confirming && <ShareCard ar={ar} phone={found.phone} card={card} reward={reward} place={state.pageTitle} />}
+          {card && !confirming && !byCode && <ShareCard ar={ar} phone={found.phone} card={card} reward={reward} place={state.pageTitle} freeLink={freeLink} />}
           <Button type="button" variant="outline" onClick={reset}>{tr("Next guest", "الضيف التالي")}</Button>
         </section>
       )}

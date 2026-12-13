@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { withProfileDraftDefaults } from "./profile-ui/profile-draft-defaults";
 import { ZodError } from "zod";
 import domainRoutes from "./routes/domain";
+import loyaltyFreeRoutes from "./routes/loyalty-free";
 import type { AppVariables, Env } from "./env";
 import type { Context } from "hono";
 import { authenticateStaff, requireCapability } from "./security/identity";
@@ -372,6 +373,7 @@ app.post("/admin/businesses/:businessId/pages/:pageId/rollback", authenticateSta
   }
 });
 
+app.route("/", loyaltyFreeRoutes);
 app.route("/", domainRoutes);
 
 app.notFound((context) => context.json({ error: "not_found", requestId: context.get("requestId") }, 404));

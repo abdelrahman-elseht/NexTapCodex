@@ -1,12 +1,14 @@
 // Owns loyalty for guest orders and the guest's private stamp card: the order claim made when a delivery, pickup or
 // table order sent through NexTap carries a phone number (so staff stamp it with one tap, which also marks the order
 // done), and the card a guest's signed card token shows (domain/loyalty-keys.ts cardToken; nothing is stored for a
-// token). There is no lookup by phone number from the public page. Stamping rules (gap between stamps, caps, loyalty
-// off) stay in loyalty.ts.
+// token). There is no lookup by phone number from the public page. Also the business-level facts the free-item page
+// shows (freeItemPage: name, logo, colours, reward wording; never guest data). Stamping rules (gap between stamps, caps,
+// loyalty off) stay in loyalty.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
+import type { ProfileImage } from "../profile-ui/profile-view-model";
 
 /** Staff can stamp an order this long after it arrived. */
 export const ORDER_STAMP_HOURS = 24;
@@ -100,4 +102,47 @@ export async function guestCard(db: D1Database, secret: string, slug: string, to
   if (card.stamps === null) return { state: "pending" };
   return { state: "card", stamps: card.stamps % card.stamps_needed, stampsNeeded: card.stamps_needed,
     rewardsReady: Math.floor(card.stamps / card.stamps_needed), rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" };
+}
+
+/** What the free-item page (`/b/<slug>/free`) shows before it reads the guest's token: business-level facts only. */
+export type FreeItemPage = { businessName: string; language: "en" | "ar"; logo: ProfileImage | null; cover: ProfileImage | null;
+  mediaBasePath: string | undefined; primary: string | null; secondary: string | null; loyaltyOn: boolean; rewardEn: string; rewardAr: string };
+
+type FreePageRow = { name: string | null; business: string; language: string | null; page_language: string; logo: string | null; cover: string | null;
+  media: string | null; primary_color: string | null; secondary_color: string | null; enabled: number | null; reward_en: string | null; reward_ar: string | null };
+
+const imageOf = (json: string | null): ProfileImage | null => {
+  if (!json) return null;
+  try {
+    const value = JSON.parse(json) as Partial<ProfileImage> | null;
+    return value && typeof value === "object" && typeof value.src === "string" ? { ...value, src: value.src, alt: typeof value.alt === "string" ? value.alt : "" } : null;
+  } catch {
+    return null;
+  }
+};
+const hexColor = (value: string | null) => (value && /^#[0-9a-f]{6}$/i.test(value) ? value : null);
+
+/**
+ * The live page's name, logo, cover and colours from its published snapshot (as the public page shows them), and the
+ * reward wording from loyalty_programs. One D1 read; the snapshot's fields are picked in SQL so the catalog is not parsed.
+ * Null when the slug names no live page.
+ */
+export async function freeItemPage(db: D1Database, slug: string): Promise<FreeItemPage | null> {
+  const row = await db.prepare(`SELECT json_extract(pub.snapshot_json,'$.profile.businessName') AS name, b.name AS business,
+      json_extract(pub.snapshot_json,'$.profile.language') AS language, bp.language AS page_language,
+      json_extract(pub.snapshot_json,'$.profile.logo') AS logo, json_extract(pub.snapshot_json,'$.profile.cover') AS cover,
+      json_extract(pub.snapshot_json,'$.profile.mediaBasePath') AS media,
+      json_extract(pub.snapshot_json,'$.presentation.palette.primary') AS primary_color,
+      json_extract(pub.snapshot_json,'$.presentation.palette.secondary') AS secondary_color,
+      p.enabled, p.reward_en, p.reward_ar
+    FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
+    JOIN page_publications pub ON pub.id=bp.published_publication_id
+    LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
+    WHERE s.slug=? AND b.status='active' AND bp.availability_state='available' AND bp.deleted_at IS NULL LIMIT 1`).bind(slug).first<FreePageRow>();
+  if (!row) return null;
+  const language = row.language === "ar" || row.language === "en" ? row.language : row.page_language === "ar" ? "ar" : "en";
+  return { businessName: (typeof row.name === "string" && row.name.trim()) || row.business, language, logo: imageOf(row.logo), cover: imageOf(row.cover),
+    mediaBasePath: typeof row.media === "string" && /^\/[A-Za-z0-9/_-]*$/.test(row.media) ? row.media : undefined,
+    primary: hexColor(row.primary_color), secondary: hexColor(row.secondary_color), loyaltyOn: row.enabled === 1,
+    rewardEn: row.reward_en ?? "", rewardAr: row.reward_ar ?? "" };
 }

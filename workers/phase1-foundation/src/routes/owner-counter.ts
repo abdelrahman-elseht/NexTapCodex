@@ -1,5 +1,6 @@
 // Owns cashier mode's HTTP side: the gate that keeps a locked phone to discovery and cashier routes, the cookie, and the
-// cashier routes (state, sign in/out, look up, stamp, undo, free item, rename, order stamp, card link, leave cashier mode). Rules live in
+// cashier routes (state, sign in/out, look up, stamp, undo, free item, rename, order stamp, card link, the free-item code
+// a guest shows (lookup-token, redeem-token), leave cashier mode). Rules live in
 // domain/counter.ts and domain/loyalty.ts. The owner's settings routes are in owner-loyalty.ts.
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
@@ -10,7 +11,7 @@ import { checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signI
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { pagerPublicKeyCacheBust } from "../domain/pager-push";
 import { subscriptionInput } from "./owner-pager";
-import { counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
@@ -70,7 +71,17 @@ async function cardKey(context: OwnerContext, rawPhone: string): Promise<{ key: 
   return { key: await phoneKey(loyaltyPhoneSecret(context.env), context.req.param("businessId") ?? "", phone), last3: phone.slice(-3) };
 }
 
+/** The card a scanned free-item code names: the guest's signed card token, checked against this phone's business. A token
+ * signed for another business, or with an older key, is refused like an unknown card. */
+async function tokenCardKey(context: OwnerContext, token: string): Promise<string> {
+  const businessId = context.get("counterLock")!.businessId;
+  const key = cardTokenKey(token);
+  if (!key || !await cardTokenValid(loyaltyCardSecret(context.env), businessId, token)) throw new DomainError("card_code_invalid", 404);
+  return key;
+}
+
 const phone = z.string().min(1).max(40);
+const cardCode = z.string().regex(/^[A-Za-z0-9_-]{64}$/);
 const firstName = z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u);
 const key = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 const pin = z.string().min(4).max(12);
@@ -214,6 +225,29 @@ router.post(counter + "/redeem", async (context) => {
   const body = await input(context, z.object({ phone, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
   const card = await cardKey(context, body.phone);
   return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: card.key, expectedRewardsRedeemed: body.expectedRewardsRedeemed,
+    idempotencyKey: body.idempotencyKey }, new Date()) });
+});
+
+// The free-item code from the guest's page (profile-ui/site/free-item-page.ts), scanned by the cashier: the same answer
+// as /lookup. The card must exist; the code holds no phone number, so last3 comes from the card.
+router.post(counter + "/lookup-token", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ token: cardCode }).strict());
+  const key = await tokenCardKey(context, body.token);
+  const result = await lookupCard(context.env.DB, context.req.param("businessId") ?? "", key, new Date());
+  if (!result.card) throw new DomainError("card_not_found", 404);
+  return context.json({ card: result.card, last3: result.card.last3 });
+});
+
+// Gives the free item for a scanned code, with /redeem's rules: a screenshot shown again after the item was given is
+// refused (already_redeemed, or not_enough_stamps once no free item is left).
+router.post(counter + "/redeem-token", async (context) => {
+  const denied = await requireCounter(context, true);
+  if (denied) return denied;
+  const body = await input(context, z.object({ token: cardCode, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
+  const cardKeyHex = await tokenCardKey(context, body.token);
+  return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: cardKeyHex, expectedRewardsRedeemed: body.expectedRewardsRedeemed,
     idempotencyKey: body.idempotencyKey }, new Date()) });
 });
 

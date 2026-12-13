@@ -68,7 +68,7 @@ describe("guest card sharing", () => {
     const answer = { card: { firstName: "Ali", stamps: 1, stampsNeeded: 8, rewardsReady: 0 }, rewardEn: "A free drink", rewardAr: "مشروب مجاني",
       link: { token, url: "https://nextap.example/b/cafe" } };
     // the card link stays out of the message for now (owner, Dec 12): the count goes as text only
-    expect(readOrderStamp(answer, true, "Cafe")).toEqual({ ok: true, card: answer.card, reward: "مشروب مجاني", place: "Cafe", link: null });
+    expect(readOrderStamp(answer, true, "Cafe")).toEqual({ ok: true, card: answer.card, reward: "مشروب مجاني", place: "Cafe", link: null, freeLink: null });
   });
   it("gives the cashier one WhatsApp button showing the guest's number, the message shown under it, no card link and no QR code", async () => {
     const { renderToStaticMarkup } = await import("react-dom/server");

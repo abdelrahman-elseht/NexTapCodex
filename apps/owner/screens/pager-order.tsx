@@ -32,9 +32,10 @@ export type MarkAlready = { by: string; guestCancelled: boolean };
 export type MarkPagerOrder = (orderId: string, action: "done" | "ignore") => Promise<boolean | MarkAlready>;
 export type OrderStampCard = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
 /** Stamps the order on the server with this retry key. `guest` is the number staff typed for a table order (it goes on a
- *  card with the order's name). `link` is the guest's private card address, when one could be made. */
+ *  card with the order's name). `link` is the guest's private card address, when one could be made; `freeLink` the guest's
+ *  free-item page, once a free item is ready. */
 export type StampPagerOrder = (orderId: string, idempotencyKey: string, guest?: { phone: string; firstName?: string }) => Promise<
-  { ok: true; card: OrderStampCard; link?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | { ok: false; error: string; nextStampAt?: string | null }>;
+  { ok: true; card: OrderStampCard; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | { ok: false; error: string; nextStampAt?: string | null }>;
 
 const newStampKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 
@@ -136,7 +137,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
   useLateTick(lateOrder ? [lateOrder] : [], minutesOf);
   const stampKey = useRef(newStampKey());
   const [stamping, setStamping] = useState(false);
-  const [stamped, setStamped] = useState<{ card: OrderStampCard; link?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | null>(null);
+  const [stamped, setStamped] = useState<{ card: OrderStampCard; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | null>(null);
   const [stampError, setStampError] = useState("");
   // The number staff type for a table order; after its stamp it is the number the WhatsApp button opens.
   const [guestPhone, setGuestPhone] = useState("");
@@ -220,7 +221,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
             {stamped.card.rewardsReady > 0 ? (ar ? " · الهدية جاهزة" : " · free item ready") : ""}</p>
           <p className="text-xs text-muted-foreground">{ar ? "تم تسجيل الطلب كمكتمل." : "The order is marked done."}</p>
           {sharePhone && <ShareCard ar={ar} phone={sharePhone} card={{ ...stamped.card, firstName: stamped.card.firstName ?? (order.name || null) }}
-            reward={stamped.reward} place={stamped.place} link={stamped.link} />}
+            reward={stamped.reward} place={stamped.place} link={stamped.link} freeLink={stamped.freeLink} />}
         </div>
       ) : order.stampByPhone ? (
         <form className="grid gap-1.5 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); void stamp(); }}>
