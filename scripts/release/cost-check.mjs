@@ -54,7 +54,7 @@ async function shape(fields, ds) {
   const t = await typeOf(unwrap(f.type));
   const part = async (n) => { const p = t.fields.find((x) => x.name === n); return p ? (await typeOf(unwrap(p.type))).fields.map((x) => x.name) : []; };
   const filterType = unwrap(f.args.find((a) => a.name === "filter").type);
-  return { ds, filterType, filters: (await typeOf(filterType)).inputFields.map((x) => x.name), sum: await part("sum"), max: await part("max"), dims: await part("dimensions") };
+  return { ds, filterType, filters: (await typeOf(filterType)).inputFields.map((x) => x.name), sum: await part("sum"), max: await part("max"), dims: await part("dimensions"), count: t.fields.some((x) => x.name === "count") };
 }
 
 // One query per dataset per UTC day: adaptive datasets limit how wide one query may be.
@@ -69,7 +69,8 @@ async function read(s, agg, fields, dims, from, to) {
     if (s.filters.includes(`${timeKey}_lt`)) filter[`${timeKey}_lt`] = to.toISOString();
     else filter[`${timeKey}_leq`] = new Date(to - 1000).toISOString();
   }
-  const q = `query($a:string!,$f:${s.filterType}){viewer{accounts(filter:{accountTag:$a}){x:${s.ds}(limit:10000,filter:$f){${agg}{${fields.join(" ")}} dimensions{${dims.join(" ")}}}}}}`;
+  const body = [agg === "count" ? "count" : `${agg}{${fields.join(" ")}}`, dims.length ? `dimensions{${dims.join(" ")}}` : ""].join(" ");
+  const q = `query($a:string!,$f:${s.filterType}){viewer{accounts(filter:{accountTag:$a}){x:${s.ds}(limit:10000,filter:$f){${body}}}}}`;
   return (await gql(q, { a: ACCOUNT, f: filter })).viewer.accounts[0].x;
 }
 
@@ -99,12 +100,14 @@ async function main() {
   const fields = await accountFields();
   const S = {};
   for (const ds of ["workersInvocationsAdaptive", "d1AnalyticsAdaptiveGroups", "d1StorageAdaptiveGroups", "durableObjectsInvocationsAdaptiveGroups",
-    "durableObjectsPeriodicGroups", "durableObjectsStorageGroups", "kvOperationsAdaptiveGroups", "r2OperationsAdaptiveGroups", "r2StorageAdaptiveGroups"]) {
+    "durableObjectsPeriodicGroups", "durableObjectsStorageGroups", "kvOperationsAdaptiveGroups", "r2OperationsAdaptiveGroups", "r2StorageAdaptiveGroups",
+    "workersAnalyticsEngineAdaptiveGroups"]) {
     S[ds] = await shape(fields, ds);
     if (!S[ds]) unread.push(`meter ${ds} (not in this account's analytics)`);
   }
-  const extra = fields.map((f) => f.name).filter((n) => /analyticsengine|observability|workerslogs|logs/i.test(n));
-  notes.push(`Analytics Engine and Workers Logs datasets offered: ${extra.length ? extra.join(", ") : "none"}`);
+  notes.push("Workers Logs has no meter in Cloudflare's analytics API: see Billing > Billable Usage in the dashboard. The Workers keep invocation logs off, so only their own log lines count.");
+  const ae = S.workersAnalyticsEngineAdaptiveGroups;
+  if (ae) notes.push(`Analytics Engine meter offers sums [${ae.sum.join(", ")}], dimensions [${ae.dims.join(", ")}], count ${ae.count}`);
   const pick = (s, agg, wanted) => wanted.filter((w) => s?.[agg].includes(w));
 
   for (const day of days) {
@@ -134,6 +137,12 @@ async function main() {
         put(envOf(r.dimensions.namespaceId), "doGbSeconds", ((r.sum.activeTime ?? 0) / 1e6) * 0.125);
       }
     });
+    await tryRead("workersAnalyticsEngineAdaptiveGroups", async (s) => {
+      const dim = ["dataset", "datasetName", "index1"].find((d) => s.dims.includes(d));
+      const field = pick(s, "sum", ["dataPoints", "rows", "sampleInterval"])[0];
+      if (!dim || (!field && !s.count)) throw new Error("no dataset dimension or point count offered");
+      for (const r of await read(s, field ? "sum" : "count", [field], [dim], day, end)) put(environmentOf(r.dimensions[dim]), "aePoints", field ? r.sum[field] : r.count);
+    });
     await tryRead("kvOperationsAdaptiveGroups", async (s) => {
       for (const r of await read(s, "sum", ["requests"], ["namespaceId", "actionType"], day, end)) put(envOf(r.dimensions.namespaceId), kvMeter(r.dimensions.actionType), r.sum.requests);
     });
@@ -145,13 +154,15 @@ async function main() {
     });
   }
   // Storage is a level: the largest size seen yesterday, in GB.
-  const level = async (ds, field, dim, key, toEnv) => {
+  // A meter with no per-resource dimension (Durable Object storage, for one) is counted for the whole account.
+  const level = async (ds, field, wanted, key, toEnv) => {
     const s = S[ds];
     if (!s) return;
     try {
-      for (const r of await read(s, "max", [field], [dim], yStart, today)) {
-        const gb = (r.max[field] ?? 0) / 1e9;
-        add(envs, toEnv(r.dimensions[dim]), key, gb); add(yesterday, toEnv(r.dimensions[dim]), key, gb);
+      const dim = [wanted, "namespaceId", "scriptName"].find((d) => s.dims.includes(d));
+      for (const r of await read(s, "max", [field], dim ? [dim] : [], yStart, today)) {
+        const gb = (r.max[field] ?? 0) / 1e9, env = dim ? toEnv(r.dimensions[dim]) : "whole account";
+        add(envs, env, key, gb); add(yesterday, env, key, gb);
       }
     } catch (e) { unread.push(`meter ${ds} (${e.message})`); }
   };
@@ -169,7 +180,7 @@ async function main() {
 }
 
 function report({ days, from, projected, cost, found }) {
-  const order = ["production", "staging", "demo", "other"].filter((e) => envs[e] || yesterday[e]);
+  const order = ["production", "staging", "demo", "other", "whole account"].filter((e) => envs[e] || yesterday[e]);
   const keys = Object.keys(METERS).filter((k) => order.some((e) => (envs[e]?.[k] ?? 0) > 0));
   const lines = [
     `# Daily cost check`,

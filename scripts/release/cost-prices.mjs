@@ -1,7 +1,9 @@
 // Prices, included amounts and the arithmetic of the daily cost check (scripts/release/cost-check.mjs). No network here,
 // so the unit test checks it. Prices are the Workers Paid plan's, read from Cloudflare's pricing pages on 2026-12-14:
-// Workers, D1, Durable Objects (compute and SQLite storage), KV, R2 standard storage, Analytics Engine and Workers Logs.
+// Workers, D1, Durable Objects (compute and SQLite storage), KV, R2 standard storage and Analytics Engine.
 // Analytics Engine is not billed yet ("Currently, you will not be billed"); it is still counted so the check is ready.
+// Workers Logs has no meter in the analytics API (and moved to Observability pricing on 2026-12-01), so the report
+// points to the dashboard's Billable Usage page for it instead of guessing.
 
 export const PRICES_CHECKED = "2026-12-14";
 export const PLAN_FEE_USD = 5;
@@ -23,7 +25,6 @@ export const METERS = {
   r2ClassB: { label: "R2 class B operations", included: 10e6, perMillion: 0.36 },
   r2StorageGb: { label: "R2 storage GB", included: 10, perUnit: 0.015, storage: true },
   aePoints: { label: "Analytics Engine data points", included: 10e6, perMillion: 0.25 },
-  logEvents: { label: "Workers Logs events", included: 20e6, perMillion: 0.6 },
 };
 
 // Resource names decide the environment, so test data on staging never counts as production.
