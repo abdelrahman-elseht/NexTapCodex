@@ -8,7 +8,7 @@ Prepared 2026-12-13 for Phase 3. **First set up on 2026-12-13** from the demo br
 
 | Worker | Serves | Sign-in |
 |---|---|---|
-| `nextap-staging-staff` | staff app, customer pages (`/b/<slug>`), media, pager and loyalty calls | Cloudflare Access app "NexTap staging staff" (staff only) |
+| `nextap-staging-staff` | staff app, customer pages (`/b/<slug>` and the files they load, read from R2 until step 8), media, pager and loyalty calls | Cloudflare Access app "NexTap staging staff" (staff only) |
 | `nextap-staging-owner` | owner app (`/owner/`) | one-time code emailed by the app to the invited owner (planned; today an Access app "NexTap staging owners") |
 
 Both use staging's own resources and nothing else: D1 `nextap-staging-app`, R2 `nextap-staging-app-public-output` and `nextap-staging-app-private-media`, KV `nextap-staging-app-cache`. With the cost plan they also get the order-check Durable Object class (SQLite storage, declared in each Worker's migrations) and an Analytics Engine dataset for guest taps, both with `nextap-staging-` names. The staff Worker owns the Durable Object class in its migrations; the owner Worker binds to it by the staff Worker's script name and deploys after it, so both use one store; the staff Worker runs the nightly totals and cleanup crons, and invocation logs are off with errors kept. The Phase 1 resources named `nextap-staging-core`, `nextap-staging-public` and `nextap-staging-slug-cache` ([PHASE_1_ENVIRONMENTS.md](PHASE_1_ENVIRONMENTS.md)) are left as they are.

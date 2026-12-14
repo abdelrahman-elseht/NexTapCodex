@@ -78,6 +78,8 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
   const rel = (path) => relative(configDir, join(root, path)).split("\\").join("/");
   const vars = {
     HOSTED_APP: app,
+    // Staging has no hostname in front of R2 yet, so the staff Worker stands in for the static host (app-host.ts).
+    ...(app === "staff" ? { PUBLIC_HOST_FROM_R2: "true" } : {}),
     APP_ENV: "staging",
     LOCAL_TEST_AUTH: "false",
     SITE_SCRIPT_BUNDLE: "true",
@@ -102,7 +104,9 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
     workers_dev: true,
     preview_urls: false,
     observability: { enabled: true },
-    assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: WORKER_FIRST.filter((p) => p !== "/local/*") },
+    assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: [...WORKER_FIRST.filter((p) => p !== "/local/*"),
+      // The page's content-hashed site files are in R2, not in the assets folder (publication-site-assets.ts).
+      ...(app === "staff" ? ["/profile-assets/*"] : [])] },
     vars,
     d1_databases: [{ binding: "DB", database_name: stagingResources.database, database_id: settings.d1Id, migrations_dir: rel("infra/cloudflare/d1/migrations") }],
     r2_buckets: [

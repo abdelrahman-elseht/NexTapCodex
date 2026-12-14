@@ -2,6 +2,10 @@
 // Each slot keeps one stored file, sized at twice the slot's box on the 390px page design: phones (2.6x to 3.3x screens)
 // get a sharp photo from it and desktops scale it down. A product photo and a logo also store a companion file cut from
 // the same upload (see COMPANION_SLOTS).
+/** Longest stored photo id. An id carries its business, page and content hashes (domain/media.ts), so with uuid ids it
+ *  passes 290 characters; 512 leaves room. Every route and validator that takes a photo id uses this limit. */
+export const MEDIA_ASSET_ID_MAX_LENGTH = 512;
+
 export const PHOTO_SLOT_PIXELS = {
   logo: { width: 222, height: 222 }, sticker: { width: 112, height: 112 }, cover: { width: 780, height: 378 },
   service: { width: 646, height: 452 }, offer: { width: 688, height: 430 },

@@ -21,7 +21,7 @@ import { setPageAvailability } from "../domain/pages";
 import { setPageArchived, replaceCard } from "../domain/staff-lifecycle";
 import { publishPage } from "../domain/publication";
 import { isScheduleLive, republishAfterScheduleCancel } from "../domain/schedule-republish";
-import ownerRouter, { input, identifier, revision, scope } from "./owner";
+import ownerRouter, { input, identifier, mediaAssetId, revision, scope } from "./owner";
 import { ownerDiscoveryFenceHeaders } from "./owner-discovery-fences";
 import ownerProfileSettingsRouter from "./owner-profile-settings";
 import ownerShareRouter from "./owner-share";
@@ -37,6 +37,7 @@ import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../profile-ui/site/render-site-page";
 import { assetsSource, fingerprintSitePage, storeSiteAssets } from "../domain/publication-site-assets";
 import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticPageKey, storeSharedStaticFiles } from "../domain/public-static-host";
+import { serveStaticObject } from "../domain/public-static-serve";
 
 type App = { Bindings: Env; Variables: AppVariables };
 
@@ -134,7 +135,7 @@ app.put(page + "/catalog", async (context) => {
       options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(),
       details: z.unknown().optional(),
       visible: z.boolean(), priceVisible: z.boolean(), statusLabels: z.record(z.string(), z.string().max(100)).optional(),
-      imageAssetId: identifier.nullable().optional(), categoryIds: z.array(identifier).max(100).optional(),
+      imageAssetId: mediaAssetId.nullable().optional(), categoryIds: z.array(identifier).max(100).optional(),
       customFields: z.record(z.string(), z.unknown()).optional(),
     })).max(100),
   }));
@@ -467,16 +468,6 @@ async function localDemoPage(env: Env, slug: string, arabic: boolean, pageUrl: s
   await storeSiteAssets(env.PUBLIC_OUTPUT, page.files);
   await storeSharedStaticFiles(env, assetsSource(env.ASSETS));
   return page.html;
-}
-
-async function serveStaticObject(bucket: Env["PUBLIC_OUTPUT"], key: string, ifNoneMatch: string | undefined): Promise<Response | null> {
-  const object = await bucket.get(key);
-  if (!object) return null;
-  const headers = new Headers({ etag: object.httpEtag, "x-content-type-options": "nosniff" });
-  if (object.httpMetadata?.contentType) headers.set("content-type", object.httpMetadata.contentType);
-  if (object.httpMetadata?.cacheControl) headers.set("cache-control", object.httpMetadata.cacheControl);
-  if (ifNoneMatch && ifNoneMatch === object.httpEtag) return new Response(null, { status: 304, headers });
-  return new Response(await object.arrayBuffer(), { headers });
 }
 
 app.put(page + "/media", async (context) => {
