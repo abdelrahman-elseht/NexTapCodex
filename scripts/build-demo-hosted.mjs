@@ -81,6 +81,11 @@ export function demoWranglerConfig(app, { date, d1Id = "local-demo-only", kvId =
       { name: "PAGER_PAGE_LIMITER", namespace_id: "7102", simple: { limit: 30, period: 60 } },
       { name: "PAGER_DEDUPE_LIMITER", namespace_id: "7103", simple: { limit: 1, period: 60 } },
     ],
+    // The page order book (order-book-object.ts): the staff Worker owns the class, the owner Worker reaches the same
+    // objects by the staff Worker's name, so the staff Worker is deployed first.
+    durable_objects: { bindings: [app === "staff" ? { name: "ORDER_BOOK", class_name: "OrderBookObject" }
+      : { name: "ORDER_BOOK", class_name: "OrderBookObject", script_name: `${DEMO_PREFIX}-staff` }] },
+    ...(app === "staff" ? { migrations: [{ tag: "order-book-v1", new_sqlite_classes: ["OrderBookObject"] }] } : {}),
   };
   assertDemoOnly(config);
   return config;
@@ -89,7 +94,8 @@ export function demoWranglerConfig(app, { date, d1Id = "local-demo-only", kvId =
 /** Stops on any resource that is not the demo's own, or on a secret-bearing setting the demo must not have. */
 export function assertDemoOnly(config) {
   const names = [config.name, ...config.d1_databases.map((d) => d.database_name), ...config.r2_buckets.map((b) => b.bucket_name)];
-  const bad = names.filter((name) => !name.startsWith(DEMO_PREFIX));
+  const objectScripts = (config.durable_objects?.bindings ?? []).flatMap((binding) => binding.script_name ? [binding.script_name] : []);
+  const bad = [...names, ...objectScripts].filter((name) => !name.startsWith(DEMO_PREFIX));
   if (bad.length) throw new Error(`build-demo-hosted: not a demo resource: ${bad.join(", ")}`);
   for (const key of ["RESEND_API_KEY", "RESEND_FROM", "CACHE_PURGE_API_TOKEN", "CACHE_PURGE_ZONE_ID", "PUBLIC_PROFILE_ORIGIN", "LOCAL_OWNER_DEMO"]) {
     if (key in config.vars) throw new Error(`build-demo-hosted: the demo must not set ${key}`);

@@ -52,4 +52,7 @@
     { "name": "PAGER_PAGE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
     { "name": "PAGER_DEDUPE_LIMITER", "namespace_id": "1003", "simple": { "limit": 1, "period": 60 } },
   ],
+  // The page order book (workers/phase1-foundation/src/order-book-object.ts): one Durable Object per page.
+  "durable_objects": { "bindings": [{ "name": "ORDER_BOOK", "class_name": "OrderBookObject" }] },
+  "migrations": [{ "tag": "order-book-v1", "new_sqlite_classes": ["OrderBookObject"] }],
 }

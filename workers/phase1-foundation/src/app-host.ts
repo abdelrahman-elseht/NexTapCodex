@@ -5,7 +5,9 @@
 // Unlike the public demo (demo-host.ts) it never adds an identity: any test identity a visitor sends is dropped, and it
 // refuses to answer in local test mode, so a hosted environment can never act as a test user.
 // Only the staff Worker runs the scheduled work, so one database never gets two cron runs.
-// Export only functions and the default handler: Wrangler treats every export of a Worker entry as an entrypoint.
+// Export only functions, the order-check Durable Object class and the default handler: Wrangler treats every export of a
+// Worker entry as an entrypoint.
+export { OrderBookObject } from "./order-book-object";
 import app, { scheduled } from "./index";
 import { isOwnerAppPage } from "./demo-host";
 import type { Env } from "./env";

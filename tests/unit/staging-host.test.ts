@@ -128,6 +128,18 @@ describe("staging Workers' config", () => {
     expect(() => assertStagingOnly({ ...config("owner"), triggers: { crons: ["* * * * *"] } })).toThrow(/only the staff Worker/);
   });
 
+  it("puts the page order book in the staff Worker, reached by name from the owner Worker, and never leaves it out", () => {
+    const staff = config("staff"), owner = config("owner");
+    expect(staff.durable_objects).toEqual({ bindings: [{ name: "ORDER_BOOK", class_name: "OrderBookObject" }] });
+    expect(staff.migrations).toEqual([{ tag: "order-book-v1", new_sqlite_classes: ["OrderBookObject"] }]);
+    expect(owner.durable_objects).toEqual({ bindings: [{ name: "ORDER_BOOK", class_name: "OrderBookObject", script_name: "nextap-staging-staff" }] });
+    expect("migrations" in owner).toBe(false);
+    expect(() => assertStagingOnly({ ...owner, durable_objects: undefined })).toThrow(/ORDER_BOOK binding/);
+    expect(() => assertStagingOnly({ ...owner, migrations: staff.migrations })).toThrow(/only the staff Worker owns/);
+    expect(() => assertStagingOnly({ ...owner, durable_objects: { bindings: [{ name: "ORDER_BOOK", class_name: "OrderBookObject", script_name: "nextap-public-demo-staff" }] } }))
+      .toThrow(/not a staging resource/);
+  });
+
   it("checks the Access settings and requires them for a deploy", () => {
     expect(() => stagingSettings({ ...full, STAGING_ACCESS_ISSUER: "https://evil.example.com" })).toThrow(/cloudflareaccess/);
     expect(() => stagingSettings({ ...full, STAGING_STAFF_ACCESS_AUD: "short" })).toThrow(/audience tag/);

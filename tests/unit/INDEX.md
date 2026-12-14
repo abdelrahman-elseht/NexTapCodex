@@ -12,6 +12,6 @@ Important files: `site-profile-body.test.ts` (bound site profile: empty sections
 
 `wifi-lead-values.test.ts` covers the Wi-Fi form rules checked again on the server (Egyptian mobile numbers, emails, Instagram links).
 
-`order-limits.test.ts` covers the owner's order limits (defaults 3 and 2, the 1 to 20 and 0 to 30 bounds, fallback for invalid values) and the form's English and Arabic words. `late-order.test.ts` covers the late-order rule (before, at and after the minutes, answered, missing setting means 5, the 1 to 60 limits) and counter mode marking an order answered.
+`order-book.test.ts` covers the page order book: the schema version kept in the object, the key counter seeded from the stored maximum, nightly totals per local day (written once, a missed night caught up), the nightly wake time around a clock change, and the object's alarm (totals, cleanup, sleep when empty). `order-limits.test.ts` covers the owner's order limits (defaults 3 and 2, the 1 to 20 and 0 to 30 bounds, fallback for invalid values) and the form's English and Arabic words. `late-order.test.ts` covers the late-order rule (before, at and after the minutes, answered, missing setting means 5, the 1 to 60 limits) and counter mode marking an order answered.
 
 Navigation: Parent [tests index](../INDEX.md).
