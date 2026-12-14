@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { logRequestCompleted, logRequestFailure, type LogSink } from "../../workers/phase1-foundation/src/security/logger";
+import { logRequestCompleted, logRequestFailure, shouldLogRequest, type LogSink } from "../../workers/phase1-foundation/src/security/logger";
 
 describe("phase 1 structured request logger", () => {
   it("writes one allowlisted completion event without query or route identifiers", () => {
@@ -55,5 +55,11 @@ describe("phase 1 structured request logger", () => {
       errorName: "DatabaseError",
     });
     expect(lines[0]).not.toMatch(/card-token-123|private|secret-token|Authorization|bearer-secret/);
+  });
+
+  it("logs only server failures (error-only logs)", () => {
+    expect([200, 204, 302, 400, 404, 429].map(shouldLogRequest)).toEqual([false, false, false, false, false, false]);
+    expect([500, 502, 503].map(shouldLogRequest)).toEqual([true, true, true]);
+    expect(shouldLogRequest(Number.NaN)).toBe(true);
   });
 });

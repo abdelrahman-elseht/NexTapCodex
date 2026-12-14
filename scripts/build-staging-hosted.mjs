@@ -106,7 +106,8 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
     workers_dev: true,
     preview_urls: false,
     placement: { region: STAGING_PLACEMENT_REGION },
-    observability: { enabled: true },
+    // Error-only logs (Phase 3 cost plan): no per-request invocation line; console.error and console.warn still kept.
+    observability: { enabled: true, logs: { enabled: true, invocation_logs: false, head_sampling_rate: 1 } },
     assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: WORKER_FIRST.filter((p) => p !== "/local/*") },
     vars,
     d1_databases: [{ binding: "DB", database_name: stagingResources.database, database_id: settings.d1Id, migrations_dir: rel("infra/cloudflare/d1/migrations") }],

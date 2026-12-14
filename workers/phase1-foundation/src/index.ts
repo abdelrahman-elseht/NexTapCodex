@@ -7,7 +7,7 @@ import type { AppVariables, Env } from "./env";
 import type { Context } from "hono";
 import { authenticateStaff, requireCapability } from "./security/identity";
 import { safeRequestPath } from "./security/redaction";
-import { logRequestCompleted, logRequestFailure } from "./security/logger";
+import { logRequestCompleted, logRequestFailure, shouldLogRequest } from "./security/logger";
 import type { BusinessProfileViewModel } from "./profile-ui/profile-view-model";
 import { northsideDemoProfile } from "./profile-ui/demo-fixtures";
 import { renderSitePage, renderSitePageRaw } from "./profile-ui/site/render-site-page";
@@ -42,7 +42,7 @@ app.use("*", async (context, next) => {
   context.set("requestFailed", false);
   await next();
   context.header("x-request-id", context.get("requestId"));
-  if (!context.get("requestFailed")) logRequestCompleted({ requestId: context.get("requestId"), method: context.req.method,
+  if (!context.get("requestFailed") && shouldLogRequest(context.res.status)) logRequestCompleted({ requestId: context.get("requestId"), method: context.req.method,
     pathname: new URL(context.req.url).pathname, statusCode: context.res.status, elapsedMs: Date.now() - startedAt });
 });
 
@@ -380,11 +380,11 @@ app.notFound((context) => context.json({ error: "not_found", requestId: context.
 app.onError((error, context) => {
   context.set("requestFailed", true);
   const errorCode = error instanceof DomainError ? error.code : error instanceof SyntaxError || error instanceof ZodError ? "invalid_request" : undefined;
-  logRequestFailure({ requestId: context.get("requestId") ?? "unknown", method: context.req.method,
-    pathname: new URL(context.req.url).pathname,
-    statusCode: error instanceof DomainError ? error.status : error instanceof SyntaxError || error instanceof ZodError ? 400 : 500,
+  const statusCode = error instanceof DomainError ? error.status : error instanceof SyntaxError || error instanceof ZodError ? 400 : 500;
+  if (shouldLogRequest(statusCode)) logRequestFailure({ requestId: context.get("requestId") ?? "unknown", method: context.req.method,
+    pathname: new URL(context.req.url).pathname, statusCode,
     elapsedMs: Date.now() - (context.get("requestStartedAt") ?? Date.now()),
-    ...(errorCode ? { errorCode } : {}), errorName: error instanceof Error ? error.name : "unknown" });
+    ...(errorCode ? { errorCode } : {}), errorName: error instanceof Error ? error.name : "unknown" }, console.error);
   if (error instanceof DomainError || error instanceof SyntaxError || error instanceof ZodError) return domainErrorResponse(context, error);
   return context.json({ error: "internal_error", requestId: context.get("requestId") }, 500);
 });
