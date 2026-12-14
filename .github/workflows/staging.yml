@@ -4,8 +4,10 @@
 # "staging" only admits release/staging and the demo branch. It never names a production or demo resource
 # (scripts/build-staging-hosted.mjs stops if it would). Guide: infra/cloudflare/STAGING.md.
 # Run by hand on release/staging, it can also list the staging Workers' versions or roll both back (RELEASE.md, "Roll back"),
-# and work on staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md): backup and nightly-totals only read; restore-plan reads and
-# rehearses on a copy; restore-apply WRITES one café's rows back to a backup, and only when confirm repeats the slug.
+# and work on staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md): backup-bucket makes the private backup bucket once;
+# backup reads D1 and stores the export in that bucket; nightly-totals only reads; restore-plan reads and rehearses on a
+# copy; restore-apply WRITES one café's rows back to a backup, and only when confirm repeats the slug. The repository is
+# public, so exports never go to artifacts or logs: they stay in the private bucket, and export links are never printed.
 name: Staging
 
 on:
@@ -14,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "deploy: test and deploy release/staging. versions: list the staging Workers' versions. rollback: put both staging Workers on the versions below. backup, nightly-totals, restore-plan, restore-apply: staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md)."
+        description: "deploy: test and deploy release/staging. versions: list the staging Workers' versions. rollback: put both staging Workers on the versions below. backup-bucket, backup, nightly-totals, restore-plan, restore-apply: staging's D1 and its private backups (docs/runbooks/RESTORE_ONE_CAFE.md)."
         type: choice
-        options: [deploy, versions, rollback, backup, nightly-totals, restore-plan, restore-apply]
+        options: [deploy, versions, rollback, backup-bucket, backup, nightly-totals, restore-plan, restore-apply]
         default: deploy
       staff_version:
         description: "rollback only: the staff Worker version ID to run (empty: the version before the current one)"
@@ -188,15 +190,16 @@ jobs:
           done | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md). Wrangler runs outside the checkout, so it reads no config file and
-  # only the database name picks the database. Exports hold staging test data only and are kept 14 days.
+  # only the database and bucket names pick them. Exports hold staging test data only. They live in the private bucket
+  # nextap-staging-backups (no public access, every file deleted after 30 days), never in artifacts or this public log:
+  # hide() blanks any link Wrangler prints, because an export's download link opens the whole database.
   data:
-    if: github.ref == 'refs/heads/release/staging' && github.event_name == 'workflow_dispatch' && contains(fromJSON('["backup","nightly-totals","restore-plan","restore-apply"]'), inputs.action)
+    if: github.ref == 'refs/heads/release/staging' && github.event_name == 'workflow_dispatch' && contains(fromJSON('["backup-bucket","backup","nightly-totals","restore-plan","restore-apply"]'), inputs.action)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: staging
     permissions:
       contents: read
-      actions: read
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
@@ -205,7 +208,11 @@ jobs:
       BACKUP_RUN: ${{ inputs.backup_run }}
       CONFIRM: ${{ inputs.confirm }}
       DB: nextap-staging-app
+      BUCKET: nextap-staging-backups
       WRANGLER_SEND_METRICS: "false"
+    defaults:
+      run:
+        shell: bash --noprofile --norc -eo pipefail {0}
     steps:
       - name: Check the Cloudflare token and the inputs
         run: |
@@ -228,7 +235,19 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci --no-audit --no-fund
+      - name: Make the private backup bucket (WRITES once; changes nothing else)
+        if: env.ACTION == 'backup-bucket'
+        working-directory: ${{ runner.temp }}
+        run: |
+          w="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          if "$w" r2 bucket info "$BUCKET" > /dev/null 2>&1; then echo "$BUCKET already exists."; else "$w" r2 bucket create "$BUCKET"; fi
+          if ! "$w" r2 bucket lifecycle list "$BUCKET" | grep -q delete-after-30-days; then
+            "$w" r2 bucket lifecycle add "$BUCKET" delete-after-30-days --expire-days 30 --abort-multipart-days 1 -y
+          fi
+          "$w" r2 bucket lifecycle list "$BUCKET" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$w" r2 bucket dev-url get "$BUCKET" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Time Travel point now (read-only)
+        if: env.ACTION != 'backup-bucket'
         working-directory: ${{ runner.temp }}
         run: |
           "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" d1 time-travel info "$DB" | tee timetravel-before.txt
@@ -244,26 +263,27 @@ jobs:
           echo '### Stamps and phones' >> "$GITHUB_STEP_SUMMARY"
           q "SELECT (SELECT count(*) FROM loyalty_cards c JOIN business_pages p ON p.business_id = c.business_id WHERE p.slug = '$SLUG') AS cards, (SELECT coalesce(sum(c.stamps), 0) FROM loyalty_cards c JOIN business_pages p ON p.business_id = c.business_id WHERE p.slug = '$SLUG') AS stamps, (SELECT count(*) FROM loyalty_events e JOIN business_pages p ON p.business_id = e.business_id WHERE p.slug = '$SLUG') AS stamp_events, (SELECT count(*) FROM pager_push_subscriptions s JOIN business_pages p ON p.id = s.page_id WHERE p.slug = '$SLUG') AS pager_phones"
       - name: Export staging's D1 (read-only)
-        if: env.ACTION != 'nightly-totals'
+        if: env.ACTION == 'backup' || startsWith(env.ACTION, 'restore-')
         working-directory: ${{ runner.temp }}
         run: |
+          hide() { sed -E 's#https?://[^[:space:]]+#[link hidden]#g'; }
           mkdir -p d1
           name=$([ "$ACTION" = backup ] && echo backup || echo before)
-          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" d1 export "$DB" --remote --output "d1/$name.sql"
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" d1 export "$DB" --remote --output "d1/$name.sql" 2>&1 | hide
           ls -l d1
-      - uses: actions/upload-artifact@v4
+      - name: Keep the backup in the private bucket
         if: env.ACTION == 'backup'
-        with:
-          name: staging-d1-backup
-          path: ${{ runner.temp }}/d1/backup.sql
-          retention-days: 14
-      - uses: actions/download-artifact@v4
+        working-directory: ${{ runner.temp }}
+        run: |
+          gzip -9 d1/backup.sql
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" r2 object put "$BUCKET/d1/$GITHUB_RUN_ID.sql.gz" --file d1/backup.sql.gz --content-type application/gzip --remote 2>&1 | sed -E 's#https?://[^[:space:]]+#[link hidden]#g'
+          echo "Backup kept privately as d1/$GITHUB_RUN_ID.sql.gz in $BUCKET for 30 days. Restore with backup_run = $GITHUB_RUN_ID." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Fetch the backup from the private bucket
         if: startsWith(env.ACTION, 'restore-')
-        with:
-          name: staging-d1-backup
-          run-id: ${{ inputs.backup_run }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/d1
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" r2 object get "$BUCKET/d1/$BACKUP_RUN.sql.gz" --file d1/backup.sql.gz --remote 2>&1 | sed -E 's#https?://[^[:space:]]+#[link hidden]#g'
+          gunzip d1/backup.sql.gz
       - name: Plan the restore and rehearse it on a copy (read-only)
         if: startsWith(env.ACTION, 'restore-')
         run: |
@@ -272,16 +292,18 @@ jobs:
         if: env.ACTION == 'restore-apply'
         working-directory: ${{ runner.temp }}
         run: |
+          hide() { sed -E 's#https?://[^[:space:]]+#[link hidden]#g'; }
           w="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
-          "$w" d1 execute "$DB" --remote --file d1/restore.sql -y
-          "$w" d1 export "$DB" --remote --output d1/after.sql
+          "$w" d1 execute "$DB" --remote --file d1/restore.sql -y 2>&1 | hide
+          "$w" d1 export "$DB" --remote --output d1/after.sql 2>&1 | hide
       - name: Check the restore
         if: env.ACTION == 'restore-apply'
         run: |
           node scripts/release/restore-one-cafe.mjs verify --backup "$RUNNER_TEMP/d1/backup.sql" --before "$RUNNER_TEMP/d1/before.sql" --after "$RUNNER_TEMP/d1/after.sql" --slug "$SLUG" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - name: Keep the restore files in the private bucket
         if: always() && startsWith(env.ACTION, 'restore-')
-        with:
-          name: staging-d1-${{ inputs.action }}
-          path: ${{ runner.temp }}/d1/
-          retention-days: 14
+        working-directory: ${{ runner.temp }}
+        run: |
+          rm -f d1/backup.sql
+          tar -czf restore-files.tar.gz -C d1 .
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" r2 object put "$BUCKET/restore/$GITHUB_RUN_ID-$ACTION.tar.gz" --file restore-files.tar.gz --content-type application/gzip --remote 2>&1 | sed -E 's#https?://[^[:space:]]+#[link hidden]#g'
