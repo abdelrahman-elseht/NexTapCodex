@@ -167,12 +167,14 @@ const products = [
   item("chocolate-muffin", "Chocolate muffin", "مافن شوكولاتة", 55, cat.pastry, t("Dark chocolate muffin with a soft centre.", "مافن شوكولاتة غامقة بقلب طري."), [warm]),
   item("egg-sandwich", "Egg and cheese sandwich", "ساندويتش بيض وجبنة", 95, cat.breakfast, t("Soft scrambled eggs and cheddar, served warm.", "بيض مخفوق وشيدر، يقدم سخن."), [bread, addOns]),
 ];
-const before = await must("read menu", await api("GET", `${P}/catalog`));
-const saved = await must("save menu", await api("PUT", `${P}/catalog`, { expectedRevision: before.revision, categories, products }));
+const catalogRevision = async () => (await d1(D1_ID, "SELECT revision FROM page_catalogs WHERE page_id=?", [PAGE]))[0]?.revision;
+const before = await catalogRevision();
+log("menu draft revision found:", Number.isInteger(before));
+const saved = await must("save menu", await api("PUT", `${P}/catalog`, { expectedRevision: before, categories, products }));
 const menu = await must("read saved menu", await api("GET", `${P}/catalog`));
 log("menu:", menu.categories.length, "categories,", menu.products.length, "items,", menu.products.filter((p) => p.imageAssetId).length, "with photos,",
   menu.products.reduce((n, p) => n + p.options.length, 0), "option groups");
-await must("publish menu", await api("POST", `${P}/catalog/publish`, { expectedRevision: menu.revision }));
+await must("publish menu", await api("POST", `${P}/catalog/publish`, { expectedRevision: await catalogRevision() }));
 void saved;
 
 // ---- 5. page ----
