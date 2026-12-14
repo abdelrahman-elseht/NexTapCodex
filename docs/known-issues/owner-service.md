@@ -150,10 +150,10 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **See the hours grouping locally:** open `/local/preview/site?hours=weekly` (add `&lang=ar` for Arabic). The demo's own week is applied as a live weekly schedule, so rows read "Sunday", "Mon – Fri", "Saturday". Nothing is published.
 - **Regression guard:** `tests/integration/phase1-schedule-cancel-republish.test.ts`, `tests/unit/phase1-schedule-effects.test.ts`, `tests/ui/owner/schedule-labels.test.ts`, and the `?hours=weekly` case in `tests/integration/phase1-worker-runtime.test.ts`.
 
-## Tap counter: products not counted, and taps can be sent by anyone (Phase 3 task 5)
+## Tap counter: taps can be sent by anyone (Phase 3 task 5)
 
 - **Status:** Open, by design for now (2026-12-14).
-- **Products:** the owner can pick menu items to track, but the report shows 0 for them. Published pages do not mark products (`publication.ts` passes no eligible products), and marking them needs a few bytes over `catalog.js`'s size budget, which only the owner can raise.
-- **Open endpoint:** `/api/taps` takes a summary from any visitor, like any page counter. Each summary counts at most 20 taps per button and is dropped unless the page tracks that button, so a script can raise one page's numbers but cannot write elsewhere or reach D1.
+- **Products:** fixed 2026-12-14 by the tier plan's step 2 (task 11): tier 3 and 4 pages mark every menu item (`data-i` in `catalog.js`) and the counter counts them.
+- **Open endpoint:** `/api/taps` takes a summary from any visitor, like any page counter. Each summary counts at most 20 taps per button or item, and only tier 3 and 4 pages are rolled up, so a script can raise one page's numbers but cannot write elsewhere or reach D1.
 - **First run on staging:** the Analytics SQL binding is new and has no local version, so the rollup's real query is checked only on staging. If it fails there, the log shows `tap_rollup_failed`; the fallback is a read-only "Account Analytics Read" token as the secret `ANALYTICS_READ_TOKEN` with `ANALYTICS_ACCOUNT_ID`.
 - **Regression guard:** `tests/unit/taps.test.ts`, `tests/integration/phase1-security-routes.test.ts` (report), `tests/integration/phase1-profile-tracking-render.test.ts` (beacon on the published page).
