@@ -1,6 +1,6 @@
 # Staging: a push to release/staging (a merge you approve, infra/cloudflare/RELEASE.md) runs the test gate first and
 # deploys only when it passes: D1 migrations, then the staff Worker, then the owner Worker, then their secrets, on
-# staging's own D1, R2 and KV, behind Cloudflare Access. Agent branches never deploy here: the GitHub environment
+# staging's own D1, R2 and KV. Staff sign in through Cloudflare Access, owners with an emailed code. Agent branches never deploy here: the GitHub environment
 # "staging" only admits release/staging and the demo branch. It never names a production or demo resource
 # (scripts/build-staging-hosted.mjs stops if it would). Guide: infra/cloudflare/STAGING.md.
 name: Staging
@@ -36,7 +36,6 @@ jobs:
       # Optional: the Access settings are looked up on the account when these are empty.
       STAGING_ACCESS_ISSUER: ${{ vars.STAGING_ACCESS_ISSUER }}
       STAGING_STAFF_ACCESS_AUD: ${{ vars.STAGING_STAFF_ACCESS_AUD }}
-      STAGING_OWNER_ACCESS_AUD: ${{ vars.STAGING_OWNER_ACCESS_AUD }}
       STAGING_RESEND_FROM: ${{ vars.STAGING_RESEND_FROM }}
       WRANGLER_SEND_METRICS: "false"
     steps:
@@ -67,6 +66,10 @@ jobs:
         run: npx wrangler deploy --config .wrangler/staging-hosted/staff/wrangler.json
       - name: 3. Owner Worker
         run: npx wrangler deploy --config .wrangler/staging-hosted/owner/wrangler.json
+      # Owners now sign in with an emailed code, so their old Access app goes. If the token may not edit Access, the
+      # deploy still stands: owners then pass the old Access screen before the code screen until the app is removed.
+      - name: Remove the old owner Access app
+        run: node scripts/release/remove-owner-access.mjs || echo "::warning::Could not remove the \"NexTap staging owners\" Access app; remove it in Cloudflare Zero Trust (infra/cloudflare/STAGING.md)."
       # Pager push keys, the invitation key and the loyalty key: made once, kept after (scripts/staging-secrets.mjs).
       # Optional STAGING_* secrets replace them; STAGING_RESEND_API_KEY turns on invitation emails. No value is printed.
       - name: 4. Secrets

@@ -1,10 +1,11 @@
 // Owns the build of real staging: two Workers on staging's own D1, R2 and KV, one with the staff app (and the customer
-// page) and one with the owner app, both behind Cloudflare Access sign-in and checked by the app (security/identity.ts).
+// page) and one with the owner app. Staff sign in through Cloudflare Access; owners sign in with a code emailed by the
+// owner Worker itself (routes/owner-sign-in.ts), so the owner Worker has no Access app. The app checks both (security/identity.ts).
 // It is not the public demo: no test identities, no demo seed, no open access. Front door: src/app-host.ts.
 // For each app it writes, under .wrangler/staging-hosted/<app>/, the asset folder (the minified public folder,
 // build-demo-public.mjs, plus dist/apps/<app>) and wrangler.json. Run `npm run build:apps` first.
-//   node scripts/build-staging-hosted.mjs                    builds both; without the Access settings staging is locked
-//                                                            (every staff and owner call answers 401), as on its first deploy
+//   node scripts/build-staging-hosted.mjs                    builds both; without the Access settings every staff call
+//                                                            answers 401, as on its first deploy
 //   node scripts/build-staging-hosted.mjs --require-access   builds both and stops unless every Access setting is given
 //   node scripts/build-staging-hosted.mjs --migrate (--local|--remote)   applies the D1 migrations (no seed data)
 //   node scripts/build-staging-hosted.mjs --resources
@@ -12,7 +13,7 @@
 //     STAGING_D1_ID=..., STAGING_KV_ID=... and STAGING_WORKERS_SUBDOMAIN=... lines for the deploy workflow's environment.
 //     Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it only ever names nextap-staging-* resources.
 // Settings it reads (none is a secret): STAGING_D1_ID, STAGING_KV_ID, STAGING_WORKERS_SUBDOMAIN, STAGING_ACCESS_ISSUER
-// (https://<team>.cloudflareaccess.com), STAGING_STAFF_ACCESS_AUD, STAGING_OWNER_ACCESS_AUD, STAGING_RESEND_FROM.
+// (https://<team>.cloudflareaccess.com), STAGING_STAFF_ACCESS_AUD, STAGING_RESEND_FROM.
 // Secrets (pager keys, invitation and loyalty keys, mail key) are Worker secrets only: scripts/staging-secrets.mjs.
 // Excludes production and the public demo: every name is nextap-staging-*, and the build stops on any other, on a demo
 // or local test setting, or on a secret written into the config.
@@ -41,7 +42,7 @@ export const STAGING_SECRET_NAMES = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "V
   "LOYALTY_PHONE_KEY", "LOYALTY_CARD_KEY", "RESEND_API_KEY", "CACHE_PURGE_API_TOKEN"];
 const FORBIDDEN_VARS = [...STAGING_SECRET_NAMES, "DEMO_APP", "LOCAL_DEMO_PAGE_SLUG", "LOCAL_OWNER_DEMO", "LOCAL_OWNER_DEMO_DATABASE_NAME",
   "LOCAL_OWNER_DEMO_PERSIST_DIRECTORY"];
-const ACCESS_SETTINGS = ["STAGING_ACCESS_ISSUER", "STAGING_STAFF_ACCESS_AUD", "STAGING_OWNER_ACCESS_AUD"];
+const ACCESS_SETTINGS = ["STAGING_ACCESS_ISSUER", "STAGING_STAFF_ACCESS_AUD"];
 
 /** The Access, address and mail settings from the environment, checked; missing ones stay empty. */
 export function stagingSettings(env = process.env, { requireAccess = false } = {}) {
@@ -52,17 +53,13 @@ export function stagingSettings(env = process.env, { requireAccess = false } = {
     subdomain: value("STAGING_WORKERS_SUBDOMAIN"),
     issuer: value("STAGING_ACCESS_ISSUER").replace(/\/$/, ""),
     staffAud: value("STAGING_STAFF_ACCESS_AUD"),
-    ownerAud: value("STAGING_OWNER_ACCESS_AUD"),
     resendFrom: value("STAGING_RESEND_FROM"),
   };
   if (settings.subdomain && !/^[a-z0-9-]+$/.test(settings.subdomain)) throw new Error("build-staging-hosted: STAGING_WORKERS_SUBDOMAIN is not a workers.dev subdomain");
   if (settings.issuer && !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(settings.issuer)) {
     throw new Error("build-staging-hosted: STAGING_ACCESS_ISSUER must be https://<team>.cloudflareaccess.com");
   }
-  for (const [name, aud] of [["STAGING_STAFF_ACCESS_AUD", settings.staffAud], ["STAGING_OWNER_ACCESS_AUD", settings.ownerAud]]) {
-    if (aud && !/^[a-f0-9]{64}$/.test(aud)) throw new Error(`build-staging-hosted: ${name} is not an Access application audience tag`);
-  }
-  if (settings.staffAud && settings.staffAud === settings.ownerAud) throw new Error("build-staging-hosted: staff and owner need two Access applications");
+  if (settings.staffAud && !/^[a-f0-9]{64}$/.test(settings.staffAud)) throw new Error("build-staging-hosted: STAGING_STAFF_ACCESS_AUD is not an Access application audience tag");
   if (requireAccess) {
     const missing = [...ACCESS_SETTINGS, "STAGING_WORKERS_SUBDOMAIN"].filter((name) => !value(name));
     if (missing.length) throw new Error(`build-staging-hosted: missing ${missing.join(", ")} (infra/cloudflare/STAGING.md)`);
@@ -88,11 +85,9 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
     SUPABASE_ENABLED: "false",
     DIAGNOSTICS_ENABLED: "false",
     CRON_SUBREQUEST_LIMIT: "10000",
-    // Both Workers know both Access applications: the staff Worker checks staff tokens and the owner Worker owner tokens,
-    // and each refuses the other's (a different audience).
-    ...(settings.issuer ? { CLOUDFLARE_ACCESS_ISSUER: settings.issuer, OWNER_ACCESS_ISSUER: settings.issuer } : {}),
+    // Staff calls need the staff Access token on either Worker. Owners sign in with an emailed code, so no OWNER_ACCESS_*.
+    ...(settings.issuer ? { CLOUDFLARE_ACCESS_ISSUER: settings.issuer } : {}),
     ...(settings.staffAud ? { CLOUDFLARE_ACCESS_AUD: settings.staffAud } : {}),
-    ...(settings.ownerAud ? { OWNER_ACCESS_AUD: settings.ownerAud } : {}),
     ...(settings.subdomain ? {
       PUBLIC_PROFILE_ORIGIN: origin("staff", settings.subdomain),
       OWNER_INVITATION_URL_TEMPLATE: `${origin("owner", settings.subdomain)}/owner/invitations/{{token}}`,
@@ -120,6 +115,8 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
       { name: "PAGER_IP_LIMITER", namespace_id: "7201", simple: { limit: 15, period: 60 } },
       { name: "PAGER_PAGE_LIMITER", namespace_id: "7202", simple: { limit: 30, period: 60 } },
       { name: "PAGER_DEDUPE_LIMITER", namespace_id: "7203", simple: { limit: 1, period: 60 } },
+      // Owner sign-in code requests and checks per network address (routes/owner-sign-in.ts).
+      { name: "OWNER_SIGN_IN_IP_LIMITER", namespace_id: "7204", simple: { limit: 10, period: 60 } },
     ],
     // Scheduled work runs once per database: on the staff Worker only (app-host.ts ignores it elsewhere too).
     ...(app === "staff" ? { triggers: { crons: ["*/5 * * * *", "0 * * * *"] } } : {}),
