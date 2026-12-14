@@ -40,4 +40,11 @@ describe("branch tap links", () => {
     expect(card).toContain(northsideDemoProfile.cover.src);
     expect(card).toContain('alt="A"');
   });
+
+  it("spreads fewer than five quick actions across the row and keeps the demo's five at their pitch", () => {
+    const lefts = (html: string) => [...html.matchAll(/<a class="qa"[^>]*style="left:([\d.]+)px;/g)].map((m) => Number(m[1]));
+    expect(lefts(renderSiteProfileBody(northsideDemoProfile))).toEqual([0, 72, 144, 216, 288]);
+    const three = { ...northsideDemoProfile, wifi: undefined, actions: { ...northsideDemoProfile.actions, reviews: "" } };
+    expect(lefts(renderSiteProfileBody(three))).toEqual([0, 145, 290]);
+  });
 });

@@ -8,6 +8,8 @@ import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks
 import { siteCopy, type SiteCopyLanguage } from "./site-copy";
 
 const quickSlot = 72;   // the prototype's tile pitch: 68px tiles with 4px gaps
+const quickTileWidth = 68;
+const quickRowWidth = 358;   // .qa-row's width
 
 function brandBar(name: string, language: SiteCopyLanguage): string {
   const align = language === "ar" ? "right" : "left";
@@ -133,19 +135,24 @@ function quickTiles(model: BusinessProfileViewModel, ed: EditorMarks): string[] 
   if (model.contact.whatsapp) tiles.push({ action: "whatsapp", label: "WHATSAPP", href: model.contact.whatsapp, icon: "whatsapp", aria: "WhatsApp" });
   tiles.push({ action: "directions", label: "DIRECTIONS", href: model.actions.directions, icon: "directions", aria: "Directions" });
   if (model.actions.reviews) tiles.push({ action: "reviews", label: "REVIEWS", href: model.actions.reviews, icon: "google", aria: "Reviews" });
+  // Five tiles fill the row at the prototype's pitch. Fewer tiles spread across the same row (first at the start, last at
+  // the end), so a café without Reviews or Wi-Fi doesn't get a row bunched at one side with an empty gap after it.
+  const count = tiles.length + (model.wifi ? 1 : 0);
+  const pitch = count >= 5 ? quickSlot : count > 1 ? (quickRowWidth - quickTileWidth) / (count - 1) : 0;
+  const offset = count === 1 ? (quickRowWidth - quickTileWidth) / 2 : 0;
+  const at = (index: number) => `${edge}:${+(offset + index * pitch).toFixed(2)}px;`;
   return tiles.map((tile, index): string => {
-    const left = `${edge}:${index * quickSlot}px;`;
+    const left = at(index);
     const body = tile.label === "DIRECTIONS"
       ? `<span class="abs" style="${edge}:22px; top:7.5px; width:24px; height:24px; overflow:hidden;"><span class="abs" style="${edge}:4px; top:2px; width:16px; height:20px;"><span class="abs" style="${edge}:-1px; top:-1px; width:18px; height:22px;">${siteGlyph("directions", "qa-directions")}</span></span></span>`
       : siteGlyph(tile.icon, "qa-icon");
     return `<a class="qa" href="${safeHref(tile.href)}" style="${left}" aria-label="${copy(tile.aria)}"${analyticsAttr(model.analyticsActions, tile.action)}>${body}<span class="qa-label">${copy(tile.label)}</span></a>`;
-  }).concat(model.wifi ? [wifiTile(model, tiles.length, ed)] : []);
+  }).concat(model.wifi ? [wifiTile(model, at(tiles.length), ed)] : []);
 }
 
-function wifiTile(model: BusinessProfileViewModel, index: number, ed: EditorMarks): string {
+function wifiTile(model: BusinessProfileViewModel, left: string, ed: EditorMarks): string {
   const copy = siteCopy(model.language);
-  const edge = inlineStart(model.language);
-  return `<a class="qa" id="wifi-qa" href="#wifi" data-md-trigger aria-controls="wifi-sheet" aria-haspopup="dialog" aria-label="${copy("Wi-Fi")}" style="${edge}:${index * quickSlot}px;"${sectionAttrs(ed, "wifi", true)}${analyticsAttr(model.analyticsActions, "wifi")}>${siteGlyph("wifi", "qa-icon")}<span class="qa-label">${copy("WI-FI")}</span></a>`;
+  return `<a class="qa" id="wifi-qa" href="#wifi" data-md-trigger aria-controls="wifi-sheet" aria-haspopup="dialog" aria-label="${copy("Wi-Fi")}" style="${left}"${sectionAttrs(ed, "wifi", true)}${analyticsAttr(model.analyticsActions, "wifi")}>${siteGlyph("wifi", "qa-icon")}<span class="qa-label">${copy("WI-FI")}</span></a>`;
 }
 
 function quickActions(model: BusinessProfileViewModel, ed: EditorMarks): string {
