@@ -33,4 +33,19 @@ describe("branch tap links", () => {
     const html = renderSiteProfileBody({ ...northsideDemoProfile, branches: [{ ...branch, directionsHref: "" }] });
     expect(html).toContain('<article class="photo-card" style="width:323px; height:226px;"');
   });
+
+  it("shows the café's cover on a branch with no photo of its own", () => {
+    const html = renderSiteProfileBody({ ...northsideDemoProfile, branches: [branch] });
+    const card = /<a class="photo-card"[^>]*>([\s\S]*?)<\/a>/.exec(html)?.[1] ?? "";
+    expect(card).toContain(northsideDemoProfile.cover.src);
+    expect(card).toContain('alt="A"');
+  });
+
+  it("spreads fewer than five quick actions across the row and keeps the demo's five at their pitch", () => {
+    const lefts = (html: string) => [...html.matchAll(/<a class="qa"[^>]*style="left:([\d.]+)px;/g)].map((m) => Number(m[1]));
+    expect(lefts(renderSiteProfileBody(northsideDemoProfile))).toEqual([0, 72, 144, 216, 288]);
+    const three: typeof northsideDemoProfile = { ...northsideDemoProfile, actions: { ...northsideDemoProfile.actions, reviews: "" } };
+    delete three.wifi;
+    expect(lefts(renderSiteProfileBody(three))).toEqual([0, 145, 290]);
+  });
 });

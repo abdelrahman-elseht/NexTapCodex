@@ -24,3 +24,5 @@
 .offers .nextap-editor-add-offer{height:auto;align-self:stretch}
 .nextap-editor-add-chip{flex:0 0 auto;align-self:center;display:grid;place-items:center;height:44px;padding:0 14px;box-sizing:border-box;border:1.5px dashed currentColor;border-radius:999px;color:inherit;font:600 13px/1 system-ui,sans-serif;cursor:pointer}
 .nextap-editor-sample{pointer-events:none}
+/* The example offer (no offers yet) carries a sample photo, like the sample services, so it never shows as an empty dark card. */
+.offer.nextap-editor-sample{background:rgb(var(--g-base)) url(/profile-assets/site/assets/croissant-offer.avif) center/cover no-repeat}
