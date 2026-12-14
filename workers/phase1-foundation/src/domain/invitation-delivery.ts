@@ -1,6 +1,7 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import type { Env } from "../env";
 import { DomainError } from "./errors";
+import { renderInvitationEmail, type InvitationEmailInput } from "./invitation-email";
 
 export type InvitationDeliveryStatus = "pending" | "processing" | "sent" | "failed" | "unknown";
 
@@ -84,10 +85,13 @@ export async function deliverInvitation(env: Pick<Env, "RESEND_API_KEY" | "RESEN
   const key = requireSecret(env.INVITATION_TOKEN_ENCRYPTION_KEY, "INVITATION_TOKEN_ENCRYPTION_KEY");
   const from = requireSecret(env.RESEND_FROM, "RESEND_FROM");
   const apiKey = requireSecret(env.RESEND_API_KEY, "RESEND_API_KEY");
-  const envelope = await decryptEnvelope(key, JSON.parse(row.encrypted_envelope) as EncryptedEnvelope);
+  const stored = JSON.parse(row.encrypted_envelope) as EncryptedEnvelope;
+  const envelope = await decryptEnvelope(key, stored);
+  const email = renderInvitationEmail({ url: envelope.url, recipientEmail: envelope.recipientEmail, expiresAt: stored.expiresAt,
+    ...await invitationEmailContext(db, stored.invitationId, stored.businessId) });
   let response: Response;
   try {
-    response = await fetcher("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": row.idempotency_key }, body: JSON.stringify({ from, to: [envelope.recipientEmail], subject: "Your NexTap invitation", html: `<p>Use your invitation: <a href="${escapeHtml(envelope.url)}">Accept invitation</a></p>` }) });
+    response = await fetcher("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": row.idempotency_key }, body: JSON.stringify({ from, to: [envelope.recipientEmail], subject: email.subject, html: email.html, text: email.text }) });
   } catch {
     await db.prepare("UPDATE invitation_delivery_outbox SET status='failed', attempts=attempts+1, error_class='provider_ambiguous', last_attempt_at=?, updated_at=? WHERE event_id=?").bind(now.toISOString(), now.toISOString(), eventId).run();
     return { eventId, status: "failed", errorClass: "provider_ambiguous" };
@@ -100,6 +104,29 @@ export async function deliverInvitation(env: Pick<Env, "RESEND_API_KEY" | "RESEN
   const body = await response.json() as { id?: string };
   await db.prepare("UPDATE invitation_delivery_outbox SET status='sent', attempts=attempts+1, provider_message_id=?, sent_at=?, last_attempt_at=?, updated_at=? WHERE event_id=? AND status != 'sent'").bind(body.id ?? "unknown", now.toISOString(), now.toISOString(), now.toISOString(), eventId).run();
   return { eventId, status: "sent", ...(body.id ? { providerMessageId: body.id } : {}) };
+}
+
+/** The café's name, who invited, the role and the page language, for the email's words. A failed read only makes the
+ * email more generic: it never stops the invitation from being sent. */
+async function invitationEmailContext(db: D1Database, invitationId: string, businessId: string): Promise<Partial<InvitationEmailInput>> {
+  try {
+    const row = await db.prepare(`SELECT b.name AS businessName, i.membership_kind AS membershipKind, oi.verified_email AS inviterEmail,
+        (SELECT p.language FROM business_pages p WHERE p.business_id = b.id AND p.deleted_at IS NULL ORDER BY p.page_kind = 'main' DESC, p.created_at LIMIT 1) AS language
+      FROM businesses b
+      LEFT JOIN owner_invitations i ON i.token_digest = ? AND i.business_id = b.id
+      LEFT JOIN owner_identities oi ON oi.id = i.created_by
+      WHERE b.id = ?`).bind(invitationId, businessId)
+      .first<{ businessName?: unknown; membershipKind?: unknown; inviterEmail?: unknown; language?: unknown }>();
+    if (!row) return {};
+    return {
+      businessName: typeof row.businessName === "string" ? row.businessName : null,
+      membershipKind: row.membershipKind === "staff" ? "staff" : row.membershipKind === "owner" ? "owner" : null,
+      inviterEmail: typeof row.inviterEmail === "string" ? row.inviterEmail : null,
+      locale: row.language === "ar" ? "ar" : "en",
+    };
+  } catch {
+    return {};
+  }
 }
 
 interface EncryptedEnvelope { v: 1; alg: "A256GCM"; iv: string; ciphertext: string; aad: string; invitationId: string; businessId: string; expiresAt: string; }
@@ -140,4 +167,3 @@ async function encryptEnvelope(secret: string | undefined, input: { eventId: str
 async function decryptEnvelope(secret: string, envelope: EncryptedEnvelope): Promise<{ token: string; url: string; recipientEmail: string }> { const key = await deriveKey(secret); const bytes = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unbase64(envelope.iv) as unknown as BufferSource, additionalData: new TextEncoder().encode(envelope.aad) as unknown as BufferSource }, key, unbase64(envelope.ciphertext) as unknown as BufferSource); return JSON.parse(new TextDecoder().decode(bytes)) as { token: string; url: string; recipientEmail: string }; }
 function base64(bytes: Uint8Array): string { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); }
 function unbase64(value: string): Uint8Array { const s = atob(value); return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
-function escapeHtml(value: string): string { return value.replaceAll("&", "&amp;").replaceAll("\"", "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"); }

@@ -4,6 +4,7 @@ import { pick, type Locale } from "./copy";
 import { isListSection } from "./model-updates";
 import type { ProfileImage, ProfileModel, ProfileService } from "./profile-model";
 import { TEXT_LIMITS, firstOverLimit } from "./text-limits";
+import { specialRowsFrom, specialRowsProblem } from "./editors/hours-model";
 
 export function isHttpUrl(value: string): boolean {
   try {
@@ -31,7 +32,6 @@ export function hasPhoto(image: ProfileImage | undefined): boolean {
   return Boolean(image && (image.mediaAssetId || image.src));
 }
 
-const HOURS_PATTERN = /^(\d{2}):(\d{2})–(\d{2}):(\d{2})$/;
 
 /** Returns a message when the item or section cannot be saved yet, or null when Done may save it. */
 /** Egyptian mobile: 01 then 0, 1, 2 or 5, then 8 digits; also with +20 or 20 in front. Spaces and dashes are ignored. */
@@ -123,13 +123,9 @@ export function editValidation(section: string, model: ProfileModel, index: numb
       const link = item.linkHref?.trim() ?? "";
       return link.startsWith("https://") && isHttpUrl(link) ? null : pick(locale, "Paste the other link, starting with https://.", "الصق الرابط الآخر بحيث يبدأ بـ https://.");
     }
-    case "opening-hours": {
-      const closes = model.openingHours.find((row) => {
-        const match = HOURS_PATTERN.exec(row.hours);
-        return match !== null && Number(match[3]) * 60 + Number(match[4]) <= Number(match[1]) * 60 + Number(match[2]);
-      });
-      return closes ? pick(locale, `Closing time must be after opening time on ${closes.day}.`, `يجب أن يكون وقت الإغلاق بعد وقت الفتح في ${closes.day}.`) : null;
-    }
+    case "opening-hours":
+      // A closing time at or before the opening time closes after midnight (hours-model.ts), so only special dates are checked.
+      return specialRowsProblem(specialRowsFrom(model), locale);
     case "payment-options": {
       const cash = model.vodafoneCash?.number ?? "";
       const vodafoneSelected = model.payments.some((payment) => payment.alt.toLowerCase() === "vodafone cash");

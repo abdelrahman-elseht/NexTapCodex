@@ -9,7 +9,7 @@ export type LoyaltyProgram = { enabled: boolean; stampsNeeded: number; rewardEn:
   /** The line under the optional number at checkout: built from the program, the owner's own text (lineEn, lineAr), or none. */
   lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string;
   /** A group order (guests' items sent by QR to one phone): "owner" stamps only the guest who placed it, "members" also
-   * stamps each guest in the group who added a number (loyalty-guest.ts createGroupClaims). */
+   * stamps each guest in the group who added a number (loyalty-guest.ts groupMembersJson). */
   groupStamps: "owner" | "members" };
 export type LoyaltyCardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
@@ -267,6 +267,5 @@ export async function pruneLoyaltyEvents(db: D1Database, now: Date, limit = 1000
   const events = await pruneOldest(db, "loyalty_events", new Date(now.getTime() - EVENT_RETENTION_DAYS * 86_400_000).toISOString(), limit, maxRounds);
   const claimsBefore = new Date(now.getTime() - ORDER_CLAIM_RETENTION_DAYS * 86_400_000).toISOString();
   await pruneOldest(db, "loyalty_order_claims", claimsBefore, limit, maxRounds);
-  await pruneOldest(db, "loyalty_group_claims", claimsBefore, limit, maxRounds);
   return events;
 }

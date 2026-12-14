@@ -109,20 +109,24 @@ type ProductRow = {
 };
 
 export async function getCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<Catalog | null> {
-  await requireCatalog(db, scope.businessId);
-  // The revision fences writes to the requested branch, even while its content is linked.
-  const target = await db.prepare(`SELECT pc.revision, pc.published_revision AS publishedRevision FROM page_catalogs pc
+  // Independent reads go to D1 together (each sequential call is a network round trip); requireCatalog still decides.
+  const [, target, effectivePageId] = await Promise.all([
+    requireCatalog(db, scope.businessId),
+    // The revision fences writes to the requested branch, even while its content is linked.
+    db.prepare(`SELECT pc.revision, pc.published_revision AS publishedRevision FROM page_catalogs pc
     JOIN business_pages bp ON bp.id = pc.page_id
     WHERE pc.page_id = ? AND bp.business_id = ? AND bp.deleted_at IS NULL`)
-    .bind(scope.pageId, scope.businessId).first<{ revision: number; publishedRevision: number }>();
+      .bind(scope.pageId, scope.businessId).first<{ revision: number; publishedRevision: number }>(),
+    getEffectiveCatalogPageId(db, scope.businessId, scope.pageId),
+  ]);
   if (!target) return null;
-  const effectivePageId = await getEffectiveCatalogPageId(db, scope.businessId, scope.pageId);
-  const rows = await db.prepare("SELECT * FROM catalog_products WHERE page_id = ? ORDER BY position")
-    .bind(effectivePageId).all<ProductRow>();
-  const categories = await db.prepare("SELECT * FROM catalog_categories WHERE page_id = ? ORDER BY position")
-    .bind(effectivePageId).all<{ id: string; title_json: string; position: number }>();
-  const mappings = await db.prepare(`SELECT product_id, category_id FROM catalog_product_categories
-    WHERE page_id = ? ORDER BY position`).bind(effectivePageId).all<{ product_id: string; category_id: string }>();
+  const [rows, categories, mappings] = await Promise.all([
+    db.prepare("SELECT * FROM catalog_products WHERE page_id = ? ORDER BY position").bind(effectivePageId).all<ProductRow>(),
+    db.prepare("SELECT * FROM catalog_categories WHERE page_id = ? ORDER BY position")
+      .bind(effectivePageId).all<{ id: string; title_json: string; position: number }>(),
+    db.prepare(`SELECT product_id, category_id FROM catalog_product_categories
+    WHERE page_id = ? ORDER BY position`).bind(effectivePageId).all<{ product_id: string; category_id: string }>(),
+  ]);
   const categoryIds = new Map<string, string[]>();
   for (const mapping of mappings.results ?? []) {
     categoryIds.set(mapping.product_id, [...(categoryIds.get(mapping.product_id) ?? []), mapping.category_id]);
@@ -247,12 +251,14 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
 
 /** Owner preview of the unpublished draft, in the published catalog shape. Read-only; never written to storage. */
 export async function getDraftCatalogPreview(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublishedCatalog | null> {
-  const draft = await getCatalog(db, scope);
+  const [draft, page, effectivePageId] = await Promise.all([
+    getCatalog(db, scope),
+    db.prepare("SELECT language FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
+      .bind(scope.pageId, scope.businessId).first<{ language: string | null }>(),
+    getEffectiveCatalogPageId(db, scope.businessId, scope.pageId),
+  ]);
   if (!draft) return null;
-  const page = await db.prepare("SELECT language FROM business_pages WHERE id=? AND business_id=? AND deleted_at IS NULL")
-    .bind(scope.pageId, scope.businessId).first<{ language: string | null }>();
   const pageLanguage = page?.language === "ar" ? "ar" : "en";
-  const effectivePageId = await getEffectiveCatalogPageId(db, scope.businessId, scope.pageId);
   const snapshot = await catalogSnapshotFromDraft(db, draft, { businessId: scope.businessId, pageId: effectivePageId }, { keepUnusedCategories: true, includeHidden: true });
   const complete = (value: Partial<Record<"en" | "ar", string>> | undefined) => ({
     en: localizedText(value, "en", pageLanguage), ar: localizedText(value, "ar", pageLanguage),

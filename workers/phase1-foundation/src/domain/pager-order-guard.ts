@@ -68,9 +68,11 @@ type Stats = { lastDevice: number | null; tableWaiting: number; oldestWaiting: n
 /** One D1 round trip: reads this phone's and this table's recent rows, then writes the order (or one 'blocked' row).
  * `limits` are the business's settings (the order route reads them with the page); missing or invalid values use the
  * defaults. A phone gap of 0 minutes lets a phone order again at once.
- * orderId: the id the guest's phone gave the order; the first copy of an id wins, a second writes nothing. */
+ * orderId: the id the guest's phone gave the order; the first copy of an id wins, a second writes nothing.
+ * groupMembers: the group guests' stamp claims (domain/loyalty-guest.ts groupMembersJson), kept on the order's own row so
+ * they add no written row (cost review 2026-12-14). */
 export async function guardOrder(db: D1Database, input: { pageId: string; table: string; device: string; address?: string; newDevice?: boolean; repeatKey?: string; now?: number; newId?: () => string; orderId?: string;
-  limits?: { tableWaitingMax?: unknown; phoneGapMinutes?: unknown } | null }): Promise<GuardResult> {
+  limits?: { tableWaitingMax?: unknown; phoneGapMinutes?: unknown } | null; groupMembers?: string | null }): Promise<GuardResult> {
   const now = input.now ?? Date.now();
   const newId = input.newId ?? (() => crypto.randomUUID());
   const orderId = input.orderId ?? newId();
@@ -98,13 +100,13 @@ export async function guardOrder(db: D1Database, input: { pageId: string; table:
         (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?1 AND ip_key=?10 AND state='done' AND guest_cancelled=1 AND created_at>?11) AS addressCancelled`)
       .bind(pageId, device, deviceSince, table, waitingSince, flagSince, input.repeatKey ?? null, now - repeatWindowMs, orderId,
         input.newDevice ? address : null, now - addressFlagWindowMs),
-    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,repeat_key,ip_key)
-        SELECT ?1,?2,?3,?4,'waiting',?5,?9,?10
+    db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,repeat_key,ip_key,group_members)
+        SELECT ?1,?2,?3,?4,'waiting',?5,?9,?10,?11
         WHERE NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1)
           AND NOT EXISTS (SELECT 1 FROM pager_order_guard WHERE page_id=?2 AND device_key=?4 AND state!='blocked' AND created_at>?6)
           AND (SELECT COUNT(*) FROM pager_order_guard WHERE page_id=?2 AND table_key=?3 AND state='waiting' AND created_at>?7) < ?8
         RETURNING id`)
-      .bind(orderId, pageId, table, device, now, deviceSince, waitingSince, tableWaitingMax, input.repeatKey ?? null, address),
+      .bind(orderId, pageId, table, device, now, deviceSince, waitingSince, tableWaitingMax, input.repeatKey ?? null, address, input.groupMembers ?? null),
     // Only when the order was refused, and at most once a minute per phone, so a script hammering the page writes little.
     db.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,ip_key)
         SELECT ?1,?2,?3,?4,'blocked',?5,?8
@@ -187,16 +189,15 @@ export async function guestOrderState(db: D1Database, slug: string, orderId: str
 
 /** The guest cancelled a waiting order (the Cancel button on its card): it closes ('done', so its table place frees) as
  * cancelled by the guest, within guestCancelWindowMs of sending it. In the same transaction its stamp claims not yet
- * stamped go (the order's and its group guests'), so no stamp tap can stamp a cancelled order. Returns the page and the
+ * stamped go (the order's, and its group guests' on the same row), so no stamp tap can stamp a cancelled order. Returns the page and the
  * table key for the staff notice, or null when the order is not waiting any more or is too old to cancel. One D1 round trip. */
 export async function cancelGuestOrder(db: D1Database, slug: string, orderId: string, now = Date.now()): Promise<{ pageId: string; table: string } | null> {
   const cancelledHere = "EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1 AND guest_cancelled=1)";
   const [update] = await db.batch([
-    db.prepare(`UPDATE pager_order_guard SET state='done',guest_cancelled=1
+    db.prepare(`UPDATE pager_order_guard SET state='done',guest_cancelled=1,group_members=NULL
       WHERE id=?2 AND state='waiting' AND created_at>?3 AND page_id=(SELECT page_id FROM slug_registry WHERE slug=?1) RETURNING page_id AS pageId,table_key AS tableKey`)
       .bind(slug, orderId, now - guestCancelWindowMs),
     db.prepare(`DELETE FROM loyalty_order_claims WHERE order_id=?1 AND stamped_at IS NULL AND ${cancelledHere}`).bind(orderId),
-    db.prepare(`DELETE FROM loyalty_group_claims WHERE order_id=?1 AND stamped_at IS NULL AND ${cancelledHere}`).bind(orderId),
   ]);
   const row = update?.results?.[0] as { pageId: string; tableKey: string } | undefined;
   return row ? { pageId: row.pageId, table: row.tableKey } : null;

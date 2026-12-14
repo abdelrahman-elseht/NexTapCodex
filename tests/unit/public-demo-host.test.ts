@@ -47,6 +47,7 @@ describe("public demo Workers' config", () => {
       expect("triggers" in c).toBe(false);
       expect(Object.keys(c.vars)).not.toContain("RESEND_API_KEY");
       expect(c.main).toBe("../../../workers/phase1-foundation/src/demo-host.ts");
+      expect(c.placement).toEqual({ region: "aws:eu-central-1" }); // next to the demo D1 (EEUR)
     }
     expect(config("staff").d1_databases[0]?.database_id).toBe(config("owner").d1_databases[0]?.database_id);
   });

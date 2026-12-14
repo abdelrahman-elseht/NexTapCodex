@@ -1,4 +1,4 @@
-// Owns the same-origin preview iframe: bridge message intake and scroll-preserving reload.
+// Owns one same-origin preview iframe: bridge message intake, scroll-preserving reload, and its load signal.
 // Excludes what the messages mean for the page (the screen decides) and the preview markup, which the Worker renders.
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { parseBridgeMessage, type BridgeMessage, type PreviewPanel } from "./bridge-messages";
@@ -14,10 +14,15 @@ type Props = {
   src: string;
   title: string;
   onMessage: (message: BridgeMessage) => void;
+  /** Called after every load of the frame, the first one and each reload. */
+  onLoaded?: () => void;
+  /** A hidden frame stays laid out at full size (so switching to it is instant) but takes no input and is not read out. */
+  hidden?: boolean;
+  testId?: string;
 };
 
 export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFrame(
-  { src, title, onMessage },
+  { src, title, onMessage, onLoaded, hidden = false, testId = "live-editor-preview" },
   ref,
 ) {
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -26,6 +31,8 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
   const restorePanelRef = useRef<PreviewPanel | null>(null);
   const onMessageRef = useRef(onMessage);
   onMessageRef.current = onMessage;
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
 
   useEffect(() => {
     function handle(event: MessageEvent) {
@@ -60,6 +67,7 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
   }), []);
 
   function handleLoad() {
+    onLoadedRef.current?.();
     const scroll = pendingScrollRef.current;
     if (scroll === null) return;
     pendingScrollRef.current = null;
@@ -72,8 +80,10 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
       src={src}
       title={title}
       onLoad={handleLoad}
-      data-testid="live-editor-preview"
-      className="block h-full w-full bg-background"
+      data-testid={testId}
+      aria-hidden={hidden || undefined}
+      tabIndex={hidden ? -1 : undefined}
+      className={`absolute inset-0 block h-full w-full bg-background ${hidden ? "invisible pointer-events-none" : ""}`}
     />
   );
 });

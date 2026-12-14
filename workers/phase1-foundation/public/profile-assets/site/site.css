@@ -1423,7 +1423,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   /* ---------- Primary buttons: layered "tactile" depth. The stack is defined once here and shared.
      Only transform and filter animate; the shadow switches on press, it is never animated per frame. ---------- */
-  /* .text-link: a <button> that reads as words, like the item window's See more or the cart's "Ordering with friends?"
+  /* .text-link: a <button> that reads as words, like the item window's See more
      (owner, Dec 12 and 13): left out of every press, depth and hover rule here. It stays a <button> for keyboard and screen readers. */
   /* ---------- Buttons: one component. Every button gets the same tactile depth, a brightness lift on hover, and a press
      (a light scale with a 1px sink). Only transform and filter animate. The nav tab hit areas and the photo chips are not buttons in this sense. ---------- */
@@ -1596,6 +1596,20 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-cap-note { color: var(--announcement); }
   .cart-desc.is-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cart-item-bottom { display: flex; align-items: center; justify-content: space-between; }
+  /* "From: Mona" on a line a friend added by QR (cart.js fromOf); the card grows by that one line */
+  .cart-item.has-from { height: 117px; }
+  .cart-from { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Swipe to delete (cart.js, owner Dec 14): the photo and text slide toward the line's end over a Delete panel that
+     widens with the finger; past half the line it is deleted. pan-y keeps the page's own scroll. */
+  .cart-item { position: relative; touch-action: pan-y; }
+  .cart-item > .cart-photo, .cart-item > .cart-item-info { z-index: 1; }
+  .cart-item-info { position: relative; background: var(--white); }
+  .cart-item.is-swiped > .cart-photo, .cart-item.is-swiped > .cart-item-info { transform: translateX(var(--swipe, 0px)); }
+  .cart-item.is-easing > .cart-photo, .cart-item.is-easing > .cart-item-info { transition: transform 240ms cubic-bezier(.4, 0, .2, 1); }
+  .cart-swipe-del { position: absolute; inset-block: 0; inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); border-radius: 0; background: var(--primary); box-shadow: none; color: var(--white); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; visibility: hidden; }
+  .cart-item.is-swiped .cart-swipe-del, .cart-item.is-easing .cart-swipe-del { visibility: visible; }
+  .cart-swipe-del .ico { width: 20px; height: 20px; filter: brightness(0) invert(1); transition: transform 160ms ease; }
+  .cart-item.is-past .cart-swipe-del .ico { transform: scale(1.2); }
   .cart-qty { display: flex; align-items: center; justify-content: center; width: 82px; height: 27px; }
   .cart-qty-btn { width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; }
   .cart-qty-btn:disabled { opacity: 0.4; }
@@ -1639,8 +1653,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* details still missing: the button is dimmed (it stays tappable, and a tap shows what is missing) */
   .cart-confirm[aria-disabled="true"] { opacity: .45; }
   .cart-confirm-hint { margin-top: var(--space-2); text-align: center; }
-  /* group orders (group-cart.js): a quiet link under Confirm; its window is styled by group-cart.js itself */
-  .cart-group { display: block; margin: var(--space-3) auto 0; color: var(--primary); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; text-decoration: underline; }
+  /* group orders (group-cart.js): a full-width outlined button with a people icon under Confirm (owner picked it from three
+     mockups, Dec 14: the small link was hard to see); its window is styled by group-cart.js itself */
+  .cart-group { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; height: var(--control-lg); margin-top: var(--space-3); padding: 0 var(--space-3); border-radius: var(--radius-button); background: transparent; color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
+  .cart-group svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* icons are the Figma SVG files as background images; the active segment swaps in the white variant */
   .slot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }

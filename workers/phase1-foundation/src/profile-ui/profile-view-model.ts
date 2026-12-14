@@ -141,8 +141,14 @@ export interface BusinessProfileViewModel {
   gallery: ProfileGalleryImage[];
   socialLinks: ProfileLink[];
   openingHours: Array<{ day: string; hours: string }>;
-  // Structured weekly intervals in the page timezone, set by the weekly-hours schedule; the browser uses them for the "Open until" line.
+  // Structured weekly intervals in the page timezone, set by the owner's hours editor or the weekly-hours schedule; the
+  // browser works out the "Open now · until 5:00 PM" line from them (site/opening-schedule.ts, open-status.js). An end
+  // minute at or before the start closes after midnight.
   openingWeek?: { timezone: string; intervals: Array<{ weekday: number; startMinute: number; endMinute: number; allDay: boolean }> };
+  /** Special dates that replace the week's hours (holidays, a late night), YYYY-MM-DD in the page timezone, inclusive; no hours means closed all day. */
+  openingExceptions?: Array<{ from: string; to: string; hours: Array<{ startMinute: number; endMinute: number }> }>;
+  /** Set while a published open or closed schedule (availability override) is live: the page shows it as written instead of working it out. */
+  openOverride?: "open" | "closed";
   branches: ProfileBranch[];
   faqs: Array<{ question: string; answer: string }>;
   payments: ProfileImage[];
