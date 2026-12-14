@@ -157,3 +157,14 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Open endpoint:** `/api/taps` takes a summary from any visitor, like any page counter. Each summary counts at most 20 taps per button or item, and only tier 3 and 4 pages are rolled up, so a script can raise one page's numbers but cannot write elsewhere or reach D1.
 - **First run on staging:** the Analytics SQL binding is new and has no local version, so the rollup's real query is checked only on staging. If it fails there, the log shows `tap_rollup_failed`; the fallback is a read-only "Account Analytics Read" token as the secret `ANALYTICS_READ_TOKEN` with `ANALYTICS_ACCOUNT_ID`.
 - **Regression guard:** `tests/unit/taps.test.ts`, `tests/integration/phase1-security-routes.test.ts` (report), `tests/integration/phase1-profile-tracking-render.test.ts` (beacon on the published page).
+
+## Tier plan: what a tier change leaves open (task 11)
+
+- **Status:** Open, accepted for now (2026-12-14).
+- **Current content goes live:** a staff tier change republishes each live page with its current content, as a timed schedule start does, so owner edits not yet published go live with it.
+- **Owner app reads the plan once:** the owner app reads `/plan-usage` once per business per app load (`apps/owner/plan-features.tsx`), so a tier change shows its locks after the app reloads. The Worker refuses what the tier lacks at once either way.
+- **Ring follows within a minute:** the pager keeps each page's phone list for 60 seconds, so after a move down a second phone may ring for up to a minute.
+- **Moving down deletes nothing:** below tier 4 the first connected phone rings for every table, the default order limits apply, the owner app shows no Late badge, and a phone left in cashier mode can read, sign in and leave (manager PIN) but its card and order actions are refused. Saved phones, waiter sections, limits, cashiers and the late wait come back on a move up.
+- **Free-item page on every tier:** `b/<slug>/free` is still written below tier 4; there the card reads "off", so it shows no free item.
+- **Not checked yet:** the waiter scan page with a real phone camera, and the analytics settings browser test after its fix.
+- **Regression guard:** `tests/integration/phase1-waiter-page.test.ts` (tier change republishes), `tests/integration/phase1-late-orders.test.ts` (badge), `tests/integration/phase1-loyalty-counter.test.ts` (cashier mode after a move down), `tests/unit/pager-retry.test.ts` (`phonesForTier`), `tests/unit/owner-plan-features.test.ts`.

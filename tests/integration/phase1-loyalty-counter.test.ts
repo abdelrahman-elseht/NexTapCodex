@@ -219,6 +219,11 @@ describe("loyalty stamps and cashier mode", () => {
     // Past the undo window the latest stamp stays.
     await DB.prepare("UPDATE loyalty_events SET created_at=? WHERE id=?").bind(new Date(Date.now() - 11 * 60_000).toISOString(), third.eventId).run();
     expect(await json(await call(counter + "/undo", { body: { phone, eventId: third.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
+    // A move down to tier 3 leaves the phone in cashier mode, but its card actions wait for tier 4 again.
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 });
+    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    expect((await call(counter + "/lookup", { body: { phone }, cookie })).status).toBe(200);
   });
 
   it("lets the owner set the undo window, and keeps it when an older app saves without it", async () => {

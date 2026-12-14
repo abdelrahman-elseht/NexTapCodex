@@ -12,6 +12,7 @@ import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { subscriptionInput } from "./owner-pager";
 import { cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
+import { tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
@@ -61,10 +62,13 @@ async function requireCounter(context: OwnerContext, needsCashier: boolean): Pro
   if (lock.businessId !== context.req.param("businessId") || lock.pageId !== context.req.param("pageId") || lock.identityId !== actor.identityId) {
     return context.json({ error: "forbidden" }, 403);
   }
-  const member = await context.env.DB.prepare(`SELECT 1 AS ok FROM owner_memberships m JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
-    WHERE m.identity_id=? AND m.business_id=? AND m.active=1`).bind(actor.identityId, lock.businessId).first();
+  const member = await context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM owner_memberships m JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
+    JOIN businesses b ON b.id=m.business_id WHERE m.identity_id=? AND m.business_id=? AND m.active=1`).bind(actor.identityId, lock.businessId).first<{ planTier: string | null }>();
   if (!member) return context.json({ error: "forbidden" }, 403);
   if (needsCashier && !lock.cashierId) return context.json({ error: "cashier_sign_in_required" }, 401);
+  // Cashier mode is a tier 4 staff extra. A phone left in cashier mode after a move down can still read, sign in and leave
+  // with the manager PIN, but its card and order actions are refused until the café is on tier 4 again.
+  if (needsCashier && !tierHasFeature(member.planTier, "staffExtras")) return context.json({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 }, 403);
   return null;
 }
 
