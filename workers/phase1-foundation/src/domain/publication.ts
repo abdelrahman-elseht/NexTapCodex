@@ -163,6 +163,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   effective.profile.analyticsPageId = page.id;
   effective.profile.analyticsActions = analyticsActionsFor(page.plan_tier, effective.profile);
   effective.profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
+  effective.profile.waiterScan = tierHasFeature(page.plan_tier, "waiterScan");
   // The page carries the loyalty line as it is now; a later change on the Loyalty screen reaches the page at the next publish.
   effective.profile.loyalty = pageLoyalty(await getProgram(env.DB, page.business_id));
   const presentation = await resolveProfilePresentation(env.DB, { businessTypePresetId: page.business_type_preset_id,

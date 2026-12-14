@@ -119,6 +119,8 @@ export interface BusinessProfileViewModel {
   analyticsActions?: string[];
   /** True on a T3/T4 page (analytics pack): the tap counter loads and counts buttons and menu items. */
   analyticsEnabled?: boolean;
+  /** Tier 2 and up (plan feature waiterScan): a table order gives the guest an order code for the waiter scan page (`/b/<slug>/waiter`). */
+  waiterScan?: boolean;
   /** Set when the business has loyalty stamps on: the checkout shows the optional WhatsApp number and this line under it. Absent when off. */
   loyalty?: PageLoyalty | null;
   paletteId?: ProfilePaletteId;

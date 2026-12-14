@@ -1,0 +1,148 @@
+import { readFileSync } from "node:fs";
+import { deflateRawSync } from "node:zlib";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { renderWaiterPage, waiterPageParts } from "../../workers/phase1-foundation/src/profile-ui/site/waiter-page";
+import type { FreeItemPage } from "../../workers/phase1-foundation/src/domain/loyalty-guest";
+
+// The waiter scan page (tier 2 and up): the server part takes the live page's menu and cart script names, and the
+// browser part (public/profile-assets/waiter.js) reads a guest's order code and prices it from that menu.
+const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets/", import.meta.url);
+const source = (path: string) => readFileSync(new URL(path, publicDir), "utf8");
+
+const siteData = {
+  publicPageSlug: null, language: "en", currency: "EGP", currencyCode: "EGP", media: {}, presentation: {}, liveOffers: null, waiter: 1,
+  catalog: {
+    pageId: "page-1", categories: [{ id: "drinks", title: { en: "Drinks" }, position: 0 }],
+    products: [
+      { id: "coffee", productCode: "coffee", title: { en: "Coffee", ar: "قهوة" }, position: 0, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 5000,
+        options: [{ id: "size", title: { en: "Size", ar: "الحجم" }, selection: "single", values: [{ label: { en: "Small", ar: "صغير" } }, { label: { en: "Large", ar: "كبير" }, priceMinorDelta: 1000 }] }] },
+      { id: "tea", productCode: "tea", title: { en: "Tea" }, position: 1, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 3000, options: [] },
+    ],
+  },
+  settings: {
+    orderModes: [{ id: "dine_in", label: { en: "Dine in" } }], whatsapp: "", business: { name: "Cafe", area: "" },
+    charges: { onsite: { servicePercent: 12, taxPercent: 14 }, deals: [{ id: "d1", on: true, kind: "order_off", pct: 10 }] },
+  },
+};
+
+const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+const base45 = (bytes: Uint8Array) => {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 2) {
+    let n = i + 1 < bytes.length ? bytes[i]! * 256 + bytes[i + 1]! : bytes[i]!;
+    for (let j = 0; j < (i + 1 < bytes.length ? 3 : 2); j++, n = Math.floor(n / 45)) out += B45[n % 45];
+  }
+  return out;
+};
+const ID = "00000000-0000-4000-8000-000000000001";
+const code = (value: unknown) => `NXO2:${base45(deflateRawSync(Buffer.from(JSON.stringify(value))))}`;
+
+function page(stored: Record<string, string> = {}) {
+  const el = (): Record<string, unknown> => ({ innerHTML: "", textContent: "", dataset: {}, insertAdjacentHTML() {}, addEventListener() {}, querySelector: () => null });
+  const lists = { open: el(), done: el() };
+  const store = new Map(Object.entries(stored));
+  const context = createContext({
+    URL, TextEncoder, TextDecoder, Response, Blob, DecompressionStream, Uint8Array, atob, Date, JSON, Math, Promise,
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
+    document: {
+      documentElement: { lang: "en", dataset: {} },
+      body: { dataset: { slug: "cafe" } },
+      getElementById: () => ({ textContent: JSON.stringify(siteData) }),
+      addEventListener() {},
+      querySelector: (selector: string) => (selector === '[data-w-list="open"]' ? lists.open : selector === '[data-w-list="done"]' ? lists.done : el()),
+    },
+  });
+  for (const file of ["profile-cart-routing.js", "site/catalog-data.js", "site/cart-order.js", "waiter.js"]) runInContext(source(file), context);
+  const take = (context as unknown as { SiteWaiterPage: { take(text: string): Promise<string | null> } }).SiteWaiterPage.take;
+  return { take, open: () => String(lists.open.innerHTML), done: () => String(lists.done.innerHTML), stored: () => store.get("nextap:waiter:cafe") };
+}
+
+describe("waiter scan page: reading and pricing an order code", () => {
+  it("adds a guest's order once, priced from the page's own menu with its offers and table charges", async () => {
+    const view = page();
+    const order = { i: ID, t: "4", n: "Mona", p: "", o: "No sugar", l: [["Coffee", 2, ["Size: Large"]], ["Tea", 1, []]] };
+    expect(await view.take(code(order))).toBe("Order added.");
+    const html = view.open();
+    expect(html).toContain("Table 4");
+    expect(html).toContain("Mona");
+    expect(html).toContain("No sugar");
+    expect(html).toContain("Coffee × 2");
+    expect(html).toContain("Size: Large");
+    expect(html).toContain("120.00 EGP");   // (50 + 10) x 2
+    expect(html).toContain("-15.00 EGP");   // 10% off 150
+    expect(html).toContain("16.20 EGP");    // service 12% of 135
+    expect(html).toContain("21.17 EGP");    // tax 14% of 151.20
+    expect(html).toContain("172.37 EGP");   // total
+    expect(html).not.toContain("not on the menu");
+    // the same order again (the guest showed the code twice) is not added twice
+    expect(await view.take(code(order))).toBe("This order is already in your list.");
+    expect(JSON.parse(view.stored()!)).toHaveLength(1);
+  });
+
+  it("reads the older NXO1 code too, and refuses text that is not an order code", async () => {
+    const view = page();
+    const plain = Buffer.from(JSON.stringify({ i: ID, t: "2", l: [["Tea", 3, []]] })).toString("base64url");
+    expect(await view.take(`NXO1:j${plain}`)).toBe("Order added.");
+    expect(view.open()).toContain("90.00 EGP");
+    expect(await view.take("https://example.com")).toBeNull();
+    expect(await view.take(code({ i: "not-an-id", t: "2", l: [["Tea", 1, []]] }))).toBeNull();
+    expect(await view.take(code({ i: ID, t: "", l: [["Tea", 1, []]] }))).toBeNull();
+  });
+
+  it("shows an item the menu no longer has without a price and says the total is incomplete", async () => {
+    const view = page();
+    expect(await view.take(code({ i: ID, t: "7", l: [["Hot chocolate", 1, []], ["Tea", 1, []]] }))).toBe("Order added.");
+    expect(view.open()).toContain("Hot chocolate × 1");
+    expect(view.open()).toContain("not on the menu now");
+  });
+
+  it("keeps only today's orders on this phone", async () => {
+    const yesterday = Date.now() - 2 * 86_400_000;
+    const old = [{ i: ID, t: "9", n: "", p: "", o: "", l: [["Tea", 1, []]], code: "NXO2:x", at: yesterday, done: false }];
+    const view = page({ "nextap:waiter:cafe": JSON.stringify(old) });
+    expect(view.open()).not.toContain("Table 9");
+    expect(view.open()).toContain("No orders yet today.");
+  });
+});
+
+describe("waiter scan page: rendered from the live page", () => {
+  const facts: FreeItemPage = { businessName: "Cafe <One>", language: "en", logo: null, cover: null, mediaBasePath: undefined, primary: "#123456", secondary: null };
+  const live = (data: unknown, map?: Record<string, string>) => `<html><body><script type="application/json" id="nextap-site-data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`
+    + (map ? `<script type="application/json" id="nextap-asset-map">${JSON.stringify(map)}</script>` : "") + "</body></html>";
+
+  it("takes the menu, the tier flag and the cart scripts' hashed names, and nothing the waiter does not need", () => {
+    const parts = waiterPageParts(live({ ...siteData, page: { wifi: "secret" }, previews: { a: "data:" } }, {
+      "/profile-assets/profile-cart-routing.js": "/profile-assets/profile-cart-routing.0123456789abcdef.js",
+      "/profile-assets/site/catalog-data.js": "/profile-assets/site/catalog-data.0123456789abcdef.js",
+      "/profile-assets/site/cart-order.js": "javascript:alert(1)",
+    }))!;
+    expect(parts.waiter).toBe(true);
+    expect(parts.scripts).toEqual(["/profile-assets/profile-cart-routing.0123456789abcdef.js",
+      "/profile-assets/site/catalog-data.0123456789abcdef.js", "/profile-assets/site/cart-order.js"]);
+    const data = JSON.parse(parts.siteData) as Record<string, unknown>;
+    expect(data.page).toBeUndefined();
+    expect(data.previews).toBeUndefined();
+    expect((data.catalog as { products: unknown[] }).products).toHaveLength(2);
+  });
+
+  it("has no page without a menu, and reports a page below tier 2", () => {
+    expect(waiterPageParts(live({ ...siteData, catalog: { ...siteData.catalog, products: [] } }))).toBeNull();
+    expect(waiterPageParts("<html></html>")).toBeNull();
+    expect(waiterPageParts(live({ ...siteData, waiter: undefined }))?.waiter).toBe(false);
+  });
+
+  it("is a page in the café's name and colours with no inline script, and its scripts in order", async () => {
+    const { html, csp } = await renderWaiterPage(facts, waiterPageParts(live(siteData))!, { slug: "cafe" });
+    expect(html).toContain("Cafe &lt;One&gt;");
+    expect(html).toContain("--primary:#123456");
+    expect(html).toContain('<meta name="robots" content="noindex,nofollow">');
+    expect(csp).toContain("script-src 'self';");
+    expect(csp).toContain("worker-src 'self'");
+    const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((match) => match[1]);
+    expect(scripts).toEqual(["/profile-assets/profile-cart-routing.js", "/profile-assets/site/catalog-data.js", "/profile-assets/site/cart-order.js",
+      "/profile-assets/site/assets/vendor/gold-qr-swarm.js", "/profile-assets/waiter.js"]);
+    expect(html).not.toMatch(/<script>(?!<)/);
+    expect(html).not.toContain(" style=");
+  });
+});

@@ -184,7 +184,7 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const settings = siteCartSettings(model);
   // The business's own currency (EGP when the owner has not chosen one), shown in the page language; never the demo's.
   const currencyCode = isPageCurrency(model.currency) ? model.currency : DEFAULT_PAGE_CURRENCY;
-  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}) };
+  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}), ...(model.waiterScan ? { waiter: 1 as const } : {}) };
   if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug, ...owner };
   return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug, ...owner };
 }

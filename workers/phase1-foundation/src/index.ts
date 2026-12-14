@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import domainRoutes from "./routes/domain";
 import ownerSignInRoutes from "./routes/owner-sign-in";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
+import waiterPageRoutes from "./routes/waiter-page";
 import type { AppVariables, Env } from "./env";
 import type { Context } from "hono";
 import { authenticateStaff, requireCapability } from "./security/identity";
@@ -228,6 +229,7 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
     model.analyticsPageId = row.id;
     model.analyticsActions = analyticsActionsFor(row.plan_tier, model);
     model.analyticsEnabled = tierHasFeature(row.plan_tier, "analyticsPack");
+    model.waiterScan = tierHasFeature(row.plan_tier, "waiterScan");
     const draftCatalog = getEntitlements(row.plan_tier).catalog
       ? await getDraftCatalogPreview(context.env.DB, { businessId: row.business_id, pageId }) : null;
     const catalog = draftCatalog ? await withSoldOut(context.env.DB, pageId, await attachPreviewWindows(context.env.DB, row.business_id, draftCatalog)) : null;
@@ -373,6 +375,7 @@ app.post("/admin/businesses/:businessId/pages/:pageId/rollback", authenticateSta
 });
 
 app.route("/", loyaltyFreeRoutes);
+app.route("/", waiterPageRoutes);
 // Owner sign-in comes before domain.ts's cashier gate, so a cashier phone whose session ran out can sign in again.
 app.route("/", ownerSignInRoutes);
 app.route("/", domainRoutes);

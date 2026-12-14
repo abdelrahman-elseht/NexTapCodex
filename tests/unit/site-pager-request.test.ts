@@ -104,7 +104,7 @@ describe("the network's order limit wait (rate_limited)", () => {
     expect(cart).toContain("if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }");
     expect(cart).toContain("SitePagerRequest.countdown(seconds, left => show(SiteCopy.t('Too many orders from this network. Try again in {s} s', { s: left }), true)");
     expect(cart).toContain("confirm.disabled = off;");
-    expect(cart).toContain("finally { button.disabled = waiting; }");
+    expect(cart).toContain("finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }");
     expect(cart).toContain("status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);");
   });
 });

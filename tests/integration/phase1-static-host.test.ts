@@ -119,6 +119,8 @@ describe("static public host in R2", () => {
     expect(await rawDb.prepare("SELECT COUNT(*) AS n FROM static_page_sync").first<{ n: number }>()).toEqual({ n: 0 });
     // Its free-item page is written beside it, with the same page policy (it holds business-level facts only).
     expect((await rawBucket.head("b/static-page/free"))?.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
+    // A page with no menu has no waiter scan page (tests/integration/phase1-waiter-page.test.ts covers one that has).
+    expect(await rawBucket.head("b/static-page/waiter")).toBeNull();
 
     // The photo is at the path the page links to, and the plain files the page loads by name are stored.
     const mediaPath = /(\/media\/[A-Za-z0-9_%.-]+\.avif)/.exec(html)?.[1];
@@ -126,7 +128,7 @@ describe("static public host in R2", () => {
     const media = await rawBucket.get(mediaPath!.slice(1));
     expect(new Uint8Array(await media!.arrayBuffer())).toEqual(sourceBytes);
     expect(media!.httpMetadata?.cacheControl).toBe("public, max-age=31536000, immutable");
-    for (const key of ["sw.js", "profile-assets/profile-sw-routing.js", "profile-assets/site/assets/vendor/gold-qr-swarm.js", "profile-assets/site/assets/vendor/qr-reader-worker.js"]) {
+    for (const key of ["sw.js", "profile-assets/profile-sw-routing.js", "profile-assets/site/assets/vendor/gold-qr-swarm.js", "profile-assets/site/assets/vendor/qr-reader-worker.js", "profile-assets/waiter.js"]) {
       const stored = await rawBucket.get(key);
       expect(stored, key).not.toBeNull();
       expect(await stored!.text()).toBe(await readFile(new URL(`./${key}`, `${publicFolder.href}/`), "utf8"));
@@ -206,7 +208,8 @@ describe("static public host in R2", () => {
     const purges = fetchSpy.mock.calls.filter(([target]) => String(target).includes("/purge_cache"))
       .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as { files: string[] });
     expect(purges).toContainEqual({ files: ["https://nextap.example/b/static-page", "https://nextap.example/b/static-page/free",
-      "https://nextap.example/b/static-renamed", "https://nextap.example/b/static-renamed/free"] });
+      "https://nextap.example/b/static-page/waiter", "https://nextap.example/b/static-renamed", "https://nextap.example/b/static-renamed/free",
+      "https://nextap.example/b/static-renamed/waiter"] });
     expect(purges.flatMap((purge) => purge.files).every((file) => file.startsWith("https://nextap.example/"))).toBe(true);
 
     console.log(JSON.stringify({ publishCounts, republishCounts, staticViewCounts, workerViewCounts, htmlBytes: html.length }));

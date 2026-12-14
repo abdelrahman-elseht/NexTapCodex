@@ -101,9 +101,11 @@ describe("order code: drawn ahead and kept", () => {
 
   it("is drawn while the guest is still in the cart, with the id the send will use", () => {
     const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
-    // the id is chosen ahead; a resend of an order whose answer never came keeps its id; every send takes a fresh one next
+    // the id is chosen ahead; a resend of an order whose answer never came keeps its id; every attempt, sent or not and
+    // also on a page with no pager (the waiter page tells orders apart by it), takes a fresh one next
     expect(cart).toContain("idempotencyKey: lost.sig === sig ? lost.key : nextKey");
-    expect(cart).toContain("body = { ...order.body, ...window.SiteGroupCart?.body() };\n            nextKey = crypto.randomUUID();");
+    expect(cart).toContain("body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };");
+    expect(cart).toContain("finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }");
     // drawn after each cart change and each typed field, never opened
     expect(cart).toContain("cartPage.addEventListener('input', codeAhead);");
     expect(cart).toContain("window.SiteGroup?.('ready'); codeAhead();");

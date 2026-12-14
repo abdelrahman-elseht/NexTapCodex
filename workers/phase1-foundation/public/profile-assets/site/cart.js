@@ -10,6 +10,8 @@
     // Items come only from the item window's Add to cart; the saved cart (the old public cart's key and format) is restored at start.
     // the raw embedded site data (catalog.js's SITE_DATA is the mapped engine data, without settings)
     const SITE_RAW = globalThis.__nextapSiteData ??= JSON.parse(document.getElementById('nextap-site-data').textContent);   // parsed once per page
+    // table orders: to staff phones (a page with the pager), or shown to the waiter as a code (tier 2 and up: waiter scan page)
+    const AT_TABLE = SITE_RAW.publicPageSlug || SITE_RAW.waiter;
     const ITEMS = [];
     const language = document.documentElement.lang === 'ar' ? 'ar' : 'en';
     const SEGMENTS = SiteCartOrder.segments(SITE_RAW.settings.orderModes, language);
@@ -445,7 +447,7 @@
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
       // a group at one table: friends send their items to one phone by QR (group-cart.js), for table orders to staff phones
       const group = summaryEl.querySelector('.cart-group');
-      group.hidden = SEGMENTS[mode].id !== 'dine_in' || !SitePagerRequest.endpoint(SITE_RAW);
+      group.hidden = SEGMENTS[mode].id !== 'dine_in' || !AT_TABLE;
       // this phone's group code is built in idle time after each change, so the window opens at once (group-cart.js)
       if (!group.hidden && ITEMS.length) (window.requestIdleCallback || setTimeout)(() => { window.SiteGroup?.('ready'); codeAhead(); });
       syncConfirm();
@@ -529,7 +531,7 @@
       aheadTimer = setTimeout(() => {
         const table = detailsEl.querySelector('#table-number')?.value.trim() || '';
         const phoneText = (detailsEl.querySelector('#cart-phone')?.value || '').trim();
-        if (SEGMENTS[mode].id !== 'dine_in' || !ITEMS.length || !/^\d{1,4}$/.test(table) || !window.SiteWaiterCode?.ahead || !SitePagerRequest.endpoint(SITE_RAW)) return;
+        if (SEGMENTS[mode].id !== 'dine_in' || !ITEMS.length || !/^\d{1,4}$/.test(table) || !window.SiteWaiterCode?.ahead || !AT_TABLE) return;
         if (phoneText && !(typeof SitePhone?.valid === 'function' && SitePhone.valid(phoneText))) return;
         window.SiteWaiterCode(orderBody(table, phoneText).body, 'ready');
       }, 600);
@@ -800,12 +802,11 @@
         let sent = false, saved, body;   // saved: the id of an order the server took
         try {
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
+          // the same order again after a send whose answer never came (it may have arrived): the same id, so the
+          // server answers "already received" instead of taking it twice. With no pager the order is only the waiter's code.
+          const order = orderBody(details.tableNumber, phoneText), sig = order.sig;
+          body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };
           if (endpoint) {
-            // the same order again after a send whose answer never came (it may have arrived): the same id, so the
-            // server answers "already received" instead of taking it twice
-            const order = orderBody(details.tableNumber, phoneText), sig = order.sig;
-            body = { ...order.body, ...window.SiteGroupCart?.body() };
-            nextKey = crypto.randomUUID();
             // the ids of the offers the cart applied; the server keeps the published, live ones and names them for staff
             const offers = orderAmounts(mode).deals.map(d => d.id);
             if (offers.length) body.offers = offers;
@@ -845,7 +846,8 @@
             }
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }
-        finally { button.disabled = waiting; }
+        // every attempt, sent or not and also with no pager, takes a fresh id for the next order (the waiter page tells orders apart by it)
+        finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }
         // the receipt's Order code button beside "Show this to your waiter", sent or not: the code carries this order's id,
         // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
         codeBody = body;

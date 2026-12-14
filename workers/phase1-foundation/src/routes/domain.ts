@@ -33,11 +33,8 @@ import pagerRouter, { wifiLeadLimited } from "./pager";
 import tapsRouter from "./taps";
 import { counterGate } from "./owner-counter";
 import { readOwnerPhotoBody } from "./owner-media";
-import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
-import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
-import { renderSitePage } from "../profile-ui/site/render-site-page";
-import { assetsSource, fingerprintSitePage, storeSiteAssets } from "../domain/publication-site-assets";
-import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticPageKey, storeSharedStaticFiles } from "../domain/public-static-host";
+import { demoPageUrl, localDemoPage } from "./local-demo-page";
+import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticPageKey } from "../domain/public-static-host";
 import { serveStaticObject } from "../domain/public-static-serve";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -454,23 +451,6 @@ app.get("/local/live/b/:slug", async (context) => {
   const artifact = await context.env.PUBLIC_OUTPUT.get(row.key);
   return artifact ? new Response(await artifact.arrayBuffer(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }) : context.notFound();
 });
-
-// The demo page's address for its link preview: the Host it was asked on, when asked over https (directly or via the codespace
-// or tunnel's x-forwarded-proto); plain http (localhost) gives null and the page keeps the text tags only. Local routes only.
-function demoPageUrl(context: { req: { url: string; header(name: string): string | undefined } }, arabic: boolean): string | null {
-  const url = new URL(context.req.url), host = context.req.header("host") ?? url.host;
-  const https = url.protocol === "https:" || context.req.header("x-forwarded-proto")?.split(",")[0]?.trim() === "https";
-  return https && /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `https://${host}${url.pathname}${arabic ? "?lang=ar" : ""}` : null;
-}
-
-// The demo page named by content hash like a published page, so the files are the ones a publish would store.
-async function localDemoPage(env: Env, slug: string, arabic: boolean, pageUrl: string | null): Promise<string> {
-  const page = await fingerprintSitePage(renderSitePage(arabic ? northsideDemoProfileAr : northsideDemoProfile,
-    { publicPageSlug: slug, scriptBundle: env.SITE_SCRIPT_BUNDLE === "true", pageUrl }), assetsSource(env.ASSETS));
-  await storeSiteAssets(env.PUBLIC_OUTPUT, page.files);
-  await storeSharedStaticFiles(env, assetsSource(env.ASSETS));
-  return page.html;
-}
 
 app.put(page + "/media", async (context) => {
   const denied = requireCapability(context, "media");

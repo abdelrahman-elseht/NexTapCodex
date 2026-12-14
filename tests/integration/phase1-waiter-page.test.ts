@@ -1,0 +1,110 @@
+import { readFile, readdir } from "node:fs/promises";
+import { afterEach, describe, expect, it } from "vitest";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import app from "../../workers/phase1-foundation/src/index";
+import type { Env } from "../../workers/phase1-foundation/src/env";
+
+// The waiter scan page (tier 2 and up): publishing a page that has a menu writes b/<slug>/waiter beside b/<slug>,
+// and /b/<slug>/waiter serves it. The browser part is covered by tests/unit/site-waiter-page.test.ts.
+const headers = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
+const publicFolder = new URL("../../workers/phase1-foundation/public", import.meta.url);
+const profile = {
+  language: "en", direction: "ltr", brandName: "Waiter Cafe", businessName: "Waiter Cafe",
+  logo: { src: "logo.svg", alt: "Waiter Cafe" }, cover: { src: "cover.webp", alt: "Cover" },
+  location: "Local", openStatus: "Open", rating: "5.0", contact: { phone: "+15551234567" },
+  actions: { directions: "https://example.test/map" }, services: [], topPicks: [], testimonials: [],
+  about: { heading: "About", body: "Waiter test" }, gallery: [], socialLinks: [], openingHours: [],
+  branches: [], faqs: [], payments: [], footerLogo: { src: "logo.svg", alt: "Waiter Cafe" },
+};
+
+describe("waiter scan page on the static host", () => {
+  let runtime: Miniflare | undefined;
+  afterEach(async () => runtime?.dispose());
+
+  it("is written on publish for a tier 2 page with a menu, and served with its own policy", async () => {
+    runtime = new Miniflare(convertV4MiniflareOptions({
+      script: "", modules: true, compatibilityDate: "2026-11-27", d1Databases: { DB: "waiter-page" },
+      r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false,
+    }));
+    const DB = await runtime.getD1Database("DB");
+    for (const name of (await readdir("infra/cloudflare/d1/migrations")).filter((file) => file.endsWith(".sql")).sort()) {
+      const source = await readFile(`infra/cloudflare/d1/migrations/${name}`, "utf8");
+      for (const sql of source.replace(/^\s*--.*$/gm, "").split(";").map((part) => part.trim()).filter(Boolean)) {
+        if (!/^PRAGMA\s+foreign_keys\s*=\s*ON$/i.test(sql)) await DB.prepare(sql).run();
+      }
+    }
+    await DB.prepare(`INSERT INTO staff_identities (subject, role, active, created_at, updated_at)
+      VALUES ('test-admin', 'administrator', 1, '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z')`).run();
+    await DB.prepare("INSERT INTO staff_slug_capabilities (subject, granted_by, granted_at) VALUES ('test-admin', 'test-admin', '2026-11-30T00:00:00Z')").run();
+    const PUBLIC_OUTPUT = await runtime.getR2Bucket("PUBLIC_OUTPUT");
+    const ASSETS = { fetch: async (input: string) => {
+      try { return new Response(await readFile(new URL(`.${new URL(input).pathname}`, `${publicFolder.href}/`))); }
+      catch { return new Response("missing", { status: 404 }); }
+    } };
+    const env = {
+      APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false", DB, PUBLIC_OUTPUT,
+      PRIVATE_MEDIA: await runtime.getR2Bucket("PRIVATE_MEDIA"), LOOKUP_CACHE: await runtime.getKVNamespace("LOOKUP_CACHE"), ASSETS,
+    } as unknown as Env;
+    const request = (path: string, method = "GET", body?: unknown, extra: Record<string, string> = {}) => app.request(path, {
+      method, headers: { ...headers, ...extra }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }, env);
+    const base = "/admin/businesses/waiter-business/pages/waiter-page";
+
+    expect((await request("/admin/businesses", "POST", { businessId: "waiter-business", name: "Waiter business", imagePlanTier: "T2" })).status).toBe(201);
+    expect((await request("/admin/businesses/waiter-business/pages", "POST", {
+      pageId: "waiter-page", title: "Waiter page", slug: "waiter-cafe", language: "en", templateId: "profile-default", initialProfile: profile,
+    })).status).toBe(201);
+    const catalog = await request(`${base}/catalog`, "PUT", {
+      expectedRevision: 1, categories: [{ id: "drinks", title: { en: "Drinks", ar: "مشروبات" } }],
+      products: [
+        { id: "coffee", productCode: "coffee", title: { en: "Coffee", ar: "قهوة" }, options: [], priceMinor: 5000, visible: true, priceVisible: true, categoryIds: ["drinks"] },
+        { id: "tea", productCode: "tea", title: { en: "Tea", ar: "شاي" }, options: [], priceMinor: 3000, visible: true, priceVisible: true, categoryIds: ["drinks"] },
+      ],
+    });
+    expect(catalog.status, await catalog.clone().text()).toBe(200);
+    const catalogPublished = await request(`${base}/catalog/publish`, "POST", { expectedRevision: 2 });
+    expect([200, 202], await catalogPublished.clone().text()).toContain(catalogPublished.status);
+    const published = await request(`${base}/publish`, "POST", { expectedDraftRevision: 1, operationId: "waiter-1", idempotencyKey: "waiter-1" });
+    expect(published.status, await published.clone().text()).toBe(200);
+
+    // The guest page knows it may show the table code (tier 2 and up) ...
+    expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).toContain('"waiter":1');
+    // ... and the waiter page beside it carries the menu and the café's name, with the page policy in its metadata.
+    const stored = await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter");
+    expect(stored).not.toBeNull();
+    expect(stored!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
+    expect(stored!.customMetadata?.csp).toContain("script-src 'self'");
+    const html = await stored!.text();
+    expect(html).toContain("Waiter Cafe");
+    expect(html).toContain("Table orders");
+    expect(html).toContain('"Coffee"');
+    expect(html).toContain("/profile-assets/waiter.js");
+    expect(html).not.toContain("+15551234567");
+    // The script the page loads is stored with the other shared files.
+    expect(await PUBLIC_OUTPUT.head("profile-assets/waiter.js")).not.toBeNull();
+
+    // The app's own route serves the stored copy with the policy and answers a repeat with 304.
+    const served = await request("/b/waiter-cafe/waiter");
+    expect(served.status).toBe(200);
+    expect(await served.text()).toBe(html);
+    expect(served.headers.get("content-security-policy")).toBe(stored!.customMetadata?.csp);
+    expect(served.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect((await request("/b/waiter-cafe/waiter", "GET", undefined, { "if-none-match": served.headers.get("etag")! })).status).toBe(304);
+    expect((await request("/b/no-such-cafe/waiter")).status).toBe(404);
+
+    // With the stored copy gone, the route renders the same page from the live publication.
+    await PUBLIC_OUTPUT.delete("b/waiter-cafe/waiter");
+    const rendered = await request("/b/waiter-cafe/waiter");
+    expect(rendered.status).toBe(200);
+    expect(await rendered.text()).toBe(html);
+
+    // Taking the page offline removes its waiter page too, and putting it back writes it again.
+    const availability = (state: string, id: string) => request(`${base}/availability`, "POST", {
+      state, reason: "test", operationId: id, idempotencyKey: id });
+    expect((await availability("unavailable", "off-1")).status).toBe(204);
+    expect(await PUBLIC_OUTPUT.head("b/waiter-cafe/waiter")).toBeNull();
+    expect((await request("/b/waiter-cafe/waiter")).status).toBe(404);
+    expect((await availability("available", "on-1")).status).toBe(204);
+    expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter"))!.text()).toBe(html);
+  });
+});

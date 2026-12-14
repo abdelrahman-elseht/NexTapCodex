@@ -228,6 +228,7 @@ router.get(owner + "/preview", async (context) => {
     model.editorCatalogReference = `${basePath}/preview/catalog.json`;
     model.analyticsActions = analyticsActionsFor(row.plan_tier, model);
     model.analyticsEnabled = tierHasFeature(row.plan_tier, "analyticsPack");
+    model.waiterScan = tierHasFeature(row.plan_tier, "waiterScan");
     model.loyalty = pageLoyalty(unwrap(programRead));
     const draftCatalog = catalogEnabled ? unwrap(draftCatalogRead) : null;
     // ?view=customer: the draft rendered exactly as publishing renders a page (no pills or examples; intro and customer
