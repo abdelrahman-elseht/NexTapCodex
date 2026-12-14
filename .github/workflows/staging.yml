@@ -86,6 +86,8 @@ jobs:
           base="https://nextap-staging-staff.${STAGING_WORKERS_SUBDOMAIN}.workers.dev"
           health=$(curl -fsS --retry 5 --retry-delay 3 "$base/health")
           echo "$health" | grep -q '"environment":"staging"' || { echo "::error::staff /health did not answer as staging"; exit 1; }
-          owner=$(curl -s -o /dev/null -w '%{http_code}' "https://nextap-staging-owner.${STAGING_WORKERS_SUBDOMAIN}.workers.dev/owner/")
+          # Asks as a browser would: the owner Worker serves the app page only to an HTML request (demo-host.ts isOwnerAppPage).
+          owner=$(curl -s -o /dev/null -w '%{http_code}' -H 'accept: text/html' "https://nextap-staging-owner.${STAGING_WORKERS_SUBDOMAIN}.workers.dev/owner/")
           case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac
+          [ -n "$STAGING_RESEND_FROM" ] || echo "::warning::STAGING_RESEND_FROM is not set, so invitations and owner sign-in codes are not emailed (STAGING.md step 7)."
           echo "Staging runs ${GITHUB_SHA::12}: staff /health ok, owner app answers $owner (sign-in)." >> "$GITHUB_STEP_SUMMARY"
