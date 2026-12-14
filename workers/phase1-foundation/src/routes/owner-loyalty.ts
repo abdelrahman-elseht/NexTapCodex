@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { capProgressAfterLowering, keepRewardsAfterRaising, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
+import { cardRound } from "../domain/loyalty-history";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
@@ -118,7 +119,8 @@ router.delete(owner + "/counter-phones/:lockId", async (context) => {
 router.get(owner + "/summary", async (context) => {
   const denied = await authorizeBranch(context);
   if (denied) return denied;
-  const days = z.coerce.number().int().min(1).max(90).catch(30).parse(context.req.query("days") ?? 30);
+  // The daily totals are kept 400 days (domain/loyalty-history.ts).
+  const days = z.coerce.number().int().min(1).max(400).catch(30).parse(context.req.query("days") ?? 30);
   return context.json(await loyaltySummary(context.env.DB, businessOf(context), context.req.param("pageId") ?? "", days, new Date()));
 });
 
@@ -140,9 +142,12 @@ router.post(owner + "/guest-card", async (context) => {
   const phone = normalizePhone(body.phone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   const businessId = businessOf(context);
-  const { card } = await lookupCard(context.env.DB, businessId, await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone), new Date());
+  const key = await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone);
+  const { card } = await lookupCard(context.env.DB, businessId, key, new Date());
   if (!card) return context.json({ error: "card_not_found" }, 404);
-  return context.json({ stamps: card.stamps, rewardsReady: card.rewardsReady, stampsNeeded: card.stampsNeeded, firstName: card.firstName, last3: card.last3 });
+  // The latest stamps' dates, who gave the last one, and the free items given in the last 90 days.
+  const round = await cardRound(context.env.DB, businessId, key);
+  return context.json({ stamps: card.stamps, rewardsReady: card.rewardsReady, stampsNeeded: card.stampsNeeded, firstName: card.firstName, last3: card.last3, ...round });
 });
 
 router.post(owner + "/fix-count", async (context) => {

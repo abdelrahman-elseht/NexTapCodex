@@ -12,6 +12,7 @@
 // rebuilt from live counts, so a day is never lost or counted twice), history (audit_events, takedown_events), Wi-Fi
 // sign-ups (wifi_leads, so expired guest details do not come back), shared tables with no business (owner sign-ins,
 // staff, limits), R2 files, and each page's order book Durable Object, which a D1 restore never touches.
+// Restored as café data, since nothing rebuilds them: the loyalty totals, free-item claims and flags (migration 0043).
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";

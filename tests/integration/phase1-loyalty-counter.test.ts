@@ -356,7 +356,79 @@ describe("loyalty stamps and cashier mode", () => {
     expect(state.cashiers.map((cashier: { name: string }) => cashier.name)).toEqual(["Omar"]);
   });
 
-  it("deletes stamp history older than 90 days and keeps the card's counts", async () => {
+  it("keeps daily totals, the card's round dates and free-item claims, and they outlast the 14-day log", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const stamp = async (key: string) => {
+      await DB.prepare("UPDATE loyalty_cards SET last_stamp_at=?").bind(old).run();
+      const answer = await call(counter + "/stamp", { body: { phone, idempotencyKey: key }, cookie });
+      expect(answer.status).toBe(201);
+      return json(answer);
+    };
+    const cardRow = () => DB.prepare("SELECT stamps, round_marks, last_stamp_by FROM loyalty_cards").first<{ stamps: number; round_marks: string | null; last_stamp_by: string | null }>();
+    const totals = () => DB.prepare("SELECT cashier_name, stamps, rewards, undone FROM loyalty_daily").all();
+    await stamp("stamp-0001"); await stamp("stamp-0002");
+    const third = await stamp("stamp-0003");
+    expect(await cardRow()).toMatchObject({ stamps: 3, last_stamp_by: "Mona" });
+    expect((await cardRow())!.round_marks).toHaveLength(15);
+    expect((await totals()).results).toEqual([{ cashier_name: "Mona", stamps: 3, rewards: 0, undone: 0 }]);
+    // A repeated key adds nothing to the totals.
+    await DB.prepare("UPDATE loyalty_cards SET last_stamp_at=?").bind(old).run();
+    expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0003" }, cookie })).status).toBe(200);
+    expect((await totals()).results).toEqual([{ cashier_name: "Mona", stamps: 3, rewards: 0, undone: 0 }]);
+    // Undo comes off the stamp's day and drops its date.
+    expect((await call(counter + "/undo", { body: { phone, eventId: third.card.lastStampEventId }, cookie })).status).toBe(200);
+    expect((await totals()).results).toEqual([{ cashier_name: "Mona", stamps: 2, rewards: 0, undone: 1 }]);
+    expect((await cardRow())!.round_marks).toHaveLength(10);
+    await stamp("stamp-0004"); await stamp("stamp-0005");
+    // Four stamps, three needed: the free item uses the oldest three, so only the newest date stays.
+    expect((await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-0001" }, cookie })).status).toBe(200);
+    expect((await cardRow())).toMatchObject({ stamps: 1 });
+    expect((await cardRow())!.round_marks).toHaveLength(5);
+    expect((await totals()).results).toEqual([{ cashier_name: "Mona", stamps: 4, rewards: 1, undone: 1 }]);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_reward_claims").first("n")).toBe(1);
+    // The log goes after 14 days; the owner's view and the guest lookup still have the history.
+    await DB.prepare("UPDATE loyalty_events SET created_at=?").bind(new Date(Date.now() - 15 * 86_400_000).toISOString()).run();
+    expect(await pruneLoyaltyEvents(DB, new Date())).toBe(6);
+    const summary = await json(await call(settings + "/summary?days=14"));
+    expect(summary.days).toEqual([expect.objectContaining({ stamps: 4, rewards: 1, undone: 1 })]);
+    expect(summary.cashiers).toEqual([{ name: "Mona", stamps: 4, rewards: 1, undone: 1 }]);
+    expect(summary.flags).toEqual([]);
+    const lookup = await json(await call(settings + "/guest-card", { body: { phone } }));
+    expect(lookup).toMatchObject({ stamps: 1, lastStampBy: "Mona" });
+    expect(lookup.stampDates).toHaveLength(1);
+    expect(lookup.rewardDates).toHaveLength(1);
+    // The owner lowering the count keeps the newest dates only.
+    expect((await call(settings + "/fix-count", { body: { phone, stamps: 0 } })).status).toBe(200);
+    expect((await cardRow())!.round_marks).toBeNull();
+  });
+
+  it("flags a cashier giving one card more than 5 stamps in a week, and removing the guest removes the flag and claims", async () => {
+    const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    for (let index = 1; index <= 6; index += 1) expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: `flag-000${index}` }, cookie })).status).toBe(201);
+    const flags = (await json(await call(settings + "/summary?days=14"))).flags;
+    expect(flags).toEqual([expect.objectContaining({ name: "Mona", stamps: 6, last3: "678" })]);
+    await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-0001" }, cookie });
+    expect((await call(settings + "/remove-guest", { body: { phone } })).status).toBe(200);
+    for (const table of ["loyalty_flags", "loyalty_reward_claims", "loyalty_events", "loyalty_cards"]) {
+      expect(await DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first("n")).toBe(0);
+    }
+    // The totals hold no card and stay.
+    expect(await DB.prepare("SELECT SUM(stamps) AS n FROM loyalty_daily").first("n")).toBe(6);
+  });
+
+  it("refuses a stamp whose counter key is more than a day old", async () => {
+    const { cookie, mona } = await lockedPhone();
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const keyAt = (ms: number) => `t${Math.floor(ms / 1000).toString(36)}_abcdef12`;
+    const stale = await call(counter + "/stamp", { body: { phone, idempotencyKey: keyAt(Date.now() - 2 * 86_400_000) }, cookie });
+    expect(stale.status).toBe(409);
+    expect((await json(stale)).error).toBe("stamp_too_old");
+    expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: keyAt(Date.now()) }, cookie })).status).toBe(201);
+  });
+
+  it("deletes stamp history older than 14 days and keeps the card's counts", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
     await call(counter + "/stamp", { body: { phone, idempotencyKey: "stamp-0001" }, cookie });

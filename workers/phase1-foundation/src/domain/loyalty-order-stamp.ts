@@ -6,6 +6,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { localDay, PROGRAM_SELECT, programFromRow, type LoyaltyCardView, type LoyaltyProgram, type ProgramRow, type StampActor } from "./loyalty";
+import { addToDaily, flagIfFrequent, givenTodaySql, stampMark, stampMarksSet } from "./loyalty-history";
 import { cardToken } from "./loyalty-keys";
 import type { OrderBookApi } from "./order-book";
 
@@ -69,18 +70,19 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   const key = claim.phone_key;
   const name = claim.first_name ?? null;
   // The cashier's daily cap, checked inside each write (owner app stamps have no cashier and no cap).
-  const capOk = `(?1 IS NULL OR (SELECT COUNT(*) FROM loyalty_events WHERE business_id=?2 AND local_day=?3 AND cashier_id=?1 AND kind='stamp' AND undone_at IS NULL) < ?4)`;
+  // ?13 is the cashier's name in both statements that use it.
+  const capOk = `(?1 IS NULL OR ${givenTodaySql("?2", "?3", "?13")} < ?4)`;
   const capArgs = [actor.cashierId, actor.businessId, day, program.cashierDailyCap] as const;
   // Round trip 2: the stamp, guarded as in stampCard, then the order's follow-ups only if the stamp was written, and the
   // claim handed back if it was not.
   const results = await db.batch([
     db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
       SELECT ?5,?2,?6,?7,?8,0,0,?9,?9 WHERE ${capOk} ON CONFLICT(business_id,phone_key) DO NOTHING`)
-      .bind(...capArgs, crypto.randomUUID(), key, claim.phone_last3, name, at),
-    db.prepare(`UPDATE loyalty_cards SET stamps=stamps+1, last_stamp_at=?5, updated_at=?5, first_name=COALESCE(first_name,?6)
+      .bind(...capArgs, crypto.randomUUID(), key, claim.phone_last3, name, at, null, null, null, actor.cashierName),
+    db.prepare(`UPDATE loyalty_cards SET stamps=stamps+1, last_stamp_at=?5, updated_at=?5, first_name=COALESCE(first_name,?6), ${stampMarksSet("?11", "?12", "?13")}
       WHERE business_id=?2 AND phone_key=?7 AND (last_stamp_at IS NULL OR ?8=0 OR last_stamp_at<=?9)
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?2 AND idempotency_key=?10) AND ${capOk}`)
-      .bind(...capArgs, at, name, key, program.cooldownMinutes, cutoff, idempotencyKey),
+      .bind(...capArgs, at, name, key, program.cooldownMinutes, cutoff, idempotencyKey, stampMark(now), program.stampsNeeded, actor.cashierName),
     db.prepare(`INSERT INTO loyalty_events (id,business_id,page_id,card_id,kind,cashier_id,cashier_name,idempotency_key,local_day,created_at)
       SELECT ?,?,?,id,'stamp',?,?,?,?,? FROM loyalty_cards WHERE business_id=? AND phone_key=? AND last_stamp_at=?
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
@@ -88,6 +90,9 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
     db.prepare(CARD_SELECT).bind(actor.businessId, key),
     db.prepare("SELECT id FROM loyalty_events WHERE id=?").bind(eventId),
     db.prepare(LAST_UNDOABLE).bind(actor.businessId, key, new Date(now.getTime() - program.undoMinutes * 60_000).toISOString()),
+    // The day's totals and a flag for too many stamps, only if the event above was written (loyalty-history.ts).
+    addToDaily(db, [eventId], "stamps"),
+    flagIfFrequent(db, eventId, now),
   ]);
   const card = (results[3]?.results?.[0] as CardRow | undefined) ?? null;
   if (card && results[4]?.results?.length) {
@@ -107,8 +112,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   }
   await handBack();
   if (actor.cashierId) {
-    const given = await db.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE business_id=? AND local_day=? AND cashier_id=? AND kind='stamp' AND undone_at IS NULL")
-      .bind(actor.businessId, day, actor.cashierId).first<{ n: number }>();
+    const given = await db.prepare(`SELECT ${givenTodaySql("?", "?", "?")} AS n`).bind(actor.businessId, day, actor.cashierName).first<{ n: number }>();
     if ((given?.n ?? 0) >= program.cashierDailyCap) throw new DomainError("cashier_daily_cap", 409, undefined, { cap: program.cashierDailyCap });
   }
   if (!card) throw new DomainError("too_soon", 409);
