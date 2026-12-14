@@ -325,10 +325,10 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const members = [{ phone: "01020000001", name: "Friend" }];
     expect((await order({ tableNumber: "4", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 2 }], members })).status).toBe(202);
     const id = await orderIdOf();
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(id).first("n")).toBe(1);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(id).first("n") ?? 0)).toBe(1);
     expect(await json(await cancel(id))).toEqual({ state: "cancelled" });
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims WHERE order_id=?").bind(id).first("n")).toBe(0);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(id).first("n")).toBe(0);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(id).first("n") ?? 0)).toBe(0);
     const tap = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "cancel-0001", group: 1 }, cookie });
     expect(tap.status).toBe(409);
     expect((await json(tap)).error).toBe("order_cancelled");
@@ -355,15 +355,15 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const sent = await order({ tableNumber: "7", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 21 }], members });
     expect(sent.status).toBe(202);
     const id = await orderIdOf();
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(id).first("n")).toBe(20);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(id).first("n") ?? 0)).toBe(20);
     // staff counted 2 guests at the table: 2 cards stamped, the other 18 closed with no stamp
     const stamped = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0001", group: 2 }, cookie });
     expect(stamped.status).toBe(201);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(3);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE stamped_at IS NULL").first("n")).toBe(0);
+    expect((await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard WHERE group_members IS NOT NULL").first("n"))).toBe(0);
     // fewer items than guests: the claims stop at the items
     expect((await order({ tableNumber: "8", customerName: "Omar", items: [{ name: "Latte", quantity: 3 }], members })).status).toBe(202);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=?").bind(await orderIdOf()).first("n")).toBe(3);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(await orderIdOf()).first("n") ?? 0)).toBe(3);
   });
 
   it("stamps a whole group in one batch: skips a card inside the gap, stops at the cashier's cap, never stamps twice", async () => {
@@ -383,7 +383,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await Promise.all(members.map((member) => stampsOf(member.phone)))).toEqual([1, 1, 1, 1, 1, 1, 0, 0]);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(6);
     // every claim read was closed with the stamps, so a second tap (cap raised) stamps only the order owner
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_group_claims WHERE order_id=? AND stamped_at IS NULL").bind(id).first("n")).toBe(0);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(id).first("n") ?? 0)).toBe(0);
     await DB.prepare("UPDATE loyalty_programs SET cashier_daily_cap=200").run();
     const again = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0102", group: 8 }, cookie });
     expect(again.status).toBe(201);

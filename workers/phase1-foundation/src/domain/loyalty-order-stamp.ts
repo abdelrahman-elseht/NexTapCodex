@@ -92,17 +92,17 @@ export async function stampSingleOrder(db: D1Database, secret: string, actor: St
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
       .bind(eventId, actor.businessId, actor.pageId, actor.cashierId, actor.cashierName, idempotencyKey, day, at, actor.businessId, key, at, actor.businessId, idempotencyKey),
     db.prepare(`UPDATE loyalty_order_claims SET stamped_at=NULL WHERE order_id=? AND stamped_at=? AND NOT ${written}`).bind(orderId, at, eventId),
-    // no group guests were approved: any group claims on the order are closed with no stamp, so no later tap stamps them
-    db.prepare(`UPDATE loyalty_group_claims SET stamped_at=? WHERE order_id=? AND stamped_at IS NULL AND ${written}`).bind(at, orderId, eventId),
-    db.prepare(`UPDATE pager_order_guard SET state='done',closed_by=? WHERE id=? AND page_id=? AND state='waiting' AND ${written}`)
+    // No group guests were approved: their claims (on the order's row) can never be stamped now, because the order's own
+    // claim is stamped and every later tap stops there (stampRefusal); the write that marks the order done drops them.
+    db.prepare(`UPDATE pager_order_guard SET state='done',closed_by=?,group_members=NULL WHERE id=? AND page_id=? AND state='waiting' AND ${written}`)
       .bind(actor.cashierName.slice(0, 40), orderId, actor.pageId, eventId),
     db.prepare(CARD_SELECT).bind(actor.businessId, key),
     db.prepare("SELECT id FROM loyalty_events WHERE id=?").bind(eventId),
     db.prepare(LAST_UNDOABLE).bind(actor.businessId, key, new Date(now.getTime() - program.undoMinutes * 60_000).toISOString()),
   ]);
-  const card = (results[6]?.results?.[0] as CardRow | undefined) ?? null;
-  if (card && results[7]?.results?.length) {
-    const last = (results[8]?.results?.[0] as { id: string } | undefined)?.id ?? null;
+  const card = (results[5]?.results?.[0] as CardRow | undefined) ?? null;
+  if (card && results[6]?.results?.length) {
+    const last = (results[7]?.results?.[0] as { id: string } | undefined)?.id ?? null;
     return { card: cardView(card, program, last, now), last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }

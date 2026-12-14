@@ -11,7 +11,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
-import { createGroupClaims, createOrderClaim, deleteOrderClaim, guestCard, isCardToken, MAX_GROUP_MEMBERS, type GroupMemberClaim } from "../domain/loyalty-guest";
+import { createOrderClaim, deleteOrderClaim, guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, type GroupMemberClaim } from "../domain/loyalty-guest";
 type App = { Bindings: Env; Variables: AppVariables };
 
 /** The public Wi-Fi lead form: one guest address can send at most the per-guest limit a minute to one form, and one form
@@ -98,7 +98,7 @@ router.post("/api/pager/:slug", async (c) => {
   // The business's order limits (business_counter_settings) come with the page, so the order path adds no D1 round trip.
   // So do the page's checkout offers when the order claims any: the published ones, or the draft's on the demo page that
   // takes orders before it is published; the CASE skips both reads for an order without offers.
-  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,
+  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,
       bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,p.timezone AS timezone,p.language AS language,
       CASE WHEN ?3=1 THEN CASE WHEN ?2=1
         THEN (SELECT json_extract(d.content_json,'$.orderDeals') FROM page_sections d WHERE d.page_id=p.id AND d.section_kind='profile-view')
@@ -108,7 +108,7 @@ router.post("/api/pager/:slug", async (c) => {
     LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN page_counter_settings cs ON cs.page_id=p.id
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null;
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
       tableWaitingMax: number | null; phoneGapMinutes: number | null; timezone: string | null; language: string | null; deals: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   let published: unknown;
@@ -135,7 +135,10 @@ router.post("/api/pager/:slug", async (c) => {
   // The order's id is the guest phone's idempotency key, so the same order sent twice (or scanned by a waiter after it
   // arrived) is one order: the second copy writes nothing and rings no one.
   const orderId = order.idempotencyKey.toLowerCase();
-  const guard = await guardOrder(c.env.DB, { pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
+  // A group order's guests who added a number, when the owner chose "members": their claims ride on the order's own row.
+  const members = !remote && order.members?.length && page.loyaltyOn === 1 && page.groupStamps === "members"
+    ? await groupClaims(c.env, { businessId: page.businessId, owner: phone, members: order.members, items: order.items }) : [];
+  const guard = await guardOrder(c.env.DB, { groupMembers: groupMembersJson(members), pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
     repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes } });
   if (!guard.ok) {
     if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
@@ -147,8 +150,7 @@ router.post("/api/pager/:slug", async (c) => {
   // With a number and loyalty on, the order can be stamped with one tap and the guest's phone gets its private card token
   // (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
   const cardToken = phone ? await orderClaim(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, phone, name: order.customerName ?? "" }) : null;
-  const group = !remote && order.members?.length && page.loyaltyOn === 1
-    ? await groupClaims(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, owner: phone, members: order.members, items: order.items }) : 0;
+  const group = members.length;
   const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}),
     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.details ? { details: order.details } : {}),
@@ -161,7 +163,7 @@ router.post("/api/pager/:slug", async (c) => {
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it.
   if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}) }, 202);
-  await Promise.all([releaseOrder(c.env.DB, page.pageId, guard.orderId), cardToken || group ? deleteOrderClaim(c.env.DB, guard.orderId) : null]);
+  await Promise.all([releaseOrder(c.env.DB, page.pageId, guard.orderId), cardToken ? deleteOrderClaim(c.env.DB, guard.orderId) : null]);
   return c.json({ error: "staff_unavailable" }, 503);
 });
 
@@ -228,15 +230,14 @@ export async function orderClaim(env: Env, input: { orderId: string; businessId:
 }
 
 /**
- * The group guests' stamp claims (domain/loyalty-guest.ts createGroupClaims): numbers that read as a phone, each once and
+ * The group guests' stamp claims (domain/loyalty-guest.ts groupMembersJson): numbers that read as a phone, each once and
  * not the order owner's, and at most one stamp per item ordered, so 3 drinks never stamp 5 cards (the owner's own stamp
- * takes one of them when the order carries a number). Returns how many guests will be stamped with the order (0 when
- * the owner chose "owner" stamps, or loyalty secrets are missing).
+ * takes one of them when the order carries a number). Empty when the loyalty secrets are missing.
  */
-async function groupClaims(env: Env, input: { orderId: string; businessId: string; pageId: string; owner: string | null;
-  members: Array<{ phone: string; name?: string | undefined }>; items: Array<{ quantity: number }> }): Promise<number> {
+async function groupClaims(env: Env, input: { businessId: string; owner: string | null;
+  members: Array<{ phone: string; name?: string | undefined }>; items: Array<{ quantity: number }> }): Promise<GroupMemberClaim[]> {
   let secret: string;
-  try { secret = loyaltyPhoneSecret(env); } catch { return 0; }
+  try { secret = loyaltyPhoneSecret(env); } catch { return []; }
   const room = input.items.reduce((sum, item) => sum + item.quantity, 0) - (input.owner ? 1 : 0);
   const seen = new Set(input.owner ? [input.owner] : []);
   const members: GroupMemberClaim[] = [];
@@ -247,7 +248,7 @@ async function groupClaims(env: Env, input: { orderId: string; businessId: strin
     const firstName = (member.name ?? "").split(/\s+/)[0]?.slice(0, 40) || null;
     members.push({ key: await phoneKey(secret, input.businessId, phone), last3: phone.slice(-3), firstName });
   }
-  return createGroupClaims(env.DB, { orderId: input.orderId, businessId: input.businessId, pageId: input.pageId, members }, new Date());
+  return members;
 }
 
 // The guest's private stamp card on this page (domain/loyalty-guest.ts): one D1 read, no write. POST keeps the token out

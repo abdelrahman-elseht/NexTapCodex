@@ -3,7 +3,7 @@
 // Limits: a code works for 10 minutes and 5 tries; one email address gets at most one code a minute and 5 an hour; each
 // network address is held by OWNER_SIGN_IN_IP_LIMITER (routes/owner-sign-in.ts). A code goes out only to an address that
 // has an active owner identity or an open invitation; any other address gets the same answer and no email.
-// Sessions: a random cookie value whose SHA-256 is stored with the claims the code proved (owner_sessions, 0039), valid 30
+// Sessions: a random cookie value whose SHA-256 is stored with the claims the code proved (owner_sessions, 0041), valid 30
 // days or until sign-out. An address that already has an identity (for example one made under Cloudflare Access) signs in
 // as that identity, so its memberships carry over; a new address signs in under OWNER_EMAIL_CODE_ISSUER and becomes an
 // identity when it redeems its invitation (invitations.ts). Excludes the email's words (domain/sign-in-code-email.ts).

@@ -62,6 +62,11 @@ function safeFields(fields: SafeRequestLogFields): Omit<RequestLogEvent, "event"
   };
 }
 
+/** Error-only logs (Phase 3 cost plan): Workers Logs bills every line, so a request is logged only when the server
+ * failed it (5xx). Refused or invalid requests (4xx) are expected traffic, and a script sending them would otherwise
+ * pay for its own noise. Invocation logs are off in the hosted Workers' settings (scripts/build-staging-hosted.mjs). */
+export const shouldLogRequest = (statusCode: number): boolean => !(Number.isInteger(statusCode) && statusCode < 500);
+
 export function logRequestCompleted(
   fields: SafeRequestLogFields,
   sink: LogSink = console.log,
