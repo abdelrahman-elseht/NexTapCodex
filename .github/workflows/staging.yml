@@ -3,7 +3,9 @@
 # staging's own D1, R2 and KV. Staff sign in through Cloudflare Access, owners with an emailed code. Agent branches never deploy here: the GitHub environment
 # "staging" only admits release/staging and the demo branch. It never names a production or demo resource
 # (scripts/build-staging-hosted.mjs stops if it would). Guide: infra/cloudflare/STAGING.md.
-# Run by hand on release/staging, it can also list the staging Workers' versions or roll both back (RELEASE.md, "Roll back").
+# Run by hand on release/staging, it can also list the staging Workers' versions or roll both back (RELEASE.md, "Roll back"),
+# and work on staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md): backup and nightly-totals only read; restore-plan reads and
+# rehearses on a copy; restore-apply WRITES one café's rows back to a backup, and only when confirm repeats the slug.
 name: Staging
 
 on:
@@ -12,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "deploy: test and deploy release/staging. versions: list the staging Workers' versions. rollback: put both staging Workers on the versions below."
+        description: "deploy: test and deploy release/staging. versions: list the staging Workers' versions. rollback: put both staging Workers on the versions below. backup, nightly-totals, restore-plan, restore-apply: staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md)."
         type: choice
-        options: [deploy, versions, rollback]
+        options: [deploy, versions, rollback, backup, nightly-totals, restore-plan, restore-apply]
         default: deploy
       staff_version:
         description: "rollback only: the staff Worker version ID to run (empty: the version before the current one)"
@@ -22,6 +24,18 @@ on:
         required: false
       owner_version:
         description: "rollback only: the owner Worker version ID to run (empty: the version before the current one)"
+        type: string
+        required: false
+      slug:
+        description: "nightly-totals and restore: the café's page slug"
+        type: string
+        default: test-cafe
+      backup_run:
+        description: "restore only: the run ID of the backup run whose export to restore from"
+        type: string
+        required: false
+      confirm:
+        description: "restore-apply only: type the slug again to write"
         type: string
         required: false
 
@@ -112,7 +126,7 @@ jobs:
   # release before the code that uses it (docs/REBUILD_EXECUTION_PLAN.md). A rollback never undoes database changes.
   # It names only the two staging Workers, so it cannot reach the demo or production.
   versions:
-    if: github.ref == 'refs/heads/release/staging' && github.event_name == 'workflow_dispatch' && inputs.action != 'deploy'
+    if: github.ref == 'refs/heads/release/staging' && github.event_name == 'workflow_dispatch' && (inputs.action == 'versions' || inputs.action == 'rollback')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: staging
@@ -172,3 +186,102 @@ jobs:
             echo "== nextap-staging-$app"
             "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" deployments status --name "nextap-staging-$app"
           done | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Staging's D1 (docs/runbooks/RESTORE_ONE_CAFE.md). Wrangler runs outside the checkout, so it reads no config file and
+  # only the database name picks the database. Exports hold staging test data only and are kept 14 days.
+  data:
+    if: github.ref == 'refs/heads/release/staging' && github.event_name == 'workflow_dispatch' && contains(fromJSON('["backup","nightly-totals","restore-plan","restore-apply"]'), inputs.action)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      ACTION: ${{ inputs.action }}
+      SLUG: ${{ inputs.slug }}
+      BACKUP_RUN: ${{ inputs.backup_run }}
+      CONFIRM: ${{ inputs.confirm }}
+      DB: nextap-staging-app
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the Cloudflare token and the inputs
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::No Cloudflare token in the GitHub environment \"staging\" (infra/cloudflare/RELEASE.md)."
+            exit 1
+          fi
+          echo "$SLUG" | grep -Eq '^[a-z0-9][a-z0-9-]{0,62}$' || { echo "::error::\"$SLUG\" is not a page slug"; exit 1; }
+          case "$ACTION" in restore-*)
+            echo "$BACKUP_RUN" | grep -Eq '^[0-9]+$' || { echo "::error::backup_run must be the run ID of a backup run"; exit 1; } ;;
+          esac
+          if [ "$ACTION" = restore-apply ] && [ "$CONFIRM" != "$SLUG" ]; then
+            echo "::error::restore-apply writes to staging; type the slug again in confirm"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Time Travel point now (read-only)
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" d1 time-travel info "$DB" | tee timetravel-before.txt
+          { echo "### Time Travel point before this run"; echo '```'; cat timetravel-before.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Nightly totals, stamps and pager phones (read-only)
+        if: env.ACTION == 'nightly-totals'
+        working-directory: ${{ runner.temp }}
+        run: |
+          w="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          q() { echo '```json' >> "$GITHUB_STEP_SUMMARY"; "$w" d1 execute "$DB" --remote --json --command "$1" | tee -a "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"; }
+          echo '### Nightly totals, last 7 days' >> "$GITHUB_STEP_SUMMARY"
+          q "SELECT d.day, d.orders, d.confirmed, d.cancelled, d.ignored, d.blocked, d.dine_in, d.delivery, d.pickup, d.stamped, d.updated_at FROM page_order_days d JOIN business_pages p ON p.id = d.page_id WHERE p.slug = '$SLUG' ORDER BY d.day DESC LIMIT 7"
+          echo '### Stamps and phones' >> "$GITHUB_STEP_SUMMARY"
+          q "SELECT (SELECT count(*) FROM loyalty_cards c JOIN business_pages p ON p.business_id = c.business_id WHERE p.slug = '$SLUG') AS cards, (SELECT coalesce(sum(c.stamps), 0) FROM loyalty_cards c JOIN business_pages p ON p.business_id = c.business_id WHERE p.slug = '$SLUG') AS stamps, (SELECT count(*) FROM loyalty_events e JOIN business_pages p ON p.business_id = e.business_id WHERE p.slug = '$SLUG') AS stamp_events, (SELECT count(*) FROM pager_push_subscriptions s JOIN business_pages p ON p.id = s.page_id WHERE p.slug = '$SLUG') AS pager_phones"
+      - name: Export staging's D1 (read-only)
+        if: env.ACTION != 'nightly-totals'
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p d1
+          name=$([ "$ACTION" = backup ] && echo backup || echo before)
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" d1 export "$DB" --remote --output "d1/$name.sql"
+          ls -l d1
+      - uses: actions/upload-artifact@v4
+        if: env.ACTION == 'backup'
+        with:
+          name: staging-d1-backup
+          path: ${{ runner.temp }}/d1/backup.sql
+          retention-days: 14
+      - uses: actions/download-artifact@v4
+        if: startsWith(env.ACTION, 'restore-')
+        with:
+          name: staging-d1-backup
+          run-id: ${{ inputs.backup_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/d1
+      - name: Plan the restore and rehearse it on a copy (read-only)
+        if: startsWith(env.ACTION, 'restore-')
+        run: |
+          node scripts/release/restore-one-cafe.mjs plan --backup "$RUNNER_TEMP/d1/backup.sql" --current "$RUNNER_TEMP/d1/before.sql" --slug "$SLUG" --out "$RUNNER_TEMP/d1/restore.sql" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Apply the restore (WRITES staging's D1)
+        if: env.ACTION == 'restore-apply'
+        working-directory: ${{ runner.temp }}
+        run: |
+          w="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          "$w" d1 execute "$DB" --remote --file d1/restore.sql -y
+          "$w" d1 export "$DB" --remote --output d1/after.sql
+      - name: Check the restore
+        if: env.ACTION == 'restore-apply'
+        run: |
+          node scripts/release/restore-one-cafe.mjs verify --backup "$RUNNER_TEMP/d1/backup.sql" --before "$RUNNER_TEMP/d1/before.sql" --after "$RUNNER_TEMP/d1/after.sql" --slug "$SLUG" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always() && startsWith(env.ACTION, 'restore-')
+        with:
+          name: staging-d1-${{ inputs.action }}
+          path: ${{ runner.temp }}/d1/
+          retention-days: 14
