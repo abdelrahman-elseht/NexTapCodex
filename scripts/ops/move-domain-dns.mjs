@@ -21,6 +21,24 @@ async function cf(method, route, body) {
   return { ok: r.ok && j.success !== false, status: r.status, result: j.result, errors: (j.errors || []).map((e) => `${e.code} ${e.message}`).join("; ") };
 }
 const norm = (t, c) => (t === "TXT" ? c.replace(/^"|"$/g, "") : c.replace(/\.$/, "").toLowerCase());
+if (mode === "diagnose") {
+  const accts = await cf("GET", "/accounts?per_page=50");
+  console.log(`ACCOUNTS ${accts.status} ${(accts.result || []).map((a) => `${a.name}=${a.id === account ? "SECRET_ACCOUNT" : "other"}`).join(", ")} ${accts.errors}`);
+  const allZones = await cf("GET", "/zones?per_page=50");
+  console.log(`ALL_ZONES ${allZones.status} ${(allZones.result || []).map((x) => `${x.name}:${x.status}:${x.account?.id === account ? "SECRET_ACCOUNT" : "other"}`).join(", ")} ${allZones.errors}`);
+  const byName = await cf("GET", `/zones?name=${ZONE}`);
+  console.log(`BY_NAME ${byName.status} ${(byName.result || []).map((x) => `${x.name}:${x.status}:${x.account?.name}`).join(", ")} ${byName.errors}`);
+  for (const route of ["/user/tokens/verify", `/accounts/${account}/tokens/verify`]) {
+    const v = await cf("GET", route);
+    console.log(`VERIFY ${route.replace(account, "<acct>")} ${v.status} ${v.result?.status ?? ""} ${v.errors}`);
+    if (v.ok && v.result?.id) {
+      const t = await cf("GET", route.replace("/verify", `/${v.result.id}`));
+      for (const pol of t.result?.policies || []) console.log(`POLICY ${pol.effect} ${(pol.permission_groups || []).map((g) => g.name).join(" | ")} ON ${Object.keys(pol.resources || {}).map((k) => k.replace(/[a-f0-9]{32}/, "<id>")).join(" ")}`);
+      if (!t.ok) console.log(`TOKEN_READ ${t.status} ${t.errors}`);
+    }
+  }
+  process.exit(0);
+}
 let z = (await cf("GET", `/zones?name=${ZONE}&account.id=${account}`)).result?.[0];
 if (!z && mode === "add") {
   const c = await cf("POST", "/zones", { name: ZONE, account: { id: account }, type: "full", jump_start: false });
