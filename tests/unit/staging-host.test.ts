@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import appHost, { hostedConfigProblem, withoutTestIdentity } from "../../workers/phase1-foundation/src/app-host";
+import appHost, { hostedConfigProblem, staticHostFile, withoutTestIdentity } from "../../workers/phase1-foundation/src/app-host";
+import { publicStaticKey } from "../../workers/phase1-foundation/src/domain/public-static-serve";
 import { assertStagingOnly, stagingSettings, stagingWranglerConfig, STAGING_PREFIX } from "../../scripts/build-staging-hosted.mjs";
 import { stagingSecretPlan } from "../../scripts/staging-secrets.mjs";
 import { DEMO_PREFIX } from "../../scripts/build-demo-hosted.mjs";
@@ -36,6 +37,46 @@ describe("hosted front door", () => {
   });
 });
 
+describe("staff Worker standing in for the static host", () => {
+  const stored = new Map([["b/test-cafe", "<html>page</html>"], ["b/test-cafe/free", "<html>free</html>"],
+    ["catalogs/page-1/current.json", "{}"], ["publications/biz-1/page-1/v1/page.html", "<html>private copy</html>"]]);
+  const object = (key: string) => stored.has(key) ? { httpEtag: `"${key}"`, httpMetadata: { contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60" },
+    arrayBuffer: async () => new TextEncoder().encode(stored.get(key)).buffer } : null;
+  const bucket = { get: async (key: string) => object(key), head: async (key: string) => { const o = object(key); return o && { httpEtag: o.httpEtag, httpMetadata: o.httpMetadata }; } };
+  const env = { APP_ENV: "staging", LOCAL_TEST_AUTH: "false", HOSTED_APP: "staff", PUBLIC_HOST_FROM_R2: "true", PUBLIC_OUTPUT: bucket } as never;
+  const get = (path: string, init?: RequestInit) => new Request(`https://staging.test${path}`, init);
+
+  it("serves the published page and its free-item page from R2 with their stored headers", async () => {
+    const page = await staticHostFile(get("/b/test-cafe"), env);
+    expect(page?.status).toBe(200);
+    expect(await page?.text()).toBe("<html>page</html>");
+    expect(page?.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(await (await staticHostFile(get("/b/test-cafe/free"), env))?.text()).toBe("<html>free</html>");
+    expect((await staticHostFile(get("/b/test-cafe", { headers: { "if-none-match": '"b/test-cafe"' } }), env))?.status).toBe(304);
+    const head = await staticHostFile(get("/b/test-cafe", { method: "HEAD" }), env);
+    expect(head?.status).toBe(200);
+    expect(await head?.text()).toBe("");
+  });
+
+  it("leaves every other path, method, Worker and environment to the app", async () => {
+    expect(await staticHostFile(get("/b/missing"), env)).toBeNull();
+    expect(await staticHostFile(get("/publications/biz-1/page-1/v1/page.html"), env)).toBeNull();
+    expect(await staticHostFile(get("/b/test-cafe", { method: "POST" }), env)).toBeNull();
+    expect(await staticHostFile(get("/b/test-cafe"), { ...(env as object), HOSTED_APP: "owner" } as never)).toBeNull();
+    expect(await staticHostFile(get("/b/test-cafe"), { ...(env as object), PUBLIC_HOST_FROM_R2: undefined } as never)).toBeNull();
+  });
+
+  it("maps only the static host's own paths to keys", () => {
+    expect(publicStaticKey("/b/test-cafe")).toBe("b/test-cafe");
+    expect(publicStaticKey("/media/biz-1/page-1/abc.avif")).toBe("media/biz-1/page-1/abc.avif");
+    expect(publicStaticKey("/catalogs/page-1/current.json")).toBe("catalogs/page-1/current.json");
+    expect(publicStaticKey("/profile-assets/site/assets/app.0123456789abcdef.js")).toBe("profile-assets/site/assets/app.0123456789abcdef.js");
+    for (const path of ["/b/a/b", "/media/../secret.avif", "/media/x.html", "/catalogs/p/other.json", "/sw.js", "/api/x", "/b/%E0%A4%A"]) {
+      expect(publicStaticKey(path)).toBeNull();
+    }
+  });
+});
+
 describe("staging Workers' config", () => {
   const config = (app: string, env: Record<string, string> = full) =>
     stagingWranglerConfig(app, { date: "2026-11-27", configDir: process.cwd() + "/.wrangler/staging-hosted/" + app, settings: stagingSettings(env) });
@@ -53,6 +94,14 @@ describe("staging Workers' config", () => {
       expect(c.assets.run_worker_first).not.toContain("/local/*");
       expect(c.placement).toEqual({ region: "aws:us-west-2" }); // next to the staging D1 (WNAM)
     }
+  });
+
+  it("lets only the staff Worker stand in for the static host", () => {
+    const staff = config("staff"), owner = config("owner");
+    expect(staff.vars.PUBLIC_HOST_FROM_R2).toBe("true");
+    expect(staff.assets.run_worker_first).toContain("/profile-assets/*");
+    expect("PUBLIC_HOST_FROM_R2" in owner.vars).toBe(false);
+    expect(owner.assets.run_worker_first).not.toContain("/profile-assets/*");
   });
 
   it("signs staff in with Access, owners with emailed codes, and points links at the staging addresses", () => {

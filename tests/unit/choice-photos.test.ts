@@ -5,6 +5,7 @@ import { transformCatalogMedia, type PublicationMediaRow } from "../../workers/p
 import { siteCatalogData } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
 import type { CatalogProductInput, PublishedCatalog } from "../../workers/phase1-foundation/src/domain/catalog";
 import { optionDraftsFrom, optionsFrom } from "../../apps/owner/screens/live-editor/editors/option-groups-editor";
+import { mediaAssetId } from "../../workers/phase1-foundation/src/routes/owner-route-helpers";
 
 const fries = [{ id: "kind", title: { en: "Kind" }, values: [{ label: { en: "Plain" } }, { label: { en: "Cheesy" }, priceMinorDelta: 500, imageAssetId: "cheesy" }] }];
 const asset = (id: string, extra: Partial<PublicationMediaRow> = {}) => ({ id, business_id: "b", page_id: "p", object_key: id, content_type: "image/avif", byte_length: 1, sha256: "s", width: 1, height: 1, companionAssetId: null, publicId: `pub_${id}`, ...extra }) as unknown as PublicationMediaRow;
@@ -16,6 +17,16 @@ describe("a choice's own photo", () => {
     expect(productImageIds(product)).toEqual(["plain", "cheesy"]);
     const bad = { ...product, options: [{ ...fries[0]!, values: [{ label: { en: "Cheesy" }, imageAssetId: "" }] }] } as CatalogProductInput;
     expect(() => validateCatalogInputForLanguage({ products: [bad] }, "en")).toThrow(expect.objectContaining({ code: "invalid_catalog_options" }));
+  });
+
+  it("takes a stored photo id at its real length", () => {
+    // An uploaded photo's id carries the business, page and content hashes: about 290 characters with uuid ids.
+    const id = `media_original_biz-${"a".repeat(36)}_page-${"b".repeat(36)}_${"c".repeat(64)}-${"d".repeat(64)}`.padEnd(292, "e");
+    const product = { id: "fries", productCode: "fries", title: { en: "Fries" }, priceMinor: 3000, visible: true, priceVisible: true, imageAssetId: id,
+      options: [{ ...fries[0]!, values: [{ label: { en: "Cheesy" }, imageAssetId: id }] }] } as CatalogProductInput;
+    expect(() => validateCatalogInputForLanguage({ products: [product] }, "en")).not.toThrow();
+    expect(mediaAssetId.safeParse(id).success).toBe(true);
+    expect(mediaAssetId.safeParse("x".repeat(513)).success).toBe(false);
   });
 
   it("is published under its item-window file's public id, and dropped when it is not published", () => {

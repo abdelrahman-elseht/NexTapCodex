@@ -39,7 +39,7 @@ import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
 import { getDraftCatalogPreview, productImageIds, publishedShapeOfPreview } from "../domain/catalog";
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { withSoldOut } from "../domain/catalog-sold-out";
-export { input, identifier, revision, authorizeOwnerRoute } from "./owner-route-helpers";
+export { input, identifier, mediaAssetId, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
 type APIContext = Context<App>;
 const owner = "/owner/businesses/:businessId/pages/:pageId";
