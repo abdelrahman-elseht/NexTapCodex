@@ -1423,7 +1423,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   /* ---------- Primary buttons: layered "tactile" depth. The stack is defined once here and shared.
      Only transform and filter animate; the shadow switches on press, it is never animated per frame. ---------- */
-  /* .text-link: a <button> that reads as words, like the item window's See more or the cart's "Ordering with friends?"
+  /* .text-link: a <button> that reads as words, like the item window's See more
      (owner, Dec 12 and 13): left out of every press, depth and hover rule here. It stays a <button> for keyboard and screen readers. */
   /* ---------- Buttons: one component. Every button gets the same tactile depth, a brightness lift on hover, and a press
      (a light scale with a 1px sink). Only transform and filter animate. The nav tab hit areas and the photo chips are not buttons in this sense. ---------- */
@@ -1639,8 +1639,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* details still missing: the button is dimmed (it stays tappable, and a tap shows what is missing) */
   .cart-confirm[aria-disabled="true"] { opacity: .45; }
   .cart-confirm-hint { margin-top: var(--space-2); text-align: center; }
-  /* group orders (group-cart.js): a quiet link under Confirm; its window is styled by group-cart.js itself */
-  .cart-group { display: block; margin: var(--space-3) auto 0; color: var(--primary); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; text-decoration: underline; }
+  /* group orders (group-cart.js): a full-width outlined button with a people icon under Confirm (owner picked it from three
+     mockups, Dec 14: the small link was hard to see); its window is styled by group-cart.js itself */
+  .cart-group { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; height: var(--control-lg); margin-top: var(--space-3); padding: 0 var(--space-3); border-radius: var(--radius-button); background: transparent; color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); font: 600 var(--fs-body)/normal 'Open Sans', sans-serif; }
+  .cart-group svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* icons are the Figma SVG files as background images; the active segment swaps in the white variant */
   .slot { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }
