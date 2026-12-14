@@ -1,38 +1,64 @@
-// Owns the owner-made checkout offers of a page (profile-view field `orderDeals`): free delivery and buy-X-get-Y-free,
-// each switched on or off, with optional first and last day, week days, a minimum order and (buy-get) the products it covers.
-// Owns their validation and the "is it on today" rule. Excludes the cart math (public/profile-assets/site/cart-order.js
+// Owns the owner-made checkout offers of a page (profile-view field `orderDeals`), built from conditions and a reward.
+// Conditions: switched on, first and last day, week days, an hour window, order types and a minimum order. Rewards: free
+// delivery; buy X of some items and get Y of the same or other items free or at a percent off (buy 0 discounts the get items
+// themselves, e.g. happy hour); or a percent or amount off the whole order. An optional owner name replaces the made-up label.
+// Owns their validation and the "is it on now" rule. Excludes the cart math (public/profile-assets/site/cart-order.js
 // `amounts`, which mirrors dealIsLive) and the owner editor (apps/owner/screens/live-editor/editors/order-deals-editor.tsx).
 // No server cost: deals ride in the published page data and the guest's phone applies them at checkout.
 import { DomainError } from "./errors";
 
-export const ORDER_DEAL_KINDS = ["free_delivery", "buy_get"] as const;
+export const ORDER_DEAL_KINDS = ["free_delivery", "buy_get", "order_off"] as const;
 export type OrderDealKind = (typeof ORDER_DEAL_KINDS)[number];
+export const ORDER_DEAL_MODES = ["dine_in", "delivery", "pickup"] as const;
+export type OrderDealMode = (typeof ORDER_DEAL_MODES)[number];
 
 export type OrderDeal = {
   id: string;
   kind: OrderDealKind;
   /** The owner's switch; an off deal is kept but never applies. */
   on: boolean;
+  /** The owner's own name for the offer (page language), shown in the cart and to staff instead of the made-up label. */
+  name?: string;
   /** First and last day (YYYY-MM-DD, inclusive), read on the guest's phone in its own date. */
   from?: string;
   to?: string;
   /** Week days it runs, 0 Sunday to 6 Saturday; absent means every day. */
   days?: number[];
+  /** Minutes after midnight [start, end): 15:00 to 17:00 is [900, 1020]; a start after the end runs past midnight. */
+  hours?: [number, number];
+  /** Order types it applies to; absent means all. */
+  modes?: OrderDealMode[];
   /** The order subtotal (after item offers) must reach this, in minor units. */
   minSubtotalMinor?: number;
-  /** buy_get only: the products it covers; buying `buy` of them makes the next `get` free (the cheapest go free). */
+  /** buy_get: the items that count; buying `buy` of them gives the next `get` free or `pct` off (the cheapest go first).
+   * With `freeIds` the given items are those other items. With buy 0 the reward needs nothing bought: up to `get`
+   * units of the items (every unit when get is 0) are discounted. */
   productIds?: string[];
+  freeIds?: string[];
   buy?: number;
   get?: number;
+  /** buy_get: percent off the given units, 1 to 99 (absent means free); order_off: percent off the order, 1 to 90. */
+  pct?: number;
+  /** order_off: an amount off the order in minor units (instead of pct). */
+  amountMinor?: number;
 };
 
-export const MAX_ORDER_DEALS = 10;
+export const MAX_ORDER_DEALS = 20;
 export const MAX_DEAL_PRODUCTS = 50;
+export const MAX_DEAL_NAME = 40;
 const MAX_MINOR = 100_000_000;
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const ID = /^[a-z0-9-]{1,24}$/;
 
-const isCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 9;
+const isInt = (value: unknown, min: number, max: number) => Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+const isIdList = (value: unknown) => Array.isArray(value) && value.length >= 1 && value.length <= MAX_DEAL_PRODUCTS
+  && value.every((id) => typeof id === "string" && id.trim() !== "" && id.length <= 64) && new Set(value).size === value.length;
+
+const KEYS: Record<OrderDealKind, string[]> = {
+  free_delivery: [],
+  buy_get: ["productIds", "freeIds", "buy", "get", "pct"],
+  order_off: ["pct", "amountMinor"],
+};
 
 /** Throws invalid_order_deals (422) unless value is absent or a valid deal list. */
 export function validateOrderDeals(value: unknown): asserts value is OrderDeal[] | undefined {
@@ -43,26 +69,40 @@ export function validateOrderDeals(value: unknown): asserts value is OrderDeal[]
   for (const entry of value as unknown[]) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) fail();
     const deal = entry as Record<string, unknown>;
-    const buyGet = deal.kind === "buy_get";
-    const allowed = ["id", "kind", "on", "from", "to", "days", "minSubtotalMinor", ...(buyGet ? ["productIds", "buy", "get"] : [])];
+    if (!(ORDER_DEAL_KINDS as readonly unknown[]).includes(deal.kind) || typeof deal.on !== "boolean") fail();
+    const kind = deal.kind as OrderDealKind;
+    const allowed = ["id", "kind", "on", "name", "from", "to", "days", "hours", "modes", "minSubtotalMinor", ...KEYS[kind]];
     if (Object.keys(deal).some((key) => !allowed.includes(key))) fail();
     if (typeof deal.id !== "string" || !ID.test(deal.id) || ids.has(deal.id)) fail();
     ids.add(deal.id as string);
-    if (!(ORDER_DEAL_KINDS as readonly unknown[]).includes(deal.kind) || typeof deal.on !== "boolean") fail();
+    if (deal.name !== undefined && (typeof deal.name !== "string" || !deal.name.trim() || deal.name !== deal.name.trim() || deal.name.length > MAX_DEAL_NAME)) fail();
     for (const key of ["from", "to"] as const) if (deal[key] !== undefined && (typeof deal[key] !== "string" || !DATE.test(deal[key] as string))) fail();
     if (deal.from !== undefined && deal.to !== undefined && (deal.from as string) > (deal.to as string)) fail();
     if (deal.days !== undefined) {
       const days = deal.days;
       if (!Array.isArray(days) || days.length < 1 || days.length > 7 || new Set(days).size !== days.length
-        || days.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) fail();
+        || days.some((day) => !isInt(day, 0, 6))) fail();
     }
-    if (deal.minSubtotalMinor !== undefined && (!Number.isInteger(deal.minSubtotalMinor)
-      || (deal.minSubtotalMinor as number) <= 0 || (deal.minSubtotalMinor as number) > MAX_MINOR)) fail();
-    if (buyGet) {
-      const products = deal.productIds;
-      if (!isCount(deal.buy) || !isCount(deal.get) || !Array.isArray(products) || products.length < 1 || products.length > MAX_DEAL_PRODUCTS
-        || products.some((id) => typeof id !== "string" || !id.trim() || id.length > 64) || new Set(products).size !== products.length) fail();
+    if (deal.hours !== undefined) {
+      const hours = deal.hours;
+      if (!Array.isArray(hours) || hours.length !== 2 || !hours.every((minute) => isInt(minute, 0, 1439)) || hours[0] === hours[1]) fail();
     }
+    if (deal.modes !== undefined) {
+      const modes = deal.modes;
+      if (!Array.isArray(modes) || modes.length < 1 || modes.length > 3 || new Set(modes).size !== modes.length
+        || modes.some((mode) => !(ORDER_DEAL_MODES as readonly unknown[]).includes(mode))) fail();
+      if (kind === "free_delivery" && !(modes as unknown[]).includes("delivery")) fail();
+    }
+    if (deal.minSubtotalMinor !== undefined && !isInt(deal.minSubtotalMinor, 1, MAX_MINOR)) fail();
+    if (kind === "buy_get") {
+      if (!isInt(deal.buy, 0, 9) || !isInt(deal.get, deal.buy === 0 ? 0 : 1, 9) || !isIdList(deal.productIds)) fail();
+      if (deal.pct !== undefined && !isInt(deal.pct, 1, 99)) fail();
+      if (deal.freeIds !== undefined && (deal.buy === 0 || !isIdList(deal.freeIds)
+        || (deal.freeIds as string[]).some((id) => (deal.productIds as string[]).includes(id)))) fail();
+    }
+    if (kind === "order_off" && (deal.pct === undefined) === (deal.amountMinor === undefined)) fail();
+    if (kind === "order_off" && deal.pct !== undefined && !isInt(deal.pct, 1, 90)) fail();
+    if (kind === "order_off" && deal.amountMinor !== undefined && !isInt(deal.amountMinor, 1, MAX_MINOR)) fail();
   }
 }
 
@@ -74,20 +114,29 @@ export function localDay(now: Date): string {
 const WEEK_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** The date and week day (0 Sun..6 Sat) at now: in the page's time zone when given (the server's check, Africa/Cairo when the
  * zone is unknown), else on the device clock (the cart's rule). */
-function dayAt(now: Date, timeZone?: string): { day: string; weekday: number } {
-  if (!timeZone) return { day: localDay(now), weekday: now.getDay() };
-  const format = (zone: string) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" })
-    .formatToParts(now).map((part) => [part.type, part.value]));
+function dayAt(now: Date, timeZone?: string): { day: string; weekday: number; minute: number } {
+  if (!timeZone) return { day: localDay(now), weekday: now.getDay(), minute: now.getHours() * 60 + now.getMinutes() };
+  const format = (zone: string) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((part) => [part.type, part.value]));
   let parts: Record<string, string>;
   try { parts = format(timeZone); } catch { parts = format("Africa/Cairo"); }
-  return { day: `${parts.year}-${parts.month}-${parts.day}`, weekday: WEEK_DAYS.indexOf(parts.weekday ?? "") };
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, weekday: WEEK_DAYS.indexOf(parts.weekday ?? ""), minute: Number(parts.hour) % 24 * 60 + Number(parts.minute) };
 }
 
-/** True when the deal is on and today falls inside its dates and week days. The cart's liveDeals uses the same rule on the
- * phone's clock; the order route passes the page's time zone so a phone's wrong date cannot turn an offer on. */
-export function dealIsLive(deal: OrderDeal, now: Date, timeZone?: string): boolean {
-  const { day, weekday } = dayAt(now, timeZone);
-  return deal.on && (!deal.from || deal.from <= day) && (!deal.to || day <= deal.to) && (!deal.days || deal.days.includes(weekday));
+/** True when minute falls in the [start, end) window; a start after the end runs past midnight. */
+export function inHours(hours: readonly [number, number] | undefined, minute: number): boolean {
+  if (!hours) return true;
+  const [start, end] = hours;
+  return start < end ? start <= minute && minute < end : start <= minute || minute < end;
+}
+
+/** True when the deal is on, now falls inside its dates, week days and hours, and (when given) the order type is one of its
+ * types. The cart's liveDeals uses the same rule on the phone's clock; the order route passes the page's time zone so a
+ * phone's wrong clock cannot turn an offer on. */
+export function dealIsLive(deal: OrderDeal, now: Date, timeZone?: string, mode?: OrderDealMode): boolean {
+  const { day, weekday, minute } = dayAt(now, timeZone);
+  return deal.on && (!deal.from || deal.from <= day) && (!deal.to || day <= deal.to) && (!deal.days || deal.days.includes(weekday))
+    && inHours(deal.hours, minute) && (!mode || !deal.modes || deal.modes.includes(mode));
 }
 
 /** True when the deal can never apply again (its last day has passed). */
@@ -96,23 +145,32 @@ export function dealHasEnded(deal: OrderDeal, now: Date): boolean {
 }
 
 const OFFER_WORDS = {
-  en: { free_delivery: "Free delivery", buy_get: "Buy {b} get {g} free" },
-  ar: { free_delivery: "توصيل مجاني", buy_get: "اشترِ {b} واحصل على {g} مجانًا" },
+  en: { free_delivery: "Free delivery", buy_get: "Buy {b} get {g} free", order_off: "Discount" },
+  ar: { free_delivery: "توصيل مجاني", buy_get: "اشترِ {b} واحصل على {g} مجانًا", order_off: "خصم" },
 } as const;
+
+/** The made-up name of a deal when the owner gave none; the cart's dealLabel follows the same rule. */
+export function dealLabel(deal: OrderDeal, language: "en" | "ar"): string {
+  if (deal.name) return deal.name;
+  const words = OFFER_WORDS[language] ?? OFFER_WORDS.en;
+  if (deal.kind === "free_delivery" || (deal.kind === "buy_get" && deal.buy && !deal.pct)) {
+    return words[deal.kind].replace("{b}", String(deal.buy ?? 1)).replace("{g}", String(deal.get ?? 1));
+  }
+  return words.order_off + (deal.pct ? ` ${deal.pct}%` : "");
+}
 
 /**
  * The staff lines for the offers a guest's order claims (deal ids), checked on the server: only a published deal that is
- * live today in the page's time zone, and free delivery only on a delivery order. Anything else is dropped, so a guest who
+ * live now in the page's time zone for the order's type, and free delivery only on a delivery order. Anything else is dropped, so a guest who
  * edits the request cannot show staff an offer the owner did not publish. The lines carry no amount: the guest never
  * sends prices, so staff apply the named offer to the order themselves.
  */
 export function verifiedOfferLines(published: unknown, ids: readonly string[], input: { mode: "dine_in" | "delivery" | "pickup"; now: Date; timeZone: string; language: "en" | "ar" }): string[] {
   let deals: OrderDeal[] = [];
   try { validateOrderDeals(published); deals = published ?? []; } catch { return []; }
-  const words = OFFER_WORDS[input.language] ?? OFFER_WORDS.en;
   return [...new Set(ids)].flatMap((id) => {
     const deal = deals.find((candidate) => candidate.id === id);
-    if (!deal || !dealIsLive(deal, input.now, input.timeZone) || (deal.kind === "free_delivery" && input.mode !== "delivery")) return [];
-    return [words[deal.kind].replace("{b}", String(deal.buy ?? 1)).replace("{g}", String(deal.get ?? 1))];
+    if (!deal || !dealIsLive(deal, input.now, input.timeZone, input.mode) || (deal.kind === "free_delivery" && input.mode !== "delivery")) return [];
+    return [dealLabel(deal, input.language)];
   });
 }

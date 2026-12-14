@@ -46,6 +46,16 @@ it (routes/pager.ts); every real page still has to be published. The receipt say
 Delivery and pickup orders go to the same phones when the guest leaves for WhatsApp. Every order the server saved, of any
 kind, stays locked on the customer page until staff confirm it, then clears (cart.js keepSentOrder, sent-order.js).
 
+## Offers on the demo
+
+The customer demo carries 15 sample checkout offers, one of each shape the owner's offer builder makes (free delivery over an
+amount and at the weekend, buy 2 get 1, buy 1 get 1 on Mondays, buy 3 get 2 over an amount, a free bun with any coffee, the
+second bag half price, morning bakery 20% off, a 3 to 5 PM happy hour, percent and amount off over a total, pickup 10% off, a
+free gift over a total, weekday on-site breakfast 15% off and a dated Friday family offer). They live in
+`src/profile-ui/demo-order-deals.ts`. The seed (owner-link.sql) puts the same 15 on the demo page's draft while it has none,
+and the customer demo's items (combos left out) and categories in its catalog while it has no items, so the owner app's offer
+builder has items to pick. An owner who deletes every offer gets the 15 back on the next push. Demo prices are minor units.
+
 ## Loyalty on the demo
 
 The seed turns stamps on for the demo business: 8 stamps for a free coffee, no wait between stamps (owner-link.sql, `INSERT OR

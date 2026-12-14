@@ -249,7 +249,8 @@ describe("site cart settings from the profile view model", () => {
     const model = northsideDemoProfile as BusinessProfileViewModel;
     const settings = siteCartSettings(model);
     expect(settings.orderModes.map((mode) => mode.id)).toEqual(["dine_in", "delivery", "pickup"]);
-    expect(settings.charges).toEqual(model.orderCharges);
+    // the demo's sample checkout offers (demo-order-deals.ts) ride beside the charges
+    expect(settings.charges).toEqual({ ...model.orderCharges, deals: model.orderDeals });
     expect(settings.whatsapp).toBe(model.contact.whatsapp);
     expect(settings.business).toEqual({ name: model.businessName, area: model.branches?.[0]?.address });
   });
