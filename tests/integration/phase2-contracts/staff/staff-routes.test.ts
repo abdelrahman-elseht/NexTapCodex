@@ -422,7 +422,7 @@ describe("Phase 2 staff routes", () => {
     const updated = await app.request(path, { method: "PUT", headers: adminHeaders,
       body: JSON.stringify({ tier: 2, reason: "Contract upgrade", expectedRevision: 1 }) }, env);
     expect(updated.status).toBe(200);
-    expect(await updated.json()).toMatchObject({ tier: 2, planTier: "T2", revision: 2, imageLimit: 85 });
+    expect(await updated.json()).toMatchObject({ tier: 2, planTier: "T2", revision: 2, imageLimit: 65 });
     const audit = await env.DB.prepare("SELECT metadata_json FROM audit_events WHERE operation='business.plan_tier.change'").first<{ metadata_json: string }>();
     expect(JSON.parse(audit!.metadata_json)).toMatchObject({ tier: 2, reason: "Contract upgrade", revision: 2 });
   });

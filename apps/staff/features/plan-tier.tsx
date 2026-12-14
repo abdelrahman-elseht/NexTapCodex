@@ -9,10 +9,10 @@ import { staffApi, type StaffPlanTier } from "./staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 
 const tiers = [
-  { tier: 1, images: "35", en: "Profile only", ar: "الملف فقط" },
-  { tier: 2, images: "85", en: "Catalog & inquiry cart", ar: "الكتالوج وسلة الاستفسار" },
-  { tier: 3, images: "135", en: "Catalog, cart & palette choice", ar: "الكتالوج والسلة واختيار الألوان" },
-  { tier: 4, images: "∞", en: "Everything, unlimited images", ar: "كل الميزات وصور غير محدودة" },
+  { tier: 1, images: "35", en: "Home page only", ar: "الصفحة الرئيسية فقط" },
+  { tier: 2, images: "65", en: "Menu, cart, offers, group orders, waiter scan", ar: "المنيو والسلة والعروض وطلبات المجموعة ومسح الويتر" },
+  { tier: 3, images: "135", en: "Adds cashier ring, analytics & palette", ar: "يضيف رنين الكاشير والإحصائيات واختيار الألوان" },
+  { tier: 4, images: "∞", en: "Adds loyalty & staff tools, unlimited images", ar: "يضيف الولاء وأدوات الموظفين وصور غير محدودة" },
 ] as const;
 
 export function PlanTierCard({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {

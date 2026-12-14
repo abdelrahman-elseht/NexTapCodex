@@ -3,20 +3,67 @@ import { DomainError } from "./errors";
 
 export type PlanTier = "T1" | "T2" | "T3" | "T4";
 
+/**
+ * What a tier gets (owner tier plan, Dec 14 2026). One list, read by the server, publication and the owner app.
+ * T1 home page only; T2 menu, cart, offers, group orders and the waiter scan page (dine-in) with WhatsApp delivery and
+ * pickup; T3 adds live orders to the cashier with the ring and the analytics pack, plus palette choice; T4 adds loyalty
+ * and the staff extras (cashiers with PINs, waiter table sections, ringing on several phones, late badge, order limits).
+ */
+export const planFeatures = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack",
+  "palette", "loyalty", "staffExtras"] as const;
+export type PlanFeature = typeof planFeatures[number];
+
+/** The lowest tier that includes each feature; every tier above it has it too. */
+const featureFromTier: Record<PlanFeature, 1 | 2 | 3 | 4> = {
+  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2,
+  cashierRing: 3, analyticsPack: 3, palette: 3,
+  loyalty: 4, staffExtras: 4,
+};
+
 export interface PlanEntitlements {
   planTier: PlanTier;
   catalog: boolean;
   cart: boolean;
   canChoosePalette: boolean;
   maxPageImages: number | null;
+  features: Readonly<Record<PlanFeature, boolean>>;
 }
 
-const plans: Record<PlanTier, PlanEntitlements> = {
-  T1: { planTier: "T1", catalog: false, cart: false, canChoosePalette: false, maxPageImages: 35 },
-  T2: { planTier: "T2", catalog: true, cart: true, canChoosePalette: false, maxPageImages: 85 },
-  T3: { planTier: "T3", catalog: true, cart: true, canChoosePalette: true, maxPageImages: 135 },
-  T4: { planTier: "T4", catalog: true, cart: true, canChoosePalette: true, maxPageImages: null },
-};
+const imageLimits: Record<PlanTier, number | null> = { T1: 35, T2: 65, T3: 135, T4: null };
+
+function buildPlan(planTier: PlanTier): PlanEntitlements {
+  const tier = Number(planTier.slice(1));
+  const features = Object.freeze(Object.fromEntries(planFeatures.map((feature) => [feature, tier >= featureFromTier[feature]])) as Record<PlanFeature, boolean>);
+  return Object.freeze({ planTier, catalog: features.catalog, cart: features.cart, canChoosePalette: features.palette,
+    maxPageImages: imageLimits[planTier], features });
+}
+
+const plans: Record<PlanTier, PlanEntitlements> = { T1: buildPlan("T1"), T2: buildPlan("T2"), T3: buildPlan("T3"), T4: buildPlan("T4") };
+
+/** The tier number (1 to 4) a feature first appears in, for the owner app's "needs tier N" locks. */
+export function featureMinimumTier(feature: PlanFeature): number {
+  return featureFromTier[feature];
+}
+
+/** True when the tier includes the feature; an unknown or missing tier has nothing beyond the home page. */
+export function tierHasFeature(planTier: string | null | undefined, feature: PlanFeature): boolean {
+  return Boolean(planTier && Object.hasOwn(plans, planTier) && plans[planTier as PlanTier].features[feature]);
+}
+
+/** Server-side refusal: 403 `feature_not_entitled` with the feature and the tier it needs. */
+export function requireFeature(planTier: string | null | undefined, feature: PlanFeature): void {
+  if (!tierHasFeature(planTier, feature)) {
+    throw new DomainError("feature_not_entitled", 403, "feature_not_entitled", { feature, requiredTier: featureFromTier[feature] });
+  }
+}
+
+/** Reads the business's tier and refuses the feature when the tier lacks it. */
+export async function requireBusinessFeature(db: D1Database, businessId: string, feature: PlanFeature): Promise<void> {
+  const business = await db.prepare("SELECT plan_tier FROM businesses WHERE id = ? AND status = 'active'")
+    .bind(businessId).first<{ plan_tier: string | null }>();
+  if (!business) throw new DomainError("business_not_found", 404);
+  requireFeature(business.plan_tier, feature);
+}
 
 export function getEntitlements(planTier: string | null | undefined): PlanEntitlements {
   if (!planTier || !Object.hasOwn(plans, planTier)) throw new DomainError("image_plan_unconfigured", 409);
@@ -42,7 +89,8 @@ export async function getBusinessPlanUsage(db: D1Database, businessId: string) {
   // An unconfigured or legacy tier is reported as null so staff can still read and assign it.
   const entitlements = row.planTier && Object.hasOwn(plans, row.planTier) ? plans[row.planTier as PlanTier] : null;
   return { tier: entitlements ? Number(entitlements.planTier.slice(1)) : null, planTier: entitlements?.planTier ?? null,
-    revision: row.revision, entitlements, imageUsage: row.imageUsage, imageLimit: entitlements?.maxPageImages ?? null };
+    revision: row.revision, entitlements, imageUsage: row.imageUsage, imageLimit: entitlements?.maxPageImages ?? null,
+    featureTiers: featureFromTier };
 }
 
 export async function changeBusinessPlanTier(db: D1Database, input: {
