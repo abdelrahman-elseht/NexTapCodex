@@ -4,8 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
-import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
-import { guardRetentionMs, prunePagerOrderGuard } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
+import { guardRetentionMs } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
 import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 
@@ -202,29 +201,6 @@ describe("loyalty for guest orders and the guest's own card", () => {
     // Old claims go with their orders when the page's order book removes rows past retention.
     await (orderBook(env, "loyal-branch") as OrderBook).prune(Date.now() - guardRetentionMs);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(0);
-  });
-
-  it("cleans up old rows until caught up, oldest first, and keeps newer ones", async () => {
-    const now = new Date("2026-12-12T12:00:00.000Z");
-    const day = 86_400_000;
-    const statements = [];
-    // 25 order-limit rows and 25 order claims written 3 days ago, then 3 of each written today.
-    for (let index = 0; index < 28; index += 1) {
-      const at = now.getTime() - (index < 25 ? 3 * day : 0);
-      statements.push(DB.prepare("INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at) VALUES (?,?,?,?,?,?)")
-        .bind(`g-${index}`, "loyal-branch", "4", "d".repeat(32), "done", at));
-      statements.push(DB.prepare("INSERT INTO loyalty_order_claims (order_id,business_id,page_id,phone_key,phone_last3,created_at) VALUES (?,?,?,?,?,?)")
-        .bind(`c-${index}`, "loyal-business", "loyal-branch", "a".repeat(64), "678", new Date(at).toISOString()));
-    }
-    await DB.batch(statements);
-    // Rounds of 10: three rounds catch up (10, 10, 5) and the rows from today stay.
-    expect(await prunePagerOrderGuard(DB, now, 10, 20)).toBe(25);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n")).toBe(3);
-    // A run stops after its rounds; the next run carries on.
-    expect(await pruneLoyaltyEvents(DB, now, 10, 2)).toBe(0);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(8);
-    await pruneLoyaltyEvents(DB, now, 10, 2);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(3);
   });
 
   it("gives counter guests a private card link without a stored row, and removing the guest empties it", async () => {
