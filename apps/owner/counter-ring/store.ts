@@ -265,8 +265,9 @@ function listenForFirstTap(): void {
 
 ringer.onBlocked = () => update({ blocked: true });
 
-/** Wait after the unlocking tap before ringing for unheard orders: that tap may be the one that opens the order. */
-export const UNHEARD_RING_DELAY_MS = 600;
+/** A short wait after the unlocking tap before ringing for unheard orders, so a tap that opened the order (or several
+ * taps in a row) never starts a ring that stops at once. */
+export const UNHEARD_RING_DELAY_MS = 250;
 async function ringUnheard(): Promise<boolean> {
   const waiting = state.orders.filter((order) => unheard.has(order.tag));
   unheard.clear();
