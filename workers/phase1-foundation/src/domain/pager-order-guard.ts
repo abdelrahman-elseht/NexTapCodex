@@ -20,7 +20,6 @@ export const flagAfterBlocked = 3;
 export const flagAfterCancelled = 2;
 /** The guest can cancel a waiting order for this long after sending it; later, staff may already have made it. */
 export const guestCancelWindowMs = waitingWindowMs;
-const blockedLogGapMs = 60_000;
 /** A phone with no cookie yet (new, or a script that drops it) is flagged when its address had an order staff ignored, or
  * kept hitting the limits, this recently. Short, because guests share a cafe's Wi-Fi address. */
 export const addressFlagWindowMs = 30 * 60_000;

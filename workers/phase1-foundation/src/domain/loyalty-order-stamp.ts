@@ -71,7 +71,6 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   // The cashier's daily cap, checked inside each write (owner app stamps have no cashier and no cap).
   const capOk = `(?1 IS NULL OR (SELECT COUNT(*) FROM loyalty_events WHERE business_id=?2 AND local_day=?3 AND cashier_id=?1 AND kind='stamp' AND undone_at IS NULL) < ?4)`;
   const capArgs = [actor.cashierId, actor.businessId, day, program.cashierDailyCap] as const;
-  const written = "EXISTS (SELECT 1 FROM loyalty_events WHERE id=?)";
   // Round trip 2: the stamp, guarded as in stampCard, then the order's follow-ups only if the stamp was written, and the
   // claim handed back if it was not.
   const results = await db.batch([

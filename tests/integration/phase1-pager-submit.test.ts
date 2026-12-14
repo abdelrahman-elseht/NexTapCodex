@@ -643,7 +643,6 @@ describe("guest pager submission", () => {
       expect(await (await guest("status", next)).json()).toEqual({ state: "cancelled" });
       expect(await (await ownerMark(next, "done")).json()).toEqual({ already: { by: "", guestCancelled: true } });
       // The waiter scans the order codes: a cancelled one stops working, one that arrived adds nothing, a new one goes in.
-      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
       const scan = (orderId: string) => orderBook(env, "pager-branch").takeScanned({ table: "4", device: "f".repeat(32), orderId });
       expect(await scan(next)).toBe("cancelled");
       expect(await scan(orderId)).toBe("already");
