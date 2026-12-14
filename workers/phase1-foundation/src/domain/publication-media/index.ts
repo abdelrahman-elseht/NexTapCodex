@@ -1,7 +1,7 @@
 // Owns private-source media collection and the renderer-safe transformations used by publication.
 import type { D1Database } from "@cloudflare/workers-types";
 import type { BusinessProfileViewModel } from "../../profile-ui/profile-view-model";
-import type { getCatalogSnapshotByRevision } from "../catalog";
+import type { getCatalogSnapshotByRevision, PublishedCatalog } from "../catalog";
 import type { BusinessBrandSettings } from "../staff-brand";
 import { DomainError } from "../errors";
 
@@ -64,6 +64,60 @@ export async function loadPublicationMedia(
     ...asset,
     publicId: `media_${encodeURIComponent(asset.id)}_${asset.sha256}`,
   }));
+}
+
+/** A live bundle offer's own photo and custom sticker (bundleOffer in schedule-effects.ts). They are stored on the offer
+ * schedule, not as page media references, so publication and the owner preview collect them from the offer effects. */
+export function offerMediaIds(effects: ReadonlyArray<{ kind: string; payload: unknown }>): string[] {
+  const ids = new Set<string>();
+  for (const effect of effects) {
+    if (effect.kind !== "offer" || !effect.payload || typeof effect.payload !== "object" || Array.isArray(effect.payload)) continue;
+    for (const key of ["imageAssetId", "stickerAssetId"] as const) {
+      const id = (effect.payload as Record<string, unknown>)[key];
+      if (typeof id === "string" && id.trim()) ids.add(id.trim());
+    }
+  }
+  return [...ids];
+}
+
+/** The private source files of those offer photos on this page; a deleted or foreign id is left out (the card then
+ * shows its first product's photo, and a sticker offer its sticker text). */
+export async function loadOfferPublicationMedia(db: D1Database, pageId: string, businessId: string, ids: string[]): Promise<PublicationMediaRow[]> {
+  if (!ids.length) return [];
+  const result = await db.prepare(`SELECT id, business_id, page_id, object_key, content_type, byte_length, sha256, width, height, preview,
+      NULL AS companionAssetId, NULL AS shareAssetId FROM media_assets
+    WHERE id IN (${ids.map(() => "?").join(",")}) AND business_id = ? AND page_id = ? AND privacy = 'private'
+      AND media_role IN ('original','draft') AND deleted_at IS NULL ORDER BY id`)
+    .bind(...ids, businessId, pageId).all<Omit<PublicationMediaRow, "publicId">>();
+  return (result.results ?? []).map((asset) => ({ ...asset, publicId: `media_${encodeURIComponent(asset.id)}_${asset.sha256}` }));
+}
+
+/** Adds the live offers' photo and sticker files that the page's own media does not already hold (publishPage). */
+export async function addOfferPublicationMedia(db: D1Database, scope: { pageId: string; businessId: string },
+  effects: ReadonlyArray<{ kind: string; payload: unknown }>, media: PublicationMediaRow[], bySourceId: Map<string, PublicationMediaRow>): Promise<void> {
+  const ids = offerMediaIds(effects).filter((id) => !bySourceId.has(id));
+  for (const asset of await loadOfferPublicationMedia(db, scope.pageId, scope.businessId, ids)) {
+    media.push(asset);
+    bySourceId.set(asset.id, asset);
+  }
+}
+
+/** Live bundle offers with their photo and sticker ids swapped for the published files (and their types, for the file
+ * extension); an id with no published file is dropped. */
+export function transformOfferMedia(catalog: PublishedCatalog, assets: ReadonlyMap<string, PublicationMediaRow>): PublishedCatalog {
+  if (!catalog.offers?.length) return catalog;
+  const photo = (id: string | undefined) => {
+    const asset = id ? assets.get(id) : undefined;
+    return asset && asset.content_type !== "image/jpeg" ? { id: asset.publicId, type: asset.content_type } : undefined;
+  };
+  return { ...catalog, offers: catalog.offers.map((source) => {
+    const image = photo(source.imageAssetId);
+    const sticker = photo(source.stickerAssetId);
+    const offer = { ...source };
+    delete offer.imageAssetId; delete offer.stickerAssetId; delete offer.imageContentType; delete offer.stickerContentType;
+    return { ...offer, ...(image ? { imageAssetId: image.id, imageContentType: image.type } : {}),
+      ...(sticker ? { stickerAssetId: sticker.id, stickerContentType: sticker.type } : {}) };
+  }) };
 }
 
 export function applyBusinessBrandSettings(

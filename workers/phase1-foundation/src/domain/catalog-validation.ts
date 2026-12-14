@@ -1,5 +1,6 @@
 // Owns catalog input validation against a page's primary language; persistence stays in catalog.ts.
 import { DomainError } from "./errors";
+import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
 import type { CatalogCategoryInput, CatalogProductInput } from "./catalog";
 
 export function validateCatalogInputForLanguage(
@@ -94,7 +95,7 @@ export function validateOptions(options: unknown[], language: "en" | "ar"): void
           // imageAssetId is the choice's own photo, shown in the item window when the choice is picked.
           if (Object.keys(item).some((key) => !["label", "priceMinorDelta", "soldOut", "productId", "imageAssetId"].includes(key)) ||
             (item.productId !== undefined && (typeof item.productId !== "string" || !item.productId.trim() || item.productId.length > 100)) ||
-            (item.imageAssetId !== undefined && (typeof item.imageAssetId !== "string" || !item.imageAssetId.trim() || item.imageAssetId.length > 200)) ||
+            (item.imageAssetId !== undefined && (typeof item.imageAssetId !== "string" || !item.imageAssetId.trim() || item.imageAssetId.length > MEDIA_ASSET_ID_MAX_LENGTH)) ||
             (item.priceMinorDelta !== undefined && (!Number.isInteger(item.priceMinorDelta) || (item.priceMinorDelta as number) < 0 || (item.priceMinorDelta as number) > 100000000)) ||
             (item.soldOut !== undefined && typeof item.soldOut !== "boolean")) throw new DomainError("invalid_catalog_options", 400);
           if (typeof item.label === "string") {

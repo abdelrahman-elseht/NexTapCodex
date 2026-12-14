@@ -4,10 +4,13 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { authorizeOwnerPage } from "../security/authorization";
 import { localOwnerDemo } from "../security/identity";
+import { MEDIA_ASSET_ID_MAX_LENGTH } from "../domain/media-slots";
 
 export type OwnerApp = { Bindings: Env; Variables: AppVariables };
 export type OwnerContext = Context<OwnerApp>;
 export const identifier = z.string().min(1).max(200);
+/** A stored photo's id, which is longer than other ids (MEDIA_ASSET_ID_MAX_LENGTH). */
+export const mediaAssetId = z.string().min(1).max(MEDIA_ASSET_ID_MAX_LENGTH);
 export const revision = z.number().int().positive();
 
 export async function input<T>(context: OwnerContext, schema: z.ZodType<T>): Promise<T> {

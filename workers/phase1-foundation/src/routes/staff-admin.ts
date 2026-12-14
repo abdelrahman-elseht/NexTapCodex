@@ -9,7 +9,7 @@ import { getStaffBusinessOverview, getStaffRecoveryStatus, listStaffBranches, li
 import { listStaffCards, listStaffManufacturingBatches } from "../domain/staff-inventory";
 import { listStaffBusinessMedia, listStaffPageMedia } from "../domain/staff-media";
 import { assertSupportedIanaTimezone, getBusinessBrandSettings, updateBusinessBrandSettings } from "../domain/staff-brand";
-import { input, identifier, revision, scope } from "./owner";
+import { input, identifier, mediaAssetId, revision, scope } from "./owner";
 import { refreshBusinessStaticPages, refreshStaticPage } from "../domain/public-static-host";
 import { roleCapabilities } from "../security/capabilities";
 import { updateBusinessDetails, setBusinessArchived } from "../domain/staff-lifecycle";
@@ -135,7 +135,7 @@ router.put(business + "/brand", async (context) => {
   if (denied) return denied;
   const body = await input(context, z.object({ expectedRevision: revision,
     paletteId: identifier,
-    logoAssetId: identifier.nullable(), coverAssetId: identifier.nullable() }).strict());
+    logoAssetId: mediaAssetId.nullable(), coverAssetId: mediaAssetId.nullable() }).strict());
   const settings = await updateBusinessBrandSettings(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", actorId: context.get("actor").subject, ...body,
   });

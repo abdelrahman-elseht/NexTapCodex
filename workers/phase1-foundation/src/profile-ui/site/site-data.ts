@@ -166,7 +166,7 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
       ...(source.offers ? { offers: source.offers.map(siteBundleOffer) } : {}),
     },
     liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map(siteBundleOffer) } : null,
-    media: choicePhotoMedia(source.products, mediaBasePath),
+    media: { ...choicePhotoMedia(source.products, mediaBasePath), ...offerPhotoMedia([...(source.offers ?? []), ...(liveOffers?.offers ?? [])], mediaBasePath) },
     ...catalogPreviews(source.products),
     presentation: {},
   };
@@ -192,6 +192,17 @@ function choicePhotoMedia(products: PublishedCatalog["products"], mediaBasePath:
       if (typeof photo?.imageAssetId === "string" && photo.imageAssetId) {
         media[photo.imageAssetId] = `${mediaBasePath}/${encodeURIComponent(photo.imageAssetId)}.${photo.imageContentType === "image/webp" ? "webp" : "avif"}`;
       }
+    }
+  }
+  return media;
+}
+
+/** A live bundle offer's own photo and sticker by public id, with its file type (publication-media transformOfferMedia). */
+function offerPhotoMedia(offers: ReadonlyArray<Pick<PublishedOffer, "imageAssetId" | "imageContentType" | "stickerAssetId" | "stickerContentType">>, mediaBasePath: string): Record<string, string> {
+  const media: Record<string, string> = {};
+  for (const offer of offers) {
+    for (const [id, type] of [[offer.imageAssetId, offer.imageContentType], [offer.stickerAssetId, offer.stickerContentType]] as const) {
+      if (id && type) media[id] = `${mediaBasePath}/${encodeURIComponent(id)}.${type === "image/webp" ? "webp" : "avif"}`;
     }
   }
   return media;

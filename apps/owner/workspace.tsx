@@ -18,8 +18,11 @@ import { AppUpdateBanner } from "./app-update";
 import { BusinessSwitcher, businessSwitcherTrigger } from "./business-switcher";
 import { isCounterPhone } from "./counter-mode";
 import { useCounterRingWanted } from "./counter-ring/flag";
+import { onOwnerSignedOut } from "./session";
 import { whenIdleAfterLoad } from "@/apps/shared/when-idle";
 // A phone in cashier mode loads only this screen (and never the rest of the owner app).
+// Shown in place of everything when the Worker says this phone is signed out.
+const OwnerSignIn = lazy(() => import("./screens/sign-in"));
 const CashierApp = lazy(() => import("./screens/counter/cashier-app"));
 const StaffSetup = lazy(() => import("./screens/counter/staff-setup"));
 const LoyaltySettings = lazy(() => import("./screens/loyalty"));
@@ -117,6 +120,8 @@ export function OwnerApplication() {
   const leaveCounter = useCallback(() => { setCounterPhoneOn(false); navigate("/owner/", { replace: true }); }, [navigate]);
   usePagerOpenMessages();
   const counterRing = useCounterRingWanted();
+  const [signedOut, setSignedOut] = useState(false);
+  useEffect(() => onOwnerSignedOut(() => setSignedOut(true)), []);
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
@@ -126,7 +131,11 @@ export function OwnerApplication() {
       <AppUpdateBanner locale={locale} />
       {/* Counter mode's looping ring sits above both the owner app and cashier mode. */}
       {counterRing && <Suspense fallback={null}><CounterRingHost locale={locale} /></Suspense>}
-      {counterPhone ? (
+      {signedOut ? (
+        <Suspense fallback={<LoadingState />}>
+          <OwnerSignIn locale={locale} setLocale={setLocale} onSignedIn={() => window.location.reload()} />
+        </Suspense>
+      ) : counterPhone ? (
         <Suspense fallback={<LoadingState />}>
           <CashierApp locale={locale} setLocale={setLocale} onLeave={leaveCounter} />
         </Suspense>

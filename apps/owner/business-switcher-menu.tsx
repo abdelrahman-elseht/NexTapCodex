@@ -1,16 +1,18 @@
 // The business and page switcher menu. Loaded after first paint by business-switcher.tsx, which owns its trigger.
 import { useNavigate } from "react-router-dom";
-import { Building2, FileText } from "lucide-react";
+import { Building2, FileText, LogOut } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/apps/shared/components/ui/dropdown-menu";
 import type { DeferredMenuProps } from "@/apps/shared/deferred-menu";
 import { pathFor, roleLabel } from "./ui";
+import { signOutOwner } from "./session";
 import {
   businessSwitcherButton,
   businessSwitcherLabel,
@@ -76,6 +78,11 @@ export default function BusinessSwitcherMenu({
             {locale === "en" ? "Retry access list" : "إعادة تحميل قائمة الوصول"}
           </DropdownMenuItem>
         )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => void signOutOwner()}>
+          <LogOut aria-hidden="true" />
+          {locale === "en" ? "Sign out" : "تسجيل الخروج"}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
