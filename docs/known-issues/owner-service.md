@@ -132,6 +132,15 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Section:** real orders go only to devices whose waiter section covers the table; the test ring goes to every device. A phone outside the section gets no push for that table.
 - **Regression guard:** `tests/unit/counter-ring.test.ts` and `tests/ui/owner/counter-ring-host.test.tsx`.
 
+## Cashier phone: order shown with no ring, or the ring came late (iPhone)
+
+- **Status:** Fixed on the demo branch (2026-12-14); real-phone check pending.
+- **Symptom:** On a cashier iPhone with counter mode on, an order sometimes appeared in the "N waiting" sheet with no sound, or rang only later. Header showed "Ring on".
+- **Verified causes:** (1) After iOS reloads the Home Screen app (it often does after the app was in the background), sound stays locked until the first tap. An order that came before that tap was listed, the page could not play, and the push notification of an app open on screen made no sound on the iPhone either, so nobody heard it. The tap that followed unlocked sound but, by design, did not ring for orders already on screen. (2) With sound unlocked, the ring starts by unmuting a muted loop. iPhone can take the unmute and pause the element a moment later; the app had already told the service worker "ringing", so the notification was made silent and the order had no sound.
+- **Solution:** `store.ts` marks an order that came in while sound was locked and did not ring as unheard, and rings for it 600 ms after the tap that unlocks sound, unless that tap opened it. `ringer.ts` watches a started ring for 150 ms before answering "ringing"; a paused or still-muted element answers "blocked", so the notification keeps its own sound and the red screen shows "Tap here if you hear no ring". The red screen now shows when the ring starts, not after the check.
+- **Still a limit:** before the first tap after a reload, iPhone cannot play the ring at all; the order is listed with the amber tap bar and rings on that tap. Push delivery delays from Apple or Google (or a phone's battery saver) are outside the app.
+- **Regression guard:** `tests/unit/counter-ring.test.ts` ("counter mode rings for an order that came in silently, once a tap unlocks sound") and `tests/unit/counter-ringer.test.ts` (pause right after the unmute answers blocked; a ring stopped during the check is not a refusal).
+
 ## Schedules: empty drafts saved, announcements broke publishing, cancelled live schedules stayed on the page
 
 - **Status:** Fixed (2026-12-12).

@@ -102,6 +102,24 @@ describe("counter mode ring timing", () => {
     expect(await ringer.start()).toBe("blocked");
   });
 
+  it("answers blocked when the phone pauses the ring right after the unmute (iPhone), so the notification keeps its sound", async () => {
+    const ringer = new Ringer();
+    await ringer.unlock(true);
+    const audio = FakeAudio.last;
+    const started = ringer.start();
+    audio.refuse = true;
+    audio.pause();
+    expect(await started).toBe("blocked");
+  });
+
+  it("does not call a ring that staff stopped during the check a refusal", async () => {
+    const ringer = new Ringer();
+    await ringer.unlock(true);
+    const started = ringer.start();
+    ringer.stop();
+    expect(await started).toBe("ringing");
+  });
+
   it("tries once more when the browser pauses a ring by itself, and reports a refusal", async () => {
     const ringer = new Ringer();
     const blocked = vi.fn();

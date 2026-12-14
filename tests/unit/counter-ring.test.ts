@@ -376,6 +376,45 @@ describe("counter mode after the app reopened from a notification, before any ta
   });
 });
 
+describe("counter mode rings for an order that came in silently, once a tap unlocks sound", () => {
+  beforeEach(() => vi.resetModules());
+  afterEach(() => vi.unstubAllGlobals());
+  const message = { type: "nextap-pager-order", tag: "pager-4-1", title: "Table 4", body: "2 × Latte", url: `${origin}/owner/`, test: false };
+  const visible = () => vi.stubGlobal("document", { visibilityState: "visible", addEventListener: () => undefined, removeEventListener: () => undefined });
+
+  it("rings for it right after the first tap (iPhone shows no notification sound for an app open on screen)", async () => {
+    visible();
+    const { store, start } = await startStore("ringing", true);
+    start.mockImplementationOnce(() => Promise.resolve("blocked"));
+    await store.receiveOrder(store.readOrderMessage(message, origin)!, vi.fn());
+    expect(store.getCounterState()).toMatchObject({ armed: false, ringing: false });
+    expect(await store.armFromTap()).toBe(true);
+    await vi.waitFor(() => expect(store.getCounterState()).toMatchObject({ armed: true, ringing: true }), { timeout: 2000 });
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not ring when that tap opened the order", async () => {
+    visible();
+    const { store, start } = await startStore("ringing", true);
+    start.mockImplementationOnce(() => Promise.resolve("blocked"));
+    await store.receiveOrder(store.readOrderMessage(message, origin)!, vi.fn());
+    await store.armFromTap();
+    store.dismissOrders(["pager-4-1"]);
+    await new Promise((resolve) => setTimeout(resolve, store.UNHEARD_RING_DELAY_MS + 100));
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(store.getCounterState().ringing).toBe(false);
+  });
+
+  it("does not ring again for an order that already rang", async () => {
+    visible();
+    const { store, start } = await startStore("ringing", true);
+    await store.receiveOrder(store.readOrderMessage(message, origin)!, vi.fn());
+    store.silence();
+    await new Promise((resolve) => setTimeout(resolve, store.UNHEARD_RING_DELAY_MS + 100));
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("counter mode catch-up after the app was hidden", () => {
   beforeEach(() => vi.resetModules());
   afterEach(() => vi.unstubAllGlobals());

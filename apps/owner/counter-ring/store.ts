@@ -65,6 +65,8 @@ const update = (next: Partial<CounterState>) => { state = { ...state, ...next };
 
 const ringer = new Ringer();
 const awake = new ScreenAwake((wake) => update({ wake }));
+/** Orders listed while sound was locked and no sound played for them anywhere (see receiveOrder). */
+const unheard = new Set<string>();
 
 export function getCounterState(): CounterState { return state; }
 export function subscribeCounter(listener: () => void): () => void { listeners.add(listener); return () => listeners.delete(listener); }
@@ -98,6 +100,7 @@ export function silence(): void {
  * matches and a later catch-up never counts them as new again. */
 export function dismissOrders(tags: string[]): void {
   const gone = new Set(tags);
+  tags.forEach((tag) => unheard.delete(tag));
   const moved = state.orders.filter((order) => gone.has(order.tag) && !order.test);
   const orders = state.orders.filter((order) => !gone.has(order.tag));
   const now = Date.now();
@@ -120,6 +123,7 @@ export function markOrderAnswered(orderId: string, now = Date.now()): void {
 /** After a refused start, a tap here plays the ring (the tap is what the browser asks for). */
 export async function retrySound(): Promise<void> {
   const sound = await ringer.unlock();
+  if (sound) unheard.clear();
   update({ armed: sound, blocked: !sound });
   if (sound && state.orders.length) await ring();
   if (sound) await catchUp();
@@ -136,9 +140,12 @@ async function ringWithoutTap(): Promise<boolean> {
 }
 
 async function ring(): Promise<boolean> {
-  const result = await ringer.start();
-  update({ ringing: true, blocked: result === "blocked" });
-  return result === "ringing";
+  const result = ringer.start();
+  // The red screen shows at once; whether the browser really plays is known a moment later (ringer.ts checks).
+  update({ ringing: true, blocked: false });
+  const started = (await result) === "ringing";
+  if (state.ringing) update({ blocked: !started });
+  return started;
 }
 
 async function closeNotifications(tags: Set<string>): Promise<void> {
@@ -178,6 +185,9 @@ export async function receiveOrder(order: CounterOrder, answer: (reply: "ringing
     const ringing = ringWithoutTap();
     update({ orders: listed(order) });
     const started = await Promise.race([ringing, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_WITHIN_MS))]);
+    // Refused: on iPhone the notification of an app that is open on screen makes no sound either, so this order has
+    // not been heard. It rings as soon as a tap unlocks sound (armFromTap).
+    if (!started) unheard.add(order.tag);
     answer(started ? "ringing" : "off");
     return;
   }
@@ -235,7 +245,9 @@ export async function armFromTap(): Promise<boolean> {
   if (!sound || !state.wanted) return false;
   update({ armed: true, blocked: false });
   void awake.keep();
-  // Orders already on screen do not ring on this tap (it may be the tap that opens one); new ones ring as usual.
+  // Orders that came in silently before this tap ring now, unless this tap opened them. Orders that already rang (or
+  // whose notification sounded while the app was hidden) do not ring again; new ones ring as usual.
+  void ringUnheard();
   void catchUp();
   return true;
 }
@@ -252,6 +264,18 @@ function listenForFirstTap(): void {
 }
 
 ringer.onBlocked = () => update({ blocked: true });
+
+/** Wait after the unlocking tap before ringing for unheard orders: that tap may be the one that opens the order. */
+export const UNHEARD_RING_DELAY_MS = 600;
+async function ringUnheard(): Promise<boolean> {
+  const waiting = state.orders.filter((order) => unheard.has(order.tag));
+  unheard.clear();
+  if (!waiting.length || !state.armed) return false;
+  await new Promise((resolve) => setTimeout(resolve, UNHEARD_RING_DELAY_MS));
+  const still = new Set(state.orders.map((order) => order.tag));
+  if (!state.armed || state.ringing || !waiting.some((order) => still.has(order.tag))) return false;
+  return ring();
+}
 
 if (typeof document !== "undefined") {
   // The ring is built and loaded now, not when the first order comes.
