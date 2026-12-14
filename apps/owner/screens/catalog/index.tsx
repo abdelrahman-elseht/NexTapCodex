@@ -6,6 +6,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
 import { ownerBusinessRequest, ownerGet, ownerPost, ownerPut } from "../../api";
 import { asError, Frame, labels, PageHeader } from "../../ui";
+import { FeatureGate } from "../../plan-features";
 import type { ContextProps } from "../../types";
 import { CategoriesPanel } from "./categories-panel";
 import { addSuggestedFieldRequest, duplicateProduct, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
@@ -18,7 +19,13 @@ type Definitions = { customFields: CustomField[]; optionGroups: OptionGroup[] };
 const emptyDefinitions: Definitions = { customFields: [], optionGroups: [] };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
-export default function Catalog({ businessId, pageId, locale }: ContextProps) {
+/** The menu comes with tier 2; on tier 1 the screen says so instead of loading what the Worker refuses. */
+export default function Catalog(props: ContextProps) {
+  return <FeatureGate businessId={props.businessId} feature="catalog" locale={props.locale} page="owner-catalog" title={labels[props.locale].catalog}>
+    <CatalogEditor {...props} /></FeatureGate>;
+}
+
+function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [definitions, setDefinitions] = useState<Definitions>(emptyDefinitions);
   const [suggestions, setSuggestions] = useState<FieldSuggestion[]>([]);

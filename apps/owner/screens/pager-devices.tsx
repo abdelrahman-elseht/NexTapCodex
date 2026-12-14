@@ -35,6 +35,7 @@ import { CounterRingCard } from "../counter-ring/counter-ring-card";
 import { CounterOrdersChoice } from "../counter-ring/counter-orders-choice";
 import { LateMinutesChoice } from "../counter-ring/late-minutes-choice";
 import { OrderLimitsChoice } from "../counter-ring/order-limits-choice";
+import { FeatureLock, lockedTier, usePlanFeatures } from "../plan-features";
 import { ringCopy } from "../counter-ring/copy";
 
 type Notice = { text: string; error: boolean };
@@ -151,6 +152,10 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pendingRemove, setPendingRemove] = useState<PagerDevice | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  // Live orders and the ring come with tier 3; a second phone, waiter sections, late orders and order limits with tier 4.
+  const plan = usePlanFeatures(businessId);
+  const ringLock = lockedTier(plan, "cashierRing");
+  const staffLock = lockedTier(plan, "staffExtras");
 
   // Worker codes become readable sentences; anything else keeps its own message.
   function errorText(e: unknown) {
@@ -343,6 +348,9 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               <p className="text-sm">{supportText[support]}</p>
             )}
             {thisConnected && <p className="text-sm font-medium">{t.ringsHere}</p>}
+            {ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
+              : staffLock !== null && !thisConnected && (devices?.length ?? 0) >= 1 ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
+              : <>
             {/* Once connected, the button stays for a reconnect (new permission, new phone setup) but reads as the quiet choice. */}
             <Button
               type="button"
@@ -355,24 +363,28 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               {busy === "connect" ? t.connecting : thisConnected ? t.connectAgain : t.connect}
               <TapHit />
             </Button>
+            </>}
           </div>
         </Frame>
-        <Frame title={ringCopy[locale].title}>
+        {ringLock === null && <Frame title={ringCopy[locale].title}>
           <div className="grid gap-4" data-quick-action="counter-mode">
             <CounterRingCard locale={locale} connected={thisConnected} />
             <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
               try { await saveCounterRingRemote(businessId, pageId, value); setRingRemote(value); return true; } catch { return false; }
             }} />
-            <LateMinutesChoice locale={locale} businessId={businessId} pageId={pageId} />
-            <OrderLimitsChoice locale={locale} businessId={businessId} pageId={pageId} />
+            {staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} /> : <>
+              <LateMinutesChoice locale={locale} businessId={businessId} pageId={pageId} />
+              <OrderLimitsChoice locale={locale} businessId={businessId} pageId={pageId} />
+            </>}
           </div>
-        </Frame>
+        </Frame>}
         <Frame title={sectionCopy(locale).tables}>
-          <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />
+          {staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
+            : <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />}
         </Frame>
         <Frame
           title={t.devices}
-          action={
+          action={ringLock === null &&
             <Button
               type="button"
               variant="outline"

@@ -193,7 +193,7 @@ export async function ownerRequest<T>(
     return response.data;
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 403) {
-      throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" ? "stale_revision" : "forbidden", ""), error.code);
+      throw new OwnerAccessError(403, ownerErrorText(error.code === "stale_revision" || error.code === "feature_not_entitled" ? error.code : "forbidden", ""), error.code);
     }
     if (error instanceof ApiRequestError && error.status === 401) {
       throw new OwnerAccessError(401, ownerErrorText("unauthorized", ""));
