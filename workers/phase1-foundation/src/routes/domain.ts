@@ -30,6 +30,7 @@ import staffAdminRouter from "./staff-admin";
 import staffTrackingRouter from "./staff-tracking";
 import staffInvitationRouter from "./staff-invitations";
 import pagerRouter, { wifiLeadLimited } from "./pager";
+import tapsRouter from "./taps";
 import { counterGate } from "./owner-counter";
 import { readOwnerPhotoBody } from "./owner-media";
 import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
@@ -43,6 +44,7 @@ type App = { Bindings: Env; Variables: AppVariables };
 
 const app = new Hono<App>();
 app.route("/", pagerRouter);
+app.route("/", tapsRouter);
 const business = "/admin/businesses/:businessId";
 const page = business + "/pages/:pageId";
 const card = business + "/cards/:cardId";

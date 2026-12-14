@@ -82,6 +82,8 @@ describe("profile tracking render metadata", () => {
       expect(actions.sort()).toEqual(["directions", "phone", "whatsapp"]);
       expect(html).not.toContain('data-analytics-action="reviews"');
     }
+    // The tap counter's beacon: on the published page, with the stable page ID.
+    expect(publishedHtml).toContain('<script data-p="stable-page-id-42">');
     expect(publishedHtml.match(/data-analytics-action="(?:phone|whatsapp|directions)"/g))
       .toEqual(previewHtml.match(/data-analytics-action="(?:phone|whatsapp|directions)"/g));
   });

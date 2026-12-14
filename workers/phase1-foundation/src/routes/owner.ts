@@ -8,7 +8,7 @@ import { authenticateOwner, resolveOwnerClaims } from "../security/identity";
 import { localOwnerDemo } from "../security/identity";
 import { redeemOwnerInvitation } from "../security/invitations";
 import type { AppVariables, Env } from "../env";
-import { getPageAnalyticsReport } from "../domain/analytics";
+import { pageTapReport } from "../domain/taps";
 import { getOwnerWifiForm, saveOwnerWifiForm, saveTrackingSettings, trackingSelectionForPublication, ownerTrackingOptions } from "../domain/owner-features";
 import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
@@ -339,19 +339,9 @@ router.get(owner + "/tracking/report", async (context) => {
   const denied = await authorizeOwnerRoute(context, "tracking:manage");
   if (denied) return denied;
   const range = z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() }).parse(context.req.query());
-  const pageId = context.req.param("pageId") ?? "";
-  const businessId = context.req.param("businessId") ?? "";
-  const config = await context.env.DB.prepare(`SELECT selected_actions_json AS actions,selected_product_ids_json AS products
-    FROM page_tracking_settings WHERE page_id=?`).bind(pageId)
-    .first<{ actions: string; products: string }>();
-  const labels = await context.env.DB.prepare(`SELECT b.name AS businessName,p.title AS pageName
-    FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(pageId, businessId).first<{ businessName: string; pageName: string }>();
-  if (!labels) return context.notFound();
-  const report = await getPageAnalyticsReport(context.env.GA4_REPORTS, { businessId, pageId, ...range,
-    actions: config ? JSON.parse(config.actions) as string[] : [], productIds: config ? JSON.parse(config.products) as string[] : [] });
-  return context.json({ businessId, pageId, ...labels, viewsSource: "cloudflare-web-analytics",
-    trackingSource: "ga4-data-api", ...report });
+  const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", fromDay: range.fromUtcDay, throughDay: range.throughUtcDay });
+  return report ? context.json(report) : context.notFound();
 });
 
 router.get(owner + "/leads", async (context) => {

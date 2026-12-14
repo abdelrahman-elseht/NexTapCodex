@@ -115,42 +115,41 @@ describe("Phase 1 security route boundaries", () => {
       .toEqual(profile);
   });
 
-  it("rejects a page ID from another business before calling the analytics provider", async () => {
+  it("rejects a page ID from another business before reading any tap totals", async () => {
     await createFixtureBusiness();
     const headers = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
     await app.request("/admin/businesses", { method: "POST", headers,
       body: JSON.stringify({ businessId: "other-business", name: "Other Studio", imagePlanTier: "T2" }) }, env);
     await app.request("/admin/businesses/other-business/pages", { method: "POST", headers,
       body: JSON.stringify({ pageId: "other-page", title: "Other", slug: "other-profile", language: "en", templateId: "profile-default", initialProfile: profile }) }, env);
-    let providerCalls = 0;
-    env.GA4_REPORTS = { fetch: async () => { providerCalls += 1; return Response.json({ rows: [] }); } } as unknown as NonNullable<Env["GA4_REPORTS"]>;
+    await env.DB.prepare(`INSERT INTO page_tap_days(page_id,day,kind,item_id,taps,updated_at)
+      VALUES ('other-page','2026-11-05','a','phone',9,'2026-11-06')`).run();
 
     const response = await app.request("/admin/businesses/security-business/pages/other-page/tracking/report?fromUtcDay=2026-11-01&throughUtcDay=2026-11-30", {
       headers: { "x-local-test-staff": "test-admin" },
     }, env);
 
     expect(response.status).toBe(404);
-    expect(providerCalls).toBe(0);
+    expect(await response.text()).not.toContain("phone");
   });
 
-  it("labels branch report sources and returns only complete page-scoped GA4 data", async () => {
+  it("reports the page's own nightly tap totals, with 0 for tracked buttons nobody tapped", async () => {
     await createFixtureBusiness();
-    let query: Record<string, unknown> | undefined;
-    env.GA4_REPORTS = { fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-      query = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      return Response.json({ status: "available", complete: true, actions: [{ action: "phone", count: 2 }], products: [] });
-    } } as unknown as NonNullable<Env["GA4_REPORTS"]>;
     await env.DB.prepare(`INSERT INTO page_tracking_settings(page_id,revision,selected_actions_json,selected_product_ids_json,updated_at)
-      VALUES ('security-page',1,'["phone"]','[]','2026-11-30')`).run();
+      VALUES ('security-page',1,'["phone","whatsapp"]','[]','2026-11-30')`).run();
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO page_tap_days(page_id,day,kind,item_id,taps,updated_at) VALUES
+        ('security-page','2026-11-03','a','phone',2,'x'),('security-page','2026-11-04','a','phone',3,'x'),
+        ('security-page','2026-10-31','a','phone',50,'x')`),
+      env.DB.prepare(`INSERT INTO tap_rollup_days(time_zone,day,rows,finished_at) VALUES ('Africa/Cairo','2026-11-04',1,'x')`),
+    ]);
     const response = await app.request("/admin/businesses/security-business/pages/security-page/tracking/report?fromUtcDay=2026-11-01&throughUtcDay=2026-11-30", {
       headers: { "x-local-test-staff": "test-admin" },
     }, env);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ businessId: "security-business", pageId: "security-page",
-      viewsSource: "cloudflare-web-analytics", trackingSource: "ga4-data-api", status: "available",
-      report: { actions: [{ action: "phone", count: 2 }], products: [] } });
-    expect(query).toEqual({ businessId: "security-business", pageId: "security-page", fromUtcDay: "2026-11-01",
-      throughUtcDay: "2026-11-30", actions: ["phone"], productIds: [] });
+      trackingSource: "nextap-tap-counter", status: "available", countedThrough: "2026-11-04",
+      report: { actions: [{ action: "phone", count: 5 }, { action: "whatsapp", count: 0 }], products: [] } });
   });
 
   it("keeps health and enabled diagnostics free of secrets and object keys", async () => {

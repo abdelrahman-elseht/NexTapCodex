@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireCapability } from "../security/identity";
 import type { AppVariables, Env } from "../env";
 import { ownerTrackingOptions, saveTrackingSettings } from "../domain/owner-features";
-import { getPageAnalyticsReport } from "../domain/analytics";
+import { pageTapReport } from "../domain/taps";
 import { DomainError } from "../domain/errors";
 import { quoteCsvCell } from "./csv";
 import { auditLeadAccess, input, identifier, scope } from "./owner";
@@ -86,19 +86,9 @@ router.get(page + "/tracking/report", async (context) => {
   const denied = requireCapability(context, "read");
   if (denied) return denied;
   const range = z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() }).parse(context.req.query());
-  const pageId = context.req.param("pageId") ?? "";
-  const config = await context.env.DB.prepare(`SELECT selected_actions_json AS actions,selected_product_ids_json AS products
-    FROM page_tracking_settings WHERE page_id=? AND EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`)
-    .bind(pageId, pageId, context.req.param("businessId"))
-    .first<{ actions: string; products: string }>();
-  const businessId = context.req.param("businessId") ?? "";
-  const labels = await context.env.DB.prepare(`SELECT b.name AS businessName,p.title AS pageName
-    FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(pageId, businessId).first<{ businessName: string; pageName: string }>();
-  const report = await getPageAnalyticsReport(context.env.GA4_REPORTS, { businessId, pageId, ...range,
-    actions: config ? JSON.parse(config.actions) as string[] : [], productIds: config ? JSON.parse(config.products) as string[] : [] });
-  return context.json({ businessId, pageId, ...labels, viewsSource: "cloudflare-web-analytics",
-    trackingSource: "ga4-data-api", ...report });
+  const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", fromDay: range.fromUtcDay, throughDay: range.throughUtcDay });
+  return report ? context.json(report) : context.notFound();
 });
 
 router.put(page + "/tracking", async (context) => {

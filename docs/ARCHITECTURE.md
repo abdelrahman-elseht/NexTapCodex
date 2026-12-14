@@ -23,7 +23,8 @@ The [migration PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) defi
 - Production setup still needed on Cloudflare (not done in code): the R2 custom domain on `PUBLIC_OUTPUT` with Cache Everything for `/b/*`, a Worker route for `<host>/api/*` (pager, Wi-Fi forms and the free-item page's card call; the free-item page itself is a static file under `/b/`, so it needs no Worker route), and a WAF rule that allows only `/b/`, `/media/`, `/catalogs/`, `/profile-assets/`, `/publications/*/wifi-qr/`, `/sw.js` and `/api/` on that host. Without the rule the custom domain would also serve every key under `publications/`, including old versions' HTML, by guessable URL.
 - Warm `/b/{slug}` reads resolve to static content without Worker, D1, KV, Supabase, or application-origin execution. KV is limited to an explicitly allowed fallback route and can never authorize visibility, slug ownership, or card state.
 - Public pages are complete when delivered. Core profile content and primary actions work with JavaScript disabled. Catalog filtering/cart features may use small local JavaScript because their accepted flows require interaction.
-- The pager hot path is one Worker request with no order persistence; see the [pager and Wi-Fi efficiency spec](specs/NEXTAP_PAGER_WIFI_EFFICIENCY_SPEC.md).
+- The pager hot path is one Worker request; see the [pager and Wi-Fi efficiency spec](specs/NEXTAP_PAGER_WIFI_EFFICIENCY_SPEC.md). Since Phase 3 each page's orders live in its order book, a Durable Object per page owned by the staff Worker (`order-book-object.ts`, rules in `domain/order-book.ts`): an order writes no D1 row and stores keys only, no item, name or number; each night the object writes the page's order totals to D1 (`page_order_days`) and removes rows past retention.
+- Tap counter (Phase 3 task 5, `domain/taps.ts`): a page that tracks buttons sends one tap summary to `/api/taps` when the guest leaves; the Worker writes it to Analytics Engine (no D1 on that request), the hourly cron adds up each finished local day into D1 (`page_tap_days`) through the Analytics SQL binding, and the owner report reads only D1. Each environment writes its own dataset.
 - Accepted offline tradeoff: online visits always fetch fresh profile HTML and a network 404/410 purges its saved copy. Offline visitors may see a saved copy up to seven days old until they reconnect.
 - Public caching, invalidation, historical-slug output, deactivation, rollback, and takedown follow the PRD freshness bounds. Publication activates only after every artifact and reference is verified.
 
@@ -39,9 +40,9 @@ The [migration PRD](specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) defi
 ### Owner service
 
 - Owner UI assets and API run on a separate host and Worker, with isolated bindings, secrets, Access audience, and deployment lifecycle.
-- Access verifies the invited identity. Application authorization independently verifies issuer/subject mapping, active membership, page grants, capabilities, service enablement, revisions, and module assignment.
+- Owners sign in with a one-time code the app emails them (`routes/owner-sign-in.ts`, Phase 3 task 4), which sets a host-only session cookie; Cloudflare Access is for NexTap staff only. Application authorization independently verifies the owner identity, active membership, page grants, capabilities, service enablement, revisions, and module assignment.
 - Owner drafts remain private until publication activation. Audit and idempotency records commit atomically with D1-owned mutations. Media stays private until publication verifies the public derivative.
-- Catalog/cart prepares a message for business confirmation. It is not Core order state, payment processing, or an inventory reservation.
+- Catalog/cart sends the order to the business for confirmation through the page's order book (above). It is not payment processing or an inventory reservation.
 
 ### Data and object storage
 

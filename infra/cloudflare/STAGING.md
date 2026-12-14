@@ -2,7 +2,7 @@
 
 Prepared 2026-12-13 for Phase 3. **First set up on 2026-12-13** from the demo branch with the demo token (owner's go-ahead): staging's database, storage, cache, both Workers and the Access apps exist. Since Phase 3 task 1 it deploys from the branch `release/staging` after the tests pass ([RELEASE.md](RELEASE.md)). It is separate from the public demo ([PUBLIC_DEMO.md](PUBLIC_DEMO.md)), which stays open and unchanged, and from production, which is not created.
 
-**Changes decided 2026-12-13 (cost plan).** Owners sign in with a one-time code the app emails them, not through Cloudflare Access: Access is free for 50 users, and 500 owners would cost about $3,500 a month in seats. Access stays for NexTap staff only. **Owner sign-in by emailed code is built (Phase 3 task 4, 2026-12-14):** the deploy removes the old owner Access app after the owner Worker goes out. The rest of the cost plan is not built yet. The plan also adds an order-check Durable Object, an Analytics Engine dataset for the own tap counter, nightly totals and cleanup crons, error-only logs and a staging hostname on the NexTap domain. Phase 3 in [the rebuild plan](../../docs/REBUILD_EXECUTION_PLAN.md) lists what staging must prove.
+**Changes decided 2026-12-13 (cost plan).** Owners sign in with a one-time code the app emails them, not through Cloudflare Access: Access is free for 50 users, and 500 owners would cost about $3,500 a month in seats. Access stays for NexTap staff only. **Owner sign-in by emailed code is built (Phase 3 task 4, 2026-12-14):** the deploy removes the old owner Access app after the owner Worker goes out. The rest of the cost plan is built and on staging (Phase 3 task 3, 2026-12-14): the order-check Durable Object, nightly totals and cleanup crons, and error-only logs. The own tap counter (task 5) adds the Analytics Engine dataset `nextap_staging_taps` and an Analytics SQL binding on the staff Worker; the staging hostname on the NexTap domain is task 6. Phase 3 in [the rebuild plan](../../docs/REBUILD_EXECUTION_PLAN.md) lists what staging must prove.
 
 ## What runs
 
@@ -37,7 +37,7 @@ Optional secrets `STAGING_VAPID_PUBLIC_KEY`, `STAGING_VAPID_PRIVATE_KEY`, `STAGI
 
 ## Switching it off
 
-Stop merging into `release/staging` (deploys stop), then delete the two Workers, the D1, KV and R2 resources named above, the two Access apps and the token.
+Stop merging into `release/staging` (deploys stop), then delete the two Workers, the D1, KV and R2 resources named above, the staff Access app and the token. The Analytics Engine dataset `nextap_staging_taps` needs nothing: its data expires after 92 days.
 
 ## Local check
 

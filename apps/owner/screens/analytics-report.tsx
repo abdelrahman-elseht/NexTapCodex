@@ -5,6 +5,8 @@ import { labelFor, type TrackingOptions } from "./tracking/tracking-model";
 
 export type OwnerAnalyticsReport = {
   status?: string;
+  /** The newest local day in the nightly totals; null before the page's first night. */
+  countedThrough?: string | null;
   report?: { actions?: Array<{ action: string; count: number }>; products?: Array<{ productId: string; count: number }> };
 };
 export type ReportRow = { key: string; name: string; count: number };
@@ -30,7 +32,16 @@ export function reportRows(value: OwnerAnalyticsReport | null, names: Map<string
   return rows.sort((a, b) => b.count - a.count);
 }
 
-export function AnalyticsReportView({ rows, locale }: { rows: ReportRow[] | null; locale: Locale }) {
+/** The line under the numbers: taps are added up each night, so today's taps show the next morning. */
+function countedNote(countedThrough: string | null | undefined, locale: Locale): string {
+  if (!countedThrough) return copy(locale, "Taps are added up each night. The first numbers show the morning after your first taps.", "تُجمع الضغطات كل ليلة. تظهر أول الأرقام في الصباح التالي لأول ضغطات.");
+  const [year, month, day] = countedThrough.split("-").map(Number) as [number, number, number];
+  const date = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", { month: "long", day: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(year, month - 1, day)));
+  return copy(locale, `Counted through ${date}. Today's taps show tomorrow morning.`, `محسوبة حتى ${date}. تظهر ضغطات اليوم صباح الغد.`);
+}
+
+export function AnalyticsReportView({ rows, locale, countedThrough }: { rows: ReportRow[] | null; locale: Locale; countedThrough?: string | null }) {
   const number = new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-US");
   if (!rows) {
     return <div role="status" data-testid="owner-analytics-not-connected" className="grid gap-1 text-sm">
@@ -41,10 +52,13 @@ export function AnalyticsReportView({ rows, locale }: { rows: ReportRow[] | null
   if (rows.length === 0) {
     return <p role="status" className="text-sm text-muted-foreground">{copy(locale, "Pick what to track above, then numbers will show here.", "اختر ما تريد تتبعه بالأعلى، وستظهر الأرقام هنا.")}</p>;
   }
-  return <ul role="status" data-testid="owner-analytics-rows" className="grid gap-1 text-sm">
-    {rows.map((row) => <li key={row.key} className="flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
-      <span className="min-w-0 truncate">{row.name}</span>
-      <span className="font-semibold tabular-nums">{number.format(row.count)}</span>
-    </li>)}
-  </ul>;
+  return <div role="status" className="grid gap-2">
+    <ul data-testid="owner-analytics-rows" className="grid gap-1 text-sm">
+      {rows.map((row) => <li key={row.key} className="flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
+        <span className="min-w-0 truncate">{row.name}</span>
+        <span className="font-semibold tabular-nums">{number.format(row.count)}</span>
+      </li>)}
+    </ul>
+    <p data-testid="owner-analytics-counted" className="text-xs text-muted-foreground">{countedNote(countedThrough, locale)}</p>
+  </div>;
 }

@@ -79,6 +79,12 @@ describe("analytics numbers", () => {
     const html = renderToStaticMarkup(<AnalyticsReportView rows={rows} locale="en" />);
     expect(html).toContain("Iced latte");
     expect(html).toContain(">12<");
+    expect(html).toContain("The first numbers show the morning after your first taps.");
+  });
+
+  it("says which day the nightly totals reach", () => {
+    const html = renderToStaticMarkup(<AnalyticsReportView rows={[{ key: "action:whatsapp", name: "WhatsApp", count: 0 }]} locale="en" countedThrough="2026-12-14" />);
+    expect(html).toContain("Counted through December 14. Today&#x27;s taps show tomorrow morning.");
   });
 
   it("says plainly when numbers aren't connected, instead of a raw status", () => {
