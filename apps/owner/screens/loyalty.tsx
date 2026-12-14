@@ -15,8 +15,11 @@ import { typedDigits, type Program } from "./counter/counter-api";
 type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null; tables?: string | null };
 type Phone = { id: string; label: string | null; cashierName: string | null; createdAt: string };
 type Settings = { program: Program; cashiers: Cashier[]; phones: Phone[] };
-type GuestCard = { stamps: number; rewardsReady: number; stampsNeeded: number; firstName: string | null; last3: string };
-type Summary = { days: Array<{ day: string; stamps: number; rewards: number; undone: number }>; cashiers: Array<{ name: string; stamps: number; rewards: number; undone: number }>; cards: number };
+// stampDates: the latest stamps' times (older ones have no date); rewardDates: free items in the last 90 days, newest first.
+type GuestCard = { stamps: number; rewardsReady: number; stampsNeeded: number; firstName: string | null; last3: string; stampDates?: string[]; lastStampBy?: string | null; rewardDates?: string[] };
+// flags: a cashier who gave the same card more than 5 stamps in 7 days.
+type Summary = { days: Array<{ day: string; stamps: number; rewards: number; undone: number }>; cashiers: Array<{ name: string; stamps: number; rewards: number; undone: number }>; cards: number;
+  flags?: Array<{ day: string; name: string; stamps: number; last3: string; firstName: string | null }> };
 
 const codes: Record<string, [string, string]> = {
   cashier_name_taken: ["Another cashier has this name.", "يوجد كاشير آخر بهذا الاسم."],
@@ -38,6 +41,9 @@ const invalidBy: Record<Spot, [string, string]> = {
   guest: ["Check the phone number.", "راجع رقم الهاتف."],
 };
 type Spot = "top" | "program" | "cashiers" | "phones" | "guest";
+/** A stamp's or free item's date in the phone's own language, such as "12 Dec". */
+const shortDay = (at: string) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
 function say(error: unknown, ar: boolean, at: Spot): string {
   const code = error instanceof OwnerConflictError ? error.code : (error as { code?: string } | null)?.code ?? "";
   const pair = code === "invalid_request" ? invalidBy[at] : codes[code];
@@ -331,6 +337,8 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
             </table>
           ) : <p className="text-sm">{tr("No stamps yet.", "لا توجد أختام بعد.")}</p>}
           {summary.cashiers.length > 0 && <p className="text-sm">{summary.cashiers.map((cashier) => tr(`${cashier.name}: ${cashier.stamps} stamps, ${cashier.rewards} free items`, `${cashier.name}: ${cashier.stamps} أختام، ${cashier.rewards} هدايا`)).join(" · ")}</p>}
+          {summary.flags?.length ? <ul className="grid gap-1 text-sm" aria-label={tr("Stamps to check", "أختام تحتاج مراجعة")}>{summary.flags.map((flag) => <li key={`${flag.day}${flag.name}${flag.last3}`}>
+            {tr(`Check: ${flag.name} gave ${flag.firstName ?? ""} •••${flag.last3} ${flag.stamps} stamps in 7 days (${flag.day}).`, `راجع: ${flag.name} أعطى ${flag.firstName ?? ""} •••${flag.last3} ${flag.stamps} أختام في ٧ أيام (${flag.day}).`)}</li>)}</ul> : null}
         </section>
       )}
 
@@ -362,6 +370,12 @@ export default function LoyaltySettings({ businessId, pageId, locale }: ContextP
         </div>
         {fixCard && <div className="grid gap-3">
           <p className="text-sm">{`${fixCard.firstName ? `${fixCard.firstName} · ` : ""}•••${fixCard.last3} · ${fixCard.stamps} ${tr("stamps", "أختام")} · ${fixCard.rewardsReady} ${tr("rewards ready", "مكافآت جاهزة")}`}</p>
+          {fixCard.stampDates?.length || fixCard.rewardDates?.length ? <p className="text-sm text-muted-foreground">{[
+            fixCard.stampDates?.length ? tr(`Latest stamps: ${fixCard.stampDates.map(shortDay).join(", ")}`, `آخر الأختام: ${fixCard.stampDates.map(shortDay).join("، ")}`)
+              + (fixCard.stamps > fixCard.stampDates.length ? tr(` (+${fixCard.stamps - fixCard.stampDates.length} with no date)`, ` (+${fixCard.stamps - fixCard.stampDates.length} بدون تاريخ)`) : "") : "",
+            fixCard.lastStampBy ? tr(`last by ${fixCard.lastStampBy}`, `الأخير من ${fixCard.lastStampBy}`) : "",
+            fixCard.rewardDates?.length ? tr(`Free items: ${fixCard.rewardDates.map(shortDay).join(", ")}`, `الهدايا: ${fixCard.rewardDates.map(shortDay).join("، ")}`) : "",
+          ].filter(Boolean).join(" · ")}</p> : null}
           <div className="flex items-center gap-3">
             <Button type="button" variant="outline" size="touch-icon" aria-label={tr("Remove one stamp", "إنقاص ختم")} disabled={busy || fixStamps <= 0 || confirmFix} onClick={() => setFixStamps(fixStamps - 1)}>−</Button>
             <span className="min-w-12 text-center text-2xl font-semibold" aria-live="polite">{fixStamps}</span>

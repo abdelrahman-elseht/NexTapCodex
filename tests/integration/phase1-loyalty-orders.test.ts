@@ -366,6 +366,9 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(again.status).toBe(201);
     expect((await json(again)).groupStamped).toBe(0);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(7);
+    // The day's totals count each stamp once, group or not (domain/loyalty-history.ts).
+    expect((await DB.prepare("SELECT cashier_name, stamps FROM loyalty_daily").all()).results).toEqual([{ cashier_name: "Mona", stamps: 7 }]);
+    expect(await DB.prepare("SELECT length(round_marks) AS n FROM loyalty_cards WHERE phone_last3=?").bind(members[1]!.phone.slice(-3)).first("n")).toBe(5);
   });
 
   it("shows nothing when loyalty is turned off, and drops the claim when no staff phone took the order", async () => {
@@ -426,9 +429,13 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await counts()).toEqual([3, 6, 11]);
     expect((await put(8)).status).toBe(200);
     await seed([3, 6, 11]);
+    // Each card dated its 6 newest stamps (A to F); stamps beyond the new count lose their oldest dates.
+    await DB.prepare("UPDATE loyalty_cards SET round_marks=?").bind(["0000a", "0000b", "0000c", "0000d", "0000e", "0000f"].join("")).run();
     expect((await put(5, "cap")).status).toBe(200);
     // 6 of 8 stops at 4 of 5; 11 (one free item and 3 toward the next) keeps its free item: 5 + 3.
     expect(await counts()).toEqual([3, 4, 8]);
+    expect((await DB.prepare("SELECT round_marks FROM loyalty_cards WHERE stamps>=4 ORDER BY id").all<{ round_marks: string }>()).results.map((row) => row.round_marks))
+      .toEqual(["0000c0000d0000e0000f", "0000b0000c0000d0000e0000f"]);
   });
 
   it("raising the stamps needed keeps free items already earned and the stamps toward the next one", async () => {

@@ -57,4 +57,13 @@ Limits: the café must exist in the backup, and the database must still have the
 
 ## Drill record
 
-Not run yet. Record here: date, backup run, apply run, the plan's table counts, the check result, and the staff steps done.
+2026-12-14, staging, Test Café (`test-cafe`), backups in the private bucket:
+- Bucket: run 49308388039 made `nextap-staging-backups` (30-day delete rule, r2.dev off).
+- Backup: run 49308569167 at 16:25 Cairo; the log shows the export link as hidden and the run has no artifact. Card ending 919 had 1 stamp.
+- Change after the backup: the owner gave one more stamp as cashier Mona at about 16:27 (card at 2 of 6).
+- Totals before: run 49309168422: 1 card, 2 stamps, 2 stamp records, 2 pager phones; no nightly rows yet.
+- Plan: run 49309326582, rehearsed on a copy, passed: `loyalty_cards` 1 update, `loyalty_events` 1 delete, nothing else.
+- Apply: run 49309496227, 2 rows written; check passed (the café's rows match the backup and no other business changed). Time Travel point before the write is in its summary.
+- Totals after: run 49309683126: 1 card, 1 stamp, 1 stamp record, 2 pager phones; nightly rows unchanged (none yet).
+- Staff steps: none needed; the phones and PINs were unchanged after the backup, and the removed stamp was a cashier stamp with no order behind it.
+- Not covered by this drill: the nightly totals had no rows yet (first one after 00:15 Cairo), and no photo or page change was restored.

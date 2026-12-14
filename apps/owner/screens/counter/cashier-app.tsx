@@ -41,6 +41,7 @@ function problem(answer: Answer<unknown>, ar: boolean, rewardName: string): stri
     loyalty_off: ["Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها."],
     invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],
     undo_unavailable: ["That stamp can no longer be undone.", "لم يعد ممكنًا إلغاء هذا الختم."],
+    stamp_too_old: ["This stamp was waiting more than a day, so it was not given. Stamp again if the guest is here.", "هذا الختم انتظر أكثر من يوم فلم يُسجَّل. اختم مرة أخرى لو الضيف موجود."],
     already_redeemed: [`This ${rewardName} was already given.`, `تم تسليم ${rewardName} بالفعل.`],
     not_enough_stamps: ["Not enough stamps for a free item yet.", "الأختام لا تكفي لهدية بعد."],
     card_code_invalid: ["This code is not for this place, or it no longer works.", "هذا الكود ليس لهذا المكان، أو لم يعد صالحًا."],
@@ -223,8 +224,17 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   const redeemKey = useRef(newKey());
   useEffect(() => { if (orderName && !found) setFirstName(orderName); }, [orderName, found]);
 
+  // Keys already sent once: only those are kept for a retry. A key made when the screen opened is renewed at its first send,
+  // so its time (counter-api.ts newKey) is when the press happened.
+  const sentKeys = useRef(new Set<string>());
   const run = async <T,>(path: string, payload: unknown, onOk: (data: T) => void, keyRef?: { current: string }) => {
     setBusy(true); setMessage(""); setDone("");
+    const keyed = payload as { idempotencyKey?: string };
+    if (keyRef && keyed.idempotencyKey === keyRef.current && !sentKeys.current.has(keyRef.current)) {
+      keyRef.current = newKey();
+      payload = { ...keyed, idempotencyKey: keyRef.current };
+    }
+    if (keyRef) sentKeys.current.add(keyRef.current);
     const answer = await counterCall<T>(base + path, payload);
     setBusy(false);
     if (keyRef && (answer.ok || answer.error !== "offline")) keyRef.current = newKey();

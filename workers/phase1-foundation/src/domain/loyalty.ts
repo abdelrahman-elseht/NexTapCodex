@@ -1,9 +1,15 @@
 // Owns the loyalty program and cards: settings, looking a card up by phone, stamping, undoing the last stamp, giving the
-// free item, renaming, removing a guest, the owner's daily view and the 90-day event cleanup. Cards are per business
-// (any branch stamps the same card). Phone keys come from loyalty-keys.ts; cashier identity from counter.ts.
+// free item, renaming, removing a guest, the owner's daily view and the event cleanup. Cards are per business (any branch
+// stamps the same card). Phone keys come from loyalty-keys.ts; cashier identity from counter.ts; the daily totals, reward
+// claims, flags and round dates each batch also writes from loyalty-history.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { pruneOldest } from "./prune-oldest";
+import { addToDaily, claimFromEvent, EVENT_RETENTION_DAYS, flagIfFrequent, givenTodaySql, historySummary, keepNewest, keyTooOld, pruneHistory, stampMark, stampMarksSet,
+  undoInDaily } from "./loyalty-history";
+
+export { EVENT_RETENTION_DAYS };
+export type { LoyaltyCashierTotal, LoyaltyDay } from "./loyalty-history";
 
 export type LoyaltyProgram = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number;
   /** The line under the optional number at checkout: built from the program, the owner's own text (lineEn, lineAr), or none. */
@@ -20,7 +26,6 @@ export const defaultProgram: LoyaltyProgram = { enabled: false, stampsNeeded: 8,
   lineMode: "default", lineEn: "", lineAr: "", groupStamps: "owner" };
 /** Default minutes a stamp can be undone (the owner sets 1 to 120, migration 0036). */
 export const UNDO_MINUTES = 10;
-export const EVENT_RETENTION_DAYS = 90;
 
 export type ProgramRow = { enabled: number; stamps_needed: number; reward_en: string; reward_ar: string; cooldown_minutes: number; cashier_daily_cap: number; undo_minutes: number;
   phone_line_mode: LoyaltyProgram["lineMode"]; phone_line_en: string; phone_line_ar: string; group_stamps: LoyaltyProgram["groupStamps"] };
@@ -56,7 +61,8 @@ export async function saveProgram(db: D1Database, businessId: string, program: L
  */
 export async function capProgressAfterLowering(db: D1Database, businessId: string, oldNeeded: number, newNeeded: number, now: string): Promise<number> {
   if (!(newNeeded < oldNeeded) || newNeeded < 2) return 0;
-  const result = await db.prepare(`UPDATE loyalty_cards SET stamps=(stamps/CAST(?1 AS INTEGER))*CAST(?2 AS INTEGER) + MIN(stamps%CAST(?1 AS INTEGER), CAST(?2 AS INTEGER)-1), updated_at=?3
+  const after = "(stamps/CAST(?1 AS INTEGER))*CAST(?2 AS INTEGER) + MIN(stamps%CAST(?1 AS INTEGER), CAST(?2 AS INTEGER)-1)";
+  const result = await db.prepare(`UPDATE loyalty_cards SET stamps=${after}, round_marks=${keepNewest("round_marks", `MIN(CAST(?2 AS INTEGER), ${after})`)}, updated_at=?3
     WHERE business_id=?4 AND stamps >= ?2`).bind(oldNeeded, newNeeded, now, businessId).run();
   return result.meta.changes ?? 0;
 }
@@ -68,7 +74,8 @@ export async function capProgressAfterLowering(db: D1Database, businessId: strin
  */
 export async function keepRewardsAfterRaising(db: D1Database, businessId: string, oldNeeded: number, newNeeded: number, now: string): Promise<number> {
   if (!(newNeeded > oldNeeded) || oldNeeded < 2) return 0;
-  const result = await db.prepare(`UPDATE loyalty_cards SET stamps=(stamps/CAST(?1 AS INTEGER))*CAST(?2 AS INTEGER) + stamps%CAST(?1 AS INTEGER), updated_at=?3
+  const after = "(stamps/CAST(?1 AS INTEGER))*CAST(?2 AS INTEGER) + stamps%CAST(?1 AS INTEGER)";
+  const result = await db.prepare(`UPDATE loyalty_cards SET stamps=${after}, round_marks=${keepNewest("round_marks", after)}, updated_at=?3
     WHERE business_id=?4 AND stamps >= ?1`).bind(oldNeeded, newNeeded, now, businessId).run();
   return result.meta.changes ?? 0;
 }
@@ -119,7 +126,8 @@ export async function setStampCount(db: D1Database, input: { businessId: string;
   const at = now.toISOString();
   const auditId = crypto.randomUUID();
   const writes = await db.batch([
-    db.prepare("UPDATE loyalty_cards SET stamps=?,updated_at=? WHERE id=? AND stamps=?").bind(input.stamps, at, card.id, card.stamps),
+    // Stamps the owner adds have no date; lowering keeps the newest dates (loyalty-history.ts).
+    db.prepare(`UPDATE loyalty_cards SET stamps=?1, round_marks=${keepNewest("round_marks", "?1")}, updated_at=?2 WHERE id=?3 AND stamps=?4`).bind(input.stamps, at, card.id, card.stamps),
     db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
       SELECT ?,?,'loyalty_stamp_count_corrected',?,'loyalty_card',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM loyalty_cards WHERE id=? AND stamps=? AND updated_at=?)`)
       .bind(auditId, input.actor, input.businessId, card.id, JSON.stringify({ phone_last3: card.phone_last3, before: card.stamps, after: input.stamps }), at, card.id, input.stamps, at),
@@ -140,10 +148,10 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
     WHERE e.business_id=? AND e.idempotency_key=? AND e.kind='stamp' AND c.phone_key=?`).bind(actor.businessId, input.idempotencyKey, input.key).first<{ id: string }>();
   const replay = await findReplay();
   if (replay) return { card: await view(db, (await cardRow(db, actor.businessId, input.key))!, program, now), eventId: replay.id, replayed: true, program };
+  if (keyTooOld(input.idempotencyKey, now)) throw new DomainError("stamp_too_old", 409);
   const day = localDay(now, await pageTimezone(db, actor.pageId));
-  // Counted through the business's day index (a cashier's own index would cost a written row on every stamp).
-  const given = actor.cashierId ? await db.prepare(`SELECT COUNT(*) AS n FROM loyalty_events WHERE business_id=? AND local_day=? AND cashier_id=? AND kind='stamp' AND undone_at IS NULL`)
-    .bind(actor.businessId, day, actor.cashierId).first<{ n: number }>() : null;
+  // Counted from the day's totals (loyalty-history.ts), so the log needs no index for it.
+  const given = actor.cashierId ? await db.prepare(`SELECT ${givenTodaySql("?", "?", "?")} AS n`).bind(actor.businessId, day, actor.cashierName).first<{ n: number }>() : null;
   if (actor.cashierId && (given?.n ?? 0) >= program.cashierDailyCap) throw new DomainError("cashier_daily_cap", 409, undefined, { cap: program.cashierDailyCap });
   const existing = await cardRow(db, actor.businessId, input.key);
   const at = now.toISOString();
@@ -158,14 +166,16 @@ export async function stampCard(db: D1Database, actor: StampActor, input: { key:
       VALUES (?,?,?,?,?,0,0,?,?) ON CONFLICT(business_id,phone_key) DO NOTHING`).bind(crypto.randomUUID(), actor.businessId, input.key, input.last3, name, at, at),
     // The key is checked here too: with no gap between stamps, a retry racing its first send would otherwise add a
     // second stamp with no event of its own.
-    db.prepare(`UPDATE loyalty_cards SET stamps=stamps+1, last_stamp_at=?, updated_at=?, first_name=COALESCE(first_name,?)
-      WHERE business_id=? AND phone_key=? AND (last_stamp_at IS NULL OR ?=0 OR last_stamp_at<=?)
-      AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
-      .bind(at, at, name, actor.businessId, input.key, program.cooldownMinutes, cutoff, actor.businessId, input.idempotencyKey),
+    db.prepare(`UPDATE loyalty_cards SET stamps=stamps+1, last_stamp_at=?1, updated_at=?1, first_name=COALESCE(first_name,?2), ${stampMarksSet("?8", "?9", "?10")}
+      WHERE business_id=?3 AND phone_key=?4 AND (last_stamp_at IS NULL OR ?5=0 OR last_stamp_at<=?6)
+      AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?3 AND idempotency_key=?7)`)
+      .bind(at, name, actor.businessId, input.key, program.cooldownMinutes, cutoff, input.idempotencyKey, stampMark(now), program.stampsNeeded, actor.cashierName),
     db.prepare(`INSERT INTO loyalty_events (id,business_id,page_id,card_id,kind,cashier_id,cashier_name,idempotency_key,local_day,created_at)
       SELECT ?,?,?,id,'stamp',?,?,?,?,? FROM loyalty_cards WHERE business_id=? AND phone_key=? AND last_stamp_at=?
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
       .bind(eventId, actor.businessId, actor.pageId, actor.cashierId, actor.cashierName, input.idempotencyKey, day, at, actor.businessId, input.key, at, actor.businessId, input.idempotencyKey),
+    addToDaily(db, [eventId], "stamps"),
+    flagIfFrequent(db, eventId, now),
   ]);
   const card = (await cardRow(db, actor.businessId, input.key))!;
   const written = await db.prepare("SELECT id FROM loyalty_events WHERE id=?").bind(eventId).first();
@@ -188,9 +198,11 @@ export async function undoStamp(db: D1Database, businessId: string, key: string,
       AND card_id=(SELECT id FROM loyalty_cards WHERE business_id=? AND phone_key=?)
       AND NOT EXISTS (SELECT 1 FROM loyalty_events l WHERE l.card_id=loyalty_events.card_id AND l.id!=loyalty_events.id AND l.created_at>=loyalty_events.created_at
         AND (l.kind='redeem' OR l.undone_at IS NULL))`).bind(at, eventId, businessId, cutoff, businessId, key),
-    db.prepare(`UPDATE loyalty_cards SET stamps=stamps-1, updated_at=?, last_stamp_at=(SELECT MAX(created_at) FROM loyalty_events
-      WHERE card_id=loyalty_cards.id AND kind='stamp' AND undone_at IS NULL)
-      WHERE id=(SELECT card_id FROM loyalty_events WHERE id=? AND undone_at=?) AND stamps>0`).bind(at, eventId, at),
+    db.prepare(`UPDATE loyalty_cards SET stamps=stamps-1, updated_at=?1, last_stamp_at=(SELECT MAX(created_at) FROM loyalty_events
+      WHERE card_id=loyalty_cards.id AND kind='stamp' AND undone_at IS NULL), round_marks=${keepNewest("round_marks", "length(coalesce(round_marks,''))/5-1")},
+      last_stamp_by=(SELECT cashier_name FROM loyalty_events WHERE card_id=loyalty_cards.id AND kind='stamp' AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1)
+      WHERE id=(SELECT card_id FROM loyalty_events WHERE id=?2 AND undone_at=?1) AND stamps>0`).bind(at, eventId),
+    undoInDaily(db, eventId, at),
   ]);
   const undone = await db.prepare("SELECT 1 AS ok FROM loyalty_events WHERE id=? AND undone_at=?").bind(eventId, at).first();
   if (!undone) throw new DomainError("undo_unavailable", 409);
@@ -205,14 +217,18 @@ export async function redeemReward(db: D1Database, actor: StampActor, input: { k
   if (!card) throw new DomainError("card_not_found", 404);
   const at = now.toISOString();
   const day = localDay(now, await pageTimezone(db, actor.pageId));
+  const eventId = crypto.randomUUID();
   await db.batch([
-    db.prepare(`UPDATE loyalty_cards SET stamps=stamps-?, rewards_redeemed=rewards_redeemed+1, updated_at=? WHERE id=? AND stamps>=? AND rewards_redeemed=?`)
-      .bind(program.stampsNeeded, at, card.id, program.stampsNeeded, input.expectedRewardsRedeemed),
+    // The free item uses the oldest stamps, so their dates go and the newest stay.
+    db.prepare(`UPDATE loyalty_cards SET stamps=stamps-?1, round_marks=${keepNewest("round_marks", "stamps-?1")}, rewards_redeemed=rewards_redeemed+1, updated_at=?2
+      WHERE id=?3 AND stamps>=?1 AND rewards_redeemed=?4`).bind(program.stampsNeeded, at, card.id, input.expectedRewardsRedeemed),
     db.prepare(`INSERT INTO loyalty_events (id,business_id,page_id,card_id,kind,cashier_id,cashier_name,idempotency_key,local_day,created_at)
       SELECT ?,?,?,id,'redeem',?,?,?,?,? FROM loyalty_cards WHERE id=? AND rewards_redeemed=? AND updated_at=?
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
-      .bind(crypto.randomUUID(), actor.businessId, actor.pageId, actor.cashierId, actor.cashierName, input.idempotencyKey, day, at, card.id,
+      .bind(eventId, actor.businessId, actor.pageId, actor.cashierId, actor.cashierName, input.idempotencyKey, day, at, card.id,
         input.expectedRewardsRedeemed + 1, at, actor.businessId, input.idempotencyKey),
+    addToDaily(db, [eventId], "rewards"),
+    claimFromEvent(db, eventId),
   ]);
   const after = (await cardRow(db, actor.businessId, input.key))!;
   const done = await db.prepare("SELECT 1 AS ok FROM loyalty_events WHERE business_id=? AND idempotency_key=? AND kind='redeem'").bind(actor.businessId, input.idempotencyKey).first();
@@ -229,43 +245,36 @@ export async function renameCard(db: D1Database, businessId: string, key: string
   return (result.meta.changes ?? 0) > 0;
 }
 
-/** A guest's request to be forgotten: the card and its history go. A card token the guest's phone kept then shows nothing. */
+/** A guest's request to be forgotten: the card and its history (log, reward claims, flags) go; the daily totals hold no
+ * card. A card token the guest's phone kept then shows nothing. */
 export async function removeCard(db: D1Database, businessId: string, key: string): Promise<boolean> {
   const card = await db.prepare("SELECT id FROM loyalty_cards WHERE business_id=? AND phone_key=?").bind(businessId, key).first<{ id: string }>();
   if (!card) return false;
   await db.batch([
     db.prepare("DELETE FROM loyalty_events WHERE card_id=?").bind(card.id),
+    db.prepare("DELETE FROM loyalty_reward_claims WHERE card_id=?").bind(card.id),
+    db.prepare("DELETE FROM loyalty_flags WHERE card_id=?").bind(card.id),
     db.prepare("DELETE FROM loyalty_cards WHERE id=?").bind(card.id),
   ]);
   return true;
 }
 
-export type LoyaltyDay = { day: string; stamps: number; rewards: number; undone: number };
-export type LoyaltyCashierTotal = { name: string; stamps: number; rewards: number; undone: number };
-
-/** Stamps and free items per branch-local day for the last `days` days, per cashier, and the number of cards. */
+/** Stamps and free items per branch-local day for the last `days` days, per cashier, the number of cards and the
+ * flags, from the daily totals (loyalty-history.ts). */
 export async function loyaltySummary(db: D1Database, businessId: string, pageId: string, days: number, now: Date) {
-  const since = localDay(new Date(now.getTime() - (days - 1) * 86_400_000), await pageTimezone(db, pageId));
-  const [daily, cashiers, cards] = await db.batch([
-    db.prepare(`SELECT local_day AS day, SUM(kind='stamp' AND undone_at IS NULL) AS stamps, SUM(kind='redeem') AS rewards,
-      SUM(undone_at IS NOT NULL) AS undone FROM loyalty_events WHERE business_id=? AND local_day>=? GROUP BY local_day ORDER BY local_day DESC`).bind(businessId, since),
-    db.prepare(`SELECT cashier_name AS name, SUM(kind='stamp' AND undone_at IS NULL) AS stamps, SUM(kind='redeem') AS rewards,
-      SUM(undone_at IS NOT NULL) AS undone FROM loyalty_events WHERE business_id=? AND local_day>=? GROUP BY cashier_name ORDER BY stamps DESC LIMIT 50`).bind(businessId, since),
-    db.prepare("SELECT COUNT(*) AS n FROM loyalty_cards WHERE business_id=?").bind(businessId),
-  ]);
-  return { since, days: (daily!.results ?? []) as LoyaltyDay[], cashiers: (cashiers!.results ?? []) as LoyaltyCashierTotal[],
-    cards: ((cards!.results ?? [])[0] as { n: number } | undefined)?.n ?? 0 };
+  return historySummary(db, businessId, localDay(new Date(now.getTime() - (days - 1) * 86_400_000), await pageTimezone(db, pageId)));
 }
 
 /** Order claims (loyalty-guest.ts) are kept this long; an order is stamped within a day. */
 export const ORDER_CLAIM_RETENTION_DAYS = 2;
 
-/** Cron: deletes events older than EVENT_RETENTION_DAYS (cards keep their counts) and order claims older than
- * ORDER_CLAIM_RETENTION_DAYS, until caught up or 20 rounds of 1,000 each (20,000 an hour, far above what 2,000 busy
- * businesses write). Returns the events deleted. */
+/** Cron: deletes events older than EVENT_RETENTION_DAYS (cards keep their counts; the daily totals keep the history),
+ * order claims older than ORDER_CLAIM_RETENTION_DAYS, and the old history (loyalty-history.ts pruneHistory), each until
+ * caught up or 20 rounds of 1,000 (20,000 an hour, far above what 2,000 busy businesses write). Returns the events deleted. */
 export async function pruneLoyaltyEvents(db: D1Database, now: Date, limit = 1000, maxRounds = 20): Promise<number> {
   const events = await pruneOldest(db, "loyalty_events", new Date(now.getTime() - EVENT_RETENTION_DAYS * 86_400_000).toISOString(), limit, maxRounds);
   const claimsBefore = new Date(now.getTime() - ORDER_CLAIM_RETENTION_DAYS * 86_400_000).toISOString();
   await pruneOldest(db, "loyalty_order_claims", claimsBefore, limit, maxRounds);
+  await pruneHistory(db, now, limit, maxRounds);
   return events;
 }

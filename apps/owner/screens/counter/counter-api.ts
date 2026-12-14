@@ -29,4 +29,6 @@ export const counterBase = (lock: { businessId: string; pageId: string }) =>
 /** Digits only, Arabic digits turned into 0-9, for showing what was typed. The Worker does the real check. */
 export const typedDigits = (value: string) => value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
 
-export const newKey = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
+/** One key per press. It starts with its time ("t", seconds in base 36, "_"), so the Worker refuses a stamp retried more
+ * than a day later (domain/loyalty-history.ts keyTooOld): the double-stamp check only remembers 14 days. */
+export const newKey = () => `t${Math.floor(Date.now() / 1000).toString(36)}_` + (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9]/g, "");
