@@ -74,7 +74,15 @@ log("local Worker on staging bindings: up");
 
 // ---- helpers ----
 const P = `/owner/businesses/${BIZ}/pages/${PAGE}`;
-const ownerHeaders = { "x-local-test-owner": owner.subject, "x-local-test-owner-email": owner.email };
+// The fence headers the owner app sends on every call (apps/owner/api.ts), with this business's current values.
+const [fence] = await d1(D1_ID, `SELECT m.grant_revision AS g, s.grant_revision AS s, a.revision AS a,
+  (SELECT max(revision) FROM owner_page_module_assignments WHERE page_id=?) AS m FROM owner_memberships m
+  JOIN owner_identities i ON i.id=m.identity_id JOIN owner_service_settings s ON s.business_id=m.business_id
+  JOIN owner_page_assignment_state a ON a.page_id=? WHERE m.business_id=? AND m.active=1 AND i.subject=? LIMIT 1`, [PAGE, PAGE, BIZ, owner.subject]);
+const ownerHeaders = { "x-local-test-owner": owner.subject, "x-local-test-owner-email": owner.email,
+  "x-owner-grant-revision": String(fence.g), "x-owner-service-revision": String(fence.s), "x-owner-assignment-revision": String(fence.a),
+  "x-owner-module-revision": String(fence.m), "x-owner-page-grant-revision": "0", "x-owner-page-publish-module-revision": String(fence.m),
+  "x-owner-schedule-page-publish-module-revision": String(fence.m), "x-owner-wifi-form-module-revision": String(fence.m) };
 async function api(method, path, body, { form } = {}) {
   const init = { method, headers: { ...ownerHeaders } };
   if (form) init.body = form;
