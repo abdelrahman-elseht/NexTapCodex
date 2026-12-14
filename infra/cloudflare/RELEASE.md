@@ -30,7 +30,7 @@ Repository Settings, as the owner.
 
 1. Pull requests > New > base `release/staging`, compare `claude/project-thread-yl8kz5`. Wait for `Tests`, then Merge. Staging deploys by itself.
 2. When staging is accepted: New pull request > base `release/production`, compare `release/staging`. Merge, then approve the run under Actions > Production (GitHub emails you).
-3. Roll back: Workers & Pages > the Worker > Deployments > roll back, staff and owner together. It never undoes database changes, so migrations only add.
+3. Roll back: Actions > Staging > Run workflow on `release/staging`, action `versions` to list both Workers' versions, then action `rollback` with the staff and owner version IDs to go to (empty: the version before the current one). It rolls back staff, then owner, and checks staging answers. Workers & Pages > the Worker > Deployments > roll back does the same by hand. It never undoes database changes, so migrations only add, and Cloudflare refuses a rollback across a Durable Object class change, so a new class ships one release before the code that uses it.
 
 ## Limits
 

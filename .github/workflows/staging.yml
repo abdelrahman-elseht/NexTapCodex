@@ -3,12 +3,27 @@
 # staging's own D1, R2 and KV. Staff sign in through Cloudflare Access, owners with an emailed code. Agent branches never deploy here: the GitHub environment
 # "staging" only admits release/staging and the demo branch. It never names a production or demo resource
 # (scripts/build-staging-hosted.mjs stops if it would). Guide: infra/cloudflare/STAGING.md.
+# Run by hand on release/staging, it can also list the staging Workers' versions or roll both back (RELEASE.md, "Roll back").
 name: Staging
 
 on:
   push:
     branches: [release/staging]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy: test and deploy release/staging. versions: list the staging Workers' versions. rollback: put both staging Workers on the versions below."
+        type: choice
+        options: [deploy, versions, rollback]
+        default: deploy
+      staff_version:
+        description: "rollback only: the staff Worker version ID to run (empty: the version before the current one)"
+        type: string
+        required: false
+      owner_version:
+        description: "rollback only: the owner Worker version ID to run (empty: the version before the current one)"
+        type: string
+        required: false
 
 concurrency:
   group: staging
@@ -19,13 +34,14 @@ permissions:
 
 jobs:
   tests:
+    if: github.event_name == 'push' || inputs.action == 'deploy'
     uses: ./.github/workflows/tests.yml
     with:
       since: ${{ github.event.before }}
 
   deploy:
     needs: tests
-    if: github.ref == 'refs/heads/release/staging'
+    if: github.ref == 'refs/heads/release/staging' && (github.event_name == 'push' || inputs.action == 'deploy')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: staging
@@ -91,3 +107,68 @@ jobs:
           case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac
           [ -n "$STAGING_RESEND_FROM" ] || echo "::warning::STAGING_RESEND_FROM is not set, so invitations and owner sign-in codes are not emailed (STAGING.md step 7)."
           echo "Staging runs ${GITHUB_SHA::12}: staff /health ok, owner app answers $owner (sign-in)." >> "$GITHUB_STEP_SUMMARY"
+
+  # Rollback across a Durable Object class change is refused by Cloudflare, so a release that adds a class ships one
+  # release before the code that uses it (docs/REBUILD_EXECUTION_PLAN.md). A rollback never undoes database changes.
+  # It names only the two staging Workers, so it cannot reach the demo or production.
+  versions:
+    if: github.ref == 'refs/heads/release/staging' && github.event_name == 'workflow_dispatch' && inputs.action != 'deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      ACTION: ${{ inputs.action }}
+      STAFF_VERSION: ${{ inputs.staff_version }}
+      OWNER_VERSION: ${{ inputs.owner_version }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the Cloudflare token and the version IDs
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::No Cloudflare token in the GitHub environment \"staging\" (infra/cloudflare/RELEASE.md)."
+            exit 1
+          fi
+          for id in "$STAFF_VERSION" "$OWNER_VERSION"; do
+            [ -z "$id" ] || echo "$id" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "::error::\"$id\" is not a Worker version ID"; exit 1; }
+          done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Find staging's workers.dev subdomain
+        run: node scripts/build-staging-hosted.mjs --resources >> "$GITHUB_ENV"
+      # Runs outside the checkout so Wrangler reads no config file: only --name picks the Worker.
+      - name: Versions before
+        working-directory: ${{ runner.temp }}
+        run: |
+          for app in staff owner; do
+            echo "== nextap-staging-$app"
+            "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" deployments list --name "nextap-staging-$app" | tail -n 40
+          done
+      - name: Roll back the staff Worker, then the owner Worker
+        if: env.ACTION == 'rollback'
+        working-directory: ${{ runner.temp }}
+        run: |
+          wrangler="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          note="Staging rollback by ${GITHUB_ACTOR}, run ${GITHUB_RUN_ID}"
+          "$wrangler" rollback $STAFF_VERSION --name nextap-staging-staff --message "$note" --yes
+          "$wrangler" rollback $OWNER_VERSION --name nextap-staging-owner --message "$note" --yes
+      - name: Check staging answers
+        run: |
+          base="https://nextap-staging-staff.${STAGING_WORKERS_SUBDOMAIN}.workers.dev"
+          health=$(curl -fsS --retry 5 --retry-delay 3 "$base/health")
+          echo "$health" | grep -q '"environment":"staging"' || { echo "::error::staff /health did not answer as staging"; exit 1; }
+          owner=$(curl -s -o /dev/null -w '%{http_code}' -H 'accept: text/html' "https://nextap-staging-owner.${STAGING_WORKERS_SUBDOMAIN}.workers.dev/owner/")
+          case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac
+      - name: Versions now
+        working-directory: ${{ runner.temp }}
+        run: |
+          for app in staff owner; do
+            echo "== nextap-staging-$app"
+            "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" deployments status --name "nextap-staging-$app"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
