@@ -98,7 +98,7 @@ export interface WifiVisitorViewModel {
 /** Live offers of the published page, embedded so the public catalog shows them; the catalog artifact itself has no schedules. */
 export interface LiveOffers {
   products: Record<string, ProfileOffer>;
-  offers: Array<{ productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: { en: string; ar: string }; endsAtUtc: string; details?: CatalogProductDetails; options?: unknown[] }>;
+  offers: Array<{ productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp"; stickerContentType?: "image/avif" | "image/webp"; stickerAssetId?: string; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: { en: string; ar: string }; endsAtUtc: string; details?: CatalogProductDetails; options?: unknown[] }>;
 }
 
 export interface BusinessProfileViewModel {

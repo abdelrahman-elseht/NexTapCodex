@@ -30,7 +30,7 @@ import { getBusinessEntitlements } from "../domain/entitlements";
 import { assignBusinessPalette, listProfilePalettes } from "../domain/palettes";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
 import { getBusinessBrandSettings } from "../domain/staff-brand";
-import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows, previewCatalogMedia } from "../domain/publication-media";
+import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows, offerMediaIds, previewCatalogMedia } from "../domain/publication-media";
 import { resolveProfilePresentation } from "../domain/profile-presentation";
 import { getEntitlements } from "../domain/entitlements";
 import { getProfileTemplate } from "../profile-templates";
@@ -237,7 +237,9 @@ router.get(owner + "/preview", async (context) => {
     const catalog = previewCatalog ? await withSoldOut(db, pageId, customer ? publishedShapeOfPreview(previewCatalog) : previewCatalog) : null;
     if (catalog) {
       model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, unwrap(offerEffectsRead)));
-      model.catalogMedia = await previewCatalogMedia(db, businessId, catalog.products.flatMap(productImageIds), model.mediaBasePath);
+      // the draft's product photos and the live offers' own photos and stickers, from /preview/media like every draft photo
+      model.catalogMedia = await previewCatalogMedia(db, businessId,
+        [...catalog.products.flatMap(productImageIds), ...offerMediaIds(unwrap(offerEffectsRead))], model.mediaBasePath);
     }
     return context.html(template.renderProfile(model, { editor: !customer, catalog }), 200, { "cache-control": "private, no-store" });
   } catch {
