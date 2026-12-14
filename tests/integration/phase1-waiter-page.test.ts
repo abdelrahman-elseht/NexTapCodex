@@ -68,7 +68,10 @@ describe("waiter scan page on the static host", () => {
     expect(published.status, await published.clone().text()).toBe(200);
 
     // The guest page knows it may show the table code (tier 2 and up) ...
-    expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).toContain('"waiter":1');
+    const guestPage = await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text();
+    expect(guestPage).toContain('"waiter":1');
+    // ... and has no live orders to the cashier (tier 3 and up), so its dine-in cart ends in that code.
+    expect(guestPage).toContain('"publicPageSlug":null');
     // ... and the waiter page beside it carries the menu and the café's name, with the page policy in its metadata.
     const stored = await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter");
     expect(stored).not.toBeNull();

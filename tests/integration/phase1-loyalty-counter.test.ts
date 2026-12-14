@@ -63,7 +63,7 @@ describe("loyalty stamps and cashier mode", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
     await DB.batch([
-      DB.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES ('loyal-business','Loyal','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('loyal-business','Loyal','T4','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-main','loyal-business','Main','loyal-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-branch','loyal-business','loyal-main','Zamalek','loyal-branch','branch','now','now')"),
       DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('loyal-business',1,'now')"),
@@ -80,6 +80,32 @@ describe("loyalty stamps and cashier mode", () => {
   });
 
   afterEach(async () => miniflare?.dispose());
+
+  it("keeps loyalty and the staff extras (cashiers, cashier phones, late badge, order limits) on tier 4", async () => {
+    await DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();
+    const loyalty = { error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 };
+    const staff = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 };
+    // the settings stay readable, so the owner app can show the lock
+    expect((await call(settings + "/settings")).status).toBe(200);
+    expect((await call(page + "/late-orders")).status).toBe(200);
+    expect((await call(page + "/order-limits")).status).toBe(200);
+    const refused: Array<[Response, unknown]> = [
+      [await call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني" } }), loyalty],
+      [await call(settings + "/summary"), loyalty],
+      [await call(settings + "/guest-card", { body: { phone } }), loyalty],
+      [await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } }), staff],
+      [await call(settings + "/counter-phones", { body: {} }), staff],
+      [await call(page + "/late-orders", { method: "PUT", body: { minutes: 9 } }), staff],
+      [await call(page + "/order-limits", { method: "PUT", body: { tableWaitingMax: 4, phoneGapMinutes: 3 } }), staff],
+    ];
+    for (const [response, body] of refused) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual(body);
+    }
+    await DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='loyal-business'").run();
+    expect((await call(page + "/late-orders", { method: "PUT", body: { minutes: 9 } })).status).toBe(200);
+    expect((await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } })).status).toBe(201);
+  });
 
   it("keeps program defaults, refuses duplicate cashier names and PINs, and needs a manager before cashier mode", async () => {
     const empty = await json(await call(settings + "/settings"));

@@ -9,6 +9,7 @@ import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
+import { requireFeature, type PlanFeature } from "../domain/entitlements";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -18,14 +19,23 @@ export const subscriptionInput = z.object({
   keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]+$/).max(128), auth: z.string().regex(/^[A-Za-z0-9_-]+$/).max(64) }).strict(),
 }).strict();
 
-/** Owner routes for in-store operations (pager, loyalty): page:edit on an operating page. */
-export async function authorizeBranch(context: Context<App>): Promise<Response | null> {
+/** Owner routes for in-store operations (pager, loyalty): page:edit on an operating page, and, when a feature is named,
+ *  a business tier that includes it (403 `feature_not_entitled` with the tier it needs; domain/entitlements.ts). The tier
+ *  comes in the same query as the page. */
+export async function branchAccess(context: Context<App>, feature?: PlanFeature): Promise<{ denied: Response } | { planTier: string | null }> {
   const denied = await authorizeOwnerRoute(context, "page:edit");
-  if (denied) return denied;
-  const page = await context.env.DB.prepare(`SELECT 1 AS found FROM business_pages p
+  if (denied) return { denied };
+  const page = await context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM business_pages p JOIN businesses b ON b.id=p.business_id
     WHERE p.id=? AND p.business_id=? AND ${operatingPageCondition("p")} AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
-    .bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "").first();
-  return page ? null : context.notFound();
+    .bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "").first<{ planTier: string | null }>();
+  if (!page) return { denied: await context.notFound() };
+  if (feature) requireFeature(page.planTier, feature);
+  return { planTier: page.planTier };
+}
+
+export async function authorizeBranch(context: Context<App>, feature?: PlanFeature): Promise<Response | null> {
+  const access = await branchAccess(context, feature);
+  return "denied" in access ? access.denied : null;
 }
 
 router.get(owner + "/pager/subscriptions", async (context) => {
@@ -38,7 +48,7 @@ router.get(owner + "/pager/subscriptions", async (context) => {
 });
 
 router.post(owner + "/pager/test-ring", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "cashierRing");
   if (denied) return denied;
   await input(context, z.object({}).strict());
   if (!context.env.VAPID_PUBLIC_KEY || !context.env.VAPID_PRIVATE_KEY || !context.env.VAPID_SUBJECT) {
@@ -52,16 +62,18 @@ router.post(owner + "/pager/test-ring", async (context) => {
 });
 
 router.post(owner + "/pager/subscriptions", async (context) => {
-  const denied = await authorizeBranch(context);
-  if (denied) return denied;
+  const access = await branchAccess(context, "cashierRing");
+  if ("denied" in access) return access.denied;
   const body = await input(context, subscriptionInput);
+  // Tier 3 rings one phone; a second phone is a tier 4 staff extra.
   const result = await upsertPagerSubscription(context.env.DB, { pageId: context.req.param("pageId") ?? "",
-    endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, now: new Date().toISOString() });
+    endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, now: new Date().toISOString(), planTier: access.planTier });
   pagerPublicKeyCacheBust(context.req.param("pageId") ?? "");
   return context.json({ id: result.id }, result.created ? 201 : 200);
 });
 
 router.delete(owner + "/pager/subscriptions/:subscriptionId", async (context) => {
+  // Removing a phone stays open on every tier, so a business that moved down a tier can still clear its phones.
   const denied = await authorizeBranch(context);
   if (denied) return denied;
   await deletePagerSubscription(context.env.DB, context.req.param("pageId") ?? "", context.req.param("subscriptionId") ?? "");
@@ -71,7 +83,7 @@ router.delete(owner + "/pager/subscriptions/:subscriptionId", async (context) =>
 
 // The table count: guests can order for tables 1 to this number; null removes the limit. Lowering it trims sections.
 router.put(owner + "/pager/settings", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "cashierRing");
   if (denied) return denied;
   const body = await input(context, z.object({ tableCount: z.number().int().min(1).max(maxTableCount).nullable() }).strict());
   const pageId = context.req.param("pageId") ?? "";
@@ -83,7 +95,7 @@ router.put(owner + "/pager/settings", async (context) => {
 // Counter mode on this page: ring on a loop for delivery and pickup orders too (true, the default) or only for table orders.
 // Owner app only (page:edit); a cashier-mode phone is locked out of owner routes.
 router.put(owner + "/pager/counter-settings", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "cashierRing");
   if (denied) return denied;
   const body = await input(context, z.object({ ringRemote: z.boolean() }).strict());
   await setCounterRingsRemote(context.env.DB, context.req.param("pageId") ?? "", body.ringRemote, new Date().toISOString());
@@ -92,12 +104,14 @@ router.put(owner + "/pager/counter-settings", async (context) => {
 
 // A phone's name and waiter section; `tables` null means the phone takes every table.
 router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => {
-  const denied = await authorizeBranch(context);
-  if (denied) return denied;
+  const access = await branchAccess(context, "cashierRing");
+  if ("denied" in access) return access.denied;
   const body = await input(context, z.object({
     label: z.string().trim().max(40).regex(/^[^\p{Cc}]*$/u).nullable(),
     tables: z.string().max(600).nullable(),
   }).strict());
+  // A waiter section (tables for one phone) is a tier 4 staff extra; naming the phone is not.
+  if (body.tables !== null) requireFeature(access.planTier, "staffExtras");
   const pageId = context.req.param("pageId") ?? "";
   let tables: string | null = null;
   if (body.tables !== null) {
@@ -116,7 +130,7 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
 // ("ignore", which flags the phone's next orders). The first confirm wins: a later one answers 200 with who confirmed it
 // (this phone's label, from deviceId, its pager subscription on this page) or that the guest cancelled it.
 router.post(owner + "/pager/orders/:orderId", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "cashierRing");
   if (denied) return denied;
   const body = await input(context, z.object({ action: z.enum(["done", "ignore"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";

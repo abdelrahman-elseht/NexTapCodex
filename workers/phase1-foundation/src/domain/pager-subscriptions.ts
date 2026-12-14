@@ -1,6 +1,7 @@
 // Owns D1 persistence for branch page push subscriptions; excludes push delivery and credential handling.
 import type { D1Database } from "@cloudflare/workers-types";
 import { clipStoredTables } from "./pager-tables";
+import { requireFeature } from "./entitlements";
 import { DomainError } from "./errors";
 
 // `tables` is the phone's waiter section as ranges ("1-5,8"); null means every table. See pager-tables.ts.
@@ -76,6 +77,8 @@ export const MAX_PAGE_SUBSCRIPTIONS = 100;
 
 export async function upsertPagerSubscription(db: D1Database, input: {
   pageId: string; endpoint: string; p256dh: string; auth: string; now: string;
+  /** The business's tier, when the owner app connects the phone: below tier 4 a page rings one phone only (staff extras). */
+  planTier?: string | null;
 }): Promise<{ id: string; created: boolean }> {
   if (!pushEndpointAllowed(input.endpoint)) throw new DomainError("push_endpoint_not_allowed", 422);
   const existing = await db.prepare("SELECT id FROM pager_push_subscriptions WHERE page_id=? AND endpoint=?")
@@ -83,6 +86,7 @@ export async function upsertPagerSubscription(db: D1Database, input: {
   if (!existing) {
     const count = await db.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE page_id=?").bind(input.pageId).first<{ n: number }>();
     if ((count?.n ?? 0) >= MAX_PAGE_SUBSCRIPTIONS) throw new DomainError("too_many_pager_phones", 409);
+    if (input.planTier !== undefined && (count?.n ?? 0) >= 1) requireFeature(input.planTier, "staffExtras");
   }
   const candidateId = existing?.id ?? crypto.randomUUID();
   // RETURNING reports the stored row's id, so a concurrent insert of the same endpoint never returns an unsaved id.

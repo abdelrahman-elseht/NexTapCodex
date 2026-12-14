@@ -13,6 +13,7 @@ import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-or
 import { orderBook, type OrderClaim } from "../domain/order-book";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
+import { tierHasFeature } from "../domain/entitlements";
 type App = { Bindings: Env; Variables: AppVariables };
 
 /** The public Wi-Fi lead form: one guest address can send at most the per-guest limit a minute to one form, and one form
@@ -99,7 +100,7 @@ router.post("/api/pager/:slug", async (c) => {
   // The business's order limits (business_counter_settings) come with the page, so the order path adds no D1 round trip.
   // So do the page's checkout offers when the order claims any: the published ones, or the draft's on the demo page that
   // takes orders before it is published; the CASE skips both reads for an order without offers.
-  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,
+  const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,
       bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,p.timezone AS timezone,p.language AS language,
       CASE WHEN ?3=1 THEN CASE WHEN ?2=1
         THEN (SELECT json_extract(d.content_json,'$.orderDeals') FROM page_sections d WHERE d.page_id=p.id AND d.section_kind='profile-view')
@@ -109,9 +110,14 @@ router.post("/api/pager/:slug", async (c) => {
     LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN page_counter_settings cs ON cs.page_id=p.id
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0).first<{ pageId: string; businessId: string; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
       tableWaitingMax: number | null; phoneGapMinutes: number | null; timezone: string | null; language: string | null; deals: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
+  // Live orders to the cashier are tier 3 and up; a tier 2 page's cart never calls this route (it shows the waiter's order
+  // code instead). The local and hosted demo page keeps taking orders whatever its business's tier, as the showcase.
+  if (!demoPage && !tierHasFeature(page.planTier, "cashierRing")) return c.json({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 }, 403);
+  // Loyalty (stamps on orders, group stamps) is tier 4: below it the page's program is treated as off.
+  if (!demoPage && !tierHasFeature(page.planTier, "loyalty")) page.loyaltyOn = 0;
   let published: unknown;
   try { published = page.deals ? JSON.parse(page.deals) : undefined; } catch { published = undefined; }
   const offers = order.offers?.length ? verifiedOfferLines(published, order.offers, { mode: order.mode, now: new Date(), timeZone: page.timezone ?? "Africa/Cairo",

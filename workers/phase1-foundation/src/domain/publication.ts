@@ -165,7 +165,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   effective.profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
   effective.profile.waiterScan = tierHasFeature(page.plan_tier, "waiterScan");
   // The page carries the loyalty line as it is now; a later change on the Loyalty screen reaches the page at the next publish.
-  effective.profile.loyalty = pageLoyalty(await getProgram(env.DB, page.business_id));
+  // Loyalty is tier 4: below it the page carries no loyalty line and asks for no stamps.
+  effective.profile.loyalty = tierHasFeature(page.plan_tier, "loyalty") ? pageLoyalty(await getProgram(env.DB, page.business_id)) : null;
   const presentation = await resolveProfilePresentation(env.DB, { businessTypePresetId: page.business_type_preset_id,
     orderModes: (effective.profile as { orderModes?: unknown }).orderModes }, brand);
   effective.profile.presentation = presentation;
@@ -203,7 +204,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   try {
     html = template.renderProfile(effective.profile, {
       catalog: effective.catalog,
-      publicPageSlug: page.operates === 1 ? page.slug : null,
+      // Live orders to the cashier (the pager) are tier 3 and up; a tier 2 page's dine-in cart shows the waiter's order code.
+      publicPageSlug: page.operates === 1 && tierHasFeature(page.plan_tier, "cashierRing") ? page.slug : null,
       // The link preview's og:url and og:image need the public origin; without it the page carries the text tags only.
       pageUrl: publicProfileUrlForSlug(env, page.slug),
     });

@@ -38,7 +38,7 @@ describe("owner late-order setting", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
     await DB.batch([
-      ...["late-business", "other-business"].map((id) => DB.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES (?,?,'now','now')").bind(id, id)),
+      ...["late-business", "other-business"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES (?,?,'T4','now','now')").bind(id, id)),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('late-main','late-business','Main','late-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('late-branch','late-business','late-main','Branch','late-branch','branch','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('other-main','other-business','Other main','other-main','main','now','now')"),

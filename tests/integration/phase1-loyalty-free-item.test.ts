@@ -76,7 +76,7 @@ describe("free-item code", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
     await DB.batch([
-      DB.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES ('loyal-business','Loyal','now','now')"),
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('loyal-business','Loyal','T4','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-main','loyal-business','Main','loyal-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-branch','loyal-business','loyal-main','Zamalek','loyal-branch','branch','now','now')"),
       DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('loyal-business',1,'now')"),
@@ -147,6 +147,11 @@ describe("free-item code", () => {
     const card = await app.request("/api/loyalty/card/loyal-branch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: viewOnly }) }, env);
     expect(card.status).toBe(200);
     expect(await card.json()).toMatchObject({ state: "card", rewardsReady: 1 });
+    // loyalty is tier 4: below it the guest's card reads as off
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();
+    const below = await app.request("/api/loyalty/card/loyal-branch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: viewOnly }) }, env);
+    expect(await below.json()).toEqual({ state: "off" });
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='loyal-business'").run();
     for (const path of ["/lookup-token", "/redeem-token"]) {
       const body = path === "/lookup-token" ? { token: viewOnly } : { token: viewOnly, expectedRewardsRedeemed: 0, idempotencyKey: "redeem-v001" };
       const refused = await call(counter + path, { body, cookie });

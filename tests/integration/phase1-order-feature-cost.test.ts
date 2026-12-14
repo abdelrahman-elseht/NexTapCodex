@@ -94,7 +94,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     book = fakeOrderBook(raw);
     env.ORDER_BOOK = book.namespace as unknown as NonNullable<Env["ORDER_BOOK"]>;
     await raw.batch([
-      raw.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES ('cost-business','Cost','now','now')"),
+      raw.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('cost-business','Cost','T4','now','now')"),
       raw.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('cost-main','cost-business','Main','cost-main','main','now','now')"),
       raw.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('cost-branch','cost-business','cost-main','Branch','cost-branch','branch','now','now')"),
       raw.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('cost-business',1,'now')"),

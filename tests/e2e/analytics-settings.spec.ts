@@ -43,7 +43,12 @@ test("below tier 3 the owner sees which tier adds tap counts and the page counts
   }));
   const count = await profileActions.count();
   expect(count).toBeGreaterThan(0);
-  for (let i = 0; i < count; i++) await profileActions.nth(i).click({ noWaitAfter: true });
+  // A tap can open a sheet over the page (the rest of the page is then inert), so close any open layer first and fire the
+  // click on the link itself: the page's own click handlers still run, and the listener above still stops navigation.
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press("Escape");
+    await profileActions.nth(i).dispatchEvent("click");
+  }
   await expect.poll(() => workerRequests.filter((url) => /tracking|analytics|\/api\/taps/.test(url)).length).toBe(0);
   await page.unrouteAll({ behavior: "wait" });
 });

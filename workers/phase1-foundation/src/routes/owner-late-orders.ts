@@ -23,8 +23,9 @@ router.get(lateOrders, async (context) => {
 });
 
 // The wait is per business; any branch's owner app with page:edit can set it (a cashier phone is locked out of owner routes).
+// The Late badge is on the cashier screen, a tier 4 staff extra, so setting the wait is too.
 router.put(lateOrders, async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "staffExtras");
   if (denied) return denied;
   const body = await input(context, z.object({ minutes: z.number().int().min(LATE_MINUTES_MIN).max(LATE_MINUTES_MAX) }).strict());
   await setLateMinutes(context.env.DB, context.req.param("businessId") ?? "", body.minutes, new Date().toISOString());
