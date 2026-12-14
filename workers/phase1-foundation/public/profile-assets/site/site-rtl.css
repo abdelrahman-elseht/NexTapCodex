@@ -31,7 +31,6 @@ html[dir="rtl"] *:not(svg):not(svg *) {
    keeps its distance from the start edge; site.css stays verbatim. */
 html[dir="rtl"] .contacts-btn { left: auto; right: 16px; }
 html[dir="rtl"] .site-hero-meta { padding-left: 0; padding-right: 113px; }
-html[dir="rtl"] .site-hero-row.site-hero-rating { padding-left: 0; padding-right: 60.5px; }
 html[dir="rtl"] .site-hero-line-2 { margin-left: 0; margin-right: 2.79px; }
 html[dir="rtl"] .flip-ptxt { left: auto; right: 12px; }
 /* the bullet arrows point at their text: in Arabic the text sits to the left of the arrow, so the arrow faces left */

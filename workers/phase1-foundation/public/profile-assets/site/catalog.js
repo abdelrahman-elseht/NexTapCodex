@@ -1148,9 +1148,10 @@
 
   // The file the item's card (or offer card) already shows, so the window can show it at once while its own window file
   // is still loading, instead of an empty frame.
+  // Any copy of it on the page counts: its card, an offer card, or its line in the cart (Edit opens the window from the cart
+  // before the catalog's card photo has loaded, and the window then waited for a file the cart already showed, Dec 14).
   function loadedPhoto(p) {
-    const cards = p.node ? [p.node.querySelector('img.product-photo')] : [...document.querySelectorAll('img.offer-img')].filter((img) => img.getAttribute('src') === p.photo);
-    const ready = cards.find((img) => img && img.complete && img.naturalWidth);
+    const ready = [...document.images].find((img) => img.getAttribute('src') === p.photo && img.complete && img.naturalWidth);
     return ready ? ready.currentSrc : '';
   }
 
@@ -1254,6 +1255,9 @@
           image.alt = '';
           image.decoding = 'sync';   // drawn in the window's first frame, not a moment later
           if (image !== warmed) image.src = src;
+          // a file that is not in yet: the slide shows its soft tone and the photo fades in when it arrives, instead of the
+          // frame sitting empty and the picture popping in (owner, Dec 14)
+          if (!image.complete) { node.classList.add('is-loading'); image.onload = () => node.classList.remove('is-loading'); }
           node.appendChild(image);
         }
         return node;

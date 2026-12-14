@@ -890,7 +890,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
   .sections-wrap { position: relative; }
   /* while a category wipe runs, the old list is a frozen copy laid over the new one */
-  .wipe-old { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; }
+  .wipe-old { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; will-change: transform; }
+  /* The list keeps its own layer between switches: it was made a layer as each push began and dropped as it ended, and
+     the browser drew the list again at both moments, which showed as a quick blink on a phone (owner, Dec 14). */
+  #sections { will-change: transform; }
   .empty { flex: 0 0 auto; overflow: hidden; }   /* its height animates like a section */
   .empty p {
     padding: var(--space-4);
@@ -1257,6 +1260,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     scroll-snap-stop: always;
   }
   .photo-slide::after { content: ''; position: absolute; inset: 0; background: rgba(31, 15, 20, 0.14); }
+  /* until its file arrives (catalog.js): a soft tone, then the photo fades in */
+  .photo-slide.is-loading { background: color-mix(in srgb, var(--primary) 12%, var(--secondary)); }
+  .photo-slide.is-loading img { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) { .photo-slide img { transition: opacity 240ms ease-out; } }
   .photo-dots { display: flex; justify-content: center; align-items: center; gap: var(--space-2); height: 10px; }
   /* the active dot is a wide pill; it stretches into place and shrinks back to a dot when left */
   .dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--secondary); transition: width 320ms cubic-bezier(.4, 0, .2, 1), background-color 320ms ease; }
@@ -1474,7 +1481,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* Wi-Fi window: the window itself flips (same timing as the services flip cards) */
   /* The surface is see-through and each face has the window's rounded corners: a white surface showed as a sliver
      beside the dark back face while the card turned. */
-  .md-surface.wifi-sheet { position: relative; width: 358px; height: 470px; padding: 0; perspective: 1200px; background: transparent; }
+  .md-surface.wifi-sheet { position: relative; width: 358px; height: 470px; padding: 0; perspective: 1200px; background: transparent; }   /* windows.js sets the height to the side shown */
   .wifi-card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 750ms cubic-bezier(0.33, 0, 0.2, 1); }
   .wifi-sheet.is-flipped .wifi-card { transform: rotateY(180deg); }
   /* Each face is shown only while it faces the guest: the faces swap at 240ms, when the card is edge-on (the halfway
@@ -2071,7 +2078,6 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 .site-hero-meta { position: relative; width: 390px; margin-top: 57.5px; padding-left: 113px; }
 .site-hero-row { display: flex; align-items: flex-start; gap: 4px; width: 277px; }
 .site-hero-row + .site-hero-row { margin-top: 4px; }
-.site-hero-row.site-hero-rating { padding-left: 60.5px; }
 .site-hero-icon { width: 12px; height: 12px; margin-top: 3.5px; flex: 0 0 auto; }
 .site-hero-text { color: var(--white); }
 #payment-band { margin-top: 25px; }

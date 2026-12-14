@@ -47,7 +47,7 @@
         deliveryTitle: 'Delivery details', pickupTitle: 'Pickup details',
         address: ['Delivery address', '12 main st, cairo'], building: ['Building / Floor / Apartment', 'Apt 12'],
         instructions: ['Delivery instructions (optional)', 'e.x leave at home'],
-        pickup: ['Pick-up date & time', 'Choose a day and time'], name: ['Your name', 'Abdelrahman'],
+        pickup: ['Pick-up date & time', 'Choose a day and time'], name: ['Your name', 'Your name'],
       },
       ar: {
         deliveryTitle: 'تفاصيل التوصيل', pickupTitle: 'تفاصيل الاستلام',
@@ -381,7 +381,18 @@
       const friends = friendLines();
       const names = `${ITEMS.map(it => it.key + (fromOf(it, friends) || '')).join('|')}#${capNoteKey}`;
       if (names !== builtFor) {
+        // Rebuilt lines keep the photo boxes already on screen (matched by picture), so removing one line does not make
+        // the other lines' photos blank and load again (owner, Dec 14).
+        const kept = new Map();
+        itemsEl.querySelectorAll('.cart-item:not(.is-vanishing) .cart-photo').forEach(ph => {
+          const src = ph.querySelector('img')?.getAttribute('src') || '';
+          kept.set(src, [...(kept.get(src) || []), ph]);
+        });
         itemsEl.innerHTML = itemsHTML(friends);
+        itemsEl.querySelectorAll('.cart-photo').forEach(ph => {
+          const old = kept.get(ph.querySelector('img')?.getAttribute('src') || '')?.shift();
+          if (old) ph.replaceWith(old);
+        });
         mountFlows(itemsEl);
         summaryEl.innerHTML = summaryHTML();
         mountFlows(summaryEl);
