@@ -95,6 +95,37 @@ describe("the 15 sample offers", () => {
   });
 });
 
+describe("all 15 sample offers on one cart", () => {
+  const all = (lines: unknown[], mode = "pickup", now = tue20) => cart.amounts(lines, { ...charges, deals }, mode, now).deals.map((entry) => [entry.id, entry.minor]);
+
+  it("leaves buns for the free-bun gift when no coffee paid for one", () => {
+    // buns only, over the 40 minimum: coffee-plus-bun needs a coffee, so it must not hold the buns back from the gift
+    const buns = Math.ceil(4_000 / price("cardamom-bun"));
+    expect(all([line("cardamom-bun", buns)])).toEqual(expect.arrayContaining([["gift-bun", price("cardamom-bun")]]));
+    expect(all([line("cardamom-bun", buns)]).map(([id]) => id)).not.toContain("coffee-bun");
+  });
+
+  it("lets a fourth coffee pay for the bun after three coffees made one free", () => {
+    const applied = all([line("cappuccino", 4), line("cardamom-bun")]);
+    expect(applied).toEqual(expect.arrayContaining([["b2g1-hot", price("cappuccino")], ["coffee-bun", price("cardamom-bun")]]));
+  });
+
+  it("checks every whole-order minimum against the cart after item offers, not after earlier discounts", () => {
+    // an item no offer covers, so the cart total is what the guest sees
+    const plain = (minor: number) => ({ productId: "plain", priceMinor: minor, qty: 1 });
+    // cart A, on-site 52.80: 10% off over 30 (5.28) and 5 off over 50 both apply
+    expect(all([plain(5_280)], "dine_in")).toEqual([["spend-30", 528], ["spend-50", 500]]);
+    // cart F, 31.40 in happy hour: 20% off (6.28), and spend-30 still applies on the 25.12 left (2.51)
+    expect(all([plain(3_140)], "dine_in", wed16)).toEqual([["happy-hour", 628], ["spend-30", 251]]);
+  });
+
+  it("does not let one coffee both pay for a free coffee and a free bun", () => {
+    const applied = all([line("cappuccino", 3), line("cardamom-bun")]);
+    expect(applied).toEqual(expect.arrayContaining([["b2g1-hot", price("cappuccino")]]));
+    expect(applied.map(([id]) => id)).not.toContain("coffee-bun");
+  });
+});
+
 describe("the owner's offer builder", () => {
   it("makes a valid offer from every ready-made shortcut once items are picked", () => {
     for (const shortcut of SHORTCUTS) {

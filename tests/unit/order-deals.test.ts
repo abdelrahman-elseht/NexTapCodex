@@ -11,7 +11,7 @@ const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets
 const context = createContext({ URL });
 runInContext(readFileSync(new URL("profile-cart-routing.js", publicDir), "utf8"), context);
 runInContext(readFileSync(new URL("site/cart-order.js", publicDir), "utf8"), context);
-type Deal = { kind: string; minor: number; buy?: number; get?: number };
+type Deal = { id?: string; kind: string; minor: number; buy?: number; get?: number };
 type Amounts = { subtotalMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; deals: Deal[]; hint: number };
 const cart = (context as unknown as { SiteCartOrder: {
   amounts(lines: unknown[], charges: unknown, modeId: string, now?: Date): Amounts;
@@ -141,6 +141,17 @@ describe("cart applies the offers", () => {
     expect(cart.amounts([latte(1)], { delivery: {}, deals: [pickupOnly] }, "delivery", friday).deals).toEqual([]);
     const evening = { ...pickupOnly, hours: [1080, 1200] };
     expect(cart.amounts([latte(1)], { pickup: {}, deals: [evening] }, "pickup", friday).deals).toEqual([]);
+  });
+
+  it("uses up only the units an offer takes, so the rest of the same line still counts for the next offer", () => {
+    const bun: OrderDeal = { id: "bun", kind: "buy_get", on: true, productIds: ["latte"], freeIds: ["bun"], buy: 1, get: 1 };
+    const bunLine = { productId: "bun", priceMinor: 2_000, qty: 1 };
+    // buy one get one on four lattes leaves nothing; on five, the fifth latte pays for the bun
+    expect(cart.amounts([latte(4), bunLine], { pickup: {}, deals: [bogo, bun] }, "pickup", friday).deals.map((deal) => deal.minor)).toEqual([10_000]);
+    expect(cart.amounts([latte(5), bunLine], { pickup: {}, deals: [bogo, bun] }, "pickup", friday).deals.map((deal) => deal.minor)).toEqual([10_000, 2_000]);
+    // an offer that applies to nothing holds nothing back
+    const gift: OrderDeal = { id: "gift", kind: "buy_get", on: true, productIds: ["bun"], buy: 0, get: 1 };
+    expect(cart.amounts([bunLine], { pickup: {}, deals: [bun, gift] }, "pickup", friday).deals.map((deal) => deal.id)).toEqual(["gift"]);
   });
 
   it("adds whole-order discounts up by default, and gives only the biggest when the owner unticked that", () => {
