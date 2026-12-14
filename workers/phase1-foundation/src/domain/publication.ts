@@ -22,7 +22,8 @@ import { assetsSource, fingerprintSitePage, storeSiteAssets } from "./publicatio
 import { mediaFileExtension, queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import {
-  applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia, transformProfileMedia,
+  addOfferPublicationMedia, applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia,
+  transformOfferMedia, transformProfileMedia,
   type PublicationMediaRow,
 } from "./publication-media";
 
@@ -135,6 +136,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     if (!pending) throw new DomainError("stale_schedule_generation", 409);
     effects.push({ kind: pending.schedule_kind, generation: pending.generation, payload: JSON.parse(pending.published_json), timezone: pending.timezone, endsAtUtc: pending.ends_at_utc });
   }
+  // A live bundle offer's own photo and sticker live on the offer schedule, not in the page's media references.
+  await addOfferPublicationMedia(env.DB, { pageId: page.id, businessId: page.business_id }, effects, media, mediaBySourceId);
   const profile = applyBusinessBrandSettings(
     await loadProfile(env.DB, page.id, new Set(mediaBySourceId.keys()), "/media"), brand,
   );
@@ -152,6 +155,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     catalog: catalog ? transformCatalogMedia(catalog, mediaBySourceId) : null,
     effects,
   });
+  if (effective.catalog) effective.catalog = transformOfferMedia(effective.catalog, mediaBySourceId);
   // Items the branch marked sold out today; each carries when it turns orderable again, which the page checks by itself.
   if (effective.catalog) effective.catalog = applySoldOut(effective.catalog, await loadSoldOut(env.DB, page.id, new Date()));
   effective.profile.catalogEnabled = entitlement.catalog;
