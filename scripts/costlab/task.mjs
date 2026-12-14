@@ -160,7 +160,7 @@ const categories = [{ id: cat.hot, title: t("Hot coffee", "قهوة ساخنة")
 const tag = (en, ar) => ({ tags: [t(en, ar)] });
 const item = (id, en, ar, price, category, description, options, details) => ({ id, productCode: id, title: t(en, ar), description,
   options, priceMinor: price * 100, visible: true, priceVisible: true, categoryIds: [category],
-  imageAssetId: photos[id]?.id ?? null, ...(details ? { details } : {}) });
+  imageAssetId: photos[id]?.id && photos[id].id.length <= 200 ? photos[id].id : null, ...(details ? { details } : {}) });
 const products = [
   item("cappuccino", "Cappuccino", "كابتشينو", 65, cat.hot, t("Double espresso with silky steamed milk and thick foam.", "دبل إسبريسو مع لبن مبخر وفوم كثيف."), [size, milk, temperature, extras, sugar], tag("Best seller", "الأكثر طلبا")),
   item("espresso", "Espresso", "إسبريسو", 45, cat.hot, t("A short, rich shot from our house blend.", "شوت قصير وغني من خلطتنا."), [{ ...size, values: [v("Single", "سينجل"), v("Double", "دبل", 15)], defaultValue: "Single" }, sugar]),
@@ -172,15 +172,10 @@ const products = [
   item("chocolate-muffin", "Chocolate muffin", "مافن شوكولاتة", 55, cat.pastry, t("Dark chocolate muffin with a soft centre.", "مافن شوكولاتة غامقة بقلب طري."), [warm]),
   item("egg-sandwich", "Egg and cheese sandwich", "ساندويتش بيض وجبنة", 95, cat.breakfast, t("Soft scrambled eggs and cheddar, served warm.", "بيض مخفوق وشيدر، يقدم سخن."), [bread, addOns]),
 ];
+log("product photo ids over the 200-character route limit:", Object.keys(productPhotos).filter((k) => photos[k]?.id.length > 200).length);
 const catalogRevision = async () => (await d1(D1_ID, "SELECT revision FROM page_catalogs WHERE page_id=?", [PAGE]))[0]?.revision;
 const before = await catalogRevision();
 log("menu draft revision found:", Number.isInteger(before));
-for (const [name, trim] of [["no options", (p) => ({ ...p, options: [] })], ["no details", (p) => { const { details, ...rest } = p; void details; return rest; }],
-  ["no photos", (p) => ({ ...p, imageAssetId: null })], ["no description", (p) => { const { description, ...rest } = p; void description; return rest; }]]) {
-  const probe = await fetch(BASE + `${P}/catalog`, { method: "PUT", headers: { ...ownerHeaders, "content-type": "application/json" },
-    body: JSON.stringify({ expectedRevision: 1, categories, products: products.map(trim) }) });
-  log("probe", name, probe.status, (await probe.text()).slice(0, 120));
-}
 const saved = await must("save menu", await api("PUT", `${P}/catalog`, { expectedRevision: before, categories, products }));
 const menu = await must("read saved menu", await api("GET", `${P}/catalog`));
 log("menu:", menu.categories.length, "categories,", menu.products.length, "items,", menu.products.filter((p) => p.imageAssetId).length, "with photos,",
