@@ -12,7 +12,7 @@ import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../do
 import { republishLivePage } from "../domain/schedule-republish";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
-import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, revision, type OwnerContext } from "./owner-route-helpers";
+import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, revision, type OwnerContext } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -142,7 +142,7 @@ router.put(owner + "/catalog", async (context) => {
       description: z.partialRecord(z.enum(["en", "ar"]), z.string().max(2000)).optional(),
       details: z.unknown().optional(),
       options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(), visible: z.boolean(), priceVisible: z.boolean(),
-      statusLabels: z.record(z.string(), z.string().max(100)).optional(), imageAssetId: identifier.nullable().optional(),
+      statusLabels: z.record(z.string(), z.string().max(100)).optional(), imageAssetId: mediaAssetId.nullable().optional(),
       categoryIds: z.array(identifier).max(100).optional(), customFields: z.record(z.string(), z.unknown()).optional(),
     })).max(100),
   }).strict());
