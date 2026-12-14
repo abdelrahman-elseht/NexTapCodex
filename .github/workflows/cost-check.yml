@@ -24,7 +24,9 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
-      COST_BUDGET_USD: "30"
+      # [costcheck-alarm-test] in a push message sets a $1 budget, so the warning path (failed run, GitHub's email) is
+      # proven without real spend. Every other run uses $30.
+      COST_BUDGET_USD: ${{ contains(github.event.head_commit.message, '[costcheck-alarm-test]') && '1' || '30' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
