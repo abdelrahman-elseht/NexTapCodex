@@ -17,6 +17,7 @@ type Group = {
   encode: (code: { f: string; t: number; n: string; p: string; l: unknown[] }) => string;
   decode: (text: string) => { n: string; p: string; l: [number, number, number, number[][]][] } | null;
   inkOnly: (px: Uint8ClampedArray) => Uint8ClampedArray;
+  merge: (packed: string) => Promise<string>;
 };
 
 const page = () => {
@@ -24,6 +25,7 @@ const page = () => {
   const json = /id="nextap-site-data">([\s\S]*?)<\/script>/.exec(html)![1]!;
   const store: Record<string, string> = {};
   const ctx = createContext({
+    store,
     document: { documentElement: { lang: "en", dataset: {} }, getElementById: (id: string) => (id === "nextap-site-data" ? { textContent: json } : null), querySelector: () => null },
     location: { origin: "https://demo.example", pathname: "/local/preview/site", search: "", hash: "" },
     localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: () => undefined },
@@ -66,6 +68,68 @@ describe("friend codes on the demo menu", () => {
   it("makes no code entry for an item the menu does not have", () => {
     const { SiteGroup } = page();
     expect(SiteGroup.toCode({ productId: "not-on-this-menu", qty: 1, options: [] })).toBeFalsy();
+  });
+});
+
+describe("scanning the same friend's code again", () => {
+  it("puts back items taken out of the cart, and is only a repeat while they are all still there", async () => {
+    const sender = page(), collector = page();
+    const latte = { productId: "honey-oat-latte", qty: 1, options: [{ name: "Size", value: "Small" }, { name: "Milk", value: "Full cream" }, { name: "Temperature", value: "Hot" }] };
+    const packed = sender.SiteGroup.encode({ f: "0a1b2c3d", t: Math.floor(Date.now() / 1000), n: "Mona", p: "", l: [sender.SiteGroup.toCode(latte)] });
+    const store = collector.store as Record<string, string>;
+    const cartKey = () => Object.keys(store).find(k => k.startsWith("nextap:cart:"))!;
+    const items = () => JSON.parse(store[cartKey()]!).lines.map((l: { productId: string; qty?: number; quantity?: number }) => [l.productId, l.qty ?? l.quantity]);
+    expect(await collector.SiteGroup.merge(packed)).toBe("Added 1 item from Mona");
+    expect(items()).toEqual([["honey-oat-latte", 1]]);
+    expect(await collector.SiteGroup.merge(packed)).toBe("This code was already added");
+    store[cartKey()] = JSON.stringify({ ...JSON.parse(store[cartKey()]!), lines: [] });
+    expect(await collector.SiteGroup.merge(packed)).toBe("Put 1 item from Mona back in the cart");
+    expect(items()).toEqual([["honey-oat-latte", 1]]);
+    expect(await collector.SiteGroup.merge(packed)).toBe("This code was already added");
+  });
+});
+
+describe("the Scan window", () => {
+  it("opens without an earlier friends line, sweeps a line while it looks and turns green when a code is added", () => {
+    const source = site("group-cart.js");
+    const scan = source.slice(source.indexOf("const scanView"), source.indexOf("const open ="));
+    expect(scan).toContain('<div class="gc-cam"><video playsinline muted></video></div><p class="pay-note" data-gc-members></p>');
+    expect(scan).toContain("cam.classList.add('gc-ok')");
+    expect(source).toMatch(/\.gc-cam::after\{[^}]*animation:gc-scan/);
+    expect(source).toMatch(/prefers-reduced-motion:reduce\)\{\.gc-cam::after\{animation:none/);
+  });
+});
+
+describe("an added code's flight and buzz", () => {
+  it("flies each added item's photo to the cart tab like Add to cart and buzzes on Android", () => {
+    const source = site("group-cart.js");
+    const landed = source.slice(source.indexOf("const landed"), source.indexOf("const status ="));
+    expect(landed).toContain("navigator.vibrate?.([18, 60, 28])");
+    expect(landed).toContain("ghost.className = 'cart-fly'");
+    expect(landed).toContain("document.querySelector('.tab[data-index=\"2\"]')");
+    expect(landed).toContain("prefers-reduced-motion: reduce");
+    expect(landed).toContain("flew.slice(0, 4)");
+    expect(source).toContain("landed(cam);");
+    expect(source).toContain("if (good) landed(dialog.querySelector('[role=\"status\"]'));");
+    expect(source.match(/flew = (lines|back)\.map\(l => l\.productId\)/g)).toHaveLength(2);
+    expect(site("site.css")).toMatch(/\.cart-fly \{[^}]*animation: cart-fly/);
+  });
+});
+
+describe("the window's place, open and close, and the light QR", () => {
+  it("sits above the centre, morphs from its button and plays the QR at 1x before a sharp still", () => {
+    const source = site("group-cart.js");
+    expect(source).toContain(".gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0 0 16vh;");
+    expect(source).toContain("dialog.addEventListener('cancel', e => { e.preventDefault(); hide(); });");
+    expect(source).toContain("if (act === 'close') hide();");
+    expect(source).toContain("const open = () => { menu(); show(document.querySelector('.cart-group')); };");
+    expect(source).toContain("await show(null);");
+    expect(source).toContain("ms('--md-open')");
+    expect(source).toContain("ms('--md-close')");
+    expect(source).toContain("!dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches");
+    expect(source.match(/dialog\.showModal\(\)/g)).toHaveLength(1);
+    expect(source).toContain("const qr = swarmAt(canvas, 1, { value, shown: false, onSettled: () => requestAnimationFrame(sharp) }, size);");
+    expect(source).toContain("swarmAt(still, Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);");
   });
 });
 

@@ -18,8 +18,8 @@
   const CART = `nextap:cart:${pageId}`, GROUP = `nextap:group:${pageId}`;
   const HOUR = 36e5, MAX_MEMBERS = 30;
   const w = ar
-    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
-    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
+    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', back: (n, c) => `رجعت ${c} أصناف من ${n} إلى السلة`, updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', back: (n, c) => `Put ${c} item${c === 1 ? '' : 's'} from ${n} back in the cart`, updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   const group = () => { const g = read(GROUP); return g && Date.now() - g.at < 6 * HOUR && Array.isArray(g.members) ? g : { at: Date.now(), ids: [], members: [] }; };
@@ -137,9 +137,11 @@
 
   // A scanned or opened friend's code: checked, applied to this phone's cart, the friend recorded. `kept` holds what the
   // friend dropped, offered as a Keep button until the next code or the window closes.
-  let kept = null;
+  let kept = null, good = false, flew = [];
   const merge = async packed => {
     kept = null;
+    good = false;
+    flew = [];
     const code = decode(packed);
     if (!code) return w.other;
     if (!(Date.now() - code.t < 3 * HOUR)) return w.old;
@@ -147,19 +149,36 @@
     g.from = g.from && typeof g.from === 'object' ? g.from : {};
     const friend = code.f;
     const before = g.from[friend];
-    // this phone's own code, an already added code, or one older than that friend's last one
-    if (friend === read('nextap:friend') || g.ids.includes(code.i) || (before && !(code.t > before.t))) return w.again;
+    // this phone's own code, or one older than that friend's last one
+    if (friend === read('nextap:friend') || (before && code.t < before.t)) return w.again;
     const menu = catalog();
     const lines = order.fromStored({ updatedAt: Date.now(), lines: code.l.slice(0, 50).map(c => fromCode(c, menu)).filter(Boolean) }, Date.now()) || [];
     if (!lines.length) return w.none;
+    const name = code.n.trim() || w.friend, phone = phoneOf(code.p);
+    // a code already added: only what was taken out of the cart since goes back in (owner, Dec 13: scan, remove the
+    // items, scan the same code again and they return); with all of it still in the cart it is a true repeat
+    if (g.ids.includes(code.i) || (before && code.t === before.t)) {
+      const cart = order.fromStored(read(CART), Date.now()) || [];
+      const have = k => cart.reduce((n, l) => n + (lineKey(l) === k ? l.qty : 0), 0);
+      const back = lines.map(l => ({ ...l, qty: l.qty - have(lineKey(l)) })).filter(l => l.qty > 0);
+      if (!back.length) return w.again;
+      write(CART, order.toStored(addLines(cart, back), Date.now()));
+      g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name: name === w.friend ? '' : name, phone }];
+      write(GROUP, g);
+      window.Cart?.sync();
+      good = true;
+      flew = back.map(l => l.productId);
+      return w.back(name, back.reduce((n, l) => n + l.qty, 0));
+    }
     const { mine, gone, added } = apply(order.fromStored(read(CART), Date.now()) || [], before?.lines, lines);
     write(CART, order.toStored(mine, Date.now()));
-    const name = code.n.trim() || w.friend, phone = phoneOf(code.p);
     g.ids = [...g.ids, code.i].slice(-60);
     g.from[friend] = { t: code.t, lines: lines.map(l => [lineKey(l), l.qty]) };
     g.members = [...g.members.filter(m => m.id !== friend), { id: friend, name: name === w.friend ? '' : name, phone }];
     write(GROUP, g);
     window.Cart?.sync();
+    good = true;
+    flew = lines.map(l => l.productId);
     if (gone.length) { kept = gone; return w.changed(name, names(gone), names(added)); }
     return before ? w.updated(name) : w.added(name, lines.reduce((n, l) => n + l.qty, 0));
   };
@@ -234,23 +253,64 @@
   const ui = () => {
     if (dialog) return dialog;
     const style = document.createElement('style');
-    style.textContent = `.gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0;max-width:420px;width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
+    style.textContent = `.gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0 0 16vh;max-width:420px;width:calc(100% - 24px);max-height:calc(84vh - 24px);overflow:auto;text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
 .gc button{display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px solid currentColor;background:none;font:600 15px/1.2 'Open Sans',sans-serif;color:inherit}
-.gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`;
+.gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc-cam{position:relative;margin:12px auto 0;width:fit-content;max-width:100%;border-radius:12px;overflow:hidden;outline:3px solid transparent;transition:outline-color .2s}.gc-cam video{margin:0}
+.gc-cam::after{content:'';position:absolute;left:8%;right:8%;top:10%;height:2px;border-radius:2px;background:#f3d48a;box-shadow:0 0 12px 2px rgb(243 212 138/.75);animation:gc-scan 1.6s ease-in-out infinite alternate}@keyframes gc-scan{to{top:88%}}
+.gc-cam.gc-ok{outline-color:#1f9d55}.gc-cam.gc-ok::after{content:'\\2713';inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:#1f9d55;box-shadow:none;color:#fff;font:700 34px/64px sans-serif;text-align:center;animation:gc-pop .25s ease-out}@keyframes gc-pop{from{transform:scale(.4);opacity:0}}
+.gc .gc-ok[role=status]{color:#1f9d55;font-weight:600}@media (prefers-reduced-motion:reduce){.gc-cam::after{animation:none;top:50%}}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`;
     document.head.append(style);
     dialog = document.createElement('dialog');
     dialog.className = 'gc';
     dialog.addEventListener('close', () => { stop(); kept = null; });
+    dialog.addEventListener('cancel', e => { e.preventDefault(); hide(); });
     dialog.addEventListener('click', e => {
       const act = e.target.closest('[data-gc]')?.dataset.gc;
-      if (act === 'close') dialog.close();
+      if (act === 'close') hide();
       if (act === 'keep') keep();
       if (act === 'scan') scanView();
       if (act === 'show') showView();
-      if (act === 'given') { try { localStorage.removeItem(CART); } catch { /* storage is optional */ } window.Cart?.sync(); dialog.close(); }
+      if (act === 'given') { try { localStorage.removeItem(CART); } catch { /* storage is optional */ } window.Cart?.sync(); hide(); }
     });
     document.body.append(dialog);
     return dialog;
+  };
+  // Opens and closes like the item windows (owner, Dec 14), but light: the box alone grows out of the button that opened
+  // it and shrinks back into it, one transform and its opacity on the compositor, on the item window's timing (--md-open,
+  // --md-close, --md-ease in site.css); no measuring of parts. Opened from no button (a scanned address, a sent order),
+  // it rises a little and fades in. None of it under reduced motion.
+  let from = null, moving = null;
+  const md = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  const ms = name => { const v = md(name, '0.38s'); return v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1e3; };
+  const toward = el => {
+    const b = el?.isConnected && el.getBoundingClientRect(), d = dialog.getBoundingClientRect();
+    if (!b?.width || !d.width) return 'translateY(24px) scale(.94)';
+    return `translate(${b.left + b.width / 2 - d.left - d.width / 2}px,${b.top + b.height / 2 - d.top - d.height / 2}px) scale(${Math.max(0.2, b.width / d.width)},${Math.max(0.08, b.height / d.height)})`;
+  };
+  // ends every motion on the box and its backdrop (a close holds its last frame until the window is shut)
+  const settle = () => { moving = null; for (const a of dialog.getAnimations?.({ subtree: true }) || []) a.cancel(); };
+  const still = () => !dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const show = by => {
+    if (dialog.open && !moving?.closing) return Promise.resolve();
+    const el = by || document.activeElement;
+    if (!dialog.open) from = el && !dialog.contains(el) && el !== document.body ? el : null;
+    settle();
+    if (!dialog.open) dialog.showModal();
+    if (still()) return Promise.resolve();
+    const t = ms('--md-open'), ease = md('--md-ease', 'ease-out');
+    moving = dialog.animate([{ transform: toward(from), opacity: 0, borderRadius: '14px' }, { transform: 'none', opacity: 1 }], { duration: t, easing: ease });
+    try { dialog.animate({ opacity: [0, 1] }, { duration: t, pseudoElement: '::backdrop' }); } catch { /* the backdrop shows at once */ }
+    return moving.finished.catch(() => {});
+  };
+  const hide = () => {
+    if (!dialog.open || moving?.closing) return;
+    if (still()) return dialog.close();
+    const t = ms('--md-close'), ease = md('--md-ease', 'ease-out');
+    settle();
+    moving = dialog.animate([{ transform: 'none', opacity: 1 }, { transform: toward(from), opacity: 0, borderRadius: '14px' }], { duration: t, easing: ease, fill: 'forwards' });
+    moving.closing = true;
+    try { dialog.animate({ opacity: [1, 0] }, { duration: t, pseudoElement: '::backdrop', fill: 'forwards' }); } catch { /* the backdrop goes with the close */ }
+    moving.finished.then(() => { dialog.close(); settle(); }, () => {});
   };
   const paint = (html, title = w.title) => { ui().innerHTML = `<p class="cart-card-title">${esc(title)}</p>${html}<button type="button" data-gc="close">${esc(w.close)}</button>`; };
   const members = () => {
@@ -273,23 +333,36 @@
     script.onerror = () => { swarm = null; fail(); };
     document.head.append(script);
   }));
+  // Why it felt heavier than the Wi-Fi code (owner, Dec 14): the swarm draws every dot and repaints the whole canvas each
+  // frame, and this code carries the page address and the items, so it has about 2.7 times the Wi-Fi code's dots (61
+  // modules a side on the demo address against 37) on about 3.4 times its area (340 px against 185). So the flight now
+  // plays at one canvas pixel per CSS pixel, the Wi-Fi code's pixel cost or less, and the moment it settles a sharp copy
+  // (one still frame at up to 2x, no swarm) takes its place, so the code a camera reads stays crisp.
+  const swarmAt = (canvas, ratio, options, size) => {
+    const was = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    try { Object.defineProperty(window, 'devicePixelRatio', { value: ratio, configurable: true }); } catch { /* the screen's own ratio */ }
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    let qr;
+    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' }, ...options }); }
+    finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
+    // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
+    canvas.width = canvas.height = Math.round(size * dpr);
+    canvas.style.width = canvas.style.height = `${size}px`;
+    return qr;
+  };
   const mountCode = async value => {
     await loadSwarm();
     const holder = document.createElement('div'), canvas = document.createElement('canvas');
     holder.className = 'gc-qr';
     holder.append(canvas);
     const size = Math.max(220, Math.min(340, Math.floor(Math.min(window.innerWidth, 420) - 24 - 32 - 28)));
-    // drawn at 2x at most (owner, Dec 13: the animation felt heavy): a 3x phone would push 2.25 times the pixels through
-    // each frame, and a camera reads 2x as well. The swarm reads devicePixelRatio as it mounts, so it sees the cap then.
-    const was = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
-    try { Object.defineProperty(window, 'devicePixelRatio', { value: Math.min(2, window.devicePixelRatio || 1), configurable: true }); } catch { /* the screen's own ratio */ }
-    const dpr = Math.max(1, window.devicePixelRatio || 1);
-    let qr;
-    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { value, size, showLogo: true, shown: false, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' } }); }
-    finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
-    // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
-    canvas.width = canvas.height = Math.round(size * dpr);
-    canvas.style.width = canvas.style.height = `${size}px`;
+    const sharp = () => {
+      const still = document.createElement('canvas');
+      swarmAt(still, Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);
+      qr.destroy?.();
+      canvas.replaceWith(still);
+    };
+    const qr = swarmAt(canvas, 1, { value, shown: false, onSettled: () => requestAnimationFrame(sharp) }, size);
     return { holder, qr, shown: false };
   };
   // the code in the window's slot; its swarm plays once, a frame after the window shows, so opening the same code again
@@ -345,11 +418,38 @@
     code.code.then(place, failed);
   };
 
+  // an added code: the add-to-cart flight (catalog.js, .cart-fly in site.css) carries each added item's photo, up to
+  // four a beat apart, from the camera or the status line to the cart tab, and its badge pops as the last one lands;
+  // Android buzzes twice. iPhone Safari has no vibrate and ticks only on a real tap on a switch (catalog.js siteTap),
+  // which a scan is not, so an iPhone gets the green tick and the flight without a buzz.
+  const landed = from => {
+    navigator.vibrate?.([18, 60, 28]);
+    const to = document.querySelector('.tab[data-index="2"]')?.getBoundingClientRect(), menu = catalog(), ids = flew.slice(0, 4);
+    if (!from || !to?.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const a = from.getBoundingClientRect(), x = a.left + a.width / 2 - 22, y = a.top + a.height / 2 - 22;
+    ids.forEach((id, i) => {
+      const photo = menu.find(p => p.id === id)?.photo;
+      if (!photo) return;
+      const ghost = document.createElement('div');
+      ghost.className = 'cart-fly';
+      ghost.ariaHidden = 'true';
+      ghost.style.cssText = `left:${x}px;top:${y}px;background-image:url("${String(photo).replace(/['"()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}");animation-delay:${i * 110}ms;animation-fill-mode:both;--fly-dx:${to.left + to.width / 2 - 22 - x}px;--fly-dy:${to.top + to.height / 2 - 22 - y}px`;
+      ghost.onanimationend = () => {
+        ghost.remove();
+        const b = document.querySelector('.cart-badge');
+        if (b && i === ids.length - 1) { b.classList.remove('is-pop'); b.offsetWidth; b.classList.add('is-pop'); }
+      };
+      dialog.append(ghost);
+    });
+  };
+
   const status = text => { const el = dialog?.querySelector('[role="status"]'); if (el) el.textContent = text; };
   const scanView = async () => {
     if (!navigator.mediaDevices?.getUserMedia || !(globalThis.BarcodeDetector || globalThis.Worker)) return paint(`${members()}<p class="pay-note">${esc(w.noScan)}</p>`);
-    paint(`<p class="pay-note" role="status">${esc(w.camera)}</p><video playsinline muted></video>${members()}`);
-    const video = dialog.querySelector('video');
+    // the window opens clean (owner, Dec 13: the friends line from an earlier scan read as if this one had worked); a
+    // gold line sweeps the picture while it looks, and an added code turns it green with a tick for a moment
+    paint(`<p class="pay-note" role="status">${esc(w.camera)}</p><div class="gc-cam"><video playsinline muted></video></div><p class="pay-note" data-gc-members></p>`);
+    const video = dialog.querySelector('video'), cam = dialog.querySelector('.gc-cam');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
       video.srcObject = stream;
@@ -366,7 +466,13 @@
         if (raw && raw !== last) {
           last = raw;
           const [where, packed] = raw.split('#gc=');
-          status(where.split('?')[0] === here() && packed ? await merge(packed) : w.other);
+          status(where.split('?')[0] === here() && packed ? await merge(packed) : (good = false, w.other));
+          dialog.querySelector('[role="status"]')?.classList.toggle('gc-ok', good);
+          if (good) {
+            cam.classList.add('gc-ok');
+            landed(cam);
+            setTimeout(() => cam.classList.remove('gc-ok'), 1600);
+          }
           offer();
           dialog.querySelector('[data-gc-members]').outerHTML = members();
         }
@@ -376,7 +482,7 @@
     tick();
   };
 
-  const open = () => { menu(); if (!dialog.open) dialog.showModal(); };
+  const open = () => { menu(); show(document.querySelector('.cart-group')); };
   // a friend's code opened this page: its items join the cart, the address loses the code, and the cart opens
   const fromAddress = async () => {
     const packed = location.hash.split('#gc=')[1];
@@ -384,9 +490,10 @@
     history.replaceState(null, '', here() + location.search);
     const note = await merge(packed);
     document.querySelector('.tab[data-index="2"]')?.click();
-    paint(`<p class="pay-note" role="status">${esc(note)}</p>${members()}`);
+    paint(`<p class="pay-note${good ? ' gc-ok' : ''}" role="status">${esc(note)}</p>${members()}`);
     offer();
-    if (!dialog.open) dialog.showModal();
+    await show(null);
+    if (good) landed(dialog.querySelector('[role="status"]'));
   };
   // another tab of this browser added a friend: this cart reads it again
   window.addEventListener('storage', e => { if (e.key === CART) window.Cart?.sync(); });
@@ -406,9 +513,9 @@
     if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => { ui(); waiterCode(body); });
     ui();
     waiterCode(body, true);
-    if (!dialog.open) dialog.showModal();
+    show();
   }, { ahead: true });
   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
   const ready = () => { try { ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };
-  globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode: l => toCode(l), fromCode: c => fromCode(c), inkOnly });
+  globalThis.SiteGroup = Object.assign(show => (pageId && esc && order ? (show === 'ready' ? ready() : show ? open() : fromAddress()) : undefined), { apply, encode, decode, toCode: l => toCode(l), fromCode: c => fromCode(c), inkOnly, merge });
 })();
