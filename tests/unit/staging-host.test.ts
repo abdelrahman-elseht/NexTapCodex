@@ -4,9 +4,10 @@ import { publicStaticKey } from "../../workers/phase1-foundation/src/domain/publ
 import { assertStagingOnly, stagingSettings, stagingWranglerConfig, STAGING_PREFIX } from "../../scripts/build-staging-hosted.mjs";
 import { stagingSecretPlan } from "../../scripts/staging-secrets.mjs";
 import { DEMO_PREFIX } from "../../scripts/build-demo-hosted.mjs";
+import { ownerAccessAppIds } from "../../scripts/release/remove-owner-access.mjs";
 
 const aud = (c: string) => c.repeat(64);
-const full = { STAGING_ACCESS_ISSUER: "https://nextap.cloudflareaccess.com", STAGING_STAFF_ACCESS_AUD: aud("a"), STAGING_OWNER_ACCESS_AUD: aud("b"),
+const full = { STAGING_ACCESS_ISSUER: "https://nextap.cloudflareaccess.com", STAGING_STAFF_ACCESS_AUD: aud("a"),
   STAGING_WORKERS_SUBDOMAIN: "team", STAGING_D1_ID: "d1-id", STAGING_KV_ID: "kv-id" };
 
 describe("hosted front door", () => {
@@ -103,9 +104,13 @@ describe("staging Workers' config", () => {
     expect(owner.assets.run_worker_first).not.toContain("/profile-assets/*");
   });
 
-  it("signs staff and owners in with two Access applications and points links at the staging addresses", () => {
+  it("signs staff in with Access, owners with emailed codes, and points links at the staging addresses", () => {
     const staff = config("staff"), owner = config("owner");
-    expect(staff.vars).toMatchObject({ CLOUDFLARE_ACCESS_ISSUER: full.STAGING_ACCESS_ISSUER, CLOUDFLARE_ACCESS_AUD: aud("a"), OWNER_ACCESS_AUD: aud("b") });
+    expect(staff.vars).toMatchObject({ CLOUDFLARE_ACCESS_ISSUER: full.STAGING_ACCESS_ISSUER, CLOUDFLARE_ACCESS_AUD: aud("a") });
+    for (const c of [staff, owner]) {
+      expect(Object.keys(c.vars).filter((key) => key.startsWith("OWNER_ACCESS_"))).toEqual([]);
+      expect(c.ratelimits).toContainEqual({ name: "OWNER_SIGN_IN_IP_LIMITER", namespace_id: "7204", simple: { limit: 10, period: 60 } });
+    }
     expect(owner.vars.OWNER_INVITATION_URL_TEMPLATE).toBe("https://nextap-staging-owner.team.workers.dev/owner/invitations/{{token}}");
     expect(owner.vars.PUBLIC_PROFILE_ORIGIN).toBe("https://nextap-staging-staff.team.workers.dev");
     expect(staff.triggers?.crons).toEqual(["*/5 * * * *", "0 * * * *"]);
@@ -125,7 +130,6 @@ describe("staging Workers' config", () => {
 
   it("checks the Access settings and requires them for a deploy", () => {
     expect(() => stagingSettings({ ...full, STAGING_ACCESS_ISSUER: "https://evil.example.com" })).toThrow(/cloudflareaccess/);
-    expect(() => stagingSettings({ ...full, STAGING_OWNER_ACCESS_AUD: aud("a") })).toThrow(/two Access applications/);
     expect(() => stagingSettings({ ...full, STAGING_STAFF_ACCESS_AUD: "short" })).toThrow(/audience tag/);
     expect(() => stagingSettings({}, { requireAccess: true })).toThrow(/missing STAGING_ACCESS_ISSUER/);
     const local = config("staff", {});
@@ -145,5 +149,13 @@ describe("staging secrets plan", () => {
   it("never replaces a key only one Worker holds, and uses given values", () => {
     expect(stagingSecretPlan({ staff: all, owner: [] }, {}).loyalty).toBe("stop");
     expect(stagingSecretPlan({ staff: [], owner: [] }, { LOYALTY_PHONE_KEY: "x".repeat(40) }).loyalty).toBe("provided");
+  });
+});
+
+describe("removing the old owner Access app", () => {
+  it("picks only the app named exactly \"NexTap staging owners\"", () => {
+    expect(ownerAccessAppIds([{ name: "NexTap staging staff", id: "s" }, { name: "NexTap staging owners", id: "o" },
+      { name: "NexTap staging owners (copy)", id: "c" }, { name: "nexTap staging owners", id: "l" }])).toEqual(["o"]);
+    expect(ownerAccessAppIds([])).toEqual([]);
   });
 });

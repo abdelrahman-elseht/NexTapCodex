@@ -1,7 +1,9 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type { Context, MiddlewareHandler } from "hono";
+import { getCookie } from "hono/cookie";
 import type { AppVariables, Env, OwnerActor, StaffRole } from "../env";
 import { roleCapabilities } from "./capabilities";
+import { OWNER_SESSION_COOKIE, ownerSessionClaims } from "./owner-sign-in";
 
 const validRoles = new Set<StaffRole>(["administrator", "publisher", "editor", "inventory", "auditor"]);
 export const localOwnerDemo = {
@@ -58,7 +60,7 @@ export async function verifyOwnerIdentityToken(
   }
 }
 
-/** Owner Access authentication is independent from staff roles and grants. */
+/** Owner authentication (emailed-code session) is independent from staff roles and grants. */
 export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: AppVariables }> = async (context, next) => {
   const demoConfigPresent = context.env.LOCAL_OWNER_DEMO !== undefined ||
     context.env.LOCAL_OWNER_DEMO_DATABASE_NAME !== undefined || context.env.LOCAL_OWNER_DEMO_PERSIST_DIRECTORY !== undefined;
@@ -117,7 +119,8 @@ export const authenticateOwner: MiddlewareHandler<{ Bindings: Env; Variables: Ap
   await next();
 };
 
-/** Owner claims for a request: the local test-auth headers when local test auth is on, otherwise a verified Access assertion. */
+/** Owner claims for a request: the local test-auth headers when local test auth is on, otherwise the emailed-code session
+ *  cookie (security/owner-sign-in.ts), otherwise a verified Access assertion where an older setup still configures one. */
 export async function resolveOwnerClaims(context: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<VerifiedOwnerClaims | null> {
   const { APP_ENV, LOCAL_TEST_AUTH, OWNER_ACCESS_ISSUER } = context.env;
   if (APP_ENV === "local" && LOCAL_TEST_AUTH === "true") {
@@ -127,6 +130,8 @@ export async function resolveOwnerClaims(context: Context<{ Bindings: Env; Varia
     const emailKey = email ? canonicalOwnerEmail(email) : null;
     return issuer && subject && email && emailKey ? { issuer, subject, email, emailKey } : null;
   }
+  const session = await ownerSessionClaims(context.env.DB, getCookie(context, OWNER_SESSION_COOKIE, "host"));
+  if (session) return session;
   return resolveVerifiedOwnerClaims(context);
 }
 

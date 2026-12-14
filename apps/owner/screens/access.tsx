@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LockKeyhole, Building2, FileText } from "lucide-react";
 import { ownerRequest, OwnerAccessError } from "../api";
+import { noteOwnerAnswer } from "../session";
 import { labels, pathFor, asError, LocalDemoOwnerNotice, roleLabel } from "../ui";
 import type { DiscoveryBusiness } from "../types";
 import { Button } from "@/apps/shared/components/ui/button";
@@ -322,7 +323,11 @@ export function InvitationBlocked({ locale }: { locale: "en" | "ar" }) {
         credentials: "same-origin",
         body: JSON.stringify({ token }),
       });
-      if (!response.ok) throw new Error("invitation_redemption_failed");
+      if (!response.ok) {
+        // A signed-out phone gets the emailed-code sign-in; after it, this page reloads and the owner taps again.
+        noteOwnerAnswer(response.status, await response.json().catch(() => null));
+        throw new Error("invitation_redemption_failed");
+      }
       navigate("/", { replace: true });
     } catch {
       setStatus("error");

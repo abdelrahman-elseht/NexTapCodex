@@ -1,6 +1,6 @@
 // Owns the invitation email's words and markup: subject, HTML and plain text, in English or Arabic.
-// Excludes sending (invitation-delivery.ts owns the outbox and the Resend call) and the sign-in code email, which
-// Cloudflare Access sends with its own fixed content.
+// Excludes sending (invitation-delivery.ts owns the outbox and the Resend call) and the sign-in code email
+// (sign-in-code-email.ts, sent by security/owner-sign-in.ts in the same look).
 
 export type InvitationEmailLocale = "en" | "ar";
 

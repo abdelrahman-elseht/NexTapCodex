@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { withProfileDraftDefaults } from "./profile-ui/profile-draft-defaults";
 import { ZodError } from "zod";
 import domainRoutes from "./routes/domain";
+import ownerSignInRoutes from "./routes/owner-sign-in";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
 import type { AppVariables, Env } from "./env";
 import type { Context } from "hono";
@@ -374,6 +375,8 @@ app.post("/admin/businesses/:businessId/pages/:pageId/rollback", authenticateSta
 });
 
 app.route("/", loyaltyFreeRoutes);
+// Owner sign-in comes before domain.ts's cashier gate, so a cashier phone whose session ran out can sign in again.
+app.route("/", ownerSignInRoutes);
 app.route("/", domainRoutes);
 
 app.notFound((context) => context.json({ error: "not_found", requestId: context.get("requestId") }, 404));

@@ -1,6 +1,7 @@
 // Owns owner endpoint paths, revision fences and typed transport; excludes identity issuance and Worker policy.
 import { ApiRequestError, createApiClient } from "@/apps/shared/api-client";
 import { noteCounterLocked } from "./counter-mode";
+import { noteOwnerAnswer } from "./session";
 import { hasOwnerErrorText, ownerErrorText } from "./error-text";
 
 export class OwnerAccessError extends Error {
@@ -147,6 +148,7 @@ const api = createApiClient({
     lastFailureBody = response.ok ? null : await response.clone().json().catch(() => null);
     learnFences(input, response);
     noteCounterLocked(response.status);
+    noteOwnerAnswer(response.status, lastFailureBody);
     return response;
   },
 });
