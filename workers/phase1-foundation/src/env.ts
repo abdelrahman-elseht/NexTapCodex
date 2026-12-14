@@ -17,6 +17,8 @@ export interface Env {
   DIAGNOSTICS_ENABLED: string;
   CLOUDFLARE_ACCESS_ISSUER?: string;
   CLOUDFLARE_ACCESS_AUD?: string;
+  // Optional, older setups only: owners now sign in by emailed code (security/owner-sign-in.ts). When both are set, a
+  // Cloudflare Access owner token is still accepted after the session cookie.
   OWNER_ACCESS_ISSUER?: string;
   OWNER_ACCESS_AUD?: string;
   DB: D1Database;
@@ -48,6 +50,8 @@ export interface Env {
   PAGER_IP_LIMITER?: RateLimit;
   PAGER_PAGE_LIMITER?: RateLimit;
   PAGER_DEDUPE_LIMITER?: RateLimit;
+  // Holds each network address's owner sign-in code requests and code checks (routes/owner-sign-in.ts).
+  OWNER_SIGN_IN_IP_LIMITER?: RateLimit;
   // Secret (at least 32 characters) that signs loyalty phone hashes (domain/loyalty-keys.ts). Local runs use a fixed demo
   // key when unset; anywhere else loyalty answers loyalty_not_configured until it is set.
   LOYALTY_PHONE_KEY?: string;

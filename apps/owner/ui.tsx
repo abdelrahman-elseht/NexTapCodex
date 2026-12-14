@@ -28,7 +28,7 @@ export const labels = {
     actions: "Open action palette",
     switchLanguage: "العربية",
     signInBlocked:
-      "Sign in through your business’s Cloudflare Access owner link with the email address that received this invitation, then redeem it here.",
+      "Tap the button below. If you are not signed in yet, we will email a sign-in code to the address that received this invitation, then you can redeem it here.",
     invitationFailed:
       "This invitation could not be redeemed. Check that you signed in with the invited email and that the invitation is still active, then ask the business owner to resend it if needed.",
     redeemInvitation: "Redeem invitation",
@@ -37,15 +37,15 @@ export const labels = {
     blockedTitle: "Business access required",
     demoAccessTitle: "Choose a demo page",
     blockedBody:
-      "Sign in through the owner app link provided by your business. Use the verified email associated with your business access.",
+      "Sign in with the email address your invitation was sent to. We email you a 6-digit code.",
     ownerRecovery:
-      "If you own this business and no page appears, ask NexTap support to map the email you use for Cloudflare Access to an active owner membership. If you were invited as a collaborator, ask the business owner to invite that same email and assign page access. After your access is updated, return here and retry.",
+      "If you own this business and no page appears, ask NexTap support to link the email you sign in with to an active owner membership. If you were invited as a collaborator, ask the business owner to invite that same email and assign page access. After your access is updated, return here and retry.",
     discoveryUnavailable:
-      "We could not read your business access list. Check that you are signed in through the business Access-protected owner app, then retry. If the problem continues, ask NexTap support to check the owner service connection.",
+      "We could not read your business access list. Check that you are signed in, then retry. If the problem continues, ask NexTap support to check the owner service connection.",
     sessionRequired:
-      "Your Cloudflare Access session is missing or expired. Open the owner app through your business Access link, sign in with the email associated with your access, then retry here.",
+      "You are signed out on this phone. Sign in again with the email code, then retry here.",
     identityNotMapped:
-      "Cloudflare Access sign-in succeeded, but this email is not mapped to an active business membership. If you own the business, ask NexTap support to map your verified Access identity to an owner membership. If you are a collaborator, ask the business owner to invite this email and assign a page.",
+      "You are signed in, but this email is not linked to an active business membership. If you own the business, ask NexTap support to link this email to an owner membership. If you are a collaborator, ask the business owner to invite this email and assign a page.",
     demoOwnerNotice:
       "Local demo owner — synthetic data only. Changes in this session stay in the isolated local demo environment.",
   },
@@ -65,7 +65,7 @@ export const labels = {
     actions: "فتح قائمة الإجراءات",
     switchLanguage: "English",
     signInBlocked:
-      "سجّل الدخول عبر رابط المالك المحمي بـ Cloudflare Access باستخدام البريد الإلكتروني الذي تلقى هذه الدعوة، ثم استردها هنا.",
+      "اضغط الزر أدناه. إذا لم تكن مسجلًا الدخول بعد، فسنرسل رمز دخول إلى البريد الذي تلقى هذه الدعوة، ثم يمكنك استردادها هنا.",
     invitationFailed:
       "تعذر استرداد الدعوة. تحقق من تسجيل الدخول بالبريد المدعو وأن الدعوة ما زالت فعالة، ثم اطلب من مالك النشاط إعادة إرسالها عند الحاجة.",
     redeemInvitation: "استرداد الدعوة",
@@ -74,15 +74,15 @@ export const labels = {
     blockedTitle: "يلزم الوصول إلى النشاط التجاري",
     demoAccessTitle: "اختر صفحة تجريبية",
     blockedBody:
-      "سجّل الدخول عبر رابط تطبيق المالك الذي زوّدك به نشاطك التجاري، باستخدام البريد الإلكتروني الموثق المرتبط بصلاحية الوصول.",
+      "سجّل الدخول بالبريد الإلكتروني الذي وصلتك عليه الدعوة. سنرسل لك رمزًا من 6 أرقام.",
     ownerRecovery:
-      "إذا كنت مالك النشاط ولم تظهر أي صفحة، فاطلب من دعم NexTap ربط البريد الذي تستخدمه في Cloudflare Access بعضوية مالك نشطة. إذا دُعيت كمتعاون، فاطلب من مالك النشاط دعوة البريد نفسه وتعيين صلاحية الصفحة. بعد تحديث الصلاحية، عُد إلى هنا وأعد المحاولة.",
+      "إذا كنت مالك النشاط ولم تظهر أي صفحة، فاطلب من دعم NexTap ربط البريد الذي تسجل الدخول به بعضوية مالك نشطة. إذا دُعيت كمتعاون، فاطلب من مالك النشاط دعوة البريد نفسه وتعيين صلاحية الصفحة. بعد تحديث الصلاحية، عُد إلى هنا وأعد المحاولة.",
     discoveryUnavailable:
-      "تعذر قراءة قائمة صلاحياتك للنشاط التجاري. تأكد من تسجيل الدخول عبر تطبيق المالك المحمي بـ Access ثم أعد المحاولة. إذا استمرت المشكلة، فاطلب من دعم NexTap التحقق من اتصال خدمة المالك.",
+      "تعذر قراءة قائمة صلاحياتك للنشاط التجاري. تأكد من تسجيل الدخول ثم أعد المحاولة. إذا استمرت المشكلة، فاطلب من دعم NexTap التحقق من اتصال خدمة المالك.",
     sessionRequired:
-      "جلسة Cloudflare Access غير موجودة أو انتهت صلاحيتها. افتح تطبيق المالك عبر رابط Access الخاص بنشاطك وسجّل الدخول بالبريد المرتبط بصلاحيتك، ثم أعد المحاولة هنا.",
+      "تم تسجيل خروجك على هذا الهاتف. سجّل الدخول مجددًا برمز البريد، ثم أعد المحاولة هنا.",
     identityNotMapped:
-      "تم تسجيل الدخول عبر Cloudflare Access، لكن هذا البريد غير مرتبط بعضوية نشطة في نشاط تجاري. إذا كنت المالك، فاطلب من دعم NexTap ربط هويتك الموثقة بعضوية مالك. وإذا كنت متعاوناً، فاطلب من مالك النشاط دعوة هذا البريد وتعيين صفحة له.",
+      "تم تسجيل الدخول، لكن هذا البريد غير مرتبط بعضوية نشطة في نشاط تجاري. إذا كنت المالك، فاطلب من دعم NexTap ربط هذا البريد بعضوية مالك. وإذا كنت متعاوناً، فاطلب من مالك النشاط دعوة هذا البريد وتعيين صفحة له.",
     demoOwnerNotice:
       "جلسة مالك تجريبية محلية — بيانات اصطناعية فقط. تبقى تغييرات هذه الجلسة ضمن بيئة العرض المحلية المعزولة.",
   },

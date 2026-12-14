@@ -11,10 +11,14 @@ export { OrderBookObject } from "./order-book-object";
 import app, { scheduled } from "./index";
 import { isOwnerAppPage } from "./demo-host";
 import type { Env } from "./env";
+import { publicStaticKey, serveStaticObject } from "./domain/public-static-serve";
 import type { ExecutionContext, ScheduledController } from "@cloudflare/workers-types";
 
 type HostedApp = "staff" | "owner";
-type HostedEnv = Env & { HOSTED_APP?: string };
+/** PUBLIC_HOST_FROM_R2 "true": the staff Worker also serves the guest page's static files (/b/<slug>, its photos, menu,
+ *  Wi-Fi QR and hashed site files) from PUBLIC_OUTPUT, standing in for the static host until the environment has a
+ *  hostname in front of R2. Staging sets it (scripts/build-staging-hosted.mjs); production never does. */
+type HostedEnv = Env & { HOSTED_APP?: string; PUBLIC_HOST_FROM_R2?: string };
 
 const hostedEnvironments = ["staging", "production"] as const;
 
@@ -37,6 +41,15 @@ export function withoutTestIdentity(request: Request): Request {
   return changed ? new Request(request, { headers }) : request;
 }
 
+/** A guest page file from PUBLIC_OUTPUT when this Worker stands in for the static host, or null to let the app answer. */
+export async function staticHostFile(request: Request, env: HostedEnv): Promise<Response | null> {
+  if (env.HOSTED_APP !== "staff" || env.PUBLIC_HOST_FROM_R2 !== "true") return null;
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const key = publicStaticKey(new URL(request.url).pathname);
+  if (!key) return null;
+  return serveStaticObject(env.PUBLIC_OUTPUT, key, request.headers.get("if-none-match") ?? undefined, request.method);
+}
+
 export default {
   async fetch(request: Request, env: HostedEnv, context: ExecutionContext): Promise<Response> {
     const problem = hostedConfigProblem(env);
@@ -47,6 +60,8 @@ export default {
     if (env.HOSTED_APP === "owner" && isOwnerAppPage(request)) {
       return env.ASSETS.fetch(new URL("/", request.url).toString()) as unknown as Response;
     }
+    const fromR2 = await staticHostFile(request, env);
+    if (fromR2) return fromR2;
     return app.fetch(withoutTestIdentity(request), env, context);
   },
   async scheduled(controller: ScheduledController, env: HostedEnv, context: ExecutionContext): Promise<void> {
