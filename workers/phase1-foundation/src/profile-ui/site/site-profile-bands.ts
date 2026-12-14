@@ -176,7 +176,8 @@ function locationsBand(model: Model, ed: EditorMarks): string {
     const tag = href ? "a" : "article";
     return [
       `<${tag} class="photo-card"${href ? ` href="${safeHref(href)}"` : ""}${itemAttr(ed, index)} style="width:323px; height:226px;"${analyticsAttr(model.analyticsActions, `branch:${index}`)}>`,
-      branch.image ? photo(branch.image, model) : "",
+      // A branch with no photo of its own shows the café's cover, so the card is never an empty grey box.
+      photo(hasImage(branch.image) ? branch.image! : { ...model.cover, alt: branch.name }, model),
       '<div class="tint"></div>',
       `<div class="ptxt" style="${inlineStart(model.language)}:12px; top:171px;">`,
       `<p dir="auto" class="os-sb body-lg text-1">${escapeHtml(branch.name)}</p>`,
