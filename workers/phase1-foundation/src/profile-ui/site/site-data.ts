@@ -131,7 +131,7 @@ export interface SiteCartSettings {
   /** Enabled order types in cart order; labels are localized, icons are picked by id in cart-order.js. */
   orderModes: Array<{ id: SiteOrderModeId; label: LocalizedText }>;
   /** Charges by order type, plus `deals`: the owner's switched-on checkout offers (cart-order.js applies them). */
-  charges: (OrderCharges & { deals?: OrderDeal[] }) | null;
+  charges: (OrderCharges & { deals?: OrderDeal[]; best?: 1 }) | null;
   /** WhatsApp destination for the order message (wa.me or api.whatsapp.com https URL); empty when the page has none. */
   whatsapp: string;
   /** Shop name and area printed on the receipt. */

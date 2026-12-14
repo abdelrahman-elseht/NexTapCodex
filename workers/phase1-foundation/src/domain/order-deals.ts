@@ -107,6 +107,14 @@ export function validateOrderDeals(value: unknown): asserts value is OrderDeal[]
 }
 
 /** The phone's local date as YYYY-MM-DD (the cart reads it the same way). */
+/**
+ * The page's stacking choice (profile-view field `orderDealsBestOnly`): absent means whole-order discounts (order_off) add up,
+ * true means only the biggest live one applies. Item offers and free delivery apply on top either way.
+ */
+export function validateOrderDealsBestOnly(value: unknown): asserts value is boolean | undefined {
+  if (value !== undefined && typeof value !== "boolean") throw new DomainError("invalid_order_deals", 422);
+}
+
 export function localDay(now: Date): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }

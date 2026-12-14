@@ -45,7 +45,7 @@
   // Charge amounts in minor units over the given lines ({ productId, priceMinor, qty }), as the old cart computed them, after the
   // live offers, all before service and tax: buy X get Y gives the cheapest units of the same items (or of freeIds) free or pct
   // off (buy 0: up to get units, every unit when get is 0); then order_off takes pct or amountMinor off what is left once it
-  // reaches the minimum; free delivery drops the delivery fee once the subtotal after offers reaches its minimum. deals lists
+  // reaches the minimum (each in turn, or only the biggest when charges.best); free delivery drops the delivery fee once the subtotal after offers reaches its minimum. deals lists
   // what applied (the deal with its minor); hint is what is left to add for free delivery.
   const amounts = (lines, charges, modeId, now = new Date()) => {
     const live = liveDeals(charges?.deals, now, modeId), deals = [], used = new Set();
@@ -62,10 +62,12 @@
         take(deal, got.slice(0, n).reduce((sum, price) => sum + Math.round(price * (pct || 100) / 100), 0));
       }
     }
+    let best = [, 0];
     for (const deal of live) {
-      const rest = gross - off;
-      if (deal.kind === 'order_off' && rest >= (deal.minSubtotalMinor || 0)) take(deal, Math.min(rest, deal.pct ? Math.round(rest * deal.pct / 100) : deal.amountMinor));
+      const rest = gross - off, minor = Math.min(rest, deal.pct ? Math.round(rest * deal.pct / 100) : deal.amountMinor);
+      if (deal.kind === 'order_off' && rest >= (deal.minSubtotalMinor || 0)) charges.best ? minor > best[1] && (best = [deal, minor]) : take(deal, minor);
     }
+    take(...best);
     const computed = profileCartRouting.calculateOrderCharges(
       [...lines.map((line) => ({ amountMinor: line.priceMinor, quantity: line.qty })), ...(off ? [{ amountMinor: -off }] : [])],
       chargeSettings(charges, modeId),

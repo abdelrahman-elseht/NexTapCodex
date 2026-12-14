@@ -17,7 +17,8 @@ export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSetti
   const offered: ReadonlyArray<string> = model.presentation?.preset.fulfilmentModes ?? ORDER_MODE_ORDER;
   // switched-on deals that have not ended ride with the charges; the phone checks dates and week days at checkout
   const deals = (model.orderDeals ?? []).filter((deal) => deal.on && !dealHasEnded(deal, new Date()));
-  const charges: SiteCartSettings["charges"] = deals.length ? { ...model.orderCharges, deals } : model.orderCharges ?? null;
+  // best: 1 when the owner unticked "whole-order discounts add up" (cart-order.js then keeps only the biggest one)
+  const charges: SiteCartSettings["charges"] = deals.length ? { ...model.orderCharges, deals, ...(model.orderDealsBestOnly ? { best: 1 as const } : {}) } : model.orderCharges ?? null;
   return {
     orderModes: ORDER_MODE_ORDER.filter((id) => offered.includes(id)).map((id) => ({ id, label: ORDER_MODE_LABELS[id] })),
     charges,

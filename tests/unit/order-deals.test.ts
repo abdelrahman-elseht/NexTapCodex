@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { dealIsLive, validateOrderDeals, verifiedOfferLines, type OrderDeal } from "../../workers/phase1-foundation/src/domain/order-deals";
+import { dealIsLive, validateOrderDeals, validateOrderDealsBestOnly, verifiedOfferLines, type OrderDeal } from "../../workers/phase1-foundation/src/domain/order-deals";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { siteCartSettings } from "../../workers/phase1-foundation/src/profile-ui/site/site-cart-settings";
 
@@ -74,6 +74,14 @@ describe("order deals validation", () => {
 });
 
 describe("site settings carry switched-on offers", () => {
+  it("carries the owner's best-only choice, and accepts only a yes or no for it", () => {
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver], orderDealsBestOnly: true }).charges).toMatchObject({ best: 1 });
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver] }).charges).not.toHaveProperty("best");
+    expect(() => validateOrderDealsBestOnly(undefined)).not.toThrow();
+    expect(() => validateOrderDealsBestOnly(false)).not.toThrow();
+    expect(() => validateOrderDealsBestOnly("yes")).toThrow();
+  });
+
   it("adds live deals beside the charges and leaves off ones out", () => {
     const charges = siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver, { ...bogo, on: false }] }).charges;
     expect(charges?.deals).toEqual([freeOver]);
@@ -133,6 +141,22 @@ describe("cart applies the offers", () => {
     expect(cart.amounts([latte(1)], { delivery: {}, deals: [pickupOnly] }, "delivery", friday).deals).toEqual([]);
     const evening = { ...pickupOnly, hours: [1080, 1200] };
     expect(cart.amounts([latte(1)], { pickup: {}, deals: [evening] }, "pickup", friday).deals).toEqual([]);
+  });
+
+  it("adds whole-order discounts up by default, and gives only the biggest when the owner unticked that", () => {
+    const tenPct = { id: "p", kind: "order_off", on: true, pct: 10 };
+    const fifty = { id: "m", kind: "order_off", on: true, amountMinor: 1_500 };
+    const deals = [bogo, tenPct, fifty];
+    // the pair leaves 5000: stacked, 10% (500) then 1500 off what is left; best only, the 1500 alone; the item offer stays
+    const stacked = cart.amounts([latte(2)], { pickup: {}, deals }, "pickup", friday);
+    expect(stacked.deals.map((deal) => deal.minor)).toEqual([5_000, 500, 1_500]);
+    const best = cart.amounts([latte(2)], { pickup: {}, deals, best: 1 }, "pickup", friday);
+    expect(best.deals.map((deal) => [deal.kind, deal.minor])).toEqual([["buy_get", 5_000], ["order_off", 1_500]]);
+    expect(best.subtotalMinor).toBe(3_500);
+    // the 10% wins on a bigger order, and free delivery still applies on top
+    const big = cart.amounts([latte(10)], { delivery: { deliveryFeeMinor: 300 }, deals: [tenPct, fifty, { ...freeOver, minSubtotalMinor: 0 }], best: 1 }, "delivery", friday);
+    expect(big.deals.map((deal) => [deal.kind, deal.minor])).toEqual([["order_off", 5_000], ["free_delivery", 300]]);
+    expect(cart.amounts([latte(1)], { pickup: {}, deals: [{ ...fifty, minSubtotalMinor: 9_000 }], best: 1 }, "pickup", friday).deals).toEqual([]);
   });
 
   it("names offers by the owner's name, else a made-up label like the server's", () => {

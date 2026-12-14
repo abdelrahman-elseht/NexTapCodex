@@ -111,6 +111,8 @@ export interface BusinessProfileViewModel {
   orderCharges?: OrderCharges;
   /** Owner-made checkout offers (free delivery, buy X get Y); the cart applies the live ones (domain/order-deals.ts). */
   orderDeals?: OrderDeal[];
+  /** True: only the biggest whole-order discount applies; absent: they add up (domain/order-deals.ts validateOrderDealsBestOnly). */
+  orderDealsBestOnly?: boolean;
   /** Stable published page identifier used only for selected interaction summaries. */
   analyticsPageId?: string;
   /** Action keys selected for analytics on this profile. */

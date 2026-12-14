@@ -1,17 +1,20 @@
 // Owns the owner's checkout offers editor (profile-view `orderDeals`), shown under the order charges: a builder where any offer
 // is a reward (free delivery, items free or a percent off, or a percent or amount off the whole order) plus conditions (minimum
 // order, order types, week days, hours, first and last day), started from a ready-made shortcut or from scratch, with a plain
-// sentence under each offer and a switch to turn it on or off. Excludes the draft model, shortcuts and sentence
+// sentence under each offer and a switch to turn it on or off. Every yes/no or pick-many choice is a checkbox (items, order
+// types, days, free, other items), and one checkbox under the list says whether whole-order discounts add up (ticked, the
+// default) or only the biggest applies (`orderDealsBestOnly`). Excludes the draft model, shortcuts and sentence
 // (order-deal-builder.ts), validation and the "on now" rule (Worker domain/order-deals.ts), the cart math (public site
 // cart-order.js) and saving the profile (the screen commits the model). The model changes only while every offer is complete.
 import { useEffect, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
+import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
 import { MAX_ORDER_DEALS, dealHasEnded, dealIsLive, validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
 import { pick } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { loadCatalog, type CatalogState } from "./catalog-api";
-import { Chips, Field, Segmented, Switch } from "./controls";
+import { Field, Segmented, Switch } from "./controls";
 import { currencyLabel, pageCurrency } from "./currency";
 import { SHORTCUTS, SHORTCUT_LABELS, dealOf, dealSentence, draftFromShortcut, draftOf, type DealDraft, type Shortcut } from "./order-deal-builder";
 import type { EditorProps } from "./types";
@@ -64,14 +67,38 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
       : dealIsLive(result, now) ? say("On now", "يعمل الآن") : say("Not on right now", "لا يعمل الآن");
   }
 
-  /** Item chips with one quick button per category that adds all its items. */
+  /** One checkbox per option, two or three to a row; a plain function so focus stays on the box that was ticked. */
+  function checks<T extends string>(label: string, options: Array<{ value: T; label: string }>, selected: T[], onSet: (next: T[]) => void) {
+    return (
+      <fieldset className="grid gap-1">
+        <legend className="text-sm font-medium">{label}</legend>
+        <div className="grid grid-cols-2 gap-x-3 sm:grid-cols-3">
+          {options.map((option) => (
+            <label key={option.value} className="flex min-h-11 items-center gap-2 text-sm">
+              <Checkbox checked={selected.includes(option.value)}
+                onCheckedChange={(next) => onSet(next ? [...selected, option.value] : selected.filter((value) => value !== option.value))} />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
+  function check(label: string, checked: boolean, onSet: (next: boolean) => void) {
+    return (
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <Checkbox checked={checked} onCheckedChange={(next) => onSet(Boolean(next))} />{label}
+      </label>
+    );
+  }
+
+  /** Item checkboxes with one quick button per category that ticks all its items. */
   // A plain function (not a component), so the chips keep their focus when a toggle re-renders the editor.
   function itemPicker(id: string, label: string, selected: string[], onSet: (ids: string[]) => void) {
     if (!catalog) return <p role="status" className="text-sm text-muted-foreground">{say("Loading items", "جار تحميل المنتجات")}</p>;
     const ids = [...catalog.products.map((product) => product.id), ...selected.filter((pid) => !catalog.products.some((product) => product.id === pid))];
     return (
       <div className="grid gap-2" id={id}>
-        <p className="text-sm font-medium">{label}</p>
         {catalog.categories.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {catalog.categories.map((category) => {
@@ -86,8 +113,7 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
             })}
           </div>
         )}
-        <Chips label={label} selected={selected} options={ids.map((pid) => ({ value: pid, label: itemName(pid) }))}
-          onToggle={(pid, next) => onSet(next ? [...selected, pid] : selected.filter((entry) => entry !== pid))} />
+        {checks(label, ids.map((pid) => ({ value: pid, label: itemName(pid) })), selected, onSet)}
       </div>
     );
   }
@@ -136,18 +162,13 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
                     </div>
                     {itemPicker(`${id}-items`, draft.buy === "0" ? say("Items with the offer", "المنتجات في العرض") : say("Items they buy (any mix counts)", "المنتجات التي يشتريها (أي مزيج)"),
                       draft.productIds, (productIds) => edit(draft.id, { productIds }))}
-                    {draft.buy !== "0" && (
-                      <Segmented label={say("Which items they get", "ما المنتجات التي يحصل عليها")} value={draft.other ? "other" : "same"}
-                        options={[{ value: "same", label: say("More of the same", "من نفس المنتجات") }, { value: "other", label: say("Other items", "منتجات أخرى") }]}
-                        onChange={(value) => edit(draft.id, { other: value === "other" })} />
-                    )}
+                    {draft.buy !== "0" && check(say("They get other items (not more of the same)", "يحصل على منتجات أخرى (ليست من نفس المنتجات)"), draft.other, (other) => edit(draft.id, { other }))}
                     {draft.buy !== "0" && draft.other && (
                       itemPicker(`${id}-free`, say("Items they get", "المنتجات التي يحصل عليها"), draft.freeIds, (freeIds) => edit(draft.id, { freeIds }))
                     )}
                     <div className="grid grid-cols-2 items-end gap-3">
-                      <Segmented label={say("Free or a percent off", "مجانًا أو بخصم")} value={draft.free ? "free" : "pct"}
-                        options={[{ value: "free", label: say("Free", "مجانًا") }, { value: "pct", label: say("% off", "خصم %") }]}
-                        onChange={(value) => edit(draft.id, { free: value === "free", ...(value === "pct" && !draft.pct ? { pct: "50" } : {}) })} />
+                      {check(say("Free (untick for a percent off)", "مجانًا (أزل العلامة لخصم بنسبة)"), draft.free,
+                        (free) => edit(draft.id, { free, ...(!free && !draft.pct ? { pct: "50" } : {}) }))}
                       {!draft.free && (
                         <Field id={`${id}-pct`} label={say("Percent off", "نسبة الخصم")}>
                           <Input id={`${id}-pct`} inputMode="numeric" value={draft.pct} onChange={(event) => edit(draft.id, { pct: event.target.value.replace(/\D/g, "").slice(0, 2) })} className="min-h-11" />
@@ -170,12 +191,10 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
                 <Field id={`${id}-min`} label={say(`Minimum order (${unit}, optional)`, `الحد الأدنى للطلب (${unit}، اختياري)`)}>
                   <Input id={`${id}-min`} inputMode="decimal" value={draft.min} onChange={(event) => edit(draft.id, { min: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" />
                 </Field>
-                <Chips label={say("Order types (none picked means all)", "أنواع الطلب (بدون اختيار يعني الكل)")} selected={draft.modes}
-                  options={MODES.map(([value, en, ar]) => ({ value, label: say(en, ar) }))}
-                  onToggle={(value, next) => edit(draft.id, { modes: next ? [...draft.modes, value] : draft.modes.filter((mode) => mode !== value) })} />
-                <Chips label={say("Days (none picked means every day)", "الأيام (بدون اختيار يعني كل يوم)")} selected={draft.days}
-                  options={DAYS.map(([value, en, ar]) => ({ value, label: say(en, ar) }))}
-                  onToggle={(value, next) => edit(draft.id, { days: next ? [...draft.days, value] : draft.days.filter((day) => day !== value) })} />
+                {checks(say("Order types (none ticked means all)", "أنواع الطلب (بدون علامة يعني الكل)"), MODES.map(([value, en, ar]) => ({ value, label: say(en, ar) })),
+                  draft.modes, (modes) => edit(draft.id, { modes }))}
+                {checks(say("Days (none ticked means every day)", "الأيام (بدون علامة يعني كل يوم)"), DAYS.map(([value, en, ar]) => ({ value, label: say(en, ar) })),
+                  draft.days, (days) => edit(draft.id, { days }))}
                 <div className="grid grid-cols-2 gap-3">
                   <Field id={`${id}-hfrom`} label={say("From time (optional)", "من الساعة (اختياري)")}><Input id={`${id}-hfrom`} type="time" value={draft.hourFrom} onChange={(event) => edit(draft.id, { hourFrom: event.target.value })} className="min-h-11" /></Field>
                   <Field id={`${id}-hto`} label={say("To time (optional)", "إلى الساعة (اختياري)")}><Input id={`${id}-hto`} type="time" value={draft.hourTo} onChange={(event) => edit(draft.id, { hourTo: event.target.value })} className="min-h-11" /></Field>
@@ -192,6 +211,13 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
           </article>
         );
       })}
+      {drafts.length > 0 && (
+        <div className="grid gap-1">
+          {check(say("Whole-order discounts add up", "خصومات الطلب كله تُجمع معًا"), !model.orderDealsBestOnly,
+            (stack) => onChange({ ...model, orderDealsBestOnly: stack ? undefined : true } as ProfileModel))}
+          <p className="text-xs text-muted-foreground">{say("Untick to give only the biggest one when an order fits two. Item offers and free delivery still apply on top.", "أزل العلامة ليحصل الطلب على أكبر خصم فقط عندما يناسب خصمين. عروض المنتجات والتوصيل المجاني تُطبَّق فوقه دائمًا.")}</p>
+        </div>
+      )}
       {drafts.length < MAX_ORDER_DEALS && (
         <div className="grid gap-2">
           <p className="text-sm font-medium">{say("Add an offer: pick a ready-made one, then change anything", "أضف عرضًا: اختر عرضًا جاهزًا ثم غيّر ما تريد")}</p>
