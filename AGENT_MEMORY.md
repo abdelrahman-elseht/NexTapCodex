@@ -9,5 +9,4 @@ Traceability: docs/implementation/TRACEABILITY.md.
 ## Owner's working rules (Sara, 2026-12-14)
 
 - Reply to the owner in English, short.
-- Cloudflare reads: the Cloudflare connector is fine for read-only checks (for example counting rows on staging). Anything that writes, and anything that must be on record (the restore drill, the nightly totals check for the plan), runs as a GitHub workflow job with the environment's secret ([RELEASE.md](infra/cloudflare/RELEASE.md)): on the demo branch for the demo, by a PR into `release/staging` that the owner merges for staging. Never `production.yml`.
-- Cloudflare keys live only as GitHub environment secrets; never ask for one or put one in chat.
+- Cloudflare data access and keys: [ARCHITECTURE.md](docs/ARCHITECTURE.md), "Local, staging, and production parity".
