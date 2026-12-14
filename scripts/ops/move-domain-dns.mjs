@@ -37,6 +37,19 @@ if (mode === "add") {
     console.log(`ADD ${type} ${name} -> ${a.ok ? "ok" : `FAILED ${a.status} ${a.errors}`}`);
   }
   have = (await cf("GET", `/zones/${z.id}/dns_records?per_page=500`)).result || [];
+  // A zone added in the dashboard may come with scanned records: set ours to DNS-only with Hostinger's TTL, and (only
+  // while the zone is not active yet, so nothing is serving from it) remove records Hostinger does not have.
+  for (const r of have) {
+    const w = WANT.find(([t, n, c]) => t === r.type && n === r.name && norm(t, r.content) === norm(t, c));
+    if (w && (r.proxied !== false || r.ttl !== w[3])) {
+      const u = await cf("PATCH", `/zones/${z.id}/dns_records/${r.id}`, { proxied: false, ttl: w[3] });
+      console.log(`FIX ${r.type} ${r.name} -> ${u.ok ? "ok" : `FAILED ${u.status} ${u.errors}`}`);
+    } else if (!w && z.status !== "active") {
+      const d = await cf("DELETE", `/zones/${z.id}/dns_records/${r.id}`);
+      console.log(`REMOVE scanned ${r.type} ${r.name} -> ${d.ok ? "ok" : `FAILED ${d.status} ${d.errors}`}`);
+    }
+  }
+  have = (await cf("GET", `/zones/${z.id}/dns_records?per_page=500`)).result || [];
 }
 let bad = 0;
 for (const [type, name, content, ttl] of WANT) {
