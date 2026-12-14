@@ -1,5 +1,7 @@
-// One-off: put nextap.services on Cloudflare (Free) with the exact records Hostinger serves, all DNS-only.
-// MODE=add creates the zone if missing and adds any missing record; MODE=status only reads. Never prints a token.
+// One-off (Dec 13-14): put nextap.services on Cloudflare (Free) with the exact records Hostinger serves, all DNS-only.
+// MODE: status (read), add (create zone, add missing records, fix scanned ones), check (status + ask Cloudflare to
+// re-check the nameservers), diagnose (token and zones). The staging token has no zone rights but may make tokens, so
+// each run mints a 1-hour token with zone rights, uses it, and deletes it at the end (owner OK, Dec 14). Never prints a token.
 const ZONE = "nextap.services";
 const WANT = [
   ["A", "nextap.services", "216.198.79.1", 14400],
@@ -13,70 +15,94 @@ const WANT = [
   ["CNAME", "send.notify.nextap.services", "send.forge.rmta.net", 3600],
   ["TXT", "_dmarc.notify.nextap.services", "v=DMARC1; p=none;", 3600],
 ];
-const token = process.env.CLOUDFLARE_API_TOKEN, account = process.env.CLOUDFLARE_ACCOUNT_ID, mode = process.env.MODE || "status";
-if (!token || !account) { console.log("::error::token or account missing"); process.exit(1); }
+const WANT_GROUPS = ["Zone Write", "Zone Read", "DNS Write", "DNS Read", "Zone Settings Write", "Zone Settings Read", "Zone WAF Write", "Cache Settings Write", "Cache Purge", "Workers Routes Write", "SSL and Certificates Write"];
+const baseToken = process.env.CLOUDFLARE_API_TOKEN, account = process.env.CLOUDFLARE_ACCOUNT_ID, mode = process.env.MODE || "status";
+if (!baseToken || !account) { console.log("::error::token or account missing"); process.exit(1); }
+let token = baseToken;
 async function cf(method, route, body) {
   const r = await fetch(`https://api.cloudflare.com/client/v4${route}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   return { ok: r.ok && j.success !== false, status: r.status, result: j.result, errors: (j.errors || []).map((e) => `${e.code} ${e.message}`).join("; ") };
 }
 const norm = (t, c) => (t === "TXT" ? c.replace(/^"|"$/g, "") : c.replace(/\.$/, "").toLowerCase());
-if (mode === "diagnose") {
-  const accts = await cf("GET", "/accounts?per_page=50");
-  console.log(`ACCOUNTS ${accts.status} ${(accts.result || []).map((a) => `${a.name}=${a.id === account ? "SECRET_ACCOUNT" : "other"}`).join(", ")} ${accts.errors}`);
-  const allZones = await cf("GET", "/zones?per_page=50");
-  console.log(`ALL_ZONES ${allZones.status} ${(allZones.result || []).map((x) => `${x.name}:${x.status}:${x.account?.id === account ? "SECRET_ACCOUNT" : "other"}`).join(", ")} ${allZones.errors}`);
-  const byName = await cf("GET", `/zones?name=${ZONE}`);
-  console.log(`BY_NAME ${byName.status} ${(byName.result || []).map((x) => `${x.name}:${x.status}:${x.account?.name}`).join(", ")} ${byName.errors}`);
-  for (const route of ["/user/tokens/verify", `/accounts/${account}/tokens/verify`]) {
-    const v = await cf("GET", route);
-    console.log(`VERIFY ${route.replace(account, "<acct>")} ${v.status} ${v.result?.status ?? ""} ${v.errors}`);
-    if (v.ok && v.result?.id) {
-      const t = await cf("GET", route.replace("/verify", `/${v.result.id}`));
-      for (const pol of t.result?.policies || []) console.log(`POLICY ${pol.effect} ${(pol.permission_groups || []).map((g) => g.name).join(" | ")} ON ${Object.keys(pol.resources || {}).map((k) => k.replace(/[a-f0-9]{32}/, "<id>")).join(" ")}`);
-      if (!t.ok) console.log(`TOKEN_READ ${t.status} ${t.errors}`);
+const same = (r, [t, n, c]) => t === r.type && n === r.name && norm(t, r.content) === norm(t, c);
+
+async function mintTemp() {
+  const groups = (await cf("GET", "/user/tokens/permission_groups")).result || [];
+  const picked = groups.filter((g) => WANT_GROUPS.includes(g.name) && (g.scopes || []).some((sc) => sc.includes("zone")));
+  console.log(`TEMP_GROUPS ${picked.map((g) => g.name).join(" | ")}`);
+  const made = await cf("POST", "/user/tokens", {
+    name: `nextap-temp-domain-move-${Date.now()}`,
+    expires_on: new Date(Date.now() + 3600e3).toISOString().replace(/\.\d+Z$/, "Z"),
+    policies: [{ effect: "allow", permission_groups: picked.map((g) => ({ id: g.id })),
+      resources: { [`com.cloudflare.api.account.${account}`]: { "com.cloudflare.api.account.zone.*": "*" } } }],
+  });
+  if (!made.ok || !made.result?.value) throw new Error(`TEMP_TOKEN_FAILED ${made.status} ${made.errors}`);
+  console.log(`::add-mask::${made.result.value}`);
+  console.log("TEMP_TOKEN_MADE");
+  return made.result;
+}
+
+async function work() {
+  let z = (await cf("GET", `/zones?name=${ZONE}&account.id=${account}`)).result?.[0];
+  if (!z && mode === "add") {
+    const c = await cf("POST", "/zones", { name: ZONE, account: { id: account }, type: "full", jump_start: false });
+    if (!c.ok) throw new Error(`ZONE_CREATE_FAILED ${c.status} ${c.errors}`);
+    z = c.result; console.log("ZONE_CREATED");
+  }
+  if (!z) { console.log("NO_ZONE"); return; }
+  console.log(`ZONE status=${z.status} plan=${z.plan?.name} ns=${(z.name_servers || []).join(",")} original_ns=${(z.original_name_servers || []).join(",")}`);
+  const list = async () => (await cf("GET", `/zones/${z.id}/dns_records?per_page=500`)).result || [];
+  let have = await list();
+  if (mode === "add") {
+    for (const w of WANT) {
+      if (have.some((r) => same(r, w))) continue;
+      const [type, name, content, ttl] = w;
+      const a = await cf("POST", `/zones/${z.id}/dns_records`, { type, name, content: type === "TXT" ? `"${content}"` : content, ttl, proxied: false });
+      console.log(`ADD ${type} ${name} -> ${a.ok ? "ok" : `FAILED ${a.status} ${a.errors}`}`);
     }
-  }
-  process.exit(0);
-}
-let z = (await cf("GET", `/zones?name=${ZONE}&account.id=${account}`)).result?.[0];
-if (!z && mode === "add") {
-  const c = await cf("POST", "/zones", { name: ZONE, account: { id: account }, type: "full", jump_start: false });
-  if (!c.ok) { console.log(`ZONE_CREATE_FAILED ${c.status} ${c.errors}`); process.exit(1); }
-  z = c.result; console.log("ZONE_CREATED");
-}
-if (!z) { console.log("NO_ZONE"); process.exit(0); }
-console.log(`ZONE status=${z.status} plan=${z.plan?.name} ns=${(z.name_servers || []).join(",")} original_ns=${(z.original_name_servers || []).join(",")}`);
-let have = (await cf("GET", `/zones/${z.id}/dns_records?per_page=500`)).result || [];
-if (mode === "add") {
-  for (const [type, name, content, ttl] of WANT) {
-    if (have.some((r) => r.type === type && r.name === name && norm(type, r.content) === norm(type, content))) continue;
-    const a = await cf("POST", `/zones/${z.id}/dns_records`, { type, name, content: type === "TXT" ? `"${content}"` : content, ttl, proxied: false });
-    console.log(`ADD ${type} ${name} -> ${a.ok ? "ok" : `FAILED ${a.status} ${a.errors}`}`);
-  }
-  have = (await cf("GET", `/zones/${z.id}/dns_records?per_page=500`)).result || [];
-  // A zone added in the dashboard may come with scanned records: set ours to DNS-only with Hostinger's TTL, and (only
-  // while the zone is not active yet, so nothing is serving from it) remove records Hostinger does not have.
-  for (const r of have) {
-    const w = WANT.find(([t, n, c]) => t === r.type && n === r.name && norm(t, r.content) === norm(t, c));
-    if (w && (r.proxied !== false || r.ttl !== w[3])) {
-      const u = await cf("PATCH", `/zones/${z.id}/dns_records/${r.id}`, { proxied: false, ttl: w[3] });
-      console.log(`FIX ${r.type} ${r.name} -> ${u.ok ? "ok" : `FAILED ${u.status} ${u.errors}`}`);
-    } else if (!w && z.status !== "active") {
-      const d = await cf("DELETE", `/zones/${z.id}/dns_records/${r.id}`);
-      console.log(`REMOVE scanned ${r.type} ${r.name} -> ${d.ok ? "ok" : `FAILED ${d.status} ${d.errors}`}`);
+    have = await list();
+    for (const r of have) {
+      const w = WANT.find((x) => same(r, x));
+      if (w && (r.proxied !== false || r.ttl !== w[3])) {
+        const u = await cf("PATCH", `/zones/${z.id}/dns_records/${r.id}`, { proxied: false, ttl: w[3] });
+        console.log(`FIX ${r.type} ${r.name} -> ${u.ok ? "ok" : `FAILED ${u.status} ${u.errors}`}`);
+      } else if (!w && z.status !== "active") {
+        const d = await cf("DELETE", `/zones/${z.id}/dns_records/${r.id}`);
+        console.log(`REMOVE scanned ${r.type} ${r.name} -> ${d.ok ? "ok" : `FAILED ${d.status} ${d.errors}`}`);
+      }
     }
+    have = await list();
   }
-  have = (await cf("GET", `/zones/${z.id}/dns_records?per_page=500`)).result || [];
+  let bad = 0;
+  for (const w of WANT) {
+    const m = have.find((r) => same(r, w));
+    const okRow = m && m.ttl === w[3] && m.proxied === false;
+    if (!okRow) bad++;
+    console.log(`${okRow ? "MATCH" : "MISMATCH"} ${w[0]} ${w[1]} ttl=${m?.ttl} proxied=${m?.proxied}`);
+  }
+  for (const r of have) if (!WANT.some((w) => same(r, w))) { bad++; console.log(`EXTRA ${r.type} ${r.name} ${r.content}`); }
+  const ds = await cf("GET", `/zones/${z.id}/dnssec`);
+  console.log(`CF_DNSSEC ${ds.result?.status ?? ds.errors}`);
+  if (mode === "check" && z.status !== "active") {
+    const a = await cf("PUT", `/zones/${z.id}/activation_check`);
+    console.log(`ACTIVATION_CHECK ${a.ok ? "requested" : `${a.status} ${a.errors}`}`);
+  }
+  console.log(`SUMMARY want=${WANT.length} have=${have.length} problems=${bad}`);
 }
-let bad = 0;
-for (const [type, name, content, ttl] of WANT) {
-  const m = have.find((r) => r.type === type && r.name === name && norm(type, r.content) === norm(type, content));
-  const okRow = m && m.ttl === ttl && m.proxied === false;
-  if (!okRow) bad++;
-  console.log(`${okRow ? "MATCH" : "MISMATCH"} ${type} ${name} ttl=${m?.ttl} proxied=${m?.proxied}`);
+
+let temp = null;
+try {
+  temp = await mintTemp();
+  token = temp.value;
+  await new Promise((r) => setTimeout(r, 5000));
+  await work();
+} catch (e) {
+  console.log(String(e.message || e)); process.exitCode = 1;
+} finally {
+  if (temp?.id) {
+    token = baseToken;
+    const d = await cf("DELETE", `/user/tokens/${temp.id}`);
+    console.log(`TEMP_TOKEN_DELETED ${d.ok ? "ok" : `FAILED ${d.status} ${d.errors}`}`);
+  }
 }
-for (const r of have) if (!WANT.some(([t, n, c]) => t === r.type && n === r.name && norm(t, r.content) === norm(t, c))) { bad++; console.log(`EXTRA ${r.type} ${r.name} ${r.content}`); }
-const ds = await cf("GET", `/zones/${z.id}/dnssec`);
-console.log(`CF_DNSSEC ${ds.result?.status}`);
-console.log(`SUMMARY want=${WANT.length} have=${have.length} problems=${bad}`);

@@ -6,7 +6,7 @@ on:
     branches: [claude/project-thread-4ajxu0, claude/project-thread-yl8kz5]
   workflow_dispatch:
     inputs:
-      mode: { description: add or status, type: choice, options: [status, add, diagnose], default: status }
+      mode: { description: add or status, type: choice, options: [status, add, check], default: status }
 jobs:
   dns:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dns-add]') || contains(github.event.head_commit.message, '[dns-status]')
