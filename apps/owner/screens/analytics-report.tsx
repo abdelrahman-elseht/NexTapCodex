@@ -1,10 +1,12 @@
 // Owns the "Last 30 days" numbers: turns the owner tracking report into plain rows with names owners recognise.
-// Excludes loading (analytics.tsx) and the "What to track" settings (analytics-tracking.tsx).
+// Excludes loading (analytics.tsx). Every button and menu item is counted on tier 3 and 4 (analytics pack).
 import type { Locale } from "./catalog/catalog-model";
 import { labelFor, type TrackingOptions } from "./tracking/tracking-model";
 
 export type OwnerAnalyticsReport = {
   status?: string;
+  /** With status "not_in_plan": the tier that includes the analytics pack. */
+  requiredTier?: number;
   /** The newest local day in the nightly totals; null before the page's first night. */
   countedThrough?: string | null;
   report?: { actions?: Array<{ action: string; count: number }>; products?: Array<{ productId: string; count: number }> };
@@ -13,7 +15,7 @@ export type ReportRow = { key: string; name: string; count: number };
 
 const copy = (locale: Locale, en: string, ar: string) => (locale === "en" ? en : ar);
 
-/** Names for tracked actions and products, taken from the "What to track" options. */
+/** Names for counted buttons and menu items, taken from the page's tracking options. */
 export function trackingNames(options: TrackingOptions | null, locale: Locale): Map<string, string> {
   const names = new Map<string, string>();
   for (const group of options?.groups ?? []) for (const option of group.options) {
@@ -50,7 +52,7 @@ export function AnalyticsReportView({ rows, locale, countedThrough }: { rows: Re
     </div>;
   }
   if (rows.length === 0) {
-    return <p role="status" className="text-sm text-muted-foreground">{copy(locale, "Pick what to track above, then numbers will show here.", "اختر ما تريد تتبعه بالأعلى، وستظهر الأرقام هنا.")}</p>;
+    return <p role="status" className="text-sm text-muted-foreground">{copy(locale, "No taps yet. Every button and menu item on your page is counted, and the numbers show here.", "لا ضغطات بعد. كل زر وصنف في صفحتك يُحسب، وتظهر الأرقام هنا.")}</p>;
   }
   return <div role="status" className="grid gap-2">
     <ul data-testid="owner-analytics-rows" className="grid gap-1 text-sm">
@@ -60,5 +62,13 @@ export function AnalyticsReportView({ rows, locale, countedThrough }: { rows: Re
       </li>)}
     </ul>
     <p data-testid="owner-analytics-counted" className="text-xs text-muted-foreground">{countedNote(countedThrough, locale)}</p>
+  </div>;
+}
+
+/** Shown when the business's tier has no analytics pack. */
+export function NotInPlan({ tier, locale }: { tier: number; locale: Locale }) {
+  return <div role="status" data-testid="owner-analytics-not-in-plan" className="grid gap-1 text-sm">
+    <p className="font-medium">{copy(locale, `Tap counts come with tier ${tier}`, `عدّ الضغطات متاح من الباقة ${tier}`)}</p>
+    <p className="text-muted-foreground">{copy(locale, "Tier 3 and 4 count every button and menu item on your page. Ask NexTap to change your plan.", "الباقتان 3 و4 تعدّان كل زر وصنف في صفحتك. اطلب من NexTap تغيير باقتك.")}</p>
   </div>;
 }

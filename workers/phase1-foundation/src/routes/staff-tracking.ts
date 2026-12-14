@@ -3,11 +3,11 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireCapability } from "../security/identity";
 import type { AppVariables, Env } from "../env";
-import { ownerTrackingOptions, saveTrackingSettings } from "../domain/owner-features";
+import { ownerTrackingOptions } from "../domain/owner-features";
 import { pageTapReport } from "../domain/taps";
 import { DomainError } from "../domain/errors";
 import { quoteCsvCell } from "./csv";
-import { auditLeadAccess, input, identifier, scope } from "./owner";
+import { auditLeadAccess, input } from "./owner";
 import { authorizeBusiness } from "../security/authorization";
 import { changeBusinessPlanTier, getBusinessPlanUsage } from "../domain/entitlements";
 type App = { Bindings: Env; Variables: AppVariables };
@@ -89,16 +89,6 @@ router.get(page + "/tracking/report", async (context) => {
   const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", fromDay: range.fromUtcDay, throughDay: range.throughUtcDay });
   return report ? context.json(report) : context.notFound();
-});
-
-router.put(page + "/tracking", async (context) => {
-  const denied = requireCapability(context, "edit");
-  if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: z.number().int().nonnegative(),
-    actions: z.array(z.string().min(1).max(140)).max(80),
-    productIds: z.array(identifier).max(80),
-  }).strict());
-  return context.json(await saveTrackingSettings(context.env.DB, { ...scope(context), ...body, updatedAt: new Date().toISOString() }));
 });
 
 router.put(page + "/wifi-form", async (context) => {

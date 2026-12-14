@@ -113,10 +113,12 @@ export interface BusinessProfileViewModel {
   orderDeals?: OrderDeal[];
   /** True: only the biggest whole-order discount applies; absent: they add up (domain/order-deals.ts validateOrderDealsBestOnly). */
   orderDealsBestOnly?: boolean;
-  /** Stable published page identifier used only for selected interaction summaries. */
+  /** Stable published page identifier used only for tap summaries. */
   analyticsPageId?: string;
-  /** Action keys selected for analytics on this profile. */
+  /** Action keys marked for the tap counter: every button on a T3/T4 page (analytics pack), none otherwise. */
   analyticsActions?: string[];
+  /** True on a T3/T4 page (analytics pack): the tap counter loads and counts buttons and menu items. */
+  analyticsEnabled?: boolean;
   /** Set when the business has loyalty stamps on: the checkout shows the optional WhatsApp number and this line under it. Absent when off. */
   loyalty?: PageLoyalty | null;
   paletteId?: ProfilePaletteId;

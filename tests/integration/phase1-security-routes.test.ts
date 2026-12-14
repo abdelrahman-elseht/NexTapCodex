@@ -133,10 +133,13 @@ describe("Phase 1 security route boundaries", () => {
     expect(await response.text()).not.toContain("phone");
   });
 
-  it("reports the page's own nightly tap totals, with 0 for tracked buttons nobody tapped", async () => {
+  it("reports the page's own nightly tap totals on tier 3, with 0 for buttons nobody tapped, and nothing below tier 3", async () => {
     await createFixtureBusiness();
-    await env.DB.prepare(`INSERT INTO page_tracking_settings(page_id,revision,selected_actions_json,selected_product_ids_json,updated_at)
-      VALUES ('security-page',1,'["phone","whatsapp"]','[]','2026-11-30')`).run();
+    const notInPlan = await app.request("/admin/businesses/security-business/pages/security-page/tracking/report?fromUtcDay=2026-11-01&throughUtcDay=2026-11-30", {
+      headers: { "x-local-test-staff": "test-admin" },
+    }, env);
+    expect(await notInPlan.json()).toMatchObject({ status: "not_in_plan", requiredTier: 3 });
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='security-business'").run();
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO page_tap_days(page_id,day,kind,item_id,taps,updated_at) VALUES
         ('security-page','2026-11-03','a','phone',2,'x'),('security-page','2026-11-04','a','phone',3,'x'),
@@ -149,7 +152,7 @@ describe("Phase 1 security route boundaries", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ businessId: "security-business", pageId: "security-page",
       trackingSource: "nextap-tap-counter", status: "available", countedThrough: "2026-11-04",
-      report: { actions: [{ action: "phone", count: 5 }, { action: "whatsapp", count: 0 }], products: [] } });
+      report: { actions: [{ action: "phone", count: 5 }, { action: "directions", count: 0 }, { action: "catalog", count: 0 }], products: [] } });
   });
 
   it("keeps health and enabled diagnostics free of secrets and object keys", async () => {

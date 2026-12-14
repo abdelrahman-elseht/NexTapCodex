@@ -45,7 +45,7 @@ describe("profile tracking render metadata", () => {
 
   afterEach(async () => { await miniflare?.dispose(); });
 
-  it("uses the stable page ID and clamped selected actions for preview and publication", async () => {
+  it("marks every button with the stable page ID on tier 3, and adds nothing below tier 3", async () => {
     const business = await app.request("/admin/businesses", {
       method: "POST", headers: authHeaders,
       body: JSON.stringify({ businessId: "tracking-render-business", name: "Tracking fixture", imagePlanTier: "T1" }),
@@ -57,8 +57,11 @@ describe("profile tracking render metadata", () => {
         language: "en", templateId: "profile-default", initialProfile: profile }),
     }, env);
     expect(page.status).toBe(201);
-    await env.DB.prepare(`INSERT INTO page_tracking_settings (page_id, selected_actions_json, selected_product_ids_json, updated_at)
-      VALUES (?, ?, '[]', '2026-11-30T00:00:00Z')`).bind("stable-page-id-42", JSON.stringify(["phone", "whatsapp", "directions", "reviews"])).run();
+    // Tier 1: no counted buttons and no tap counter.
+    const plain = await (await app.request("/local/preview/stable-page-id-42", { headers: authHeaders }, env)).text();
+    expect(plain).not.toContain("data-analytics-action=");
+    expect(plain).not.toContain('<script data-p="');
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='tracking-render-business'").run();
 
     const preview = await app.request("/local/preview/stable-page-id-42", { headers: authHeaders }, env);
     expect(preview.status).toBe(200);
@@ -80,7 +83,6 @@ describe("profile tracking render metadata", () => {
       const actions = [...new Set((html.match(/data-analytics-action="(?:phone|whatsapp|directions)"/g) ?? [])
         .map((action) => action.slice('data-analytics-action="'.length, -1)))];
       expect(actions.sort()).toEqual(["directions", "phone", "whatsapp"]);
-      expect(html).not.toContain('data-analytics-action="reviews"');
     }
     // The tap counter's beacon: on the published page, with the stable page ID.
     expect(publishedHtml).toContain('<script data-p="stable-page-id-42">');

@@ -1,20 +1,16 @@
-// Owns content-derived tracking choices and stable action IDs; persistence and route authorization stay in their existing modules.
+// Owns content-derived tracking: the stable action ids of a page's buttons (the analytics pack, tier plan 2026-12-14:
+// every button and menu item counted on T3/T4, no per-button limits and no owner selection). Route authorization stays in
+// the route modules; the counting itself is domain/taps.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { getEntitlements } from "./entitlements";
+import { featureMinimumTier, getEntitlements, tierHasFeature } from "./entitlements";
 
-const caps = [3, 10, 25, 80] as const;
 const socialPlatforms = ["instagram", "facebook", "tiktok", "x", "youtube", "linkedin", "snapchat", "telegram", "website", "other"] as const;
 type LocalizedLabel = { en: string; ar: string };
-export interface TrackingOption { id: string; label: LocalizedLabel; selected: boolean; kind: "action" | "product"; title?: LocalizedLabel; category?: LocalizedLabel; thumbnail?: { mediaAssetId: string; contentType: string } | null }
+export interface TrackingOption { id: string; label: LocalizedLabel; kind: "action" | "product"; title?: LocalizedLabel; category?: LocalizedLabel; thumbnail?: { mediaAssetId: string; contentType: string } | null }
 export interface TrackingOptionGroup { id: string; label: LocalizedLabel; options: TrackingOption[] }
-export interface TrackingOptions { revision: number; cap: number; actions: string[]; productIds: string[]; groups: TrackingOptionGroup[] }
-
-export function trackingCap(planTier: string | null): number {
-  const index = Number(planTier?.replace("T", "")) - 1;
-  if (!Number.isInteger(index) || index < 0 || index >= caps.length) throw new DomainError("plan_unconfigured", 409);
-  return caps[index]!;
-}
+/** The page's counted buttons and items with their names. `enabled` is false when the tier has no analytics pack. */
+export interface TrackingOptions { enabled: boolean; requiredTier: number; groups: TrackingOptionGroup[] }
 
 export function socialPlatform(link: { href?: string; icon?: string }): typeof socialPlatforms[number] {
   const source = `${link.href ?? ""} ${link.icon ?? ""}`.toLowerCase();
@@ -39,23 +35,11 @@ export function isTrackingActionId(value: string): boolean {
     new RegExp(`^social:(?:${socialPlatforms.join("|")})$`).test(value) || /^pay:[a-z0-9_]{1,30}$/.test(value);
 }
 
-export async function getTrackingOptions(db: D1Database, input: { businessId: string; pageId: string }): Promise<TrackingOptions> {
-  const page = await db.prepare(`SELECT p.language,b.plan_tier,
-      s.content_json FROM business_pages p JOIN businesses b ON b.id=p.business_id
-      LEFT JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
-      WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
-    .bind(input.pageId, input.businessId)
-    .first<{ language: string; plan_tier: string | null; content_json: string | null }>();
-  if (!page) throw new DomainError("page_not_found", 404);
-  const cap = trackingCap(page.plan_tier);
-  const saved = await db.prepare("SELECT revision,selected_actions_json AS actions,selected_product_ids_json AS products FROM page_tracking_settings WHERE page_id=?")
-    .bind(input.pageId).first<{ revision: number; actions: string; products: string }>();
-  const actions = saved ? JSON.parse(saved.actions) as string[] : [];
-  const productIds = saved ? JSON.parse(saved.products) as string[] : [];
-  const profile = page.content_json ? JSON.parse(page.content_json) as Record<string, unknown> : {};
+/** Every button the page's content has, grouped, as tracking action ids with their names. Pure. */
+export function pageActionGroups(profile: Record<string, unknown>, catalogAllowed: boolean): TrackingOptionGroup[] {
   const contact = record(profile.contact); const pageActions = record(profile.actions);
   const groups = emptyGroups();
-  const addAction = (groupId: string, id: string, label: LocalizedLabel) => groups.find((group) => group.id === groupId)!.options.push({ id, label, selected: actions.includes(id), kind: "action" });
+  const addAction = (groupId: string, id: string, label: LocalizedLabel) => groups.find((group) => group.id === groupId)!.options.push({ id, label, kind: "action" });
   if (nonempty(contact.phone)) addAction("contact", "phone", { en: "Phone", ar: "الهاتف" });
   if (nonempty(contact.whatsapp)) addAction("contact", "whatsapp", { en: "WhatsApp", ar: "واتساب" });
   if (nonempty(contact.vcard)) addAction("contact", "vcard", { en: "Save contact", ar: "حفظ جهة الاتصال" });
@@ -79,14 +63,35 @@ export async function getTrackingOptions(db: D1Database, input: { businessId: st
   });
   if (nonempty(record(profile.vodafoneCash).number) && !seenPayments.has("vodafone_cash")) addAction("payments", "pay:vodafone_cash", { en: "Vodafone Cash", ar: "فودافون كاش" });
   if (nonempty(pageActions.reviews) || array(profile.testimonials).length) addAction("page", "reviews", { en: "Reviews", ar: "التقييمات" });
-  const catalogAllowed = getEntitlements(page.plan_tier).catalog;
   if (catalogAllowed) addAction("page", "catalog", { en: "Catalog", ar: "الكتالوج" });
   if (record(profile.wifi).slug) addAction("page", "wifi", { en: "Wi-Fi", ar: "واي فاي" });
-  if (catalogAllowed) await addVisibleProducts(db, input, groups.find((group) => group.id === "products")!, productIds);
-  return { revision: saved?.revision ?? 0, cap, actions, productIds, groups };
+  return groups;
 }
 
-async function addVisibleProducts(db: D1Database, input: { businessId: string; pageId: string }, group: TrackingOptionGroup, selectedIds: string[]): Promise<void> {
+/** The action ids a page's buttons are marked with: all of them on a tier with the analytics pack, none otherwise. */
+export function analyticsActionsFor(planTier: string | null | undefined, profile: unknown): string[] {
+  if (!tierHasFeature(planTier, "analyticsPack")) return [];
+  return pageActionGroups(record(profile), getEntitlements(planTier).catalog).flatMap((group) => group.options.map(({ id }) => id));
+}
+
+/** The names of a page's counted buttons and menu items, for the owner and staff reports. */
+export async function getTrackingOptions(db: D1Database, input: { businessId: string; pageId: string }): Promise<TrackingOptions> {
+  const page = await db.prepare(`SELECT b.plan_tier, s.content_json FROM business_pages p JOIN businesses b ON b.id=p.business_id
+      LEFT JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
+      WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
+    .bind(input.pageId, input.businessId)
+    .first<{ plan_tier: string | null; content_json: string | null }>();
+  if (!page) throw new DomainError("page_not_found", 404);
+  const enabled = tierHasFeature(page.plan_tier, "analyticsPack");
+  const requiredTier = featureMinimumTier("analyticsPack");
+  if (!enabled) return { enabled, requiredTier, groups: [] };
+  const catalogAllowed = getEntitlements(page.plan_tier).catalog;
+  const groups = pageActionGroups(page.content_json ? record(JSON.parse(page.content_json)) : {}, catalogAllowed);
+  if (catalogAllowed) await addVisibleProducts(db, input, groups.find((group) => group.id === "products")!);
+  return { enabled, requiredTier, groups };
+}
+
+async function addVisibleProducts(db: D1Database, input: { businessId: string; pageId: string }, group: TrackingOptionGroup): Promise<void> {
   const effective = await db.prepare(`SELECT l.source_page_id AS id FROM branch_catalog_links l
     JOIN business_pages p ON p.id=l.page_id AND p.business_id=?
     JOIN business_pages source ON source.id=l.source_page_id AND source.business_id=? WHERE l.page_id=?`)
@@ -102,7 +107,7 @@ async function addVisibleProducts(db: D1Database, input: { businessId: string; p
     .bind(input.businessId, catalogPageId).all<{ id: string; title_json: string; image_asset_id: string | null; category_json: string | null; content_type: string | null }>();
   for (const row of rows.results ?? []) {
     const title = localized(row.title_json); const category = row.category_json ? localized(row.category_json) : { en: "Uncategorized", ar: "بدون فئة" };
-    group.options.push({ id: row.id, label: title, title, category, selected: selectedIds.includes(row.id), kind: "product",
+    group.options.push({ id: row.id, label: title, title, category, kind: "product",
       thumbnail: row.image_asset_id ? { mediaAssetId: row.image_asset_id, contentType: row.content_type ?? "image/avif" } : null });
   }
 }

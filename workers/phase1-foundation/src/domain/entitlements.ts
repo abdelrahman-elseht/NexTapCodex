@@ -45,6 +45,11 @@ export function featureMinimumTier(feature: PlanFeature): number {
   return featureFromTier[feature];
 }
 
+/** The tiers that include a feature, for SQL filters such as the tap rollup's page list. */
+export function tiersWithFeature(feature: PlanFeature): PlanTier[] {
+  return (Object.keys(plans) as PlanTier[]).filter((tier) => plans[tier].features[feature]);
+}
+
 /** True when the tier includes the feature; an unknown or missing tier has nothing beyond the home page. */
 export function tierHasFeature(planTier: string | null | undefined, feature: PlanFeature): boolean {
   return Boolean(planTier && Object.hasOwn(plans, planTier) && plans[planTier as PlanTier].features[feature]);

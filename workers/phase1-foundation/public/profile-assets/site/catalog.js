@@ -79,6 +79,7 @@
     const product = PRODUCTS.find((p) => p.id === o.cartProductId);
     if (product) {
       card.setAttribute('data-md-trigger', '');
+      card.dataset.i = product.id;
       card.setAttribute('aria-controls', 'item-sheet');
       card.setAttribute('role', 'button');
       card.setAttribute('aria-label', `${o.title}, ${o.price}`);
@@ -101,6 +102,7 @@
     card.setAttribute('data-md-trigger', '');
     card.setAttribute('aria-controls', 'item-sheet');
     card.dataset.part = 'surface';
+    card.dataset.i = p.id;   // the tap counter's item id (T3/T4 pages only load the counter)
     // A deal: the after price with the before price struck through beneath it, and the sticker on the photo.
     const pct = p.was ? Math.round((1 - p.price / p.was) * 100) : 0;
     const sticker = p.was ? stickerHTML(p, pct) : '';

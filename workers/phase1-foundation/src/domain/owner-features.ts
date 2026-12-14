@@ -1,9 +1,7 @@
-// Owns branch tracking and Wi-Fi lead invariants; excludes authentication, rendering, and GA4 credentials.
+// Owns Wi-Fi lead invariants and the owner read of the counted buttons and items; excludes authentication and rendering.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { getTrackingOptions, isTrackingActionId, trackingCap, type TrackingOptions } from "./profile-tracking";
-
-export type TrackedAction = string;
+import { getTrackingOptions, type TrackingOptions } from "./profile-tracking";
 
 export interface WifiFormField {
   name: string; type: "text" | "email" | "phone" | "number"; required: boolean; label: string;
@@ -84,65 +82,10 @@ async function assertOwnerWifiPage(db: D1Database, input: {
   if (row?.allowed !== 1) throw new DomainError("forbidden",403);
 }
 
-export async function trackingSelectionForPublication(db: D1Database, input: {
-  businessId: string; pageId: string; eligibleProductIds: string[];
-}): Promise<{ actions: TrackedAction[]; productIds: string[] }> {
-  const row = await db.prepare(`SELECT b.plan_tier,s.selected_actions_json AS actions,s.selected_product_ids_json AS products
-    FROM business_pages p JOIN businesses b ON b.id=p.business_id
-    LEFT JOIN page_tracking_settings s ON s.page_id=p.id
-    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`)
-    .bind(input.pageId, input.businessId).first<{ plan_tier: string | null; actions: string | null; products: string | null }>();
-  if (!row) throw new DomainError("page_not_found", 404);
-  const cap = trackingCap(row.plan_tier);
-  const selectedActions = row.actions ? JSON.parse(row.actions) as TrackedAction[] : [];
-  const eligible = new Set(input.eligibleProductIds);
-  const selectedProducts = row.products ? (JSON.parse(row.products) as string[]).filter((id) => eligible.has(id)) : [];
-  const actionCount = Math.min(selectedActions.length, cap);
-  return { actions: selectedActions.slice(0, actionCount),
-    productIds: selectedProducts.slice(0, Math.max(0, cap - actionCount)) };
-}
-
 export async function ownerTrackingOptions(db: D1Database, input: { businessId: string; pageId: string }): Promise<TrackingOptions> {
   return getTrackingOptions(db, input);
 }
 
-export async function saveTrackingSettings(db: D1Database, input: {
-  businessId: string; pageId: string; expectedRevision: number; actions: TrackedAction[];
-  productIds: string[]; updatedAt: string;
-}): Promise<{ revision: number; actions: TrackedAction[]; productIds: string[] }> {
-  const row = await db.prepare(`SELECT b.plan_tier FROM business_pages p JOIN businesses b ON b.id=p.business_id
-    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`).bind(input.pageId, input.businessId)
-    .first<{ plan_tier: string | null }>();
-  if (!row) throw new DomainError("page_not_found", 404);
-  const cap = trackingCap(row.plan_tier);
-  const actions = [...new Set(input.actions)];
-  const products = [...new Set(input.productIds)];
-  if (actions.length !== input.actions.length || products.length !== input.productIds.length || actions.length + products.length > cap) {
-    throw new DomainError("tracking_selection_limit", 400);
-  }
-  if (actions.some((action) => !isTrackingActionId(action))) {
-    throw new DomainError("invalid_tracking_action", 400);
-  }
-  const available = await getTrackingOptions(db, { businessId: input.businessId, pageId: input.pageId });
-  const availableActions = new Set(available.groups.flatMap((group) => group.options.filter((option) => option.kind === "action").map(({ id }) => id)));
-  if (actions.some((action) => !availableActions.has(action))) throw new DomainError("tracking_action_ineligible", 400);
-  if (products.length) {
-    const availableProducts = new Set(available.groups.find((group) => group.id === "products")?.options.map(({ id }) => id) ?? []);
-    if (products.some((id) => !availableProducts.has(id))) throw new DomainError("tracking_product_ineligible", 400);
-  }
-  const current = await db.prepare("SELECT revision FROM page_tracking_settings WHERE page_id=? AND EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)")
-    .bind(input.pageId, input.pageId, input.businessId).first<{ revision: number }>();
-  const actual = current?.revision ?? 0;
-  if (actual !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
-  const next = actual + 1;
-  const write = await db.prepare(`INSERT INTO page_tracking_settings (page_id,revision,selected_actions_json,selected_product_ids_json,updated_at)
-    VALUES (?,?,?,?,?) ON CONFLICT(page_id) DO UPDATE SET revision=excluded.revision,
-    selected_actions_json=excluded.selected_actions_json,selected_product_ids_json=excluded.selected_product_ids_json,updated_at=excluded.updated_at
-    WHERE page_tracking_settings.revision=?`)
-    .bind(input.pageId, next, JSON.stringify(actions), JSON.stringify(products), input.updatedAt, actual).run();
-  if (!write.success || write.meta.changes !== 1) throw new DomainError("revision_conflict", 409);
-  return { revision: next, actions, productIds: products };
-}
 
 const latinDigits = (value: string): string => value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15));
 

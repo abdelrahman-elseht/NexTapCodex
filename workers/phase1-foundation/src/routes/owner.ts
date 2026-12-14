@@ -9,7 +9,7 @@ import { localOwnerDemo } from "../security/identity";
 import { redeemOwnerInvitation } from "../security/invitations";
 import type { AppVariables, Env } from "../env";
 import { pageTapReport } from "../domain/taps";
-import { getOwnerWifiForm, saveOwnerWifiForm, saveTrackingSettings, trackingSelectionForPublication, ownerTrackingOptions } from "../domain/owner-features";
+import { getOwnerWifiForm, saveOwnerWifiForm, ownerTrackingOptions } from "../domain/owner-features";
 import { DomainError } from "../domain/errors";
 import { updateSection } from "../domain/drafts";
 import { getOwnerDraftPage, listOwnerBusinessPages, reorderOwnerSections, setOwnerSectionEnabled } from "../domain/owner-pages";
@@ -32,7 +32,8 @@ import { listBusinessTypePresets } from "../domain/profile-presentation";
 import { getBusinessBrandSettings } from "../domain/staff-brand";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows, offerMediaIds, previewCatalogMedia } from "../domain/publication-media";
 import { resolveProfilePresentation } from "../domain/profile-presentation";
-import { getEntitlements } from "../domain/entitlements";
+import { getEntitlements, tierHasFeature } from "../domain/entitlements";
+import { analyticsActionsFor } from "../domain/profile-tracking";
 import { getProfileTemplate } from "../profile-templates";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
@@ -190,7 +191,7 @@ router.get(owner + "/preview", async (context) => {
   // round trip, and the preview opens on every editor load, Edit/Customer switch and save. The catalog read starts here
   // too and is used only when the plan includes the catalog (a failure then still fails the preview, as before).
   const catalogRead = settle(getDraftCatalogPreview(db, { businessId, pageId }));
-  const [row, brandRead, wifiRead, trackingRead, programRead, offerEffectsRead] = await Promise.all([
+  const [row, brandRead, wifiRead, programRead, offerEffectsRead] = await Promise.all([
     db.prepare(`SELECT p.id,p.template_id,p.business_id,p.business_type_preset_id,p.language,b.plan_tier,s.content_json
     FROM business_pages p JOIN businesses b ON b.id=p.business_id JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
@@ -199,7 +200,6 @@ router.get(owner + "/preview", async (context) => {
     settle(db.prepare(`SELECT f.enabled,f.fields_json,a.assigned FROM wifi_forms f
         LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
       .bind(pageId).first<{ enabled: number; fields_json: string; assigned: number | null }>()),
-    settle(trackingSelectionForPublication(db, { businessId, pageId, eligibleProductIds: [] })),
     settle(getProgram(db, businessId)),
     settle(loadLiveOfferEffects(db, pageId)),
   ]);
@@ -224,10 +224,10 @@ router.get(owner + "/preview", async (context) => {
     model.presentation = presentation;
     model.catalogEnabled = catalogEnabled;
     model.mediaBasePath = `${basePath}/preview/media`;
-    const tracking = unwrap(trackingRead);
     model.analyticsPageId = pageId;
     model.editorCatalogReference = `${basePath}/preview/catalog.json`;
-    model.analyticsActions = tracking.actions;
+    model.analyticsActions = analyticsActionsFor(row.plan_tier, model);
+    model.analyticsEnabled = tierHasFeature(row.plan_tier, "analyticsPack");
     model.loyalty = pageLoyalty(unwrap(programRead));
     const draftCatalog = catalogEnabled ? unwrap(draftCatalogRead) : null;
     // ?view=customer: the draft rendered exactly as publishing renders a page (no pills or examples; intro and customer
@@ -319,19 +319,6 @@ router.get(owner + "/tracking", async (context) => {
   if (denied) return denied;
   return context.json(await ownerTrackingOptions(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
-  }));
-});
-
-router.put(owner + "/tracking", async (context) => {
-  const denied = await authorizeOwnerRoute(context, "tracking:manage");
-  if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: z.number().int().nonnegative(),
-    actions: z.array(z.string().min(1).max(140)).max(80),
-    productIds: z.array(identifier).max(80),
-  }).strict());
-  return context.json(await saveTrackingSettings(context.env.DB, {
-    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", ...body,
-    updatedAt: new Date().toISOString(),
   }));
 });
 

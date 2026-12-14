@@ -9,10 +9,10 @@ import { getCatalogSnapshotByRevision } from "./catalog";
 import { applySoldOut, loadSoldOut } from "./catalog-sold-out";
 import { derivativeObjectKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
 import { applyScheduleEffectsToSnapshot, liveOffersOf, type ScheduleSnapshotEffect } from "./schedule-effects";
-import { getEntitlements } from "./entitlements";
+import { getEntitlements, tierHasFeature } from "./entitlements";
 import { getProgram } from "./loyalty";
 import { pageLoyalty } from "./loyalty-page-line";
-import { trackingSelectionForPublication } from "./owner-features";
+import { analyticsActionsFor } from "./profile-tracking";
 import { getBusinessBrandSettings } from "./staff-brand";
 import { validatePublishableProfile } from "./profile-validation";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
@@ -159,11 +159,10 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   // Items the branch marked sold out today; each carries when it turns orderable again, which the page checks by itself.
   if (effective.catalog) effective.catalog = applySoldOut(effective.catalog, await loadSoldOut(env.DB, page.id, new Date()));
   effective.profile.catalogEnabled = entitlement.catalog;
-  const tracking = await trackingSelectionForPublication(env.DB, {
-    businessId: page.business_id, pageId: page.id, eligibleProductIds: [],
-  });
+  // The analytics pack (T3/T4): every button marked and the tap counter on the page; other tiers get neither.
   effective.profile.analyticsPageId = page.id;
-  effective.profile.analyticsActions = tracking.actions;
+  effective.profile.analyticsActions = analyticsActionsFor(page.plan_tier, effective.profile);
+  effective.profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
   // The page carries the loyalty line as it is now; a later change on the Loyalty screen reaches the page at the next publish.
   effective.profile.loyalty = pageLoyalty(await getProgram(env.DB, page.business_id));
   const presentation = await resolveProfilePresentation(env.DB, { businessTypePresetId: page.business_type_preset_id,

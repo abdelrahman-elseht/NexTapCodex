@@ -8,7 +8,7 @@ import { navGroups, paletteFromNavigation } from "@/apps/owner/workspace";
 import { mediaDetails, mediaTitle } from "@/apps/owner/screens/media";
 import { ownerErrorText } from "@/apps/owner/error-text";
 import { capabilityLabel, deliveryText } from "@/apps/owner/screens/collaborators";
-import { AnalyticsReportView, reportRows, trackingNames } from "@/apps/owner/screens/analytics-report";
+import { AnalyticsReportView, NotInPlan, reportRows, trackingNames } from "@/apps/owner/screens/analytics-report";
 import type { TrackingOptions } from "@/apps/owner/screens/tracking/tracking-model";
 
 describe("update bar", () => {
@@ -68,9 +68,9 @@ describe("action menu", () => {
 });
 
 describe("analytics numbers", () => {
-  const options = { revision: 1, cap: 10, actions: ["whatsapp"], productIds: ["p1"], groups: [
-    { id: "contact", label: { en: "Contact", ar: "تواصل" }, options: [{ id: "whatsapp", kind: "action", selected: true, label: { en: "WhatsApp", ar: "واتساب" } }] },
-    { id: "products", label: { en: "Products", ar: "منتجات" }, options: [{ id: "p1", kind: "product", selected: true, label: { en: "Latte", ar: "لاتيه" }, title: { en: "Iced latte", ar: "لاتيه مثلج" } }] },
+  const options = { enabled: true, requiredTier: 3, groups: [
+    { id: "contact", label: { en: "Contact", ar: "تواصل" }, options: [{ id: "whatsapp", kind: "action", label: { en: "WhatsApp", ar: "واتساب" } }] },
+    { id: "products", label: { en: "Products", ar: "منتجات" }, options: [{ id: "p1", kind: "product", label: { en: "Latte", ar: "لاتيه" }, title: { en: "Iced latte", ar: "لاتيه مثلج" } }] },
   ] } as TrackingOptions;
 
   it("shows counts with names owners recognise, biggest first", () => {
@@ -92,5 +92,10 @@ describe("analytics numbers", () => {
     const html = renderToStaticMarkup(<AnalyticsReportView rows={null} locale="en" />);
     expect(html).toContain("Numbers aren&#x27;t connected yet");
     expect(html).not.toContain("unavailable");
+  });
+
+  it("says which tier counts taps when the plan has no analytics pack", () => {
+    const html = renderToStaticMarkup(<NotInPlan tier={3} locale="en" />);
+    expect(html).toContain("Tap counts come with tier 3");
   });
 });

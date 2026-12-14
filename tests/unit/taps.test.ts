@@ -60,13 +60,16 @@ describe("rollup and report", () => {
     }
     const now = "2026-12-01T00:00:00Z";
     await db.batch([
-      db.prepare(`INSERT INTO businesses (id, name, status, image_plan_tier, created_at, updated_at) VALUES ('biz', 'Cafe', 'active', 'T2', ?, ?)`).bind(now, now),
-      ...[["cairo-page", "Africa/Cairo"], ["ny-page", "America/New_York"], ["quiet-page", "Africa/Cairo"]].map(([id, zone]) =>
-        db.prepare(`INSERT INTO business_pages (id, business_id, title, slug, language, template_id, page_kind, parent_page_id, timezone, created_at, updated_at)
-          VALUES (?, 'biz', ?, ?, 'en', 'profile-default', ?, ?, ?, ?, ?)`)
-          .bind(id, id, id, id === "cairo-page" ? "main" : "branch", id === "cairo-page" ? null : "cairo-page", zone, now, now)),
-      db.prepare(`INSERT INTO page_tracking_settings (page_id, selected_actions_json, selected_product_ids_json, updated_at)
-        VALUES ('cairo-page', '["phone","whatsapp"]', '[]', ?), ('ny-page', '["phone"]', '[]', ?), ('quiet-page', '[]', '[]', ?)`).bind(now, now, now),
+      // biz is on tier 3 (analytics pack); lite is on tier 2, so its page is never counted.
+      db.prepare(`INSERT INTO businesses (id, name, status, image_plan_tier, plan_tier, created_at, updated_at)
+        VALUES ('biz', 'Cafe', 'active', 'T2', 'T3', ?, ?), ('lite', 'Kiosk', 'active', 'T2', 'T2', ?, ?)`).bind(now, now, now, now),
+      ...[["cairo-page", "Africa/Cairo", "biz"], ["ny-page", "America/New_York", "biz"], ["quiet-page", "Africa/Cairo", "biz"], ["lite-page", "Africa/Cairo", "lite"]]
+        .map(([id, zone, business]) =>
+          db.prepare(`INSERT INTO business_pages (id, business_id, title, slug, language, template_id, page_kind, parent_page_id, timezone, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'en', 'profile-default', ?, ?, ?, ?, ?)`)
+            .bind(id, business, id, id, id === "ny-page" || id === "quiet-page" ? "branch" : "main", id === "ny-page" || id === "quiet-page" ? "cairo-page" : null, zone, now, now)),
+      db.prepare(`INSERT INTO page_sections (id, page_id, section_kind, position, enabled, content_json, revision, updated_at)
+        VALUES ('cairo-view', 'cairo-page', 'profile-view', 0, 1, ?, 1, ?)`).bind(JSON.stringify({ contact: { phone: "+201000000000", whatsapp: "+201000000000" } }), now),
     ]);
   });
 
@@ -85,7 +88,8 @@ describe("rollup and report", () => {
     const calls: Array<Record<string, string>> = [];
     const rows = [{ page: "cairo-page", kind: "a", item: "phone", taps: 4 }, { page: "cairo-page", kind: "a", item: "whatsapp", taps: 1 },
       { page: "quiet-page", kind: "a", item: "phone", taps: 9 }, { page: "cairo-page", kind: "x", item: "phone", taps: 2 },
-      { page: "ny-page", kind: "a", item: "phone", taps: 6 }];
+      { page: "ny-page", kind: "a", item: "phone", taps: 6 }, { page: "lite-page", kind: "a", item: "phone", taps: 3 },
+      { page: "cairo-page", kind: "p", item: "prod-1", taps: 2 }];
     // 00:10 in Cairo on Dec 14: Dec 13 is not read yet; Dec 11 and 12 are caught up.
     const early = Date.parse("2026-12-13T22:10:00Z");
     const first = await rollupTaps(env(), early, fakeQuery(rows, calls));
@@ -96,10 +100,12 @@ describe("rollup and report", () => {
     expect(second).toEqual(["Africa/Cairo 2026-12-13"]);
     expect(calls).toEqual([{ start: "2026-12-12T22:00:00.000Z", end: "2026-12-13T22:00:00.000Z" }]);
     const stored = await db.prepare("SELECT page_id, day, kind, item_id, taps FROM page_tap_days WHERE day = '2026-12-13' ORDER BY page_id, item_id").all();
-    // Only tracked pages and valid rows; New York's Dec 13 has not ended yet at that moment.
+    // Every page of a tier 3/4 business, buttons and items; not the tier 2 page or bad rows; New York's Dec 13 has not ended yet.
     expect(stored.results).toEqual([
       { page_id: "cairo-page", day: "2026-12-13", kind: "a", item_id: "phone", taps: 4 },
+      { page_id: "cairo-page", day: "2026-12-13", kind: "p", item_id: "prod-1", taps: 2 },
       { page_id: "cairo-page", day: "2026-12-13", kind: "a", item_id: "whatsapp", taps: 1 },
+      { page_id: "quiet-page", day: "2026-12-13", kind: "a", item_id: "phone", taps: 9 },
     ]);
     expect(await rollupTaps(env(), Date.parse("2026-12-13T23:00:00Z"), fakeQuery(rows, []))).toEqual([]);
   });
@@ -121,18 +127,25 @@ describe("rollup and report", () => {
     expect(tapQuery(env())).toBeNull();
   });
 
-  it("reports every tracked button with its total, 0 when nobody tapped, and the newest counted day", async () => {
+  it("reports every button on the page with its total, 0 when nobody tapped, tapped items, and the newest counted day", async () => {
     await db.batch([
       db.prepare(`INSERT INTO page_tap_days (page_id, day, kind, item_id, taps, updated_at) VALUES
         ('cairo-page', '2026-12-10', 'a', 'phone', 2, 'x'), ('cairo-page', '2026-12-12', 'a', 'phone', 3, 'x'),
-        ('cairo-page', '2026-11-01', 'a', 'phone', 40, 'x'), ('ny-page', '2026-12-12', 'a', 'phone', 7, 'x')`),
+        ('cairo-page', '2026-11-01', 'a', 'phone', 40, 'x'), ('ny-page', '2026-12-12', 'a', 'phone', 7, 'x'),
+        ('cairo-page', '2026-12-11', 'a', 'social:instagram', 1, 'x'), ('cairo-page', '2026-12-11', 'p', 'prod-1', 6, 'x')`),
       db.prepare("INSERT INTO tap_rollup_days (time_zone, day, rows, finished_at) VALUES ('Africa/Cairo', '2026-12-12', 1, 'x'), ('UTC', '2026-12-13', 0, 'x')"),
     ]);
-    expect(await tapReport(db, { pageId: "cairo-page", fromDay: "2026-12-01", throughDay: "2026-12-14", actions: ["phone", "whatsapp"], productIds: [], timeZone: "Africa/Cairo" }))
-      .toEqual({ status: "available", complete: true, actions: [{ action: "phone", count: 5 }, { action: "whatsapp", count: 0 }], products: [], countedThrough: "2026-12-12" });
+    expect(await tapReport(db, { pageId: "cairo-page", fromDay: "2026-12-01", throughDay: "2026-12-14", actions: ["phone", "whatsapp"], timeZone: "Africa/Cairo" }))
+      .toEqual({ status: "available", complete: true,
+        actions: [{ action: "phone", count: 5 }, { action: "whatsapp", count: 0 }, { action: "social:instagram", count: 1 }],
+        products: [{ productId: "prod-1", count: 6 }], countedThrough: "2026-12-12" });
     const page = await pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-12-01", throughDay: "2026-12-14" });
-    expect(page).toMatchObject({ pageName: "cairo-page", timeZone: "Africa/Cairo", countedThrough: "2026-12-12",
-      report: { actions: [{ action: "phone", count: 5 }, { action: "whatsapp", count: 0 }] } });
+    expect(page).toMatchObject({ pageName: "cairo-page", timeZone: "Africa/Cairo", countedThrough: "2026-12-12", status: "available",
+      // Tier 3 has the menu, so its "catalog" button is listed too.
+      report: { actions: [{ action: "phone", count: 5 }, { action: "whatsapp", count: 0 }, { action: "catalog", count: 0 },
+        { action: "social:instagram", count: 1 }] } });
+    expect(await pageTapReport(db, { businessId: "lite", pageId: "lite-page", fromDay: "2026-12-01", throughDay: "2026-12-14" }))
+      .toMatchObject({ status: "not_in_plan", requiredTier: 3 });
     expect(await pageTapReport(db, { businessId: "other", pageId: "cairo-page", fromDay: "2026-12-01", throughDay: "2026-12-14" })).toBeNull();
     await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-12-14", throughDay: "2026-12-01" })).rejects.toThrow();
     await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-13-01", throughDay: "2026-12-01" })).rejects.toThrow();
@@ -173,15 +186,16 @@ describe("tap endpoint", () => {
 });
 
 describe("beacon", () => {
-  it("is only on pages that track something, and never in the editor", () => {
-    expect(tapBeaconScript("page-1", [], false)).toBe("");
-    expect(tapBeaconScript(undefined, ["phone"], false)).toBe("");
-    expect(tapBeaconScript("page-1", ["phone"], true)).toBe("");
-    expect(tapBeaconScript("page-1", ["phone"], false)).toMatch(/^<script data-p="page-1">.*<\/script>$/);
+  it("is only on tier 3 and 4 pages, and never in the editor", () => {
+    expect(tapBeaconScript("page-1", false, false)).toBe("");
+    expect(tapBeaconScript("page-1", undefined, false)).toBe("");
+    expect(tapBeaconScript(undefined, true, false)).toBe("");
+    expect(tapBeaconScript("page-1", true, true)).toBe("");
+    expect(tapBeaconScript("page-1", true, false)).toMatch(/^<script data-p="page-1">.*<\/script>$/);
   });
 
-  it("counts taps on tracked elements and sends one summary when the page is hidden, then nothing more", () => {
-    const tag = tapBeaconScript("page-1", ["phone"], false);
+  it("counts taps on buttons and menu items and sends one summary when the page is hidden, then nothing more", () => {
+    const tag = tapBeaconScript("page-1", true, false);
     const code = tag.slice(tag.indexOf(">") + 1, -"</script>".length);
     const listeners: Record<string, (event?: unknown) => void> = {};
     const fire = (name: string, event?: unknown) => listeners[name]!(event);
@@ -190,16 +204,18 @@ describe("beacon", () => {
     const document = { currentScript: { dataset: { p: "page-1" } }, visibilityState: "visible",
       addEventListener: (name: string, fn: () => void) => { docListeners[name] = fn; } };
     const tracked = (action: string) => ({ closest: () => ({ dataset: { analyticsAction: action } }) });
+    const item = (id: string) => ({ closest: () => ({ dataset: { i: id } }) });
     runInNewContext(code, { document, navigator: { sendBeacon: (url: string, body: string) => { sent.push([url, body]); return true; } },
       addEventListener: (name: string, fn: (event?: unknown) => void) => { listeners[name] = fn; }, JSON });
     fire("click", { target: tracked("phone") });
     fire("click", { target: tracked("phone") });
     fire("click", { target: { closest: () => null } });
     fire("click", { target: tracked("whatsapp") });
+    fire("click", { target: item("prod-9") });
     document.visibilityState = "hidden";
     docListeners.visibilitychange!();
     fire("pagehide");
-    expect(sent).toEqual([["/api/taps", JSON.stringify({ p: "page-1", a: { phone: 2, whatsapp: 1 } })]]);
+    expect(sent).toEqual([["/api/taps", JSON.stringify({ p: "page-1", a: { phone: 2, whatsapp: 1 }, i: { "prod-9": 1 } })]]);
     expect(parseTapSummary(sent[0]![1])).not.toBeNull();
   });
 });

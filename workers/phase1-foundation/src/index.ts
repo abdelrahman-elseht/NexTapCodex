@@ -15,10 +15,10 @@ import { renderSitePage, renderSitePageRaw } from "./profile-ui/site/render-site
 import { northsideDemoProfileAr } from "./profile-ui/site/site-demo-ar";
 import { getProfileTemplate } from "./profile-templates";
 import { DomainError } from "./domain/errors";
-import { trackingSelectionForPublication } from "./domain/owner-features";
+import { analyticsActionsFor } from "./domain/profile-tracking";
 import { createBusiness, createPage, renamePage } from "./domain/pages";
 import { updateSection } from "./domain/drafts";
-import { getEntitlements } from "./domain/entitlements";
+import { getEntitlements, tierHasFeature } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
 import { assetsSource, hashedSiteAsset, inlineSiteStylesheet, readSiteStylesheet, siteAssetContentType } from "./domain/publication-site-assets";
 import { refreshStaticPage } from "./domain/public-static-host";
@@ -225,11 +225,9 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
     validateProfileModel(model);
     model.catalogEnabled = getEntitlements(row.plan_tier).catalog;
     model.mediaBasePath = `/local/preview/${encodeURIComponent(pageId)}/media`;
-    const tracking = await trackingSelectionForPublication(context.env.DB, {
-      businessId: row.business_id, pageId: row.id, eligibleProductIds: [],
-    });
     model.analyticsPageId = row.id;
-    model.analyticsActions = tracking.actions;
+    model.analyticsActions = analyticsActionsFor(row.plan_tier, model);
+    model.analyticsEnabled = tierHasFeature(row.plan_tier, "analyticsPack");
     const draftCatalog = getEntitlements(row.plan_tier).catalog
       ? await getDraftCatalogPreview(context.env.DB, { businessId: row.business_id, pageId }) : null;
     const catalog = draftCatalog ? await withSoldOut(context.env.DB, pageId, await attachPreviewWindows(context.env.DB, row.business_id, draftCatalog)) : null;

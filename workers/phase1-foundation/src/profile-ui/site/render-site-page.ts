@@ -223,7 +223,7 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     ...(editor ? {} : { shareMeta: siteShareMetaTags(model, options.pageUrl) }),
     bodyClass: "",
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays
-      + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsActions, editor),
+      + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
     siteData,
     fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
     ...(editor ? {} : { firstScreenPreload: siteFirstScreenPreloads(pageModel) }),

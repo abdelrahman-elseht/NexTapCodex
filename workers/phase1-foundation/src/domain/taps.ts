@@ -8,7 +8,8 @@
 import type { AnalyticsEngineDataset, D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { dayIn } from "./order-book";
-import { isTrackingActionId } from "./profile-tracking";
+import { featureMinimumTier, tierHasFeature, tiersWithFeature } from "./entitlements";
+import { analyticsActionsFor, isTrackingActionId } from "./profile-tracking";
 
 /** Most different buttons or items in one summary, and most taps counted for one of them. */
 export const MAX_TAP_KEYS = 24;
@@ -102,8 +103,10 @@ const ROW_LIMIT = 20_000;
 export async function rollupTaps(env: TapRollupEnv, now: number, query: TapQuery | null = tapQuery(env)): Promise<string[]> {
   const dataset = env.TAPS_DATASET ?? "";
   if (!query || !DATASET.test(dataset)) return [];
-  const pages = await env.DB.prepare(`SELECT p.id, p.timezone FROM business_pages p JOIN page_tracking_settings s ON s.page_id = p.id
-    WHERE p.deleted_at IS NULL AND (s.selected_actions_json <> '[]' OR s.selected_product_ids_json <> '[]')`)
+  // Pages of businesses whose tier has the analytics pack (T3/T4); taps sent for any other page are never rolled up.
+  const tiers = tiersWithFeature("analyticsPack");
+  const pages = await env.DB.prepare(`SELECT p.id, p.timezone FROM business_pages p JOIN businesses b ON b.id = p.business_id
+    WHERE p.deleted_at IS NULL AND b.plan_tier IN (${tiers.map(() => "?").join(",")})`).bind(...tiers)
     .all<{ id: string; timezone: string | null }>();
   const zones = new Map<string, Set<string>>();
   for (const page of pages.results ?? []) {
@@ -172,10 +175,10 @@ export interface TapReport {
   countedThrough: string | null;
 }
 
-/** The owner report: taps per tracked button and item between two local days, from the nightly totals in D1. Every
- * tracked button and item is listed, with 0 when nobody tapped it. */
+/** The owner report: taps per button and menu item between two local days, from the nightly totals in D1. Every button
+ * the page has now is listed, with 0 when nobody tapped it, then any other button or item that was tapped. */
 export async function tapReport(db: D1Database, input: {
-  pageId: string; fromDay: string; throughDay: string; actions: string[]; productIds: string[]; timeZone: string;
+  pageId: string; fromDay: string; throughDay: string; actions: string[]; timeZone: string;
 }): Promise<TapReport> {
   const rows = await db.prepare(`SELECT kind, item_id, SUM(taps) AS taps FROM page_tap_days
     WHERE page_id = ? AND day BETWEEN ? AND ? GROUP BY kind, item_id`)
@@ -185,30 +188,37 @@ export async function tapReport(db: D1Database, input: {
     .bind(input.timeZone).first<{ day: string | null }>();
   return {
     status: "available", complete: true,
-    actions: input.actions.map((action) => ({ action, count: counts.get(`a:${action}`) ?? 0 })),
-    products: input.productIds.map((productId) => ({ productId, count: counts.get(`p:${productId}`) ?? 0 })),
+    actions: [...new Set([...input.actions, ...(rows.results ?? []).filter((row) => row.kind === "a").map((row) => row.item_id)])]
+      .map((action) => ({ action, count: counts.get(`a:${action}`) ?? 0 })),
+    products: (rows.results ?? []).filter((row) => row.kind === "p").map((row) => ({ productId: row.item_id, count: row.taps })),
     countedThrough: latest?.day ?? null,
   };
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The owner and staff report route: the page's tracked buttons and items, its names and its time zone, then tapReport.
- * Days are the page's local days. Null when the page is not in this business. */
+/** The owner and staff report route: the page's buttons, its names and its time zone, then tapReport. Days are the page's
+ * local days. Null when the page is not in this business; status "not_in_plan" (with the tier it needs) when the
+ * business's tier has no analytics pack. */
 export async function pageTapReport(db: D1Database, input: { businessId: string; pageId: string; fromDay: string; throughDay: string }) {
   for (const day of [input.fromDay, input.throughDay]) {
     if (!DAY.test(day) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) throw new DomainError("invalid_utc_day", 400);
   }
   if (input.fromDay > input.throughDay) throw new DomainError("invalid_analytics_range", 400);
-  const page = await db.prepare(`SELECT b.name AS businessName, p.title AS pageName, p.timezone AS timeZone,
-      s.selected_actions_json AS actions, s.selected_product_ids_json AS products
-    FROM business_pages p JOIN businesses b ON b.id = p.business_id LEFT JOIN page_tracking_settings s ON s.page_id = p.id
+  const page = await db.prepare(`SELECT b.name AS businessName, p.title AS pageName, p.timezone AS timeZone, b.plan_tier AS planTier,
+      s.content_json AS content
+    FROM business_pages p JOIN businesses b ON b.id = p.business_id
+    LEFT JOIN page_sections s ON s.page_id = p.id AND s.section_kind = 'profile-view'
     WHERE p.id = ? AND p.business_id = ?`).bind(input.pageId, input.businessId)
-    .first<{ businessName: string; pageName: string; timeZone: string | null; actions: string | null; products: string | null }>();
+    .first<{ businessName: string; pageName: string; timeZone: string | null; planTier: string | null; content: string | null }>();
   if (!page) return null;
   const timeZone = page.timeZone || "Africa/Cairo";
+  if (!tierHasFeature(page.planTier, "analyticsPack")) {
+    return { businessId: input.businessId, pageId: input.pageId, businessName: page.businessName, pageName: page.pageName,
+      trackingSource: "nextap-tap-counter", timeZone, status: "not_in_plan" as const, requiredTier: featureMinimumTier("analyticsPack") };
+  }
   const report = await tapReport(db, { pageId: input.pageId, fromDay: input.fromDay, throughDay: input.throughDay, timeZone,
-    actions: page.actions ? JSON.parse(page.actions) as string[] : [], productIds: page.products ? JSON.parse(page.products) as string[] : [] });
+    actions: analyticsActionsFor(page.planTier, page.content ? JSON.parse(page.content) : {}) });
   return { businessId: input.businessId, pageId: input.pageId, businessName: page.businessName, pageName: page.pageName,
     trackingSource: "nextap-tap-counter", timeZone, status: "available" as const, countedThrough: report.countedThrough, report };
 }
