@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
+import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 
 // Wraps the real sender so tests can read the message each order sent (what staff phones get), not just that one went out.
 vi.mock("../../workers/phase1-foundation/src/domain/pager-push", async (original) => {
@@ -441,9 +442,9 @@ describe("guest pager submission", () => {
       headers: { "content-type": "application/json", "cf-connecting-ip": ip, ...(deviceId ? { cookie: `nx_pager=${deviceId}` } : {}) },
       body: JSON.stringify({ ...goodBody, tableNumber: table, idempotencyKey: crypto.randomUUID() }) }, env);
     const pushedOrderIds = () => fetchMock.mock.calls.length;
-    const guardRows = async () => (await env.DB.prepare("SELECT state, table_key FROM pager_order_guard ORDER BY created_at, state").all<{ state: string; table_key: string }>()).results;
+    const guardRows = async () => (await env.DB.prepare("SELECT state, table_key FROM order_book ORDER BY created_at, state").all<{ state: string; table_key: string }>()).results;
     const ownerMark = (orderId: string, action: string) => app.request(`${ownerBase}/orders/${orderId}`, { method: "POST", headers: ownerHeaders, body: JSON.stringify({ action }) }, env);
-    const lastOrderId = async () => (await env.DB.prepare("SELECT id FROM pager_order_guard WHERE state!='blocked' ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ id: string }>())!.id;
+    const lastOrderId = async () => (await env.DB.prepare("SELECT id FROM order_book WHERE state!='blocked' ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ id: string }>())!.id;
 
     it("lets one phone send one order, then asks it to wait about 2 minutes", async () => {
       await addSubscription("s1");
@@ -481,7 +482,7 @@ describe("guest pager submission", () => {
       expect(await fourth.json()).toMatchObject({ error: "order_limit", reason: "table" });
       // "a7" is the same table key as "A7"; table 8 is unaffected.
       expect((await order("8", crypto.randomUUID())).status).toBe(202);
-      expect((await ownerMark(await (await env.DB.prepare("SELECT id FROM pager_order_guard WHERE table_key='7' AND state='waiting' LIMIT 1").first<{ id: string }>())!.id, "done")).status).toBe(204);
+      expect((await ownerMark(await (await env.DB.prepare("SELECT id FROM order_book WHERE table_key='7' AND state='waiting' LIMIT 1").first<{ id: string }>())!.id, "done")).status).toBe(204);
       expect((await order("7", crypto.randomUUID())).status).toBe(202);
     });
 
@@ -512,7 +513,7 @@ describe("guest pager submission", () => {
       expect(reply.retryAfterSeconds).toBeGreaterThan(590); expect(reply.retryAfterSeconds).toBeLessThanOrEqual(600);
       expect(reply.n).toBe(10);
       // Past 2 minutes (the default) the phone is still held, because the owner chose 10.
-      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      await env.DB.prepare("UPDATE order_book SET created_at=created_at-130000").run();
       expect((await order("4", phoneA)).status).toBe(429);
       await env.DB.prepare("UPDATE business_counter_settings SET phone_gap_minutes=0").run();
       for (let i = 0; i < 3; i++) expect((await order(String(10 + i), phoneA)).status).toBe(202);
@@ -522,15 +523,15 @@ describe("guest pager submission", () => {
       const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
       const now = Date.UTC(2026, 11, 13, 9, 0, 0);
       const device = await guard.deviceKey("pager-branch", phoneA, "192.0.2.10");
-      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now })).ok).toBe(true);
-      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 1000 })).toMatchObject({ ok: false, reason: "device", retryAfterSeconds: 119 });
-      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 2 * 60_000 + 1 })).ok).toBe(true);
-      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device, now: now + 2 * 60_000 + 2, limits: { tableWaitingMax: 20, phoneGapMinutes: 5 } }))
+      expect((await orderBook(env, "pager-branch").guard({ table: "2", device, now })).ok).toBe(true);
+      expect(await orderBook(env, "pager-branch").guard({ table: "2", device, now: now + 1000 })).toMatchObject({ ok: false, reason: "device", retryAfterSeconds: 119 });
+      expect((await orderBook(env, "pager-branch").guard({ table: "2", device, now: now + 2 * 60_000 + 1 })).ok).toBe(true);
+      expect(await orderBook(env, "pager-branch").guard({ table: "2", device, now: now + 2 * 60_000 + 2, limits: { tableWaitingMax: 20, phoneGapMinutes: 5 } }))
         .toMatchObject({ ok: false, reason: "device", retryAfterSeconds: 300 });
       // Invalid stored values fall back to the defaults: 2 orders wait on table 2, a 3rd from a new phone fits, a 4th does not.
       const other = () => guard.deviceKey("pager-branch", crypto.randomUUID(), "192.0.2.10");
-      expect((await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device: await other(), now: now + 3 * 60_000, limits: { tableWaitingMax: 0, phoneGapMinutes: 99 } })).ok).toBe(true);
-      expect(await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "2", device: await other(), now: now + 3 * 60_000, limits: { tableWaitingMax: null, phoneGapMinutes: null } }))
+      expect((await orderBook(env, "pager-branch").guard({ table: "2", device: await other(), now: now + 3 * 60_000, limits: { tableWaitingMax: 0, phoneGapMinutes: 99 } })).ok).toBe(true);
+      expect(await orderBook(env, "pager-branch").guard({ table: "2", device: await other(), now: now + 3 * 60_000, limits: { tableWaitingMax: null, phoneGapMinutes: null } }))
         .toMatchObject({ ok: false, reason: "table" });
     });
 
@@ -544,7 +545,7 @@ describe("guest pager submission", () => {
     // The flag travels inside the encrypted push, so these read the guard's answer for the phone's next order directly.
     const nextOrderFlag = async (deviceId: string) => {
       const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
-      const result = await guard.guardOrder(env.DB, { pageId: "pager-branch", table: "9", device: await guard.deviceKey("pager-branch", deviceId, "192.0.2.10") });
+      const result = await orderBook(env, "pager-branch").guard({ table: "9", device: await guard.deviceKey("pager-branch", deviceId, "192.0.2.10") });
       expect(result.ok).toBe(true);
       return result.ok && result.flagged;
     };
@@ -553,7 +554,7 @@ describe("guest pager submission", () => {
       await addSubscription("s1");
       expect((await order("4", phoneA)).status).toBe(202);
       expect((await ownerMark(await lastOrderId(), "ignore")).status).toBe(204);
-      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      await env.DB.prepare("UPDATE order_book SET created_at=created_at-130000").run();
       expect(await nextOrderFlag(phoneA)).toBe(true);
       expect(await nextOrderFlag(crypto.randomUUID())).toBe(false);
     });
@@ -562,11 +563,11 @@ describe("guest pager submission", () => {
       await addSubscription("s1");
       expect((await order("4", undefined, "203.0.113.20")).status).toBe(202);
       expect((await ownerMark(await lastOrderId(), "ignore")).status).toBe(204);
-      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      await env.DB.prepare("UPDATE order_book SET created_at=created_at-130000").run();
       const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
       let table = 10;
       const next = async (ip: string, newDevice: boolean) => {
-        const result = await guard.guardOrder(env.DB, { pageId: "pager-branch", table: String(table++), device: await guard.deviceKey("pager-branch", crypto.randomUUID(), ip),
+        const result = await orderBook(env, "pager-branch").guard({ table: String(table++), device: await guard.deviceKey("pager-branch", crypto.randomUUID(), ip),
           address: await guard.addressKey("pager-branch", ip), newDevice });
         expect(result.ok).toBe(true);
         return result.ok && result.flagged;
@@ -576,10 +577,10 @@ describe("guest pager submission", () => {
       expect(await next("203.0.113.20", false)).toBe(false);
       expect(await next("203.0.113.21", true)).toBe(false);
       // the address's strike only counts for half an hour (guests share a cafe's Wi-Fi)
-      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-1800000 WHERE state='ignored'").run();
+      await env.DB.prepare("UPDATE order_book SET created_at=created_at-1800000 WHERE state='ignored'").run();
       expect(await next("203.0.113.20", true)).toBe(false);
       // the address is stored only as a hash
-      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard WHERE ip_key LIKE '%203.0.113%'").first("n")).toBe(0);
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE ip_key LIKE '%203.0.113%'").first("n")).toBe(0);
     });
 
     it("flags a phone that kept hitting the limit, writing at most one stopped row a minute", async () => {
@@ -589,11 +590,11 @@ describe("guest pager submission", () => {
       expect((await guardRows()).filter((row) => row.state === "blocked")).toHaveLength(1);
       // Two more stopped minutes: three in the last day.
       for (let minute = 0; minute < 2; minute++) {
-        await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-61000 WHERE state='blocked'").run();
+        await env.DB.prepare("UPDATE order_book SET created_at=created_at-61000 WHERE state='blocked'").run();
         expect((await order("4", phoneA)).status).toBe(429);
       }
       expect((await guardRows()).filter((row) => row.state === "blocked")).toHaveLength(3);
-      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      await env.DB.prepare("UPDATE order_book SET created_at=created_at-130000").run();
       expect(await nextOrderFlag(phoneA)).toBe(true);
     });
 
@@ -633,7 +634,7 @@ describe("guest pager submission", () => {
       // A confirmed order can no longer be cancelled by the guest.
       expect((await guest("cancel")).status).toBe(409);
       // A second, waiting order: the guest cancels it, staff get the notice, and a later confirm says so.
-      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-130000").run();
+      await env.DB.prepare("UPDATE order_book SET created_at=created_at-130000").run();
       const again = await order("4", phoneA);
       const next = (await again.json() as { orderId: string }).orderId;
       const pushes = fetchMock.mock.calls.length;
@@ -642,8 +643,7 @@ describe("guest pager submission", () => {
       expect(await (await guest("status", next)).json()).toEqual({ state: "cancelled" });
       expect(await (await ownerMark(next, "done")).json()).toEqual({ already: { by: "", guestCancelled: true } });
       // The waiter scans the order codes: a cancelled one stops working, one that arrived adds nothing, a new one goes in.
-      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
-      const scan = (orderId: string) => guard.takeScannedOrder(env.DB, { pageId: "pager-branch", table: "4", device: "f".repeat(32), orderId });
+      const scan = (orderId: string) => orderBook(env, "pager-branch").takeScanned({ table: "4", device: "f".repeat(32), orderId });
       expect(await scan(next)).toBe("cancelled");
       expect(await scan(orderId)).toBe("already");
       expect(await scan("cccccccc-cccc-4ccc-8ccc-cccccccccccc")).toBe("taken");
@@ -657,7 +657,7 @@ describe("guest pager submission", () => {
       const sent = async (deviceId: string | undefined, ip = "192.0.2.20") => { expect((await order("4", deviceId, ip)).status).toBe(202); return lastOrderId(); };
       const flagOf = async () => { const calls = vi.mocked((await import("../../workers/phase1-foundation/src/domain/pager-push")).sendPager).mock.calls;
         return Boolean((calls.at(-1)?.[2] as { flagged?: boolean } | undefined)?.flagged); };
-      const ageAll = (ms: number) => env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-?").bind(ms).run();
+      const ageAll = (ms: number) => env.DB.prepare("UPDATE order_book SET created_at=created_at-?").bind(ms).run();
       // past 10 minutes the guest's cancel is refused, and the order reads waiting (staff may already have made it)
       const old = await sent(phoneA);
       await ageAll(11 * 60_000);
@@ -682,20 +682,21 @@ describe("guest pager submission", () => {
       const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
       const lines = [{ name: "Falafel wrap", quantity: 2 }];
       const key = await guard.repeatKey("pager-branch", "5", lines);
-      const send = async (repeatKey: string) => guard.guardOrder(env.DB, { pageId: "pager-branch", table: "5", device: await guard.deviceKey("pager-branch", crypto.randomUUID(), "192.0.2.10"), repeatKey });
+      const send = async (repeatKey: string) => orderBook(env, "pager-branch").guard({ table: "5", device: await guard.deviceKey("pager-branch", crypto.randomUUID(), "192.0.2.10"), repeatKey });
       expect(await send(key)).toMatchObject({ ok: true, repeat: false });
       expect(await send(key)).toMatchObject({ ok: true, repeat: true });
       expect(await send(await guard.repeatKey("pager-branch", "5", [{ name: "Falafel wrap", quantity: 3 }]))).toMatchObject({ ok: true, repeat: false });
-      await env.DB.prepare("UPDATE pager_order_guard SET created_at=created_at-660000").run();
+      await env.DB.prepare("UPDATE order_book SET created_at=created_at-660000").run();
       expect(await send(key)).toMatchObject({ ok: true, repeat: false });
     });
 
-    it("the hourly cron removes rows older than 2 days", async () => {
+    it("the nightly run removes rows older than 2 days", async () => {
       await addSubscription("s1");
       expect((await order("4", phoneA)).status).toBe(202);
-      const guard = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
-      expect(await guard.prunePagerOrderGuard(env.DB, new Date(Date.now() + 47 * 3_600_000))).toBe(0);
-      expect(await guard.prunePagerOrderGuard(env.DB, new Date(Date.now() + 49 * 3_600_000))).toBe(1);
+      const { guardRetentionMs } = await import("../../workers/phase1-foundation/src/domain/pager-order-guard");
+      const book = orderBook(env, "pager-branch") as OrderBook;
+      expect(await book.prune(Date.now() + 47 * 3_600_000 - guardRetentionMs)).toBe(0);
+      expect(await book.prune(Date.now() + 49 * 3_600_000 - guardRetentionMs)).toBe(1);
     });
   });
 });

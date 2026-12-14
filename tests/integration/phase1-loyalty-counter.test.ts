@@ -5,6 +5,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
+import { d1OrderSql, migrateOrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headersFor = (subject: string) => ({ "content-type": "application/json", "x-local-test-owner": subject,
@@ -366,11 +367,12 @@ describe("loyalty stamps and cashier mode", () => {
 
   it("lets a cashier phone mark its own page's guest orders Done or Ignore, and nothing else", async () => {
     const { cookie } = await lockedPhone();
-    // Guest order rows as routes/pager.ts writes them (domain/pager-order-guard.ts): one on this phone's branch, one on the main page.
+    // Guest order rows as the page's order book holds them (domain/order-book.ts, here on D1): one on this phone's branch, one on the main page.
+    await migrateOrderBook(d1OrderSql(DB));
     const own = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222";
-    await DB.batch([own, other].map((id, i) => DB.prepare("INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at) VALUES (?,?,'4',?,'waiting',?)")
+    await DB.batch([own, other].map((id, i) => DB.prepare("INSERT INTO order_book (id,page_id,table_key,device_key,state,created_at) VALUES (?,?,'4',?,'waiting',?)")
       .bind(id, i === 0 ? "loyal-branch" : "loyal-main", "a".repeat(32), Date.now())));
-    const state = (id: string) => DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(id).first("state");
+    const state = (id: string) => DB.prepare("SELECT state FROM order_book WHERE id=?").bind(id).first("state");
     const mark = (id: string, action: unknown, init: { cookie?: string; headers?: Record<string, string> } = { cookie }) =>
       call(`${counter}/orders/${id}`, { body: { action }, ...init });
 

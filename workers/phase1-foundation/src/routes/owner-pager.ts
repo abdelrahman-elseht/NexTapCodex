@@ -8,7 +8,7 @@ import { formatTableList, maxTableCount, parseTableList } from "../domain/pager-
 import { authorizeOwnerRoute, input } from "./owner-route-helpers";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { operatingPageCondition } from "../domain/operating-pages";
-import { markPagerOrder } from "../domain/pager-order-guard";
+import { orderBook } from "../domain/order-book";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -124,7 +124,7 @@ router.post(owner + "/pager/orders/:orderId", async (context) => {
   const pageId = context.req.param("pageId") ?? "";
   const label = body.action === "done" && body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
     .bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
-  const result = await markPagerOrder(context.env.DB, pageId, orderId, body.action, label?.label ?? "");
+  const result = await orderBook(context.env, pageId).mark(orderId, body.action, label?.label ?? "");
   if (!result.ok) return context.notFound();
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
 });

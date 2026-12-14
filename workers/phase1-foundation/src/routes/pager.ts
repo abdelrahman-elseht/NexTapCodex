@@ -9,9 +9,10 @@ import { pagerBackground, sendPager } from "../domain/pager-push";
 import { verifiedOfferLines } from "../domain/order-deals";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
-import { addressKey, cancelGuestOrder, deviceKey, guardOrder, guestOrderState, releaseOrder, repeatKey } from "../domain/pager-order-guard";
+import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-order-guard";
+import { orderBook, type OrderClaim } from "../domain/order-book";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
-import { createOrderClaim, deleteOrderClaim, guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, type GroupMemberClaim } from "../domain/loyalty-guest";
+import { guestCard, isCardToken, groupMembersJson, MAX_GROUP_MEMBERS, orderCardToken, type GroupMemberClaim } from "../domain/loyalty-guest";
 type App = { Bindings: Env; Variables: AppVariables };
 
 /** The public Wi-Fi lead form: one guest address can send at most the per-guest limit a minute to one form, and one form
@@ -138,8 +139,13 @@ router.post("/api/pager/:slug", async (c) => {
   // A group order's guests who added a number, when the owner chose "members": their claims ride on the order's own row.
   const members = !remote && order.members?.length && page.loyaltyOn === 1 && page.groupStamps === "members"
     ? await groupClaims(c.env, { businessId: page.businessId, owner: phone, members: order.members, items: order.items }) : [];
-  const guard = await guardOrder(c.env.DB, { groupMembers: groupMembersJson(members), pageId: page.pageId, table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
-    repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes } });
+  // With a number and loyalty on, the order's claim (for the one-tap stamp) rides on the order's own row and the guest's
+  // phone gets its private card token (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
+  const claim = phone && page.loyaltyOn === 1 ? await orderClaim(c.env, { businessId: page.businessId, phone, name: order.customerName ?? "" }) : null;
+  const orders = orderBook(c.env, page.pageId);
+  const guard = await orders.guard({ groupMembers: groupMembersJson(members), table: guardTable, device: await deviceKey(page.pageId, phoneId, ip), address: await addressKey(page.pageId, ip), newDevice,
+    repeatKey: await repeatKey(page.pageId, guardTable, order.items), orderId, limits: { tableWaitingMax: page.tableWaitingMax, phoneGapMinutes: page.phoneGapMinutes },
+    claim, timeZone: page.timezone });
   if (!guard.ok) {
     if (guard.reason === "known") return c.json({ accepted: true, orderId, already: true }, 202);
     // The guest page shows `message` through its copy table (Arabic in site-copy.ts), with n in minutes.
@@ -147,9 +153,7 @@ router.post("/api/pager/:slug", async (c) => {
     return c.json({ error: "order_limit", reason: guard.reason, retryAfterSeconds: guard.retryAfterSeconds, n: Math.ceil(guard.retryAfterSeconds / 60), message },
       429, { "Retry-After": String(guard.retryAfterSeconds) });
   }
-  // With a number and loyalty on, the order can be stamped with one tap and the guest's phone gets its private card token
-  // (domain/loyalty-guest.ts). Without the loyalty secret the order still goes, without stamps.
-  const cardToken = phone ? await orderClaim(c.env, { orderId: guard.orderId, businessId: page.businessId, pageId: page.pageId, phone, name: order.customerName ?? "" }) : null;
+  const cardToken = claim ? await orderCardToken(loyaltyCardSecret(c.env), page.businessId, claim.key) : null;
   const group = members.length;
   const result = await sendPager(c.env.DB, page.pageId, { businessId: page.businessId, pageId: page.pageId, orderId: guard.orderId, ...(guard.flagged ? { flagged: true } : {}), ...(guard.repeat ? { repeat: true } : {}),
     ...(remote ? { mode: order.mode as "delivery" | "pickup" } : { tableNumber: order.tableNumber! }),
@@ -163,7 +167,7 @@ router.post("/api/pager/:slug", async (c) => {
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
   // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it.
   if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}) }, 202);
-  await Promise.all([releaseOrder(c.env.DB, page.pageId, guard.orderId), cardToken ? deleteOrderClaim(c.env.DB, guard.orderId) : null]);
+  await orders.release(guard.orderId);
   return c.json({ error: "staff_unavailable" }, 503);
 });
 
@@ -183,13 +187,15 @@ async function guestOrderRequest(c: { req: { header(name: string): string | unde
   return { slug, orderId: parsed.data.orderId };
 }
 
-// The guest's page asks a few times (and when the guest comes back to it) whether staff confirmed the order. One D1 read.
+// The guest's page asks a few times (and when the guest comes back to it) whether staff confirmed the order. One D1 read
+// (the slug's page) and one call to the page's order book.
 router.post("/api/pager/:slug/status", async (c) => {
   c.header("cache-control", "private, no-store");
   const request = await guestOrderRequest(c);
   if (request === "invalid") return c.json({ error: "invalid_request" }, 400);
   if (request === "limited") return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
-  const state = await guestOrderState(c.env.DB, request.slug, request.orderId);
+  const pageId = await pageOfSlug(c.env.DB, request.slug);
+  const state = pageId ? await orderBook(c.env, pageId).state(request.orderId) : null;
   return state ? c.json({ state }) : c.json({ error: "not_found" }, 404);
 });
 
@@ -201,11 +207,11 @@ router.post("/api/pager/:slug/cancel", async (c) => {
   const request = await guestOrderRequest(c);
   if (request === "invalid") return c.json({ error: "invalid_request" }, 400);
   if (request === "limited") return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
-  const closed = await cancelGuestOrder(c.env.DB, request.slug, request.orderId);
-  if (!closed) {
-    const state = await guestOrderState(c.env.DB, request.slug, request.orderId);
-    return state ? c.json({ state }, 409) : c.json({ error: "not_found" }, 404);
-  }
+  const pageId = await pageOfSlug(c.env.DB, request.slug);
+  if (!pageId) return c.json({ error: "not_found" }, 404);
+  const result = await orderBook(c.env, pageId).cancel(request.orderId);
+  if (!("cancelled" in result)) return result.state ? c.json({ state: result.state }, 409) : c.json({ error: "not_found" }, 404);
+  const closed = { pageId, table: result.cancelled.table };
   if (c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT) {
     const page = await c.env.DB.prepare(`SELECT p.business_id AS businessId,ps.table_count AS tableCount FROM business_pages p
       LEFT JOIN page_pager_settings ps ON ps.page_id=p.id WHERE p.id=?`).bind(closed.pageId).first<{ businessId: string; tableCount: number | null }>();
@@ -221,12 +227,13 @@ router.post("/api/pager/:slug/cancel", async (c) => {
   return c.json({ state: "cancelled" });
 });
 
-export async function orderClaim(env: Env, input: { orderId: string; businessId: string; pageId: string; phone: string; name: string }): Promise<string | null> {
+/** The order's claim for the one-tap stamp: the keyed phone hash, its last 3 digits and the first name. Null when the
+ * loyalty secret is missing. */
+export async function orderClaim(env: Env, input: { businessId: string; phone: string; name: string }): Promise<OrderClaim | null> {
   let secret: string;
   try { secret = loyaltyPhoneSecret(env); } catch { return null; }
   const firstName = input.name.trim().split(/\s+/)[0]?.slice(0, 40) || null;
-  return createOrderClaim(env.DB, loyaltyCardSecret(env), { orderId: input.orderId, businessId: input.businessId, pageId: input.pageId,
-    key: await phoneKey(secret, input.businessId, input.phone), last3: input.phone.slice(-3), firstName }, new Date());
+  return { key: await phoneKey(secret, input.businessId, input.phone), last3: input.phone.slice(-3), firstName };
 }
 
 /**

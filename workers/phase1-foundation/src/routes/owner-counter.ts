@@ -15,11 +15,12 @@ import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp 
 import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
-import { deviceKey, markPagerOrder, releaseOrder, takeScannedOrder } from "../domain/pager-order-guard";
+import { deviceKey } from "../domain/pager-order-guard";
+import { orderBook } from "../domain/order-book";
 import { pagerBackground, pagerPublicKeyCacheBust, sendPager } from "../domain/pager-push";
 import { tableNumberWithin } from "../domain/pager-tables";
 import { orderClaim } from "./pager";
-import { claimOrderByPhone, deleteOrderClaim, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
+import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, orderStampAnswer } from "./owner-loyalty";
 import { getLateMinutes } from "../domain/late-order-settings";
 
@@ -103,7 +104,7 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
-  const result = await markPagerOrder(context.env.DB, lock.pageId, orderId, body.action, lock.cashierName ?? lock.label ?? "");
+  const result = await orderBook(context.env, lock.pageId).mark(orderId, body.action, lock.cashierName ?? lock.label ?? "");
   if (!result.ok) return context.notFound();
   return "already" in result ? context.json({ already: result.already }) : context.body(null, 204);
 });
@@ -130,26 +131,28 @@ router.post(counter + "/orders/scan", async (context) => {
   const order = parsed.data;
   const lock = context.get("counterLock")!;
   const env = context.env;
-  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn FROM business_pages p
+  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone FROM business_pages p
     LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null }>();
+    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null }>();
   if (!page) return context.notFound();
   const table = tableNumberWithin(order.tableNumber, page.tableCount ?? null);
   if (page.tableCount != null && table === null) return context.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return context.json({ error: "staff_unavailable" }, 503);
   const phone = order.phone ? normalizePhone(order.phone) : null;
   const orderId = order.orderId.toLowerCase();
-  const taken = await takeScannedOrder(env.DB, { pageId: lock.pageId, table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, "") });
+  // With a number and loyalty on, the order's claim for the one-tap stamp goes on the order's own row.
+  const stamp = phone && page.loyaltyOn === 1 ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
+  const orders = orderBook(env, lock.pageId);
+  const taken = await orders.takeScanned({ table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone });
   // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
   if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
-  const stamp = phone ? await orderClaim(env, { orderId, businessId: lock.businessId, pageId: lock.pageId, phone, name: order.customerName ?? "" }) : null;
   const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber,
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
     ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
     items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
   if (result.delivered) return context.json({ sent: true }, 201);
-  await Promise.all([releaseOrder(env.DB, lock.pageId, orderId), stamp ? deleteOrderClaim(env.DB, orderId) : null]);
+  await orders.release(orderId);
   return context.json({ error: "staff_unavailable" }, 503);
 });
 
@@ -166,10 +169,12 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
   if (body.phone) {
     const card = await cardKey(context, body.phone);
     const lock = context.get("counterLock")!;
-    await claimOrderByPhone(context.env.DB, { orderId, businessId: lock.businessId, pageId: lock.pageId, key: card.key, last3: card.last3,
+    await claimOrderByPhone(context.env.DB, orderBook(context.env, lock.pageId), { orderId, businessId: lock.businessId, key: card.key, last3: card.last3,
       firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
   }
-  return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, loyaltyCardSecret(context.env), actorOf(context), orderId, body.idempotencyKey, new Date(), body.group ?? 0)), 201);
+  const actor = actorOf(context);
+  return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, orderBook(context.env, actor.pageId), loyaltyCardSecret(context.env), actor, orderId,
+    body.idempotencyKey, new Date(), body.group ?? 0)), 201);
 });
 
 // The guest's card token (signed, nothing stored), for a private link to their card.

@@ -8,6 +8,7 @@ import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
 import { capProgressAfterLowering, keepRewardsAfterRaising, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
+import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
@@ -169,11 +170,11 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
   if (body.phone) {
     const phone = normalizePhone(body.phone);
     if (!phone) throw new DomainError("invalid_phone", 422);
-    await claimOrderByPhone(context.env.DB, { orderId, businessId: businessOf(context), pageId: context.req.param("pageId") ?? "",
+    await claimOrderByPhone(context.env.DB, orderBook(context.env, context.req.param("pageId") ?? ""), { orderId, businessId: businessOf(context),
       key: await phoneKey(loyaltyPhoneSecret(context.env), businessOf(context), phone), last3: phone.slice(-3),
       firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
   }
-  const result = await stampOrder(context.env.DB, loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
+  const result = await stampOrder(context.env.DB, orderBook(context.env, context.req.param("pageId") ?? ""), loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
     orderId, body.idempotencyKey, new Date(), body.group ?? 0);
   return context.json(await orderStampAnswer(context, result), 201);
 });

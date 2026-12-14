@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
-import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
-import { prunePagerOrderGuard } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
+import { guardRetentionMs } from "../../workers/phase1-foundation/src/domain/pager-order-guard";
+import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -105,7 +105,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), items, ...body }) }, env);
   const guestCard = (token: unknown, slug = "loyal-branch") => app.request(`/api/loyalty/card/${slug}`, { method: "POST",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }, env);
-  const orderIdOf = async () => (await DB.prepare("SELECT id FROM pager_order_guard ORDER BY created_at DESC LIMIT 1").first<{ id: string }>())!.id;
+  const orderIdOf = async () => (await DB.prepare("SELECT id FROM order_book ORDER BY created_at DESC LIMIT 1").first<{ id: string }>())!.id;
 
   it("takes delivery and pickup orders with a WhatsApp number, rings every phone, and stores no number", async () => {
     // Loyalty off: the order still goes, and no stamp claim or card token is made.
@@ -113,8 +113,8 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(delivery.status).toBe(202);
     expect(await json(delivery)).toEqual({ accepted: true, orderId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(pushed).toHaveLength(1);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(0);
-    const guard = await DB.prepare("SELECT table_key FROM pager_order_guard").first<{ table_key: string }>();
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(0);
+    const guard = await DB.prepare("SELECT table_key FROM order_book").first<{ table_key: string }>();
     expect(guard!.table_key).toMatch(/^D:[0-9A-F]{10}$/);
     // A delivery or pickup order needs a valid number; a pickup also needs a name; a table order still needs its table.
     expect((await order({ mode: "pickup", customerName: "Ali", details: "17:30" })).status).toBe(400);
@@ -132,7 +132,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const { cardToken } = await json(accepted);
     // A signed token (no row stored for it): the same guest always gets the same one.
     expect(cardToken).toMatch(/^[A-Za-z0-9_-]{64}$/);
-    const claim = await DB.prepare("SELECT * FROM loyalty_order_claims").first<Record<string, string>>();
+    const claim = await DB.prepare("SELECT claim_key AS phone_key,claim_last3 AS phone_last3,claim_first_name AS first_name,claim_stamped_at AS stamped_at FROM order_book WHERE claim_key IS NOT NULL").first<Record<string, string>>();
     expect(claim!.phone_last3).toBe("678");
     expect(claim!.first_name).toBe("Ali");
     expect(JSON.stringify(claim)).not.toContain("1012345678");
@@ -141,7 +141,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await json(await guestCard(cardToken))).toEqual({ state: "pending" });
     const orderId = await orderIdOf();
 
-    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(orderId).first("state")).toBe("waiting");
+    expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(orderId).first("state")).toBe("waiting");
     // The cashier needs to be signed in; then one tap stamps with the order's number, and marks the order done.
     expect((await call(`${counter}/orders/${orderId}/stamp`, { body: { idempotencyKey: "order-0001" }, cookie })).status).toBe(401);
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
@@ -149,7 +149,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(stamped.status).toBe(201);
     const result = await json(stamped);
     expect(result.card).toMatchObject({ stamps: 1, stampsNeeded: 3, firstName: "Ali", last3: "678" });
-    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(orderId).first("state")).toBe("done");
+    expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(orderId).first("state")).toBe("done");
     // The answer carries the reward's name and the guest's card link for the WhatsApp message with the count.
     // The order gave the phone a view-only code; the link the cashier sends to the guest's own number is the full card code.
     expect(result).toMatchObject({ rewardEn: "A free drink", rewardAr: "مشروب مجاني", link: { url: expect.stringMatching(/\/b\//) } });
@@ -187,43 +187,20 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT cashier_id, cashier_name FROM loyalty_events").first()).toEqual({ cashier_id: null, cashier_name: "Owner app" });
     // A second order from the same guest within the gap is refused as too soon.
     await order({ mode: "pickup", phone: "01012345678", customerName: "Mona" });
-    const secondId = await DB.prepare("SELECT order_id FROM loyalty_order_claims WHERE order_id!=?").bind(orderId).first<{ order_id: string }>();
+    const secondId = await DB.prepare("SELECT id AS order_id FROM order_book WHERE claim_key IS NOT NULL AND id!=?").bind(orderId).first<{ order_id: string }>();
     const soon = await call(`${settings}/orders/${secondId!.order_id}/stamp`, { body: { idempotencyKey: "owner-0002" } });
     expect(soon.status).toBe(409);
     expect((await json(soon)).error).toBe("too_soon");
     // A stamped order is done; an order staff marked fake stays fake when stamped.
-    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(orderId).first("state")).toBe("done");
+    expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(orderId).first("state")).toBe("done");
     // Unknown, malformed and day-old orders are refused.
     expect((await call(`${settings}/orders/33333333-3333-4333-8333-333333333333/stamp`, { body: { idempotencyKey: "owner-0003" } })).status).toBe(404);
     expect((await call(`${settings}/orders/nope/stamp`, { body: { idempotencyKey: "owner-0004" } })).status).toBe(404);
-    await DB.prepare("UPDATE loyalty_order_claims SET created_at=?").bind(old).run();
+    await DB.prepare("UPDATE order_book SET created_at=?").bind(Date.parse(old)).run();
     expect((await call(`${settings}/orders/${secondId!.order_id}/stamp`, { body: { idempotencyKey: "owner-0005" } })).status).toBe(404);
-    // Old claims are pruned with the stamp history.
-    await pruneLoyaltyEvents(DB, new Date());
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(0);
-  });
-
-  it("cleans up old rows until caught up, oldest first, and keeps newer ones", async () => {
-    const now = new Date("2026-12-12T12:00:00.000Z");
-    const day = 86_400_000;
-    const statements = [];
-    // 25 order-limit rows and 25 order claims written 3 days ago, then 3 of each written today.
-    for (let index = 0; index < 28; index += 1) {
-      const at = now.getTime() - (index < 25 ? 3 * day : 0);
-      statements.push(DB.prepare("INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at) VALUES (?,?,?,?,?,?)")
-        .bind(`g-${index}`, "loyal-branch", "4", "d".repeat(32), "done", at));
-      statements.push(DB.prepare("INSERT INTO loyalty_order_claims (order_id,business_id,page_id,phone_key,phone_last3,created_at) VALUES (?,?,?,?,?,?)")
-        .bind(`c-${index}`, "loyal-business", "loyal-branch", "a".repeat(64), "678", new Date(at).toISOString()));
-    }
-    await DB.batch(statements);
-    // Rounds of 10: three rounds catch up (10, 10, 5) and the rows from today stay.
-    expect(await prunePagerOrderGuard(DB, now, 10, 20)).toBe(25);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n")).toBe(3);
-    // A run stops after its rounds; the next run carries on.
-    expect(await pruneLoyaltyEvents(DB, now, 10, 2)).toBe(0);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(8);
-    await pruneLoyaltyEvents(DB, now, 10, 2);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(3);
+    // Old claims go with their orders when the page's order book removes rows past retention.
+    await (orderBook(env, "loyal-branch") as OrderBook).prune(Date.now() - guardRetentionMs);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(0);
   });
 
   it("gives counter guests a private card link without a stored row, and removing the guest empties it", async () => {
@@ -251,7 +228,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     // A table order with no number: no claim yet, so a plain one-tap stamp finds nothing.
     expect((await order({ tableNumber: "4", customerName: "Sara Adel" })).status).toBe(202);
     const tableOrder = await orderIdOf();
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(0);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(0);
     expect((await call(`${counter}/orders/${tableOrder}/stamp`, { body: { idempotencyKey: "table-0001" }, cookie })).status).toBe(404);
     // A bad number is refused before anything is written.
     expect((await call(`${counter}/orders/${tableOrder}/stamp`, { body: { idempotencyKey: "table-0002", phone: "12" }, cookie })).status).toBe(422);
@@ -260,10 +237,10 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(stamped.status).toBe(201);
     const body = await json(stamped);
     expect(body.card).toMatchObject({ stamps: 1, firstName: "Sara" });
-    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(tableOrder).first("state")).toBe("done");
+    expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(tableOrder).first("state")).toBe("done");
     // The same order cannot be stamped again, even with another number.
     expect((await call(`${counter}/orders/${tableOrder}/stamp`, { body: { idempotencyKey: "table-0004", phone: "01099999999" }, cookie })).status).toBe(409);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(1);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(1);
     // The owner app stamps another table order by number; the same guest's card grows (the gap between stamps is off here).
     await DB.prepare("UPDATE loyalty_programs SET cooldown_minutes=0").run();
     expect((await order({ tableNumber: "5", customerName: "Sara" })).status).toBe(202);
@@ -279,7 +256,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     await call(settings + "/settings", { method: "PUT", body: { enabled: false, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 30, cashierDailyCap: 200 } });
     expect((await order({ tableNumber: "7", customerName: "Ali" })).status).toBe(202);
     expect((await call(`${settings}/orders/${await orderIdOf()}/stamp`, { body: { idempotencyKey: "table-0008", phone } })).status).toBe(404);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(2);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(2);
   });
 
   it("stamps a table order that carries the guest's optional number with one tap, and a table order without a number still sends", async () => {
@@ -290,16 +267,16 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(withNumber.status).toBe(202);
     const { cardToken } = await json(withNumber);
     expect(cardToken).toMatch(/^[A-Za-z0-9_-]{64}$/);
-    const claim = await DB.prepare("SELECT * FROM loyalty_order_claims").first<Record<string, string>>();
+    const claim = await DB.prepare("SELECT claim_key AS phone_key,claim_last3 AS phone_last3,claim_first_name AS first_name,claim_stamped_at AS stamped_at FROM order_book WHERE claim_key IS NOT NULL").first<Record<string, string>>();
     expect(claim).toMatchObject({ phone_last3: "678", first_name: "Sara" });
     expect(JSON.stringify(claim)).not.toContain("1012345678");
     const tableOrder = await orderIdOf();
-    expect(await DB.prepare("SELECT table_key FROM pager_order_guard WHERE id=?").bind(tableOrder).first("table_key")).toBe("4");
+    expect(await DB.prepare("SELECT table_key FROM order_book WHERE id=?").bind(tableOrder).first("table_key")).toBe("4");
     // The staff card needs no typing: one tap stamps, the order is done, a second tap gives no second stamp.
     const stamped = await call(`${counter}/orders/${tableOrder}/stamp`, { body: { idempotencyKey: "number-0001" }, cookie });
     expect(stamped.status).toBe(201);
     expect((await json(stamped)).card).toMatchObject({ stamps: 1, stampsNeeded: 3, firstName: "Sara", last3: "678" });
-    expect(await DB.prepare("SELECT state FROM pager_order_guard WHERE id=?").bind(tableOrder).first("state")).toBe("done");
+    expect(await DB.prepare("SELECT state FROM order_book WHERE id=?").bind(tableOrder).first("state")).toBe("done");
     expect((await call(`${counter}/orders/${tableOrder}/stamp`, { body: { idempotencyKey: "number-0002" }, cookie })).status).toBe(409);
     // The guest's phone sees its stamp count like a delivery guest.
     expect(await json(await guestCard(cardToken))).toMatchObject({ state: "card", stamps: 1, stampsNeeded: 3 });
@@ -308,12 +285,12 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const without = await order({ tableNumber: "5", customerName: "Omar" });
     expect(without.status).toBe(202);
     expect(await json(without)).toEqual({ accepted: true, orderId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(1);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(1);
     expect((await call(`${counter}/orders/${await orderIdOf()}/stamp`, { body: { idempotencyKey: "number-0003" }, cookie })).status).toBe(404);
     // A number that cannot be one is refused before the order is saved.
-    const before = await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n");
+    const before = await DB.prepare("SELECT COUNT(*) AS n FROM order_book").first("n");
     expect((await order({ tableNumber: "6", customerName: "Omar", phone: "12" })).status).toBe(422);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard").first("n")).toBe(before);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book").first("n")).toBe(before);
   });
 
   it("a cancelled order loses its stamp claims, so no tap stamps it, with its number or one staff type", async () => {
@@ -325,10 +302,10 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const members = [{ phone: "01020000001", name: "Friend" }];
     expect((await order({ tableNumber: "4", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 2 }], members })).status).toBe(202);
     const id = await orderIdOf();
-    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(id).first("n") ?? 0)).toBe(1);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM order_book WHERE id=?").bind(id).first("n") ?? 0)).toBe(1);
     expect(await json(await cancel(id))).toEqual({ state: "cancelled" });
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims WHERE order_id=?").bind(id).first("n")).toBe(0);
-    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(id).first("n") ?? 0)).toBe(0);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL AND id=?").bind(id).first("n")).toBe(0);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM order_book WHERE id=?").bind(id).first("n") ?? 0)).toBe(0);
     const tap = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "cancel-0001", group: 1 }, cookie });
     expect(tap.status).toBe(409);
     expect((await json(tap)).error).toBe("order_cancelled");
@@ -344,7 +321,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const kept = await orderIdOf();
     expect((await call(`${counter}/orders/${kept}/stamp`, { body: { idempotencyKey: "cancel-0003" }, cookie })).status).toBe(201);
     expect((await cancel(kept)).status).toBe(409);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims WHERE order_id=?").bind(kept).first("n")).toBe(1);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL AND id=?").bind(kept).first("n")).toBe(1);
   });
 
   it("a group order of 20 claims 20 guests, and stamps only as many as staff approve at the table", async () => {
@@ -355,15 +332,15 @@ describe("loyalty for guest orders and the guest's own card", () => {
     const sent = await order({ tableNumber: "7", customerName: "Sara", phone, items: [{ name: "Latte", quantity: 21 }], members });
     expect(sent.status).toBe(202);
     const id = await orderIdOf();
-    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(id).first("n") ?? 0)).toBe(20);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM order_book WHERE id=?").bind(id).first("n") ?? 0)).toBe(20);
     // staff counted 2 guests at the table: 2 cards stamped, the other 18 closed with no stamp
     const stamped = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0001", group: 2 }, cookie });
     expect(stamped.status).toBe(201);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_cards").first("n")).toBe(3);
-    expect((await DB.prepare("SELECT COUNT(*) AS n FROM pager_order_guard WHERE group_members IS NOT NULL").first("n"))).toBe(0);
+    expect((await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE group_members IS NOT NULL").first("n"))).toBe(0);
     // fewer items than guests: the claims stop at the items
     expect((await order({ tableNumber: "8", customerName: "Omar", items: [{ name: "Latte", quantity: 3 }], members })).status).toBe(202);
-    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(await orderIdOf()).first("n") ?? 0)).toBe(3);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM order_book WHERE id=?").bind(await orderIdOf()).first("n") ?? 0)).toBe(3);
   });
 
   it("stamps a whole group in one batch: skips a card inside the gap, stops at the cashier's cap, never stamps twice", async () => {
@@ -383,7 +360,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await Promise.all(members.map((member) => stampsOf(member.phone)))).toEqual([1, 1, 1, 1, 1, 1, 0, 0]);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(6);
     // every claim read was closed with the stamps, so a second tap (cap raised) stamps only the order owner
-    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM pager_order_guard WHERE id=?").bind(id).first("n") ?? 0)).toBe(0);
+    expect((await DB.prepare("SELECT json_array_length(group_members) AS n FROM order_book WHERE id=?").bind(id).first("n") ?? 0)).toBe(0);
     await DB.prepare("UPDATE loyalty_programs SET cashier_daily_cap=200").run();
     const again = await call(`${counter}/orders/${id}/stamp`, { body: { idempotencyKey: "group-0102", group: 8 }, cookie });
     expect(again.status).toBe(201);
@@ -402,7 +379,7 @@ describe("loyalty for guest orders and the guest's own card", () => {
     await DB.prepare("DELETE FROM pager_push_subscriptions").run();
     pagerPublicKeyCacheBust();
     expect((await order({ mode: "delivery", phone: "01099999999", details: "Home" })).status).toBe(503);
-    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_order_claims").first("n")).toBe(1);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(1);
   });
 
   it("gives one stamp for one order and one stamp for one key, even on a double tap with no gap between stamps", async () => {
