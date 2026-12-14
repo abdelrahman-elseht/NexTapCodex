@@ -95,7 +95,12 @@ async function api(method, path, body, { form } = {}) {
 const errorOf = (res) => JSON.stringify({ error: res.json?.error, code: res.json?.code, details: res.json?.details ?? res.json?.missing ?? res.json?.issues }).slice(0, 300);
 async function must(label, res, ok = [200, 201, 204]) {
   log(label, res.status, ok.includes(res.status) ? "" : errorOf(res));
-  if (!ok.includes(res.status)) throw new Error(`${label} failed`);
+  if (!ok.includes(res.status)) {
+    await sleep(500);
+    console.log(devLog.split("\n").filter((line) => /errorName|errorCode|Error|error/.test(line)).slice(-8).join("\n")
+      .replace(/[\w.+-]+@[\w.-]+/g, "<email>").slice(0, 3000));
+    throw new Error(`${label} failed`);
+  }
   return res.json;
 }
 
@@ -170,6 +175,12 @@ const products = [
 const catalogRevision = async () => (await d1(D1_ID, "SELECT revision FROM page_catalogs WHERE page_id=?", [PAGE]))[0]?.revision;
 const before = await catalogRevision();
 log("menu draft revision found:", Number.isInteger(before));
+for (const [name, trim] of [["no options", (p) => ({ ...p, options: [] })], ["no details", (p) => { const { details, ...rest } = p; void details; return rest; }],
+  ["no photos", (p) => ({ ...p, imageAssetId: null })], ["no description", (p) => { const { description, ...rest } = p; void description; return rest; }]]) {
+  const probe = await fetch(BASE + `${P}/catalog`, { method: "PUT", headers: { ...ownerHeaders, "content-type": "application/json" },
+    body: JSON.stringify({ expectedRevision: 1, categories, products: products.map(trim) }) });
+  log("probe", name, probe.status, (await probe.text()).slice(0, 120));
+}
 const saved = await must("save menu", await api("PUT", `${P}/catalog`, { expectedRevision: before, categories, products }));
 const menu = await must("read saved menu", await api("GET", `${P}/catalog`));
 log("menu:", menu.categories.length, "categories,", menu.products.length, "items,", menu.products.filter((p) => p.imageAssetId).length, "with photos,",
