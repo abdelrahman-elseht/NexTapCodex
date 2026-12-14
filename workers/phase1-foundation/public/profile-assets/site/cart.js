@@ -93,8 +93,28 @@
     // a photo address inside CSS url(''): quotes, brackets, backslashes and spaces are percent-encoded, as the HTML
     // escape is undone before the CSS is read
     const cssUrl = v => String(v ?? '').replace(/['"()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
-    const itemsHTML = () => ITEMS.length ? ITEMS.map((it, i) => `
-      <article class="cart-item" data-index="${i}">
+    // Lines a friend added by QR say whose they are, "From: Mona" (owner, Dec 14). group-cart.js keeps each friend's
+    // last code for 6 hours as [[line key, qty]] under 'nextap:group:<pageId>'; read here, as that file loads later.
+    // A line holding more than the friends sent also has this phone's own ("From: Mona, you").
+    const lineKey = it => JSON.stringify([it.productId, (it.options || []).map(o => [o.name, o.value])]);
+    const friendLines = () => {
+      const map = new Map();
+      let g = null;
+      try { g = JSON.parse(localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`) || 'null'); } catch { /* storage is optional */ }
+      if (!g || !(Date.now() - g.at < 6 * 3600e3) || !g.from) return map;
+      for (const [id, f] of Object.entries(g.from)) {
+        const name = (Array.isArray(g.members) && g.members.find(m => m.id === id)?.name) || SiteCopy.t('A friend');
+        for (const [k, qty] of f.lines || []) { const e = map.get(k) || { names: [], qty: 0 }; e.names.push(name); e.qty += qty; map.set(k, e); }
+      }
+      return map;
+    };
+    const fromOf = (it, friends) => {
+      const e = friends.get(lineKey(it));
+      return e && `${SiteCopy.t('From')}: ${[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])].join(SiteCopy.t(', '))}`;
+    };
+    const itemsHTML = (friends = friendLines()) => ITEMS.length ? ITEMS.map((it, i) => { const from = fromOf(it, friends); return `
+      <article class="cart-item${from ? ' has-from' : ''}" data-index="${i}">
+        <button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true"><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Delete')}</button>
         <div class="cart-photo" data-open-item data-md-trigger aria-controls="item-sheet" tabindex="-1" style="background-image: url('${esc(cssUrl(it.photo))}')"><img class="product-photo" data-part="image" src="${esc(it.photo)}" alt="" decoding="async"></div>
         <div class="cart-item-info">
           <div class="cart-item-top">
@@ -103,6 +123,7 @@
               <p class="cart-price">${flowMoney(lineOf(it))}</p>
             </div>
             <p class="cart-desc is-one-line">${it.options?.length ? esc(SiteCartOrder.optionSummary(it.options, { valueSeparator: SiteCopy.t(', ') })) : esc(it.desc)}</p>
+            ${from ? `<p class="cart-from is-one-line">${esc(from)}</p>` : ''}
           </div>
           ${capNoteKey === it.key ? `<p class="cart-desc cart-cap-note" role="status">${SiteCopy.t('Max 99 per item')}</p>` : ''}
           <div class="cart-item-bottom">
@@ -117,7 +138,7 @@
             </div>
           </div>
         </div>
-      </article>`).join('') : `
+      </article>`; }).join('') : `
       <section class="cart-card cart-empty">
         <p class="cart-card-title">${SiteCopy.t('Your cart is empty')}</p>
         <p class="cart-desc">${SiteCopy.t('Add something from the menu and it will show up here.')}</p>
@@ -356,9 +377,11 @@
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
     const paintOrder = () => {
-      const names = `${ITEMS.map(it => it.key).join('|')}#${capNoteKey}`;   // a change of the note rebuilds the list too
+      // a change of the note, or of whose a line is ("From: …"), rebuilds the list too
+      const friends = friendLines();
+      const names = `${ITEMS.map(it => it.key + (fromOf(it, friends) || '')).join('|')}#${capNoteKey}`;
       if (names !== builtFor) {
-        itemsEl.innerHTML = itemsHTML();
+        itemsEl.innerHTML = itemsHTML(friends);
         mountFlows(itemsEl);
         summaryEl.innerHTML = summaryHTML();
         mountFlows(summaryEl);
@@ -905,18 +928,81 @@
           saveCart();
         }
         paintOrder();
-      } else if (e.target.closest('[data-remove]')) {
-        if (row.classList.contains('is-vanishing')) return;   // already going
-        const lastOne = ITEMS.length === 1;
-        if (lastOne) vaporizeSections();   // the order sections dissolve together with the last row
-        vaporizeRow(row, () => {
-          capNoteKey = null;
-          ITEMS.splice(ITEMS.indexOf(item), 1);
-          saveCart();
-          paintOrder();
-        });
-      }
+      } else if (e.target.closest('[data-remove]')) removeRow(row);
     });
+    const removeRow = row => {
+      const item = ITEMS[Number(row.dataset.index)];
+      if (!item || row.classList.contains('is-vanishing')) return;   // already going
+      if (row === openRow) openRow = null;
+      const lastOne = ITEMS.length === 1;
+      if (lastOne) vaporizeSections();   // the order sections dissolve together with the last row
+      vaporizeRow(row, () => {
+        capNoteKey = null;
+        ITEMS.splice(ITEMS.indexOf(item), 1);
+        saveCart();
+        paintOrder();
+      });
+    };
+
+    // Swipe a line toward its end (left, or right in Arabic) and Delete shows under it; let go past half the line, a
+    // hard pull, and it is deleted (owner, Dec 14). Only that way is taken here, so a pull the other way still moves the
+    // pages (shell.js), unless the line is open. Android buzzes once at the point where letting go deletes.
+    const SWIPE_OPEN = 84;
+    let swipe = null, openRow = null, swallow = false;
+    const endSign = () => (document.documentElement.dir === 'rtl' ? 1 : -1);
+    const shift = (row, d, ease) => {
+      row.classList.toggle('is-easing', !!ease && !reduceMotion.matches);
+      row.classList.toggle('is-swiped', d > 0);
+      row.style.setProperty('--swipe', endSign() * d + 'px');
+      row.style.setProperty('--swipe-d', d + 'px');
+    };
+    const closeOpen = () => { if (openRow?.isConnected) shift(openRow, 0, true); openRow = null; };
+    // a press anywhere else closes an open line; on another line that press does nothing more
+    document.addEventListener('pointerdown', e => {
+      swallow = false;
+      if (openRow && !openRow.contains(e.target)) { swallow = itemsEl.contains(e.target); closeOpen(); }
+    }, true);
+    itemsEl.addEventListener('pointerdown', e => {
+      const row = e.target.closest('.cart-item');
+      if (!row || e.button !== 0 || row.classList.contains('is-vanishing')) return;
+      swipe = { row, id: e.pointerId, x: e.clientX, y: e.clientY, from: row === openRow ? SWIPE_OPEN : 0, on: false, d: 0 };
+    });
+    itemsEl.addEventListener('pointermove', e => {
+      if (!swipe || e.pointerId !== swipe.id) return;
+      const dx = (e.clientX - swipe.x) * endSign(), dy = e.clientY - swipe.y;
+      if (!swipe.on) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { swipe = null; return; }   // a scroll
+        if (Math.abs(dx) < 8) return;
+        if (dx < 0 && !swipe.from) { swipe = null; return; }   // toward the other page
+        swipe.on = true;
+        swipe.row.setPointerCapture(e.pointerId);
+      }
+      e.stopPropagation();   // the pages stay put
+      const row = swipe.row, width = row.offsetWidth, d = Math.max(0, Math.min(width, swipe.from + dx));
+      const past = d > width / 2;
+      if (past !== row.classList.contains('is-past')) { row.classList.toggle('is-past', past); if (past) navigator.vibrate?.(12); }
+      swipe.d = d;
+      shift(row, d, false);
+    });
+    const endSwipe = e => {
+      if (!swipe || e.pointerId !== swipe.id) return;
+      const { row, on, d } = swipe;
+      swipe = null;
+      if (!on) return;
+      e.stopPropagation();
+      swallow = true;   // the click that ends a swipe opens nothing
+      row.classList.remove('is-past');
+      if (d > row.offsetWidth / 2) { shift(row, row.offsetWidth, true); setTimeout(() => removeRow(row), reduceMotion.matches ? 0 : 180); }
+      else if (d > 40) { shift(row, SWIPE_OPEN, true); openRow = row; }
+      else { shift(row, 0, true); if (openRow === row) openRow = null; }
+    };
+    itemsEl.addEventListener('pointerup', endSwipe);
+    itemsEl.addEventListener('pointercancel', endSwipe);
+    // a tap on an open line closes it; its Delete deletes it
+    itemsEl.addEventListener('click', e => {
+      const open = openRow && openRow.contains(e.target) && !e.target.closest('.cart-swipe-del');
+      if (swallow || open) { e.stopPropagation(); e.preventDefault(); swallow = false; if (open) closeOpen(); }
+    }, true);
 
     // the sliding pill behind the active segment (shared SelectPill component, see <head>)
     const segRow = receiveEl.querySelector('.cart-seg-row');

@@ -1596,6 +1596,20 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-cap-note { color: var(--announcement); }
   .cart-desc.is-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cart-item-bottom { display: flex; align-items: center; justify-content: space-between; }
+  /* "From: Mona" on a line a friend added by QR (cart.js fromOf); the card grows by that one line */
+  .cart-item.has-from { height: 117px; }
+  .cart-from { font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; color: var(--primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Swipe to delete (cart.js, owner Dec 14): the photo and text slide toward the line's end over a Delete panel that
+     widens with the finger; past half the line it is deleted. pan-y keeps the page's own scroll. */
+  .cart-item { position: relative; touch-action: pan-y; }
+  .cart-item > .cart-photo, .cart-item > .cart-item-info { z-index: 1; }
+  .cart-item-info { position: relative; background: var(--white); }
+  .cart-item.is-swiped > .cart-photo, .cart-item.is-swiped > .cart-item-info { transform: translateX(var(--swipe, 0px)); }
+  .cart-item.is-easing > .cart-photo, .cart-item.is-easing > .cart-item-info { transition: transform 240ms cubic-bezier(.4, 0, .2, 1); }
+  .cart-swipe-del { position: absolute; inset-block: 0; inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); border-radius: 0; background: var(--primary); box-shadow: none; color: var(--white); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; visibility: hidden; }
+  .cart-item.is-swiped .cart-swipe-del, .cart-item.is-easing .cart-swipe-del { visibility: visible; }
+  .cart-swipe-del .ico { width: 20px; height: 20px; transition: transform 160ms ease; }
+  .cart-item.is-past .cart-swipe-del .ico { transform: scale(1.2); }
   .cart-qty { display: flex; align-items: center; justify-content: center; width: 82px; height: 27px; }
   .cart-qty-btn { width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; }
   .cart-qty-btn:disabled { opacity: 0.4; }
