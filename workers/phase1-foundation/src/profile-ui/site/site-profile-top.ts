@@ -40,7 +40,8 @@ function heroRows(model: BusinessProfileViewModel): string {
     rows.push(`<div class="site-hero-row">${siteGlyph("time", "site-hero-icon")}<p class="site-hero-text body"${data}><span dir="auto" class="os-sb body">${escapeHtml(status)}</span>${detailHtml}</p></div>`);
   }
   if (model.rating) {
-    rows.push(`<div class="site-hero-row site-hero-rating">${siteGlyph("star", "site-hero-icon")}<p class="os-rg body site-hero-text" style="white-space:pre"> ${escapeHtml(model.rating)}</p></div>`);
+    // the rating sits in the same column as the location and hours lines (owner, Dec 14)
+    rows.push(`<div class="site-hero-row site-hero-rating">${siteGlyph("star", "site-hero-icon")}<p class="os-rg body site-hero-text">${escapeHtml(model.rating)}</p></div>`);
   }
   return rows.length ? `<div class="site-hero-meta">${rows.join("")}</div>` : "";
 }

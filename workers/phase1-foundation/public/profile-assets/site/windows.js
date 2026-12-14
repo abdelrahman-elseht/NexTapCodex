@@ -323,9 +323,22 @@
     idempotencyKey = "";
   };
 
+  // The window is as tall as the side it shows, between 280px and 600px (or the screen less 96px): a short form no
+  // longer leaves an empty band under Get Wi-Fi, and a long one scrolls inside its side (owner, Dec 14). It takes its
+  // height as it opens (morph-dialog.js calls _fit before it reads the boxes), and the other side's height when the
+  // card turns edge-on (240ms, as the faces swap), where the change cannot be seen.
+  const fitWifi = (flipped) => {
+    const face = wifiSheet.querySelector(flipped ? ".wifi-back" : ".wifi-front");
+    face.style.bottom = "auto";   // its own content's height, for one read
+    wifiSheet.style.height = Math.min(Math.max(face.offsetHeight, 280), 600, innerHeight - 96) + "px";
+    face.style.bottom = "";
+  };
+  wifiDlg._fit = () => fitWifi(wifiSheet.classList.contains("is-flipped"));
+
   const showDetails = () => {
     showQr();
     wifiSheet.classList.add("is-flipped");
+    setTimeout(fitWifi, 240, 1);
   };
   // With no visitor fields there is nothing to submit: the button shows the network details straight away.
   if (WIFI_FIELDS.length === 0) {
@@ -363,7 +376,7 @@
     // a tap that just misses the X is taken as a missed close and never flips the card (within 40px of its centre)
     const x = wifiSheet.querySelector(".wifi-back .sheet-close").getBoundingClientRect();
     if (Math.hypot(e.clientX - x.left - x.width / 2, e.clientY - x.top - x.height / 2) < x.width * 1.25) return;
-    if (e.clientY < wifiQr.getBoundingClientRect().bottom) wifiSheet.classList.remove("is-flipped");
+    if (e.clientY < wifiQr.getBoundingClientRect().bottom) { wifiSheet.classList.remove("is-flipped"); setTimeout(fitWifi, 240); }
   });
   document.getElementById("wifi-ssid").textContent = WIFI.ssid;
   document.getElementById("wifi-copy-name").addEventListener("click", (e) => copyText(WIFI.ssid, e.currentTarget));
