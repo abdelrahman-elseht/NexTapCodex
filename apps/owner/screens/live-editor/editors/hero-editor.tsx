@@ -16,6 +16,7 @@ export function HeroEditor({ ctx, model, onChange }: EditorProps) {
   const presets = STATUS_PRESETS[model.language === "ar" ? "ar" : "en"];
   const statusOptions = (presets.includes(model.openStatus) || !model.openStatus ? presets : [...presets, model.openStatus])
     .map((value) => ({ value, label: value }));
+  const hasHours = Boolean(model.openingWeek?.intervals?.length || model.openingExceptions?.length);
   return (
     <div className="grid gap-5">
       <Field id="hero-name" label={pick(locale, "Business name", "اسم النشاط")}>
@@ -32,6 +33,11 @@ export function HeroEditor({ ctx, model, onChange }: EditorProps) {
           options={statusOptions}
           onChange={(openStatus) => onChange({ ...model, openStatus })}
         />
+        {hasHours && (
+          <p className="text-xs text-muted-foreground">
+            {pick(locale, "Your opening hours are set, so the page shows Open now or Closed now by itself.", "مواعيد العمل محددة، لذلك تعرض الصفحة مفتوح الآن أو مغلق الآن تلقائيًا.")}
+          </p>
+        )}
       </div>
       <div className="grid gap-2">
         <span className="text-sm font-medium">{pick(locale, "Rating", "التقييم")}</span>

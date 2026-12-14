@@ -74,12 +74,13 @@ const headScripts = ["flow-number"];
 // catalog-data.js maps the embedded site data (site-data.ts) for catalog.js, so it runs first.
 // The bound page runs the preloader gate from its markup (site-body-preloader.ts) and defers the head and body scripts (order kept); sw-register follows them.
 // profile-cart-routing.js (shared with the old public cart: charge arithmetic and the WhatsApp URL) and cart-order.js run before cart.js.
-const bodyScripts = ["catalog-data", "select-pill", "catalog", "carousel", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode"];
+// open-status.js writes the hero's open or closed line from the café's hours (opening-schedule.ts) on every page.
+const bodyScripts = ["catalog-data", "select-pill", "catalog", "carousel", "shell", "/profile-assets/profile-cart-routing.js", "cart-order", "pager-request", "cart", "scroll-thumb", "morph-dialog", "windows", "faq", "services", "decode", "open-status"];
 // Customer first view: catalog/cart/payment code is fetched by lazy-loader.js after first paint.
 // The local demo (npm run dev:staff, SITE_SCRIPT_BUNDLE) serves the head script and these as one minified file, first-view.js,
 // built in this order by scripts/build-demo-public.mjs, which reads both lists from this file.
 const FIRST_VIEW_BUNDLE = "first-view";
-const customerFirstViewScripts = ["carousel", "shell", "scroll-thumb", "faq", "services", "decode", "lazy-loader", "sw-register"];
+const customerFirstViewScripts = ["carousel", "shell", "scroll-thumb", "faq", "services", "decode", "open-status", "lazy-loader", "sw-register"];
 // The owner preview adds editor-cart-sample.js before cart.js (a sample cart line) and editor-marks.js after the prototype's scripts (catalog markers), and the bridge from the editor folder.
 // catalog.js and cart.js both use the shared SelectPill (select-pill.js), so it loads before catalog.js here as in lazy-loader.js.
 const editorScripts = ["catalog-data", "select-pill", "catalog", "editor-cart-sample", ...bodyScripts.slice(3), "editor-marks", "sw-register"];

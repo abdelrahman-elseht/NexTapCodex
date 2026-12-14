@@ -184,42 +184,61 @@ router.get(owner + "/preview", async (context) => {
   if (denied) return denied;
   const pageId = context.req.param("pageId") ?? "";
   const businessId = context.req.param("businessId") ?? "";
-  const row = await context.env.DB.prepare(`SELECT p.id,p.template_id,p.business_id,p.business_type_preset_id,p.language,b.plan_tier,s.content_json
+  const db = context.env.DB;
+  const basePath = owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId));
+  // The reads below do not depend on each other, so they go to D1 together: each sequential D1 call is one network
+  // round trip, and the preview opens on every editor load, Edit/Customer switch and save. The catalog read starts here
+  // too and is used only when the plan includes the catalog (a failure then still fails the preview, as before).
+  const catalogRead = settle(getDraftCatalogPreview(db, { businessId, pageId }));
+  const [row, brandRead, wifiRead, trackingRead, programRead, offerEffectsRead] = await Promise.all([
+    db.prepare(`SELECT p.id,p.template_id,p.business_id,p.business_type_preset_id,p.language,b.plan_tier,s.content_json
     FROM business_pages p JOIN businesses b ON b.id=p.business_id JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL AND p.archived_at IS NULL`)
-    .bind(pageId, businessId).first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; language: string; plan_tier: string | null; content_json: string }>();
+      .bind(pageId, businessId).first<{ id: string; template_id: string; business_id: string; business_type_preset_id: string; language: string; plan_tier: string | null; content_json: string }>(),
+    settle(getBusinessBrandSettings(db, businessId)),
+    settle(db.prepare(`SELECT f.enabled,f.fields_json,a.assigned FROM wifi_forms f
+        LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
+      .bind(pageId).first<{ enabled: number; fields_json: string; assigned: number | null }>()),
+    settle(trackingSelectionForPublication(db, { businessId, pageId, eligibleProductIds: [] })),
+    settle(getProgram(db, businessId)),
+    settle(loadLiveOfferEffects(db, pageId)),
+  ]);
   if (!row) return context.json({ error: "not_found" }, 404);
   const template = getProfileTemplate(row.template_id);
   if (!template) return context.json({ error: "unknown_template" }, 422);
   try {
-    const brand = await getBusinessBrandSettings(context.env.DB, businessId);
-    const presentation = await resolveProfilePresentation(context.env.DB, { businessTypePresetId: row.business_type_preset_id, orderModes: (JSON.parse(row.content_json) as { orderModes?: unknown }).orderModes }, brand);
-    const model = await applyMediaContentTypes(context.env.DB, applyBusinessBrandSettings(withProfileDraftDefaults(JSON.parse(row.content_json) as Partial<BusinessProfileViewModel>, row.language), brand), businessId);
+    const brand = unwrap(brandRead);
+    const content = JSON.parse(row.content_json) as Partial<BusinessProfileViewModel> & { orderModes?: unknown };
+    const catalogEnabled = getEntitlements(row.plan_tier).catalog;
+    const draftCatalogRead = await catalogRead;
+    const [presentation, model] = await Promise.all([
+      resolveProfilePresentation(db, { businessTypePresetId: row.business_type_preset_id, orderModes: content.orderModes }, brand),
+      applyMediaContentTypes(db, applyBusinessBrandSettings(withProfileDraftDefaults(content, row.language), brand), businessId),
+    ]);
     if (model.wifi) {
-      const wifiForm = await context.env.DB.prepare(`SELECT f.enabled,f.fields_json,a.assigned FROM wifi_forms f
-        LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
-        .bind(pageId).first<{ enabled: number; fields_json: string; assigned: number | null }>();
+      const wifiForm = unwrap(wifiRead);
       const fields = wifiForm?.enabled === 1 && wifiForm.assigned === 1
         ? JSON.parse(wifiForm.fields_json) as NonNullable<BusinessProfileViewModel["wifi"]>["fields"] : [];
       model.wifi = { ...model.wifi, fields, formEnabled: fields.length > 0 };
     }
     model.presentation = presentation;
-    model.catalogEnabled = getEntitlements(row.plan_tier).catalog;
-    model.mediaBasePath = `${owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId))}/preview/media`;
-    const tracking = await trackingSelectionForPublication(context.env.DB, { businessId, pageId, eligibleProductIds: [] });
+    model.catalogEnabled = catalogEnabled;
+    model.mediaBasePath = `${basePath}/preview/media`;
+    const tracking = unwrap(trackingRead);
     model.analyticsPageId = pageId;
-    model.editorCatalogReference = `${owner.replace(":businessId", encodeURIComponent(businessId)).replace(":pageId", encodeURIComponent(pageId))}/preview/catalog.json`;
+    model.editorCatalogReference = `${basePath}/preview/catalog.json`;
     model.analyticsActions = tracking.actions;
-    model.loyalty = pageLoyalty(await getProgram(context.env.DB, businessId));
-    const draftCatalog = getEntitlements(row.plan_tier).catalog
-      ? await getDraftCatalogPreview(context.env.DB, { businessId, pageId }) : null;
+    model.loyalty = pageLoyalty(unwrap(programRead));
+    const draftCatalog = catalogEnabled ? unwrap(draftCatalogRead) : null;
     // ?view=customer: the draft rendered exactly as publishing renders a page (no pills or examples; intro and customer
     // scripts), with the catalog in its published shape. No pager target, so an on-site order from it rings nobody.
     const customer = context.req.query("view") === "customer";
-    const previewCatalog = draftCatalog ? await attachPreviewWindows(context.env.DB, businessId, draftCatalog) : null;
-    const catalog = previewCatalog ? await withSoldOut(context.env.DB, pageId, customer ? publishedShapeOfPreview(previewCatalog) : previewCatalog) : null;
-    if (catalog) model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
-    if (catalog) model.catalogMedia = await previewCatalogMedia(context.env.DB, businessId, catalog.products.flatMap(productImageIds), model.mediaBasePath);
+    const previewCatalog = draftCatalog ? await attachPreviewWindows(db, businessId, draftCatalog) : null;
+    const catalog = previewCatalog ? await withSoldOut(db, pageId, customer ? publishedShapeOfPreview(previewCatalog) : previewCatalog) : null;
+    if (catalog) {
+      model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, unwrap(offerEffectsRead)));
+      model.catalogMedia = await previewCatalogMedia(db, businessId, catalog.products.flatMap(productImageIds), model.mediaBasePath);
+    }
     return context.html(template.renderProfile(model, { editor: !customer, catalog }), 200, { "cache-control": "private, no-store" });
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
@@ -428,3 +447,13 @@ function resolveLeadFilter(query: { formId?: string | undefined; fromUtcDay?: st
 export async function auditOwnerLeadAccess(context: APIContext, operation: string, metadata: Record<string,string|number|boolean>): Promise<void> { const actor=context.get("ownerActor"); if(!actor) throw new DomainError("owner_identity_missing",401); const result=await context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at) SELECT ?,?,?,?,'wifi_lead_access',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`).bind(crypto.randomUUID(),actor.identityId,operation,context.req.param("businessId"),context.req.param("pageId"),JSON.stringify(metadata),new Date().toISOString(),context.req.param("pageId"),context.req.param("businessId")).run(); if(!result.success||result.meta.changes!==1) throw new DomainError("lead_audit_failed",500); }
 export async function auditLeadAccess(context: APIContext, operation: string, metadata: Record<string,string|number|boolean>): Promise<void> { const result=await context.env.DB.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at) SELECT ?,?,?,?,'wifi_lead_access',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`).bind(crypto.randomUUID(),context.get("actor").subject,operation,context.req.param("businessId"),context.req.param("pageId"),JSON.stringify(metadata),new Date().toISOString(),context.req.param("pageId"),context.req.param("businessId")).run(); if(!result.success||result.meta.changes!==1) throw new DomainError("lead_audit_failed",500); }
 export default router;
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+/** Lets reads run side by side without an early failure leaving the others unobserved; unwrap rethrows in order. */
+function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  return promise.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
+}
+function unwrap<T>(result: Settled<T>): T {
+  if (!result.ok) throw result.error;
+  return result.value;
+}

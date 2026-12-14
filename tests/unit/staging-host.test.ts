@@ -50,6 +50,7 @@ describe("staging Workers' config", () => {
       expect(JSON.stringify(c)).not.toContain(DEMO_PREFIX);
       expect(JSON.stringify(c)).not.toContain("nextap-staging-core");
       expect(c.assets.run_worker_first).not.toContain("/local/*");
+      expect(c.placement).toEqual({ region: "aws:us-west-2" }); // next to the staging D1 (WNAM)
     }
   });
 

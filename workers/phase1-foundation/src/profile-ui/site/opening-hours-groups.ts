@@ -18,7 +18,7 @@ for (const [alias, index] of [["tues", 2], ["wed", 3], ["thur", 4], ["thurs", 4]
 }
 
 /** The weekday (0 = Sunday) a row's day label names, or undefined for any other label. */
-function weekdayOf(label: string): number | undefined {
+export function weekdayOf(label: string): number | undefined {
   const text = label.trim().replace(/\.$/, "");
   return DAY_INDEX.get(text.toLowerCase()) ?? DAY_INDEX.get(text);
 }

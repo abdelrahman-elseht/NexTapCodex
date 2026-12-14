@@ -1,0 +1,24 @@
+# One-off (Dec 13): puts nextap.services on Cloudflare Free with the exact records Hostinger serves, all DNS-only.
+# Runs by hand (mode input), or on a push whose message has [dns-add] (create zone and add missing records) or [dns-status] (read only).
+name: Move domain DNS
+on:
+  push:
+    branches: [claude/project-thread-4ajxu0, claude/project-thread-yl8kz5]
+  workflow_dispatch:
+    inputs:
+      mode: { description: add or status, type: choice, options: [status, add, check], default: status }
+jobs:
+  dns:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dns-add]') || contains(github.event.head_commit.message, '[dns-status]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (contains(github.event.head_commit.message, '[dns-add]') && 'add' || 'status') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/ops/move-domain-dns.mjs | tee -a "$GITHUB_STEP_SUMMARY"
