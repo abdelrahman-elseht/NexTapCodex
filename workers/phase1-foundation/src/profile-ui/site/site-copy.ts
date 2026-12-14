@@ -163,6 +163,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Table number": "رقم الطاولة",
   "Enter your table number": "أدخل رقم الطاولة",
   "Ordering with friends?": "تطلبون مع أصدقاء؟",
+  "Order together": "اطلبوا معًا",
   "Order code": "كود الطلب",
   "Enter your delivery address": "أدخل عنوان التوصيل",
   "Enter your building, floor and apartment": "أدخل المبنى والطابق والشقة",

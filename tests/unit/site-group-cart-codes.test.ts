@@ -140,3 +140,15 @@ describe("the Scan reader's black-and-white frame", () => {
     expect([...SiteGroup.inkOnly(px)]).toEqual([255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255]);
   });
 });
+
+describe("the Order together button under Confirm", () => {
+  it("is a full-width outlined button with a people icon, not a small link (owner pick, Dec 14)", () => {
+    const cart = site("cart.js");
+    expect(cart).toContain('<button class="cart-group" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true">');
+    expect(cart).toContain("${SiteCopy.t('Ordering with friends?')} ${SiteCopy.t('Order together')}</button>");
+    const css = site("site.css");
+    expect(css).toContain(".cart-group { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; height: var(--control-lg);");
+    expect(css).toContain("box-shadow: inset 0 0 0 1.5px var(--primary)");
+    expect(css).not.toContain("text-decoration: underline; }\n\n  /* icons are the Figma");
+  });
+});
