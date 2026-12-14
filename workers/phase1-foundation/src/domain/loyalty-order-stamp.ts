@@ -1,13 +1,14 @@
 // The one-tap stamp for an order with one guest's number (no group guests): the same rules as stampOrder plus stampCard
 // (claim the order once, program on, gap between stamps, the cashier's daily cap, one stamp per idempotency key, the
-// order marked done), done in two D1 round trips instead of about eleven. The rules that guard the card are written into
-// the second batch's statements, so two taps at once still give one stamp; refusals cost a few extra reads.
+// order marked done), done in two D1 round trips instead of about eleven, between taking the order's claim and closing the
+// order in the page's order book (domain/order-book.ts). The rules that guard the card are written into the second
+// batch's statements, so two taps at once still give one stamp; refusals cost a few extra reads.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { localDay, PROGRAM_SELECT, programFromRow, type LoyaltyCardView, type LoyaltyProgram, type ProgramRow, type StampActor } from "./loyalty";
 import { cardToken } from "./loyalty-keys";
+import type { OrderBookApi } from "./order-book";
 
-type ClaimRow = { phone_key: string; phone_last3: string; first_name: string | null; stamped_at: string | null };
 type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null };
 
 const CARD_SELECT = "SELECT id,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at FROM loyalty_cards WHERE business_id=? AND phone_key=?";
@@ -29,38 +30,32 @@ async function viewOf(db: D1Database, businessId: string, key: string, card: Car
   return cardView(card, program, last?.id ?? null, now);
 }
 
-/** Why an order could not be taken for a stamp: stamped already, cancelled by the guest (the cancel removed its claims,
- * domain/pager-order-guard.ts cancelGuestOrder), or unknown or too old. One or two reads, only on a refusal. */
-export async function stampRefusal(db: D1Database, actor: StampActor, orderId: string, since: string): Promise<DomainError> {
-  const [known, cancelled] = await db.batch([
-    db.prepare("SELECT 1 AS ok FROM loyalty_order_claims WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?").bind(orderId, actor.businessId, actor.pageId, since),
-    db.prepare("SELECT 1 AS ok FROM pager_order_guard WHERE id=? AND page_id=? AND guest_cancelled=1").bind(orderId, actor.pageId),
-  ]);
-  if (known?.results?.length) return new DomainError("already_stamped", 409);
-  return cancelled?.results?.length ? new DomainError("order_cancelled", 409) : new DomainError("order_not_found", 404);
+/** Why an order could not be taken for a stamp (domain/order-book.ts takeClaim): stamped already, cancelled by the guest
+ * (the cancel removed its claims), or unknown or too old. */
+export function stampRefusal(reason: "already_stamped" | "order_cancelled" | "order_not_found"): DomainError {
+  return reason === "order_not_found" ? new DomainError(reason, 404) : new DomainError(reason, 409);
 }
 
 export type OrderStampResult = { card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number };
 
 /**
- * Stamps one order's guest. `since` is the oldest claim that can still be stamped (ORDER_STAMP_HOURS). Errors are the
+ * Stamps one order's guest. `sinceMs` is the oldest order that can still be stamped that can still be stamped (ORDER_STAMP_HOURS). Errors are the
  * same as stampOrder's: order_not_found, already_stamped, loyalty_off, too_soon, cashier_daily_cap.
  */
-export async function stampSingleOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, since: string): Promise<OrderStampResult> {
+export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string,
+  now: Date, sinceMs: number): Promise<OrderStampResult> {
   const at = now.toISOString();
-  const claimKey = "(SELECT phone_key FROM loyalty_order_claims WHERE order_id=? AND business_id=? AND page_id=?)";
-  // Round trip 1: take the order (one write, so a second tap at once finds it taken), and read what the rules need.
-  const [claimed, programRead, pageRead, cardRead] = await db.batch([
-    db.prepare(`UPDATE loyalty_order_claims SET stamped_at=? WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?
-      AND stamped_at IS NULL RETURNING phone_key,phone_last3,first_name,stamped_at`).bind(at, orderId, actor.businessId, actor.pageId, since),
+  // Take the order (one write in the page's order book, so a second tap at once finds it taken).
+  const taken = await orders.takeClaim(orderId, sinceMs, at);
+  if ("refused" in taken) throw stampRefusal(taken.refused);
+  const claim = { phone_key: taken.claim.key, phone_last3: taken.claim.last3, first_name: taken.claim.firstName };
+  // Round trip 1: what the rules need.
+  const [programRead, pageRead, cardRead] = await db.batch([
     db.prepare(PROGRAM_SELECT).bind(actor.businessId),
     db.prepare("SELECT timezone FROM business_pages WHERE id=?").bind(actor.pageId),
-    db.prepare(`SELECT id,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at FROM loyalty_cards WHERE business_id=? AND phone_key=${claimKey}`)
-      .bind(actor.businessId, orderId, actor.businessId, actor.pageId),
+    db.prepare(CARD_SELECT).bind(actor.businessId, claim.phone_key),
   ]);
-  const claim = (claimed?.results?.[0] as ClaimRow | undefined) ?? null;
-  if (!claim) throw await stampRefusal(db, actor, orderId, since);
-  const handBack = () => db.prepare("UPDATE loyalty_order_claims SET stamped_at=NULL WHERE order_id=? AND stamped_at=?").bind(orderId, at).run();
+  const handBack = () => orders.handBack(orderId, at);
   const program = programFromRow(programRead?.results?.[0] as ProgramRow | undefined);
   if (!program.enabled) { await handBack(); throw new DomainError("loyalty_off", 409); }
   const existing = (cardRead?.results?.[0] as CardRow | undefined) ?? null;
@@ -91,30 +86,27 @@ export async function stampSingleOrder(db: D1Database, secret: string, actor: St
       SELECT ?,?,?,id,'stamp',?,?,?,?,? FROM loyalty_cards WHERE business_id=? AND phone_key=? AND last_stamp_at=?
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
       .bind(eventId, actor.businessId, actor.pageId, actor.cashierId, actor.cashierName, idempotencyKey, day, at, actor.businessId, key, at, actor.businessId, idempotencyKey),
-    db.prepare(`UPDATE loyalty_order_claims SET stamped_at=NULL WHERE order_id=? AND stamped_at=? AND NOT ${written}`).bind(orderId, at, eventId),
-    // No group guests were approved: their claims (on the order's row) can never be stamped now, because the order's own
-    // claim is stamped and every later tap stops there (stampRefusal); the write that marks the order done drops them.
-    db.prepare(`UPDATE pager_order_guard SET state='done',closed_by=?,group_members=NULL WHERE id=? AND page_id=? AND state='waiting' AND ${written}`)
-      .bind(actor.cashierName.slice(0, 40), orderId, actor.pageId, eventId),
     db.prepare(CARD_SELECT).bind(actor.businessId, key),
     db.prepare("SELECT id FROM loyalty_events WHERE id=?").bind(eventId),
     db.prepare(LAST_UNDOABLE).bind(actor.businessId, key, new Date(now.getTime() - program.undoMinutes * 60_000).toISOString()),
   ]);
-  const card = (results[5]?.results?.[0] as CardRow | undefined) ?? null;
-  if (card && results[6]?.results?.length) {
-    const last = (results[7]?.results?.[0] as { id: string } | undefined)?.id ?? null;
+  const card = (results[3]?.results?.[0] as CardRow | undefined) ?? null;
+  if (card && results[4]?.results?.length) {
+    const last = (results[5]?.results?.[0] as { id: string } | undefined)?.id ?? null;
+    // Stamped: the order is done and its group guests' claims go (no group was approved), in one write.
+    await orders.finishStamp(orderId, actor.cashierName, now.getTime());
     return { card: cardView(card, program, last, now), last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
-  // Not stamped; the claim was handed back above. Find out why, with the same answers stampCard gives. A stamp already
-  // given with this key (a retry) answers with that stamp, and the order stays taken.
+  // Not stamped. Find out why, with the same answers stampCard gives. A stamp already given with this key (a retry)
+  // answers with that stamp, and the order stays taken; otherwise the claim goes back.
   const replay = await db.prepare(`SELECT e.id FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id
     WHERE e.business_id=? AND e.idempotency_key=? AND e.kind='stamp' AND c.phone_key=?`).bind(actor.businessId, idempotencyKey, key).first<{ id: string }>();
   if (replay && card) {
-    await db.prepare("UPDATE loyalty_order_claims SET stamped_at=? WHERE order_id=? AND stamped_at IS NULL").bind(at, orderId).run();
     return { card: await viewOf(db, actor.businessId, key, card, program, now), last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
+  await handBack();
   if (actor.cashierId) {
     const given = await db.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE business_id=? AND local_day=? AND cashier_id=? AND kind='stamp' AND undone_at IS NULL")
       .bind(actor.businessId, day, actor.cashierId).first<{ n: number }>();

@@ -1,4 +1,4 @@
-// Owns the D1 cost of three order features (owner request 2026-12-14): group stamps, the waiter scanning a guest's order
+// Owns the D1 and order-book cost of three order features (owner request 2026-12-14): group stamps, the waiter scanning a guest's order
 // code, and the guest cancelling a waiting order. Each request runs against a café with two days of orders, and every D1
 // call is metered from D1's own meta (rows read and rows written, index rows included). The budgets below are the
 // measured figures; a change that writes more fails here. Cost table: docs/REBUILD_EXECUTION_PLAN.md (Phase 3, Cost).
@@ -10,6 +10,7 @@ import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
 import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
+import { fakeOrderBook, type FakeOrderBook } from "../fixtures/order-book-object-fake";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headers = { "content-type": "application/json", "x-local-test-owner": "cost-owner", "x-local-test-owner-email": "cost-owner@example.test",
@@ -52,6 +53,7 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
   let env: Env;
   let raw: Env["DB"];
   let cookie: string;
+  let book: FakeOrderBook;
 
   const call = (path: string, body?: unknown, extra: Record<string, string> = {}, method = body === undefined ? "GET" : "POST") => app.request(path, { method,
     headers: { ...headers, ...extra }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
@@ -59,11 +61,12 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
   const guest = (path: string, body: unknown) => app.request(path, { method: "POST", body: JSON.stringify(body),
     headers: { "content-type": "application/json", "cf-connecting-ip": `192.0.2.${Math.floor(Math.random() * 200)}`, cookie: `nx_pager=${crypto.randomUUID()}` } }, env);
   const order = (body: Record<string, unknown>) => guest("/api/pager/cost-branch", { idempotencyKey: crypto.randomUUID(), customerName: "Sara", ...body });
-  /** Rows read and written by one request (or any work), from D1's meta. */
-  async function measure<T>(work: () => T | Promise<T>): Promise<Tally & { value: Awaited<T> }> {
+  /** Rows read and written in D1 by one request (or any work), from D1's meta, and rows written in the order book. */
+  async function measure<T>(work: () => T | Promise<T>): Promise<Tally & { book: number; value: Awaited<T> }> {
     tally.read = 0; tally.written = 0; tally.calls = 0;
+    const before = book.written.rowsWritten;
     const value = await work();
-    return { ...tally, value: value as Awaited<T> };
+    return { ...tally, book: book.written.rowsWritten - before, value: value as Awaited<T> };
   }
   const members = (count: number) => Array.from({ length: count }, (_, i) => ({ phone: `0102${String(1000000 + i)}`, name: `Guest${i}` }));
 
@@ -87,6 +90,9 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
       VAPID_PRIVATE_KEY: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", VAPID_SUBJECT: "mailto:pager@example.test",
       PAGER_IP_LIMITER: { limit: async () => ({ success: true }) }, PAGER_PAGE_LIMITER: { limit: async () => ({ success: true }) },
       PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: true }) } };
+    // The page's order book is the real Durable Object class on Node's SQLite; its writes are counted apart from D1's.
+    book = fakeOrderBook(raw);
+    env.ORDER_BOOK = book.namespace as unknown as NonNullable<Env["ORDER_BOOK"]>;
     await raw.batch([
       raw.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES ('cost-business','Cost','now','now')"),
       raw.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('cost-main','cost-business','Main','cost-main','main','now','now')"),
@@ -109,10 +115,11 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     ]);
     // Two days of a busy café: 1,200 closed orders on 40 tables, so every lookup reads a realistic table.
     const now = Date.now();
-    for (let start = 0; start < 1200; start += 100) {
-      await raw.batch(Array.from({ length: 100 }, (_, i) => raw.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,ip_key)
-        VALUES (?,'cost-branch',?,?,'done',?,?)`).bind(crypto.randomUUID(), String((start + i) % 40 + 1), (start + i).toString(16).padStart(32, "0"), now - (start + i) * 140_000,
-        ((start + i) % 300).toString(16).padStart(32, "a"))));
+    book.namespace.get("cost-branch");
+    await book.ready("cost-branch");
+    for (let i = 0; i < 1200; i += 1) {
+      book.query("cost-branch", `INSERT INTO order_book (id,page_id,table_key,device_key,state,created_at,ip_key) VALUES (?,'cost-branch',?,?,'done',?,?)`,
+        crypto.randomUUID(), String(i % 40 + 1), i.toString(16).padStart(32, "0"), now - i * 140_000, (i % 300).toString(16).padStart(32, "a"));
     }
     pagerPublicKeyCacheBust();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 201 })));
@@ -131,9 +138,10 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
 
   afterEach(async () => { vi.unstubAllGlobals(); await miniflare?.dispose(); });
 
-  const lastOrder = async () => (await raw.prepare("SELECT id FROM pager_order_guard ORDER BY created_at DESC LIMIT 1").first<{ id: string }>())!.id;
+  const lastOrder = async () => book.query<{ id: string }>("cost-branch", "SELECT id FROM order_book ORDER BY k DESC LIMIT 1")[0]!.id;
   const report: string[] = [];
-  const line = (name: string, cost: Tally) => { report.push(`${name}: ${cost.read} read, ${cost.written} written, ${cost.calls} D1 calls`); };
+  const line = (name: string, cost: Tally & { book?: number }) => {
+    report.push(`${name}: D1 ${cost.read} read, ${cost.written} written, ${cost.calls} calls; order book ${cost.book ?? 0} written`); };
 
   it("measures each path", async () => {
     // A plain table order with the guest's number, then its one-tap stamp: the base every feature is compared with.
@@ -182,12 +190,14 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
 
     // The cleanup later: the stamp claims of the orders above (2 days on).
     line("claims cleanup", await measure(() => pruneLoyaltyEvents(env.DB, new Date(Date.now() + 3 * 86_400_000))));
-    // Budgets in rows written (measured 2026-12-14): a group order writes no more than a plain one, its stamp writes each
-    // friend's card and event plus one row for the claims, and the scan and the cancel write no more than the order and
-    // the confirm they stand in for.
-    expect([sent.written, groupSent.written, scanned.written, again.written, refused.written]).toEqual([7, 7, 7, 0, 0]);
-    expect(groupStamped.written - stamped.written).toBeLessThanOrEqual(17);
-    expect(cancel.written).toBeLessThanOrEqual(4);
+    // Budgets in rows written (measured 2026-12-14, with the order check in the page's Durable Object): an order, a scan
+    // and a cancel write nothing in D1 and one row in the order book; a group order writes no more than a plain one; a
+    // stamp writes the cards and events in D1 and takes the claim in the book; each group friend adds a card and an event.
     if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect([sent.written, groupSent.written, scanned.written, again.written, cancel.written, refused.written]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([sent.book, groupSent.book, scanned.book, again.book, cancel.book, refused.book]).toEqual([1, 1, 1, 0, 1, 0]);
+    expect(stamped.written).toBeLessThanOrEqual(9);
+    expect(stamped.book).toBeLessThanOrEqual(2);
+    expect(groupStamped.written - stamped.written).toBeLessThanOrEqual(16);
   });
 });

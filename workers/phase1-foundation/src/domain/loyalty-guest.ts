@@ -10,6 +10,7 @@ import { stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
 import { stampGroupCards } from "./loyalty-group-stamps";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
 import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
+import type { OrderBookApi, OrderClaim } from "./order-book";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
 
 /** Staff can stamp an order this long after it arrived. */
@@ -18,38 +19,21 @@ export const ORDER_STAMP_HOURS = 24;
 /** A token as the guest's phone sends it back: base64url, the length of a signed card token or an older random one. */
 export const isCardToken = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{40,64}$/.test(value);
 
-export type OrderClaimInput = { orderId: string; businessId: string; pageId: string; key: string; last3: string; firstName: string | null };
-
-/**
- * Records the order's phone for a one-tap stamp, only when the business has loyalty on, and returns a view-only card
- * token (null when loyalty is off): anyone can type any number, so this token shows the count and never redeems the free
- * item; the redeeming token reaches the guest only through staff's WhatsApp message. One write: the program check is
- * inside the insert.
- */
-export async function createOrderClaim(db: D1Database, secret: string, input: OrderClaimInput, now: Date): Promise<string | null> {
-  const row = await db.prepare(`INSERT INTO loyalty_order_claims (order_id,business_id,page_id,phone_key,phone_last3,first_name,created_at)
-    SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM loyalty_programs WHERE business_id=? AND enabled=1) RETURNING order_id`)
-    .bind(input.orderId, input.businessId, input.pageId, input.key, input.last3, input.firstName, now.toISOString(), input.businessId).first();
-  return row ? cardToken(secret, input.businessId, input.key, "view") : null;
-}
+/** The view-only card token for an order's phone: anyone can type any number, so it shows the count and never redeems the
+ * free item; the redeeming token reaches the guest only through staff's WhatsApp message. The order route gives it only
+ * when the business has loyalty on, and the order's claim rides on the order's own row (domain/order-book.ts guard). */
+export const orderCardToken = (secret: string, businessId: string, key: string) => cardToken(secret, businessId, key, "view");
 
 /**
  * A table order carries no number: staff type the guest's WhatsApp number on its card to stamp it. The claim is made
- * only for an order that reached this page's staff in the last ORDER_STAMP_HOURS (not one a limit stopped or staff
- * marked fake, and not one the guest cancelled), with loyalty on, and only when the order has none yet, so one order still gives one stamp. Then
- * stampOrder stamps it as for a delivery order.
+ * only with loyalty on (one D1 read), and only for an order that reached this page's staff in the last ORDER_STAMP_HOURS
+ * (not one a limit stopped or staff marked fake, and not one the guest cancelled) and has none yet, so one order still
+ * gives one stamp (domain/order-book.ts claimByPhone). Then stampOrder stamps it as for a delivery order.
  */
-export async function claimOrderByPhone(db: D1Database, input: OrderClaimInput, now: Date): Promise<void> {
-  await db.prepare(`INSERT INTO loyalty_order_claims (order_id,business_id,page_id,phone_key,phone_last3,first_name,created_at)
-    SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE EXISTS (SELECT 1 FROM loyalty_programs WHERE business_id=?2 AND enabled=1)
-      AND EXISTS (SELECT 1 FROM pager_order_guard WHERE id=?1 AND page_id=?3 AND state IN ('waiting','done') AND guest_cancelled=0 AND created_at>=?8)
-      AND NOT EXISTS (SELECT 1 FROM loyalty_order_claims WHERE order_id=?1)`)
-    .bind(input.orderId, input.businessId, input.pageId, input.key, input.last3, input.firstName, now.toISOString(), now.getTime() - ORDER_STAMP_HOURS * 3_600_000).run();
-}
-
-/** The order never reached staff: its claim goes too (its group guests' claims go with its own row, releaseOrder). */
-export async function deleteOrderClaim(db: D1Database, orderId: string): Promise<void> {
-  await db.prepare("DELETE FROM loyalty_order_claims WHERE order_id=? AND stamped_at IS NULL").bind(orderId).run();
+export async function claimOrderByPhone(db: D1Database, orders: OrderBookApi, input: { orderId: string; businessId: string } & OrderClaim, now: Date): Promise<void> {
+  const on = await db.prepare("SELECT 1 AS ok FROM loyalty_programs WHERE business_id=? AND enabled=1").bind(input.businessId).first();
+  if (!on) return;
+  await orders.claimByPhone(input.orderId, { key: input.key, last3: input.last3, firstName: input.firstName }, now.getTime() - ORDER_STAMP_HOURS * 3_600_000);
 }
 
 export type GroupMemberClaim = { key: string; last3: string; firstName: string | null };
@@ -60,7 +44,7 @@ type StoredMember = [number, string, string, string | null];
  * A group order (guests at one table sent their items by QR to one phone): the other guests who added a number get a
  * claim each, so the order's one stamp tap stamps their cards too. The route calls this only when the business has
  * loyalty on and the owner chose "members" for group orders. The claims ride on the order's own row
- * (pager_order_guard.group_members, written by guardOrder's insert, migration 0040), so they cost no written row of their
+ * (group_members, written by the order's insert, domain/order-book.ts guard), so they cost no written row of their
  * own and go with the order's cleanup and with a cancel. At most MAX_GROUP_MEMBERS (NexTap's ceiling, no business cap).
  * null when there is none. The caller passes distinct numbers that are not the order owner's, at most one per item
  * ordered beyond the owner's.
@@ -87,63 +71,61 @@ function storedMembers(json: string | null | undefined): StoredMember[] {
  */
 export const MAX_GROUP_MEMBERS = 30;
 
-type ClaimRow = { phone_key: string; phone_last3: string; first_name: string | null; stamped_at: string | null };
-
 /**
  * One stamp for one order, with the order's phone number. Refused when the order is unknown, older than
  * ORDER_STAMP_HOURS or already stamped; otherwise stampCard's rules apply. The stamp also marks a waiting order done
- * (domain/pager-order-guard.ts), so staff need no second tap. `shareToken` is the guest's card token, for the WhatsApp
- * message with the count.
+ * (domain/order-book.ts finishStamp), so staff need no second tap. `shareToken` is the guest's card token, for the
+ * WhatsApp message with the count.
  */
-export async function stampOrder(db: D1Database, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0):
+export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0):
   Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
-  const since = new Date(now.getTime() - ORDER_STAMP_HOURS * 3_600_000).toISOString();
-  // no group guests approved: the same rules in two D1 round trips (loyalty-order-stamp.ts)
-  if (!group) return stampSingleOrder(db, secret, actor, orderId, idempotencyKey, now, since);
+  const sinceMs = now.getTime() - ORDER_STAMP_HOURS * 3_600_000;
+  // no group guests approved: the order's claim, then the stamp in two D1 round trips (loyalty-order-stamp.ts)
+  if (!group) return stampSingleOrder(db, orders, secret, actor, orderId, idempotencyKey, now, sinceMs);
   const at = now.toISOString();
   // The order is taken first, in one write, so two taps at once (owner app and counter, or a double tap with no gap
   // between stamps) give one stamp; a stamp that is then refused hands the order back.
-  const claim = await db.prepare(`UPDATE loyalty_order_claims SET stamped_at=? WHERE order_id=? AND business_id=? AND page_id=? AND created_at>=?
-    AND stamped_at IS NULL RETURNING phone_key,phone_last3,first_name,stamped_at`).bind(at, orderId, actor.businessId, actor.pageId, since).first<ClaimRow>();
-  if (!claim) throw await stampRefusal(db, actor, orderId, since);
+  const taken = await orders.takeClaim(orderId, sinceMs, at);
+  if ("refused" in taken) throw stampRefusal(taken.refused);
+  const claim = taken.claim;
   let result: Awaited<ReturnType<typeof stampCard>>;
   let groupStamped = 0;
   try {
-    // the group guests' cards staff approved (`group`, counted at the table) first, each marked as it is stamped, so a
-    // second tap never stamps one twice
-    groupStamped = await stampGroupClaims(db, actor, orderId, idempotencyKey, now, group);
-    result = await stampCard(db, actor, { key: claim.phone_key, last3: claim.phone_last3, idempotencyKey, ...(claim.first_name ? { firstName: claim.first_name } : {}) }, now);
+    // the group guests' cards staff approved (`group`, counted at the table) first, taken off the order's row as they
+    // are stamped, so a second tap never stamps one twice
+    groupStamped = await stampGroupClaims(db, orders, actor, orderId, idempotencyKey, now, group);
+    result = await stampCard(db, actor, { key: claim.key, last3: claim.last3, idempotencyKey, ...(claim.firstName ? { firstName: claim.firstName } : {}) }, now);
   } catch (error) {
-    await db.prepare("UPDATE loyalty_order_claims SET stamped_at=NULL WHERE order_id=? AND stamped_at=?").bind(orderId, at).run();
+    await orders.handBack(orderId, at);
     throw error;
   }
   // The group guests staff did not approve can never be stamped now: the order's own claim is stamped, and every later
-  // tap stops there (stampRefusal). The same write that marks the order done drops them.
-  await db.prepare("UPDATE pager_order_guard SET state='done',closed_by=?,group_members=NULL WHERE id=? AND page_id=? AND state='waiting'").bind(actor.cashierName.slice(0, 40), orderId, actor.pageId).run();
-  return { card: result.card, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, claim.phone_key),
+  // tap stops there. The same write that marks the order done drops them.
+  await orders.finishStamp(orderId, actor.cashierName, now.getTime());
+  return { card: result.card, last3: claim.last3, shareToken: await cardToken(secret, actor.businessId, claim.key),
     rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
 }
 
 /**
  * The group guests' cards for an order (groupMembersJson, on the order's row), stamped before the order owner's with the
  * same rules (loyalty-group-stamps.ts stampGroupCards: a card still inside the gap between stamps, or a cashier at
- * today's cap, is skipped without stopping the others). The claims read leave the order's row in the same write batch as
- * their stamps (one written row), so a second tap (after the owner's card said "too soon") never stamps one twice. Only
- * the first `group` claims (the number staff counted at the table, at most MAX_GROUP_MEMBERS); 0 reads nothing. The
- * caller holds the order's own claim, so no other tap runs this at the same time. Returns the cards stamped.
+ * today's cap, is skipped without stopping the others). Only the first `group` claims (the number staff counted at the
+ * table, at most MAX_GROUP_MEMBERS) leave the row, and go back to it when their stamps could not be written. The caller
+ * holds the order's own claim, so no other tap runs this at the same time. Returns the cards stamped.
  */
-async function stampGroupClaims(db: D1Database, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
+async function stampGroupClaims(db: D1Database, orders: OrderBookApi, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group: number): Promise<number> {
   const limit = Math.min(Math.max(0, Math.trunc(group)), MAX_GROUP_MEMBERS);
   if (limit === 0) return 0;
-  const row = await db.prepare("SELECT group_members AS members FROM pager_order_guard WHERE id=? AND page_id=?").bind(orderId, actor.pageId).first<{ members: string | null }>();
-  const stored = storedMembers(row?.members);
-  const claims = stored.slice(0, limit);
+  const taken = await orders.takeGroup(orderId, limit);
+  const claims = storedMembers(JSON.stringify(taken));
   if (!claims.length) return 0;
-  const rest = stored.slice(limit);
-  const mark = db.prepare("UPDATE pager_order_guard SET group_members=? WHERE id=? AND page_id=? AND group_members=?")
-    .bind(rest.length ? JSON.stringify(rest) : null, orderId, actor.pageId, row!.members);
-  return stampGroupCards(db, actor, claims.map(([seq, key, last3, firstName]) => ({ key, last3, firstName,
-    idempotencyKey: `${idempotencyKey.slice(0, 60)}:g${seq}` })), now, [mark]);
+  try {
+    return await stampGroupCards(db, actor, claims.map(([seq, key, last3, firstName]) => ({ key, last3, firstName,
+      idempotencyKey: `${idempotencyKey.slice(0, 60)}:g${seq}` })), now);
+  } catch (error) {
+    await orders.putBackGroup(orderId, taken);
+    throw error;
+  }
 }
 
 /** The card token of an existing card, for the WhatsApp message with the count. Reads one row, writes nothing. */
