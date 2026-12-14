@@ -1,4 +1,4 @@
-// Owns stamping a group order's guests' cards in one write (loyalty-guest.ts stampGroupClaims), under the same rules as
+// Owns stamping a group order's guests' cards in one write (loyalty-guest.ts stampGroupClaims, claims on the order row since migration 0039), under the same rules as
 // loyalty.ts stampCard: the gap between stamps, the cashier's daily cap and one stamp per idempotency key. Excludes the
 // program settings and single stamps (loyalty.ts) and the group claims themselves (loyalty-guest.ts).
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
@@ -10,7 +10,7 @@ export type GroupStampInput = { key: string; last3: string; firstName: string | 
 /**
  * Stamps several cards at once (a group order's guests, loyalty-guest.ts) under stampCard's rules: a card still inside
  * the gap between stamps is skipped, the cashier's daily cap stops the rest, and a key already used counts as stamped
- * without a second stamp. Reads in two round trips and writes every card in one batch, so 30 guests cost about four
+ * without a second stamp. Reads in two round trips and writes every card in one batch (one upsert and one event each), so 30 guests cost about four
  * D1 calls instead of about 300 (review 2026-12-13). The same guards as stampCard sit inside each write, so a race still
  * gives one stamp per key. `alsoWrite` joins the same batch (the caller's claim marks), so they commit with the stamps.
  * Returns the cards stamped (replays included).
@@ -52,13 +52,16 @@ export async function stampGroupCards(db: D1Database, actor: StampActor, inputs:
     if (last && cooldownMinutes > 0 && last > cutoff) continue;
     if (room <= 0) break;
     room -= 1;
+    // One upsert per card: a new card is written with its first stamp (its row and two key rows) instead of an insert and
+    // then an update (one written row less), and a card that exists gets the guarded update. The insert's WHERE keeps a
+    // key already used from writing anything.
     statements.push(
-      db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
-        VALUES (?,?,?,?,?,0,0,?,?) ON CONFLICT(business_id,phone_key) DO NOTHING`).bind(crypto.randomUUID(), actor.businessId, member.key, member.last3, member.firstName, at, at),
-      db.prepare(`UPDATE loyalty_cards SET stamps=stamps+1, last_stamp_at=?, updated_at=?, first_name=COALESCE(first_name,?)
-        WHERE business_id=? AND phone_key=? AND (last_stamp_at IS NULL OR ?=0 OR last_stamp_at<=?)
-        AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
-        .bind(at, at, member.firstName, actor.businessId, member.key, cooldownMinutes, cutoff, actor.businessId, member.idempotencyKey),
+      db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at,created_at,updated_at)
+        SELECT ?1,?2,?3,?4,?5,1,0,?6,?6,?6 WHERE NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?2 AND idempotency_key=?7)
+        ON CONFLICT(business_id,phone_key) DO UPDATE SET stamps=stamps+1, last_stamp_at=excluded.last_stamp_at, updated_at=excluded.updated_at,
+          first_name=COALESCE(first_name,excluded.first_name)
+        WHERE last_stamp_at IS NULL OR ?8=0 OR last_stamp_at<=?9`)
+        .bind(crypto.randomUUID(), actor.businessId, member.key, member.last3, member.firstName, at, member.idempotencyKey, cooldownMinutes, cutoff),
       db.prepare(`INSERT INTO loyalty_events (id,business_id,page_id,card_id,kind,cashier_id,cashier_name,idempotency_key,local_day,created_at)
         SELECT ?,?,?,id,'stamp',?,?,?,?,? FROM loyalty_cards WHERE business_id=? AND phone_key=? AND last_stamp_at=?
         AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=? AND idempotency_key=?)`)
@@ -68,6 +71,6 @@ export async function stampGroupCards(db: D1Database, actor: StampActor, inputs:
   }
   if (!statements.length && !alsoWrite.length) return replays;
   const results = await db.batch([...statements, ...alsoWrite]);
-  // every third statement is a card's event insert: one row means that card got its stamp
-  return replays + results.slice(0, statements.length).filter((result, index) => index % 3 === 2 && (result.meta.changes ?? 0) === 1).length;
+  // every second statement is a card's event insert: one row means that card got its stamp
+  return replays + results.slice(0, statements.length).filter((result, index) => index % 2 === 1 && (result.meta.changes ?? 0) === 1).length;
 }

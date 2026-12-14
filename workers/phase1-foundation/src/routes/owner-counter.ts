@@ -95,7 +95,8 @@ const actorOf = (context: OwnerContext) => {
 
 // A cashier phone confirms a guest order of its own page or marks it fake (domain/pager-order-guard.ts), like
 // routes/owner-pager.ts; a confirm is named after the signed-in cashier (or the phone's label).
-router.post(counter + "/orders/:orderId", async (context) => {
+// The id pattern keeps "/orders/scan" (below) from being read as an order id: Hono tries routes in the order they are added.
+router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const denied = await requireCounter(context, false);
   if (denied) return denied;
   const body = await input(context, z.object({ action: z.enum(["done", "ignore"]) }).strict());
