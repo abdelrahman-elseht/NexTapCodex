@@ -118,6 +118,8 @@ router.post("/api/pager/:slug", async (c) => {
   if (!demoPage && !tierHasFeature(page.planTier, "cashierRing")) return c.json({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 }, 403);
   // Loyalty (stamps on orders, group stamps) is tier 4: below it the page's program is treated as off.
   if (!demoPage && !tierHasFeature(page.planTier, "loyalty")) page.loyaltyOn = 0;
+  // The owner's order limits are a tier 4 staff extra: below it the default limits apply (domain/order-limits.ts).
+  if (!demoPage && !tierHasFeature(page.planTier, "staffExtras")) { page.tableWaitingMax = null; page.phoneGapMinutes = null; }
   let published: unknown;
   try { published = page.deals ? JSON.parse(page.deals) : undefined; } catch { published = undefined; }
   const offers = order.offers?.length ? verifiedOfferLines(published, order.offers, { mode: order.mode, now: new Date(), timeZone: page.timezone ?? "Africa/Cairo",

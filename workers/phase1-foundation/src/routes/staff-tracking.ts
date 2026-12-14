@@ -10,6 +10,7 @@ import { quoteCsvCell } from "./csv";
 import { auditLeadAccess, input } from "./owner";
 import { authorizeBusiness } from "../security/authorization";
 import { changeBusinessPlanTier, getBusinessPlanUsage } from "../domain/entitlements";
+import { republishAfterTierChange } from "../domain/plan-tier-republish";
 type App = { Bindings: Env; Variables: AppVariables };
 const page = "/admin/businesses/:businessId/pages/:pageId";
 const router = new Hono<App>();
@@ -32,7 +33,11 @@ router.put(business + "/plan-tier", async (context) => {
   if (scopeDenied) return scopeDenied;
   const body = await input(context, z.object({ tier: z.number().int().min(1).max(4),
     reason: z.string().trim().min(1).max(500), expectedRevision: z.number().int().nonnegative() }).strict());
-  return context.json(await changeBusinessPlanTier(context.env.DB, { businessId, actorId: context.get("actor").subject, ...body }));
+  const actorId = context.get("actor").subject;
+  const plan = await changeBusinessPlanTier(context.env.DB, { businessId, actorId, ...body });
+  // The live pages follow the new tier now (menu, waiter page, cashier ring, loyalty line); a page that fails is listed.
+  const republished = await republishAfterTierChange(context.env, { businessId, actorId, revision: plan.revision });
+  return context.json({ ...plan, republished });
 });
 
 router.get(business + "/wifi-leads-entitlement", async (context) => {

@@ -109,5 +109,21 @@ describe("waiter scan page on the static host", () => {
     expect((await request("/b/waiter-cafe/waiter")).status).toBe(404);
     expect((await availability("available", "on-1")).status).toBe(204);
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter"))!.text()).toBe(html);
+
+    // Changing the tier republishes the live page at once: down to tier 1 drops the menu and the waiter page ...
+    const tierPath = "/admin/businesses/waiter-business/plan-tier";
+    const changeTier = async (tier: number) => {
+      const { revision } = await (await request(tierPath)).json() as { revision: number };
+      const changed = await request(tierPath, "PUT", { tier, reason: "Plan change test", expectedRevision: revision });
+      expect(changed.status, await changed.clone().text()).toBe(200);
+      return changed.json() as Promise<{ tier: number; republished: Array<{ pageId: string; republished: boolean }> }>;
+    };
+    expect(await changeTier(1)).toMatchObject({ tier: 1, republished: [{ pageId: "waiter-page", republished: true }] });
+    expect(await PUBLIC_OUTPUT.head("b/waiter-cafe/waiter")).toBeNull();
+    expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).not.toContain('"waiter":1');
+    // ... and back up to tier 2 brings both back, with no publish from the owner.
+    expect((await changeTier(2)).republished).toEqual([{ pageId: "waiter-page", republished: true }]);
+    expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter"))!.text()).toBe(html);
+    expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).toContain('"waiter":1');
   });
 });

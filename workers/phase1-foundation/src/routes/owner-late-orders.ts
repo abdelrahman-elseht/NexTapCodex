@@ -7,7 +7,8 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { getLateMinutes, setLateMinutes } from "../domain/late-order-settings";
 import { LATE_MINUTES_MAX, LATE_MINUTES_MIN } from "../domain/late-order";
-import { authorizeBranch } from "./owner-pager";
+import { authorizeBranch, branchAccess } from "./owner-pager";
+import { tierHasFeature } from "../domain/entitlements";
 import { input } from "./owner-route-helpers";
 import orderLimitsRouter from "./owner-order-limits";
 
@@ -15,11 +16,13 @@ type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 const lateOrders = "/owner/businesses/:businessId/pages/:pageId/late-orders";
 
+// `badge` is false below tier 4: the Late badge is a staff extra, so the owner app shows no Late on its order cards there.
 router.get(lateOrders, async (context) => {
-  const denied = await authorizeBranch(context);
-  if (denied) return denied;
+  const access = await branchAccess(context);
+  if ("denied" in access) return access.denied;
   context.header("cache-control", "private, no-store");
-  return context.json({ minutes: await getLateMinutes(context.env.DB, context.req.param("businessId") ?? "") });
+  return context.json({ minutes: await getLateMinutes(context.env.DB, context.req.param("businessId") ?? ""),
+    badge: tierHasFeature(access.planTier, "staffExtras") });
 });
 
 // The wait is per business; any branch's owner app with page:edit can set it (a cashier phone is locked out of owner routes).
