@@ -106,8 +106,6 @@ async function main() {
     if (!S[ds]) unread.push(`meter ${ds} (not in this account's analytics)`);
   }
   notes.push("Workers Logs has no meter in Cloudflare's analytics API: see Billing > Billable Usage in the dashboard. The Workers keep invocation logs off, so only their own log lines count.");
-  const ae = S.workersAnalyticsEngineAdaptiveGroups;
-  if (ae) notes.push(`Analytics Engine meter offers sums [${ae.sum.join(", ")}], dimensions [${ae.dims.join(", ")}], count ${ae.count}`);
   const pick = (s, agg, wanted) => wanted.filter((w) => s?.[agg].includes(w));
 
   for (const day of days) {
