@@ -1608,7 +1608,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-item.is-easing > .cart-photo, .cart-item.is-easing > .cart-item-info { transition: transform 240ms cubic-bezier(.4, 0, .2, 1); }
   .cart-swipe-del { position: absolute; inset-block: 0; inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); border-radius: 0; background: var(--primary); box-shadow: none; color: var(--white); font: 600 var(--fs-caption)/normal 'Open Sans', sans-serif; visibility: hidden; }
   .cart-item.is-swiped .cart-swipe-del, .cart-item.is-easing .cart-swipe-del { visibility: visible; }
-  .cart-swipe-del .ico { width: 20px; height: 20px; transition: transform 160ms ease; }
+  .cart-swipe-del .ico { width: 20px; height: 20px; filter: brightness(0) invert(1); transition: transform 160ms ease; }
   .cart-item.is-past .cart-swipe-del .ico { transform: scale(1.2); }
   .cart-qty { display: flex; align-items: center; justify-content: center; width: 82px; height: 27px; }
   .cart-qty-btn { width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; }
