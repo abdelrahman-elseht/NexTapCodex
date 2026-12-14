@@ -25,7 +25,10 @@ export function applyScheduleEffectsToSnapshot(input: {
       const intervals = readWeeklyIntervals(effect.payload);
       profile = { ...profile, openingHours: weeklyOpeningHours(intervals, profile.language), openingWeek: { timezone: effect.timezone, intervals } };
     }
-    if (effect.kind === "availability_override") profile = { ...profile, openStatus: overrideStatus(effect.payload, profile.language) };
+    if (effect.kind === "availability_override") {
+      const openStatus = overrideStatus(effect.payload, profile.language);
+      profile = { ...profile, openStatus, openOverride: openStatus === "Open" || openStatus === "مفتوح" ? "open" : "closed" };
+    }
     if (effect.kind === "announcement") profile = { ...profile, update: announcementUpdate(effect.payload, profile.language) };
   }
   return { profile, catalog: input.catalog ? applyOfferEffectsToCatalog(input.catalog, input.effects) : null };

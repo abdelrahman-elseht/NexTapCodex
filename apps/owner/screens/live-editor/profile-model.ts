@@ -43,6 +43,8 @@ export type ProfileBranch = {
 export type ProfileReview = { quote: string; author: string; rating?: string; /** Second line under the author, max 60 characters. */ note?: string };
 export type ProfileFaq = { question: string; answer: string };
 export type ProfileHours = { day: string; hours: string };
+export type OpeningWeek = { timezone: string; intervals: Array<{ weekday: number; startMinute: number; endMinute: number; allDay: boolean }> };
+export type OpeningException = { from: string; to: string; hours: Array<{ startMinute: number; endMinute: number }> };
 
 /** The profile-view section content. Unknown fields are preserved because edits spread the whole object. */
 export type ProfileModel = {
@@ -65,6 +67,10 @@ export type ProfileModel = {
   gallery: GalleryImage[];
   socialLinks: ProfileLink[];
   openingHours: ProfileHours[];
+  /** The week the page works "Open now" out from (editors/hours-model.ts writes it with openingHours); weekday 0 is Sunday. */
+  openingWeek?: OpeningWeek | undefined;
+  /** Special dates that replace a day's hours, YYYY-MM-DD inclusive; no hours means closed all day. */
+  openingExceptions?: OpeningException[] | undefined;
   branches: ProfileBranch[];
   faqs: ProfileFaq[];
   payments: ProfileImage[];
