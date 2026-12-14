@@ -122,6 +122,11 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
       { name: "PAGER_PAGE_LIMITER", namespace_id: "7202", simple: { limit: 30, period: 60 } },
       { name: "PAGER_DEDUPE_LIMITER", namespace_id: "7203", simple: { limit: 1, period: 60 } },
     ],
+    // The page order book (order-book-object.ts): the staff Worker owns the class, the owner Worker reaches the same
+    // objects by the staff Worker's name, so the staff Worker is deployed first.
+    durable_objects: { bindings: [app === "staff" ? { name: "ORDER_BOOK", class_name: "OrderBookObject" }
+      : { name: "ORDER_BOOK", class_name: "OrderBookObject", script_name: stagingWorkerName("staff") }] },
+    ...(app === "staff" ? { migrations: [{ tag: "order-book-v1", new_sqlite_classes: ["OrderBookObject"] }] } : {}),
     // Scheduled work runs once per database: on the staff Worker only (app-host.ts ignores it elsewhere too).
     ...(app === "staff" ? { triggers: { crons: ["*/5 * * * *", "0 * * * *"] } } : {}),
   };
@@ -132,7 +137,8 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
 /** Stops on any name that is not staging's own, on local test or demo settings, or on a secret written into the config. */
 export function assertStagingOnly(config) {
   const names = [config.name, ...config.d1_databases.map((d) => d.database_name), ...config.r2_buckets.map((b) => b.bucket_name)];
-  const bad = names.filter((name) => !name.startsWith(`${STAGING_PREFIX}-`) || name.startsWith(DEMO_PREFIX) || /prod/i.test(name));
+  const objectScripts = (config.durable_objects?.bindings ?? []).flatMap((binding) => binding.script_name ? [binding.script_name] : []);
+  const bad = [...names, ...objectScripts].filter((name) => !name.startsWith(`${STAGING_PREFIX}-`) || name.startsWith(DEMO_PREFIX) || /prod/i.test(name));
   if (bad.length) throw new Error(`build-staging-hosted: not a staging resource: ${bad.join(", ")}`);
   if (config.vars.APP_ENV !== "staging" || config.vars.LOCAL_TEST_AUTH !== "false") {
     throw new Error("build-staging-hosted: staging runs with APP_ENV=staging and LOCAL_TEST_AUTH=false");
@@ -142,6 +148,10 @@ export function assertStagingOnly(config) {
   }
   if (config.services) throw new Error("build-staging-hosted: staging has no service bindings");
   if (config.triggers && config.vars.HOSTED_APP !== "staff") throw new Error("build-staging-hosted: only the staff Worker runs crons");
+  if (!config.durable_objects?.bindings?.some((binding) => binding.name === "ORDER_BOOK")) {
+    throw new Error("build-staging-hosted: staging needs the ORDER_BOOK binding, or orders fall back to D1");
+  }
+  if (config.migrations && config.vars.HOSTED_APP !== "staff") throw new Error("build-staging-hosted: only the staff Worker owns the order book");
 }
 
 export async function buildStagingHosted({ env = process.env, requireAccess = false } = {}) {

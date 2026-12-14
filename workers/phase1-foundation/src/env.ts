@@ -1,5 +1,5 @@
 import type { CounterLock } from "./domain/counter";
-import type { D1Database, Fetcher, KVNamespace, R2Bucket, RateLimit } from "@cloudflare/workers-types";
+import type { D1Database, DurableObjectNamespace, Fetcher, KVNamespace, R2Bucket, RateLimit } from "@cloudflare/workers-types";
 
 export type StaffRole = "administrator" | "publisher" | "editor" | "inventory" | "auditor";
 
@@ -23,6 +23,9 @@ export interface Env {
   PUBLIC_OUTPUT: R2Bucket;
   PRIVATE_MEDIA: R2Bucket;
   LOOKUP_CACHE: KVNamespace;
+  // The order-check Durable Object (order-book-object.ts), one per page; the owner Worker binds the staff Worker's class.
+  // Unset (the tests): the same rules run on D1 (domain/order-book.ts).
+  ORDER_BOOK?: DurableObjectNamespace;
   ASSETS: Fetcher;
   // Private service binding to the owner analytics adapter; GA4 credentials never enter this Worker.
   GA4_REPORTS?: Fetcher;

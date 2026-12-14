@@ -393,6 +393,10 @@ export const scheduled: ExportedHandlerScheduledHandler<Env> = async (controller
   context.waitUntil(processScheduledWork(env, controller.scheduledTime, controller.cron));
 };
 
+// The order-check Durable Object class: each Worker entry exports it, so the Worker that owns it (local dev, the staff
+// Worker) can run it.
+export { OrderBookObject } from "./order-book-object";
+
 // Workers dispatches cron events to the default export's scheduled handler, so the named export alone never runs.
 export default Object.assign(app, { scheduled });
 

@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
-  resolve: { alias: { "@": root } },
+  // "cloudflare:workers" exists only in the Workers runtime; the tests get a stand-in base class.
+  resolve: { alias: { "@": root, "cloudflare:workers": `${root}tests/fixtures/cloudflare-workers-stub.ts` } },
   test: {
     environment: "node",
     include: [

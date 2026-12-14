@@ -5,6 +5,7 @@
 // dropped first, so the demo can only ever act as test-admin (staff) or local-browser-owner (owner).
 // Excludes production: it refuses to run unless the Worker is in local test mode with DEMO_APP set, which no
 // production config has.
+export { OrderBookObject } from "./order-book-object";
 import app from "./index";
 import type { Env } from "./env";
 import type { ExecutionContext } from "@cloudflare/workers-types";

@@ -52,6 +52,16 @@ describe("public demo Workers' config", () => {
     expect(config("staff").d1_databases[0]?.database_id).toBe(config("owner").d1_databases[0]?.database_id);
   });
 
+  it("puts the page order book in the staff Worker and lets the owner Worker reach the same objects", () => {
+    expect(config("staff").durable_objects).toEqual({ bindings: [{ name: "ORDER_BOOK", class_name: "OrderBookObject" }] });
+    expect(config("staff").migrations).toEqual([{ tag: "order-book-v1", new_sqlite_classes: ["OrderBookObject"] }]);
+    expect(config("owner").durable_objects).toEqual({ bindings: [{ name: "ORDER_BOOK", class_name: "OrderBookObject", script_name: `${DEMO_PREFIX}-staff` }] });
+    expect("migrations" in config("owner")).toBe(false);
+    const owner = config("owner");
+    expect(() => assertDemoOnly({ ...owner, durable_objects: { bindings: [{ name: "ORDER_BOOK", class_name: "OrderBookObject", script_name: "nextap-staging-staff" }] } }))
+      .toThrow(/not a demo resource/);
+  });
+
   it("stops on a resource that is not the demo's, or on a mail key", () => {
     const c = config("staff");
     expect(() => assertDemoOnly({ ...c, d1_databases: [{ ...c.d1_databases[0], database_name: "nextap-staging-core" }] })).toThrow(/not a demo resource/);
