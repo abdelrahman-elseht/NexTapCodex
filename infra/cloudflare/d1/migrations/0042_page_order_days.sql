@@ -3,7 +3,8 @@
 -- rewrites the same row from the object's rows, so nothing is counted twice. by_hour is a JSON list of 24 counts in the
 -- page's local hours. The guest order rows move into the object (from pager_order_guard and loyalty_order_claims) in the
 -- release after the one that adds the object; those tables stay until a later release drops them.
-CREATE TABLE page_order_days (
+-- IF NOT EXISTS because the demo database got this table as 0041 before staging took that number.
+CREATE TABLE IF NOT EXISTS page_order_days (
   page_id TEXT NOT NULL,
   day TEXT NOT NULL CHECK (length(day) = 10),
   orders INTEGER NOT NULL CHECK (orders >= 0),
