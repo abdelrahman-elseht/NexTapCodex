@@ -6,6 +6,7 @@ import type { BusinessProfileViewModel } from "../profile-view-model";
 import { analyticsAttr, inlineStart, openStatusText, siteGlyph, siteImageSources, siteLargeImageSrc } from "./site-profile-helpers";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy, type SiteCopyLanguage } from "./site-copy";
+import { openingScheduleData } from "./opening-schedule";
 
 const quickSlot = 72;   // the prototype's tile pitch: 68px tiles with 4px gaps
 const quickTileWidth = 68;
@@ -29,10 +30,14 @@ function heroRows(model: BusinessProfileViewModel): string {
   if (model.location) {
     rows.push(`<div class="site-hero-row">${siteGlyph("location", "site-hero-icon")}<p dir="auto" class="os-rg body site-hero-text">${escapeHtml(model.location)}</p></div>`);
   }
-  if (model.openStatus) {
+  // With usable hours the line carries them (data-hours) and open-status.js writes it from the café's clock; the owner's
+  // text is only what shows before that script runs. Both spans are always there so the script can fill either.
+  const hours = openingScheduleData(model);
+  if (model.openStatus || hours) {
     const { status, detail } = openStatusText(model.openStatus, copy);
-    const detailHtml = detail ? ` <span dir="auto" class="os-rg caption">${escapeHtml(detail)}</span>` : "";
-    rows.push(`<div class="site-hero-row">${siteGlyph("time", "site-hero-icon")}<p class="site-hero-text body"><span dir="auto" class="os-sb body">${escapeHtml(status)}</span>${detailHtml}</p></div>`);
+    const data = hours ? ` data-hours="${escapeHtml(JSON.stringify(hours))}"` : "";
+    const detailHtml = detail || hours ? ` <span dir="auto" class="os-rg caption"${detail ? "" : " hidden"}>${escapeHtml(detail)}</span>` : "";
+    rows.push(`<div class="site-hero-row">${siteGlyph("time", "site-hero-icon")}<p class="site-hero-text body"${data}><span dir="auto" class="os-sb body">${escapeHtml(status)}</span>${detailHtml}</p></div>`);
   }
   if (model.rating) {
     rows.push(`<div class="site-hero-row site-hero-rating">${siteGlyph("star", "site-hero-icon")}<p class="os-rg body site-hero-text" style="white-space:pre"> ${escapeHtml(model.rating)}</p></div>`);

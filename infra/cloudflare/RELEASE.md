@@ -18,10 +18,12 @@ Built 2026-12-13. Rules behind it: [Release, promotion and rollback](../../docs/
 
 ## Your steps in GitHub (once)
 
+Done on 2026-12-14, exactly as below (ruleset `Release branches`, environment `nextap-production`).
+
 Repository Settings, as the owner.
 
-1. **Environment `staging`** (it holds the Cloudflare token): Environments > `staging` > Deployment branches and tags > Selected branches and tags. Keep exactly two rules: `release/staging` and `claude/project-thread-yl8kz5`. Remove any other. No reviewers.
-2. **Environment `nextap-production`**: Environments > New environment > `nextap-production`. Tick Required reviewers and add yourself; leave Prevent self-review off. Deployment branches and tags > Selected > add `release/production` only. No secrets yet (task 10). The name is not `production` because Vercel already uses that name in this repository.
+1. **Environment `staging`** (it holds the Cloudflare token): Environments > `staging` > Deployment branches and tags > Selected branches and tags. Keep these rules: `release/staging`, `claude/project-thread-yl8kz5`, and `staging` (the old app's Hosted Staging E2E workflow deploys from `staging` into this environment, so removing it breaks that workflow). Remove any other. No reviewers.
+2. **Environment `nextap-production`**: Environments > New environment > `nextap-production`. Tick Required reviewers and add yourself; leave Prevent self-review off; untick Allow administrators to bypass configured protection rules. Deployment branches and tags > Selected > add `release/production` only. No secrets yet (task 10). The name is not `production` because Vercel already uses that name in this repository.
 3. **Branch rules**: Rules > Rulesets > New ruleset > New branch ruleset. Name `Release branches`, Enforcement Active, bypass list empty. Target branches > Add target > Include by pattern: `release/staging`, then `release/production`. Tick Restrict deletions, Block force pushes, Require a pull request before merging (required approvals 0, since GitHub doesn't let you approve your own pull request) and Require status checks to pass, then add the check `Tests`. Create.
 
 ## Releasing
