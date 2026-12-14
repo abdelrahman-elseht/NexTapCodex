@@ -40,6 +40,10 @@ export async function compatibilityDate() {
   return date;
 }
 
+// The Worker runs next to its D1 database, which was created in eastern Europe (EEUR): one owner request makes many dependent
+// queries, and from the visitor's edge each is a long round trip. Static assets are still served from the nearest edge.
+export const DEMO_PLACEMENT_REGION = "aws:eu-central-1";
+
 /** The wrangler config of one demo Worker; paths are relative to the folder it is written to. */
 export function demoWranglerConfig(app, { date, d1Id = "local-demo-only", kvId = "local-demo-only", configDir }) {
   if (!DEMO_APPS.includes(app)) throw new Error(`build-demo-hosted: unknown app ${app}`);
@@ -50,6 +54,7 @@ export function demoWranglerConfig(app, { date, d1Id = "local-demo-only", kvId =
     compatibility_date: date,
     workers_dev: true,
     preview_urls: false,
+    placement: { region: DEMO_PLACEMENT_REGION },
     observability: { enabled: false },
     assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: WORKER_FIRST },
     vars: {

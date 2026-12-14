@@ -72,6 +72,10 @@ export function stagingSettings(env = process.env, { requireAccess = false } = {
 
 const origin = (app, subdomain) => (subdomain ? `https://${stagingWorkerName(app)}.${subdomain}.workers.dev` : "");
 
+// The Worker runs next to its D1 database, which was created in western North America (WNAM): one owner request makes many dependent
+// queries, and from the visitor's edge each is a long round trip. Static assets are still served from the nearest edge.
+export const STAGING_PLACEMENT_REGION = "aws:us-west-2";
+
 /** The wrangler config of one staging Worker; paths are relative to the folder it is written to. */
 export function stagingWranglerConfig(app, { date, configDir, settings }) {
   if (!STAGING_APPS.includes(app)) throw new Error(`build-staging-hosted: unknown app ${app}`);
@@ -103,7 +107,9 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
     compatibility_date: date,
     workers_dev: true,
     preview_urls: false,
-    observability: { enabled: true },
+    placement: { region: STAGING_PLACEMENT_REGION },
+    // Error-only logs (Phase 3 cost plan): no per-request invocation line; console.error and console.warn still kept.
+    observability: { enabled: true, logs: { enabled: true, invocation_logs: false, head_sampling_rate: 1 } },
     assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: [...WORKER_FIRST.filter((p) => p !== "/local/*"),
       // The page's content-hashed site files are in R2, not in the assets folder (publication-site-assets.ts).
       ...(app === "staff" ? ["/profile-assets/*"] : [])] },

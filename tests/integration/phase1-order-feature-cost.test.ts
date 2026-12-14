@@ -1,0 +1,193 @@
+// Owns the D1 cost of three order features (owner request 2026-12-14): group stamps, the waiter scanning a guest's order
+// code, and the guest cancelling a waiting order. Each request runs against a café with two days of orders, and every D1
+// call is metered from D1's own meta (rows read and rows written, index rows included). The budgets below are the
+// measured figures; a change that writes more fails here. Cost table: docs/REBUILD_EXECUTION_PLAN.md (Phase 3, Cost).
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import app from "../../workers/phase1-foundation/src/index";
+import type { Env } from "../../workers/phase1-foundation/src/env";
+import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
+import { pagerPublicKeyCacheBust } from "../../workers/phase1-foundation/src/domain/pager-push";
+
+const migrations = resolve("infra/cloudflare/d1/migrations");
+const headers = { "content-type": "application/json", "x-local-test-owner": "cost-owner", "x-local-test-owner-email": "cost-owner@example.test",
+  "x-owner-grant-revision": "1", "x-owner-service-revision": "1", "x-owner-assignment-revision": "1", "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0" };
+const page = "/owner/businesses/cost-business/pages/cost-branch";
+const counter = page + "/counter";
+const receiverPublic = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+
+type Tally = { read: number; written: number; calls: number };
+const tally: Tally = { read: 0, written: 0, calls: 0 };
+const add = (meta: { rows_read?: number; rows_written?: number } | undefined) => { tally.read += meta?.rows_read ?? 0; tally.written += meta?.rows_written ?? 0; };
+
+/** The D1 binding with every call's meta added to `tally` (first() reads through all(), which carries the meta). */
+function metered(db: Env["DB"]): Env["DB"] {
+  const originals = new WeakMap<object, unknown>();
+  const statement = (inner: Record<string, (...args: unknown[]) => unknown>): unknown => {
+    const proxy = new Proxy(inner, { get(target, property) {
+      if (property === "bind") return (...args: unknown[]) => statement(target.bind!(...args) as Record<string, (...args: unknown[]) => unknown>);
+      if (property === "all" || property === "run") return async () => { const result = await target[property]!() as { meta: Tally }; tally.calls += 1; add(result.meta as never); return result; };
+      if (property === "first") return async (column?: string) => { const result = await target.all!() as { meta: never; results: Array<Record<string, unknown>> }; tally.calls += 1; add(result.meta);
+        const row = result.results[0]; return row === undefined ? null : column ? row[column] ?? null : row; };
+      const value = (target as Record<string | symbol, unknown>)[property];
+      return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    } });
+    originals.set(proxy, inner);
+    return proxy;
+  };
+  return new Proxy(db, { get(target, property) {
+    if (property === "prepare") return (sql: string) => statement(target.prepare(sql) as never);
+    if (property === "batch") return async (statements: object[]) => {
+      const results = await target.batch(statements.map((one) => originals.get(one) ?? one) as never);
+      tally.calls += 1; for (const result of results) add(result.meta as never); return results; };
+    const value = (target as unknown as Record<string | symbol, unknown>)[property];
+    return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+  } }) as Env["DB"];
+}
+
+describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", () => {
+  let miniflare: Miniflare;
+  let env: Env;
+  let raw: Env["DB"];
+  let cookie: string;
+
+  const call = (path: string, body?: unknown, extra: Record<string, string> = {}, method = body === undefined ? "GET" : "POST") => app.request(path, { method,
+    headers: { ...headers, ...extra }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
+  const staff = (path: string, body: unknown) => call(path, body, { cookie: `nextap_counter=${cookie}` });
+  const guest = (path: string, body: unknown) => app.request(path, { method: "POST", body: JSON.stringify(body),
+    headers: { "content-type": "application/json", "cf-connecting-ip": `192.0.2.${Math.floor(Math.random() * 200)}`, cookie: `nx_pager=${crypto.randomUUID()}` } }, env);
+  const order = (body: Record<string, unknown>) => guest("/api/pager/cost-branch", { idempotencyKey: crypto.randomUUID(), customerName: "Sara", ...body });
+  /** Rows read and written by one request (or any work), from D1's meta. */
+  async function measure<T>(work: () => T | Promise<T>): Promise<Tally & { value: Awaited<T> }> {
+    tally.read = 0; tally.written = 0; tally.calls = 0;
+    const value = await work();
+    return { ...tally, value: value as Awaited<T> };
+  }
+  const members = (count: number) => Array.from({ length: count }, (_, i) => ({ phone: `0102${String(1000000 + i)}`, name: `Guest${i}` }));
+
+  beforeEach(async () => {
+    miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
+      d1Databases: { DB: "phase1-order-feature-cost" }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false }));
+    raw = await miniflare.getD1Database("DB") as unknown as Env["DB"];
+    for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
+      const source = (await readFile(join(migrations, name), "utf8")).replace(/^\s*--.*$/gm, "");
+      for (const statement of source.split(";").map((part) => part.trim()).filter(Boolean)) {
+        if (!/^PRAGMA\s+foreign_keys\s*=\s*ON$/i.test(statement)) await raw.prepare(statement).run();
+      }
+    }
+    env = { APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false",
+      OWNER_ACCESS_ISSUER: "https://owner.cloudflareaccess.com", OWNER_ACCESS_AUD: "owner-audience", DB: metered(raw),
+      PUBLIC_OUTPUT: await miniflare.getR2Bucket("PUBLIC_OUTPUT") as unknown as Env["PUBLIC_OUTPUT"],
+      PRIVATE_MEDIA: await miniflare.getR2Bucket("PRIVATE_MEDIA") as unknown as Env["PRIVATE_MEDIA"],
+      LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
+      ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"],
+      VAPID_PUBLIC_KEY: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
+      VAPID_PRIVATE_KEY: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", VAPID_SUBJECT: "mailto:pager@example.test",
+      PAGER_IP_LIMITER: { limit: async () => ({ success: true }) }, PAGER_PAGE_LIMITER: { limit: async () => ({ success: true }) },
+      PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: true }) } };
+    await raw.batch([
+      raw.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES ('cost-business','Cost','now','now')"),
+      raw.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('cost-main','cost-business','Main','cost-main','main','now','now')"),
+      raw.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('cost-branch','cost-business','cost-main','Branch','cost-branch','branch','now','now')"),
+      raw.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('cost-business',1,'now')"),
+      raw.prepare(`INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('cost-owner-id','https://owner.cloudflareaccess.com','cost-owner','cost-owner@example.test','cost-owner@example.test','now','now')`),
+      raw.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('m1','cost-owner-id','cost-business','owner',1,'now','now')"),
+      raw.prepare("INSERT INTO owner_service_settings (business_id,enabled,grant_revision,updated_at) VALUES ('cost-business',1,1,'now')"),
+      ...["cost-branch", "cost-main"].flatMap((pageId) => [
+        raw.prepare("INSERT INTO owner_page_assignment_state (page_id,revision,updated_at) VALUES (?,1,'now')").bind(pageId),
+        raw.prepare("INSERT INTO owner_page_module_assignments (page_id,module_id,assigned,revision,updated_at) VALUES (?,'profile',1,1,'now')").bind(pageId),
+      ]),
+      raw.prepare(`INSERT INTO page_publications (id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at)
+        VALUES ('cost-pub','cost-branch','cost-business',1,'{}','{}','cost.html','${"a".repeat(64)}',0,'now','now')`),
+      raw.prepare("UPDATE business_pages SET published_publication_id='cost-pub' WHERE id='cost-branch'"),
+      raw.prepare("INSERT INTO slug_registry(slug,page_id,kind,created_at) VALUES ('cost-branch','cost-branch','canonical','now'),('cost-main','cost-main','canonical','now')"),
+      raw.prepare(`INSERT INTO pager_push_subscriptions(id,page_id,endpoint,p256dh,auth,created_at,updated_at)
+        VALUES ('s1','cost-branch','https://push.example.test/s1',?,'BTBZMqHH6r4Tts7J_aSIgg','now','now')`).bind(receiverPublic),
+    ]);
+    // Two days of a busy café: 1,200 closed orders on 40 tables, so every lookup reads a realistic table.
+    const now = Date.now();
+    for (let start = 0; start < 1200; start += 100) {
+      await raw.batch(Array.from({ length: 100 }, (_, i) => raw.prepare(`INSERT INTO pager_order_guard (id,page_id,table_key,device_key,state,created_at,ip_key)
+        VALUES (?,'cost-branch',?,?,'done',?,?)`).bind(crypto.randomUUID(), String((start + i) % 40 + 1), (start + i).toString(16).padStart(32, "0"), now - (start + i) * 140_000,
+        ((start + i) % 300).toString(16).padStart(32, "a"))));
+    }
+    pagerPublicKeyCacheBust();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 201 })));
+    // Loyalty on, 'members' group stamps, a cashier signed in on this phone.
+    expect((await call(page + "/loyalty/settings", { enabled: true, stampsNeeded: 5, rewardEn: "A free drink", rewardAr: "مشروب مجاني",
+      cooldownMinutes: 0, cashierDailyCap: 9999, groupStamps: "members" }, {}, "PUT")).status).toBe(200);
+    const mona = (await (await call(page + "/loyalty/cashiers", { name: "Mona", role: "cashier", pin: "1234" })).json() as { id: string }).id;
+    await call(page + "/loyalty/cashiers", { name: "Omar", role: "manager", pin: "9876" });
+    const locked = await call(page + "/loyalty/counter-phones", { label: "Front counter" });
+    if (locked.status !== 201) throw new Error(`lock ${locked.status} ${await locked.text()}`);
+    cookie = /nextap_counter=([^;]+)/.exec(locked.headers.get("set-cookie") ?? "")![1]!;
+    expect((await staff(counter + "/sign-in", { cashierId: mona, pin: "1234" })).status).toBe(200);
+    // Warm the isolate's push-key cache as a live Worker would have it.
+    await order({ tableNumber: "40", items: [{ name: "Water", quantity: 1 }] });
+  });
+
+  afterEach(async () => { vi.unstubAllGlobals(); await miniflare?.dispose(); });
+
+  const lastOrder = async () => (await raw.prepare("SELECT id FROM pager_order_guard ORDER BY created_at DESC LIMIT 1").first<{ id: string }>())!.id;
+  const report: string[] = [];
+  const line = (name: string, cost: Tally) => { report.push(`${name}: ${cost.read} read, ${cost.written} written, ${cost.calls} D1 calls`); };
+
+  it("measures each path", async () => {
+    // A plain table order with the guest's number, then its one-tap stamp: the base every feature is compared with.
+    const sent = await measure(() => order({ tableNumber: "4", phone: "01011111111", items: [{ name: "Latte", quantity: 3 }] }));
+    expect(sent.value.status).toBe(202);
+    line("order with number", sent);
+    const id = await lastOrder();
+    const stamped = await measure(() => staff(`${counter}/orders/${id}/stamp`, { idempotencyKey: "cost-0001" }));
+    expect(stamped.value.status).toBe(201);
+    line("one-tap stamp (owner only)", stamped);
+
+    // The same order from a group of 3 (the sender and 2 friends who added a number), stamped for all 3.
+    const groupSent = await measure(() => order({ tableNumber: "5", phone: "01022222222", items: [{ name: "Latte", quantity: 3 }], members: members(2) }));
+    expect(groupSent.value.status).toBe(202);
+    line("group order, 2 friends", groupSent);
+    const groupId = await lastOrder();
+    const groupStamped = await measure(() => staff(`${counter}/orders/${groupId}/stamp`, { idempotencyKey: "cost-0002", group: 2 }));
+    expect(groupStamped.value.status).toBe(201);
+    expect((await groupStamped.value.json() as { groupStamped: number }).groupStamped).toBe(2);
+    line("group stamp, 2 friends approved", groupStamped);
+
+    // The waiter scans an order code: new (the guest's phone could not send it), then the same code again.
+    const code = { orderId: crypto.randomUUID(), tableNumber: "6", customerName: "Omar", phone: "01033333333", items: [{ name: "Latte", quantity: 1 }] };
+    const scanned = await measure(() => staff(counter + "/orders/scan", code));
+    if (scanned.value.status !== 201) throw new Error(`scan ${scanned.value.status} ${await scanned.value.text()}`);
+    line("waiter scan, new order", scanned);
+    const again = await measure(() => staff(counter + "/orders/scan", code));
+    expect(await again.value.json()).toEqual({ already: true });
+    line("waiter scan, already received", again);
+
+    // The guest cancels a waiting group order with claims; a second cancel is refused.
+    const doomed = await order({ tableNumber: "7", phone: "01044444444", items: [{ name: "Latte", quantity: 2 }], members: members(1) });
+    expect(doomed.status).toBe(202);
+    const doomedId = await lastOrder();
+    const cancel = await measure(() => guest("/api/pager/cost-branch/cancel", { orderId: doomedId }));
+    expect(await cancel.value.json()).toEqual({ state: "cancelled" });
+    line("guest cancel (with 2 stamp claims)", cancel);
+    const plainId = (await (await order({ tableNumber: "8", items: [{ name: "Tea", quantity: 1 }] })).json() as { orderId: string }).orderId;
+    line("guest cancel (no claims)", await measure(() => guest("/api/pager/cost-branch/cancel", { orderId: plainId })));
+    const refused = await measure(() => guest("/api/pager/cost-branch/cancel", { orderId: doomedId }));
+    expect(refused.value.status).toBe(409);
+    line("guest cancel refused", refused);
+    // Staff confirming an order (what a cancel takes the place of).
+    const confirmId = (await (await order({ tableNumber: "9", items: [{ name: "Tea", quantity: 1 }] })).json() as { orderId: string }).orderId;
+    line("staff confirm", await measure(() => staff(`${counter}/orders/${confirmId}`, { action: "done" })));
+
+    // The cleanup later: the stamp claims of the orders above (2 days on).
+    line("claims cleanup", await measure(() => pruneLoyaltyEvents(env.DB, new Date(Date.now() + 3 * 86_400_000))));
+    // Budgets in rows written (measured 2026-12-14): a group order writes no more than a plain one, its stamp writes each
+    // friend's card and event plus one row for the claims, and the scan and the cancel write no more than the order and
+    // the confirm they stand in for.
+    expect([sent.written, groupSent.written, scanned.written, again.written, refused.written]).toEqual([7, 7, 7, 0, 0]);
+    expect(groupStamped.written - stamped.written).toBeLessThanOrEqual(17);
+    expect(cancel.written).toBeLessThanOrEqual(4);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+  });
+});

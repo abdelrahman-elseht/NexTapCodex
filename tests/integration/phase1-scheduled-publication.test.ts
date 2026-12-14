@@ -202,7 +202,7 @@ describe("migrated scheduled publication lifecycle", () => {
     // than 90 days, order claims older than 2 days and guest order-limit rows older than 2 days. Nothing to delete here,
     // so each table takes one round.
     const prune = (table: string) => `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} ORDER BY rowid LIMIT ?) AND created_at<?`;
-    const hourlyCleanup = [expiryQuery, prune("loyalty_events"), prune("loyalty_order_claims"), prune("loyalty_group_claims"), prune("pager_order_guard")];
+    const hourlyCleanup = [expiryQuery, prune("loyalty_events"), prune("loyalty_order_claims"), prune("pager_order_guard")];
     expect(hourly.queries).toEqual([...hourlyCleanup, ...hourlyCleanup]);
     expect(await expiredLead.first()).toBeNull();
     expect(await DB.prepare("SELECT id FROM wifi_leads WHERE id = 'retained'").first()).toEqual({ id: "retained" });

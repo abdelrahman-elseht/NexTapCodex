@@ -3,7 +3,7 @@
 // (domain/loyalty.ts, domain/pager-order-guard.ts) and when it runs (scheduled-work.ts).
 import type { D1Database } from "@cloudflare/workers-types";
 
-export type PrunedTable = "loyalty_events" | "loyalty_order_claims" | "loyalty_group_claims" | "pager_order_guard";
+export type PrunedTable = "loyalty_events" | "loyalty_order_claims" | "pager_order_guard";
 
 /**
  * Deletes the oldest rows of a table older than `before`, `limit` at a time, until a round deletes fewer than `limit`
