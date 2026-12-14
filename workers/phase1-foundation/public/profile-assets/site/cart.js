@@ -1000,7 +1000,7 @@
     itemsEl.addEventListener('pointercancel', endSwipe);
     // a tap on an open line closes it; its Delete deletes it
     itemsEl.addEventListener('click', e => {
-      const open = openRow && openRow.contains(e.target) && !e.target.closest('.cart-swipe-del');
+      const open = !swallow && openRow && openRow.contains(e.target) && !e.target.closest('.cart-swipe-del');
       if (swallow || open) { e.stopPropagation(); e.preventDefault(); swallow = false; if (open) closeOpen(); }
     }, true);
 
