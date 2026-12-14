@@ -68,7 +68,9 @@ export type GuardInput = {
   /** The page's time zone, for the nightly totals. */
   timeZone?: string | null;
 };
-export type CancelResult = { cancelled: { table: string } } | { state: "waiting" | "confirmed" | "cancelled" | null };
+/** What the guest's page is told: an order staff ignored reads 'ignored' (owner, 2026-12-14: the guest sees it and may call). */
+export type GuestOrderState = "waiting" | "confirmed" | "cancelled" | "ignored";
+export type CancelResult = { cancelled: { table: string } } | { state: GuestOrderState | null };
 export type TakeClaimResult = { claim: OrderClaim } | { refused: "already_stamped" | "order_cancelled" | "order_not_found" };
 export type DayTotals = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; blocked: number; dineIn: number;
   delivery: number; pickup: number; stamped: number; byHour: number[]; medianConfirmSeconds: number | null };
@@ -79,7 +81,7 @@ export interface OrderBookApi {
   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null }): Promise<"taken" | "already" | "cancelled">;
   release(orderId: string): Promise<void>;
   mark(orderId: string, action: "done" | "ignore", by?: string, now?: number): Promise<MarkResult>;
-  state(orderId: string): Promise<"waiting" | "confirmed" | "cancelled" | null>;
+  state(orderId: string): Promise<GuestOrderState | null>;
   cancel(orderId: string, now?: number): Promise<CancelResult>;
   claimByPhone(orderId: string, claim: OrderClaim, sinceMs: number): Promise<boolean>;
   takeClaim(orderId: string, sinceMs: number, at: string): Promise<TakeClaimResult>;
@@ -206,10 +208,12 @@ export class OrderBook implements OrderBookApi {
     return { ok: true, already: { by: row.closed_by ?? "", guestCancelled: Number(row.guest_cancelled) === 1 } };
   }
 
-  /** The guest page's view: an order staff marked fake still reads 'waiting'. */
-  async state(orderId: string): Promise<"waiting" | "confirmed" | "cancelled" | null> {
+  /** The guest page's view. An order staff ignored reads 'ignored', so the guest's page clears it and says they can call
+   * if it was a mistake (owner, 2026-12-14; it read 'waiting' before). Staff can still confirm it, which then reads 'confirmed'. */
+  async state(orderId: string): Promise<GuestOrderState | null> {
     const row = (await this.sql.all<{ state: string; guest_cancelled: number }>("SELECT state,guest_cancelled FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
     if (!row || row.state === "blocked") return null;
+    if (row.state === "ignored") return "ignored";
     if (row.state !== "done") return "waiting";
     return Number(row.guest_cancelled) === 1 ? "cancelled" : "confirmed";
   }

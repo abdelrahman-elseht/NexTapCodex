@@ -621,9 +621,9 @@ describe("guest pager submission", () => {
       const guest = (path: string, id = orderId) => app.request(`${submitUrl}/${path}`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" }, body: JSON.stringify({ orderId: id }) }, env);
       expect(await (await guest("status")).json()).toEqual({ state: "waiting" });
       expect((await guest("status", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")).status).toBe(404);
-      // An order staff marked fake still reads waiting to the guest.
+      // An order staff ignored reads ignored to the guest (owner, 2026-12-14), and a later confirm still wins.
       expect((await ownerMark(orderId, "ignore")).status).toBe(204);
-      expect(await (await guest("status")).json()).toEqual({ state: "waiting" });
+      expect(await (await guest("status")).json()).toEqual({ state: "ignored" });
       await env.DB.prepare("UPDATE pager_push_subscriptions SET label='Ahmed' WHERE id='s1'").run();
       const first = await app.request(`${ownerBase}/orders/${orderId}`, { method: "POST", headers: ownerHeaders, body: JSON.stringify({ action: "done", deviceId: "s1" }) }, env);
       expect(first.status).toBe(204);

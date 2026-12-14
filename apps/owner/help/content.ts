@@ -50,7 +50,7 @@ const parts: PartPairs[] = [
           ["The phone rings or shows a notification.", "يرن الهاتف أو يظهر إشعار."],
           ["Tap it. The order opens with each item on its own line.", "اضغط عليه. يفتح الطلب وكل صنف في سطر."],
           ["Prepare the order.", "جهّز الطلب."],
-          ["Tap Done when it is handed over. Tap Ignore only for a fake order.", "اضغط تم عند التسليم. اضغط تجاهل فقط لطلب وهمي."],
+          ["Tap Done when it is handed over. Tap Ignore only for a fake order: the guest's page then says it was not accepted.", "اضغط تم عند التسليم. اضغط تجاهل فقط لطلب وهمي، وستظهر للضيف رسالة أن الطلب لم يُقبل."],
         ],
         tips: [["Delivery orders show the address and WhatsApp number. Tap the number to open the chat.", "طلبات التوصيل تعرض العنوان ورقم واتساب. اضغط الرقم لفتح المحادثة.", ["delivery"]]],
       },

@@ -72,6 +72,20 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     expect(view.ready).toContain(id(2));
   });
 
+  it("says an ignored order was not accepted, keeps only the restaurant's WhatsApp and call, and forgets it", async () => {
+    const now = Date.now();
+    const view = page([order(1, now - 60e3), order(2, now - 30e3)], { [id(1)]: "ignored" }, true, true);
+    view.mount();
+    await settle();
+    const card = view.cards[0]!;
+    expect(card.innerHTML).toContain("Not accepted by the restaurant. If this is a mistake, call or message them.");
+    expect(card.innerHTML).toContain("https://wa.me/201000000000");
+    expect(card.innerHTML).toContain("tel:+201000000000");
+    for (const gone of ['data-sent="check"', 'data-sent="drop"', 'data-sent="hide"', 'data-sent="code"']) expect(card.innerHTML).not.toContain(gone);
+    expect(view.kept().map(o => o.id)).toEqual([id(2)]);
+    expect(view.cards[1]!.innerHTML).toContain("Sent, waiting for the restaurant to confirm");
+  });
+
   it("reads an order an older page kept as one object, and drops orders not confirmed in an hour", () => {
     const now = Date.now();
     const legacy = page(order(3, now - 60e3), {});
