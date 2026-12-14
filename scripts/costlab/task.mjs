@@ -1,163 +1,222 @@
-// One-off staging step (Phase 3 task 2, Dec 13). Runs from the cost lab workflow with the staging environment's token.
-// 1. First staff administrator: the one person who is both on the staff Access allow rule and known to Access (has
-//    signed in to this Zero Trust team), matched to the owner by a hash of their email if more than one fits.
-// 2. Resend: when STAGING_RESEND_API_KEY is given, checks the key and its domains, then redeploys staging from the demo
-//    branch with the key and sender, as staging.yml does.
-// 3. Checks both staging Workers from outside (health, Access in front, public paths open).
-// Prints counts, yes/no and statuses only, never a secret, an email address or a user id.
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { join } from "node:path";
+// One-off staging step (Phase 3 task 2, Dec 14): fills the staging Test Café through the app's own owner routes.
+// It runs the staging app code (demo branch) locally with wrangler dev on staging's own D1, R2 and KV (remote bindings),
+// signed in as the café's real owner through the local test-auth headers (issuer and subject read from staging's
+// owner_identities, so writes are recorded as that owner). Nothing is deployed; the hosted Workers are untouched.
+// Prints statuses and counts only, never a secret, email or subject.
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const token = process.env.CLOUDFLARE_API_TOKEN, account = process.env.CLOUDFLARE_ACCOUNT_ID;
-const OWNER_EMAIL_SHA256 = "c2e044152dbfed4bcc6bbed484ca8822a0af543a5fa65fe9e5b6b9bfe51b8dbf";
-const api = async (method, path, body) => {
-  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
-    method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body && JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.success === false) throw new Error(`${method} ${path.split("?")[0].split("/").slice(0, 3).join("/")} ${r.status} ${(j.errors ?? []).map((e) => e.code + " " + e.message).join("; ")}`);
-  return j.result;
-};
-const run = (cmd, args, opts = {}) => {
-  console.log(`$ ${cmd} ${args.join(" ")}`);
-  const res = spawnSync(cmd, args, { stdio: opts.capture ? ["ignore", "pipe", "inherit"] : "inherit", encoding: "utf8", ...opts });
-  if (res.status !== 0) throw new Error(`${cmd} ${args[0]} failed`);
-  return res.stdout ?? "";
-};
-const sha = (s) => createHash("sha256").update(s.trim().toLowerCase()).digest("hex");
+const root = resolve(fileURLToPath(import.meta.url), "../../..");
+const demo = resolve(root, "../demo-src");
+const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID, TOKEN = process.env.CLOUDFLARE_API_TOKEN;
+const BIZ = "biz-8da0aaf9-b085-4f81-9952-34d983817e5b", PAGE = "page-02e90fcb-55d4-48f7-a45e-8e3971f8f23e";
+const PORT = 8799, BASE = `http://127.0.0.1:${PORT}`;
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const sub = (await api("GET", "/workers/subdomain")).subdomain;
-const staffHost = `nextap-staging-staff.${sub}.workers.dev`, ownerHost = `nextap-staging-owner.${sub}.workers.dev`;
-const db = (await api("GET", "/d1/database?name=nextap-staging-app")).find((d) => d.name === "nextap-staging-app");
-if (!db) throw new Error("staging database not found");
-const q = async (sql, params = []) => (await api("POST", `/d1/database/${db.uuid}/query`, { sql, params }))[0].results;
-
-// 1. First administrator.
-const apps = await api("GET", "/access/apps");
-const staffApp = apps.find((a) => a.name === "NexTap staging staff");
-if (!staffApp) throw new Error("staff Access app missing");
-const policies = await api("GET", `/access/apps/${staffApp.id}/policies`);
-const include = policies.filter((p) => p.decision === "allow").flatMap((p) => p.include ?? []);
-const allowed = new Set(include.map((r) => r.email?.email).filter(Boolean).map((e) => e.toLowerCase()));
-const domains = include.map((r) => r.email_domain?.domain).filter(Boolean).map((d) => d.toLowerCase());
-console.log("staff rule kinds:", include.map((r) => Object.keys(r)[0]).join(","), "| emails:", allowed.size, "| domains:", domains.length);
-const users = [];
-for (let page = 1; page < 20; page++) {
-  const batch = await api("GET", `/access/users?per_page=50&page=${page}`).catch((e) => { console.log("access users:", String(e)); return []; });
-  users.push(...batch); if (batch.length < 50) break;
+function sh(cmd, args, { cwd = root, capture = false } = {}) {
+  const run = spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: capture ? "pipe" : ["ignore", "ignore", "pipe"] });
+  if (run.status !== 0) throw new Error(`${cmd} ${args.slice(0, 2).join(" ")} failed: ${(run.stderr ?? "").slice(-800)}`);
+  return run.stdout ?? "";
 }
-const fits = (u) => u.email && (allowed.has(u.email.toLowerCase()) || domains.some((d) => u.email.toLowerCase().endsWith("@" + d)));
-let candidates = users.filter(fits);
-console.log("access users:", users.length, "| on staff rule:", candidates.length, "| signed in before:", candidates.filter((u) => u.last_successful_login).length);
-if (candidates.length > 1) candidates = candidates.filter((u) => sha(u.email) === OWNER_EMAIL_SHA256);
-const admins = await q("SELECT subject, active FROM staff_identities WHERE role = 'administrator'");
-console.log("staff rows:", (await q("SELECT COUNT(*) AS n FROM staff_identities"))[0].n, "| active administrators:", admins.filter((a) => a.active).length);
-if (candidates.length === 1) {
-  const u = candidates[0];
-  console.log("owner match:", sha(u.email) === OWNER_EMAIL_SHA256 ? "yes" : "no", "| last sign-in:", u.last_successful_login ?? "never");
-  // The Access sign-in token's sub is the identity's user_uuid, not the Access users list id.
-  const seen = await api("GET", `/access/users/${u.id}/last_seen_identity`).catch((e) => { console.log("last seen identity:", String(e)); return null; });
-  console.log("last seen identity fields:", seen ? Object.keys(seen).join(",") : "none");
-  const subject = seen?.user_uuid;
-  console.log("sign-in id found:", Boolean(subject), "| same as users list id:", subject === u.id);
-  if (!subject) console.log("administrator: NOT set (no sign-in id)");
-  else if (sha(u.email) !== OWNER_EMAIL_SHA256) console.log("administrator: NOT set (only person found is not the owner)");
-  else {
-    await q(`INSERT INTO staff_identities (subject, role, active, created_at, updated_at) VALUES (?, 'administrator', 1, datetime('now'), datetime('now'))
-      ON CONFLICT(subject) DO UPDATE SET role = 'administrator', active = 1, updated_at = datetime('now')`, [subject]);
-    if (subject !== u.id) console.log("removed wrong earlier row:", (await api("POST", `/d1/database/${db.uuid}/query`, { sql: "DELETE FROM staff_identities WHERE subject = ?", params: [u.id] }))[0].meta.changes);
-    console.log("administrator: SET; rows now:", (await q("SELECT COUNT(*) AS n FROM staff_identities WHERE active = 1 AND role = 'administrator'"))[0].n);
+
+async function d1(dbId, sql, params = []) {
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/d1/database/${dbId}/query`, {
+    method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ sql, params }) });
+  const body = await r.json();
+  if (!body.success) throw new Error(`d1 query failed ${r.status}`);
+  return body.result[0].results;
+}
+
+// ---- 1. staging app code, settings and owner identity ----
+log("checking out the staging app code");
+sh("git", ["fetch", "--depth=1", "origin", "claude/project-thread-yl8kz5"]);
+sh("git", ["worktree", "add", "--detach", demo, "FETCH_HEAD"]);
+sh("npm", ["ci", "--no-audit", "--no-fund"], { cwd: demo });
+const settings = Object.fromEntries(sh("node", ["scripts/build-staging-hosted.mjs", "--resources"], { cwd: demo, capture: true })
+  .split("\n").map((line) => line.match(/^(STAGING_[A-Z0-9_]+)=(.*)$/)).filter(Boolean).map((m) => [m[1], m[2].trim()]));
+const D1_ID = settings.STAGING_D1_ID, KV_ID = settings.STAGING_KV_ID, SUB = settings.STAGING_WORKERS_SUBDOMAIN;
+log("resources found:", Boolean(D1_ID), Boolean(KV_ID), Boolean(SUB));
+const [owner] = await d1(D1_ID, `SELECT i.issuer, i.subject, i.verified_email AS email FROM owner_identities i JOIN owner_memberships m ON m.identity_id=i.id
+  WHERE m.business_id=? AND m.active=1 AND m.membership_kind='owner' AND i.active=1 LIMIT 1`, [BIZ]);
+if (!owner) throw new Error("no active owner for Test Café");
+log("owner identity found: yes");
+
+// ---- 2. local Worker on staging bindings ----
+const seedDir = join(demo, ".wrangler/seed");
+const { buildDemoPublic } = await import(pathToFileURL(join(demo, "scripts/build-demo-public.mjs")).href);
+await buildDemoPublic({ outputRoot: join(seedDir, "public") });
+const config = {
+  name: "nextap-staging-seed-local", main: "../../workers/phase1-foundation/src/index.ts", compatibility_date: "2026-11-27",
+  assets: { directory: "./public", binding: "ASSETS" },
+  vars: { APP_ENV: "local", LOCAL_TEST_AUTH: "true", SUPABASE_ENABLED: "false", DIAGNOSTICS_ENABLED: "false", SITE_SCRIPT_BUNDLE: "true",
+    CRON_SUBREQUEST_LIMIT: "10000", OWNER_ACCESS_ISSUER: owner.issuer, CLOUDFLARE_ACCESS_ISSUER: owner.issuer,
+    PUBLIC_PROFILE_ORIGIN: `https://nextap-staging-staff.${SUB}.workers.dev` },
+  d1_databases: [{ binding: "DB", database_name: "nextap-staging-app", database_id: D1_ID, remote: true }],
+  r2_buckets: [{ binding: "PUBLIC_OUTPUT", bucket_name: "nextap-staging-app-public-output", remote: true },
+    { binding: "PRIVATE_MEDIA", bucket_name: "nextap-staging-app-private-media", remote: true }],
+  kv_namespaces: [{ binding: "LOOKUP_CACHE", id: KV_ID, remote: true }],
+};
+await mkdir(seedDir, { recursive: true });
+await writeFile(join(seedDir, "wrangler.json"), JSON.stringify(config, null, 2));
+const dev = spawn("npx", ["wrangler", "dev", "--config", join(seedDir, "wrangler.json"), "--port", String(PORT), "--ip", "127.0.0.1", "--show-interactive-dev-session=false"],
+  { cwd: demo, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+let devLog = "";
+dev.stdout.on("data", (d) => { devLog = (devLog + d).slice(-6000); });
+dev.stderr.on("data", (d) => { devLog = (devLog + d).slice(-6000); });
+let up = false;
+for (let i = 0; i < 90 && !up; i++) { await sleep(2000); up = await fetch(`${BASE}/health`).then((r) => r.ok, () => false); }
+if (!up) { console.log(devLog.replace(/[\w.+-]+@[\w.-]+/g, "<email>")); throw new Error("local Worker did not start"); }
+log("local Worker on staging bindings: up");
+
+// ---- helpers ----
+const P = `/owner/businesses/${BIZ}/pages/${PAGE}`;
+const ownerHeaders = { "x-local-test-owner": owner.subject, "x-local-test-owner-email": owner.email };
+async function api(method, path, body, { form } = {}) {
+  const init = { method, headers: { ...ownerHeaders } };
+  if (form) init.body = form;
+  else if (body !== undefined) { init.body = JSON.stringify(body); init.headers["content-type"] = "application/json"; }
+  const r = await fetch(BASE + path, init);
+  const text = await r.text();
+  let json = null; try { json = JSON.parse(text); } catch { /* not json */ }
+  return { status: r.status, json };
+}
+const errorOf = (res) => JSON.stringify({ error: res.json?.error, code: res.json?.code, details: res.json?.details ?? res.json?.missing ?? res.json?.issues }).slice(0, 300);
+async function must(label, res, ok = [200, 201, 204]) {
+  log(label, res.status, ok.includes(res.status) ? "" : errorOf(res));
+  if (!ok.includes(res.status)) throw new Error(`${label} failed`);
+  return res.json;
+}
+
+// ---- 3. photos ----
+const assets = join(demo, "workers/phase1-foundation/public/profile-assets/site/assets");
+const fileBlob = async (name) => new Blob([await readFile(join(assets, name))], { type: name.endsWith(".jpg") ? "image/jpeg" : "image/avif" });
+const photos = {};
+let photoFallbacks = 0;
+async function upload(key, slot, file, companion, share) {
+  const form = new FormData();
+  form.append("slot", slot);
+  form.append("photo", await fileBlob(file), file);
+  if (companion) form.append("companion", await fileBlob(companion), companion);
+  if (share) form.append("share", await fileBlob(share), share);
+  let res = await api("POST", `${P}/media`, undefined, { form });
+  if (res.status !== 201) {
+    const first = errorOf(res);
+    photoFallbacks++;
+    const r = await fetch(BASE + `${P}/media`, { method: "POST", headers: { ...ownerHeaders, "content-type": "image/avif" }, body: await readFile(join(assets, file)) });
+    res = { status: r.status, json: await r.json().catch(() => null) };
+    if (res.status !== 201) { log("photo", key, "failed", first, errorOf(res)); return; }
   }
-} else console.log("administrator: NOT set (people matched:", candidates.length + ")");
-
-
-// 0. Sign-in diagnostics: Access apps (settings only) and recent Access sign-in events (no emails, no ids).
-for (const a of apps.filter((x) => /NexTap staging (staff|owners)/.test(x.name))) {
-  console.log("app", a.name, "| domain host:", a.domain?.split(".")[0], "| idps:", (a.allowed_idps ?? []).length, "| auto redirect:", a.auto_redirect_to_identity,
-    "| session:", a.session_duration, "| same site:", a.same_site_cookie_attribute ?? "-", "| http only:", a.http_only_cookie_attribute ?? "-",
-    "| binding cookie:", a.enable_binding_cookie ?? "-", "| options preflight:", a.options_preflight_bypass ?? "-");
+  photos[key] = { id: res.json.id, type: res.json.contentType };
 }
-const idpTypes = (await api("GET", "/access/identity_providers").catch(() => [])).map((p) => p.type);
-console.log("identity providers:", idpTypes.join(","));
-const logs = await api("GET", "/access/logs/access_requests?limit=40&direction=desc").catch((e) => { console.log("access logs:", String(e)); return []; });
-for (const l of logs) console.log("access log", l.created_at, "| host:", (l.app_domain ?? "").split(".")[0], "| action:", l.action, "| allowed:", l.allowed, "| via:", l.connection ?? "", "| ray:", l.ray_id ?? "");
+const productPhotos = { cappuccino: "latte-art", espresso: "espresso-bar", "spanish-latte": "flat-white", "iced-latte": "iced-caramel",
+  "mango-smoothie": "pistachio-cloud", "v60-pour-over": "pour-over", croissant: "croissant", "chocolate-muffin": "morning-bun", "egg-sandwich": "focaccia" };
+for (const [key, base] of Object.entries(productPhotos)) await upload(key, "catalog", `${base}-card.avif`, `${base}-window.avif`);
+await upload("cover", "cover", "morning-bun-cover.avif", undefined, "morning-bun-cover-share.jpg");
+await upload("logo", "logo", "logo-photo.avif", "logo-photo-view.avif", "logo-photo-share.jpg");
+for (const g of ["the-bar", "espresso-bar", "croissant", "latte-art", "pour-over", "focaccia"]) await upload(`gallery-${g}`, "gallery", `${g}-gallery.avif`);
+log("photos stored:", Object.keys(photos).length, "of", Object.keys(productPhotos).length + 8, "fallback uploads:", photoFallbacks);
 
-// Sign-in redirect as a browser sees it: status, where it goes (host and path only) and cookie attributes (no values).
-for (const host of [staffHost, ownerHost]) {
-  const r = await fetch(`https://${host}/`, { redirect: "manual" });
-  const loc = new URL(r.headers.get("location") ?? "https://none/");
-  const cookies = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";").map((part, i) => i === 0 ? part.split("=")[0] : part.trim()).join("; "));
-  console.log("redirect", host.split(".")[0], r.status, "->", loc.host, loc.pathname, "| params:", [...loc.searchParams.keys()].join(","), "| cookies:", JSON.stringify(cookies));
-  const inner = loc.searchParams.get("redirect_url"); if (inner) { const u = new URL(inner, `https://${host}`); console.log("  return to:", u.host, u.pathname); }
-}
-for (const a of apps.filter((x) => /NexTap staging/.test(x.name))) console.log("app", a.name, "| domain:", a.domain?.replace(/^[^.]+\./, "*."), "| self-hosted domains:", (a.self_hosted_domains ?? a.destinations?.map((d) => d.uri) ?? []).length, "| type:", a.type, "| path cookie:", a.path_cookie_attribute ?? "-", "| skip interstitial:", a.skip_interstitial ?? "-", "| created:", a.created_at, "| updated:", a.updated_at);
+// ---- 4. menu ----
+const t = (en, ar) => ({ en, ar });
+const v = (en, ar, delta = 0) => (delta ? { label: t(en, ar), priceMinorDelta: delta * 100 } : { label: t(en, ar) });
+const size = { id: "size", title: t("Size", "الحجم"), selection: "single", required: true, defaultValue: "Medium",
+  values: [v("Small", "صغير"), v("Medium", "وسط", 10), v("Large", "كبير", 20)] };
+const milk = { id: "milk", title: t("Milk", "اللبن"), selection: "single", required: true, defaultValue: "Full cream",
+  values: [v("Full cream", "كامل الدسم"), v("Skimmed", "خالي الدسم"), v("Oat milk", "لبن الشوفان", 20), v("Almond milk", "لبن اللوز", 20)] };
+const temperature = { id: "temperature", title: t("Temperature", "الحرارة"), selection: "single", required: true, defaultValue: "Hot",
+  values: [v("Hot", "ساخن"), v("Iced", "مثلج", 5)] };
+const extras = { id: "extras", title: t("Extras", "إضافات"), selection: "multi", max: 3, required: false,
+  values: [v("Extra shot", "شوت إضافي", 15), v("Vanilla syrup", "سيروب فانيليا", 10), v("Caramel syrup", "سيروب كراميل", 10), v("Whipped cream", "كريمة", 10)] };
+const sugar = { id: "sugar", title: t("Sugar", "السكر"), selection: "single", required: false, defaultValue: "Medium sugar",
+  values: [v("No sugar", "بدون سكر"), v("Light sugar", "سكر خفيف"), v("Medium sugar", "سكر مظبوط"), v("Extra sugar", "سكر زيادة")] };
+const ice = { id: "ice", title: t("Ice", "الثلج"), selection: "single", required: false, defaultValue: "Normal ice",
+  values: [v("Less ice", "ثلج قليل"), v("Normal ice", "ثلج عادي"), v("Extra ice", "ثلج زيادة")] };
+const warm = { id: "warm", title: t("Warm it up", "تسخين"), selection: "single", required: false, defaultValue: "As is",
+  values: [v("As is", "كما هو"), v("Warmed", "مسخن")] };
+const bread = { id: "bread", title: t("Bread", "العيش"), selection: "single", required: true, defaultValue: "Brioche",
+  values: [v("Brioche", "بريوش"), v("Croissant", "كرواسون", 15), v("Multigrain", "حبوب كاملة", 10)] };
+const addOns = { id: "add-ons", title: t("Add-ons", "إضافات"), selection: "multi", max: 3, required: false,
+  values: [v("Turkey", "تيركي", 25), v("Avocado", "أفوكادو", 30), v("Extra cheese", "جبنة زيادة", 15)] };
+const cat = { hot: "hot-coffee", cold: "cold-drinks", pastry: "pastries", breakfast: "breakfast" };
+const categories = [{ id: cat.hot, title: t("Hot coffee", "قهوة ساخنة") }, { id: cat.cold, title: t("Cold drinks", "مشروبات باردة") },
+  { id: cat.pastry, title: t("Pastries", "مخبوزات") }, { id: cat.breakfast, title: t("Breakfast", "فطار") }];
+const tag = (en, ar) => ({ tags: [t(en, ar)] });
+const item = (id, en, ar, price, category, description, options, details) => ({ id, productCode: id, title: t(en, ar), description,
+  options, priceMinor: price * 100, visible: true, priceVisible: true, categoryIds: [category],
+  imageAssetId: photos[id]?.id ?? null, ...(details ? { details } : {}) });
+const products = [
+  item("cappuccino", "Cappuccino", "كابتشينو", 65, cat.hot, t("Double espresso with silky steamed milk and thick foam.", "دبل إسبريسو مع لبن مبخر وفوم كثيف."), [size, milk, temperature, extras, sugar], tag("Best seller", "الأكثر طلبا")),
+  item("espresso", "Espresso", "إسبريسو", 45, cat.hot, t("A short, rich shot from our house blend.", "شوت قصير وغني من خلطتنا."), [{ ...size, values: [v("Single", "سينجل"), v("Double", "دبل", 15)], defaultValue: "Single" }, sugar]),
+  item("spanish-latte", "Spanish latte", "سبانيش لاتيه", 80, cat.hot, t("Espresso, milk and sweetened condensed milk.", "إسبريسو ولبن ولبن مكثف محلى."), [size, milk, temperature, extras], tag("New", "جديد")),
+  item("v60-pour-over", "V60 pour over", "في 60", 90, cat.hot, t("Single-origin beans brewed by hand, ask for today's origin.", "بن من مصدر واحد محضر يدويا."), [sugar]),
+  item("iced-latte", "Iced latte", "آيس لاتيه", 75, cat.cold, t("Espresso over cold milk and ice.", "إسبريسو على لبن بارد وثلج."), [size, milk, ice, extras, sugar]),
+  item("mango-smoothie", "Mango smoothie", "سموزي مانجا", 70, cat.cold, t("Fresh mango blended with yogurt and ice.", "مانجا فريش مع زبادي وثلج."), [{ ...size, values: [v("Regular", "عادي"), v("Large", "كبير", 20)], defaultValue: "Regular" }, ice]),
+  item("croissant", "Butter croissant", "كرواسون زبدة", 45, cat.pastry, t("Flaky, all-butter croissant baked every morning.", "كرواسون زبدة طازة كل صباح."), [warm], tag("Fresh today", "طازة النهارده")),
+  item("chocolate-muffin", "Chocolate muffin", "مافن شوكولاتة", 55, cat.pastry, t("Dark chocolate muffin with a soft centre.", "مافن شوكولاتة غامقة بقلب طري."), [warm]),
+  item("egg-sandwich", "Egg and cheese sandwich", "ساندويتش بيض وجبنة", 95, cat.breakfast, t("Soft scrambled eggs and cheddar, served warm.", "بيض مخفوق وشيدر، يقدم سخن."), [bread, addOns]),
+];
+const before = await must("read menu", await api("GET", `${P}/catalog`));
+const saved = await must("save menu", await api("PUT", `${P}/catalog`, { expectedRevision: before.revision, categories, products }));
+const menu = await must("read saved menu", await api("GET", `${P}/catalog`));
+log("menu:", menu.categories.length, "categories,", menu.products.length, "items,", menu.products.filter((p) => p.imageAssetId).length, "with photos,",
+  menu.products.reduce((n, p) => n + p.options.length, 0), "option groups");
+await must("publish menu", await api("POST", `${P}/catalog/publish`, { expectedRevision: menu.revision }));
+void saved;
 
-for (const p of await api("GET", "/access/identity_providers").catch(() => [])) console.log("idp", p.type, "| name:", p.name, "| config keys:", Object.keys(p.config ?? {}).join(","));
-for (const a of apps.filter((x) => !/NexTap staging/.test(x.name))) console.log("other app", a.name, "| domain:", (a.domain ?? "").replace(/^[^.]+\./, "*."), "| idps:", (a.allowed_idps ?? []).length, "| auto redirect:", a.auto_redirect_to_identity, "| same site:", a.same_site_cookie_attribute ?? "-");
-const org2 = await api("GET", "/access/organizations");
-console.log("org", "| auth domain host:", org2.auth_domain?.split(".").slice(1).join("."), "| login design:", Boolean(org2.login_design), "| user seat expiry:", org2.user_seat_expiration_inactive_time ?? "-", "| session:", org2.session_duration ?? "-", "| warp auth:", org2.warp_auth_session_duration ?? "-", "| allow iframe:", org2.allow_authenticate_via_warp ?? "-", "| ui read only:", org2.is_ui_read_only);
-
-// Staff sign-in by emailed one-time code only (Dec 13): Cloudflare-account and Google sign-in on the phone left the browser
-// and came back to "Invalid login session". Same people (policy untouched); only the login method changes.
-const idpList = await api("GET", "/access/identity_providers").catch(() => []);
-const otpIdp = idpList.find((p) => p.type === "onetimepin");
-for (const a of apps.filter((x) => /Phase 4.5 Admin|phase2-admin/.test(x.name))) console.log("earlier admin app idp types:", (a.allowed_idps ?? []).map((id) => idpList.find((p) => p.id === id)?.type).join(","));
-if (otpIdp && !(staffApp.allowed_idps?.length === 1 && staffApp.allowed_idps[0] === otpIdp.id && staffApp.auto_redirect_to_identity)) {
-  const full = await api("GET", `/access/apps/${staffApp.id}`);
-  const keep = ["name", "domain", "type", "session_duration", "app_launcher_visible", "self_hosted_domains", "destinations", "http_only_cookie_attribute",
-    "enable_binding_cookie", "options_preflight_bypass", "skip_interstitial", "policies"];
-  const body = Object.fromEntries(keep.filter((k) => full[k] !== undefined).map((k) => [k, k === "policies" ? full[k].map((p) => ({ id: p.id, precedence: p.precedence })) : full[k]]));
-  await api("PUT", `/access/apps/${staffApp.id}`, { ...body, allowed_idps: [otpIdp.id], auto_redirect_to_identity: true });
-  const after = await api("GET", `/access/apps/${staffApp.id}`);
-  console.log("staff app now: idps", (after.allowed_idps ?? []).map((id) => idpList.find((p) => p.id === id)?.type).join(","), "| auto redirect:", after.auto_redirect_to_identity,
-    "| allow policies:", (after.policies ?? []).filter((p) => p.decision === "allow").length, "| rule kinds:", (after.policies ?? []).flatMap((p) => p.include ?? []).map((r) => Object.keys(r)[0]).join(","));
-} else console.log("staff app: one-time code only already");
-
-// 2. Resend.
-const resendKey = process.env.STAGING_RESEND_API_KEY;
-const hasMailKey = (await api("GET", "/workers/scripts/nextap-staging-staff/secrets").catch(() => [])).some((x) => x.name === "RESEND_API_KEY");
-if (resendKey && !hasMailKey) {
-  // A sending-only key can't list domains (401 restricted_api_key), so the check is a test send to Resend's own
-  // delivered@resend.dev test address, which reaches no person.
-  const from = process.env.STAGING_RESEND_FROM || "NexTap <noreply@notify.nextap.services>";
-  const r = await fetch("https://api.resend.com/emails", { method: "POST",
-    headers: { authorization: `Bearer ${resendKey}`, "content-type": "application/json" },
-    body: JSON.stringify({ from, to: ["delivered@resend.dev"], subject: "NexTap staging mail check", text: "Staging mail key check." }) });
-  const j = await r.json().catch(() => ({}));
-  console.log("resend test send:", r.status, r.ok ? "accepted" : (j.name ?? "") + " " + (j.message ?? ""), "| sender:", from);
-  if (r.ok) {
-    const org = await api("GET", "/access/organizations");
-    const owner = apps.find((a) => a.name === "NexTap staging owners");
-    const wt = join(process.cwd(), "..", "staging-src");
-    run("git", ["fetch", "--depth", "1", "origin", "claude/project-thread-yl8kz5"]);
-    run("git", ["worktree", "add", "--detach", wt, "FETCH_HEAD"]);
-    const env = { ...process.env, STAGING_ACCESS_ISSUER: `https://${org.auth_domain}`, STAGING_STAFF_ACCESS_AUD: staffApp.aud,
-      STAGING_OWNER_ACCESS_AUD: owner.aud, STAGING_RESEND_FROM: from, WRANGLER_SEND_METRICS: "false" };
-    const inWt = { cwd: wt, env };
-    console.log("source commit:", run("git", ["rev-parse", "--short", "HEAD"], { ...inWt, capture: true }).trim());
-    run("npm", ["ci", "--no-audit", "--no-fund"], inWt);
-    run("npm", ["run", "build:apps"], inWt);
-    for (const line of run("node", ["scripts/build-staging-hosted.mjs", "--resources"], { ...inWt, capture: true }).split("\n")) {
-      const m = line.match(/^(STAGING_[A-Z0-9_]+)=(.*)$/); if (m) env[m[1]] = m[2];
-    }
-    run("node", ["scripts/build-staging-hosted.mjs", "--require-access"], inWt);
-    run("node", ["scripts/build-staging-hosted.mjs", "--migrate", "--remote"], inWt);
-    run("npx", ["wrangler", "deploy", "--config", ".wrangler/staging-hosted/staff/wrangler.json"], inWt);
-    run("npx", ["wrangler", "deploy", "--config", ".wrangler/staging-hosted/owner/wrangler.json"], inWt);
-    run("node", ["scripts/staging-secrets.mjs"], inWt);
-  }
-} else console.log(resendKey ? "resend: key already on the Workers, no redeploy" : "resend: no key given");
-for (const name of ["nextap-staging-staff", "nextap-staging-owner"]) {
-  const secrets = await api("GET", `/workers/scripts/${name}/secrets`).catch(() => []);
-  console.log(name, "has mail key:", secrets.some((s) => s.name === "RESEND_API_KEY"), "| secrets:", secrets.length);
-}
-
-// 3. Outside checks.
-const check = async (host, path) => {
-  const r = await fetch(`https://${host}${path}`, { redirect: "manual" });
-  const loc = r.headers.get("location") ?? "";
-  console.log(`${host.split(".")[0]} ${path}:`, r.status, /cloudflareaccess\.com/.test(loc) ? "-> Access sign-in" : "", r.status === 200 && path === "/health" ? (await r.text()).slice(0, 100) : "");
+// ---- 5. page ----
+const img = (key, alt) => (photos[key] ? { src: "", alt, mediaAssetId: photos[key].id, mediaContentType: photos[key].type } : undefined);
+let draft = await must("read page draft", await api("GET", `${P}/draft`));
+const stored = draft.sections.find((s) => s.kind === "profile-view")?.content ?? {};
+const current = typeof stored === "string" ? JSON.parse(stored) : stored;
+const week = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 480, endMinute: weekday === 4 || weekday === 5 ? 1440 : 1380, allDay: false }));
+const profile = { ...current, language: "en", direction: "ltr", brandName: "Test Café", businessName: "Test Café",
+  ...(img("logo", "Test Café logo") ? { logo: img("logo", "Test Café logo") } : {}), ...(img("cover", "") ? { cover: img("cover", "") } : {}),
+  location: "Zamalek, Cairo", catalogSearchLabel: "Search coffee, pastries and more",
+  contact: { phone: "+201000000000", whatsapp: "https://wa.me/201000000000" },
+  actions: { directions: "https://maps.google.com/?q=Zamalek+Cairo" },
+  about: { heading: "About Test Café", body: "Test Café is NexTap's staging café for trying every feature.\n\nOrder from the menu, collect loyalty stamps and get paged when your order is ready." },
+  openingWeek: { timezone: "Africa/Cairo", intervals: week },
+  openingHours: [{ day: "SAT — WED", hours: "8:00 AM — 11:00 PM" }, { day: "THU — FRI", hours: "8:00 AM — 12:00 AM" }],
+  gallery: ["the-bar", "espresso-bar", "croissant", "latte-art", "pour-over", "focaccia"].map((g) => img(`gallery-${g}`, "Test Café")).filter(Boolean)
+    .map((photo, index, all) => (index === 0 ? { ...photo, extras: all.slice(3) } : photo)).slice(0, 3),
+  branches: [{ name: "Zamalek", address: "26 July Street, Zamalek", directionsHref: "https://maps.google.com/?q=26+July+Street+Zamalek+Cairo" }],
+  faqs: [{ question: "Do you have plant-based milk?", answer: "Yes. Oat and almond milk are always available." },
+    { question: "Can I order to my table?", answer: "Yes. Scan the code on your table, order, and we'll bring it over." },
+    { question: "How do loyalty stamps work?", answer: "Add your phone number at checkout. Every 6 stamps gets you a free coffee." }],
+  orderCharges: { delivery: { taxPercent: 14, deliveryFeeMinor: 2500 }, onsite: { taxPercent: 14, servicePercent: 12 }, pickup: { taxPercent: 14 } },
 };
-for (const p of ["/health", "/", "/admin/businesses", "/b/no-such-cafe", "/api/no-such"]) await check(staffHost, p);
-for (const p of ["/health", "/", "/owner/"]) await check(ownerHost, p);
-console.log("staging task done");
+await must("save page", await api("PUT", `${P}/sections/profile-view`, { expectedRevision: draft.draftRevision, content: profile }));
+draft = await must("read page draft", await api("GET", `${P}/draft`));
+const modes = await api("PUT", `${P}/order-modes`, { expectedRevision: draft.draftRevision, orderModes: ["onsite", "pickup", "delivery"] });
+log("order modes", modes.status, modes.status === 200 ? modes.json.orderModes.join(",") : errorOf(modes));
+
+// ---- 6. tables, pager, loyalty, cashiers ----
+await must("tables", await api("PUT", `${P}/pager/settings`, { tableCount: 12 }));
+await must("counter ring", await api("PUT", `${P}/pager/counter-settings`, { ringRemote: true }));
+await must("loyalty", await api("PUT", `${P}/loyalty/settings`, { enabled: true, stampsNeeded: 6, rewardEn: "Free coffee of your choice",
+  rewardAr: "قهوة مجانية من اختيارك", cooldownMinutes: 30, cashierDailyCap: 200, undoMinutes: 10 }));
+const team = await must("read staff", await api("GET", `${P}/loyalty/settings`));
+const have = new Set((team.cashiers ?? []).map((c) => c.name));
+for (const c of [{ name: "Mona (cashier)", role: "cashier", pin: "1234" }, { name: "Karim (manager)", role: "manager", pin: "5678" },
+  { name: "Omar (waiter)", role: "cashier", pin: "2468", tables: "1-6" }, { name: "Sara (waiter)", role: "cashier", pin: "1357", tables: "7-12" }]) {
+  if (have.has(c.name)) { log("staff", c.name, "already there"); continue; }
+  await must(`staff ${c.name}`, await api("POST", `${P}/loyalty/cashiers`, c));
+}
+
+// ---- 7. publish the page and check it ----
+draft = await must("read page draft", await api("GET", `${P}/draft`));
+const pub = await api("POST", `${P}/publish`, { expectedDraftRevision: draft.draftRevision, operationId: randomUUID(), idempotencyKey: randomUUID() });
+log("publish page", pub.status, pub.status === 200 ? "" : errorOf(pub));
+dev.kill("SIGINT");
+await sleep(1500);
+const live = await fetch(`https://nextap-staging-staff.${SUB}.workers.dev/b/test-cafe`).then(async (r) => ({ status: r.status, html: await r.text() }), () => ({ status: 0, html: "" }));
+log("guest page", live.status, "shows name:", live.html.includes("Test Café") || live.html.includes("Test Caf&eacute;"),
+  "shows menu item:", live.html.includes("Cappuccino"));
+const [counts] = await d1(D1_ID, `SELECT (SELECT published_revision FROM page_catalogs WHERE page_id=?) AS catalogPublished,
+  (SELECT count(*) FROM page_publications WHERE page_id=?) AS pagePublications,
+  (SELECT count(*) FROM media_assets WHERE page_id=? AND deleted_at IS NULL) AS mediaAssets`, [PAGE, PAGE, PAGE]);
+log("in staging:", JSON.stringify(counts));
