@@ -7,7 +7,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { issueOwnerInvitation } from "../../workers/phase1-foundation/src/security/invitations";
-import { checkSignInCode, requestSignInCode } from "../../workers/phase1-foundation/src/security/owner-sign-in";
+import { checkSignInCode, ownerSessionClaims, requestSignInCode } from "../../workers/phase1-foundation/src/security/owner-sign-in";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const json = { "content-type": "application/json" };
@@ -52,6 +52,7 @@ describe("owner sign-in by emailed code", () => {
     expect(header).toMatch(/Secure/i);
     expect(header).toMatch(/SameSite=Strict/i);
     expect(header).not.toMatch(/Domain=/i);
+    expect(header).toMatch(/Max-Age=34560000/); // the browser keeps it; the server ends it 30 days after last use
     return header.split(";")[0]!;
   };
   const invite = (email: string, businessId = "b") => issueOwnerInvitation(env.DB, { businessId, email, membershipKind: "owner", createdBy: "admin", expectedGrantRevision: 1 });
@@ -153,6 +154,26 @@ describe("owner sign-in by emailed code", () => {
     expect(await requestSignInCode(env, { emailKey: "owner@example.test", locale: "en", now: at(19) })).toEqual({ status: "hour_limit", retryAfterSeconds: 3600 - 19 * 60 });
     expect((await requestSignInCode(env, { emailKey: "owner@example.test", locale: "en", now: at(60) })).status).toBe("sent");
     expect(sent).toHaveLength(6);
+  });
+
+  it("keeps a session 30 days from last use, writing only when under 15 days are left", async () => {
+    await invite("owner@example.test");
+    const start = new Date("2026-12-14T10:00:00.000Z");
+    const day = (days: number) => new Date(start.getTime() + days * 86_400_000);
+    await requestSignInCode(env, { emailKey: "owner@example.test", locale: "en", now: start });
+    const signedIn = await checkSignInCode(env.DB, { emailKey: "owner@example.test", code: lastCode(), now: start });
+    if (signedIn.status !== "signed_in") throw new Error("not signed in");
+    const token = signedIn.sessionToken;
+    const expiry = async () => (await env.DB.prepare("SELECT expires_at FROM owner_sessions").first<{ expires_at: string }>())!.expires_at;
+    expect(await expiry()).toBe(day(30).toISOString());
+    expect(await ownerSessionClaims(env.DB, token, day(10))).toMatchObject({ emailKey: "owner@example.test" });
+    expect(await expiry()).toBe(day(30).toISOString()); // 20 days left: no write
+    expect(await ownerSessionClaims(env.DB, token, day(20))).not.toBeNull();
+    expect(await expiry()).toBe(day(50).toISOString()); // 10 days left: renewed to 30 from now
+    expect(await ownerSessionClaims(env.DB, token, day(45))).not.toBeNull();
+    expect(await expiry()).toBe(day(75).toISOString());
+    expect(await ownerSessionClaims(env.DB, token, day(106))).toBeNull(); // unused for 31 days
+    expect(await expiry()).toBe(day(75).toISOString());
   });
 
   it("holds a network address that asks too often, and answers 503 when mail is not set up", async () => {

@@ -4,7 +4,9 @@
 // network address is held by OWNER_SIGN_IN_IP_LIMITER (routes/owner-sign-in.ts). A code goes out only to an address that
 // has an active owner identity or an open invitation; any other address gets the same answer and no email.
 // Sessions: a random cookie value whose SHA-256 is stored with the claims the code proved (owner_sessions, 0041), valid 30
-// days or until sign-out. An address that already has an identity (for example one made under Cloudflare Access) signs in
+// days from last use or until sign-out (owner's choice 2026-12-14: an owner who keeps using the app is never signed out;
+// a phone left unused loses access after 30 days). Renewal writes only once less than OWNER_SESSION_RENEW_DAYS are left,
+// so a busy owner costs about two writes a month, not one per request. An address that already has an identity (for example one made under Cloudflare Access) signs in
 // as that identity, so its memberships carry over; a new address signs in under OWNER_EMAIL_CODE_ISSUER and becomes an
 // identity when it redeems its invitation (invitations.ts). Excludes the email's words (domain/sign-in-code-email.ts).
 import type { D1Database } from "@cloudflare/workers-types";
@@ -19,6 +21,9 @@ export const SIGN_IN_CODE_TRIES = 5;
 export const SIGN_IN_RESEND_SECONDS = 60;
 export const SIGN_IN_SENDS_PER_HOUR = 5;
 export const OWNER_SESSION_DAYS = 30;
+export const OWNER_SESSION_RENEW_DAYS = 15;
+// The browser keeps the cookie this long (Chrome's cap); the server's expires_at is what ends a session.
+export const OWNER_SESSION_COOKIE_DAYS = 400;
 
 export type CodeRequestResult =
   | { status: "sent"; resendAfterSeconds: number; devCode?: string }
@@ -107,13 +112,21 @@ export async function checkSignInCode(
   return { status: "signed_in", claims, sessionToken, expiresAt };
 }
 
-/** The claims of a live session cookie, or null. */
+/** The claims of a live session cookie, or null. A session with under OWNER_SESSION_RENEW_DAYS left is renewed to 30 days. */
 export async function ownerSessionClaims(db: D1Database, token: string | undefined, now = new Date()): Promise<VerifiedOwnerClaims | null> {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const row = await db.prepare(`SELECT issuer,subject,verified_email,email_key FROM owner_sessions
-    WHERE token_digest=? AND revoked_at IS NULL AND expires_at>?`).bind(await sha256Hex(token), now.toISOString())
-    .first<{ issuer: string; subject: string; verified_email: string; email_key: string }>();
-  return row ? { issuer: row.issuer, subject: row.subject, email: row.verified_email, emailKey: row.email_key } : null;
+  const digest = await sha256Hex(token);
+  const row = await db.prepare(`SELECT issuer,subject,verified_email,email_key,expires_at FROM owner_sessions
+    WHERE token_digest=? AND revoked_at IS NULL AND expires_at>?`).bind(digest, now.toISOString())
+    .first<{ issuer: string; subject: string; verified_email: string; email_key: string; expires_at: string }>();
+  if (!row) return null;
+  const renewBefore = new Date(now.getTime() + OWNER_SESSION_RENEW_DAYS * 86_400_000).toISOString();
+  if (row.expires_at < renewBefore) {
+    // Guarded on the old expiry, so parallel requests renew once and a sign-out in between stays.
+    await db.prepare("UPDATE owner_sessions SET expires_at=? WHERE token_digest=? AND revoked_at IS NULL AND expires_at=?")
+      .bind(new Date(now.getTime() + OWNER_SESSION_DAYS * 86_400_000).toISOString(), digest, row.expires_at).run();
+  }
+  return { issuer: row.issuer, subject: row.subject, email: row.verified_email, emailKey: row.email_key };
 }
 
 /** Ends the session of this cookie, if any. */

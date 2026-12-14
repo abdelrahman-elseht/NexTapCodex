@@ -6,7 +6,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { canonicalOwnerEmail } from "../security/identity";
-import { checkSignInCode, OWNER_SESSION_COOKIE, OWNER_SESSION_DAYS, requestSignInCode, revokeOwnerSession } from "../security/owner-sign-in";
+import { checkSignInCode, OWNER_SESSION_COOKIE, OWNER_SESSION_COOKIE_DAYS, requestSignInCode, revokeOwnerSession } from "../security/owner-sign-in";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -51,7 +51,7 @@ router.post("/owner/sign-in/verify", async (context) => {
   if (result.status === "expired") return context.json({ error: "code_expired" }, 401);
   if (result.status === "wrong") return context.json({ error: "code_wrong", triesLeft: result.triesLeft }, 401);
   setCookie(context, OWNER_SESSION_COOKIE, result.sessionToken, { path: "/", httpOnly: true, secure: true, sameSite: "Strict",
-    maxAge: OWNER_SESSION_DAYS * 86_400, prefix: "host" });
+    maxAge: OWNER_SESSION_COOKIE_DAYS * 86_400, prefix: "host" });
   return context.json({ signedIn: true, email: result.claims.email });
 });
 
