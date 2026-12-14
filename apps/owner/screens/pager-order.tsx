@@ -154,7 +154,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
   if (!order) return null;
   const ar = locale === "ar";
   const close = () => { setOrder(null); navigate(`${location.pathname}${location.search}`, { replace: true }); };
-  // Done frees the table's place under the 3-waiting limit; Ignore marks it fake and flags that phone's next orders.
+  // Done frees the table's place under the 3-waiting limit; Ignore marks it fake, tells the guest's page it was not accepted, and flags that phone's next orders.
   const mark = async (action: "done" | "ignore") => {
     if (!order.id || !onMark || busy) return;
     setBusy(true); setFailed(false);
