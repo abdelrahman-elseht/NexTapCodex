@@ -152,3 +152,27 @@ describe("the Order together button under Confirm", () => {
     expect(css).not.toContain("text-decoration: underline; }\n\n  /* icons are the Figma");
   });
 });
+
+describe("cart lines: swipe to delete and whose a line is", () => {
+  it("swipes a line toward its end to show Delete, and deletes past half the line (owner, Dec 14)", () => {
+    const cart = site("cart.js");
+    expect(cart).toContain('<button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true">');
+    expect(cart).toContain("if (d > row.offsetWidth / 2) { shift(row, row.offsetWidth, true);");
+    // only the delete direction is taken, so a pull the other way still moves the pages
+    expect(cart).toContain("if (dx < 0 && !swipe.from) { swipe = null; return; }");
+    expect(cart).toContain("e.stopPropagation();   // the pages stay put");
+    const css = site("site.css");
+    expect(css).toContain(".cart-item { position: relative; touch-action: pan-y; }");
+    expect(css).toContain("inset-inline-end: 0; width: max(84px, var(--swipe-d, 0px));");
+  });
+
+  it("names the friend a line came from, read from the group record group-cart.js keeps", () => {
+    const cart = site("cart.js");
+    expect(cart).toContain("localStorage.getItem(`nextap:group:${SITE_RAW.catalog.pageId}`)");
+    expect(cart).toContain("${SiteCopy.t('From')}: ${[...e.names, ...(it.qty > e.qty ? [SiteCopy.t('you')] : [])]");
+    // the same line key as group-cart.js, so a friend's line is found in this cart
+    expect(cart).toContain("const lineKey = it => JSON.stringify([it.productId, (it.options || []).map(o => [o.name, o.value])]);");
+    expect(site("group-cart.js")).toContain("const lineKey = l => JSON.stringify([l.productId, l.options.map(o => [o.name, o.value])]);");
+    expect(site("site.css")).toContain(".cart-item.has-from { height: 117px; }");
+  });
+});
