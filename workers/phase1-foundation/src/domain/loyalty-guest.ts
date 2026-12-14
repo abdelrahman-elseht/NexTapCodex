@@ -60,7 +60,7 @@ type StoredMember = [number, string, string, string | null];
  * A group order (guests at one table sent their items by QR to one phone): the other guests who added a number get a
  * claim each, so the order's one stamp tap stamps their cards too. The route calls this only when the business has
  * loyalty on and the owner chose "members" for group orders. The claims ride on the order's own row
- * (pager_order_guard.group_members, written by guardOrder's insert, migration 0039), so they cost no written row of their
+ * (pager_order_guard.group_members, written by guardOrder's insert, migration 0040), so they cost no written row of their
  * own and go with the order's cleanup and with a cancel. At most MAX_GROUP_MEMBERS (NexTap's ceiling, no business cap).
  * null when there is none. The caller passes distinct numbers that are not the order owner's, at most one per item
  * ordered beyond the owner's.

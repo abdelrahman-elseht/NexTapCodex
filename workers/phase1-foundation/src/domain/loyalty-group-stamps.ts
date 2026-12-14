@@ -1,4 +1,4 @@
-// Owns stamping a group order's guests' cards in one write (loyalty-guest.ts stampGroupClaims, claims on the order row since migration 0039), under the same rules as
+// Owns stamping a group order's guests' cards in one write (loyalty-guest.ts stampGroupClaims, claims on the order row since migration 0040), under the same rules as
 // loyalty.ts stampCard: the gap between stamps, the cashier's daily cap and one stamp per idempotency key. Excludes the
 // program settings and single stamps (loyalty.ts) and the group claims themselves (loyalty-guest.ts).
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
