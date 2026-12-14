@@ -116,6 +116,23 @@ describe("an added code's flight and buzz", () => {
   });
 });
 
+describe("the window's place, open and close, and the light QR", () => {
+  it("sits above the centre, morphs from its button and plays the QR at 1x before a sharp still", () => {
+    const source = site("group-cart.js");
+    expect(source).toContain(".gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0 0 16vh;");
+    expect(source).toContain("dialog.addEventListener('cancel', e => { e.preventDefault(); hide(); });");
+    expect(source).toContain("if (act === 'close') hide();");
+    expect(source).toContain("const open = () => { menu(); show(document.querySelector('.cart-group')); };");
+    expect(source).toContain("await show(null);");
+    expect(source).toContain("ms('--md-open')");
+    expect(source).toContain("ms('--md-close')");
+    expect(source).toContain("!dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches");
+    expect(source.match(/dialog\.showModal\(\)/g)).toHaveLength(1);
+    expect(source).toContain("const qr = swarmAt(canvas, 1, { value, shown: false, onSettled: () => requestAnimationFrame(sharp) }, size);");
+    expect(source).toContain("swarmAt(still, Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);");
+  });
+});
+
 describe("the Scan reader's black-and-white frame", () => {
   it("turns the cream card white and the dots black", () => {
     const { SiteGroup } = page();

@@ -253,7 +253,7 @@
   const ui = () => {
     if (dialog) return dialog;
     const style = document.createElement('style');
-    style.textContent = `.gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0;max-width:420px;width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
+    style.textContent = `.gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0 0 16vh;max-width:420px;width:calc(100% - 24px);max-height:calc(84vh - 24px);overflow:auto;text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
 .gc button{display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px solid currentColor;background:none;font:600 15px/1.2 'Open Sans',sans-serif;color:inherit}
 .gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc-cam{position:relative;margin:12px auto 0;width:fit-content;max-width:100%;border-radius:12px;overflow:hidden;outline:3px solid transparent;transition:outline-color .2s}.gc-cam video{margin:0}
 .gc-cam::after{content:'';position:absolute;left:8%;right:8%;top:10%;height:2px;border-radius:2px;background:#f3d48a;box-shadow:0 0 12px 2px rgb(243 212 138/.75);animation:gc-scan 1.6s ease-in-out infinite alternate}@keyframes gc-scan{to{top:88%}}
@@ -263,16 +263,54 @@
     dialog = document.createElement('dialog');
     dialog.className = 'gc';
     dialog.addEventListener('close', () => { stop(); kept = null; });
+    dialog.addEventListener('cancel', e => { e.preventDefault(); hide(); });
     dialog.addEventListener('click', e => {
       const act = e.target.closest('[data-gc]')?.dataset.gc;
-      if (act === 'close') dialog.close();
+      if (act === 'close') hide();
       if (act === 'keep') keep();
       if (act === 'scan') scanView();
       if (act === 'show') showView();
-      if (act === 'given') { try { localStorage.removeItem(CART); } catch { /* storage is optional */ } window.Cart?.sync(); dialog.close(); }
+      if (act === 'given') { try { localStorage.removeItem(CART); } catch { /* storage is optional */ } window.Cart?.sync(); hide(); }
     });
     document.body.append(dialog);
     return dialog;
+  };
+  // Opens and closes like the item windows (owner, Dec 14), but light: the box alone grows out of the button that opened
+  // it and shrinks back into it, one transform and its opacity on the compositor, on the item window's timing (--md-open,
+  // --md-close, --md-ease in site.css); no measuring of parts. Opened from no button (a scanned address, a sent order),
+  // it rises a little and fades in. None of it under reduced motion.
+  let from = null, moving = null;
+  const md = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  const ms = name => { const v = md(name, '0.38s'); return v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1e3; };
+  const toward = el => {
+    const b = el?.isConnected && el.getBoundingClientRect(), d = dialog.getBoundingClientRect();
+    if (!b?.width || !d.width) return 'translateY(24px) scale(.94)';
+    return `translate(${b.left + b.width / 2 - d.left - d.width / 2}px,${b.top + b.height / 2 - d.top - d.height / 2}px) scale(${Math.max(0.2, b.width / d.width)},${Math.max(0.08, b.height / d.height)})`;
+  };
+  // ends every motion on the box and its backdrop (a close holds its last frame until the window is shut)
+  const settle = () => { moving = null; for (const a of dialog.getAnimations?.({ subtree: true }) || []) a.cancel(); };
+  const still = () => !dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const show = by => {
+    if (dialog.open && !moving?.closing) return Promise.resolve();
+    const el = by || document.activeElement;
+    if (!dialog.open) from = el && !dialog.contains(el) && el !== document.body ? el : null;
+    settle();
+    if (!dialog.open) dialog.showModal();
+    if (still()) return Promise.resolve();
+    const t = ms('--md-open'), ease = md('--md-ease', 'ease-out');
+    moving = dialog.animate([{ transform: toward(from), opacity: 0, borderRadius: '14px' }, { transform: 'none', opacity: 1 }], { duration: t, easing: ease });
+    try { dialog.animate({ opacity: [0, 1] }, { duration: t, pseudoElement: '::backdrop' }); } catch { /* the backdrop shows at once */ }
+    return moving.finished.catch(() => {});
+  };
+  const hide = () => {
+    if (!dialog.open || moving?.closing) return;
+    if (still()) return dialog.close();
+    const t = ms('--md-close'), ease = md('--md-ease', 'ease-out');
+    settle();
+    moving = dialog.animate([{ transform: 'none', opacity: 1 }, { transform: toward(from), opacity: 0, borderRadius: '14px' }], { duration: t, easing: ease, fill: 'forwards' });
+    moving.closing = true;
+    try { dialog.animate({ opacity: [1, 0] }, { duration: t, pseudoElement: '::backdrop', fill: 'forwards' }); } catch { /* the backdrop goes with the close */ }
+    moving.finished.then(() => { dialog.close(); settle(); }, () => {});
   };
   const paint = (html, title = w.title) => { ui().innerHTML = `<p class="cart-card-title">${esc(title)}</p>${html}<button type="button" data-gc="close">${esc(w.close)}</button>`; };
   const members = () => {
@@ -295,23 +333,36 @@
     script.onerror = () => { swarm = null; fail(); };
     document.head.append(script);
   }));
+  // Why it felt heavier than the Wi-Fi code (owner, Dec 14): the swarm draws every dot and repaints the whole canvas each
+  // frame, and this code carries the page address and the items, so it has about 2.7 times the Wi-Fi code's dots (61
+  // modules a side on the demo address against 37) on about 3.4 times its area (340 px against 185). So the flight now
+  // plays at one canvas pixel per CSS pixel, the Wi-Fi code's pixel cost or less, and the moment it settles a sharp copy
+  // (one still frame at up to 2x, no swarm) takes its place, so the code a camera reads stays crisp.
+  const swarmAt = (canvas, ratio, options, size) => {
+    const was = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    try { Object.defineProperty(window, 'devicePixelRatio', { value: ratio, configurable: true }); } catch { /* the screen's own ratio */ }
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    let qr;
+    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' }, ...options }); }
+    finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
+    // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
+    canvas.width = canvas.height = Math.round(size * dpr);
+    canvas.style.width = canvas.style.height = `${size}px`;
+    return qr;
+  };
   const mountCode = async value => {
     await loadSwarm();
     const holder = document.createElement('div'), canvas = document.createElement('canvas');
     holder.className = 'gc-qr';
     holder.append(canvas);
     const size = Math.max(220, Math.min(340, Math.floor(Math.min(window.innerWidth, 420) - 24 - 32 - 28)));
-    // drawn at 2x at most (owner, Dec 13: the animation felt heavy): a 3x phone would push 2.25 times the pixels through
-    // each frame, and a camera reads 2x as well. The swarm reads devicePixelRatio as it mounts, so it sees the cap then.
-    const was = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
-    try { Object.defineProperty(window, 'devicePixelRatio', { value: Math.min(2, window.devicePixelRatio || 1), configurable: true }); } catch { /* the screen's own ratio */ }
-    const dpr = Math.max(1, window.devicePixelRatio || 1);
-    let qr;
-    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { value, size, showLogo: true, shown: false, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' } }); }
-    finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
-    // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
-    canvas.width = canvas.height = Math.round(size * dpr);
-    canvas.style.width = canvas.style.height = `${size}px`;
+    const sharp = () => {
+      const still = document.createElement('canvas');
+      swarmAt(still, Math.min(2, window.devicePixelRatio || 1), { value, shown: true }, size).paintAt(1e9);
+      qr.destroy?.();
+      canvas.replaceWith(still);
+    };
+    const qr = swarmAt(canvas, 1, { value, shown: false, onSettled: () => requestAnimationFrame(sharp) }, size);
     return { holder, qr, shown: false };
   };
   // the code in the window's slot; its swarm plays once, a frame after the window shows, so opening the same code again
@@ -431,7 +482,7 @@
     tick();
   };
 
-  const open = () => { menu(); if (!dialog.open) dialog.showModal(); };
+  const open = () => { menu(); show(document.querySelector('.cart-group')); };
   // a friend's code opened this page: its items join the cart, the address loses the code, and the cart opens
   const fromAddress = async () => {
     const packed = location.hash.split('#gc=')[1];
@@ -441,7 +492,7 @@
     document.querySelector('.tab[data-index="2"]')?.click();
     paint(`<p class="pay-note${good ? ' gc-ok' : ''}" role="status">${esc(note)}</p>${members()}`);
     offer();
-    if (!dialog.open) dialog.showModal();
+    await show(null);
     if (good) landed(dialog.querySelector('[role="status"]'));
   };
   // another tab of this browser added a friend: this cart reads it again
@@ -462,7 +513,7 @@
     if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => { ui(); waiterCode(body); });
     ui();
     waiterCode(body, true);
-    if (!dialog.open) dialog.showModal();
+    show();
   }, { ahead: true });
   // SiteGroup(true) opens the window, SiteGroup('ready') builds this phone's code ahead, SiteGroup() reads a code in the address
   const ready = () => { try { ownCode().code?.catch(() => { mine = null; }); } catch { mine = null; } };

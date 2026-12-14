@@ -70,14 +70,14 @@ describe("order code: drawn ahead and kept", () => {
     expect(view.placed[0]).toBe(view.placed[1]);
   });
 
-  it("draws a new code only when the order changes, at 2x at most, and leaves the screen's ratio as it was", async () => {
+  it("draws a new code only when the order changes, plays it at 1x (a still at up to 2x replaces it once it settles), and leaves the screen's ratio as it was", async () => {
     const view = page();
     view.code(body("Latte"));
     await settle();
     view.code(body("Tea"));
     await settle();
     expect(view.mounts).toHaveLength(2);
-    expect(view.mounts.every(m => m.ratio === 2)).toBe(true);
+    expect(view.mounts.every(m => m.ratio === 1)).toBe(true);
     expect(view.ratio()).toBe(3);
   });
 
