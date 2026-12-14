@@ -33,4 +33,11 @@ describe("branch tap links", () => {
     const html = renderSiteProfileBody({ ...northsideDemoProfile, branches: [{ ...branch, directionsHref: "" }] });
     expect(html).toContain('<article class="photo-card" style="width:323px; height:226px;"');
   });
+
+  it("shows the café's cover on a branch with no photo of its own", () => {
+    const html = renderSiteProfileBody({ ...northsideDemoProfile, branches: [branch] });
+    const card = /<a class="photo-card"[^>]*>([\s\S]*?)<\/a>/.exec(html)?.[1] ?? "";
+    expect(card).toContain(northsideDemoProfile.cover.src);
+    expect(card).toContain('alt="A"');
+  });
 });

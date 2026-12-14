@@ -818,7 +818,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     border-radius: var(--radius-pill);
     object-fit: cover;
   }
-  span.chip-photo { display: block; background: var(--secondary); }
+  span.chip-photo { display: grid; place-items: center; background: var(--white); border-color: color-mix(in srgb, var(--primary) 18%, var(--secondary)); color: var(--primary); font: 600 16px/1 'Poppins', 'Open Sans', sans-serif; }
   .chip-label {
     position: relative;
     height: 44px;
@@ -1976,7 +1976,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .screen {
     position: relative;
     width: 390px;
-    min-height: 3153px;   /* the prototype's height; sections are in normal flow and the canvas grows with longer content */
+    /* No floor height: sections are in normal flow and the canvas is as tall as its content, so the footer is always last.
+       A 3153px floor (the prototype's height) left a cream strip under the footer on pages shorter than the demo. */
     height: auto;
     flex: 0 0 auto;
     overflow: clip;
