@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { labels } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
 import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-messages";
+import type { EditorContext } from "./editors/photo-picker";
 import { ExternalEditor, isExternalSection } from "./editors/external-editor";
 import { EditorFooter } from "./editors/editor-footer";
 import { ListOverview } from "./editors/list-overview";
@@ -285,7 +286,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           {isExternalSection(active.section) ? (
             <ExternalEditor
               section={active.section}
-              ctx={{ businessId, pageId, locale, currency: pageCurrency(model) }}
+              ctx={{ businessId, pageId, locale, currency: pageCurrency(model), ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}) }}
               item={active.item}
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}

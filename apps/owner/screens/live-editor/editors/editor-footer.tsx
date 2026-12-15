@@ -6,8 +6,10 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { pick, type Locale } from "../copy";
 import { subscribeUploads, uploadsInFlight } from "../fresh-uploads";
 
-export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDelete }: {
+export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDelete, deleteWarning }: {
   locale: Locale;
+  /** What else the delete touches, said in the confirm (job 7: a product used elsewhere was deleted with no word of it). */
+  deleteWarning?: string | null;
   error: string | null;
   canDelete: boolean;
   onCancel: () => void;
@@ -24,6 +26,7 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
       {confirming ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium">{pick(locale, "Delete this card? This cannot be undone.", "هل تريد حذف هذه البطاقة؟ لا يمكن التراجع عن ذلك.")}</p>
+          {deleteWarning && <p role="alert" className="basis-full text-sm text-destructive">{deleteWarning}</p>}
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(false)}>
               {pick(locale, "Keep", "إبقاء")}

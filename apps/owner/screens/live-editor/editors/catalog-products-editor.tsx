@@ -40,6 +40,23 @@ export function blankProduct(id: string, category: string | undefined, known: Re
   };
 }
 
+/** What deleting a product also touches: its own item offer (ended with it), checkout offers that name it, and other
+ * products that offer it as a choice. Null when nothing else uses it. */
+export function productDeleteWarning(productId: string, products: ReadonlyArray<CatalogProduct>, orderDeals: EditorContext["orderDeals"],
+  hasItemOffer: boolean, locale: Locale): string | null {
+  const deals = (orderDeals ?? []).filter((deal) => deal.productIds?.includes(productId) || deal.freeIds?.includes(productId)).length;
+  const hosts = products.filter((product) => product.id !== productId && product.options.some((group) =>
+    group.values.some((choice) => typeof choice === "object" && "productId" in choice && choice.productId === productId)));
+  const names = hosts.slice(0, 3).map((product) => product.title[locale] || product.title.en || product.title.ar).join(locale === "ar" ? "، " : ", ")
+    + (hosts.length > 3 ? (locale === "ar" ? ` و${hosts.length - 3} غيرها` : ` and ${hosts.length - 3} more`) : "");
+  const lines = [
+    hasItemOffer ? pick(locale, "Its offer ends too.", "سينتهي عرضه أيضًا.") : "",
+    deals ? pick(locale, `${deals === 1 ? "A checkout offer names" : `${deals} checkout offers name`} it and will skip it.`, `${deals === 1 ? "عرض على الطلب يذكره" : `${deals} عروض على الطلب تذكره`} وسيتجاوزه.`) : "",
+    hosts.length ? pick(locale, `It's a choice on ${names}, which will no longer show it.`, `هو اختيار في ${names}، ولن يظهر فيه بعد الآن.`) : "",
+  ].filter(Boolean);
+  return lines.length ? lines.join(" ") : null;
+}
+
 export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }: Props) {
   const { locale } = ctx;
   const unit = currencyLabel(ctx.currency, locale);
@@ -208,6 +225,8 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         onCancel={onCancel}
         onDone={() => void save()}
         onDelete={() => void remove()}
+        deleteWarning={productDeleteWarning(productId, catalog.products, ctx.orderDeals,
+          offers.some((entry) => entry.draft.productIds.includes(productId)), locale)}
       />
     </>
   );
