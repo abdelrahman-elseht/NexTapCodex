@@ -178,6 +178,16 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(view.done()).not.toContain("Table 6");  // done before midnight: gone with the day
   });
 
+  it("cuts a long note by letters, as the guest page does, never splitting an emoji (job 7)", async () => {
+    const view = page();
+    expect(await view.take(code({ i: ID, t: "4", o: `${"a".repeat(99)}😀bbb`, l: [["Tea", 1, []]], a: now() }))).toBe("Order added.");
+    expect(view.open()).toContain(`${"a".repeat(99)}😀`);
+    expect(view.open()).not.toContain("bbb");
+    expect(view.open()).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    // the guest's note box takes the 100 letters that reach staff, not 300 cut without a word
+    expect(source("site/cart.js")).toContain('id="cart-note-text" rows="1" maxlength="100"');
+  });
+
   it("matches a menu name or choice longer than the code's cut (job 7 item 8)", async () => {
     const long = "Iced caramel macchiato with oat milk and a double shot of espresso";   // 66 characters
     const choice = "Extra syrup flavour for the drink";

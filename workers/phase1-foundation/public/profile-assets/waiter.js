@@ -69,7 +69,8 @@
     return Uint8Array.from(out);
   };
   const inflate = async (bytes) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-  const str = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+  // cut by letters, as the guest page does, so a cut never splits an emoji or other two-part letter
+  const str = (value, max) => (typeof value === 'string' ? [...value.trim()].slice(0, max).join('') : '');
   // the order in a code, or null; the same checks as the owner app's order scan (apps/owner/screens/counter/order-code-scan.tsx)
   const decode = async (code) => {
     if (!/^NXO[12]:/.test(code) || code.length > 1200) return null;

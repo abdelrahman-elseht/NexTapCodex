@@ -240,7 +240,7 @@
     // Special instructions: a free text box; what the customer writes goes in the WhatsApp order text.
     const noteHTML = `
         <div class="cart-head"><span class="slot"><svg class="ico ico-chat" aria-hidden="true"><use href="#site-icon-chat"/></svg></span><p class="cart-card-title">${SiteCopy.t('Special instructions')} <span class="cart-small">${SiteCopy.t('(optional)')}</span></p></div>
-        <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="300" autocomplete="off" autocapitalize="sentences" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
+        <textarea class="cart-note" id="cart-note-text" rows="1" maxlength="100" autocomplete="off" autocapitalize="sentences" aria-label="${SiteCopy.t('Special instructions')}" placeholder="${SiteCopy.t('Add a note for your order...')}"></textarea>`;
 
     // the summary's rows; its fee row and button text are set by paintOrder (pickup has no fee row)
     const summaryHTML = () => `
