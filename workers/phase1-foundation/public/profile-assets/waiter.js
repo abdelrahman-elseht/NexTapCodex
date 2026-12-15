@@ -136,7 +136,7 @@
   };
   // The order's time on the café's clock (charges.tz), as the guest's cart checked its offers (cart.js cafeNow)
   const cafeTime = (ms, tz) => {
-    try { const d = new Date(new Date(ms).toLocaleString('sv', { timeZone: tz, hourCycle: 'h23' }).replace(' ', 'T')); if (+d) return d; } catch {}
+    try { const d = new Date(new Date(ms).toLocaleString('sv', { timeZone: tz, hourCycle: 'h23' }).replace(' ', 'T')); if (+d) return d; } catch { /* an unknown zone: the phone's clock */ }
     return new Date(ms);
   };
   const priced = (entry) => {
