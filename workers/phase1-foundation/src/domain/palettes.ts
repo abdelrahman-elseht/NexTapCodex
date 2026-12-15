@@ -1,6 +1,7 @@
 // Owns staff-managed color palettes and owner selection; palettes are business-scoped via brand settings.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
+import { palettePasses, readablePalette } from "./palette-colors";
 
 export interface ProfilePalette {
   id: string; nameEn: string; nameAr: string; primaryColor: string; secondaryColor: string;
@@ -55,8 +56,10 @@ export async function cloneProfilePalette(db: D1Database, input: {
 }): Promise<ProfilePalette> {
   const source = await getProfilePalette(db, input.sourceId);
   if (!source || source.status !== "active") throw new DomainError("palette_not_found", 404);
+  // a seeded palette from before the contrast check is copied as its readable version, so the copy can be saved
+  const readable = readablePalette(source.primaryColor, source.secondaryColor);
   return createProfilePalette(db, { nameEn: input.nameEn, nameAr: input.nameAr,
-    primaryColor: source.primaryColor, secondaryColor: source.secondaryColor, actorId: input.actorId });
+    primaryColor: readable.primary, secondaryColor: readable.accent, actorId: input.actorId });
 }
 
 export async function updateProfilePalette(db: D1Database, input: {
@@ -139,6 +142,9 @@ function validatePaletteInput(input: { nameEn: string; nameAr: string; primaryCo
   if (!/^#[0-9A-Fa-f]{6}$/.test(input.primaryColor) || !/^#[0-9A-Fa-f]{6}$/.test(input.secondaryColor)) {
     throw new DomainError("invalid_palette_color", 400);
   }
+  // Every text and background pair the guest, waiter and free-item pages draw from a palette must read (WCAG AA); the
+  // staff creator offers the nearest colours that do (domain/palette-colors.ts), so only a hand-made request lands here.
+  if (!palettePasses(input.primaryColor, input.secondaryColor)) throw new DomainError("palette_contrast_failed", 400);
   if (!input.actorId.trim()) throw new DomainError("invalid_actor", 400);
 }
 

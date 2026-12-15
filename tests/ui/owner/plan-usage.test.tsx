@@ -62,9 +62,11 @@ describe("owner plan and usage", () => {
     expect(readableTextOn("#0B3D5C")).toBe("#ffffff");
     expect(readableTextOn("#FFD84D")).toBe("#111111");
     expect(readableTextOn("not a colour")).toBe("#ffffff");
+    // the preview shows the colours guests get: a stored palette that fails the contrast check shows as its readable version
     const markup = renderToStaticMarkup(<PalettePreview palette={sun} locale="en" />);
-    expect(markup).toContain("background-color:#FFD84D;color:#111111");
-    expect(markup).toContain("background-color:#222222;color:#ffffff");
+    expect(markup).toContain("background-color:#5c4e1c;color:#ffffff");
+    expect(markup).toContain("background-color:#cacaca;color:#111111");
+    expect(renderToStaticMarkup(<PalettePreview palette={coast} locale="en" />)).toContain("background-color:#0B3D5C;color:#ffffff");
     expect(markup).toContain("Top picks");
     expect(markup).toContain("pp-demo");
   });

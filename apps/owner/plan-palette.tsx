@@ -9,6 +9,7 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
 import { MorphDialog } from "@/apps/owner/screens/live-editor/morph-dialog";
 import type { PreviewRect } from "@/apps/owner/screens/live-editor/bridge-messages";
+import { readablePair } from "@/workers/phase1-foundation/src/domain/palette-colors";
 import "./plan-palette.css";
 
 export interface Palette {
@@ -78,11 +79,18 @@ export function readableTextOn(hex: string): "#111111" | "#ffffff" {
   return luminance > 0.179 ? "#111111" : "#ffffff";
 }
 
+/** The colours guests get: a palette saved before the contrast check shows as its readable version (palette-colors.ts). */
+const guestColours = (palette: Palette): Palette => {
+  const shown = readablePair(palette.primaryColor, palette.secondaryColor);
+  return { ...palette, primaryColor: shown.primary, secondaryColor: shown.accent };
+};
+
 const nameOf = (palette: Palette, locale: Locale) => (locale === "ar" ? palette.nameAr : palette.nameEn);
 
 /** A small mock of the guest page in the palette: header in the primary colour, top picks on the secondary, menu, order button. */
-export function PalettePreview({ palette, locale }: { palette: Palette; locale: Locale }) {
+export function PalettePreview({ palette: stored, locale }: { palette: Palette; locale: Locale }) {
   const t = copy[locale];
+  const palette = guestColours(stored);
   const onPrimary = readableTextOn(palette.primaryColor);
   const onSecondary = readableTextOn(palette.secondaryColor);
   return (
@@ -113,7 +121,8 @@ export function PalettePreview({ palette, locale }: { palette: Palette; locale: 
   );
 }
 
-function Swatches({ palette }: { palette: Palette }) {
+function Swatches({ palette: stored }: { palette: Palette }) {
+  const palette = guestColours(stored);
   return (
     <span aria-hidden="true" className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse">
       <span className="inline-block size-6 rounded-full border-2 border-background" style={{ backgroundColor: palette.primaryColor }} />

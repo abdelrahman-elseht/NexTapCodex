@@ -12,6 +12,7 @@ import { escapeHtml } from "../profile-view-model";
 import type { FreeItemPage } from "../../domain/loyalty-guest";
 import { siteImageSrc } from "./site-profile-helpers";
 import { sitePageColor } from "./site-page-color";
+import { readablePair } from "../../domain/palette-colors";
 
 const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 export const WAITER_SCRIPT = "/profile-assets/waiter.js";
@@ -114,8 +115,10 @@ export type WaiterPageOptions = { slug: string };
 export async function renderWaiterPage(page: FreeItemPage, parts: WaiterPageParts, options: WaiterPageOptions): Promise<{ html: string; csp: string }> {
   const ar = page.language === "ar";
   const copy = ar ? COPY.ar : COPY.en;
-  const primary = page.primary ?? sitePageColor;
-  const secondary = page.secondary ?? FALLBACK_SECONDARY;
+  // a stored palette that misses a contrast pair shows as its readable version (domain/palette-colors.ts)
+  const colours = readablePair(page.primary ?? sitePageColor, page.secondary ?? FALLBACK_SECONDARY);
+  const primary = colours.primary;
+  const secondary = colours.accent;
   const name = page.businessName;
   const logoSrc = page.logo && (page.logo.mediaAssetId || page.logo.src) ? siteImageSrc(page.mediaBasePath, page.logo) : "";
   const logo = logoSrc ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="" width="40" height="40">`

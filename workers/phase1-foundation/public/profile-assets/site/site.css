@@ -548,6 +548,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     --scrim: rgba(14, 9, 9, 0.68);               /* behind every window */
     --window-pad: 24px 16px 20px;                /* the centred windows (Vodafone Cash, Wi-Fi); their X sits on the 24px top line */
     --ink-dark: #2a1520;
+    /* Dark text and the plus on gold; the palette sets it too (domain/palette-colors.ts), as it does --tint-*. */
+    --ink: #2d0917;
     --shadow-card: 0 2px 2.5px #d4c7b2;
     --shadow-button-elevated: inset 0 1px 0 0 rgba(255, 255, 255, 0.21),
       inset 0 0 0 1px rgba(255, 255, 255, 0.072),
@@ -974,7 +976,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     will-change: transform;
   }
   /* "Sold out today": the add button's corner reads Sold out, and the price fades. */
-  .product-sold { width: auto; padding-inline: var(--space-2); color: #2D0917; font-size: var(--fs-caption); font-weight: 600; line-height: 1; white-space: nowrap; }
+  .product-sold { width: auto; padding-inline: var(--space-2); color: var(--ink); font-size: var(--fs-caption); font-weight: 600; line-height: 1; white-space: nowrap; }
   .is-sold-out .product-price { opacity: .5; }
   /* Shared: the 16px icon inside small round buttons. */
   .product-add :is(svg, img), .md-close-lift svg, .sheet-close svg, .step-btn svg { width: var(--icon-sm); height: var(--icon-sm); }
@@ -1945,7 +1947,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cart-fly {
     position: fixed; width: 44px; height: 44px; border-radius: var(--radius-card); pointer-events: none; z-index: 1000;
     background-size: cover; background-position: center;
-    box-shadow: 0 4px 10px rgb(73 15 36 / .25);
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--primary) 25%, transparent);
     animation: cart-fly 620ms cubic-bezier(.4, 0, .2, 1) forwards;
   }
   @keyframes cart-fly {

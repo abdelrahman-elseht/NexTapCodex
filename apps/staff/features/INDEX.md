@@ -5,6 +5,7 @@ Parent: [Staff application](../INDEX.md). This folder owns staff routes, API ada
 It consumes the shared application runtime and existing Worker contracts. It does not define authorization, invent unsupported operations, or own shared components. Missing backend operations are represented as unavailable capability states.
 
 - `staff-api.ts` maps supported staff endpoints to typed requests.
+- `palette-creator.tsx` is the palette create/edit form: a brand colour (and an optional own accent) becomes the readable colours guests will see, with a small guest-page preview and every contrast pair by page; Save sends only colours that pass. `presentation.tsx` lists palettes and marks a stored one that guests see fixed.
 - `screens/` owns route-specific staff screens and shared screen controls.
 - `screens.tsx` re-exports the established screen test/import surface.
 - `analytics-export.ts` formats locally recorded daily profile-action aggregates as CSV, shows UTC days as readable dates and fills in the default last-7-days range; it does not export provider-backed page views.
