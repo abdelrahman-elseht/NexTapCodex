@@ -6,6 +6,7 @@ import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
 import { d1OrderSql, migrateOrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
+import { pagerPublicKeyCacheBust, sendPager } from "../../workers/phase1-foundation/src/domain/pager-push";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headersFor = (subject: string) => ({ "content-type": "application/json", "x-local-test-owner": subject,
@@ -180,6 +181,41 @@ describe("loyalty stamps and cashier mode", () => {
     // the owner moves Ali to other tables: the phone he is signed in on follows
     expect((await call(settings + "/cashiers/" + ali, { method: "PATCH", body: { tables: "6-8" } })).status).toBe(200);
     expect(await row()).toMatchObject({ tables: "6-8" });
+  });
+
+  it("stops ringing a staff phone once it is turned off (job 7, Dec 15: a removed phone kept its order alerts)", async () => {
+    const { cookie, mona } = await lockedPhone();
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).toBe(200);
+    const device = { endpoint: "https://push.example.test/front-phone", keys: { p256dh: "BKey_2", auth: "auth_2" } };
+    expect((await call(counter + "/pager-device", { body: device, cookie })).status).toBe(200);
+    const linked = await DB.prepare("SELECT page_id AS pageId, counter_lock_id AS lockId FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first<{ pageId: string; lockId: string }>();
+    expect(linked?.lockId).toBeTruthy();
+    // the owner's own phone on the same page, linked to no staff phone, keeps ringing throughout
+    await DB.prepare(`INSERT INTO pager_push_subscriptions (id,page_id,endpoint,p256dh,auth,created_at,updated_at) VALUES ('owner-sub',?,'https://push.example.test/owner','BKey_3','auth_3','now','now')`).bind(linked!.pageId).run();
+    // sendPager tries each phone (these test keys cannot be encrypted to, so a tried phone counts as failed, with no network)
+    const credentials = { publicKey: "x", privateKey: "x", subject: "mailto:test@example.test" };
+    const tried = async () => { pagerPublicKeyCacheBust(); const r = await sendPager(DB, linked!.pageId, { kind: "test" }, credentials, async () => new Response(null, { status: 201 })); return r.delivered + r.failed; };
+    expect(await tried()).toBe(2);
+    // a subscription left on a lock that was revoked before this fix is skipped, not rung
+    await DB.prepare("UPDATE counter_locks SET revoked_at='2026-12-15T09:00:00Z' WHERE id=?").bind(linked!.lockId).run();
+    expect(await tried()).toBe(1);
+    await DB.prepare("UPDATE counter_locks SET revoked_at=NULL WHERE id=?").bind(linked!.lockId).run();
+    // the owner turns the phone off: its subscription goes with it, the owner's own stays
+    const phones = (await json(await call(settings + "/settings"))).phones as Array<{ id: string }>;
+    expect((await call(settings + "/counter-phones/" + phones[0]!.id, { method: "DELETE" })).status).toBe(204);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first("n")).toBe(0);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE id='owner-sub'").first("n")).toBe(1);
+    expect(await tried()).toBe(1);
+  });
+
+  it("drops the phone's order alerts when cashier mode is left with a manager PIN", async () => {
+    const { cookie, omar } = await lockedPhone();
+    expect((await call(counter + "/sign-in", { body: { cashierId: omar, pin: "9876" }, cookie })).status).toBe(200);
+    const device = { endpoint: "https://push.example.test/leaving-phone", keys: { p256dh: "BKey_4", auth: "auth_4" } };
+    expect((await call(counter + "/pager-device", { body: device, cookie })).status).toBe(200);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first("n")).toBe(1);
+    expect((await call(counter + "/unlock", { body: { cashierId: omar, pin: "9876" }, cookie })).status).toBe(200);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first("n")).toBe(0);
   });
 
   it("stamps by phone with a gap between stamps, replays a double tap, and undoes only the latest stamp", async () => {

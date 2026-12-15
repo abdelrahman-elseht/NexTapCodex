@@ -60,7 +60,8 @@ export async function sendPager(db: D1Database, pageId: string, message: PagerMe
   if (!entry || entry.expires <= Date.now()) {
     const result = await db.prepare(`SELECT s.id,s.endpoint,s.p256dh,s.auth,s.tables,s.created_at AS createdAt,
       (SELECT b.plan_tier FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=s.page_id) AS planTier
-      FROM pager_push_subscriptions s WHERE s.page_id=? ORDER BY s.id`).bind(pageId).all<Subscription>();
+      FROM pager_push_subscriptions s LEFT JOIN counter_locks l ON l.id=s.counter_lock_id
+      WHERE s.page_id=? AND (s.counter_lock_id IS NULL OR l.revoked_at IS NULL) ORDER BY s.id`).bind(pageId).all<Subscription>();
     entry = { rows: phonesForTier(result.results ?? []), expires: Date.now() + 60_000 }; cache.set(pageId, entry);
   }
   if (!entry.rows.length) return { delivered: 0, failed: 0 };

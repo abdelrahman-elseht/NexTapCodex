@@ -4,6 +4,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { hashPin, newCounterToken, verifyPin } from "./loyalty-keys";
+import { pagerPublicKeyCacheBust } from "./pager-push";
 
 export type CashierRole = "cashier" | "manager";
 /** tables: a waiter's tables ("1-5,8"), null for a cashier who takes every table. */
@@ -98,9 +99,20 @@ export async function listLocks(db: D1Database, businessId: string) {
   return rows.results ?? [];
 }
 
+/** Turns a staff phone off. Its order alerts go with it (job 7, Dec 15: a removed phone kept ringing, as its push
+ *  subscription stayed on the page); sendPager also skips any subscription whose lock is revoked. */
 export async function revokeLock(db: D1Database, businessId: string, lockId: string, now: string): Promise<boolean> {
-  const result = await db.prepare("UPDATE counter_locks SET revoked_at=? WHERE id=? AND business_id=? AND revoked_at IS NULL").bind(now, lockId, businessId).run();
-  return (result.meta.changes ?? 0) > 0;
+  const [revoked] = await db.batch([
+    db.prepare("UPDATE counter_locks SET revoked_at=? WHERE id=? AND business_id=? AND revoked_at IS NULL RETURNING page_id AS pageId").bind(now, lockId, businessId),
+    db.prepare(`DELETE FROM pager_push_subscriptions WHERE counter_lock_id=? AND EXISTS
+      (SELECT 1 FROM counter_locks WHERE id=? AND business_id=? AND revoked_at=?)`).bind(lockId, lockId, businessId, now),
+  ]);
+  const pageId = (revoked?.results as Array<{ pageId: string }> | undefined)?.[0]?.pageId;
+  if (!pageId) return false;
+  // sendPager keeps each page's phone list for 60 s per Worker instance: this instance's list is cleared now, another
+  // instance's may still ring the removed phone for up to a minute
+  pagerPublicKeyCacheBust(pageId);
+  return true;
 }
 
 /**
