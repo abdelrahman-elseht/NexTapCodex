@@ -9,6 +9,7 @@ import { DomainError } from "./errors";
 import { stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
 import { stampGroupCards } from "./loyalty-group-stamps";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
+import { cardTarget } from "./loyalty-target";
 import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
 import type { OrderBookApi, OrderClaim } from "./order-book";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
@@ -140,7 +141,7 @@ export async function createCardLink(db: D1Database, secret: string, businessId:
 export type GuestCard = { state: "card"; stamps: number; stampsNeeded: number; rewardsReady: number; rewardEn: string; rewardAr: string }
   | { state: "pending" } | { state: "off" } | { state: "none" };
 
-type CardRow = { business_id: string; plan_tier: string | null; stamps: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
+type CardRow = { business_id: string; plan_tier: string | null; stamps: number | null; stamps_target: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
 
 /**
  * The card a signed token opens on this public page (its slug), one D1 read. `none` when the token is malformed, was
@@ -149,7 +150,7 @@ type CardRow = { business_id: string; plan_tier: string | null; stamps: number |
 export async function guestCard(db: D1Database, secret: string, slug: string, token: string): Promise<GuestCard> {
   const key = cardTokenKey(token);
   if (!key) return { state: "none" };
-  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.stamps, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
+  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.stamps, c.stamps_target, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
     FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
     LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.phone_key=?
     LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
@@ -158,8 +159,10 @@ export async function guestCard(db: D1Database, secret: string, slug: string, to
   // Loyalty is tier 4 (domain/entitlements.ts): below it the card reads as off.
   if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return { state: "off" };
   if (card.stamps === null) return { state: "pending" };
-  return { state: "card", stamps: card.stamps % card.stamps_needed, stampsNeeded: card.stamps_needed,
-    rewardsReady: Math.floor(card.stamps / card.stamps_needed), rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" };
+  // The card's own number until its next stamp (loyalty-target.ts).
+  const needed = cardTarget(card, card.stamps_needed);
+  return { state: "card", stamps: card.stamps % needed, stampsNeeded: needed,
+    rewardsReady: Math.floor(card.stamps / needed), rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" };
 }
 
 /** What the free-item page (`/b/<slug>/free`) shows before it reads the guest's token: business-level facts only. */

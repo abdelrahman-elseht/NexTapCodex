@@ -5,6 +5,7 @@ import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
 import { DomainError } from "./errors";
 import { localDay, type StampActor } from "./loyalty";
 import { addToDaily, givenTodaySql, stampMark, stampMarksSet } from "./loyalty-history";
+import { stampCountSet } from "./loyalty-target";
 
 export type GroupStampInput = { key: string; last3: string; firstName: string | null; idempotencyKey: string };
 
@@ -58,9 +59,9 @@ export async function stampGroupCards(db: D1Database, actor: StampActor, inputs:
     // then an update (one written row less), and a card that exists gets the guarded update. The insert's WHERE keeps a
     // key already used from writing anything.
     statements.push(
-      db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at,created_at,updated_at,round_marks,last_stamp_by)
-        SELECT ?1,?2,?3,?4,?5,1,0,?6,?6,?6,?10,?12 WHERE NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?2 AND idempotency_key=?7)
-        ON CONFLICT(business_id,phone_key) DO UPDATE SET stamps=stamps+1, last_stamp_at=excluded.last_stamp_at, updated_at=excluded.updated_at,
+      db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at,created_at,updated_at,round_marks,last_stamp_by,stamps_target)
+        SELECT ?1,?2,?3,?4,?5,1,0,?6,?6,?6,?10,?12,?11 WHERE NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?2 AND idempotency_key=?7)
+        ON CONFLICT(business_id,phone_key) DO UPDATE SET ${stampCountSet("?11")}, last_stamp_at=excluded.last_stamp_at, updated_at=excluded.updated_at,
           first_name=COALESCE(first_name,excluded.first_name), ${stampMarksSet("?10", "?11", "?12")}
         WHERE last_stamp_at IS NULL OR ?8=0 OR last_stamp_at<=?9`)
         .bind(crypto.randomUUID(), actor.businessId, member.key, member.last3, member.firstName, at, member.idempotencyKey, cooldownMinutes, cutoff,

@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
-import { capProgressAfterLowering, keepRewardsAfterRaising, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
+import { getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
 import { cardRound } from "../domain/loyalty-history";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { orderBook } from "../domain/order-book";
@@ -65,21 +65,18 @@ router.put(owner + "/settings", async (context) => {
     lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
     // a group order (guests' items sent by QR to one phone): stamp only the guest who placed it, or each guest who added a number too
     groupStamps: z.enum(["owner", "members"]).default("owner"),
-    // Fewer stamps needed: cards already past the new count get their free item now ("reward", the default), or stop one short ("cap").
+    // older owner apps send how lowering treats cards; ignored since Dec 15 (see below)
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- sent by older owner apps, ignored (see below)
   const { existingCards, undoMinutes, ...rest } = body;
   const before = await getProgram(context.env.DB, businessOf(context));
   // an older owner app sends no undoMinutes: the saved value stays
   const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes };
   await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString());
-  if (existingCards === "cap" && program.stampsNeeded < before.stampsNeeded) {
-    await capProgressAfterLowering(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
-  }
-  // More stamps needed: free items already earned are kept (owner, Dec 13).
-  if (program.stampsNeeded > before.stampsNeeded) {
-    await keepRewardsAfterRaising(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
-  }
+  // A change of the stamps needed rewrites no card: each card moves to the new number at its next real stamp, keeping its
+  // free items and carrying its progress, so a guest past a lowered number gets the free item with that stamp (owner,
+  // Dec 15, job 7 item 12; domain/loyalty-target.ts). existingCards is still accepted from older owner apps and ignored.
   return context.json({ program });
 });
 

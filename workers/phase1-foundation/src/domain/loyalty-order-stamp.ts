@@ -7,12 +7,13 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { localDay, PROGRAM_SELECT, programFromRow, type LoyaltyCardView, type LoyaltyProgram, type ProgramRow, type StampActor } from "./loyalty";
 import { addToDaily, flagIfFrequent, givenTodaySql, stampMark, stampMarksSet } from "./loyalty-history";
+import { cardTarget, stampCountSet } from "./loyalty-target";
 import { cardToken } from "./loyalty-keys";
 import type { OrderBookApi } from "./order-book";
 
-type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null };
+type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null; stamps_target: number | null };
 
-const CARD_SELECT = "SELECT id,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at FROM loyalty_cards WHERE business_id=? AND phone_key=?";
+const CARD_SELECT = "SELECT id,phone_last3,first_name,stamps,rewards_redeemed,last_stamp_at,stamps_target FROM loyalty_cards WHERE business_id=? AND phone_key=?";
 // The card's latest stamp that can still be undone (no free item given after it), as loyalty.ts view() reads it.
 const LAST_UNDOABLE = `SELECT e.id FROM loyalty_events e JOIN loyalty_cards c ON c.id=e.card_id WHERE c.business_id=? AND c.phone_key=?
   AND e.kind='stamp' AND e.undone_at IS NULL AND e.created_at>=?
@@ -21,8 +22,8 @@ const LAST_UNDOABLE = `SELECT e.id FROM loyalty_events e JOIN loyalty_cards c ON
 
 function cardView(card: CardRow, program: LoyaltyProgram, lastStampEventId: string | null, now: Date): LoyaltyCardView {
   const next = card.last_stamp_at && program.cooldownMinutes > 0 ? new Date(Date.parse(card.last_stamp_at) + program.cooldownMinutes * 60_000) : null;
-  return { last3: card.phone_last3, firstName: card.first_name, stamps: card.stamps, stampsNeeded: program.stampsNeeded,
-    rewardsReady: Math.floor(card.stamps / program.stampsNeeded), rewardsRedeemed: card.rewards_redeemed,
+  return { last3: card.phone_last3, firstName: card.first_name, stamps: card.stamps, stampsNeeded: cardTarget(card, program.stampsNeeded),
+    rewardsReady: Math.floor(card.stamps / cardTarget(card, program.stampsNeeded)), rewardsRedeemed: card.rewards_redeemed,
     nextStampAt: next && next > now ? next.toISOString() : null, lastStampEventId };
 }
 
@@ -79,7 +80,7 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
     db.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
       SELECT ?5,?2,?6,?7,?8,0,0,?9,?9 WHERE ${capOk} ON CONFLICT(business_id,phone_key) DO NOTHING`)
       .bind(...capArgs, crypto.randomUUID(), key, claim.phone_last3, name, at, null, null, null, actor.cashierName),
-    db.prepare(`UPDATE loyalty_cards SET stamps=stamps+1, last_stamp_at=?5, updated_at=?5, first_name=COALESCE(first_name,?6), ${stampMarksSet("?11", "?12", "?13")}
+    db.prepare(`UPDATE loyalty_cards SET ${stampCountSet("?12")}, last_stamp_at=?5, updated_at=?5, first_name=COALESCE(first_name,?6), ${stampMarksSet("?11", "?12", "?13")}
       WHERE business_id=?2 AND phone_key=?7 AND (last_stamp_at IS NULL OR ?8=0 OR last_stamp_at<=?9)
       AND NOT EXISTS (SELECT 1 FROM loyalty_events WHERE business_id=?2 AND idempotency_key=?10) AND ${capOk}`)
       .bind(...capArgs, at, name, key, program.cooldownMinutes, cutoff, idempotencyKey, stampMark(now), program.stampsNeeded, actor.cashierName),

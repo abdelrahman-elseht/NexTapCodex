@@ -413,42 +413,4 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect((await call(`${settings}/orders/${laterId}/stamp`, { body: { idempotencyKey: "race-0005" } })).status).toBe(201);
     expect(await stampsOf()).toBe(3);
   });
-
-  it("lowering the stamps needed gives free items now by default, or stops cards one short when the owner picks that", async () => {
-    const put = (stampsNeeded: number, existingCards?: string) => call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded,
-      rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 0, cashierDailyCap: 200, ...(existingCards ? { existingCards } : {}) } });
-    const seed = async (counts: number[]) => {
-      await DB.prepare("DELETE FROM loyalty_cards").run();
-      for (const [i, stamps] of counts.entries()) await DB.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
-        VALUES (?,'loyal-business',?,'678',NULL,?,0,'now','now')`).bind(`card-${i}`, String(i).repeat(64), stamps).run();
-    };
-    const counts = async () => (await DB.prepare("SELECT stamps FROM loyalty_cards ORDER BY id").all<{ stamps: number }>()).results.map((row) => row.stamps);
-    expect((await put(8)).status).toBe(200);
-    await seed([3, 6, 11]);
-    expect((await put(5)).status).toBe(200);
-    expect(await counts()).toEqual([3, 6, 11]);
-    expect((await put(8)).status).toBe(200);
-    await seed([3, 6, 11]);
-    // Each card dated its 6 newest stamps (A to F); stamps beyond the new count lose their oldest dates.
-    await DB.prepare("UPDATE loyalty_cards SET round_marks=?").bind(["0000a", "0000b", "0000c", "0000d", "0000e", "0000f"].join("")).run();
-    expect((await put(5, "cap")).status).toBe(200);
-    // 6 of 8 stops at 4 of 5; 11 (one free item and 3 toward the next) keeps its free item: 5 + 3.
-    expect(await counts()).toEqual([3, 4, 8]);
-    expect((await DB.prepare("SELECT round_marks FROM loyalty_cards WHERE stamps>=4 ORDER BY id").all<{ round_marks: string }>()).results.map((row) => row.round_marks))
-      .toEqual(["0000c0000d0000e0000f", "0000b0000c0000d0000e0000f"]);
-  });
-
-  it("raising the stamps needed keeps free items already earned and the stamps toward the next one", async () => {
-    const put = (stampsNeeded: number) => call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded,
-      rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 0, cashierDailyCap: 200 } });
-    expect((await put(8)).status).toBe(200);
-    for (const [i, stamps] of [5, 9, 17].entries()) await DB.prepare(`INSERT INTO loyalty_cards (id,business_id,phone_key,phone_last3,first_name,stamps,rewards_redeemed,created_at,updated_at)
-      VALUES (?,'loyal-business',?,'678',NULL,?,0,'now','now')`).bind(`card-${i}`, String(i).repeat(64), stamps).run();
-    expect((await put(10)).status).toBe(200);
-    // 5 of 8 stays 5 of 10; 9 (one free item, 1 toward) becomes 10 + 1; 17 (two, 1 toward) becomes 20 + 1.
-    const counts = (await DB.prepare("SELECT stamps FROM loyalty_cards ORDER BY id").all<{ stamps: number }>()).results.map((row) => row.stamps);
-    expect(counts).toEqual([5, 11, 21]);
-    expect((await put(10)).status).toBe(200);
-    expect((await DB.prepare("SELECT stamps FROM loyalty_cards ORDER BY id").all<{ stamps: number }>()).results.map((row) => row.stamps)).toEqual([5, 11, 21]);
-  });
 });

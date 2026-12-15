@@ -262,6 +262,43 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await call(counter + "/lookup", { body: { phone }, cookie })).status).toBe(200);
   });
 
+  it("a change of the stamps needed gives no free stamps: each card moves to the new number at its next real stamp (job 7 item 12)", async () => {
+    const { cookie, mona } = await lockedPhone({ stampsNeeded: 8, cooldownMinutes: 0 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const base = { enabled: true, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 0, cashierDailyCap: 200 };
+    const put = async (stampsNeeded: number) => expect((await call(settings + "/settings", { method: "PUT", body: { ...base, stampsNeeded } })).status).toBe(200);
+    const other = "+20 109 876 5432";
+    const stamp = async (who: string, key: string) => (await json(await call(counter + "/stamp", { body: { phone: who, idempotencyKey: key }, cookie }))).card;
+    const look = async (who: string) => (await json(await call(counter + "/lookup", { body: { phone: who }, cookie }))).card;
+    for (let n = 1; n <= 8; n += 1) await stamp(phone, `round-a-${n}`);
+    for (let n = 1; n <= 7; n += 1) await stamp(other, `round-b-${n}`);
+    const rows = async () => (await DB.prepare("SELECT stamps,stamps_target,updated_at FROM loyalty_cards ORDER BY phone_last3").all()).results;
+    const before = await rows();
+    // 8 -> 6 -> 8 (the job 7 case): no card row is written and nobody gains a stamp.
+    await put(6);
+    expect(await rows()).toEqual(before);
+    expect(await look(phone)).toMatchObject({ stamps: 8, stampsNeeded: 8, rewardsReady: 1 });
+    expect(await look(other)).toMatchObject({ stamps: 7, stampsNeeded: 8, rewardsReady: 0 });
+    await put(8);
+    expect(await rows()).toEqual(before);
+    expect(await look(phone)).toMatchObject({ stamps: 8, stampsNeeded: 8, rewardsReady: 1 });
+    // Lowered to 6: 7 of 8 gets the free item with its next stamp (7 + 1 = 8: one free item and 2 toward the next).
+    await put(6);
+    const moved = await json(await call(counter + "/stamp", { body: { phone: other, idempotencyKey: "round-b-8" }, cookie }));
+    expect(moved.card).toMatchObject({ stamps: 8, stampsNeeded: 6, rewardsReady: 1 });
+    // Undoing that stamp puts the card back on 7 of 8, so an undone stamp gives no free item.
+    expect((await json(await call(counter + "/undo", { body: { phone: other, eventId: moved.eventId }, cookie }))).card).toMatchObject({ stamps: 7, stampsNeeded: 8, rewardsReady: 0 });
+    expect(await stamp(other, "round-b-9")).toMatchObject({ stamps: 8, stampsNeeded: 6, rewardsReady: 1 });
+    // Raised to 8: the free item earned under 6 stays, and its 2 toward the next carry over at the next stamp: 8 + 2 + 1.
+    await put(8);
+    expect(await look(other)).toMatchObject({ stamps: 8, stampsNeeded: 6, rewardsReady: 1 });
+    expect(await stamp(other, "round-b-10")).toMatchObject({ stamps: 11, stampsNeeded: 8, rewardsReady: 1 });
+    // A card still on an older number spends that number for its free item.
+    await put(5);
+    const redeemed = await json(await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "round-redeem-1" }, cookie }));
+    expect(redeemed.card).toMatchObject({ stamps: 0, stampsNeeded: 8, rewardsReady: 0, rewardsRedeemed: 1 });
+  });
+
   it("lets the owner set the undo window, and keeps it when an older app saves without it", async () => {
     const { cookie, mona } = await lockedPhone({ undoMinutes: 30, cooldownMinutes: 43200, cashierDailyCap: 9999 });
     expect((await json(await call(settings + "/settings"))).program).toMatchObject({ undoMinutes: 30, cooldownMinutes: 43200, cashierDailyCap: 9999 });
