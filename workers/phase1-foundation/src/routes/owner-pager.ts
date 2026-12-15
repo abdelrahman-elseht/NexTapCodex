@@ -102,19 +102,20 @@ router.put(owner + "/pager/counter-settings", async (context) => {
   return context.json({ counterRingRemote: body.ringRemote });
 });
 
-// A phone's name and waiter section; `tables` null means the phone takes every table.
+// A phone's name and waiter section; `tables` null means the phone takes every table, left out keeps the saved section
+// (below tier 4 the owner app sends the name alone, so a move down loses no section).
 router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => {
   const access = await branchAccess(context, "cashierRing");
   if ("denied" in access) return access.denied;
   const body = await input(context, z.object({
     label: z.string().trim().max(40).regex(/^[^\p{Cc}]*$/u).nullable(),
-    tables: z.string().max(600).nullable(),
+    tables: z.string().max(600).nullable().optional(),
   }).strict());
   // A waiter section (tables for one phone) is a tier 4 staff extra; naming the phone is not.
-  if (body.tables !== null) requireFeature(access.planTier, "staffExtras");
+  if (body.tables !== null && body.tables !== undefined) requireFeature(access.planTier, "staffExtras");
   const pageId = context.req.param("pageId") ?? "";
-  let tables: string | null = null;
-  if (body.tables !== null) {
+  let tables: string | null | undefined = body.tables === undefined ? undefined : null;
+  if (body.tables !== null && body.tables !== undefined) {
     const parsed = parseTableList(body.tables, await pagerTableCount(context.env.DB, pageId));
     if (!parsed.ok) return context.json({ error: parsed.error === "out_of_range" ? "tables_out_of_range" : "tables_invalid" }, 422);
     tables = formatTableList(parsed.tables);
@@ -123,7 +124,7 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
     { label: body.label ? body.label : null, tables, now: new Date().toISOString() });
   if (!updated) return context.notFound();
   pagerPublicKeyCacheBust(pageId);
-  return context.json({ id: context.req.param("subscriptionId"), label: body.label ? body.label : null, tables });
+  return context.json({ id: context.req.param("subscriptionId"), label: body.label ? body.label : null, ...(tables === undefined ? {} : { tables }) });
 });
 
 // Staff confirmed a guest order ("done", which frees its table's place and closes the guest's order) or marked it fake

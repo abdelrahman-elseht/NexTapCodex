@@ -15,9 +15,12 @@ const tiers = [
   { tier: 4, images: "∞", en: "Adds loyalty & staff tools, unlimited images", ar: "يضيف الولاء وأدوات الموظفين وصور غير محدودة" },
 ] as const;
 
-export function PlanTierCard({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
+/** onChanged lets the page refresh other cards that show the tier (the Overview "Business status" card). */
+export function PlanTierCard({ businessId, locale, onChanged }: { businessId: string; locale: "en" | "ar"; onChanged?: () => void }) {
   const ar = locale === "ar";
   const plan = useRequest((signal) => staffApi.planTier(businessId, signal), `plan-tier:${businessId}`);
+  // The saved message lives here, not in the form: the form remounts with the new revision and would drop it.
+  const [saved, setSaved] = useState("");
   return <Card>
     <CardHeader>
       <CardTitle>{ar ? "خطة الاشتراك" : "Plan tier"}</CardTitle>
@@ -25,7 +28,7 @@ export function PlanTierCard({ businessId, locale }: { businessId: string; local
     </CardHeader>
     <CardContent>
       <Region state={plan.state} retry={plan.reload} empty={<EmptyState title={ar ? "الخطة غير متاحة" : "Plan unavailable"} description={ar ? "لم يرجع الخادم بيانات الخطة." : "The service returned no plan details."} />}>
-        {(data) => <PlanTierForm key={data.revision} value={data} businessId={businessId} locale={locale} onSaved={plan.reload} />}
+        {(data) => <PlanTierForm key={data.revision} value={data} businessId={businessId} locale={locale} savedText={saved} onSaved={(text) => { setSaved(text); plan.reload(); onChanged?.(); }} />}
       </Region>
     </CardContent>
   </Card>;
@@ -40,12 +43,12 @@ export function planSavedText(pages: ReadonlyArray<{ republished: boolean; error
   return failed ? base + (ar ? ` ${failed} لم تُنشر؛ انشرها من تطبيق المالك.` : ` ${failed} kept the old version; publish them from the owner app.`) : base;
 }
 
-function PlanTierForm({ value, businessId, locale, onSaved }: { value: StaffPlanTier; businessId: string; locale: "en" | "ar"; onSaved: () => void }) {
+export function PlanTierForm({ value, businessId, locale, savedText, onSaved }: { value: StaffPlanTier; businessId: string; locale: "en" | "ar"; savedText: string; onSaved: (text: string) => void }) {
   const ar = locale === "ar";
   const [tier, setTier] = useState<number | null>(value.tier);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(savedText);
   const unchanged = tier === value.tier;
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -53,8 +56,9 @@ function PlanTierForm({ value, businessId, locale, onSaved }: { value: StaffPlan
     setPending(true); setStatus("");
     try {
       const saved = await staffApi.savePlanTier(businessId, { tier, reason: reason.trim(), expectedRevision: value.revision });
-      setStatus(planSavedText(saved.data.republished ?? [], ar));
-      onSaved();
+      const text = planSavedText(saved.data.republished ?? [], ar);
+      setStatus(text);
+      onSaved(text);
     } catch (error) { setStatus(failed(error).message); } finally { setPending(false); }
   }
   return <form className="grid gap-4" onSubmit={save}>
