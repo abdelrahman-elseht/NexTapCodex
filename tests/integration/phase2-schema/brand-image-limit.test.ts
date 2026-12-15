@@ -1,6 +1,6 @@
 // Covers which photos meet the tier image limit (Dec 15 checks): the limit counts the distinct photos a page uses
-// (page_media_references), gallery and location (branch) photos and offer photos and stickers included; the logo and cover
-// live in business_brand_settings and add nothing; Plan & usage shows the fullest page's count. Excludes the upload itself
+// (page_media_references), gallery and location (branch) photos and offer photos included; offer stickers and the logo and
+// cover (business_brand_settings) add nothing; Plan & usage shows the fullest page's count. Excludes the upload itself
 // (R2), which only reaches this through addPageMediaReference.
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -73,29 +73,30 @@ describe("photos against the tier image limit", () => {
     expect(await getBusinessPlanUsage(db, "limit-biz")).toMatchObject({ imageUsage: 3 });
   });
 
-  it("counts an offer's photo and sticker, refuses one over the limit and frees them when the offer is cancelled", async () => {
+  it("counts an offer's photo but not its sticker, refuses a photo over the limit and frees it when the offer is cancelled", async () => {
     await db.batch([
       db.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('limit-page',1,'now')"),
       db.prepare(`INSERT INTO catalog_products(id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position)
         VALUES ('tea','limit-page','tea',?,'[]',100,1,1,0)`).bind(JSON.stringify({ en: "Tea", ar: "شاي" })),
     ]);
-    for (let i = 0; i < 33; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:profile:${i}`);
+    for (let i = 0; i < 34; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:profile:${i}`);
     const offer = (id: string, draft: Record<string, unknown>, expectedRevision = 0, expectedGeneration = 0) => saveScheduleDraft(db, {
       businessId: "limit-biz", pageId: "limit-page", actorId: "owner-1", id, kind: "offer", expectedRevision, expectedGeneration,
       timezone: "Africa/Cairo", allDay: false, startsAtUtc: "2030-01-01T08:00:00.000Z", endsAtUtc: "2030-01-02T08:00:00.000Z",
       draft: { productIds: ["tea"], discount: { type: "percent", value: 10 }, ...draft }, updatedAt: new Date().toISOString(),
       idempotencyKey: `${id}-${expectedRevision}-${JSON.stringify(draft)}` });
-    const saved = await offer("breakfast", { imageAssetId: "photo-33", stickerAssetId: "photo-34" });
+    // The photo is the 35th page photo; the sticker (owner 2026-12-15: stickers don't count) adds nothing.
+    const saved = await offer("breakfast", { imageAssetId: "photo-34", stickerAssetId: "photo-35" });
     expect(await countDistinctPageImages(db, "limit-page")).toBe(35);
-    // Saving the same offer again with its own photos is not counted twice; a third new photo is over the tier 1 limit.
-    const again = await offer("breakfast", { imageAssetId: "photo-33", stickerAssetId: "photo-34", description: "Same photos" }, saved.revision, saved.generation);
+    // Saving again with the same photo is not counted twice, and a different sticker still adds nothing at the limit.
+    const again = await offer("breakfast", { imageAssetId: "photo-34", stickerAssetId: "photo-36", description: "Same photo" }, saved.revision, saved.generation);
     expect(await countDistinctPageImages(db, "limit-page")).toBe(35);
-    await expect(offer("lunch", { imageAssetId: "photo-35" })).rejects.toMatchObject({ code: "image_count_limit_exceeded" });
+    await expect(offer("lunch", { imageAssetId: "photo-36" })).rejects.toMatchObject({ code: "image_count_limit_exceeded" });
     await expect(offer("dinner", { imageAssetId: "someone-else" })).rejects.toMatchObject({ code: "media_reference_invalid" });
 
     await cancelSchedule(db, { businessId: "limit-biz", pageId: "limit-page", actorId: "owner-1", id: "breakfast",
       expectedRevision: again.revision, expectedGeneration: again.generation, cancelledAt: new Date().toISOString(), idempotencyKey: "cancel-breakfast" });
-    expect(await countDistinctPageImages(db, "limit-page")).toBe(33);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(34);
   });
 
   it("shows the fullest page's count in Plan & usage, not all pages added up", async () => {

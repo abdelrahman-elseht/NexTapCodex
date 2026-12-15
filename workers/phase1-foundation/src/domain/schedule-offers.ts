@@ -58,8 +58,9 @@ export function offerProductIds(draft: unknown): string[] {
 }
 
 /**
- * The photos an offer shows (its own photo, its sticker, and any photo inside its bundle groups), for the page image
- * limit: an offer's photos count like the page's other photos while the offer is saved (owner 2026-12-15).
+ * The photos an offer shows (its own photo and any photo inside its bundle groups), for the page image limit: an offer's
+ * photos count like the page's other photos while the offer is saved (owner 2026-12-15). Stickers never count (owner
+ * 2026-12-15): a sticker is a small badge, not a page photo.
  */
 export function offerImageIds(draft: unknown): string[] {
   const ids = new Set<string>();
@@ -67,7 +68,7 @@ export function offerImageIds(draft: unknown): string[] {
     if (Array.isArray(value)) { value.forEach(visit); return; }
     if (!value || typeof value !== "object") return;
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      if ((key === "imageAssetId" || key === "stickerAssetId" || key === "mediaAssetId") && typeof entry === "string" && entry.trim()) ids.add(entry.trim());
+      if ((key === "imageAssetId" || key === "mediaAssetId") && typeof entry === "string" && entry.trim()) ids.add(entry.trim());
       else visit(entry);
     }
   };
