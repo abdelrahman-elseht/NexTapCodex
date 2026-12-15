@@ -118,6 +118,8 @@ jobs:
           base="https://nextap-staging-staff.${STAGING_WORKERS_SUBDOMAIN}.workers.dev"
           health=$(curl -fsS --retry 5 --retry-delay 3 "$base/health")
           echo "$health" | grep -q '"environment":"staging"' || { echo "::error::staff /health did not answer as staging"; exit 1; }
+          # Plan task 6: /health names the public origin, zone and purge token; staging lacks them until its hostname exists.
+          echo "$health" | grep -q '"publicDelivery":{"publicOrigin":"ok","cacheZone":"ok","purgeToken":"ok"}' || echo "::warning::staging /health reports missing public delivery settings (public origin, zone or purge token), so publishes do not purge the cache (plan task 6)."
           # Asks as a browser would: the owner Worker serves the app page only to an HTML request (demo-host.ts isOwnerAppPage).
           owner=$(curl -s -o /dev/null -w '%{http_code}' -H 'accept: text/html' "https://nextap-staging-owner.${STAGING_WORKERS_SUBDOMAIN}.workers.dev/owner/")
           case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac

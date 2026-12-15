@@ -32,6 +32,7 @@ import { withSoldOut } from "./domain/catalog-sold-out";
 import { applyOfferEffectsToCatalog, applyScheduleEffectsToSnapshot, liveOffersOf, loadLiveOfferEffects } from "./domain/schedule-effects";
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
 import { processScheduledWork } from "./scheduled-work";
+import { deliveryReady, publicDeliveryStatus } from "./domain/public-delivery-settings";
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -62,15 +63,23 @@ app.get("/health", async (context) => {
   const publicR2Ready = dependencies[1]?.status === "fulfilled";
   const privateR2Ready = dependencies[2]?.status === "fulfilled";
   const kvReady = dependencies[3]?.status === "fulfilled";
-  const ready = d1Ready && publicR2Ready && privateR2Ready && kvReady;
+  const bindingsReady = d1Ready && publicR2Ready && privateR2Ready && kvReady;
+  // Hosted environments also need the public origin, its zone and the purge token (plan task 6). Production answers 503
+  // without them; staging reports them but stays 200 until its hostname exists, so its deploy check still passes.
+  const hosted = context.env.APP_ENV === "staging" || context.env.APP_ENV === "production";
+  const delivery = hosted ? publicDeliveryStatus(context.env) : undefined;
+  const deliveryOk = !delivery || deliveryReady(delivery);
+  const ready = bindingsReady && deliveryOk;
+  const failing = !bindingsReady || (!deliveryOk && context.env.APP_ENV === "production");
   return context.json({
     status: ready ? "ok" : "degraded",
     environment: context.env.APP_ENV,
     supabaseEnabled: context.env.SUPABASE_ENABLED === "true",
     dependencies: { d1: d1Ready ? "ok" : "error", publicR2: publicR2Ready ? "ok" : "error",
       privateR2: privateR2Ready ? "ok" : "error", kv: kvReady ? "ok" : "error" },
+    ...(delivery ? { publicDelivery: delivery } : {}),
     durationMs: Date.now() - startedAt,
-  }, ready ? 200 : 503);
+  }, failing ? 503 : 200);
 });
 
 app.get("/diagnostics", authenticateStaff, (context) => {

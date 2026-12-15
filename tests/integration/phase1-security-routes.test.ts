@@ -155,6 +155,25 @@ describe("Phase 1 security route boundaries", () => {
       report: { actions: [{ action: "phone", count: 5 }, { action: "directions", count: 0 }, { action: "catalog", count: 0 }], products: [] } });
   });
 
+  it("reports missing public delivery settings: production answers 503, staging stays 200 until its hostname exists", async () => {
+    const base = { PUBLIC_PROFILE_ORIGIN: undefined, CACHE_PURGE_ZONE_ID: undefined, CACHE_PURGE_API_TOKEN: undefined };
+    const missing = { publicOrigin: "missing", cacheZone: "missing", purgeToken: "missing" };
+    const production = await app.request("/health", {}, { ...env, ...base, APP_ENV: "production" });
+    expect(production.status).toBe(503);
+    expect(await production.json()).toMatchObject({ status: "degraded", publicDelivery: missing });
+    const staging = await app.request("/health", {}, { ...env, ...base, APP_ENV: "staging" });
+    expect(staging.status).toBe(200);
+    expect(await staging.json()).toMatchObject({ status: "degraded", environment: "staging", publicDelivery: missing });
+    const ready = await app.request("/health", {}, { ...env, APP_ENV: "production", PUBLIC_PROFILE_ORIGIN: "https://nextap.example",
+      CACHE_PURGE_ZONE_ID: "0123456789abcdef0123456789abcdef", CACHE_PURGE_API_TOKEN: "synthetic-purge-token" });
+    expect(ready.status).toBe(200);
+    const readyText = await ready.text();
+    expect(JSON.parse(readyText)).toMatchObject({ status: "ok", publicDelivery: { publicOrigin: "ok", cacheZone: "ok", purgeToken: "ok" } });
+    expect(readyText).not.toContain("synthetic-purge-token");
+    const local = await (await app.request("/health", {}, env)).json() as Record<string, unknown>;
+    expect(local.publicDelivery).toBeUndefined();
+  });
+
   it("keeps health and enabled diagnostics free of secrets and object keys", async () => {
     const internalKey = "private/security-business/security-page/internal-object-key.avif";
     await env.PRIVATE_MEDIA.put(internalKey, "credential-value-that-must-not-leak");
