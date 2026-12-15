@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  PALETTE_PAIRS, checkPaletteTokens, contrastRatio, palettePasses, paletteFromBrand, readablePair, readablePalette, readableTokens, rgbOf,
+  PALETTE_PAIRS, CREAM, checkPaletteTokens, contrastRatio, isTemplatePair, palettePasses, qrStops, paletteFromBrand, readablePair, readablePalette, readableTokens, rgbOf,
   type Rgb,
 } from "../../workers/phase1-foundation/src/domain/palette-colors";
 
@@ -103,5 +103,22 @@ describe("palette colours", () => {
     expect(contrastRatio(tokens.announcement, rgbOf("#f8f4ec"))).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.ink, tokens.accent)).toBeGreaterThanOrEqual(4.5);
     expect(checkPaletteTokens(tokens).filter((pair) => !pair.passes).map((pair) => pair.id)).toEqual(expect.arrayContaining(["accent-on-main"]));
+  });
+  it("draws QR codes in the palette's own colours, dark on white and light on the main colour, every stop readable", () => {
+    for (const [primary, accent] of [["#491024", "#D7AD58"], ["#490f24", "#c9a34e"]]) {
+      expect(isTemplatePair(primary!, accent!)).toBe(true);
+      expect(qrStops(primary!, accent!, "white")).toBeNull();
+      expect(qrStops(primary!, accent!, "main")).toBeNull();
+    }
+    expect(qrStops("not a colour", "#ffffff", "white")).toBeNull();
+    const pairs: [string, string][] = [...Object.values(presets), ...brandColours.map((brand) => [brand, "#d7ad58"] as [string, string])];
+    for (const [brand, given] of pairs) {
+      const { primary, accent } = readablePalette(brand, given);
+      if (isTemplatePair(primary, accent)) continue;
+      for (const stop of qrStops(primary, accent, "white")!) expect(ratio(stop, "#ffffff"), `${brand} QR on white`).toBeGreaterThanOrEqual(4.5);
+      for (const stop of qrStops(primary, accent, "main")!) expect(ratio(stop, primary), `${brand} QR on main`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(qrStops("#123456", "#ABCDEF", "main")).toEqual(["#abcdef", CREAM, "#abcdef"]);
+    expect(qrStops("#123456", "#ABCDEF", "white")).toEqual(["#123456", "#0b2035", "#123456"]);
   });
 });

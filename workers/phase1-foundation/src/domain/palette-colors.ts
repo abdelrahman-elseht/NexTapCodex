@@ -216,3 +216,26 @@ export function readablePair<T extends string | null | undefined>(primary: T, ac
   const readable = readablePalette(primary, accent);
   return readable.unchanged ? { primary, accent } : { primary: readable.primary, accent: readable.accent };
 }
+
+/** The template's own pairs (stored default palette, site.css, and the waiter and free-item pages' fallback). */
+const TEMPLATE_MAINS = new Set(["#490f24", "#491024"]);
+const TEMPLATE_ACCENTS = new Set(["#d7ad58", "#c9a34e"]);
+export const isTemplatePair = (primary: string, accent: string) =>
+  TEMPLATE_MAINS.has(primary.trim().toLowerCase()) && TEMPLATE_ACCENTS.has(accent.trim().toLowerCase());
+
+/** The cream the guest page puts on its main colour (site.css --white). */
+export const CREAM = "#f8f4ec";
+
+/**
+ * NexTap's QR codes in a café's palette (owner, Dec 15): on white paper (waiter and free-item pages) the modules run from
+ * the main colour to its dark ink, both dark on white; on the main colour (the guest page's Wi-Fi card) they run from the
+ * accent to cream, as the template's gold runs on burgundy. Every stop is a checked contrast pair of a readable palette
+ * (main-on-white, accent-on-main, cream-on-main, at least 4.5:1), so the code stays scannable. Null for the template's own
+ * colours, which keep NexTap's gold gradient. Takes the readable pair (readablePair / the guest page's emitted colours).
+ */
+export function qrStops(primary: string, accent: string, paper: "white" | "main"): string[] | null {
+  if (!isHexColor(primary) || !isHexColor(accent) || isTemplatePair(primary, accent)) return null;
+  const main = primary.trim().toLowerCase();
+  const accentHex = accent.trim().toLowerCase();
+  return paper === "white" ? [main, hexOf(scale(rgbOf(main), 0.62)), main] : [accentHex, CREAM, accentHex];
+}

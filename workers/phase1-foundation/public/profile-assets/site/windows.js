@@ -289,12 +289,16 @@
     };
     fit();
     wifiQr.append(modules ? fitFrame(canvas) : canvas);
+    // A café on its own palette (custom properties on the html tag) draws the code from its accent to cream on its main
+    // colour, as the template's gold runs on burgundy (owner, Dec 15; domain/palette-colors.ts qrStops, both pairs 4.5:1).
+    const accent = document.documentElement.style.getPropertyValue("--accent").trim();
     const mount = () => {
       // logoSize is a share of the drawing; it keeps the logo at the same share of the code as before (0.22 of 176px over 123px).
       const qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, {
         value: payload,
         size: drawSize, logoSize: modules ? 0.31 * (cell * modules) / drawSize : 0.22, showLogo: true, shown: false,
         paper: getComputedStyle(wifiQr).backgroundColor || "#ffffff",
+        ...(accent && { gradient: { angle: Math.PI / 4, stops: [[0, accent], [0.5, "#f8f4ec"], [1, accent]] } }),
         labels: { label: SiteCopy.t("Wi-Fi QR code") },
       });
       // The swarm sizes its backing store to size x devicePixelRatio, then sets the width attribute back to size.

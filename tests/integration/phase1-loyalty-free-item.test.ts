@@ -195,6 +195,8 @@ describe("free-item code", () => {
       expect(html).toContain("--primary:#123456;--secondary:#ABCDEF");
       // the celebration confetti takes the palette's own colours, with a light shade of its accent in place of the template's gold
       expect(html).toContain('data-confetti="#123456,#ABCDEF,#cde1f5"');
+      // and the gift's QR code in the palette's main colour and its dark ink, both dark on white
+      expect(html).toContain('data-qr="#123456,#0b2035,#123456"');
       expect(html).toContain('data-api="/api/loyalty/card/loyal-branch"');
       expect(html).not.toMatch(/<input|<form/);
       expect(html).not.toMatch(/[A-Za-z0-9_-]{64}/);

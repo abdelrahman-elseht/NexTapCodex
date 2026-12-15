@@ -263,5 +263,13 @@ describe("waiter scan page: rendered from the live page", () => {
       "/profile-assets/site/assets/vendor/gold-qr-swarm.js", "/profile-assets/waiter.js"]);
     expect(html).not.toMatch(/<script>(?!<)/);
     expect(html).not.toContain(" style=");
+    // the order code in the café's own colours, dark on white (owner, Dec 15)
+    expect(html).toContain('<body data-slug="cafe" data-qr="#123456,#0b2035,#123456">');
+  });
+
+  it("keeps NexTap's gold order code for the template's own colours", async () => {
+    const { html } = await renderWaiterPage({ ...facts, primary: "#490f24", secondary: null }, waiterPageParts(live(siteData))!, { slug: "cafe" });
+    expect(html).toContain('<body data-slug="cafe">');
+    expect(html).not.toContain("data-qr");
   });
 });

@@ -12,7 +12,7 @@ import type { FreeItemPage } from "../../domain/loyalty-guest";
 import { siteShareMetaTags } from "./site-share-meta";
 import { siteImageSrc } from "./site-profile-helpers";
 import { sitePageColor } from "./site-page-color";
-import { hexOf, isHexColor, lighten, readablePair, rgbOf } from "../../domain/palette-colors";
+import { hexOf, isHexColor, lighten, qrStops, readablePair, rgbOf } from "../../domain/palette-colors";
 
 const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 const FALLBACK_SECONDARY = "#c9a34e";
@@ -82,9 +82,12 @@ const SCRIPT = `(() => {
     if (!swarm) return false;
     const canvas = document.createElement("canvas");
     box.append(canvas);
-    // NexTap's own QR (owner, Dec 13): its gold gradient, the N mark in the centre and the swarm animation, which starts as
-    // the gift reveal ends. Error correction H keeps the code readable under the mark; reduced motion settles without the swarm.
-    qr = swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: true, shown: false, paper: "#ffffff", labels: { label: box.dataset.label } });
+    // NexTap's own QR (owner, Dec 13): the N mark in the centre and the swarm animation, which starts as the gift reveal
+    // ends; its gold gradient, or the café's own colours (data-qr, owner Dec 15). Error correction H keeps the code readable
+    // under the mark; reduced motion settles without the swarm.
+    const ink = box.dataset.qr?.split(",");
+    qr = swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: true, shown: false, paper: "#ffffff", labels: { label: box.dataset.label },
+      ...(ink && { gradient: { angle: Math.PI / 4, stops: ink.map((c, i) => [i / (ink.length - 1), c]) } }) });
     // The swarm sizes its store to size x devicePixelRatio and then resets the width attribute; sized again so a 3x phone scans it.
     canvas.width = canvas.height = Math.round(248 * Math.max(1, devicePixelRatio || 1));
     return true;
@@ -139,6 +142,7 @@ export async function renderFreeItemPage(page: FreeItemPage, options: FreeItemPa
   const colours = readablePair(page.primary ?? sitePageColor, page.secondary ?? FALLBACK_SECONDARY);
   const primary = colours.primary;
   const secondary = colours.accent;
+  const qrInk = qrStops(primary, secondary, "white");
   const sparkle = GOLD_ACCENTS.has(secondary.toLowerCase()) || !isHexColor(secondary) ? CONFETTI_GOLD : hexOf(lighten(rgbOf(secondary), 0.4));
   const name = page.businessName;
   const logoSrc = page.logo && (page.logo.mediaAssetId || page.logo.src) ? siteImageSrc(page.mediaBasePath, page.logo) : "";
@@ -172,7 +176,7 @@ ${share.join("\n")}
 <p class="state calm" id="checking" role="status">${escapeHtml(copy.checking)}</p>
 <section class="state" id="ready" hidden>
 <p class="won" id="won" data-template="${escapeHtml(copy.won)}" data-fallback="${escapeHtml(copy.fallbackReward)}"></p>
-<div class="stage"><div class="qr" id="qr" data-label="${escapeHtml(copy.qr)}"></div><div class="reveal" id="reveal" aria-hidden="true">${GIFT_SVG}</div></div>
+<div class="stage"><div class="qr" id="qr" data-label="${escapeHtml(copy.qr)}"${qrInk ? ` data-qr="${qrInk.join(",")}"` : ""}></div><div class="reveal" id="reveal" aria-hidden="true">${GIFT_SVG}</div></div>
 <p class="show">${escapeHtml(copy.show)}</p>
 </section>
 <p class="state calm" id="none" role="status" hidden>${escapeHtml(copy.none)}</p>

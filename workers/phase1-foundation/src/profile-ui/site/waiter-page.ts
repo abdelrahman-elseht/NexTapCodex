@@ -12,7 +12,7 @@ import { escapeHtml } from "../profile-view-model";
 import type { FreeItemPage } from "../../domain/loyalty-guest";
 import { siteImageSrc } from "./site-profile-helpers";
 import { sitePageColor } from "./site-page-color";
-import { readablePair } from "../../domain/palette-colors";
+import { qrStops, readablePair } from "../../domain/palette-colors";
 
 const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 export const WAITER_SCRIPT = "/profile-assets/waiter.js";
@@ -119,6 +119,8 @@ export async function renderWaiterPage(page: FreeItemPage, parts: WaiterPagePart
   const colours = readablePair(page.primary ?? sitePageColor, page.secondary ?? FALLBACK_SECONDARY);
   const primary = colours.primary;
   const secondary = colours.accent;
+  // the order code in the café's colours (waiter.js); the template's own colours keep NexTap's gold
+  const qr = qrStops(primary, secondary, "white");
   const name = page.businessName;
   const logoSrc = page.logo && (page.logo.mediaAssetId || page.logo.src) ? siteImageSrc(page.mediaBasePath, page.logo) : "";
   const logo = logoSrc ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="" width="40" height="40">`
@@ -141,7 +143,7 @@ export async function renderWaiterPage(page: FreeItemPage, parts: WaiterPagePart
 <title>${escapeHtml(`${name} · ${copy.title}`)}</title>
 <style>${style}</style>
 </head>
-<body data-slug="${escapeHtml(options.slug)}">
+<body data-slug="${escapeHtml(options.slug)}"${qr ? ` data-qr="${qr.join(",")}"` : ""}>
 <header>
 <div class="brand">${logo}<span class="name">${escapeHtml(name)}</span></div>
 <h1>${escapeHtml(copy.title)}</h1>

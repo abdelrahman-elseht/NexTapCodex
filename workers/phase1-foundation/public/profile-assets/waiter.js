@@ -284,7 +284,9 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="
     open(`<p>${esc(fill(W.table, entry.t))}</p><div class="qr"><canvas></canvas></div><p class="small">${esc(W.showText)}</p>`);
     const swarm = globalThis.GoldQrSwarm, canvas = dialog.querySelector('canvas');
     const size = Math.max(220, Math.min(320, window.innerWidth - 80));
-    if (swarm) { qr = swarm.mountGoldQrSwarm(canvas, { value: entry.code, size, showLogo: true, shown: false, paper: '#ffffff' }); requestAnimationFrame(() => qr?.update({ shown: true })); }
+    // a café on its own colours draws the code in them (data-qr, dark on white); the template keeps NexTap's gold
+    const ink = document.body.dataset.qr?.split(',');
+    if (swarm) { qr = swarm.mountGoldQrSwarm(canvas, { value: entry.code, size, showLogo: true, shown: false, paper: '#ffffff', ...(ink && { gradient: { angle: Math.PI / 4, stops: ink.map((c, i) => [i / (ink.length - 1), c]) } }) }); requestAnimationFrame(() => qr?.update({ shown: true })); }
   };
   // a cashier number as WhatsApp takes it: digits with the country code (a local 0 number on an EGP page gets Egypt's 20)
   const waNumber = (text) => {
