@@ -142,3 +142,24 @@ describe("group cart: the code's address", () => {
     expect(source).toMatch(/if \(!lines\.length\) return w\.none;/);
   });
 });
+
+describe("group cart: the friends' numbers on the order", () => {
+  const load = (loyalty: unknown) => {
+    const stored = new Map([["nextap:group:page-1", JSON.stringify({ at: Date.now(), ids: [], members: [{ id: "a1b2c3d4", name: "Ali", phone: "01012345678" }, { id: "b1", name: "", phone: "" }] })]]);
+    const ctx = createContext({
+      document: { documentElement: { lang: "en" } }, addEventListener: () => undefined,
+      __nextapSiteData: { catalog: { pageId: "page-1" }, ...(loyalty ? { loyalty } : {}) },
+      SiteEscape: { html: (value: string) => value }, SiteCartOrder: {}, SiteCatalogData: { embedded: () => ({ PRODUCTS: [] }) },
+      localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: () => undefined, removeItem: () => undefined },
+      TextEncoder, TextDecoder, btoa, atob,
+    });
+    (ctx as { window?: unknown }).window = ctx;
+    runInContext(readFileSync(script, "utf8"), ctx);
+    return (ctx as unknown as { SiteGroupCart: { body(): Record<string, unknown> } }).SiteGroupCart.body();
+  };
+  it("sends the numbers only when the owner chose to stamp the group's guests", () => {
+    expect(load({ line: null, group: true })).toEqual({ members: [{ phone: "01012345678", name: "Ali" }] });
+    expect(load({ line: null })).toEqual({});
+    expect(load(null)).toEqual({});
+  });
+});

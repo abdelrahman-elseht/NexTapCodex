@@ -505,8 +505,10 @@
   window.addEventListener('storage', e => { if (e.key === CART) window.Cart?.sync(); });
 
   globalThis.SiteGroupCart = Object.freeze({
-    // the order's group members: friends who gave a number (the server stamps them only when the owner chose so)
+    // the order's group members: friends who gave a number, sent only when the owner chose to stamp them (Job 7: a page
+    // without group stamps sent the friends' numbers for nothing)
     body: () => {
+      if (!data?.loyalty?.group) return {};
       const list = group().members.filter(m => m.phone).slice(0, MAX_MEMBERS).map(m => ({ phone: m.phone, ...(m.name ? { name: m.name } : {}) }));
       return list.length ? { members: list } : {};
     },
