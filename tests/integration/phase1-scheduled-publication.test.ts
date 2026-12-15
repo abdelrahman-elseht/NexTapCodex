@@ -202,10 +202,12 @@ describe("migrated scheduled publication lifecycle", () => {
     // than 14 days, order claims older than 2 days, reward claims older than 90 days and guest order-limit rows older than
     // 2 days. Nothing to delete here, so each table takes one round. (The 400-day totals go only in the 03 UTC run.)
     const prune = (table: string) => `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} ORDER BY rowid LIMIT ?) AND created_at<?`;
-    const oldTotals = new Date(Date.parse(startAt) + 3_600_000).getUTCHours() === 3
-      ? ["DELETE FROM loyalty_daily WHERE local_day<?", "DELETE FROM loyalty_flags WHERE local_day<?"] : [];
-    const hourlyCleanup = [expiryQuery, prune("loyalty_events"), prune("loyalty_order_claims"), prune("loyalty_reward_claims"), ...oldTotals, prune("pager_order_guard")];
-    expect(hourly.queries).toEqual([...hourlyCleanup, ...hourlyCleanup]);
+    // Each of the two hourly runs adds the 400-day totals delete only if it falls in the 03 UTC hour.
+    const hourlyCleanup = (at: number) => [expiryQuery, prune("loyalty_events"), prune("loyalty_order_claims"),
+      prune("loyalty_reward_claims"), ...(new Date(at).getUTCHours() === 3
+        ? ["DELETE FROM loyalty_daily WHERE local_day<?", "DELETE FROM loyalty_flags WHERE local_day<?"] : []),
+      prune("pager_order_guard")];
+    expect(hourly.queries).toEqual([...hourlyCleanup(Date.parse(startAt)), ...hourlyCleanup(Date.parse(startAt) + 3_600_000)]);
     expect(await expiredLead.first()).toBeNull();
     expect(await DB.prepare("SELECT id FROM wifi_leads WHERE id = 'retained'").first()).toEqual({ id: "retained" });
     expect((await readActiveSnapshot(DB, output)).publicationId).toBe(activeSnapshot.publicationId);
