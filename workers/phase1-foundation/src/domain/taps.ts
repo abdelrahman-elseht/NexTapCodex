@@ -232,11 +232,22 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** The owner and staff report route: the page's buttons, its names and its time zone, then tapReport. Days are the page's
  * local days. Null when the page is not in this business; status "not_in_plan" (with the tier it needs) when the
  * business's tier has no analytics pack. */
-export async function pageTapReport(db: D1Database, input: { businessId: string; pageId: string; fromDay: string; throughDay: string }) {
-  for (const day of [input.fromDay, input.throughDay]) {
-    if (!DAY.test(day) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) throw new DomainError("invalid_utc_day", 400);
-  }
-  if (input.fromDay > input.throughDay) throw new DomainError("invalid_analytics_range", 400);
+/** The café's calendar day `back` days before `now` (YYYY-MM-DD in its own time zone). */
+function cafeDay(now: Date, timeZone: string, back: number): string {
+  return new Date(now.getTime() - back * 864e5).toLocaleDateString("en-CA", { timeZone });
+}
+
+/** `lastDays`: the last N days ending today on the café's own calendar, so a phone in another time zone (or with a wrong
+ *  date) asks for the same days the totals are kept in (job 7: "Last 30 days" used the phone's own days). */
+export async function pageTapReport(db: D1Database, input: { businessId: string; pageId: string; fromDay?: string; throughDay?: string; lastDays?: number; now?: Date }) {
+  const checkDays = (fromDay: string, throughDay: string) => {
+    for (const day of [fromDay, throughDay]) {
+      if (!DAY.test(day) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) throw new DomainError("invalid_utc_day", 400);
+    }
+    if (fromDay > throughDay) throw new DomainError("invalid_analytics_range", 400);
+  };
+  if (input.lastDays === undefined) checkDays(input.fromDay ?? "", input.throughDay ?? "");
+  else if (!Number.isInteger(input.lastDays) || input.lastDays < 1 || input.lastDays > 366) throw new DomainError("invalid_analytics_range", 400);
   const page = await db.prepare(`SELECT b.name AS businessName, p.title AS pageName, p.timezone AS timeZone, b.plan_tier AS planTier,
       s.content_json AS content
     FROM business_pages p JOIN businesses b ON b.id = p.business_id
@@ -245,11 +256,13 @@ export async function pageTapReport(db: D1Database, input: { businessId: string;
     .first<{ businessName: string; pageName: string; timeZone: string | null; planTier: string | null; content: string | null }>();
   if (!page) return null;
   const timeZone = page.timeZone || "Africa/Cairo";
+  const fromDay = input.lastDays === undefined ? input.fromDay! : cafeDay(input.now ?? new Date(), timeZone, input.lastDays - 1);
+  const throughDay = input.lastDays === undefined ? input.throughDay! : cafeDay(input.now ?? new Date(), timeZone, 0);
   if (!tierHasFeature(page.planTier, "analyticsPack")) {
     return { businessId: input.businessId, pageId: input.pageId, businessName: page.businessName, pageName: page.pageName,
       trackingSource: "nextap-tap-counter", timeZone, status: "not_in_plan" as const, requiredTier: featureMinimumTier("analyticsPack") };
   }
-  const report = await tapReport(db, { pageId: input.pageId, fromDay: input.fromDay, throughDay: input.throughDay, timeZone,
+  const report = await tapReport(db, { pageId: input.pageId, fromDay, throughDay, timeZone,
     actions: analyticsActionsFor(page.planTier, page.content ? JSON.parse(page.content) : {}) });
   return { businessId: input.businessId, pageId: input.pageId, businessName: page.businessName, pageName: page.pageName,
     trackingSource: "nextap-tap-counter", timeZone, status: "available" as const, countedThrough: report.countedThrough, report };

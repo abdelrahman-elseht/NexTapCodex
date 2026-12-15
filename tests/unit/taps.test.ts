@@ -183,6 +183,13 @@ describe("rollup and report", () => {
     expect(await pageTapReport(db, { businessId: "other", pageId: "cairo-page", fromDay: "2026-12-01", throughDay: "2026-12-14" })).toBeNull();
     await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-12-14", throughDay: "2026-12-01" })).rejects.toThrow();
     await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-13-01", throughDay: "2026-12-01" })).rejects.toThrow();
+    // "Last N days" on the café's calendar: 23:30 UTC on Dec 11 is already Dec 12 in Cairo, so the 3 days are Dec 10 to 12,
+    // whatever the phone's own time zone (job 7)
+    const last = await pageTapReport(db, { businessId: "biz", pageId: "cairo-page", lastDays: 3, now: new Date("2026-12-11T23:30:00Z") });
+    expect(last).toMatchObject({ report: { actions: expect.arrayContaining([{ action: "phone", count: 5 }, { action: "social:instagram", count: 1 }]) } });
+    const twoDays = await pageTapReport(db, { businessId: "biz", pageId: "cairo-page", lastDays: 2, now: new Date("2026-12-11T21:30:00Z") });
+    expect(twoDays).toMatchObject({ report: { actions: expect.arrayContaining([{ action: "phone", count: 2 }]) } });
+    await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", lastDays: 0 })).rejects.toThrow();
   });
 });
 

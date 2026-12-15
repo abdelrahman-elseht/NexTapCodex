@@ -330,9 +330,10 @@ router.get(owner + "/tracking", async (context) => {
 router.get(owner + "/tracking/report", async (context) => {
   const denied = await authorizeOwnerRoute(context, "tracking:manage");
   if (denied) return denied;
-  const range = z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() }).parse(context.req.query());
-  const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "",
-    pageId: context.req.param("pageId") ?? "", fromDay: range.fromUtcDay, throughDay: range.throughUtcDay });
+  // lastDays: the last N days on the café's own calendar (the owner app's "Last 30 days"); or an explicit day range
+  const range = z.union([z.object({ lastDays: z.coerce.number().int().min(1).max(366) }), z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() })]).parse(context.req.query());
+  const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
+    ...("lastDays" in range ? { lastDays: range.lastDays } : { fromDay: range.fromUtcDay, throughDay: range.throughUtcDay }) });
   return report ? context.json(report) : context.notFound();
 });
 

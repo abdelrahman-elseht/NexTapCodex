@@ -17,10 +17,9 @@ export default function Analytics({ businessId, pageId, locale }: ContextProps) 
   async function load() {
     setLoading(true); setError(null);
     try {
-      // Local days: the tap totals are kept per day in the page's time zone (the owner's own, in practice).
-      const to = new Date(); const from = new Date(to); from.setDate(to.getDate() - 29);
-      const day = (date: Date) => date.toLocaleDateString("en-CA");
-      const report = await ownerGet<OwnerAnalyticsReport>(businessId, pageId, `/tracking/report?fromUtcDay=${day(from)}&throughUtcDay=${day(to)}`);
+      // The tap totals are kept per day in the café's time zone: the server picks the last 30 of those days, so a phone in
+      // another time zone or with a wrong date still sees the same numbers (job 7).
+      const report = await ownerGet<OwnerAnalyticsReport>(businessId, pageId, "/tracking/report?lastDays=30");
       // Names are only fetched when there are numbers to label, so a page without reporting costs one request.
       const options = report.status === "available" ? await ownerGet<TrackingOptions>(businessId, pageId, "/tracking").catch(() => null) : null;
       setRequiredTier(report.status === "not_in_plan" ? report.requiredTier ?? 3 : null);

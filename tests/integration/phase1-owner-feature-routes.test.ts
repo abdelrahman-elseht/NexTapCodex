@@ -173,6 +173,10 @@ describe("owner-facing feature routes", () => {
     expect(profile.headers.get("x-owner-module-revision")).toBe("5");
     expect(analytics.status).toBe(200);
     expect(analytics.headers.get("x-owner-module-revision")).toBe("6");
+    // the owner app's "Last 30 days" asks for the café's own last 30 days; a bad count is refused
+    const lastDays = await app.request("/owner/businesses/owner-business/pages/owner-page/tracking/report?lastDays=30", { headers: analyticsHeaders }, env);
+    expect(lastDays.status).toBe(200);
+    expect((await app.request("/owner/businesses/owner-business/pages/owner-page/tracking/report?lastDays=0", { headers: analyticsHeaders }, env)).status).toBe(400);
     expect(staleAnalytics.status).toBe(403);
     expect(await staleAnalytics.json()).toEqual({ error: "stale_revision" });
   });
