@@ -122,7 +122,9 @@ self.addEventListener("push", (event) => {
   const note = typeof payload.note === "string" ? payload.note : "";
   // `of`: the checkout offers the guest's cart applied, one line each
   const offers = Array.isArray(payload.of) ? payload.of.filter((line) => typeof line === "string" && line).slice(0, 5) : [];
-  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  // A delivery's address (street and area, then building / floor / apartment) or a pickup's time, so the lock screen shows where it goes.
+  const place = mode ? [payload.ad, mode === "delivery" ? payload.bu : ""].filter((part) => typeof part === "string" && part).join(" · ").slice(0, 300) : "";
+  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", place, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
   // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
   // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
   const quiet = !isTest && payload.q === 1;

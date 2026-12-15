@@ -106,7 +106,7 @@ function fakeIndexedDb() {
   };
 }
 
-function loadWorker(indexedDB: unknown) {
+function loadWorker(indexedDB: unknown, bodies: string[] = []) {
   const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
   const notifications: string[] = [];
   const self = {
@@ -114,7 +114,7 @@ function loadWorker(indexedDB: unknown) {
     location: { origin },
     navigator: { language: "en-GB" },
     indexedDB,
-    registration: { showNotification: async (title: string) => { notifications.push(title); } },
+    registration: { showNotification: async (title: string, options?: { body?: string }) => { notifications.push(title); bodies.push(options?.body ?? ""); } },
     clients: { matchAll: async () => [], openWindow: async () => undefined },
   };
   runInNewContext(swSource, { self, caches: {}, fetch, Request, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout,
@@ -146,6 +146,17 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ k: id(1), id: id(1), b: "biz1", p: "page1", table: "4", name: "Mona", note: "No sugar" });
     expect(rows[1]).toMatchObject({ k: id(2), p: "page2", mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true });
+  });
+
+  it("puts a delivery's address and a pickup's time in the notification, never on a table order", async () => {
+    const bodies: string[] = [];
+    const sw = loadWorker(fakeIndexedDb(), bodies);
+    await sw.push({ table: "", name: "", items: [{ q: 1, n: "Tea" }], m: "delivery", ph: "01012345678", ad: "12 Nile St, Maadi", bu: "Building 1, floor 3", o: id(5) });
+    await sw.push({ table: "", name: "Mona", items: [{ q: 1, n: "Tea" }], m: "pickup", ph: "01012345678", ad: "7:30 PM", bu: "ignored", o: id(6) });
+    await sw.push({ ...tableOrder, ad: "not shown", o: id(7) });
+    expect(bodies[0]!.split("\n")[0]).toBe("12 Nile St, Maadi · Building 1, floor 3");
+    expect(bodies[1]!.split("\n")[0]).toBe("7:30 PM");
+    expect(bodies[2]).not.toContain("not shown");
   });
 
   it("keeps the server's send time for an order that reached the phone late, never a time ahead of the phone's clock", async () => {
