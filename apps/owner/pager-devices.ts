@@ -84,7 +84,7 @@ export async function saveCounterRingRemote(businessId: string, pageId: string, 
 }
 
 /** Names a phone and sets the tables it rings for; tables null means every table. */
-export async function savePagerDevice(businessId: string, pageId: string, id: string, value: { label: string | null; tables: string | null }): Promise<void> {
+export async function savePagerDevice(businessId: string, pageId: string, id: string, value: { label: string | null; tables?: string | null }): Promise<void> {
   await withPagerApiErrors(() => ownerRequest<unknown>(ownerPath(businessId, pageId, `/pager/subscriptions/${encodeURIComponent(id)}`),
     { method: "PATCH", body: JSON.stringify(value), headers: { "content-type": "application/json" } }));
 }

@@ -14,6 +14,9 @@ export type QuickActionsProps = {
   floating?: boolean;
 };
 
+/** Room under a screen on a phone for the floating button below (its 3.5rem, its 1rem gap and the safe area). */
+export const SCREEN_END_ROOM = "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0";
+
 /** The trigger button (without its content) and its content, shared by the placeholder and the loaded menu. */
 export function quickActionsTrigger(locale: "en" | "ar", floating: boolean) {
   const en = locale === "en";

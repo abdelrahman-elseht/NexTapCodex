@@ -679,7 +679,7 @@ describe("guest pager submission", () => {
       expect(late.status).toBe(409);
       expect(await late.json()).toEqual({ state: "waiting" });
       // the same phone cancels twice: its third order reaches staff flagged
-      for (const _ of [1, 2]) { expect((await cancel(await sent(phoneA))).status).toBe(200); await ageAll(3 * 60_000); }
+      for (let round = 0; round < 2; round += 1) { expect((await cancel(await sent(phoneA))).status).toBe(200); await ageAll(3 * 60_000); }
       await sent(phoneA);
       expect(await flagOf()).toBe(true);
       // another phone with its cookie on the same Wi-Fi is not flagged by those cancels
@@ -687,7 +687,7 @@ describe("guest pager submission", () => {
       expect(await flagOf()).toBe(false);
       // a script that drops its cookie: two cancels from its address flag its next order
       await ageAll(31 * 60_000);
-      for (const _ of [1, 2]) expect((await cancel(await sent(undefined, "198.51.100.7"))).status).toBe(200);
+      for (let round = 0; round < 2; round += 1) expect((await cancel(await sent(undefined, "198.51.100.7"))).status).toBe(200);
       await sent(undefined, "198.51.100.7");
       expect(await flagOf()).toBe(true);
     });

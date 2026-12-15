@@ -109,8 +109,14 @@ describe("owner pager subscriptions", () => {
     await tier("T4");
     expect((await connect("second")).status).toBe(201);
     expect((await patch({ label: "Counter", tables: "1-3" })).status).toBe(200);
-    // removing a phone stays open on every tier, so a café that moved down can clear its phones
+    // below tier 4 the owner app renames a phone with its name alone, and its saved section stays for a move back up (Dec 15)
+    await tier("T3");
+    expect((await patch({ label: "Front" })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT label, tables FROM pager_push_subscriptions WHERE id=?").bind(id).first()).toEqual({ label: "Front", tables: "1-3" });
+    // tier 2 has no cashier ring, so editing a phone is refused there (the owner app hides Edit)
     await tier("T2");
+    expect((await patch({ label: "Counter" })).status).toBe(403);
+    // removing a phone stays open on every tier, so a café that moved down can clear its phones
     expect((await app.request(`${base}/${id}`, { method: "DELETE", headers: ownerHeaders }, env)).status).toBe(204);
   });
 

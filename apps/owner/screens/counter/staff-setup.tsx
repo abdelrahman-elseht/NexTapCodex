@@ -4,13 +4,20 @@
 // then out of reach on that phone until a manager's PIN is entered.
 import { useEffect, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
-import { ownerPost, ownerRequest } from "../../api";
+import { OwnerAccessError, ownerPost, ownerRequest } from "../../api";
 import { setCounterPhone } from "../../counter-mode";
 import type { DiscoveryBusiness } from "../../types";
+import { defaultFeatureTiers, FeatureLock } from "../../plan-features";
+
+/** Why setup stopped: the plan has no staff phones (the Worker's feature_not_entitled), or anything else (no owner session). */
+export function staffSetupFailure(error: unknown): "locked" | "signIn" {
+  return error instanceof OwnerAccessError && error.code === "feature_not_entitled" ? "locked" : "signIn";
+}
 
 export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
   const ar = locale === "ar";
-  const [failed, setFailed] = useState(false);
+  // signIn: no owner session on this phone; locked: the plan has no staff phones (tier 4, Dec 15: below it this said to sign in)
+  const [failed, setFailed] = useState<null | "signIn" | "locked">(null);
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -22,13 +29,15 @@ export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
         await ownerPost(business.businessId, page.pageId, "/loyalty/counter-phones", { label: ar ? "هاتف الموظفين" : "Staff phone" });
         setCounterPhone(true);
         window.location.replace("/owner/");
-      } catch { if (live) setFailed(true); }
+      } catch (error) {
+        if (live) setFailed(staffSetupFailure(error));
+      }
     })();
     return () => { live = false; };
   }, [ar]);
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-4 p-6 text-center" data-testid="staff-setup">
-      {failed ? (
+      {failed === "locked" ? <FeatureLock feature="staffExtras" tier={defaultFeatureTiers.staffExtras} locale={locale} /> : failed ? (
         <>
           <p className="text-sm">{ar ? "سجّل دخول المالك على هذا الهاتف أولًا، ثم افتح هذا الرابط مرة أخرى."
             : "Sign in as the owner on this phone first, then open this link again."}</p>

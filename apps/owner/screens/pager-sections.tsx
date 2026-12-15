@@ -100,10 +100,11 @@ export function TableCountForm({ locale, tableCount, busy, onSave }: {
   );
 }
 
-/** One phone's name and section line, with an inline editor opened by Edit. */
-export function DeviceSection({ locale, device, index, tableCount, busy, onSave }: {
-  locale: Locale; device: PagerDevice; index: number; tableCount: number | null; busy: boolean;
-  onSave: (value: { label: string | null; tables: string | null }) => Promise<boolean>;
+/** One phone's name and section line, with an inline editor opened by Edit. canEdit false (no cashier ring in the plan,
+ *  or the plan not read yet) hides Edit; sections false (no staff extras: waiter sections are tier 4) edits the name only. */
+export function DeviceSection({ locale, device, index, tableCount, busy, onSave, canEdit = true, sections = true }: {
+  locale: Locale; device: PagerDevice; index: number; tableCount: number | null; busy: boolean; canEdit?: boolean; sections?: boolean;
+  onSave: (value: { label: string | null; tables?: string | null }) => Promise<boolean>;
 }) {
   const t = sectionCopy(locale);
   const [editing, setEditing] = useState(false);
@@ -113,12 +114,12 @@ export function DeviceSection({ locale, device, index, tableCount, busy, onSave 
   const [error, setError] = useState<string | null>(null);
   const open = () => { setLabel(device.label ?? ""); setSome(device.tables !== null); setTables(device.tables?.replace(/,/g, ", ") ?? ""); setError(null); setEditing(true); };
   const save = async () => {
-    if (some) {
+    if (sections && some) {
       const parsed = parseTableList(tables, tableCount);
       if (!parsed.ok) { setError(parsed.error === "out_of_range" ? t.tablesOutOfRange(tableCount) : t.tablesInvalid); return; }
     }
     setError(null);
-    if (await onSave({ label: label.trim() || null, tables: some ? tables : null })) setEditing(false);
+    if (await onSave(sections ? { label: label.trim() || null, tables: some ? tables : null } : { label: label.trim() || null })) setEditing(false);
   };
   const name = device.label ?? t.phone(index + 1);
   if (!editing) {
@@ -126,8 +127,8 @@ export function DeviceSection({ locale, device, index, tableCount, busy, onSave 
       <div className="grid min-w-0 gap-0.5">
         <span className="font-medium">{name}</span>
         <span className="text-sm text-muted-foreground">{device.tables ? t.tablesLine(device.tables) : t.allTables}</span>
-        <Button type="button" variant="link" className="h-auto justify-self-start p-0" disabled={busy} onClick={open}
-          aria-label={`${t.edit}: ${name}`}>{t.edit}</Button>
+        {canEdit && <Button type="button" variant="link" className="h-auto justify-self-start p-0" disabled={busy} onClick={open}
+          aria-label={`${t.edit}: ${name}`}>{t.edit}</Button>}
       </div>
     );
   }
@@ -138,7 +139,7 @@ export function DeviceSection({ locale, device, index, tableCount, busy, onSave 
         <label htmlFor={`${idBase}-name`} className="text-sm font-medium">{t.name}</label>
         <Input id={`${idBase}-name`} maxLength={40} placeholder={t.namePlaceholder} value={label} onChange={(event) => setLabel(event.target.value)} />
       </div>
-      <fieldset className="grid gap-2">
+      {sections && <fieldset className="grid gap-2">
         <legend className="sr-only">{t.tables}</legend>
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input type="radio" name={`${idBase}-scope`} className="size-4" checked={!some} onChange={() => setSome(false)} />{t.allTables}
@@ -151,7 +152,7 @@ export function DeviceSection({ locale, device, index, tableCount, busy, onSave 
             aria-invalid={error ? true : undefined} onChange={(event) => setTables(event.target.value)} />
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      </fieldset>
+      </fieldset>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>{busy ? t.saving : t.save}</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(false)}>{t.cancel}</Button>

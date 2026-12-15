@@ -52,9 +52,12 @@ export async function setPagerTableCount(db: D1Database, pageId: string, tableCo
 }
 
 /** Names a phone and sets its section; returns false when the phone is not on this page. */
-export async function updatePagerSubscription(db: D1Database, pageId: string, id: string, input: { label: string | null; tables: string | null; now: string }): Promise<boolean> {
-  const result = await db.prepare("UPDATE pager_push_subscriptions SET label=?, tables=?, updated_at=? WHERE page_id=? AND id=?")
-    .bind(input.label, input.tables, input.now, pageId, id).run();
+/** A phone's name and waiter section; `tables` undefined keeps its section as saved (the name alone, below tier 4). */
+export async function updatePagerSubscription(db: D1Database, pageId: string, id: string, input: { label: string | null; tables?: string | null | undefined; now: string }): Promise<boolean> {
+  const result = await (input.tables === undefined
+    ? db.prepare("UPDATE pager_push_subscriptions SET label=?, updated_at=? WHERE page_id=? AND id=?").bind(input.label, input.now, pageId, id)
+    : db.prepare("UPDATE pager_push_subscriptions SET label=?, tables=?, updated_at=? WHERE page_id=? AND id=?")
+      .bind(input.label, input.tables, input.now, pageId, id)).run();
   return (result.meta?.changes ?? 0) > 0;
 }
 

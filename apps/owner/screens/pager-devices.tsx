@@ -156,6 +156,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const plan = usePlanFeatures(businessId);
   const ringLock = lockedTier(plan, "cashierRing");
   const staffLock = lockedTier(plan, "staffExtras");
+  // Until the plan is read, the controls a plan may lock stay hidden (Dec 15: they flashed on a locked tier).
+  const planLoading = plan === undefined;
 
   // Worker codes become readable sentences; anything else keeps its own message.
   function errorText(e: unknown) {
@@ -238,7 +240,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       setBusy(null);
     }
   }
-  async function changeDevice(id: string, value: { label: string | null; tables: string | null }) {
+  async function changeDevice(id: string, value: { label: string | null; tables?: string | null }) {
     setBusy("device");
     setNotice(null);
     try {
@@ -302,6 +304,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               >
                 <div className="grid min-w-0 flex-1 gap-1">
                   <DeviceSection locale={locale} device={device} index={index} tableCount={tableCount} busy={busy !== null}
+                    canEdit={!planLoading && ringLock === null} sections={staffLock === null}
                     onSave={(value) => changeDevice(device.id, value)} />
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{addedOn}</span>
@@ -348,7 +351,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               <p className="text-sm">{supportText[support]}</p>
             )}
             {thisConnected && <p className="text-sm font-medium">{t.ringsHere}</p>}
-            {ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
+            {planLoading ? null : ringLock !== null ? <FeatureLock feature="cashierRing" tier={ringLock} locale={locale} />
               : staffLock !== null && !thisConnected && (devices?.length ?? 0) >= 1 ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
               : <>
             {/* Once connected, the button stays for a reconnect (new permission, new phone setup) but reads as the quiet choice. */}
@@ -366,7 +369,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             </>}
           </div>
         </Frame>
-        {ringLock === null && <Frame title={ringCopy[locale].title}>
+        {!planLoading && ringLock === null && <Frame title={ringCopy[locale].title}>
           <div className="grid gap-4" data-quick-action="counter-mode">
             <CounterRingCard locale={locale} connected={thisConnected} />
             <CounterOrdersChoice locale={locale} ringRemote={ringRemote} onSave={async (value) => {
@@ -379,12 +382,12 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
           </div>
         </Frame>}
         <Frame title={sectionCopy(locale).tables}>
-          {staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
+          {planLoading ? null : staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
             : <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />}
         </Frame>
         <Frame
           title={t.devices}
-          action={ringLock === null &&
+          action={!planLoading && ringLock === null &&
             <Button
               type="button"
               variant="outline"

@@ -23,7 +23,7 @@ export function BusinessSettings({ businessId, locale, overviewState, reloadOver
   return <>
       <Card><CardHeader><CardTitle>{labels.brand}</CardTitle><CardDescription>{ar ? "إعدادات العمل المشتركة لكل الصفحات." : "Shared identity settings used by all pages in this business."}</CardDescription></CardHeader><CardContent><Region state={brand.state} retry={brand.reload} empty={<EmptyState title={ar ? "تعذر تحميل إعدادات العلامة" : "Brand settings unavailable"} description={ar ? "تعذر العثور على إعدادات العلامة الحالية." : "No current brand settings were returned."} />}>{(settings) => <BrandSettingsEditor key={settings.revision} value={settings} businessId={businessId} locale={locale} onSaved={brand.reload} />}</Region></CardContent></Card>
       <Card><CardHeader><CardTitle>{ar ? "رمز QR للصفحات" : "Profile QR code"}</CardTitle><CardDescription>{ar ? "شكل رمز QR الذي يطبعه أصحاب النشاط لكل فرع، وتنزيل رموز كل الصفحات." : "The look of the QR owners print for each branch, and downloads for every page."}</CardDescription></CardHeader><CardContent><Suspense fallback={<p className="text-sm text-muted-foreground">{ar ? "جارٍ التحميل…" : "Loading…"}</p>}><QrStyleCard businessId={businessId} locale={locale} /></Suspense></CardContent></Card>
-      <PlanTierCard businessId={businessId} locale={locale} />
+      <PlanTierCard businessId={businessId} locale={locale} onChanged={reloadOverview} />
       <Region state={overviewState} retry={reloadOverview} empty={null}>{(data) => <BusinessLifecycle business={data.business} businessId={businessId} locale={locale} onSaved={reloadOverview} />}</Region>
   </>;
 }

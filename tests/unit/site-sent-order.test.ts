@@ -22,7 +22,7 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
       // the page's call link, when the test page has one
       querySelector: (selector: string) => (reach && selector.includes("tel:") ? { getAttribute: () => "tel:+201000000000" } : null),
       createElement: () => {
-        const card = { innerHTML: "", removed: false, className: "", status: { textContent: "" }, tap: (_action: string) => undefined as void,
+        const card = { innerHTML: "", removed: false, className: "", status: { textContent: "" }, tap: ((): void => undefined) as (action: string) => void,
           addEventListener: (_type: string, handler: (e: unknown) => void) => { card.tap = (action) => handler({ target: { closest: () => ({ dataset: { sent: action } }) } }); },
           querySelector: (selector: string) => (selector === ".cart-status" ? card.status : null), remove() { card.removed = true; } };
         cards.push(card);
