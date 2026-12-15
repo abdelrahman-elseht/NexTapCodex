@@ -152,5 +152,18 @@ describe("the owner's offer builder", () => {
       .toBe("Buy 1 of Cappuccino or Flat white, get 1 of Bun free · Sat, Fri");
     expect(say({ id: "b", kind: "order_off", on: true, pct: 20, hours: [900, 1020], modes: ["pickup"] })).toBe("20% off the order · pickup only · 15:00 to 17:00");
     expect(say({ id: "c", kind: "buy_get", on: true, productIds: ["cappuccino"], buy: 0, get: 0, pct: 15, minSubtotalMinor: 5000 })).toBe("Cappuccino at 15% off · orders over 50 EGP");
+    expect(say({ id: "d", kind: "buy_get", on: true, productIds: ["cardamom-bun"], buy: 0, get: 1, minSubtotalMinor: 60_000, minAfterOffers: true }))
+      .toBe("1 × Bun free · orders over 600 EGP after other discounts");
+  });
+
+  it("keeps the after-other-discounts box only on an item offer with a minimum", () => {
+    const gift = { ...draftFromShortcut("free_gift", "x"), productIds: ["cardamom-bun"] };
+    expect(gift.minAfter).toBe(false);
+    expect(dealOf(gift, "en")).not.toHaveProperty("minAfterOffers");
+    const ticked = dealOf({ ...gift, minAfter: true }, "en");
+    expect(ticked).toMatchObject({ minSubtotalMinor: 40_000, minAfterOffers: true });
+    expect(draftOf(ticked as OrderDeal).minAfter).toBe(true);
+    expect(dealOf({ ...gift, minAfter: true, min: "" }, "en")).not.toHaveProperty("minAfterOffers");
+    expect(dealOf({ ...draftFromShortcut("order_pct", "x"), minAfter: true }, "en")).not.toHaveProperty("minAfterOffers");
   });
 });

@@ -9,6 +9,8 @@ import { pick, type Locale } from "../copy";
 export type DealDraft = {
   id: string; kind: OrderDealKind; on: boolean; name: string; from: string; to: string; days: string[];
   hourFrom: string; hourTo: string; modes: OrderDealMode[]; min: string;
+  /** buy_get with a minimum: "Count the total after other discounts" (unticked: the minimum counts the cart before item offers). */
+  minAfter: boolean;
   /** buy_get: the items that count, how many to buy (0 = nothing needed) and how many they get (0 with buy 0 = every unit). */
   productIds: string[]; buy: string; get: string;
   /** buy_get: give other items (freeIds) instead of more of the same; free or a percent off. */
@@ -37,7 +39,7 @@ export const SHORTCUT_LABELS: Record<Shortcut, [string, string]> = {
 };
 
 const BLANK: Omit<DealDraft, "id"> = {
-  kind: "buy_get", on: true, name: "", from: "", to: "", days: [], hourFrom: "", hourTo: "", modes: [], min: "",
+  kind: "buy_get", on: true, name: "", from: "", to: "", days: [], hourFrom: "", hourTo: "", modes: [], min: "", minAfter: false,
   productIds: [], buy: "1", get: "1", other: false, freeIds: [], free: true, pct: "", offBy: "pct", off: "",
 };
 
@@ -70,7 +72,7 @@ export function draftOf(deal: OrderDeal): DealDraft {
   return {
     ...BLANK, id: deal.id, kind: deal.kind, on: deal.on, name: deal.name ?? "", from: deal.from ?? "", to: deal.to ?? "",
     days: (deal.days ?? []).map(String), hourFrom: deal.hours ? toTime(deal.hours[0]) : "", hourTo: deal.hours ? toTime(deal.hours[1]) : "",
-    modes: deal.modes ?? [], min: deal.minSubtotalMinor ? String(deal.minSubtotalMinor / 100) : "",
+    modes: deal.modes ?? [], min: deal.minSubtotalMinor ? String(deal.minSubtotalMinor / 100) : "", minAfter: Boolean(deal.minAfterOffers),
     productIds: deal.productIds ?? [], buy: String(deal.buy ?? 1), get: String(deal.get ?? 1),
     other: Boolean(deal.freeIds), freeIds: deal.freeIds ?? [], free: deal.kind !== "buy_get" || !deal.pct,
     pct: deal.kind === "buy_get" && deal.pct ? String(deal.pct) : "",
@@ -107,7 +109,8 @@ export function dealOf(draft: DealDraft, locale: Locale): OrderDeal | string {
     if (other && draft.freeIds.some((pid) => draft.productIds.includes(pid))) return say("An item can't be both bought and given.", "لا يمكن أن يكون المنتج للشراء وللهدية معًا.");
     const pct = draft.free ? undefined : Number(draft.pct);
     if (pct !== undefined && !(Number.isInteger(pct) && pct >= 1 && pct <= 99)) return say("Enter a percent from 1 to 99, or choose Free.", "أدخل نسبة من 1 إلى 99، أو اختر مجانًا.");
-    Object.assign(deal, { productIds: draft.productIds, ...(other ? { freeIds: draft.freeIds } : {}), buy, get, ...(pct ? { pct } : {}) });
+    Object.assign(deal, { productIds: draft.productIds, ...(other ? { freeIds: draft.freeIds } : {}), buy, get, ...(pct ? { pct } : {}),
+      ...(min !== undefined && draft.minAfter ? { minAfterOffers: true } : {}) });
   }
   if (draft.kind === "order_off") {
     const value = Number(draft.off);
@@ -152,7 +155,8 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
   }
   const sep = say(", ", "، ");
   const conditions = [
-    draft.min ? say(`orders over ${draft.min} ${unit}`, `للطلبات فوق ${draft.min} ${unit}`) : "",
+    draft.min ? say(`orders over ${draft.min} ${unit}`, `للطلبات فوق ${draft.min} ${unit}`)
+      + (draft.kind === "buy_get" && draft.minAfter ? say(" after other discounts", " بعد الخصومات الأخرى") : "") : "",
     draft.modes.length && draft.modes.length < 3 ? draft.modes.map((mode) => pick(locale, ...MODE_NAMES[mode])).join(sep) + say(" only", " فقط") : "",
     draft.days.length && draft.days.length < 7 ? ["6", "0", "1", "2", "3", "4", "5"].filter((day) => draft.days.includes(day)).map((day) => pick(locale, ...DAY_NAMES[day]!)).join(sep) : "",
     draft.hourFrom && draft.hourTo ? say(`${draft.hourFrom} to ${draft.hourTo}`, `من ${draft.hourFrom} إلى ${draft.hourTo}`) : "",

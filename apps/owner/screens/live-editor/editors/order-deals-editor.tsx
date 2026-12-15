@@ -2,7 +2,7 @@
 // is a reward (free delivery, items free or a percent off, or a percent or amount off the whole order) plus conditions (minimum
 // order, order types, week days, hours, first and last day), started from a ready-made shortcut or from scratch, with a plain
 // sentence under each offer and a switch to turn it on or off. Every yes/no or pick-many choice is a checkbox (items, order
-// types, days, free, other items), and one checkbox under the list says whether whole-order discounts add up (ticked, the
+// types, days, free, other items, and "Count the total after other discounts" on an item offer with a minimum), and one checkbox under the list says whether whole-order discounts add up (ticked, the
 // default) or only the biggest applies (`orderDealsBestOnly`). Excludes the draft model, shortcuts and sentence
 // (order-deal-builder.ts), validation and the "on now" rule (Worker domain/order-deals.ts), the cart math (public site
 // cart-order.js) and saving the profile (the screen commits the model). The model changes only while every offer is complete.
@@ -191,6 +191,12 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
                 <Field id={`${id}-min`} label={say(`Minimum order (${unit}, optional)`, `الحد الأدنى للطلب (${unit}، اختياري)`)}>
                   <Input id={`${id}-min`} inputMode="decimal" value={draft.min} onChange={(event) => edit(draft.id, { min: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" />
                 </Field>
+                {draft.kind === "buy_get" && draft.min.trim() !== "" && (
+                  <div className="grid gap-1">
+                    {check(say("Count the total after other discounts", "احسب الإجمالي بعد الخصومات الأخرى"), draft.minAfter, (minAfter) => edit(draft.id, { minAfter }))}
+                    <p className="text-xs text-muted-foreground">{say("Unticked, the minimum counts the order before other item offers.", "بدون علامة، يُحسب الحد الأدنى على الطلب قبل عروض المنتجات الأخرى.")}</p>
+                  </div>
+                )}
                 {checks(say("Order types (none ticked means all)", "أنواع الطلب (بدون علامة يعني الكل)"), MODES.map(([value, en, ar]) => ({ value, label: say(en, ar) })),
                   draft.modes, (modes) => edit(draft.id, { modes }))}
                 {checks(say("Days (none ticked means every day)", "الأيام (بدون علامة يعني كل يوم)"), DAYS.map(([value, en, ar]) => ({ value, label: say(en, ar) })),

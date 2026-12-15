@@ -28,8 +28,12 @@ export type OrderDeal = {
   hours?: [number, number];
   /** Order types it applies to; absent means all. */
   modes?: OrderDealMode[];
-  /** The order subtotal (after item offers) must reach this, in minor units. */
+  /** The order must reach this, in minor units. Whole-order discounts and free delivery count the cart after item offers;
+   * an item offer (buy_get) counts the cart before item offers unless `minAfterOffers` (owner decision 2026-12-15). */
   minSubtotalMinor?: number;
+  /** buy_get with a minimum only: the owner's "Count the total after other discounts" box. The minimum then counts the cart
+   * after the other item offers (the cart applies these offers after all the others), not before them. */
+  minAfterOffers?: true;
   /** buy_get: the items that count; buying `buy` of them gives the next `get` free or `pct` off (the cheapest go first).
    * With `freeIds` the given items are those other items. With buy 0 the reward needs nothing bought: up to `get`
    * units of the items (every unit when get is 0) are discounted. */
@@ -56,7 +60,7 @@ const isIdList = (value: unknown) => Array.isArray(value) && value.length >= 1 &
 
 const KEYS: Record<OrderDealKind, string[]> = {
   free_delivery: [],
-  buy_get: ["productIds", "freeIds", "buy", "get", "pct"],
+  buy_get: ["productIds", "freeIds", "buy", "get", "pct", "minAfterOffers"],
   order_off: ["pct", "amountMinor"],
 };
 
@@ -97,6 +101,7 @@ export function validateOrderDeals(value: unknown): asserts value is OrderDeal[]
     if (kind === "buy_get") {
       if (!isInt(deal.buy, 0, 9) || !isInt(deal.get, deal.buy === 0 ? 0 : 1, 9) || !isIdList(deal.productIds)) fail();
       if (deal.pct !== undefined && !isInt(deal.pct, 1, 99)) fail();
+      if (deal.minAfterOffers !== undefined && (deal.minAfterOffers !== true || deal.minSubtotalMinor === undefined)) fail();
       if (deal.freeIds !== undefined && (deal.buy === 0 || !isIdList(deal.freeIds)
         || (deal.freeIds as string[]).some((id) => (deal.productIds as string[]).includes(id)))) fail();
     }
@@ -145,6 +150,12 @@ export function dealIsLive(deal: OrderDeal, now: Date, timeZone?: string, mode?:
   const { day, weekday, minute } = dayAt(now, timeZone);
   return deal.on && (!deal.from || deal.from <= day) && (!deal.to || day <= deal.to) && (!deal.days || deal.days.includes(weekday))
     && inHours(deal.hours, minute) && (!mode || !deal.modes || deal.modes.includes(mode));
+}
+
+/** The deals in the order the cart applies them: item offers whose minimum counts after other discounts (`minAfterOffers`)
+ * go last, so every other item offer is already taken off when their minimum is checked; the rest keep the owner's order. */
+export function minAfterOffersLast(deals: readonly OrderDeal[]): OrderDeal[] {
+  return [...deals.filter((deal) => !deal.minAfterOffers), ...deals.filter((deal) => deal.minAfterOffers)];
 }
 
 /** True when the deal can never apply again (its last day has passed). */
