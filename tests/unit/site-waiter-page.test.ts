@@ -43,7 +43,7 @@ const now = () => Math.round(Date.now() / 6e4);
 // clock: the phone's time (ms), for the list's day checks; the real clock when left out
 function page(stored: Record<string, string> = {}, data: unknown = siteData, clock?: number) {
   const PhoneDate = clock === undefined ? Date : class extends Date {
-    constructor(...args: []) { super(...(args.length ? args : [clock])); }
+    constructor(value?: number) { super(value ?? clock!); }
     static now() { return clock!; }
   };
   const el = (): Record<string, unknown> => ({ innerHTML: "", textContent: "", dataset: {}, insertAdjacentHTML() {}, addEventListener() {}, querySelector: () => null });
