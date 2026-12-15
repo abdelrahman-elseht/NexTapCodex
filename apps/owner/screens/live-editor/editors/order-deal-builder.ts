@@ -2,7 +2,7 @@
 // stored OrderDeal (or the reason it is not complete), the ready-made shortcuts that fill a new draft, and the plain sentence
 // that says what an offer does. Excludes the screen (order-deals-editor.tsx), validation and the "on now" rule (Worker
 // domain/order-deals.ts) and the cart math (public site cart-order.js).
-import type { OrderDeal, OrderDealKind, OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
 import { pick, type Locale } from "../copy";
 
 /** What the owner types; numbers and times stay text until the offer is complete. */
@@ -163,4 +163,13 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
     draft.from || draft.to ? `${draft.from || "…"} → ${draft.to || "…"}` : "",
   ].filter(Boolean);
   return [reward, ...conditions].join(" · ");
+}
+
+/** The offers that are saved: every finished one. An unfinished offer is left out (its card says why) and the rest still
+ * save; it used to hold back every change after it, so Done dropped the offers added later (job 7). Null when the finished
+ * ones still fail the Worker's own check. */
+export function savableDeals(results: ReadonlyArray<OrderDeal | string>): OrderDeal[] | null {
+  const complete = results.filter((deal): deal is OrderDeal => typeof deal !== "string");
+  try { validateOrderDeals(complete); } catch { return null; }
+  return complete;
 }

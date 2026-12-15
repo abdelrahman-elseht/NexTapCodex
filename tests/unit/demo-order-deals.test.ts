@@ -8,7 +8,7 @@ import { validateOrderDeals, type OrderDeal } from "../../workers/phase1-foundat
 import { demoOrderDeals } from "../../workers/phase1-foundation/src/profile-ui/demo-order-deals";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { siteDataFixture } from "../../workers/phase1-foundation/src/profile-ui/site/site-data-fixture";
-import { SHORTCUTS, dealOf, dealSentence, draftFromShortcut, draftOf } from "../../apps/owner/screens/live-editor/editors/order-deal-builder";
+import { SHORTCUTS, dealOf, dealSentence, draftFromShortcut, draftOf, savableDeals } from "../../apps/owner/screens/live-editor/editors/order-deal-builder";
 
 const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets/", import.meta.url);
 const context = createContext({ URL });
@@ -165,5 +165,16 @@ describe("the owner's offer builder", () => {
     expect(draftOf(ticked as OrderDeal).minAfter).toBe(true);
     expect(dealOf({ ...gift, minAfter: true, min: "" }, "en")).not.toHaveProperty("minAfterOffers");
     expect(dealOf({ ...draftFromShortcut("order_pct", "x"), minAfter: true }, "en")).not.toHaveProperty("minAfterOffers");
+  });
+});
+
+describe("offers editor saving (job 7: Done dropped every offer after an unfinished one)", () => {
+  it("saves the finished offers and leaves out only the unfinished one", () => {
+    const first = { ...draftFromShortcut("order_pct", "a"), off: "10" };
+    const unfinished = draftFromShortcut("blank", "b");
+    const third = { ...draftFromShortcut("free_delivery", "c") };
+    const saved = savableDeals([first, unfinished, third].map((draft) => dealOf(draft, "en")));
+    expect(saved?.map((deal) => deal.id)).toEqual(["a", "c"]);
+    expect(savableDeals([dealOf(unfinished, "en")])).toEqual([]);
   });
 });

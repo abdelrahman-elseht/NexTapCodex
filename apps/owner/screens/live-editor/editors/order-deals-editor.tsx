@@ -10,13 +10,13 @@ import { useEffect, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
-import { MAX_ORDER_DEALS, dealHasEnded, dealIsLive, validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { MAX_ORDER_DEALS, dealHasEnded, dealIsLive, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
 import { pick } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { loadCatalog, type CatalogState } from "./catalog-api";
 import { Field, Segmented, Switch } from "./controls";
 import { currencyLabel, pageCurrency } from "./currency";
-import { SHORTCUTS, SHORTCUT_LABELS, dealOf, dealSentence, draftFromShortcut, draftOf, type DealDraft, type Shortcut } from "./order-deal-builder";
+import { SHORTCUTS, SHORTCUT_LABELS, dealOf, dealSentence, draftFromShortcut, savableDeals, draftOf, type DealDraft, type Shortcut } from "./order-deal-builder";
 import type { EditorProps } from "./types";
 
 // Saturday first, as the week reads in Egypt; values are Date.getDay() numbers.
@@ -42,9 +42,8 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
   const results = drafts.map((draft) => dealOf(draft, locale));
   function update(next: DealDraft[]) {
     setDrafts(next);
-    const deals = next.map((draft) => dealOf(draft, locale));
-    if (deals.some((deal) => typeof deal === "string")) return;
-    try { validateOrderDeals(deals); } catch { return; }
+    const deals = savableDeals(next.map((draft) => dealOf(draft, locale)));
+    if (!deals) return;
     onChange({ ...model, orderDeals: deals.length ? deals : undefined } as ProfileModel);
   }
   const edit = (id: string, change: Partial<DealDraft>) => update(drafts.map((draft) => (draft.id === id ? { ...draft, ...change } : draft)));
@@ -61,7 +60,7 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
   };
 
   function state(draft: DealDraft, result: OrderDeal | string): string {
-    if (typeof result === "string") return result;
+    if (typeof result === "string") return `${result} ${say("Not saved until it's finished.", "لن يُحفظ حتى يكتمل.")}`;
     const now = new Date();
     return !draft.on ? say("Off", "متوقف") : dealHasEnded(result, now) ? say("Ended", "انتهى")
       : dealIsLive(result, now) ? say("On now", "يعمل الآن") : say("Not on right now", "لا يعمل الآن");
