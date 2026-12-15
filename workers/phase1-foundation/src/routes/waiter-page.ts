@@ -45,10 +45,12 @@ async function waiterPage(context: Context<App>, local: boolean) {
   }
   const demo = context.env.APP_ENV === "local" && context.env.LOCAL_DEMO_PAGE_SLUG === slug;
   const arabic = context.req.query("lang") === "ar";
-  const html = await liveHtml(context, slug);
+  // the demo page is drawn from the Northside content, so it needs no publication (the public demo's page is never
+  // published; Dec 15: its waiter page answered 404 there)
+  const html = demo ? await localDemoPage(context.env, slug, arabic, demoPageUrl(context, arabic)) : await liveHtml(context, slug);
   if (html === null) return context.notFound();
-  const parts = waiterPageParts(demo ? await localDemoPage(context.env, slug, arabic, demoPageUrl(context, arabic)) : html);
-  let page = await freeItemPage(context.env.DB, slug);
+  const parts = waiterPageParts(html);
+  let page = await freeItemPage(context.env.DB, slug, demo);
   if (!parts || !page || (!demo && !parts.waiter)) return context.notFound();
   if (demo) {
     const profile = arabic ? northsideDemoProfileAr : northsideDemoProfile;

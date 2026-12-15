@@ -6,8 +6,10 @@ Owner decision 2026-12-12: a public demo link that anyone can open with no sign-
 
 | Worker | Serves | Acts as |
 |---|---|---|
-| `nextap-public-demo-staff` | staff app, customer page (`/local/preview/site`, `/local/live/b/synthetic-profile`) | staff `test-admin` |
+| `nextap-public-demo-staff` | staff app, customer page (`/local/preview/site`), its waiter scan page (`/b/synthetic-profile/waiter`) | staff `test-admin` |
 | `nextap-public-demo-owner` | owner app (`/owner/`), customer page | owner `local-browser-owner` (`owner@example.test`) |
+
+The demo's page `synthetic-profile` is never published, so `/local/live/b/synthetic-profile` answers 404 there; the waiter page is drawn from the same Northside content as `/local/preview/site` and needs no publication (Dec 15).
 
 Both use the demo's own resources and nothing else: D1 `nextap-public-demo`, R2 `nextap-public-demo-public-output` and `nextap-public-demo-private-media`, KV `nextap-public-demo-cache`. They have no crons, no mail keys (invitation emails are never sent), no cache-purge token, no GA4 and no pager push keys.
 

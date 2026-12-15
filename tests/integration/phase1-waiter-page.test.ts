@@ -125,5 +125,18 @@ describe("waiter scan page on the static host", () => {
     expect((await changeTier(2)).republished).toEqual([{ pageId: "waiter-page", republished: true }]);
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter"))!.text()).toBe(html);
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).toContain('"waiter":1');
+
+    // The local demo's page (LOCAL_DEMO_PAGE_SLUG) has its waiter page even never published, as on the public demo.
+    expect((await request("/admin/businesses", "POST", { businessId: "demo-business", name: "Demo business", imagePlanTier: "T4" })).status).toBe(201);
+    expect((await request("/admin/businesses/demo-business/pages", "POST", {
+      pageId: "demo-page", title: "Demo page", slug: "demo-cafe", language: "en", templateId: "profile-default", initialProfile: profile,
+    })).status).toBe(201);
+    expect((await request("/b/demo-cafe/waiter")).status).toBe(404);
+    const demoEnv = { ...env, LOCAL_DEMO_PAGE_SLUG: "demo-cafe" } as Env;
+    for (const path of ["/b/demo-cafe/waiter", "/local/live/b/demo-cafe/waiter"]) {
+      const demo = await app.request(path, { headers }, demoEnv);
+      expect(demo.status, path).toBe(200);
+      expect(await demo.text()).toContain("/profile-assets/waiter.js");
+    }
   });
 });

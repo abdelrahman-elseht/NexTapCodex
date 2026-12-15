@@ -38,7 +38,7 @@ const base45 = (bytes: Uint8Array) => {
 const ID = "00000000-0000-4000-8000-000000000001";
 const code = (value: unknown) => `NXO2:${base45(deflateRawSync(Buffer.from(JSON.stringify(value))))}`;
 
-function page(stored: Record<string, string> = {}) {
+function page(stored: Record<string, string> = {}, data: unknown = siteData) {
   const el = (): Record<string, unknown> => ({ innerHTML: "", textContent: "", dataset: {}, insertAdjacentHTML() {}, addEventListener() {}, querySelector: () => null });
   const lists = { open: el(), done: el() };
   const store = new Map(Object.entries(stored));
@@ -48,7 +48,7 @@ function page(stored: Record<string, string> = {}) {
     document: {
       documentElement: { lang: "en", dataset: {} },
       body: { dataset: { slug: "cafe" } },
-      getElementById: () => ({ textContent: JSON.stringify(siteData) }),
+      getElementById: () => ({ textContent: JSON.stringify(data) }),
       addEventListener() {},
       querySelector: (selector: string) => (selector === '[data-w-list="open"]' ? lists.open : selector === '[data-w-list="done"]' ? lists.done : el()),
     },
@@ -95,6 +95,26 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(await view.take(code({ i: ID, t: "7", l: [["Hot chocolate", 1, []], ["Tea", 1, []]] }))).toBe("Order added.");
     expect(view.open()).toContain("Hot chocolate × 1");
     expect(view.open()).toContain("not on the menu now");
+  });
+
+  it("prices a time-based offer at the order's own minute, not at the scan (Dec 15)", async () => {
+    // a one-minute offer window two hours ago, and an order code made inside it
+    const minute = Math.round((Date.now() - 2 * 36e5) / 6e4), then = new Date(minute * 6e4);
+    const start = then.getHours() * 60 + then.getMinutes();
+    const deals = [{ id: "d2", on: true, kind: "order_off", pct: 10, hours: [start, (start + 1) % 1440] }];
+    const data = { ...siteData, settings: { ...siteData.settings, charges: { onsite: { servicePercent: 0, taxPercent: 0 }, deals } } };
+    const timed = page({}, data);
+    await timed.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute }));
+    expect(timed.open()).toContain("-3.00 EGP");   // 10% off 30
+    expect(timed.open()).toContain("27.00 EGP");
+    // an older code with no time is priced at the scan, outside the window
+    const older = page({}, data);
+    await older.take(code({ i: ID, t: "4", l: [["Tea", 1, []]] }));
+    expect(older.open()).not.toContain("-3.00 EGP");
+    // a time more than a day from this phone's clock is not trusted
+    const odd = page({}, data);
+    await odd.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute - 2 * 1440 }));
+    expect(odd.open()).not.toContain("-3.00 EGP");
   });
 
   it("keeps only today's orders on this phone", async () => {

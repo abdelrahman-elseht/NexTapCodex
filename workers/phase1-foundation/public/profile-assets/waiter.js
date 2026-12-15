@@ -2,7 +2,9 @@
 /* The waiter scan page (/b/<slug>/waiter, tier 2 and up; rendered by src/profile-ui/site/waiter-page.ts). Loads only there,
    never on a guest page. A waiter scans the order code a guest's cart shows for a table order (group-cart.js waiterCode:
    "NXO2:" + base45 of deflate-raw JSON, or "NXO1:" + base64url, 'z' deflated or 'j' plain; the JSON is
-   { i: order id, t: table, n: name, p: number, o: note, l: [[item name, quantity, ["Group: Choice", ...]], ...] }).
+   { i: order id, t: table, n: name, p: number, o: note, l: [[item name, quantity, ["Group: Choice", ...]], ...],
+   a: the order's minute, ms / 60000; older codes have none }).
+   Time-based offers are priced at that minute, as the guest's cart did, not at the scan (Dec 15).
    The order is priced on this phone from the live page's own menu (the embedded site data, mapped by catalog-data.js)
    with the cart's own offers and charges (cart-order.js SiteCartOrder.amounts, dine-in), so the code never carries a
    price. Today's orders stay on this phone only (localStorage, one list per page; open on top, done below, the same order
@@ -76,7 +78,9 @@
       }) : [];
       const i = str(value.i, 36), t = str(value.t, 12);
       if (!/^[0-9a-fA-F-]{36}$/.test(i) || !t || !l.length || l.some(([name, qty]) => !name || !Number.isInteger(qty) || qty < 1 || qty > 99)) return null;
-      return { i, t, n: str(value.n, 40), p: str(value.p, 40), o: str(value.o, 100), l, code };
+      // the order's time, trusted within a day of this phone's clock; else (or an older code) the scan's time
+      const a = Number(value.a) * 6e4, ot = Number.isFinite(a) && Math.abs(a - Date.now()) < 864e5 ? a : 0;
+      return { i, t, n: str(value.n, 40), p: str(value.p, 40), o: str(value.o, 100), l, code, ot };
     } catch { return null; }
   };
 
@@ -110,7 +114,7 @@
     const charges = raw.settings?.charges || null;
     let sums = null;
     if (order && known.length) {
-      const computed = order.amounts(known.map((line) => ({ productId: line.productId, priceMinor: line.priceMinor, qty: line.qty })), charges, 'dine_in', new Date(entry.at));
+      const computed = order.amounts(known.map((line) => ({ productId: line.productId, priceMinor: line.priceMinor, qty: line.qty })), charges, 'dine_in', new Date(entry.ot || entry.at));
       sums = { rows: order.chargeRows(charges, 'dine_in', computed), total: computed.totalMinor };
     }
     return { lines, sums, missing: known.length < lines.length };
@@ -125,7 +129,7 @@
 
   const card = (entry) => {
     const { lines, sums, missing } = priced(entry);
-    const time = new Date(entry.at).toLocaleTimeString(ar ? 'ar-EG' : [], { hour: 'numeric', minute: '2-digit' });
+    const time = new Date(entry.ot || entry.at).toLocaleTimeString(ar ? 'ar-EG' : [], { hour: 'numeric', minute: '2-digit' });
     const who = [entry.n, entry.p].filter(Boolean).join(' · ');
     const rows = sums ? [
       ...sums.rows.deals.map((deal) => [order.dealLabel(deal, words), `-${money(deal.minor)}`]),
