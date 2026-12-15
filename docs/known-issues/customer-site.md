@@ -170,3 +170,13 @@ Parent: [known issues index](INDEX.md). Covers the customer page served from `wo
 - Symptom: switching On-site / Delivery / Pickup left an empty gap under the details card.
 - Cause: `phone.js` grew the animating card to its `scrollHeight`, which for a shrinking card is its current height, so no transition ran and the inline height stayed. `cart.js` also reacted to child `transitionend` events.
 - Fix (02b0c88): `phone.js` adds the field's own height; `cart.js` ignores child `transitionend` and clears a height that never animated after 1 s. Verified 6/6 switches (gap 18 px). Owner confirmation pending.
+
+## Arabic page and template review fixes (Dec 15)
+
+- Found by the template mockup review (owner asked "fix them"); built on the demo branch.
+- **Arabic first paint:** `site-rtl.css` was a separate render-blocking file in the head, after about 20 preloads; published pages wrote only `site.css` into the page. Now `inlineSiteStylesheet` (`domain/publication-site-assets.ts`) writes `site-rtl.css` into the head in its `<link>`'s place too, also on `/local/preview/site?lang=ar`. The mockup thread measured Arabic first paint 7.8 s, and 2.9 s with the sheet inline (English 2.8 s; 2 s delay, 500 kbps, 4x slower CPU). Left: Arabic is about 0.4 s behind, from Tajawal (two files, about 25.9 KB, against about 17.5 KB of English fonts) and an Arabic page about 19 KB bigger. Guard: `tests/unit/publication-site-assets.test.ts`.
+- **Arabic About highlight** filled from the last line up: `site-rtl.css` anchors the ribbon at the right (`background-position: 100% 0`).
+- **Arabic ج.م** sat below the number in Tajawal: `site-rtl.css` raises `.cur` by 0.32em on Arabic pages only (value from the mockup's browser check). English EGP is unchanged.
+- **"You save 2.75 ج.م"** could split over two lines: `.deal-save` no longer wraps.
+- **Fixed burgundy in site.css:** the photo and hero tints, the offer panel, the limited badge, the tab bar shadow, the About tint, the resting dots and the confirmed-order steps now use `--primary` (through `color-mix`) or the new tokens `--tint-deep`, `--tint-panel` and `--tint-hero`, which the café palette sets (`site-palette.ts`). The default palette looks the same: each token holds the old value. Left as they were: the two near-neutral photo tints (31 15 20). Guard: `tests/unit/site-profile-body.test.ts`.
+- Not checked in a browser here (this machine has no browser); the visual checks go to the next browser test run.

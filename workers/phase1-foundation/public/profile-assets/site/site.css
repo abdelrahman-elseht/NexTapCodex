@@ -60,7 +60,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .tint {
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(33, 9, 22, 0.16) 0%, rgba(33, 9, 22, 0.1) 30%, rgba(33, 9, 22, 0.7) 55%, rgba(33, 9, 22, 0.94) 100%);
+    background: linear-gradient(180deg, rgb(var(--tint-deep) / 16%) 0%, rgb(var(--tint-deep) / 10%) 30%, rgb(var(--tint-deep) / 70%) 55%, rgb(var(--tint-deep) / 94%) 100%);
   }
   .ptxt {
     position: absolute;
@@ -407,8 +407,8 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     pointer-events: none;
     /* a faint plum shadow that follows the notch: a tight edge, then a soft halo */
     filter:
-      drop-shadow(0 1px 2px rgba(73, 15, 36, 0.22))
-      drop-shadow(0 14px 22px rgba(73, 15, 36, 0.3));
+      drop-shadow(0 1px 2px color-mix(in srgb, var(--primary) 22%, transparent))
+      drop-shadow(0 14px 22px color-mix(in srgb, var(--primary) 30%, transparent));
     /* its own GPU layer: the notch moves every frame of a tab switch, and the shadow is then drawn by the GPU
        instead of being blurred again in software each frame */
     will-change: transform;
@@ -476,6 +476,11 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     --g-shade: 53 16 31;
     --g-base: 34 8 16;
     --g-sheen: 147 72 99;
+    /* The dark burgundy tints over photos and the offer panel (same reason: not a mix of --primary with black). The palette
+       sets them from the primary (site-palette.ts), as it does the glass tones. */
+    --tint-deep: 33 9 22;
+    --tint-panel: 45 9 23;
+    --tint-hero: 32 7 19;
     --glass-gradient:
       linear-gradient(180deg, transparent 25%, rgb(var(--g-deep) / 3.5%) 35%, rgb(var(--g-deep) / 30%) 49%, rgb(var(--g-lift) / 70%) 63%, rgb(var(--g-shade) / 92%) 82%, rgb(var(--g-base) / 98%)),
       linear-gradient(180deg, transparent 39%, rgb(var(--g-sheen) / 6.5%) 54%, rgb(var(--g-sheen) / 2.5%) 66%, transparent 81%);
@@ -745,7 +750,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     top: 141px;
     width: 344px;
     height: 74px;
-    background: rgba(45, 9, 23, 0.9);
+    background: rgb(var(--tint-panel) / 90%);
   }
 
   /* ---------- Glass overlay (reusable: product cards, offers) ---------- */
@@ -993,7 +998,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .deal-kind.custom-sticker { width: 56px; height: 56px; object-fit: contain; }
   .b-family { padding: 5px 9px; border-radius: var(--radius-inner); background: var(--primary); border: 1.5px solid var(--accent); text-align: center; color: var(--white); font: 600 8px/1.2 'Poppins', sans-serif; letter-spacing: 0.08em; }
   .b-family b { display: block; color: var(--accent); font: 600 13px/1.1 'Poppins', sans-serif; letter-spacing: 0; }
-  .b-limited { top: 12px; padding: var(--space-1) var(--space-2); border: 2px solid var(--accent); border-radius: var(--radius-xs); color: var(--accent); background: rgba(33, 9, 22, 0.45); transform: rotate(-6deg); font: 600 9px/1 'Poppins', sans-serif; letter-spacing: 0.14em; }
+  .b-limited { top: 12px; padding: var(--space-1) var(--space-2); border: 2px solid var(--accent); border-radius: var(--radius-xs); color: var(--accent); background: rgb(var(--tint-deep) / 45%); transform: rotate(-6deg); font: 600 9px/1 'Poppins', sans-serif; letter-spacing: 0.14em; }
   .b-new { display: flex; border-radius: var(--radius-sm); overflow: hidden; font: 600 8px/1 'Open Sans', sans-serif; }
   .b-new span { padding: var(--space-1) var(--space-15); }
   .b-new .n { background: var(--white); color: var(--primary); }
@@ -1006,7 +1011,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .deal-price { display: flex; align-items: baseline; gap: var(--space-15); font: 400 var(--fs-body)/1.2 'Open Sans', sans-serif; color: var(--white); }
   .deal-price s { font-size: var(--fs-small); color: var(--on-dark-muted); text-decoration-thickness: 1.5px; }
   .deal-price b { font: 600 var(--fs-body-lg)/1.2 'Poppins', sans-serif; color: var(--accent); }
-  .deal-save { font: 600 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: var(--accent); }
+  .deal-save { font: 600 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: var(--accent); white-space: nowrap; }   /* "You save", amount and currency stay on one line */
   /* discounted offers keep the plain offer's body, so title and price sit on the same line; the savings text goes into the detail line */
   .offer-body.glass-variant.is-deal .offer-title { width: auto; white-space: nowrap; }
   .offer-body.glass-variant.is-deal .offer-title-row { gap: var(--space-2); }
@@ -1827,7 +1832,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .cf-actions { display: flex; gap: var(--space-3); width: 358px; opacity: 0; animation: cf-fade 300ms ease-out 2.2s both; }
   .cf-actions .cf-done { flex: 1; width: auto; opacity: 1; animation: none; display: flex; align-items: center; justify-content: center; text-decoration: none; }
   .cf-ghost { flex: 0 0 110px; height: var(--control-xl); border-radius: var(--radius-button); border: 1px solid var(--white); background: var(--ink-dark); color: var(--white); font: 600 var(--fs-body-lg)/normal 'Open Sans', sans-serif; }
-  .cf-steps { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); background: rgba(73, 15, 36, 0.06); }
+  .cf-steps { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); background: color-mix(in srgb, var(--primary) 6%, transparent); }
   /* the receipt's Order code button beside "Show this to your waiter" (owner, Dec 13): small, burgundy with a gold QR mark */
   .cf-steps-code { grid-template-columns: 1fr auto; align-items: center; gap: var(--space-3); }
   .nx-code, .so-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); font: 600 var(--fs-small)/1 'Open Sans', sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -1890,7 +1895,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .about-hl span {
     color: transparent;
     /* Longhands only: a background shorthand here would reset background-clip. */
-    background-color: rgba(73, 15, 36, 0.22);
+    background-color: color-mix(in srgb, var(--primary) 22%, transparent);
     background-image: linear-gradient(var(--primary), var(--primary));
     background-repeat: no-repeat;
     background-position: 0 0;
@@ -1966,7 +1971,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* ---------- Dots under Services and the home offers; the home offers fill their band (no gap under them) ---------- */
   .services-dots { position: absolute; left: 0; top: 294px; width: 390px; height: 8px; }
   .home-dots { position: absolute; left: 0; top: 283px; width: 390px; height: 8px; }   /* 8px under the 215px offer cards */
-  .services-dots .dot:not(.is-active), .home-dots .dot:not(.is-active) { background: rgba(73, 15, 36, 0.3); }   /* the resting dots only; the active pill keeps burgundy */
+  .services-dots .dot:not(.is-active), .home-dots .dot:not(.is-active) { background: color-mix(in srgb, var(--primary) 30%, transparent); }   /* the resting dots only; the active pill keeps burgundy */
 
   svg[data-asset-icon] { display:block; }
   [data-asset-icon="nextap-logo"] { background: url("./assets/nextap-logo.svg") center / 100% 100% no-repeat; }
@@ -2045,7 +2050,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   overflow: hidden;
 }
 .site-hero-cover { position: absolute; left: 0; right: 0; top: 205px; bottom: 0; }
-.site-hero-tint { position: absolute; inset: 0; background: rgba(32, 7, 19, 0.48); }
+.site-hero-tint { position: absolute; inset: 0; background: rgb(var(--tint-hero) / 48%); }
 /* The logo is a 111px circle (its file is 222px). It grows about its own centre: the hero's top padding and the name's
    margin each give 6px, so the name and everything under it stay where they were with the 99px logo. */
 .site-hero-logo { position: relative; width: 111px; height: 111px; border-radius: 50%; object-fit: cover; }

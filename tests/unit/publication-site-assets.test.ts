@@ -6,7 +6,7 @@ import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profil
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import {
-  LAZY_SITE_ASSET_PATHS, fingerprintSitePage, hashedSiteAsset, inlineSiteStylesheet, plainSiteAssetHtml, readSiteStylesheet,
+  LAZY_SITE_ASSET_PATHS, SITE_RTL_SHEET, fingerprintSitePage, hashedSiteAsset, inlineSiteStylesheet, plainSiteAssetHtml, readSiteStylesheet,
   storeSiteAssets, type SiteAssetSource,
 } from "../../workers/phase1-foundation/src/domain/publication-site-assets";
 
@@ -87,9 +87,15 @@ describe("content-hashed site files on a published page", () => {
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());
     for (const path of Object.values(map)) expect(routing.classify("GET", path), path).toBe("immutable");
-    // Arabic: its own sheet is hashed and the already-hashed Tajawal fonts keep their names
-    expect(html).toMatch(/href="\/profile-assets\/site\/site-rtl\.[a-f0-9]{16}\.css"/);
+    // Arabic: its own sheet is written into the head where its <link> was (owner 2026-12-15, Arabic first paint), and the
+    // already-hashed Tajawal fonts keep their names
+    expect(html).not.toMatch(/href="\/profile-assets\/site\/site-rtl[.a-f0-9]*\.css"/);
+    const rtl = /<style data-site-rtl-sheet>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
+    expect(rtl).toContain("[dir=");
+    expect(html.indexOf("<style data-site-rtl-sheet>")).toBeLessThan(html.indexOf("</head>"));
+    expect(rtl).toContain('url("/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2")');
     expect(html).toContain('href="/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2"');
+    expect(plainSiteAssetHtml(html)).toBe(renderSitePage(northsideDemoProfileAr));
   });
 
   it("keeps the old name for an unchanged file and gives a changed file a new one", async () => {
@@ -118,6 +124,14 @@ describe("content-hashed site files on a published page", () => {
     expect(plainSiteAssetHtml(page)).toBe(plain);
     expect(inlineSiteStylesheet(plain, null)).toBe(plain);
     expect(inlineSiteStylesheet(plain, "a{}</style><script>")).toBe(plain);
+    // ?lang=ar: the Arabic sheet too
+    const plainAr = renderSitePage(northsideDemoProfileAr);
+    const rtl = await readSiteStylesheet(fromPublicFolder, SITE_RTL_SHEET);
+    const pageAr = inlineSiteStylesheet(plainAr, css, rtl);
+    expect(pageAr).toContain(`<style data-site-rtl-sheet>${rtl}</style>`);
+    expect(pageAr).not.toContain('/profile-assets/site/site-rtl.css"');
+    expect(plainSiteAssetHtml(pageAr)).toBe(plainAr);
+    expect(inlineSiteStylesheet(plainAr, css, "a{}</style>")).toContain('/profile-assets/site/site-rtl.css"');
   });
 
   it("keeps the plain name of a file the deployment does not have", async () => {

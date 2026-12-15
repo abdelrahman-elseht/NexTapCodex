@@ -70,6 +70,11 @@ export function sitePalette(palette: { primary?: string | null; secondary?: stri
     `--g-shade:${triplet(scale(rgb, 0.73))}`,
     `--g-base:${triplet(scale(rgb, 0.47))}`,
     `--g-sheen:${triplet(lighten(rgb, 0.33))}`,
+    // the dark tints over the hero and card photos and under the offer text (site.css --tint-*; the template's are
+    // about 0.45, 0.62 and 0.44 of its primary)
+    `--tint-deep:${triplet(scale(rgb, 0.45))}`,
+    `--tint-panel:${triplet(scale(rgb, 0.62))}`,
+    `--tint-hero:${triplet(scale(rgb, 0.44))}`,
   ].join(";");
   const css = "<style>[fill=\"#490F24\" i]{fill:var(--primary)}[stroke=\"#490F24\" i]{stroke:var(--primary)}"
     + "[fill=\"#D7AD58\" i]{fill:var(--accent)}[stroke=\"#D7AD58\" i]{stroke:var(--accent)}"

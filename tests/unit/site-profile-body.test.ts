@@ -98,6 +98,11 @@ describe("bound site profile body", () => {
     const htmlTag = /<html[^>]*>/.exec(teal)?.[0] ?? "";
     expect(htmlTag).toContain('style="background-color:#0b3d5c;--primary:#0b3d5c;--accent:#f2b33d;--announcement:#105783;');
     expect(htmlTag).toContain("--g-base:5 29 43");
+    // the dark tints over the photos and the offer panel follow too (template mockup review, 2026-12-15)
+    expect(htmlTag).toContain("--tint-deep:5 27 41;--tint-panel:7 38 57;--tint-hero:5 27 40");
+    // and site.css draws no burgundy of its own outside the tokens
+    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
+    expect(css).not.toMatch(/rgba\(\s*(?:73,\s*15,\s*36|33,\s*9,\s*22|45,\s*9,\s*23|32,\s*7,\s*19)\b/);
     expect(teal).toContain('<meta name="theme-color" content="#0b3d5c">');
     expect(teal).toContain('[fill="#490F24" i]{fill:var(--primary)}');
     expect(teal.length - plain.length).toBeLessThan(500);

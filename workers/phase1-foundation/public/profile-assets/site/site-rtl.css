@@ -74,4 +74,7 @@ html[dir="rtl"] #vf-code { direction: ltr; text-align: right; unicode-bidi: isol
 /* Rolling numbers keep left-to-right digit order inside Arabic text (otherwise 3.60 reads as 06.3). */
 html[dir=rtl] flow-number{direction:ltr;unicode-bidi:isolate}
 html[dir="rtl"] .sheet-more { padding: 0 28px 0 0; background: linear-gradient(270deg, transparent, var(--white) 24px); }
-
+/* The About highlight fills along the text: from the right in Arabic, so the first line lights first (owner 2026-12-15). */
+html[dir="rtl"] .about-hl span { background-position: 100% 0; }
+/* Tajawal sets ج.م low beside the digits: raised to sit with the number (owner 2026-12-15; English EGP is unchanged). */
+html[dir="rtl"] .cur { vertical-align: .32em; }
