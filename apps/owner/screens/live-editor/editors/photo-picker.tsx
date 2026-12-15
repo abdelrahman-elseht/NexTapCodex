@@ -2,7 +2,7 @@
 // Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
-import { ownerGet, ownerPath, ownerRequest } from "@/apps/owner/api";
+import { ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "@/apps/owner/api";
 import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -46,6 +46,23 @@ async function cropPreview(file: File, crop: CropRect): Promise<string> {
     if (!blob) throw new Error("No preview.");
     return URL.createObjectURL(blob);
   } finally { bitmap.close(); }
+}
+
+/** Why a photo didn't upload, in words the owner can act on (job 7: every refusal said "Try a smaller photo", and over the
+ * plan's photo limit the editor then showed only "Choose a photo for the gallery."). */
+export function uploadFailureText(error: unknown, locale: Locale): string {
+  if (error instanceof OwnerMediaUploadError) {
+    return error.reason === "unsupported" ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
+      : error.reason === "too_large" ? pick(locale, "This photo is too large to prepare. Try a smaller photo.", "هذه الصورة أكبر من أن تُجهّز. جرّب صورة أصغر.")
+      : pick(locale, "This photo couldn't be prepared. Try another photo.", "تعذّر تجهيز هذه الصورة. جرّب صورة أخرى.");
+  }
+  const code = ownerRequestErrorCode(error);
+  if (code === "image_count_limit_exceeded") return pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
+    "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر.");
+  if (code === "offline") return pick(locale, "The photo did not upload because the connection dropped. Try again.", "لم تُرفع الصورة لأن الاتصال انقطع. حاول مرة أخرى.");
+  if (code === "unsupported_or_mismatched_media_type") return pick(locale, "This file type isn't supported. Use a JPEG, PNG or WebP photo.", "نوع الملف غير مدعوم. استخدم صورة JPEG أو PNG أو WebP.");
+  if (code === "feature_not_entitled" || code === "forbidden") return pick(locale, "You can't add photos here. Ask the business owner.", "لا يمكنك إضافة صور هنا. اسأل مالك النشاط.");
+  return pick(locale, "The photo did not upload. Try again, or try a smaller photo.", "لم تُرفع الصورة. حاول مرة أخرى أو جرّب صورة أصغر.");
 }
 
 function isAllowedType(value: string): value is "image/avif" | "image/webp" {
@@ -153,9 +170,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       setAssets(null);
       choose(created);
     } catch (error) {
-      setMessage(error instanceof OwnerMediaUploadError && error.reason === "unsupported"
-        ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
-        : pick(locale, "The photo did not upload. Try a smaller photo.", "لم تُرفع الصورة. جرّب صورة أصغر."));
+      setMessage(uploadFailureText(error, locale));
     } finally {
       uploaded();
       if (uploadRun.current === run) uploadRun.current += 1;
