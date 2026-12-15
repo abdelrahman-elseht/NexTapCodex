@@ -44,9 +44,19 @@ export function parseTapSummary(text: string): TapSummary | null {
   return { pageId: body.p, taps };
 }
 
-/** One Analytics Engine data point per button or item: index = page, blob1 = kind, blob2 = id, double1 = taps. */
+/** Buttons or items packed into one data point (Analytics Engine allows 20 blobs and 20 doubles a point). */
+export const TAPS_PER_POINT = 20;
+
+/**
+ * One Analytics Engine data point per summary (owner OK 2026-12-15, cost: each point is billed the same, whatever it holds):
+ * index = page, blobN = "<kind>/<id>", doubleN = its taps, for N = 1 to 20. A summary of 21 to 24 keys writes a second
+ * point. Before 2026-12-15 each key was its own point (blob1 = kind, blob2 = id, double1 = taps); the rollup reads both.
+ */
 export function writeTapSummary(dataset: AnalyticsEngineDataset, summary: TapSummary): void {
-  for (const tap of summary.taps) dataset.writeDataPoint({ indexes: [summary.pageId], blobs: [tap.kind, tap.id], doubles: [tap.count] });
+  for (let offset = 0; offset < summary.taps.length; offset += TAPS_PER_POINT) {
+    const part = summary.taps.slice(offset, offset + TAPS_PER_POINT);
+    dataset.writeDataPoint({ indexes: [summary.pageId], blobs: part.map((tap) => `${tap.kind}/${tap.id}`), doubles: part.map((tap) => tap.count) });
+  }
 }
 
 /** The UTC instant (ms) at which a local day starts in a time zone. */
@@ -96,7 +106,7 @@ const ROW_LIMIT = 20_000;
 
 /**
  * The hourly rollup. For each time zone with tracked pages, each of the last ROLLUP_CATCH_UP_DAYS whole local days that is
- * not marked done in tap_rollup_days is read from Analytics Engine (one query per zone and day) and written to
+ * not marked done in tap_rollup_days is read from Analytics Engine (a few small queries per zone and day) and written to
  * page_tap_days, then marked done. A day whose query or write fails stays undone and is tried at the next run.
  * Returns the days it wrote, as "zone day".
  */
@@ -143,14 +153,36 @@ async function rollupDay(db: D1Database, query: TapQuery, input: {
   try {
     const start = new Date(input.start).toISOString();
     const stop = new Date(input.end).toISOString();
-    const rows = await query(`SELECT index1 AS page, blob1 AS kind, blob2 AS item, SUM(double1) AS taps
-      FROM events.analyticsEngine."${dataset}" WHERE timestamp >= $start AND timestamp < $end
-      GROUP BY index1, blob1, blob2 LIMIT ${ROW_LIMIT}`, { start, end: stop });
-    if (rows.length >= ROW_LIMIT) console.error(JSON.stringify({ code: "tap_rollup_row_limit", zone, day }));
+    const from = `FROM events.analyticsEngine."${dataset}" WHERE timestamp >= $start AND timestamp < $end`;
+    const read = async (sql: string) => {
+      const rows = await query(sql, { start, end: stop });
+      if (rows.length >= ROW_LIMIT) console.error(JSON.stringify({ code: "tap_rollup_row_limit", zone, day }));
+      return rows;
+    };
+    // Every sum is weighted by _sample_interval: Analytics Engine may keep 1 point in N when writes are heavy, and each
+    // kept point then stands for N.
+    const totals = new Map<string, number>();
+    const add = (page: unknown, kind: string, item: string, taps: unknown) => {
+      const key = `${String(page ?? "")}\n${kind}\n${item}`;
+      totals.set(key, (totals.get(key) ?? 0) + Number(taps));
+    };
+    // Points written before 2026-12-15, one key each (needed only while those days are in the 3-day catch-up).
+    for (const row of await read(`SELECT index1 AS page, blob1 AS kind, blob2 AS item, SUM(_sample_interval * double1) AS taps
+      ${from} GROUP BY index1, blob1, blob2 LIMIT ${ROW_LIMIT}`)) add(row.page, String(row.kind ?? ""), String(row.item ?? ""), row.taps);
+    // Packed points: one query per slot. Slots fill in order, so the first slot no point uses ends the reading.
+    for (let slot = 1; slot <= TAPS_PER_POINT; slot++) {
+      const rows = await read(`SELECT index1 AS page, blob${slot} AS tap, SUM(_sample_interval * double${slot}) AS taps
+        ${from} AND blob${slot} != '' GROUP BY index1, blob${slot} LIMIT ${ROW_LIMIT}`);
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        const packed = /^([ap])\/(.+)$/.exec(String(row.tap ?? ""));
+        if (packed) add(row.page, packed[1]!, packed[2]!, row.taps);
+      }
+    }
     const updatedAt = new Date(now).toISOString();
-    const statements = rows.flatMap((row) => {
-      const page = String(row.page ?? ""); const kind = String(row.kind ?? ""); const item = String(row.item ?? "");
-      const taps = Math.round(Number(row.taps));
+    const statements = [...totals].flatMap(([key, sum]) => {
+      const [page = "", kind = "", item = ""] = key.split("\n");
+      const taps = Math.round(sum);
       if (!ids.has(page) || !(kind === "a" ? isTrackingActionId(item) : kind === "p" && ID.test(item)) || !Number.isFinite(taps) || taps < 1) return [];
       return [db.prepare(`INSERT INTO page_tap_days (page_id, day, kind, item_id, taps, updated_at) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (page_id, day, kind, item_id) DO UPDATE SET taps = excluded.taps, updated_at = excluded.updated_at`)
