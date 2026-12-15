@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { UPDATE_BAR_CLASS, UpdateBar } from "@/apps/owner/app-update";
 import { roleLabel } from "@/apps/owner/ui";
-import { navGroups, paletteFromNavigation } from "@/apps/owner/workspace";
+import { BranchOnlyNote, navGroups, paletteFromNavigation } from "@/apps/owner/workspace";
 import { mediaDetails, mediaTitle } from "@/apps/owner/screens/media";
 import { ownerErrorText } from "@/apps/owner/error-text";
 import { capabilityLabel, deliveryText } from "@/apps/owner/screens/collaborators";
@@ -22,6 +22,15 @@ describe("update bar", () => {
     expect(html).toContain(">Later</button>");
     expect(html).toContain(">Update</button>");
     expect(renderToStaticMarkup(<UpdateBar locale="ar" onLater={() => undefined} onUpdate={() => undefined} />)).toContain(">لاحقًا</button>");
+  });
+});
+
+describe("main page of a business with branches", () => {
+  it("says orders, stamps and order phones are per branch instead of \"couldn't be found\" (job 7)", () => {
+    const html = renderToStaticMarkup(<BranchOnlyNote locale="en" />);
+    expect(html).toContain("This is set up for each branch");
+    expect(html).toContain("Switch to a branch");
+    expect(renderToStaticMarkup(<BranchOnlyNote locale="ar" />)).toContain("يُضبط هذا لكل فرع");
   });
 });
 

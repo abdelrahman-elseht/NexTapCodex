@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useSt
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BellRing, Building2, CircleHelp, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, QrCode, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
-import { LoadingState } from "@/apps/shared/data-state";
+import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
 import type { NavigationGroup } from "@/apps/shared/types";
 import type { PaletteAction } from "@/apps/shared/action-palette";
@@ -48,6 +48,21 @@ const Help = lazy(() => import("./screens/help"));
 const CounterRingHost = lazy(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
 export { parseCatalogPriceMinor, validateOwnerCatalog } from "./screens/catalog";
+
+/** On the main page of a business with branches, orders, stamps and order phones belong to each branch (operating-pages.ts):
+ * those screens say so instead of the server's "couldn't be found" (job 7). */
+export function BranchOnlyNote({ locale }: { locale: "en" | "ar" }) {
+  return (
+    <div data-testid="owner-main" data-page="owner-branch-only">
+      <EmptyState
+        title={locale === "en" ? "This is set up for each branch" : "يُضبط هذا لكل فرع"}
+        description={locale === "en"
+          ? "Orders, loyalty stamps and order phones run at each branch. Switch to a branch at the top of the screen."
+          : "الطلبات وأختام الولاء وهواتف الطلبات تعمل في كل فرع. انتقل إلى فرع من أعلى الشاشة."}
+      />
+    </div>
+  );
+}
 
 export function navGroups(
   businessId: string,
@@ -208,6 +223,8 @@ function OwnerWorkspace({
   // The screen still reports the backend's refusal if opened directly.
   const activePage = activeBusiness?.pages.find((page) => page.pageId === pageId);
   const runsPager = activePage?.operatesInStore ?? activePage?.pageKind === "branch";
+  // Known only once the page list is read, so the note never flashes while it loads.
+  const branchOnly = Boolean(activePage) && !runsPager;
   const navigation = useMemo(
     () => navGroups(businessId, pageId, locale, runsPager),
     [businessId, pageId, locale, runsPager],
@@ -358,7 +375,7 @@ function OwnerWorkspace({
         <Route
           path="pager-devices"
           element={
-            <Suspense fallback={<LoadingState />}><PagerDevices
+            branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><PagerDevices
               businessId={businessId}
               pageId={pageId}
               locale={locale}
@@ -367,11 +384,11 @@ function OwnerWorkspace({
         />
         <Route
           path="order-history"
-          element={<Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
+          element={branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
         />
         <Route
           path="loyalty"
-          element={<Suspense fallback={<LoadingState />}><LoyaltySettings businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
+          element={branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><LoyaltySettings businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
         />
         <Route
           path="requests"
