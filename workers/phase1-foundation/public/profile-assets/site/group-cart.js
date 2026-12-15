@@ -252,13 +252,17 @@
   };
   const ui = () => {
     if (dialog) return dialog;
+    // A café on its own palette (custom properties on the html tag) gets its accent for the scan line and its dark ink
+    // for the code's panel; the template keeps its gold and burgundy.
+    const own = document.documentElement.style.getPropertyValue('--ink-dark').trim();
     const style = document.createElement('style');
     style.textContent = `.gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0 0 16vh;max-width:420px;width:calc(100% - 24px);max-height:calc(84vh - 24px);overflow:auto;text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
 .gc button{display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px solid currentColor;background:none;font:600 15px/1.2 'Open Sans',sans-serif;color:inherit}
 .gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc-cam{position:relative;margin:12px auto 0;width:fit-content;max-width:100%;border-radius:12px;overflow:hidden;outline:3px solid transparent;transition:outline-color .2s}.gc-cam video{margin:0}
 .gc-cam::after{content:'';position:absolute;left:8%;right:8%;top:10%;height:2px;border-radius:2px;background:#f3d48a;box-shadow:0 0 12px 2px rgb(243 212 138/.75);animation:gc-scan 1.6s ease-in-out infinite alternate}@keyframes gc-scan{to{top:88%}}
 .gc-cam.gc-ok{outline-color:#1f9d55}.gc-cam.gc-ok::after{content:'\\2713';inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:#1f9d55;box-shadow:none;color:#fff;font:700 34px/64px sans-serif;text-align:center;animation:gc-pop .25s ease-out}@keyframes gc-pop{from{transform:scale(.4);opacity:0}}
-.gc .gc-ok[role=status]{color:#1f9d55;font-weight:600}@media (prefers-reduced-motion:reduce){.gc-cam::after{animation:none;top:50%}}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`;
+.gc .gc-ok[role=status]{color:#1f9d55;font-weight:600}@media (prefers-reduced-motion:reduce){.gc-cam::after{animation:none;top:50%}}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`
+      + (own ? `.gc-cam::after{background:var(--accent);box-shadow:0 0 12px 2px var(--accent)}.gc-qr{background:${own}}` : '');
     document.head.append(style);
     dialog = document.createElement('dialog');
     dialog.className = 'gc';
@@ -346,7 +350,11 @@
     try { Object.defineProperty(window, 'devicePixelRatio', { value: ratio, configurable: true }); } catch { /* the screen's own ratio */ }
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     let qr;
-    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' }, ...options }); }
+    // On a café's own palette the modules run from its dark ink to its text ink: both pass 4.5:1 on cream, so the code
+    // stays dark on light, the way it scans best.
+    const css = document.documentElement.style, dark = css.getPropertyValue('--ink-dark').trim();
+    const gradient = dark ? { angle: INK.angle, stops: [[0, dark], [0.5, css.getPropertyValue('--ink').trim()], [1, dark]] } : INK;
+    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient, labels: { label: 'QR' }, ...options }); }
     finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
     // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
     canvas.width = canvas.height = Math.round(size * dpr);

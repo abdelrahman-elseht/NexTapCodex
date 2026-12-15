@@ -53,6 +53,7 @@ export function sitePalette(palette: { primary?: string | null; secondary?: stri
     `--tint-deep:${triplet(t.tint)}`,
     `--tint-panel:${triplet(t.panel)}`,
     `--tint-hero:${triplet(t.heroTint)}`,
+    `--tint-shade:${triplet(t.shade)}`,
   ].join(";");
   const css = "<style>[fill=\"#490F24\" i]{fill:var(--primary)}[stroke=\"#490F24\" i]{stroke:var(--primary)}"
     + "[fill=\"#D7AD58\" i]{fill:var(--accent)}[stroke=\"#D7AD58\" i]{stroke:var(--accent)}"

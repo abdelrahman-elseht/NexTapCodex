@@ -548,8 +548,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     --scrim: rgba(14, 9, 9, 0.68);               /* behind every window */
     --window-pad: 24px 16px 20px;                /* the centred windows (Vodafone Cash, Wi-Fi); their X sits on the 24px top line */
     --ink-dark: #2a1520;
-    /* Dark text and the plus on gold; the palette sets it too (domain/palette-colors.ts), as it does --tint-*. */
+    /* Dark text and the plus on gold, and the light shade over photos; the palette sets them too (domain/palette-colors.ts),
+       as it does --tint-*. */
     --ink: #2d0917;
+    --tint-shade: 31 15 20;
     --shadow-card: 0 2px 2.5px #d4c7b2;
     --shadow-button-elevated: inset 0 1px 0 0 rgba(255, 255, 255, 0.21),
       inset 0 0 0 1px rgba(255, 255, 255, 0.072),
@@ -921,7 +923,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     cursor: pointer;
     /* a soft blurred stand-in in the page colours, seen only until the card's photo arrives (it is drawn over it) */
     background-color: var(--secondary);
-    background-image: radial-gradient(90% 70% at 30% 25%, rgb(255 255 255 / 0.45), transparent 70%), radial-gradient(80% 60% at 75% 85%, rgb(31 15 20 / 0.12), transparent 70%);
+    background-image: radial-gradient(90% 70% at 30% 25%, rgb(255 255 255 / 0.45), transparent 70%), radial-gradient(80% 60% at 75% 85%, rgb(var(--tint-shade) / 0.12), transparent 70%);
   }
   .product-photo { border-radius: var(--radius-card); }
   .product .glass { top: 38px; }
@@ -1166,7 +1168,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .md-photo-fly .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
   /* the window's X while a morph flight runs: a copy above the flying photo (see liftClose in app.js) */
   .md-close-lift { position: absolute; left: 0; top: 0; width: var(--control-close); height: var(--control-close); margin: 0; border-radius: var(--radius-pill); background: var(--primary); color: var(--white); display: flex; align-items: center; justify-content: center; transform-origin: 0 0; pointer-events: none; z-index: 3; }
-  .md-photo-tint { position: absolute; inset: 0; background: rgba(31, 15, 20, 0.14); }
+  .md-photo-tint { position: absolute; inset: 0; background: rgb(var(--tint-shade) / 0.14); }
   @media (prefers-reduced-motion: reduce) {
     .md-dialog [data-part], .md-dialog [data-part="surface"], .md-overlay { transition: none !important; }
     .md-dialog [data-part="surface"] > :not(.sheet-photos), .md-dialog [data-part="surface"] > .sheet-foot > *, .md-dialog [data-part="surface"] .photo-dots { animation: none !important; }
@@ -1267,7 +1269,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
     scroll-snap-align: start;
     scroll-snap-stop: always;
   }
-  .photo-slide::after { content: ''; position: absolute; inset: 0; background: rgba(31, 15, 20, 0.14); }
+  .photo-slide::after { content: ''; position: absolute; inset: 0; background: rgb(var(--tint-shade) / 0.14); }
   /* until its file arrives (catalog.js): a soft tone, then the photo fades in */
   .photo-slide.is-loading { background: color-mix(in srgb, var(--primary) 12%, var(--secondary)); }
   .photo-slide.is-loading img { opacity: 0; }

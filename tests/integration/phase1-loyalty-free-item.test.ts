@@ -193,6 +193,8 @@ describe("free-item code", () => {
       expect(html).not.toContain("A free drink");
       expect(html).toContain("This page only shows a code for the cashier. No login or payment.");
       expect(html).toContain("--primary:#123456;--secondary:#ABCDEF");
+      // the celebration confetti takes the palette's own colours, with a light shade of its accent in place of the template's gold
+      expect(html).toContain('data-confetti="#123456,#ABCDEF,#cde1f5"');
       expect(html).toContain('data-api="/api/loyalty/card/loyal-branch"');
       expect(html).not.toMatch(/<input|<form/);
       expect(html).not.toMatch(/[A-Za-z0-9_-]{64}/);

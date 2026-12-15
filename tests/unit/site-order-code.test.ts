@@ -19,7 +19,7 @@ function page(deflate = false) {
   const dialog = { ...element(), open: false, showModal() { dialog.open = true; } };
   const context = createContext({
     document: {
-      documentElement: { lang: "en" },
+      documentElement: { lang: "en", style: { getPropertyValue: () => "" } },
       head: { append: () => { styles += 1; } },
       body: { append: () => undefined },
       createElement: (tag: string) => (tag === "dialog" ? dialog : element()),

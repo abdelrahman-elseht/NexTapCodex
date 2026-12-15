@@ -53,8 +53,9 @@ export interface PaletteTokens {
   inkDark: Rgb;
   /** The burgundy glass tones (site.css --g-*), as in the template's proportions. */
   gDeep: Rgb; gLift: Rgb; gShade: Rgb; gBase: Rgb; gSheen: Rgb;
-  /** site.css --tint-deep (photos, template 33 9 22), --tint-panel (offer panel, 45 9 23) and --tint-hero (32 7 19). */
-  tint: Rgb; panel: Rgb; heroTint: Rgb;
+  /** site.css --tint-deep (photos, template 33 9 22), --tint-panel (offer panel, 45 9 23), --tint-hero (32 7 19) and
+   * --tint-shade (the light shade over photos, 31 15 20). */
+  tint: Rgb; panel: Rgb; heroTint: Rgb; shade: Rgb;
 }
 
 /** Derives the tokens from a primary and accent as they are (no contrast fix; see readablePalette). */
@@ -67,6 +68,7 @@ export function paletteTokens(primary: Rgb, accent: Rgb): PaletteTokens {
     gDeep: scale(primary, 0.8), gLift: lighten(primary, 0.03), gShade: scale(primary, 0.73), gBase: scale(primary, 0.47),
     gSheen: lighten(primary, 0.33),
     tint: scale(primary, 0.45), panel: scale(primary, 0.62), heroTint: scale(primary, 0.44),
+    shade: scale(primary, 0.43),
   };
 }
 

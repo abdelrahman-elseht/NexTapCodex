@@ -106,9 +106,9 @@ describe("bound site profile body", () => {
     expect(css).not.toMatch(/rgba\(\s*(?:73,\s*15,\s*36|33,\s*9,\s*22|45,\s*9,\s*23|32,\s*7,\s*19)\b/);
     expect(teal).toContain('<meta name="theme-color" content="#0b3d5c">');
     expect(teal).toContain('[fill="#490F24" i]{fill:var(--primary)}');
-    expect(htmlTag).toContain("--primary-rgb:11 61 92;--ink:#072639;--ink-dark:#062335;--tint-rgb:6 34 51;--panel-rgb:7 38 57;--hero-tint-rgb:5 29 44");
+    expect(htmlTag).toContain("--primary-rgb:11 61 92;--ink:#072639;--ink-dark:#062335;--tint-rgb:6 34 51;--panel-rgb:7 38 57;--hero-tint-rgb:5 29 44;--shade-rgb:5 26 40");
     expect(teal).toContain('[stroke="#2D0917" i]{stroke:var(--ink)}');
-    // custom palettes only: 559 B raw, 237 B gzip (Dec 15, five more tokens for the burgundy tones site.css had as literals)
+    // custom palettes only: 579 B raw, 245 B gzip (Dec 15, six more tokens for the burgundy tones site.css had as literals; limit 600 OK'd by the owner)
     expect(teal.length - plain.length).toBeLessThan(600);
     // A bad colour never reaches the page.
     expect(withPalette("red;}</style>", "#F2B33D")).toBe(plain);

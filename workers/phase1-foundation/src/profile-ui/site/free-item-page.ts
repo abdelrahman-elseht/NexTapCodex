@@ -12,11 +12,13 @@ import type { FreeItemPage } from "../../domain/loyalty-guest";
 import { siteShareMetaTags } from "./site-share-meta";
 import { siteImageSrc } from "./site-profile-helpers";
 import { sitePageColor } from "./site-page-color";
-import { readablePair } from "../../domain/palette-colors";
+import { hexOf, isHexColor, lighten, readablePair, rgbOf } from "../../domain/palette-colors";
 
 const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 const FALLBACK_SECONDARY = "#c9a34e";
 const CONFETTI_GOLD = "#f6c945";
+/** The template's gold accents: a café on them keeps the confetti's own gold; any other accent gets a light shade of itself. */
+const GOLD_ACCENTS = new Set([FALLBACK_SECONDARY, "#d7ad58"]);
 
 const COPY = {
   en: {
@@ -137,6 +139,7 @@ export async function renderFreeItemPage(page: FreeItemPage, options: FreeItemPa
   const colours = readablePair(page.primary ?? sitePageColor, page.secondary ?? FALLBACK_SECONDARY);
   const primary = colours.primary;
   const secondary = colours.accent;
+  const sparkle = GOLD_ACCENTS.has(secondary.toLowerCase()) || !isHexColor(secondary) ? CONFETTI_GOLD : hexOf(lighten(rgbOf(secondary), 0.4));
   const name = page.businessName;
   const logoSrc = page.logo && (page.logo.mediaAssetId || page.logo.src) ? siteImageSrc(page.mediaBasePath, page.logo) : "";
   const logo = logoSrc ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="" width="48" height="48">`
@@ -161,7 +164,7 @@ export async function renderFreeItemPage(page: FreeItemPage, options: FreeItemPa
 ${share.join("\n")}
 <style>${style}</style>
 </head>
-<body data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-confetti="${primary},${secondary},${CONFETTI_GOLD}">
+<body data-api="/api/loyalty/card/${escapeHtml(encodeURIComponent(options.slug))}" data-confetti="${primary},${secondary},${sparkle}">
 <main class="card">
 <div class="brand">${logo}<span class="name">${escapeHtml(name)}</span></div>
 <h1>${escapeHtml(copy.title)}</h1>
