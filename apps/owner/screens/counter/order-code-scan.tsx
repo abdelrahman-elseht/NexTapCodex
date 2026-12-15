@@ -71,6 +71,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   const send = async () => {
     if (!order) return;
     setBusy(true);
+    setNote("");
     const answer = await counterCall<{ sent?: true; already?: true; cancelled?: true }>(`${base}/orders/scan`, order);
     setBusy(false);
     if (answer.ok) { setOrder(null); setNote(answer.data.cancelled ? tr("The guest cancelled this order. Nothing was sent.", "ألغى الضيف هذا الطلب. لم يُرسل شيء.")
@@ -98,8 +99,10 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
         <ul className="grid gap-1 text-sm">{order.items.map((item, i) => (
           <li key={i}>{item.quantity} × {item.name}{item.options?.length ? ` (${item.options.join(", ")})` : ""}</li>))}</ul>
         {order.note && <p className="text-sm text-muted-foreground">{order.note}</p>}
+        {/* why the last send failed (job 7: a 503 showed nothing, the note sat on the screen behind this one) */}
+        {note && <p role="alert" className="text-sm font-medium text-destructive">{note}</p>}
         <Button type="button" className="h-12 text-base" disabled={busy} onClick={() => void send()}>{tr("Send to the kitchen", "أرسل إلى المطبخ")}</Button>
-        <Button type="button" variant="outline" className="h-12 text-base" disabled={busy} onClick={() => setOrder(null)}>{tr("Cancel", "إلغاء")}</Button>
+        <Button type="button" variant="outline" className="h-12 text-base" disabled={busy} onClick={() => { setOrder(null); setNote(""); }}>{tr("Cancel", "إلغاء")}</Button>
       </section>
     );
   }
