@@ -18,6 +18,7 @@ import { OrderChargesEditor } from "./order-charges-editor";
 import { FooterLogoEditor } from "./footer-logo-editor";
 import { isExternalSection } from "./external-editor";
 import { VisitorMessagesEditor } from "./visitor-messages-editor";
+import { TranslateButton } from "../translations/translate-button";
 
 export function sectionTitle(section: string, locale: Locale, isNew: boolean): string {
   const titles: Record<string, [string, string]> = {
@@ -74,7 +75,19 @@ export function listTitle(section: string, locale: Locale): string {
   return pair ? pick(locale, pair[0], pair[1]) : sectionTitle(section, locale, false);
 }
 
+/** The section's editor, with the second-language button above it when the page has the language switch on. */
 export function SectionEditor({ section, ...props }: EditorProps & { section: string }) {
+  const body = sectionBody(section, props);
+  if (!body) return null;
+  return (
+    <>
+      <TranslateButton section={section} {...props} />
+      {body}
+    </>
+  );
+}
+
+function sectionBody(section: string, props: EditorProps) {
   switch (section) {
     case "profile-hero": return <HeroEditor {...props} />;
     case "profile-footer": return <FooterLogoEditor {...props} />;

@@ -21,4 +21,5 @@ Route entry: `live-editor-screen.tsx` (default export, lazy-loaded from `apps/ow
 - `publish.ts`: whole-page publish request; maps `profile_view_invalid` and its `missing` fields to sections the owner can open.
 - `copy.ts`: English and Arabic helper.
 - `editors/`: one editor body per section group; see [editors index](editors/INDEX.md).
+- `translations/`: the page's second language: the Arabic text / English text button at the top of each section editor (with the Arabic and English button on), its morph panel with per-section keywords and suggestions; see [translations index](translations/INDEX.md).
 - Self-saving editors (catalog, offers, Wi-Fi form) do not use the profile draft; they are routed by `editors/external-editor.tsx`.

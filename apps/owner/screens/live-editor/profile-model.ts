@@ -85,6 +85,9 @@ export type ProfileModel = {
   orderDeals?: OrderDeal[] | undefined;
   /** True when the owner unticked "whole-order discounts add up": only the biggest one applies. */
   orderDealsBestOnly?: boolean | undefined;
+  /** Shows the Arabic/English button on the page (off when unset). The other language's text sits beside each field as
+   * `i18n: { en?: {...}, ar?: {...} }` (translations/translation-fields.ts; Worker: domain/profile-translations.ts). */
+  languageSwitch?: boolean | undefined;
   [extra: string]: unknown;
 };
 

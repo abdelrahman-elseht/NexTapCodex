@@ -18,10 +18,10 @@ import { validatePublishableProfile } from "./profile-validation";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
 import { resolveProfilePresentation } from "./profile-presentation";
 import { resolveQuickActionsPerRow } from "./profile-quick-actions";
-import { assetsSource, fingerprintSitePage, storeSiteAssets } from "./publication-site-assets";
-import { mediaFileExtension, queueStaticPageStatement, refreshStaticPage, staticLanguagePageKey, staticPageKey, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
+import { assetsSource, storeSiteAssets } from "./publication-site-assets";
+import { languagePageManifest, renderPublicationPages, storeLanguagePage } from "./publication-pages";
+import { mediaFileExtension, queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
 import { publicProfileUrlForSlug } from "./public-page-url";
-import { languageSwitchOn, otherLanguage, translatedProfile, withoutTranslations, type PageLanguage } from "./profile-translations";
 import {
   addOfferPublicationMedia, applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia,
   transformOfferMedia, transformProfileMedia,
@@ -213,45 +213,19 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     catalog: effective.catalog,
   };
   if (effective.catalog) effective.profile.liveOffers = liveOffersOf(effective.catalog);
-  // The language switch (owner's setting): the page is written in its own language at b/<slug> and in the other one at
-  // b/<slug>/<language>, each linking to the other. Off: one page, as before, with no switch and no second-language text.
-  const pageLanguage = effective.profile.language;
-  const secondLanguage = languageSwitchOn(effective.profile) ? otherLanguage(pageLanguage) : null;
-  const renderPage = async (model: BusinessProfileViewModel, language: PageLanguage | null = null) => {
-    const url = publicProfileUrlForSlug(env, page.slug);
-    let rendered: string;
-    try {
-      rendered = template.renderProfile(model, {
-        catalog: effective.catalog,
-        // Live orders to the cashier (the pager) are tier 3 and up; a tier 2 page's dine-in cart shows the waiter's order code.
-        publicPageSlug: page.operates === 1 && tierHasFeature(page.plan_tier, "cashierRing") ? page.slug : null,
-        // The link preview's og:url and og:image need the public origin; without it the page carries the text tags only.
-        pageUrl: url && language ? `${url}/${language}` : url,
-      });
-    } catch {
-      // loadProfile only checks the stored shape; a profile the template cannot render is invalid input, not a server fault.
-      throw new DomainError("profile_view_invalid", 422);
-    }
-    // The page names its site CSS, JS and fonts by content hash; those files are kept in R2 next to the page (never
-    // overwritten), so this version keeps loading exactly these files offline and after later deploys.
-    const assets = await fingerprintSitePage(rendered, assetsSource(env.ASSETS));
-    const encoded = new TextEncoder().encode(assets.html);
-    return { assets, bytes: encoded, sha256: await sha256Hex(encoded) };
-  };
-  const primaryModel = withoutTranslations(effective.profile);
-  if (secondLanguage) primaryModel.languageSwitchHref = `/${staticLanguagePageKey(page.slug, secondLanguage)}#lang`;
-  const primary = await renderPage(primaryModel);
-  const siteAssets = primary.assets;
-  const bytes = primary.bytes;
-  const sha256 = primary.sha256;
-  let second: { language: PageLanguage; key: string; bytes: Uint8Array<ArrayBuffer>; sha256: string; files: typeof siteAssets.files } | null = null;
-  if (secondLanguage) {
-    const model = translatedProfile(effective.profile, secondLanguage);
-    model.languageSwitchHref = `/${staticPageKey(page.slug)}#lang`;
-    const rendered = await renderPage(model, secondLanguage);
-    second = { language: secondLanguage, key: `${manifestPrefix}/${secondLanguage}/${rendered.sha256}.html`,
-      bytes: rendered.bytes as Uint8Array<ArrayBuffer>, sha256: rendered.sha256, files: rendered.assets.files };
-  }
+  // The page in its own language and, with the owner's language switch on, the other one (publication-pages.ts).
+  const { primary, second } = await renderPublicationPages({
+    slug: page.slug, profile: effective.profile, manifestPrefix, pageUrl: publicProfileUrlForSlug(env, page.slug), assets: env.ASSETS,
+    render: (model, pageUrl) => template.renderProfile(model, {
+      catalog: effective.catalog,
+      // Live orders to the cashier (the pager) are tier 3 and up; a tier 2 page's dine-in cart shows the waiter's order code.
+      publicPageSlug: page.operates === 1 && tierHasFeature(page.plan_tier, "cashierRing") ? page.slug : null,
+      // The link preview's og:url and og:image need the public origin; without it the page carries the text tags only.
+      pageUrl,
+    }),
+  });
+  const { files: siteFiles, bytes, sha256 } = primary;
+  const languageManifest = languagePageManifest(siteFiles, second);
   const publicationId = crypto.randomUUID();
   const htmlKey = `${manifestPrefix}/${sha256}.html`;
   const catalogValue = effective.catalog ? JSON.stringify(effective.catalog) : null;
@@ -274,25 +248,22 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     artifacts: [
       { key: htmlKey, contentType: "text/html; charset=utf-8", byteLength: bytes.byteLength, sha256 },
       ...(wifiQrArtifact ? [{ key: wifiQrArtifact.key, contentType: "image/svg+xml", byteLength: wifiQrArtifact.bytes.byteLength, sha256: wifiQrArtifact.sha256 }] : []),
-      ...siteAssets.files.map((file) => ({ key: file.key, contentType: file.contentType, byteLength: file.bytes.byteLength, sha256: file.sha256 })),
-      ...(second ? [{ key: second.key, contentType: "text/html; charset=utf-8", byteLength: second.bytes.byteLength, sha256: second.sha256 }] : []),
-      ...(second ? second.files.filter((file) => !siteAssets.files.some((own) => own.key === file.key))
-        .map((file) => ({ key: file.key, contentType: file.contentType, byteLength: file.bytes.byteLength, sha256: file.sha256 })) : []),
+      ...siteFiles.map((file) => ({ key: file.key, contentType: file.contentType, byteLength: file.bytes.byteLength, sha256: file.sha256 })),
+      ...languageManifest.artifacts,
     ],
     // The same page in the other language, written at b/<slug>/<language> while this publication is live (public-static-host.ts).
-    languagePage: second ? { language: second.language, key: second.key, byteLength: second.bytes.byteLength, sha256: second.sha256 } : null,
+    languagePage: languageManifest.languagePage,
     catalog: catalog && catalogKey && catalogSha && catalogBytes
       ? { revision: catalog.revision, key: catalogKey, contentType: "application/json", byteLength: catalogBytes.byteLength, sha256: catalogSha }
       : null,
     media: mediaEntries,
   };
-  await storeSiteAssets(env.PUBLIC_OUTPUT, siteAssets.files);
-  if (second) await storeSiteAssets(env.PUBLIC_OUTPUT, second.files);
+  await storeSiteAssets(env.PUBLIC_OUTPUT, siteFiles);
   // The service worker and the other plain files the page loads from the static host. Not fatal: the page works without them online.
   await storeSharedStaticFiles(env, assetsSource(env.ASSETS)).catch((error: unknown) =>
     console.error(JSON.stringify({ code: "static_shared_files_failed", reason: error instanceof Error ? error.message : "unknown" })));
   await writeAndVerify(env.PUBLIC_OUTPUT, htmlKey, bytes, sha256, "text/html; charset=utf-8");
-  if (second) await writeAndVerify(env.PUBLIC_OUTPUT, second.key, second.bytes, second.sha256, "text/html; charset=utf-8");
+  await storeLanguagePage(env.PUBLIC_OUTPUT, second);
   if (wifiQrArtifact) await writeAndVerify(env.PUBLIC_OUTPUT, wifiQrArtifact.key, wifiQrArtifact.bytes, wifiQrArtifact.sha256, "image/svg+xml");
   if (catalogBytes && catalogKey && catalogSha) {
     await writeAndVerify(env.PUBLIC_OUTPUT, catalogKey, catalogBytes, catalogSha, "application/json");

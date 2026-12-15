@@ -34,7 +34,8 @@ import tapsRouter from "./taps";
 import { counterGate } from "./owner-counter";
 import { readOwnerPhotoBody } from "./owner-media";
 import { demoPageUrl, localDemoPage } from "./local-demo-page";
-import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticLanguagePageKey, staticPageKey } from "../domain/public-static-host";
+import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticPageKey } from "../domain/public-static-host";
+import { staticLanguagePageKey } from "../domain/public-static-language";
 import { serveStaticObject } from "../domain/public-static-serve";
 
 type App = { Bindings: Env; Variables: AppVariables };

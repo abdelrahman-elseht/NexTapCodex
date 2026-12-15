@@ -68,6 +68,9 @@ describe("staff Worker standing in for the static host", () => {
 
   it("maps only the static host's own paths to keys", () => {
     expect(publicStaticKey("/b/test-cafe")).toBe("b/test-cafe");
+    expect(publicStaticKey("/b/test-cafe/ar")).toBe("b/test-cafe/ar");
+    expect(publicStaticKey("/b/test-cafe/en")).toBe("b/test-cafe/en");
+    expect(publicStaticKey("/b/test-cafe/fr")).toBeNull();
     expect(publicStaticKey("/media/biz-1/page-1/abc.avif")).toBe("media/biz-1/page-1/abc.avif");
     expect(publicStaticKey("/catalogs/page-1/current.json")).toBe("catalogs/page-1/current.json");
     expect(publicStaticKey("/profile-assets/site/assets/app.0123456789abcdef.js")).toBe("profile-assets/site/assets/app.0123456789abcdef.js");
