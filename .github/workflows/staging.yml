@@ -9,6 +9,8 @@
 # copy; restore-apply WRITES one café's rows back to a backup, and only when confirm repeats the slug. The repository is
 # public, so exports never go to artifacts or logs: they stay in the private bucket, and export links are never printed.
 name: Staging
+# The run's title names its action, so the daily backup check (backup-check.yml) can find last night's backup run.
+run-name: Staging ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'deploy' }}
 
 on:
   push:

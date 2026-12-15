@@ -1,0 +1,55 @@
+# Daily backup check (plan "Nightly backup timer", step 2; scripts/release/backup-check.mjs). Finds last night's
+# successful "Staging backup" run, downloads its export from the private bucket to the runner's temp folder, checks that it
+# unzips and holds tables, and deletes it. A missing, empty or broken backup fails the run, so GitHub emails the owner.
+# READ-ONLY: it reads the run list and one backup file; it writes nothing to Cloudflare. The log is public, so it prints
+# only the run number, sizes and a table count, and hides any link Wrangler prints.
+# Started each morning by timers.yml (which lives on the default branch) on release/staging; by hand; or on a demo-branch
+# push whose message has [backupcheck].
+name: Backup check
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [claude/project-thread-yl8kz5]
+permissions:
+  contents: read
+  actions: read
+concurrency: { group: backup-check, cancel-in-progress: false }
+jobs:
+  check:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[backupcheck]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      GITHUB_TOKEN: ${{ github.token }}
+      BUCKET: nextap-staging-backups
+      BACKUP_REF: release/staging
+      BACKUP_MAX_HOURS: "30"
+      WRANGLER_SEND_METRICS: "false"
+    defaults:
+      run:
+        shell: bash --noprofile --norc -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Find last night's backup run
+        id: run
+        run: echo "id=$(node scripts/release/backup-check.mjs pick)" >> "$GITHUB_OUTPUT"
+      - name: Read the backup from the private bucket and check it (read-only)
+        env:
+          RUN_ID: ${{ steps.run.outputs.id }}
+        run: |
+          echo "$RUN_ID" | grep -Eq '^[0-9]+$' || { echo "::error::no backup run id"; exit 1; }
+          file="$RUNNER_TEMP/backup-check.sql.gz"
+          trap 'rm -f "$file"' EXIT
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" r2 object get "$BUCKET/d1/$RUN_ID.sql.gz" --file "$file" --remote 2>&1 | sed -E 's#https?://[^[:space:]]+#[link hidden]#g'
+          [ -s "$file" ] || { echo "::error::Backup d1/$RUN_ID.sql.gz is missing or empty in $BUCKET."; exit 1; }
+          echo "Backup run $RUN_ID:" >> "$GITHUB_STEP_SUMMARY"
+          node scripts/release/backup-check.mjs verify "$file"
