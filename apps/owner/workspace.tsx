@@ -1,5 +1,5 @@
 // Owns owner workspace navigation and route composition.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BellRing, Building2, CircleHelp, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, QrCode, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
@@ -200,7 +200,8 @@ function OwnerWorkspace({
       setDiscoveryError(asError(error));
     }
   }
-  useEffect(() => {
+  // A layout effect runs before the screens' own effects, so their first requests wait for these fences (api.ts).
+  useLayoutEffect(() => {
     void loadContextOptions();
   }, []);
   // Pager devices are offered on pages that run in-store: each branch, or the main page of a business with no branches.

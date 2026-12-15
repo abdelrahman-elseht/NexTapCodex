@@ -58,17 +58,19 @@ export function watchOwnerAppUpdates(container: Container, doc: Pick<Document, "
 }
 
 const words = {
-  en: { text: "A new version of NexTap is ready.", button: "Update" },
-  ar: { text: "نسخة جديدة من NexTap جاهزة.", button: "تحديث" },
+  en: { text: "A new version of NexTap is ready.", button: "Update", later: "Later" },
+  ar: { text: "نسخة جديدة من NexTap جاهزة.", button: "تحديث", later: "لاحقًا" },
 };
 
-/** Sits at the bottom, never over the header's menu button. On phones it stays above the round quick-actions button
+/** Sits at the bottom, never over the header's menu button; its Later button hides it (it covered the guest cart in tests). On phones it stays above the round quick-actions button
  * (bottom 1rem, 3.5rem tall, shown below md); from md up that button is hidden, so the bar sits at the bottom edge. */
 export const UPDATE_BAR_CLASS = "fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center gap-3 rounded-lg border bg-background p-3 text-sm shadow-lg md:bottom-[calc(0.75rem+env(safe-area-inset-bottom))]";
 
 export function AppUpdateBanner({ locale }: { locale: "en" | "ar" }) {
   const [updates, setUpdates] = useState<OwnerAppUpdates | null>(null);
   const [ready, setReady] = useState(false);
+  // Later hides the bar until the app opens again, so it never stays over the cart or other bottom controls.
+  const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
     // `vite dev` has no hashed files, so the worker is registered only by "Connect this device" there, as before.
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
@@ -93,12 +95,18 @@ export function AppUpdateBanner({ locale }: { locale: "en" | "ar" }) {
       active?.stop();
     };
   }, []);
-  if (!ready) return null;
+  if (!ready || dismissed) return null;
+  return <UpdateBar locale={locale} onLater={() => setDismissed(true)} onUpdate={() => (updates ? updates.applyUpdate() : window.location.reload())} />;
+}
+
+/** The bar itself: the message, Later (hides it until the app opens again) and Update. */
+export function UpdateBar({ locale, onLater, onUpdate }: { locale: "en" | "ar"; onLater: () => void; onUpdate: () => void }) {
   const t = words[locale];
   return (
     <div role="status" data-testid="owner-app-update" className={UPDATE_BAR_CLASS}>
       <span className="flex-1">{t.text}</span>
-      <Button size="sm" onClick={() => (updates ? updates.applyUpdate() : window.location.reload())}>{t.button}</Button>
+      <Button size="sm" variant="ghost" onClick={onLater}>{t.later}</Button>
+      <Button size="sm" onClick={onUpdate}>{t.button}</Button>
     </div>
   );
 }

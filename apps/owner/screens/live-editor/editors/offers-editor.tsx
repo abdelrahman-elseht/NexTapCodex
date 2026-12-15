@@ -13,7 +13,7 @@ import { Chips, Field } from "./controls";
 import { TEXT_LIMITS, offerDescriptionMax } from "../text-limits";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
-import { endOffer, listOffers, saveOffer, type OfferBadge, type OfferSchedule } from "./offers-api";
+import { endOffer, listOffers, offerWindowFor, saveOffer, type OfferBadge, type OfferSchedule } from "./offers-api";
 import { currencyLabel } from "./currency";
 import { PhotoPicker } from "./photo-picker";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
@@ -81,6 +81,30 @@ export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "d
     ...(details ? { details } : {}),
     ...(options.length ? { options } : {}),
   };
+}
+
+/**
+ * The message for products the draft shares with another running offer, or null. The owner removes them there (or ends
+ * that offer) first, so no offer is ever left with text and a price that no longer match its items.
+ */
+export function offerConflict(productIds: readonly string[], window: { startsAtUtc: string; endsAtUtc: string }, offers: readonly Pick<OfferSchedule, "id" | "draft" | "startsAtUtc" | "endsAtUtc">[], editingId: string | null, productName: (id: string) => string, locale: "en" | "ar"): string | null {
+  const start = Date.parse(window.startsAtUtc);
+  const end = Date.parse(window.endsAtUtc);
+  for (const other of offers) {
+    if (other.id === editingId) continue;
+    // as the server checks it (schedules.ts hasScheduleOverlap): only offers whose times overlap share products
+    const otherStart = other.startsAtUtc ? Date.parse(other.startsAtUtc) : -Infinity;
+    const otherEnd = other.endsAtUtc ? Date.parse(other.endsAtUtc) : Infinity;
+    if (!(otherStart < end && otherEnd > start)) continue;
+    const shared = other.draft.productIds.filter((id) => productIds.includes(id));
+    if (shared.length === 0) continue;
+    const names = shared.map(productName).join(pick(locale, ", ", "، "));
+    const offerName = other.draft.title || other.draft.productIds.map(productName).join(pick(locale, " + ", " + "));
+    return pick(locale,
+      `${names} is already in the offer "${offerName}". Remove it there or end that offer first, so its text and price still match.`,
+      `${names} موجود بالفعل في عرض "${offerName}". أزله من هناك أو أنهِ ذلك العرض أولًا، حتى يبقى نصه وسعره مطابقين.`);
+  }
+  return null;
 }
 
 /** The "Ready in" minutes saved on an offer, as the owner typed them; empty when the offer has none. */
@@ -162,16 +186,11 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
     } catch (reason) {
       return setError(asError(reason).message);
     }
+    // A product can be in one offer only. Saving used to take it out of the other offer silently, which left that offer's
+    // title, description and price describing items it no longer had; now the owner chooses what to change.
+    const conflict = offerConflict(draft.productIds, offerWindowFor(editing.offer, undefined, new Date()), offers!, editing.offer?.id ?? null, productName, locale);
+    if (conflict) return setError(conflict);
     try {
-      // A product can be in one offer only: take the chosen products out of any other offer first.
-      for (const other of offers!) {
-        if (other.id === editing.offer?.id) continue;
-        const overlap = other.draft.productIds.filter((id) => draft!.productIds.includes(id));
-        if (overlap.length === 0) continue;
-        const remaining = other.draft.productIds.filter((id) => !overlap.includes(id));
-        if (remaining.length > 0) await saveOffer(ctx, other, { ...other.draft, productIds: remaining });
-        else await endOffer(ctx, other);
-      }
       await saveOffer(ctx, editing.offer, draft);
       onSaved();
     } catch (reason) {
