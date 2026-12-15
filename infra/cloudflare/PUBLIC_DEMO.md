@@ -9,7 +9,7 @@ Owner decision 2026-12-12: a public demo link that anyone can open with no sign-
 | `nextap-public-demo-staff` | staff app, customer page (`/local/preview/site`), its waiter scan page (`/b/synthetic-profile/waiter`) | staff `test-admin` |
 | `nextap-public-demo-owner` | owner app (`/owner/`), customer page | owner `local-browser-owner` (`owner@example.test`) |
 
-The demo's page `synthetic-profile` is never published, so `/local/live/b/synthetic-profile` answers 404 there; the waiter page is drawn from the same Northside content as `/local/preview/site` and needs no publication (Dec 15).
+Both Workers run first for `/profile-assets/*`, as staging's staff Worker does, because a page's content-hashed site files (the waiter page's cart scripts) are in R2, not in the assets folder; without it the assets layer answered them with the app's `index.html` (Dec 15). The demo's page `synthetic-profile` is never published, so `/local/live/b/synthetic-profile` answers 404 there; the waiter page is drawn from the same Northside content as `/local/preview/site` and needs no publication (Dec 15).
 
 Both use the demo's own resources and nothing else: D1 `nextap-public-demo`, R2 `nextap-public-demo-public-output` and `nextap-public-demo-private-media`, KV `nextap-public-demo-cache`. They have no crons, no mail keys (invitation emails are never sent), no cache-purge token, no GA4 and no pager push keys.
 

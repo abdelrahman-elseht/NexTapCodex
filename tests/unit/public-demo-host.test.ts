@@ -24,6 +24,19 @@ describe("public demo front door", () => {
     expect(isOwnerAppPage(new Request("https://demo.test/owner/x", { method: "POST", headers: html }))).toBe(false);
   });
 
+  it("serves a page's content-hashed site file from R2, where publication stored it (Dec 15)", async () => {
+    const path = "/profile-assets/site/cart-order.0123456789abcdef.js";
+    const stored = new Map([[path.slice(1), "globalThis.x = 1;"]]);
+    const env = { APP_ENV: "local", LOCAL_TEST_AUTH: "true", DEMO_APP: "staff",
+      PUBLIC_OUTPUT: { get: async (key: string) => (stored.has(key) ? { arrayBuffer: async () => new TextEncoder().encode(stored.get(key)).buffer } : null) },
+      ASSETS: { fetch: async () => new Response("<!doctype html>app", { headers: { "content-type": "text/html" } }) } };
+    const context = { waitUntil() {}, passThroughOnException() {} } as never;
+    const served = await demoHost.fetch(new Request(`https://demo.test${path}`), env as never, context);
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toContain("javascript");
+    expect(await served.text()).toBe("globalThis.x = 1;");
+  });
+
   it("answers nothing unless the Worker is in local test mode with a demo app set", async () => {
     const request = new Request("https://demo.test/health");
     const context = { waitUntil() {}, passThroughOnException() {} } as never;
@@ -36,6 +49,15 @@ describe("public demo front door", () => {
 
 describe("public demo Workers' config", () => {
   const config = (app: string) => demoWranglerConfig(app, { date: "2026-11-27", configDir: process.cwd() + "/.wrangler/demo-hosted/" + app });
+
+  it("runs the Worker first for every hashed site file, so the assets layer never answers one with the app's page", () => {
+    const covered = (rules: string[], path: string) => rules.some((rule) => new RegExp(`^${rule.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`).test(path));
+    for (const app of ["staff", "owner"]) {
+      const rules = config(app).assets.run_worker_first as string[];
+      for (const path of ["/profile-assets/site/cart-order.0123456789abcdef.js", "/profile-assets/profile-cart-routing.0123456789abcdef.js",
+        "/profile-assets/site/catalog-data.0123456789abcdef.js", "/b/synthetic-profile/waiter"]) expect(covered(rules, path), `${app} ${path}`).toBe(true);
+    }
+  });
 
   it("names only the demo's own resources, with no crons, no mail keys and no cache purge", () => {
     for (const app of ["staff", "owner"]) {
