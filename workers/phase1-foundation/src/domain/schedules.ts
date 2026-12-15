@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { COUNTED_IMAGE_SQL, getEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, assertImageLimit, getEntitlements } from "./entitlements";
 import { offerImageIds, offerProductIds, validateOfferProducts } from "./schedule-offers";
 import { readIdempotentResult, requestDigest } from "./operations";
 import { normalizeInstant, validateScheduleInput } from "./schedule-validation";
@@ -128,7 +128,7 @@ async function checkOfferImages(db: D1Database, input: SaveScheduleInput): Promi
     .bind(input.pageId, offerReferencePrefix(input.id)).all<{ media_asset_id: string }>();
   const unique = new Set((others.results ?? []).map((row) => row.media_asset_id));
   for (const id of ids) unique.add(id);
-  if (unique.size > limit) throw new DomainError("image_count_limit_exceeded", 409);
+  await assertImageLimit(db, input.pageId, unique.size, limit);
   return ids;
 }
 

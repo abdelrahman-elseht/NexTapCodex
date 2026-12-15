@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { COUNTED_IMAGE_SQL, getBusinessEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
@@ -459,17 +459,18 @@ async function validateImageOwnership(
 ): Promise<void> {
   const ids = [...new Set(products.flatMap(productImageIds))];
   if (ids.length) {
-    const placeholders = ids.map(() => "?").join(", ");
+    // the ids as one JSON value: D1 takes 100 values per statement, and a menu can have more photos (job 7: 99 photos failed)
     const rows = await db.prepare(`SELECT id FROM media_assets WHERE page_id = ? AND business_id = ? AND privacy = 'private'
-      AND media_role IN ('original','draft') AND deleted_at IS NULL AND id IN (${placeholders})`)
-      .bind(pageId, businessId, ...ids).all<{ id: string }>();
+      AND media_role IN ('original','draft') AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`)
+      .bind(pageId, businessId, JSON.stringify(ids)).all<{ id: string }>();
     if ((rows.results ?? []).length !== ids.length) throw new DomainError("invalid_catalog_media", 400);
   }
+  // the page's other counted photos (logo and cover do not count, as in every other limit check)
   const existing = await db.prepare(`SELECT DISTINCT media_asset_id FROM page_media_references
-    WHERE page_id = ? AND reference_key NOT LIKE 'catalog:%'`).bind(pageId).all<{ media_asset_id: string }>();
+    WHERE page_id = ? AND reference_key NOT LIKE 'catalog:%' AND ${COUNTED_IMAGE_SQL}`).bind(pageId).all<{ media_asset_id: string }>();
   const unique = new Set((existing.results ?? []).map((row) => row.media_asset_id));
   for (const id of ids) unique.add(id);
-  if (maxPageImages !== null && unique.size > maxPageImages) throw new DomainError("image_count_limit_exceeded", 409);
+  await assertImageLimit(db, pageId, unique.size, maxPageImages);
 }
 
 async function requireCatalog(db: D1Database, businessId: string) {

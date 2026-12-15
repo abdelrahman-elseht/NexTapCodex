@@ -1,7 +1,7 @@
 // Owns draft section persistence and media-reference updates; excludes route authorization and profile-view field semantics.
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { COUNTED_IMAGE_SQL, UNCOUNTED_IMAGE_KEYS, getEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, UNCOUNTED_IMAGE_KEYS, assertImageLimit, getEntitlements } from "./entitlements";
 import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-quick-actions";
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
 import { validateProfileVisitorSettings } from "./profile-visitor-settings";
@@ -167,9 +167,7 @@ async function sectionReferenceStatements(
     WHERE page_id = ? AND reference_key NOT LIKE ? AND ${COUNTED_IMAGE_SQL}`).bind(input.pageId, `section:${input.sectionKind}:%`).all<{ media_asset_id: string }>();
   const uniqueAssets = new Set((nonSectionIds.results ?? []).map((row) => row.media_asset_id));
   for (const id of countedIds) uniqueAssets.add(id);
-  if (imageLimit !== null && uniqueAssets.size > imageLimit) {
-    throw new DomainError("image_count_limit_exceeded", 409);
-  }
+  await assertImageLimit(db, input.pageId, uniqueAssets.size, imageLimit);
   for (const id of desiredIds) {
     const media = await db.prepare(`SELECT id FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ?
       AND privacy = 'private' AND deleted_at IS NULL`).bind(id, input.businessId, input.pageId).first<{ id: string }>();

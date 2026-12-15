@@ -24,6 +24,8 @@ describe("owner plan and usage", () => {
     [79, "text-primary", null],
     [80, "text-amber-600", "You have used most of your image limit."],
     [100, "text-destructive", "Image limit reached. New uploads are blocked."],
+    // over the limit after a move to a lower tier: edits still save, a new photo waits for removals (job 7 item 3)
+    [102, "text-destructive", "Your page has 2 more photos than this plan allows. You can still edit it; to add a photo, remove 3 first."],
   ] as const)("shows the expected image usage state at %i%%", (imageUsage, color, warning) => {
     const markup = renderPlan({ ...tierTwoPlan, imageUsage });
     const meter = markup.match(/<svg\b[^>]*role="meter"[^>]*>[\s\S]*?<\/svg>/)?.[0];

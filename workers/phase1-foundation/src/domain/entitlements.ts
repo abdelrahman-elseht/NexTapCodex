@@ -76,6 +76,18 @@ export const UNCOUNTED_IMAGE_KEYS = ["section:profile-view:root.logo", "section:
 /** SQL condition on page_media_references for rows that count toward the image limit. */
 export const COUNTED_IMAGE_SQL = `reference_key NOT IN (${UNCOUNTED_IMAGE_KEYS.map((key) => `'${key}'`).join(",")})`;
 
+/**
+ * A save over the page's image limit: refused only when it adds to the page's counted photos. A page already over its
+ * limit (after a move to a lower tier) can still save text, hours and swapped photos, but never gains one (job 7 item 3).
+ * after: the page's counted photos once the save lands.
+ */
+export async function assertImageLimit(db: D1Database, pageId: string, after: number, limit: number | null): Promise<void> {
+  if (limit === null || after <= limit) return;
+  const now = await db.prepare(`SELECT COUNT(DISTINCT media_asset_id) AS count FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL}`)
+    .bind(pageId).first<{ count: number }>();
+  if (after > (now?.count ?? 0)) throw new DomainError("image_count_limit_exceeded", 409);
+}
+
 export function getEntitlements(planTier: string | null | undefined): PlanEntitlements {
   if (!planTier || !Object.hasOwn(plans, planTier)) throw new DomainError("image_plan_unconfigured", 409);
   return plans[planTier as PlanTier];

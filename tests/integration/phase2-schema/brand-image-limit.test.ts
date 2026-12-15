@@ -9,8 +9,9 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { updateBusinessBrandSettings, getBusinessBrandSettings } from "../../../workers/phase1-foundation/src/domain/staff-brand";
 import { addPageMediaReference, countDistinctPageImages } from "../../../workers/phase1-foundation/src/domain/media";
 import { getBusinessPlanUsage } from "../../../workers/phase1-foundation/src/domain/entitlements";
-import { createSection } from "../../../workers/phase1-foundation/src/domain/drafts";
+import { createSection, updateSection } from "../../../workers/phase1-foundation/src/domain/drafts";
 import { cancelSchedule, saveScheduleDraft } from "../../../workers/phase1-foundation/src/domain/schedules";
+import { saveCatalog } from "../../../workers/phase1-foundation/src/domain/catalog";
 
 const migrationDirectory = resolve("infra/cloudflare/d1/migrations");
 
@@ -113,6 +114,45 @@ describe("photos against the tier image limit", () => {
     await cancelSchedule(db, { businessId: "limit-biz", pageId: "limit-page", actorId: "owner-1", id: "breakfast",
       expectedRevision: again.revision, expectedGeneration: again.generation, cancelledAt: new Date().toISOString(), idempotencyKey: "cancel-breakfast" });
     expect(await countDistinctPageImages(db, "limit-page")).toBe(34);
+  });
+
+  it("lets a page over its limit after a move to a lower tier save its text and swap photos, but never add one (job 7 item 3)", async () => {
+    await db.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='limit-biz'").run();
+    const gallery = (ids: number[], title = "Cafe") => ({ title, gallery: ids.map((i) => ({ src: "", alt: `Photo ${i}`, mediaAssetId: `photo-${i}` })) });
+    // 30 photos elsewhere on the page and 7 in the gallery
+    for (let i = 0; i < 30; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
+    const first = Array.from({ length: 7 }, (_, i) => 30 + i);
+    const base = { pageId: "limit-page", businessId: "limit-biz", sectionKind: "profile-view", actorId: "owner-1" };
+    let revision = await createSection(db, { ...base, position: 0, expectedRevision: 1, content: gallery(first) });
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(37);
+    // the staff moved the page to tier 1 (35 photos): 37 stay
+    await db.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='limit-biz'").run();
+    // a text change saves; so does a photo swapped for another (still 37), and one taken out (36)
+    revision = await updateSection(db, { ...base, expectedRevision: revision, content: gallery(first, "New name") });
+    revision = await updateSection(db, { ...base, expectedRevision: revision, content: gallery([...first.slice(0, 6), 37]) });
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(37);
+    revision = await updateSection(db, { ...base, expectedRevision: revision, content: gallery(first.slice(0, 6)) });
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(36);
+    // a photo added back over the limit is refused, and nothing changed
+    await expect(updateSection(db, { ...base, expectedRevision: revision, content: gallery(first) })).rejects.toMatchObject({ code: "image_count_limit_exceeded" });
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(36);
+  });
+
+  it("saves a menu with 99 photos (D1 takes 100 values per statement), and a page logo does not count (job 7 MED)", async () => {
+    await db.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='limit-biz'").run();
+    await db.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('limit-page',1,'now')").run();
+    const insert = db.prepare(`INSERT INTO media_assets
+      (id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
+      VALUES (?,'limit-biz','limit-page','private','original',?,'image/avif',1,?,'now')`);
+    await db.batch(Array.from({ length: 99 }, (_, i) => insert.bind(`menu-${i}`, `private/limit-biz/limit-page/menu-${i}`, "c".repeat(64))));
+    // 36 other page photos and a logo: 36 + 99 = 135, the tier 3 limit exactly
+    for (let i = 0; i < 36; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
+    await addPageMediaReference(env(), scope, "photo-36", "section:profile-view:root.logo");
+    const products = Array.from({ length: 99 }, (_, i) => ({ id: `p${i}`, productCode: `p${i}`, title: { en: `Item ${i}` },
+      options: [], priceMinor: 100, visible: true, priceVisible: true, imageAssetId: `menu-${i}` }));
+    const saved = await saveCatalog(db, { businessId: "limit-biz", pageId: "limit-page", expectedRevision: 1, products, updatedAt: "now" } as never, "en");
+    expect(saved.products).toHaveLength(99);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(135);
   });
 
   it("shows the fullest page's count in Plan & usage, not all pages added up", async () => {

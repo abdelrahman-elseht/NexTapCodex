@@ -30,6 +30,7 @@ const copy = {
     unsetDetail: "NexTap has not assigned a plan to this business. Contact NexTap support.",
     nearLimit: "You have used most of your image limit.",
     atLimit: "Image limit reached. New uploads are blocked.",
+    overLimit: (extra: number) => `Your page has ${extra} more ${extra === 1 ? "photo" : "photos"} than this plan allows. You can still edit it; to add a photo, remove ${extra + 1} first.`,
     contact: "Contact NexTap to change your plan",
     contactDetail: "Your plan is managed by NexTap. Send us a message and we will get back to you.",
     email: "Email", whatsapp: "WhatsApp",
@@ -43,6 +44,7 @@ const copy = {
     unsetDetail: "لم تحدد NexTap خطة لهذا النشاط. تواصل مع دعم NexTap.",
     nearLimit: "استخدمت معظم حد الصور.",
     atLimit: "تم الوصول لحد الصور. رفع صور جديدة متوقف.",
+    overLimit: (extra: number) => `في صفحتك ${extra} صور أكثر مما تسمح به هذه الخطة. يمكنك تعديلها كالمعتاد، ولإضافة صورة احذف ${extra + 1} أولاً.`,
     contact: "تواصل مع NexTap لتغيير خطتك",
     contactDetail: "تدير NexTap خطتك. أرسل لنا رسالة وسنعاود التواصل معك.",
     email: "البريد الإلكتروني", whatsapp: "واتساب",
@@ -167,7 +169,7 @@ function ImageUsageRing({ used, limit, t }: { used: number; limit: number; t: Pl
       </div>
       {nearLimit && (
         <Alert variant={atLimit ? "destructive" : "default"} className={atLimit ? "text-start" : "text-start text-amber-600"}>
-          {atLimit ? t.atLimit : t.nearLimit}
+          {used > limit ? t.overLimit(used - limit) : atLimit ? t.atLimit : t.nearLimit}
         </Alert>
       )}
     </>
