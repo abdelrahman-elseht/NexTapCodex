@@ -15,6 +15,7 @@ export type PagerItem = { name: string; quantity: number; options?: string[] };
 // staff see the count only, never their names.
 // offers (`of`): the checkout offers the guest's cart applied, one line each, so staff charge the same total.
 // repeat (`r`): the same items came from the same table (or number) in the last 10 minutes ("Possible repeat"; never blocked).
+// at: when the server sent the ring (ms), so the order screen shows the order's time, not when a late push reached the phone.
 // kind "cancel": the guest cancelled waiting order `o` of table `table` (or a delivery or pickup order, `m`).
 export type PagerMessage = { kind?: "pager" | "test" | "cancel"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; items?: PagerItem[];
   mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number };
@@ -25,7 +26,7 @@ const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: messag
   ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.offers?.length ? { of: message.offers } : {}) });
 export function formatPagerPayload(message: PagerMessage): Uint8Array {
   const items = [...(message.items ?? [])];
-  const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[] }> }), ...(message.note ? { note: message.note } : {}) };
+  const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { at: Date.now(), table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[] }> }), ...(message.note ? { note: message.note } : {}) };
   if (message.kind === "cancel") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "cancel", ...pageRef(message), ...(message.orderId ? { o: message.orderId } : {}),
     ...(message.mode ? { m: message.mode } : { table: message.tableNumber ?? "" }) }));
   if (message.kind === "test") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "test", ...pageRef(message), note: "Test ring / اختبار الرنين" }));
@@ -37,7 +38,7 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
     const encoded = new TextEncoder().encode(JSON.stringify(candidate));
     if (encoded.length <= 3993) return encoded;
   }
-  return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), ...orderRef(message), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
+  return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), ...orderRef(message), at: Date.now(), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
 }
 type Subscription = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null; createdAt?: string; planTier?: string | null };
 type Credentials = { publicKey: string; privateKey: string; subject: string };

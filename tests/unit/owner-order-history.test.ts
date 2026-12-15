@@ -148,6 +148,19 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(rows[1]).toMatchObject({ k: id(2), p: "page2", mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true });
   });
 
+  it("keeps the server's send time for an order that reached the phone late, never a time ahead of the phone's clock", async () => {
+    const idb = fakeIndexedDb();
+    const sw = loadWorker(idb);
+    const sent = Date.now() - 90_000;
+    await sw.push({ ...tableOrder, at: sent });
+    await sw.push({ ...tableOrder, o: id(3), at: Date.now() + 3_600_000 });
+    await sw.push({ ...tableOrder, o: id(4) });
+    const [late, ahead, none] = idb.rows();
+    expect(late).toMatchObject({ receivedAt: sent });
+    expect(Number(ahead!.receivedAt)).toBeLessThanOrEqual(Date.now());
+    expect(Number(none!.receivedAt)).toBeGreaterThan(sent);
+  });
+
   it("keeps the first copy when the same order is pushed again (a retry to this phone)", async () => {
     const idb = fakeIndexedDb();
     const sw = loadWorker(idb);

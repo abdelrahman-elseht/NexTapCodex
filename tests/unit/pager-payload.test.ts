@@ -14,6 +14,14 @@ describe("pager push payload", () => {
     const full = formatPagerPayload({ tableNumber: "4", offers: Array(5).fill("ع".repeat(80)), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
     expect(full.byteLength + 86 + 1 + 16).toBeLessThanOrEqual(4096);
   });
+  it("carries the time the server sent the ring, so a late push still shows the order's own time", () => {
+    const before = Date.now();
+    const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", items: [{ name: "Tea", quantity: 1 }] }))) as { at?: number };
+    expect(value.at).toBeGreaterThanOrEqual(before);
+    expect(value.at).toBeLessThanOrEqual(Date.now());
+    const test = JSON.parse(new TextDecoder().decode(formatPagerPayload({ kind: "test" }))) as Record<string, unknown>;
+    expect(test).not.toHaveProperty("at");
+  });
   it("carries the guest's name beside the table", () => {
     const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", customerName: "أحمد", items: [{ name: "Tea", quantity: 1 }] }))) as { table: string; name?: string };
     expect(value).toMatchObject({ table: "4", name: "أحمد" });
