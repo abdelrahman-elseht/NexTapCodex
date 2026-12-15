@@ -140,9 +140,13 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
     return context.json({ isLocalDemoOwner: true, businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
       membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1 }] }] });
   }
-  const businesses = await listOwnerBusinessPages(context.env.DB, {
+  const listed = await listOwnerBusinessPages(context.env.DB, {
     identityId: actor.identityId, issuer: actor.issuer, subject: actor.subject,
   });
+  // A phone locked in cashier mode sees only its own business and page, never the owner's other businesses (Job 7).
+  const lock = context.get("counterLock");
+  const businesses = lock ? listed.filter((business) => business.businessId === lock.businessId)
+    .map((business) => ({ ...business, pages: business.pages.filter((page) => page.pageId === lock.pageId) })) : listed;
   return context.json({ isLocalDemoOwner: false, businesses });
 });
 

@@ -148,7 +148,22 @@ describe("loyalty stamps and cashier mode", () => {
   it("keeps a cashier-mode phone to discovery and its own cashier routes", async () => {
     const { cookie } = await lockedPhone();
     expect(await json(await call("/owner/counter", { cookie }))).toEqual({ locked: true, businessId: "loyal-business", pageId: "loyal-branch", label: "Front counter" });
-    expect((await call("/owner/discovery", { cookie })).status).toBe(200);
+    // discovery shows the locked phone its own business and page only, not the owner's other businesses or pages (job 7)
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('other-business','Other','T4','now','now')"),
+      env.DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('other-main','other-business','Other main','other-main','main','now','now')"),
+      env.DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('other-business',1,'now')"),
+      env.DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('other-owner-member','loyal-owner-id','other-business','owner',1,'now','now')"),
+      env.DB.prepare("INSERT INTO owner_service_settings (business_id,enabled,grant_revision,updated_at) VALUES ('other-business',1,1,'now')"),
+    ]);
+    const pagesOf = (body: unknown) => (body as { businesses: Array<{ businessId: string; pages: Array<{ pageId: string }> }> }).businesses
+      .flatMap((business) => business.pages.map((p) => `${business.businessId}/${p.pageId}`)).sort();
+    const lockedView = await call("/owner/discovery", { cookie });
+    expect(lockedView.status).toBe(200);
+    expect(pagesOf(await json(lockedView))).toEqual(["loyal-business/loyal-branch"]);
+    const ownerView = pagesOf(await json(await call("/owner/discovery")));
+    expect(ownerView).toEqual(expect.arrayContaining(["loyal-business/loyal-branch", "loyal-business/loyal-main"]));
+    expect(ownerView.some((entry) => entry.startsWith("other-business/"))).toBe(true);
     expect((await call(counter + "/state", { cookie })).status).toBe(200);
     for (const path of [settings + "/settings", page + "/pager/subscriptions", page + "/order-modes", "/owner/businesses/loyal-business/plan-usage",
       "/owner/businesses/loyal-business/pages/loyal-main/counter/state"]) {
