@@ -7,7 +7,7 @@
    Time-based offers are priced at that minute, as the guest's cart did, not at the scan (Dec 15).
    The order is priced on this phone from the live page's own menu (the embedded site data, mapped by catalog-data.js)
    with the cart's own offers and charges (cart-order.js SiteCartOrder.amounts, dine-in), so the code never carries a
-   price. Today's orders stay on this phone only (localStorage, one list per page; open on top, done below, the same order
+   price. Today's orders, and open ones from the last 12 hours, stay on this phone only (localStorage, one list per page; open on top, done below, the same order
    id once). Hand-off to the cashier: the same code shown again as a QR (the cashier scans it on this page, or with the
    owner app's order scan), or the order as a WhatsApp message to the cashier's number, kept on this phone.
    The camera reader is the group cart's: BarcodeDetector, else the QR reader worker on a frame cut to 640 px.
@@ -21,6 +21,7 @@
     notCode: 'هذا ليس كود طلب.', added: 'أُضيف الطلب.', already: 'هذا الطلب موجود في قائمتك.', close: 'إغلاق',
     table: 'طاولة {t}', done: 'تم', reopen: 'إعادة فتح', show: 'اعرضه على الكاشير', whatsapp: 'واتساب للكاشير',
     showText: 'دع الكاشير يمسح هذا الكود من نفس الصفحة.', missing: 'بعض الأصناف غير موجودة في المنيو الآن، فالإجمالي غير مكتمل.',
+    soldOut: 'نفد', soldNote: 'بعض الأصناف نفدت الآن، وهي خارج الإجمالي. راجع الضيف.',
     items: 'الأصناف', service: 'الخدمة', tax: 'الضريبة', total: 'الإجمالي', empty: 'لا توجد طلبات اليوم بعد.',
     cashier: 'رقم واتساب الكاشير', save: 'حفظ', change: 'تغيير رقم الكاشير', badNumber: 'اكتب رقمًا صحيحًا.',
     note: 'ملاحظة', order: 'طلب طاولة {t}', name: 'الاسم', phone: 'الرقم', offer: 'عرض',
@@ -32,6 +33,7 @@
     notCode: 'This is not an order code.', added: 'Order added.', already: 'This order is already in your list.', close: 'Close',
     table: 'Table {t}', done: 'Done', reopen: 'Reopen', show: 'Show to cashier', whatsapp: 'WhatsApp cashier',
     showText: 'Let the cashier scan this code on this same page.', missing: 'Some items are not on the menu now, so the total is incomplete.',
+    soldOut: 'Sold out', soldNote: 'Some items are sold out now, so they are left out of the total. Check with the guest.',
     items: 'Items', service: 'Service', tax: 'Tax', total: 'Total', empty: 'No orders yet today.',
     cashier: "Cashier's WhatsApp number", save: 'Save', change: 'Change cashier number', badNumber: 'Type a valid number.',
     note: 'Note', order: 'Table {t} order', name: 'Name', phone: 'Number', offer: 'Offer',
@@ -102,45 +104,55 @@
     if (menu) return menu;
     try {
       const { PRODUCTS = [], OFFERS = [] } = globalThis.SiteCatalogData.embedded();
-      return (menu = [...PRODUCTS.map((p) => ({ id: p.id, names: [p.name, ...(titles.get(p.id) || [])], price: Math.round(p.price * 100), options: p.options || [] })),
+      return (menu = [...PRODUCTS.map((p) => ({ id: p.id, names: [p.name, ...(titles.get(p.id) || [])], price: Math.round(p.price * 100), options: p.options || [], soldOut: !!p.soldOut })),
         ...OFFERS.map((o) => ({ id: o.cartProductId, names: [o.title], price: o.priceMinor, options: o.options || [] }))]);
     } catch { return (menu = []); }
   };
+  // A name or option as the code carries it: the guest's cart cuts it to 60 characters (site/pager-request.js) and the
+  // decode above to 80 or 60 UTF-16 units, so a long menu name is matched cut the same way (job 7 item 8: a name past
+  // the cut never matched and the whole code was refused).
+  const asSent = (value, max) => str(Array.from(String(value ?? '').trim()).slice(0, 60).join(''), max);
   // one line: the item by its name, each "Group: Choice" by its group and choice names (or their other-language names)
   const priceLine = ([name, qty, options]) => {
-    const item = catalog().find((m) => m.names.includes(name));
+    const item = catalog().find((m) => m.names.some((n) => asSent(n, 80) === name));
     if (!item) return { name, qty, options, missing: true };
-    let price = item.price;
+    let price = item.price, out = item.soldOut;
     for (const option of options) {
-      const group = item.options.find((g) => option.startsWith(`${g.label}: `) || (g.alt && option.startsWith(`${g.alt}: `)));
-      const value = group && option.slice(option.indexOf(': ') + 2);
-      const choice = group?.choices.find((c) => c.label === value || c.alt === value);
+      let choice = null;
+      for (const g of item.options) {
+        choice = g.choices.find((c) => [g.label, g.alt].some((gl) => gl && [c.label, c.alt].some((cl) => cl && asSent(`${gl}: ${cl}`, 60) === option)));
+        if (choice) break;
+      }
       if (!choice) return { name, qty, options, missing: true };
       price += Math.round((choice.price || 0) * 100);
+      out ||= !!choice.soldOut;
     }
-    return { name, qty, options, productId: item.id, priceMinor: price };
+    // the item or a choice sold out now (the live page's flag): kept on the card with a warning, left out of the total (job 7 item 5)
+    return { name, qty, options, productId: item.id, priceMinor: price, ...(out ? { soldOut: true } : {}) };
   };
   const priced = (entry) => {
     const lines = entry.l.map(priceLine);
-    const known = lines.filter((line) => !line.missing);
+    const known = lines.filter((line) => !line.missing && !line.soldOut);
     const charges = raw.settings?.charges || null;
     let sums = null;
     if (order && known.length) {
       const computed = order.amounts(known.map((line) => ({ productId: line.productId, priceMinor: line.priceMinor, qty: line.qty })), charges, 'dine_in', new Date(entry.ot || entry.at));
       sums = { rows: order.chargeRows(charges, 'dine_in', computed), total: computed.totalMinor };
     }
-    return { lines, sums, missing: known.length < lines.length };
+    return { lines, sums, missing: lines.some((line) => line.missing), soldOut: lines.some((line) => line.soldOut) };
   };
 
   // ---- the list ----
+  // today's orders, and an order still open from the last 12 hours, so a table that ordered before midnight stays on the
+  // list until it is marked done (job 7 item 10)
   const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
-  let orders = (read(LIST) || []).filter((entry) => entry && entry.at >= today() && typeof entry.code === 'string');
+  let orders = (read(LIST) || []).filter((entry) => entry && typeof entry.code === 'string' && (entry.at >= today() || (!entry.done && entry.at >= Date.now() - 432e5)));
   const save = () => write(LIST, orders.slice(-200));
   const status = document.querySelector('[data-w-status]');
   const say = (text) => { status.textContent = text; };
 
   const card = (entry) => {
-    const { lines, sums, missing } = priced(entry);
+    const { lines, sums, missing, soldOut } = priced(entry);
     const time = new Date(entry.ot || entry.at).toLocaleTimeString(ar ? 'ar-EG' : [], { hour: 'numeric', minute: '2-digit' });
     const who = [entry.n, entry.p].filter(Boolean).join(' · ');
     const rows = sums ? [
@@ -151,10 +163,10 @@
     return `<article class="order${entry.done ? ' is-done' : ''}" data-id="${esc(entry.i)}">
 <div class="top"><span>${esc(fill(W.table, entry.t))}</span><span>${esc(time)}</span></div>
 ${who ? `<p class="who">${esc(who)}</p>` : ''}${entry.o ? `<p class="note">${esc(W.note)}: ${esc(entry.o)}</p>` : ''}
-<ul class="lines">${lines.map((line) => `<li><span>${esc(line.name)} × ${line.qty}${line.options.length ? `<small>${esc(line.options.join(' · '))}</small>` : ''}</span><span>${line.missing ? '—' : esc(money(line.priceMinor * line.qty))}</span></li>`).join('')}</ul>
+<ul class="lines">${lines.map((line) => `<li><span>${esc(line.name)} × ${line.qty}${line.options.length ? `<small>${esc(line.options.join(' · '))}</small>` : ''}</span><span>${line.missing ? '—' : line.soldOut ? esc(W.soldOut) : esc(money(line.priceMinor * line.qty))}</span></li>`).join('')}</ul>
 ${rows.map(([label, value]) => `<div class="sum"><span>${esc(label)}</span><span>${esc(value)}</span></div>`).join('')}
 ${sums ? `<div class="total"><span>${esc(W.total)}</span><span>${esc(money(sums.total))}</span></div>` : ''}
-${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}
+${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="miss">${esc(W.soldNote)}</p>` : ''}
 <div class="acts"><button type="button" data-w="toggle">${esc(entry.done ? W.reopen : W.done)}</button><button type="button" data-w="show">${esc(W.show)}</button>
 <button class="wide" type="button" data-w="whatsapp">${esc(W.whatsapp)}</button></div></article>`;
   };
@@ -285,7 +297,7 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}
     if (!number) return askCashier(() => whatsapp(entry));
     const { lines, sums } = priced(entry);
     const text = [fill(W.order, entry.t), entry.n && `${W.name}: ${entry.n}`, entry.p && `${W.phone}: ${entry.p}`, entry.o && `${W.note}: ${entry.o}`,
-      ...lines.map((line) => `• ${line.name} × ${line.qty}${line.options.length ? ` (${line.options.join(', ')})` : ''}${line.missing ? '' : ` — ${money(line.priceMinor * line.qty)}`}`),
+      ...lines.map((line) => `• ${line.name} × ${line.qty}${line.options.length ? ` (${line.options.join(', ')})` : ''}${line.missing ? '' : ` — ${line.soldOut ? W.soldOut : money(line.priceMinor * line.qty)}`}`),
       ...(sums ? sums.rows.deals.map((deal) => `${order.dealLabel(deal, words)}: -${money(deal.minor)}`) : []),
       sums && `${W.total}: ${money(sums.total)}`].filter(Boolean).join('\n');
     window.open(globalThis.profileCartRouting.whatsappHandoffUrl(`https://wa.me/${number}`, text), '_blank', 'noopener');

@@ -40,12 +40,17 @@ const code = (value: unknown) => `NXO2:${base45(deflateRawSync(Buffer.from(JSON.
 // the order's minute, as the guest's cart puts it in the code
 const now = () => Math.round(Date.now() / 6e4);
 
-function page(stored: Record<string, string> = {}, data: unknown = siteData) {
+// clock: the phone's time (ms), for the list's day checks; the real clock when left out
+function page(stored: Record<string, string> = {}, data: unknown = siteData, clock?: number) {
+  const PhoneDate = clock === undefined ? Date : class extends Date {
+    constructor(...args: []) { super(...(args.length ? args : [clock])); }
+    static now() { return clock!; }
+  };
   const el = (): Record<string, unknown> => ({ innerHTML: "", textContent: "", dataset: {}, insertAdjacentHTML() {}, addEventListener() {}, querySelector: () => null });
   const lists = { open: el(), done: el() };
   const store = new Map(Object.entries(stored));
   const context = createContext({
-    URL, TextEncoder, TextDecoder, Response, Blob, DecompressionStream, Uint8Array, atob, Date, JSON, Math, Promise,
+    URL, TextEncoder, TextDecoder, Response, Blob, DecompressionStream, Uint8Array, atob, Date: PhoneDate, JSON, Math, Promise,
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
     document: {
       documentElement: { lang: "en", dataset: {} },
@@ -137,12 +142,42 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(await view.paste("table 3, two teas")).toBeNull();
   });
 
-  it("keeps only today's orders on this phone", async () => {
-    const yesterday = Date.now() - 2 * 86_400_000;
-    const old = [{ i: ID, t: "9", n: "", p: "", o: "", l: [["Tea", 1, []]], code: "NXO2:x", at: yesterday, done: false }];
-    const view = page({ "nextap:waiter:cafe": JSON.stringify(old) });
+  it("keeps today's orders on this phone, and an open order from the last 12 hours past midnight (job 7 item 10)", async () => {
+    const entry = (t: string, at: number, done: boolean) => ({ i: ID, t, n: "", p: "", o: "", l: [["Tea", 1, []]], code: "NXO2:x", at, done });
+    // the phone's clock at 2 AM: orders from 9 PM and 11 PM last night, and older ones
+    const twoAm = new Date(); twoAm.setHours(2, 0, 0, 0);
+    const at = (hoursAgo: number) => twoAm.getTime() - hoursAgo * 36e5;
+    const list = [entry("9", at(48), false), entry("8", at(13), false), entry("7", at(5), false), entry("6", at(3), true)];
+    const view = page({ "nextap:waiter:cafe": JSON.stringify(list) }, siteData, twoAm.getTime());
+    expect(view.open()).toContain("Table 7");      // still open from 9 PM: stays past midnight
+    expect(view.open()).not.toContain("Table 8");  // open but older than 12 hours
     expect(view.open()).not.toContain("Table 9");
-    expect(view.open()).toContain("No orders yet today.");
+    expect(view.done()).not.toContain("Table 6");  // done before midnight: gone with the day
+  });
+
+  it("matches a menu name or choice longer than the code's cut (job 7 item 8)", async () => {
+    const long = "Iced caramel macchiato with oat milk and a double shot of espresso";   // 66 characters
+    const choice = "Extra syrup flavour for the drink";
+    const data = { ...siteData, catalog: { ...siteData.catalog, products: [...siteData.catalog.products,
+      { id: "long", productCode: "long", title: { en: long }, position: 2, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 7000,
+        options: [{ id: "syrup", title: { en: "Choose your syrup please" }, selection: "single", values: [{ label: { en: choice }, priceMinorDelta: 500 }] }] }] } };
+    const view = page({}, data);
+    // the guest's cart sends both cut to 60 characters (site/pager-request.js)
+    const sent = [long.slice(0, 60), 1, [`Choose your syrup please: ${choice}`.slice(0, 60)]];
+    expect(await view.take(code({ i: ID, t: "5", l: [sent], a: now() }))).toBe("Order added.");
+    expect(view.open()).toContain("75.00 EGP");
+  });
+
+  it("warns about an item sold out since the order and leaves it out of the total, without refusing the code (job 7 item 5)", async () => {
+    const soldOutUntilUtc = new Date(Date.now() + 36e5).toISOString();
+    const data = { ...siteData, settings: { ...siteData.settings, charges: { onsite: { servicePercent: 0, taxPercent: 0 }, deals: [] } },
+      catalog: { ...siteData.catalog, products: siteData.catalog.products.map((p) => (p.id === "tea" ? { ...p, soldOutUntilUtc } : p)) } };
+    const view = page({}, data);
+    expect(await view.take(code({ i: ID, t: "6", l: [["Tea", 2, []], ["Coffee", 1, []]], a: now() }))).toBe("Order added.");
+    const html = view.open();
+    expect(html).toContain("Sold out");
+    expect(html).toContain("Some items are sold out now, so they are left out of the total. Check with the guest.");
+    expect(html).toMatch(/Total<\/span><span>50\.00 EGP/);
   });
 });
 
