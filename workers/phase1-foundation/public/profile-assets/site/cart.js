@@ -757,6 +757,9 @@
       if (!e.target.closest('.cart-confirm')) return;
       const button = e.target.closest('.cart-confirm');
       if (button.disabled) return;
+      // 40 lines at most in one order (the order route's limit): more is refused here with a line, never cut (job 7 item 7)
+      const status40 = summaryEl.querySelector('.cart-status');
+      if (ITEMS.length > 40) { status40.textContent = SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.'); status40.hidden = false; return; }
       const missing = missingDetails();
       if (missing.length) {
         rulesFor(mode).forEach(rule => showFieldError(rule, missing.includes(rule)));

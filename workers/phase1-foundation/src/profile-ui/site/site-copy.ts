@@ -66,6 +66,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "instagram.com/yourname": "instagram.com/اسمك",
   "Update item": "تحديث الصنف",
   "Max 99 per item": "الحد الأقصى ٩٩ لكل صنف",
+  "An order can have up to 40 different items. Remove some and send them as a second order.": "يمكن أن يضم الطلب حتى ٤٠ صنفًا مختلفًا. احذف بعضها وأرسلها في طلب ثانٍ.",
   "No items in {category} yet.": "لا توجد عناصر في {category} حتى الآن.",
   "No items yet.": "لا توجد عناصر حتى الآن.",
   "Vodafone Cash": "فودافون كاش",
