@@ -213,5 +213,40 @@ describe("static public host in R2", () => {
     expect(purges.flatMap((purge) => purge.files).every((file) => file.startsWith("https://nextap.example/"))).toBe(true);
 
     console.log(JSON.stringify({ publishCounts, republishCounts, staticViewCounts, workerViewCounts, htmlBytes: html.length }));
+
+    // Language switch on (owner, Dec 15): publish also writes the page in the other language at b/<slug>/ar, each page links
+    // to the other, the Arabic page uses the owner's Arabic text where given and the English text elsewhere.
+    fetchSpy.mockClear();
+    const draftRevision = (await rawDb.prepare("SELECT draft_revision AS r FROM business_pages WHERE id = 'static-page'").first<{ r: number }>())!.r;
+    const bilingual = { ...profile, languageSwitch: true, i18n: { ar: { businessName: "ستاتيك" } },
+      about: { heading: "About", body: "Static", i18n: { ar: { body: "نص عربي" } } } };
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: draftRevision, content: bilingual })).status).toBe(200);
+    const fourth = await app.request(`${base}/publish`, { method: "POST", headers,
+      body: JSON.stringify({ expectedDraftRevision: draftRevision + 1, operationId: "static-4", idempotencyKey: "static-4" }) }, purgeEnv);
+    expect(fourth.status, await fourth.clone().text()).toBe(200);
+    const english = await (await rawBucket.get("b/static-renamed"))!.text();
+    const arabic = await (await rawBucket.get("b/static-renamed/ar"))!.text();
+    expect(english).toContain('href="/b/static-renamed/ar#lang"');
+    expect(english).not.toContain("نص عربي");
+    expect(arabic).toContain('<html lang="ar" dir="rtl"');
+    expect(arabic).toContain('href="/b/static-renamed#lang"');
+    expect(arabic).toContain("نص عربي");
+    expect(arabic).toContain("ستاتيك");
+    expect(arabic).not.toContain('"i18n"');
+    expect((await rawBucket.head("b/static-renamed/ar"))!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8" });
+    expect(await rawBucket.head("b/static-renamed/en")).toBeNull();
+    expect((await request("/b/static-renamed/ar")).status).toBe(200);
+    expect(fetchSpy.mock.calls.flatMap(([, init]) => (JSON.parse(String((init as RequestInit).body)) as { files: string[] }).files))
+      .toContain("https://nextap.example/b/static-renamed/ar");
+    // Switch off again: the Arabic copy goes and the English page has no switch.
+    const offRevision = (await rawDb.prepare("SELECT draft_revision AS r FROM business_pages WHERE id = 'static-page'").first<{ r: number }>())!.r;
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: offRevision, content: { ...bilingual, languageSwitch: false } })).status).toBe(200);
+    expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: offRevision + 1, operationId: "static-5", idempotencyKey: "static-5" })).status).toBe(200);
+    expect(await rawBucket.head("b/static-renamed/ar")).toBeNull();
+    expect(await (await rawBucket.get("b/static-renamed"))!.text()).not.toContain("site-lang");
+    // A bad translation block is refused.
+    const badRevision = offRevision + 1;
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: badRevision,
+      content: { ...bilingual, i18n: { fr: { businessName: "x" } } } })).status).toBe(422);
   });
 });

@@ -44,7 +44,8 @@ export function validateProfileVisitorSettings(value: unknown): void {
   const messages = profile.visitorMessages;
   if (messages === undefined) return;
   if (!messages || typeof messages !== "object" || Array.isArray(messages)) throw new DomainError("invalid_visitor_messages", 422);
-  const invalid = Object.entries(messages).some(([key, text]) => !(VISITOR_MESSAGE_KEYS as readonly string[]).includes(key)
-    || typeof text !== "string" || text.length > MAX_VISITOR_MESSAGE_LENGTH);
+  // `i18n` holds the second-language wording; profile-translations.ts checks it
+  const invalid = Object.entries(messages).some(([key, text]) => key !== "i18n" && (!(VISITOR_MESSAGE_KEYS as readonly string[]).includes(key)
+    || typeof text !== "string" || text.length > MAX_VISITOR_MESSAGE_LENGTH));
   if (invalid) throw new DomainError("invalid_visitor_messages", 422);
 }

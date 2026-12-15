@@ -1,10 +1,11 @@
 // Owns the static public host's files in PUBLIC_OUTPUT, whose R2 keys are the public URL paths: `b/<slug>` (the live page of
-// every slug a page has) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `b/<slug>/waiter` (its waiter scan page on tier 2 and up, profile-ui/site/waiter-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
+// every slug a page has), `b/<slug>/en` or `b/<slug>/ar` (the same page in its second language when the owner turned the
+// language switch on) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `b/<slug>/waiter` (its waiter scan page on tier 2 and up, profile-ui/site/waiter-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
 // (`sw.js` and its routing script, the QR drawing script). Also purges a page's own URLs from the edge cache by URL.
 // Excludes rendering, publication activation (publication.ts), hashed site files (publication-site-assets.ts) and the
 // private-to-public photo copy (publication-media/derivatives.ts).
 //
-// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticFreePageKey, staticWaiterPageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
+// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticFreePageKey, staticWaiterPageKey, staticLanguagePageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
 // queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
@@ -36,6 +37,9 @@ export interface StaticHostEnvironment {
 export const staticPageKey = (slug: string) => `b/${slug}`;
 export const staticFreePageKey = (slug: string) => `b/${slug}/free`;
 export const staticWaiterPageKey = (slug: string) => `b/${slug}/waiter`;
+/** The same page in its second language (the owner's language switch, domain/profile-translations.ts). */
+export const staticLanguagePageKey = (slug: string, language: "en" | "ar") => `b/${slug}/${language}`;
+const PAGE_LANGUAGES = ["en", "ar"] as const;
 /** The file extension of a stored photo: AVIF or WebP, or JPEG for a cover's or logo's link-preview share copy. */
 export const mediaFileExtension = (contentType: string): "avif" | "webp" | "jpg" =>
   contentType === "image/webp" ? "webp" : contentType === "image/jpeg" ? "jpg" : "avif";
@@ -74,16 +78,28 @@ export function queueBusinessStaticPagesStatement(db: D1Database, businessId: st
     ON CONFLICT(page_id) DO UPDATE SET queued_at = excluded.queued_at`).bind(now, businessId);
 }
 
-interface PageState { slugs: string[]; live: { publicationId: string; htmlKey: string; sha256: string; bytes: number } | null }
+interface LanguagePage { language: "en" | "ar"; key: string; sha256: string; byteLength: number }
+interface PageState { slugs: string[]; live: { publicationId: string; htmlKey: string; sha256: string; bytes: number; languagePage: LanguagePage | null } | null }
+
+/** The second-language page a publication's manifest names, or null (switch off, or a publication from before it). */
+function languagePageOf(manifestJson: string | null): LanguagePage | null {
+  try {
+    const page = (JSON.parse(manifestJson ?? "null") as { languagePage?: LanguagePage | null } | null)?.languagePage;
+    return page && (page.language === "en" || page.language === "ar") && typeof page.key === "string" && typeof page.sha256 === "string"
+      && Number.isSafeInteger(page.byteLength) ? page : null;
+  } catch { return null; }
+}
 
 async function readPageState(db: D1Database, pageId: string): Promise<PageState> {
   const slugs = await db.prepare("SELECT slug FROM slug_registry WHERE page_id = ? ORDER BY slug").bind(pageId).all<{ slug: string }>();
   // Same rule as the page route: an active business, an available page that is not deleted, and a live publication.
-  const live = await db.prepare(`SELECT pub.id AS publicationId, pub.html_key AS htmlKey, pub.html_sha256 AS sha256, pub.html_bytes AS bytes
+  const live = await db.prepare(`SELECT pub.id AS publicationId, pub.html_key AS htmlKey, pub.html_sha256 AS sha256, pub.html_bytes AS bytes,
+    pub.manifest_json AS manifestJson
     FROM business_pages p JOIN businesses b ON b.id = p.business_id JOIN page_publications pub ON pub.id = p.published_publication_id
     WHERE p.id = ? AND b.status = 'active' AND p.availability_state = 'available' AND p.deleted_at IS NULL`)
-    .bind(pageId).first<{ publicationId: string; htmlKey: string; sha256: string; bytes: number }>();
-  return { slugs: (slugs.results ?? []).map((row) => row.slug), live: live ?? null };
+    .bind(pageId).first<{ publicationId: string; htmlKey: string; sha256: string; bytes: number; manifestJson: string | null }>();
+  return { slugs: (slugs.results ?? []).map((row) => row.slug), live: live ? { publicationId: live.publicationId, htmlKey: live.htmlKey,
+    sha256: live.sha256, bytes: live.bytes, languagePage: languagePageOf(live.manifestJson) } : null };
 }
 
 /**
@@ -123,6 +139,13 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
       });
       if (!written) raced = true;
     }
+    // Only the second-language addresses that exist now, or existed until this sync, are purged.
+    const languagePaths: string[] = [];
+    for (const slug of state.slugs) {
+      const synced = await syncLanguagePages(env, slug, state.live);
+      if (!synced.ok) raced = true;
+      languagePaths.push(...synced.paths);
+    }
     const live = state.live;
     for (const slug of state.slugs) {
       const page = live ? await freeItemPage(env.DB, slug) : null;
@@ -131,10 +154,42 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
     }
     const after = await readPageState(env.DB, pageId);
     if (!raced && after.live?.publicationId === state.live?.publicationId && after.slugs.join() === state.slugs.join()) {
-      return state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`, `/${staticWaiterPageKey(slug)}`]);
+      return [...state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`, `/${staticWaiterPageKey(slug)}`]),
+        ...languagePaths];
     }
   }
   throw new Error("static_page_sync_raced");
+}
+
+/**
+ * Makes `b/<slug>/en` and `b/<slug>/ar` match the live publication: its second-language page when the manifest names one
+ * (verified against its SHA-256 before it is copied), nothing otherwise. ok is false when another write replaced a copy
+ * first; paths are the addresses to purge (the ones that exist now or did until this sync).
+ */
+async function syncLanguagePages(env: StaticHostEnvironment, slug: string, live: PageState["live"]): Promise<{ ok: boolean; paths: string[] }> {
+  let ok = true;
+  const paths: string[] = [];
+  for (const language of PAGE_LANGUAGES) {
+    const key = staticLanguagePageKey(slug, language);
+    const current = await env.PUBLIC_OUTPUT.head(key);
+    const want = live?.languagePage?.language === language ? live.languagePage : null;
+    if (current || want) paths.push(`/${key}`);
+    if (!want || !live) {
+      if (current) await env.PUBLIC_OUTPUT.delete(key);
+      continue;
+    }
+    if (current?.customMetadata?.publicationId === live.publicationId) continue;
+    const object = await env.PUBLIC_OUTPUT.get(want.key);
+    const bytes = object ? new Uint8Array(await object.arrayBuffer()) : null;
+    if (!bytes || bytes.byteLength !== want.byteLength || await sha256Hex(bytes) !== want.sha256) throw new Error("static_page_source_invalid");
+    const written = await env.PUBLIC_OUTPUT.put(key, bytes, {
+      onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256: want.sha256,
+      httpMetadata: { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL },
+      customMetadata: { publicationId: live.publicationId, sha256: want.sha256 },
+    });
+    if (!written) ok = false;
+  }
+  return { ok, paths };
 }
 
 /**

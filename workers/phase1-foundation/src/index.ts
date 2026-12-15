@@ -15,6 +15,7 @@ import type { BusinessProfileViewModel } from "./profile-ui/profile-view-model";
 import { northsideDemoProfile } from "./profile-ui/demo-fixtures";
 import { renderSitePage, renderSitePageRaw } from "./profile-ui/site/render-site-page";
 import { northsideDemoProfileAr } from "./profile-ui/site/site-demo-ar";
+import { withDemoLanguageSwitch } from "./routes/local-demo-page";
 import { getProfileTemplate } from "./profile-templates";
 import { DomainError } from "./domain/errors";
 import { analyticsActionsFor } from "./domain/profile-tracking";
@@ -138,7 +139,8 @@ app.get("/local/preview/site", authenticateStaff, async (context) => {
   // rows ("Mon – Fri") can be seen locally without publishing anything.
   // site.css (and site-rtl.css on ?lang=ar) is written into the page, as on a published page (publication-site-assets.ts inlineSiteStylesheet);
   // ?sheet=file keeps it a file (the slow-stylesheet browser checks, tests/e2e/customer-view.spec.ts).
-  const demo = context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile;
+  const arabic = context.req.query("lang") === "ar";
+  const demo = withDemoLanguageSwitch(arabic ? northsideDemoProfileAr : northsideDemoProfile, arabic);
   const html = renderSitePage(context.req.query("hours") === "weekly" ? withDemoWeeklySchedule(demo) : demo,
     { scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true", publicPageSlug: context.env.LOCAL_DEMO_PAGE_SLUG || null });
   if (context.req.query("sheet") === "file") return context.html(html);

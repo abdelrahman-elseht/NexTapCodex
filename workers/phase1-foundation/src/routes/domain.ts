@@ -34,7 +34,7 @@ import tapsRouter from "./taps";
 import { counterGate } from "./owner-counter";
 import { readOwnerPhotoBody } from "./owner-media";
 import { demoPageUrl, localDemoPage } from "./local-demo-page";
-import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticPageKey } from "../domain/public-static-host";
+import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticLanguagePageKey, staticPageKey } from "../domain/public-static-host";
 import { serveStaticObject } from "../domain/public-static-serve";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -431,6 +431,14 @@ app.get("/b/:slug", async (context) => {
   }
   return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticPageKey(slug), context.req.header("if-none-match"))
     ?? context.notFound();
+});
+
+// Local stand-in for the static host's b/<slug>/en and b/<slug>/ar: the page in its second language (language switch on).
+app.get("/b/:slug/:language{en|ar}", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  const language = context.req.param("language") === "ar" ? "ar" : "en";
+  return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticLanguagePageKey(context.req.param("slug"), language),
+    context.req.header("if-none-match")) ?? context.notFound();
 });
 
 app.get("/local/live/b/:slug", async (context) => {

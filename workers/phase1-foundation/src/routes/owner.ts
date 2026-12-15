@@ -39,6 +39,7 @@ import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
 import { getDraftCatalogPreview, productImageIds, publishedShapeOfPreview } from "../domain/catalog";
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { withSoldOut } from "../domain/catalog-sold-out";
+import { languageSwitchOn, otherLanguage, translatedProfile, withoutTranslations } from "../domain/profile-translations";
 export { input, identifier, mediaAssetId, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
 type APIContext = Context<App>;
@@ -246,7 +247,14 @@ router.get(owner + "/preview", async (context) => {
       model.catalogMedia = await previewCatalogMedia(db, businessId,
         [...catalog.products.flatMap(productImageIds), ...offerMediaIds(unwrap(offerEffectsRead))], model.mediaBasePath);
     }
-    return context.html(template.renderProfile(model, { editor: !customer, catalog }), 200, { "cache-control": "private, no-store" });
+    // Customer view with the language switch on shows the switch, and ?lang=<other> shows the page in the other language,
+    // exactly as the second page is published (domain/profile-translations.ts).
+    const pageLanguage = model.language;
+    const second = customer && languageSwitchOn(model) ? otherLanguage(pageLanguage) : null;
+    const showSecond = second !== null && context.req.query("lang") === second;
+    const shown = showSecond ? translatedProfile(model, second) : withoutTranslations(model);
+    if (second) shown.languageSwitchHref = showSecond ? "?view=customer#lang" : `?view=customer&lang=${second}#lang`;
+    return context.html(template.renderProfile(shown, { editor: !customer, catalog }), 200, { "cache-control": "private, no-store" });
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }

@@ -7,14 +7,18 @@ import { analyticsAttr, inlineStart, openStatusText, siteGlyph, siteImageSources
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { siteCopy, type SiteCopyLanguage } from "./site-copy";
 import { openingScheduleData } from "./opening-schedule";
+import { LANGUAGE_SWITCH_ROOM, renderLanguageSwitch } from "./site-language-switch";
 
 const quickSlot = 72;   // the prototype's tile pitch: 68px tiles with 4px gaps
 const quickTileWidth = 68;
 const quickRowWidth = 358;   // .qa-row's width
 
-function brandBar(name: string, language: SiteCopyLanguage): string {
+// With the language switch on, the name's box gives the switch its room at the end of the bar.
+function brandBar(name: string, language: SiteCopyLanguage, switchHref: string | null): string {
   const align = language === "ar" ? "right" : "left";
-  return `<header class="site-head"><p dir="auto" class="abs os-sb body-lg site-brand-name" style="${inlineStart(language)}:16px; top:20.5px; width:358px; color:var(--white); text-align:${align};">${escapeHtml(name)}</p></header>`;
+  const width = 358 - (switchHref ? LANGUAGE_SWITCH_ROOM : 0);
+  const toggle = switchHref ? renderLanguageSwitch(language, switchHref) : "";
+  return `<header class="site-head"><p dir="auto" class="abs os-sb body-lg site-brand-name" style="${inlineStart(language)}:16px; top:20.5px; width:${width}px; color:var(--white); text-align:${align};">${escapeHtml(name)}</p>${toggle}</header>`;
 }
 
 // Two lines: the first word, then the rest. The second line keeps the prototype's "Coffee" box (left 18.79px, width 352.63px).
@@ -170,7 +174,8 @@ function quickActions(model: BusinessProfileViewModel, ed: EditorMarks): string 
 /** The profile top: brand bar, hero, Add to contacts, update banner, and quick actions. */
 export function renderSiteTop(model: BusinessProfileViewModel, ed: EditorMarks = publicMarks): string {
   return [
-    brandBar(model.brandName, model.language),
+    // the owner's preview (Edit) never shows the switch: a tap there opens editors, not pages
+    brandBar(model.brandName, model.language, !ed.on && model.languageSwitchHref ? model.languageSwitchHref : null),
     hero(model, ed),
     contactsBand(model, ed),
     updateBanner(model, ed),

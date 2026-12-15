@@ -175,6 +175,10 @@ export interface BusinessProfileViewModel {
   /** Published Wi-Fi details and form only; omission means the feature is unavailable. */
   wifi?: WifiVisitorViewModel;
   quickActionsPerRow?: number;
+  /** The owner's language-switch setting as saved in the draft (domain/profile-translations.ts languageSwitchOn). */
+  languageSwitch?: boolean;
+  /** Set by whoever renders a page with the switch on: the address of the same page in the other language (site-language-switch.ts). */
+  languageSwitchHref?: string;
 }
 
 export function escapeHtml(value: string): string {

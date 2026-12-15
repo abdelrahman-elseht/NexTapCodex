@@ -7,8 +7,8 @@ globalThis.profileSwRouting = Object.freeze({
   },
   classify(method, pathname) {
     if (method !== "GET") return "pass";
-    // The café's page, and its waiter page (staff open it on the floor, where the connection drops; job 7 call 9).
-    if (/^\/b\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:index\.html|catalog\.json|waiter)?)?$/.test(pathname)) return "profile";
+    // The café's page, its language page, and its waiter page (staff open it on the floor, where the connection drops; job 7 call 9).
+    if (/^\/b\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:index\.html|catalog\.json|waiter|en|ar)?)?$/.test(pathname)) return "profile";
     // The hosted demo's customer page (APP_ENV=local only; production answers 404 here) is saved like a published page.
     if (pathname === "/local/preview/site") return "profile";
     if (/^\/profile-assets\/profile-cart-routing\.[a-f0-9]{16}\.js$/.test(pathname)) return "immutable";

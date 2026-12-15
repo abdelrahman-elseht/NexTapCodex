@@ -19,6 +19,10 @@ const routing = (context as { profileSwRouting: Routing }).profileSwRouting;
 describe("public service-worker routing", () => {
   it("allows only public pages, fingerprinted assets, media, and catalogs", () => {
     expect(routing.classify("GET", "/b/cafe/" )).toBe("profile");
+    // the same page in its second language (language switch) is saved for offline like the page itself
+    expect(routing.classify("GET", "/b/cafe/ar")).toBe("profile");
+    expect(routing.classify("GET", "/b/cafe/en")).toBe("profile");
+    expect(routing.classify("GET", "/b/cafe/fr")).toBe("pass");
     expect(routing.classify("GET", "/profile-assets/site/site.0123456789abcdef.css")).toBe("immutable");
     expect(routing.classify("GET", "/profile-assets/profile-cart-routing.0123456789abcdef.js")).toBe("immutable");
     expect(routing.classify("GET", "/profile-assets/bundles/0123456789abcdef.css")).toBe("immutable");
