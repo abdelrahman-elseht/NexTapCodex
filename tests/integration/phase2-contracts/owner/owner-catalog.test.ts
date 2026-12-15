@@ -95,6 +95,7 @@ describe("owner catalog definitions and custom fields contract", () => {
       const denied = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
         body: JSON.stringify({ expectedRevision: 1, paletteId: "owner-choice" }) }, env);
       expect(denied.status).toBe(403);
+      expect(await denied.json()).toMatchObject({ error: "feature_not_entitled", requiredTier: 3 });
     }
     await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='b'").run();
     const tier3 = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,

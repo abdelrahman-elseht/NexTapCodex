@@ -75,9 +75,15 @@ export function FeatureLock({ feature, tier, locale }: { feature: PlanFeature; t
   </div>;
 }
 
+type GateProps = { feature: PlanFeature; locale: "en" | "ar"; page: string; title: string; children: ReactNode };
+
 /** A whole screen that needs a feature: below its tier the screen shows its title and the lock instead of loading what the Worker refuses. */
-export function FeatureGate({ businessId, feature, locale, page, title, children }: { businessId: string; feature: PlanFeature; locale: "en" | "ar"; page: string; title: string; children: ReactNode }) {
-  const plan = usePlanFeatures(businessId);
+export function FeatureGate({ businessId, ...props }: GateProps & { businessId: string }) {
+  return <FeatureGateView plan={usePlanFeatures(businessId)} {...props} />;
+}
+
+/** What FeatureGate shows for a plan already read: the screen, the lock, or "Loading…" while the plan is undefined. */
+export function FeatureGateView({ plan, feature, locale, page, title, children }: GateProps & { plan: PlanFeatureState | null | undefined }) {
   const tier = lockedTier(plan, feature);
   if (plan !== undefined && tier === null) return <>{children}</>;
   return <div data-testid="owner-main" data-page={page}>
