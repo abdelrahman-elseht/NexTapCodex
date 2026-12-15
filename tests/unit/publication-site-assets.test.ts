@@ -93,8 +93,8 @@ describe("content-hashed site files on a published page", () => {
     const rtl = /<style data-site-rtl-sheet>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
     expect(rtl).toContain("[dir=");
     expect(html.indexOf("<style data-site-rtl-sheet>")).toBeLessThan(html.indexOf("</head>"));
-    expect(rtl).toContain('url("/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2")');
-    expect(html).toContain('href="/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2"');
+    expect(rtl).toContain('url("/profile-assets/fonts/tajawal-400-500.65d457016b34bfa0.woff2")');
+    expect(html).toContain('href="/profile-assets/fonts/tajawal-400-500.65d457016b34bfa0.woff2"');
     expect(plainSiteAssetHtml(html)).toBe(renderSitePage(northsideDemoProfileAr));
   });
 

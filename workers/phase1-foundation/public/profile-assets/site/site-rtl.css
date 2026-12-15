@@ -8,16 +8,16 @@
   font-style: normal;
   font-weight: 400 500;
   font-display: swap;
-  src: url("/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2") format("woff2");
-  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+0660-0669, U+0020-007E;
+  src: url("/profile-assets/fonts/tajawal-400-500.65d457016b34bfa0.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+FD3E-FD3F, U+200C-200F, U+0020-007E;
 }
 @font-face {
   font-family: "Tajawal";
   font-style: normal;
   font-weight: 600 700;
   font-display: swap;
-  src: url("/profile-assets/fonts/tajawal-600-700.af75b068ceb5b62b.woff2") format("woff2");
-  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+0660-0669, U+0020-007E;
+  src: url("/profile-assets/fonts/tajawal-600-700.dc3ac11aa47eef22.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+FD3E-FD3F, U+200C-200F, U+0020-007E;
 }
 
 /* !important: site.css sets Open Sans on classes (.group-label, .os-sb), which out-rank this selector; Arabic pages use Tajawal for all text. */

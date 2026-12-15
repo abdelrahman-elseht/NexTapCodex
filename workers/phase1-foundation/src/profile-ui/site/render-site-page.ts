@@ -97,7 +97,7 @@ const selfHostedFontPreloads = preloadedFonts.map((href) => `<link rel="preload"
 const selfHostedFontLinks = [...selfHostedFontPreloads, `<link rel="stylesheet" href="${selfHostedFontsCss}">`];
 const selfHostedFontSheet = `<link rel="stylesheet" href="${selfHostedFontsCss}">`;
 // Arabic pages use Tajawal (the repo's profile font, with Arabic and Latin ranges) for all text, so only its two faces load.
-const arabicFontLinks = ["/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2", "/profile-assets/fonts/tajawal-600-700.af75b068ceb5b62b.woff2"]
+const arabicFontLinks = ["/profile-assets/fonts/tajawal-400-500.65d457016b34bfa0.woff2", "/profile-assets/fonts/tajawal-600-700.dc3ac11aa47eef22.woff2"]
   .map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`);
 const arabicStylesheet = `${siteAssetBase}/site-rtl.css`;
 
