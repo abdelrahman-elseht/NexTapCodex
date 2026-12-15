@@ -132,5 +132,15 @@ describe("schedule cancel and save rules", () => {
     expect(cancelledDraft.status).toBe(200);
     expect(await cancelledDraft.json()).not.toHaveProperty("publication");
     expect(await version()).toBe(unchanged);
+
+    // An announcement whose end has already passed is refused, not published as live (job 7).
+    const endedSaved = await (await save("ended-notice", "announcement", { message: { en: "Yesterday only", ar: "" } },
+      { startsAtUtc: "2026-01-01T09:00:00Z", endsAtUtc: "2026-01-02T09:00:00Z" })).json() as { revision: number; generation: number };
+    const beforeEnded = await version();
+    const ended = await publish("ended-notice", endedSaved);
+    expect(ended.status).toBe(422);
+    expect(await ended.text()).toContain("schedule_already_ended");
+    expect(await version()).toBe(beforeEnded);
+    expect(await liveHtml()).not.toContain("Yesterday only");
   });
 });

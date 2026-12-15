@@ -20,6 +20,7 @@ const known: Record<string, Words> = {
   invalid_weekly_hours: { en: "Check the opening hours: each day needs a start before its end, with no overlaps.", ar: "راجع مواعيد العمل: يجب أن يبدأ كل يوم قبل نهايته دون تداخل." },
   invalid_schedule_interval: { en: "Check the start and end times.", ar: "راجع وقتي البداية والنهاية." },
   schedule_overlap: { en: "This overlaps another schedule.", ar: "هذا يتداخل مع جدول آخر." },
+  schedule_already_ended: { en: "Its end time has already passed. Choose a later end.", ar: "وقت انتهائه مرّ بالفعل. اختر وقت انتهاء لاحقًا." },
   slug_reserved: { en: "That page address is taken. Try another one.", ar: "عنوان الصفحة هذا مستخدم. جرّب عنوانًا آخر." },
   media_still_referenced: { en: "This photo is still used on the page. Remove it there first.", ar: "هذه الصورة ما زالت مستخدمة في الصفحة. احذفها من هناك أولًا." },
   image_count_limit_exceeded: { en: "You've reached the photo limit for your plan.", ar: "وصلت إلى حد الصور في خطتك." },

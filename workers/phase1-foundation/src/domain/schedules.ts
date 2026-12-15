@@ -157,6 +157,11 @@ export async function publishSchedule(db: D1Database, input: PublishScheduleInpu
     throw new DomainError("revision_conflict", 409);
   }
   const nextGeneration = row.generation + 1;
+  // A schedule whose end has passed would go live and stay on the page, since its end already went by (job 7).
+  const endsAt = mapSchedule(row).endsAtUtc;
+  if (row.schedule_kind !== "weekly_hours" && endsAt && Date.parse(endsAt) <= Date.parse(input.publishedAt)) {
+    throw new DomainError("schedule_already_ended", 422);
+  }
   // A schedule that has already started is live in this same batch; only a future start waits for the scheduler.
   const startsAt = mapSchedule(row).startsAtUtc;
   const startsNow = !startsAt || Date.parse(startsAt) <= Date.parse(input.publishedAt);
