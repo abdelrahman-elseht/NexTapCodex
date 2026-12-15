@@ -1,8 +1,10 @@
 # Owner-Selected GA4 Tracking and Selective Catalog Publication
 
 * **Author:** abdelrahman-elseht (from the active migration PRD owner field)
-* **Status:** Approved; account and staging gates remain open
+* **Status:** Analytics part superseded on 2026-12-13: GA4 was dropped and replaced by NexTap's own tap counter (Phase 3 task 5, `workers/phase1-foundation/src/domain/taps.ts`, [execution plan](../REBUILD_EXECUTION_PLAN.md) "Analytics"). The selective catalog publication part still applies. Kept as history.
 * **Date:** 2026-12-02
+
+> **Superseded (analytics):** read every GA4 section below as history. The current design: a guest page that tracks buttons sends one tap summary per visit to the staff Worker, which writes it to Workers Analytics Engine; an hourly cron writes daily totals to D1 (`page_tap_days`), and the owner report reads only D1. Since 2026-12-15 the counter is loaded only on tier 3 and 4 pages and counts every button and item there (tier plan, plan task 11).
 
 ## Overview
 

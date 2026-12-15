@@ -353,7 +353,7 @@ Each bullet is one answered routine decision. Custom replies are summarized as c
 
 ## Risks
 
-- **Analytics acceptance:** The per-branch action/item selector, combined tier caps, and access-scoped reports are settled. GA4 item-array reporting, account quotas/cardinality, event volume, report delay, cost, and applicable consent/privacy behavior still require non-production staging evidence before claims or real owner enablement.
+- **Analytics acceptance:** GA4 was dropped on 2026-12-13; NexTap's own tap counter (Analytics Engine, nightly totals in D1) replaced it, and since 2026-12-15 it runs only on tier 3 and 4 pages, counting every button and item. Report delay (next morning), cost and consent behaviour are proven on staging in Phase 3 task 9, not here.
 - **Wi-Fi lead implementation:** The approved contract requires branch-scoped storage, entitlement checks, one idempotent Worker operation on submit only, skip without a request, bounded fields, audited authorized access, export/delete, and automatic retention capped at seven days. These are Phase 1 service/API/data responsibilities; corresponding setup, visitor form, and Leads inbox journeys are Phase 2 UI work.
 - **Additional lead patterns:** Appointment/callback, quote request, event RSVP and details-request forms are UX recommendations only. Add them only after their module, entitlement, retention, and access contracts are approved.
 - **Worker quota:** Cloudflare documents 100,000 inbound Worker requests/day on Workers Free; a lead submission uses one request. Keep profile/QR/password display static and invoke Worker only on actual submission. Sources: https://developers.cloudflare.com/workers/platform/pricing/ and https://developers.cloudflare.com/workers/platform/limits/.
