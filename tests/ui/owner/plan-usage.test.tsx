@@ -1,7 +1,7 @@
-// Covers the owner plan display, the one-time palette chooser and its preview, and the palette save request at the HTTP boundary.
+// Covers the owner plan display, the one-time palette chooser and how it paints the owner's own page preview, and the palette save request at the HTTP boundary.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PaletteChoices, PalettePreview, PaletteSet, readableTextOn, saveOwnerPalette, type Palette } from "@/apps/owner/plan-palette";
+import { PaletteChoices, PaletteSet, paintPreview, saveOwnerPalette, type Palette } from "@/apps/owner/plan-palette";
 import { PlanDetails, type PlanUsage } from "@/apps/owner/plan-usage";
 
 const businessId = "business one";
@@ -49,26 +49,65 @@ describe("owner plan and usage", () => {
   const coast: Palette = { id: "coast", nameEn: "Coast", nameAr: "الساحل", primaryColor: "#0B3D5C", secondaryColor: "#F2E3B3", status: "active" };
   const sun: Palette = { id: "sun", nameEn: "Sun", nameAr: "شمس", primaryColor: "#FFD84D", secondaryColor: "#222222", status: "active" };
 
-  it("shows one preview button per palette, named in the page language", () => {
-    const en = renderToStaticMarkup(<PaletteChoices palettes={[coast, sun]} locale="en" onOpen={() => {}} />);
+  it("shows one button per palette, named in the page language, with the tried one pressed", () => {
+    const en = renderToStaticMarkup(<PaletteChoices palettes={[coast, sun]} locale="en" selected="sun" onSelect={() => {}} />);
     expect(en.match(/data-palette="/g)).toHaveLength(2);
     expect(en).toContain('aria-label="Preview: Coast"');
-    expect(en).toContain("You pick once");
-    const ar = renderToStaticMarkup(<PaletteChoices palettes={[coast]} locale="ar" onOpen={() => {}} />);
+    expect(en).toContain('data-palette="coast" aria-pressed="false"');
+    expect(en).toContain('data-palette="sun" aria-pressed="true"');
+    expect(en).toContain("see your page in it below. You pick once");
+    const ar = renderToStaticMarkup(<PaletteChoices palettes={[coast]} locale="ar" onSelect={() => {}} />);
     expect(ar).toContain("معاينة: الساحل");
   });
 
-  it("previews the page in the palette with readable text on each colour", () => {
-    expect(readableTextOn("#0B3D5C")).toBe("#ffffff");
-    expect(readableTextOn("#FFD84D")).toBe("#111111");
-    expect(readableTextOn("not a colour")).toBe("#ffffff");
-    // the preview shows the colours guests get: a stored palette that fails the contrast check shows as its readable version
-    const markup = renderToStaticMarkup(<PalettePreview palette={sun} locale="en" />);
-    expect(markup).toContain("background-color:#5c4e1c;color:#ffffff");
-    expect(markup).toContain("background-color:#cacaca;color:#111111");
-    expect(renderToStaticMarkup(<PalettePreview palette={coast} locale="en" />)).toContain("background-color:#0B3D5C;color:#ffffff");
-    expect(markup).toContain("Top picks");
-    expect(markup).toContain("pp-demo");
+  /** The bit of a preview frame's document that paintPreview touches: the html tag's attributes, the head and its style tags. */
+  function previewDocument(style: string) {
+    const attributes = new Map<string, string>([["style", style]]);
+    const styles: { textContent: string; attrs: Set<string>; remove: () => void }[] = [];
+    const root = {
+      getAttribute: (name: string) => attributes.get(name) ?? null,
+      setAttribute: (name: string, value: string) => void attributes.set(name, value),
+      hasAttribute: (name: string) => attributes.has(name),
+      removeAttribute: (name: string) => void attributes.delete(name),
+    };
+    const doc = {
+      documentElement: root,
+      head: { appendChild: (element: (typeof styles)[number]) => styles.push(element) },
+      createElement: () => {
+        const element = { textContent: "", attrs: new Set<string>(), setAttribute: (name: string) => element.attrs.add(name), remove: () => styles.splice(styles.indexOf(element), 1) };
+        return element;
+      },
+      querySelectorAll: () => styles.filter((element) => element.attrs.has("data-owner-palette")),
+    };
+    return { doc: doc as unknown as Document, style: () => attributes.get("style"), styles };
+  }
+
+  it("paints the owner's own page preview in a tried palette as the guest page renders it, and puts it back", () => {
+    const page = previewDocument("background-color:#490f24");
+    paintPreview(page.doc, coast);
+    expect(page.style()).toContain("background-color:#0b3d5c;--primary:#0b3d5c;--accent:#f2e3b3;");
+    expect(page.styles).toHaveLength(1);
+    expect(page.styles[0]!.textContent).toContain('[fill="#490F24" i]{fill:var(--primary)}');
+    // a stored palette that fails the contrast check shows as its readable version, as guests get it
+    paintPreview(page.doc, sun);
+    expect(page.style()).toContain("--primary:#5c4e1c;--accent:#cacaca");
+    expect(page.styles).toHaveLength(1);
+    // the template's own palette adds nothing: only the page colour, as the default page renders
+    paintPreview(page.doc, { primaryColor: "#491024", secondaryColor: "#D7AD58" });
+    expect(page.style()).toBe("background-color:#490f24");
+    expect(page.styles).toHaveLength(0);
+    paintPreview(page.doc, coast);
+    paintPreview(page.doc, null);
+    expect(page.style()).toBe("background-color:#490f24");
+    expect(page.styles).toHaveLength(0);
+  });
+
+  it("repaints a page that already carries a palette from the server without keeping its old colours", () => {
+    const page = previewDocument("background-color:#0b3d5c;--primary:#0b3d5c;--accent:#f2e3b3;--ink:#072639");
+    paintPreview(page.doc, { primaryColor: "#491024", secondaryColor: "#D7AD58" });
+    expect(page.style()).toBe("background-color:#490f24");
+    paintPreview(page.doc, null);
+    expect(page.style()).toBe("background-color:#0b3d5c;--primary:#0b3d5c;--accent:#f2e3b3;--ink:#072639");
   });
 
   it("after the pick shows the colours and the contact-NexTap line", () => {
