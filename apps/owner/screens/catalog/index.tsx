@@ -105,7 +105,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   return <div data-testid="owner-main" data-page="owner-catalog">
     <PageHeader title={labels[locale].catalog} help={{ topic: "sold-out", locale }} description={text(locale, "Add and change what you sell. Tap Publish products so customers see your changes.", "أضف ما تبيعه وغيّره. اضغط نشر المنتجات ليرى العملاء تغييراتك.")} actions={<Button type="button" onClick={() => void publish()} disabled={!catalog}>{text(locale, "Publish products", "نشر المنتجات")}</Button>} />
     {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
-    {loading ? <LoadingState label="Loading catalog" /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
+    {loading ? <LoadingState label={locale === "ar" ? "جارٍ تحميل الكتالوج" : "Loading catalog"} /> : error ? <ErrorState error={{ code: "catalog_load_failed", message: error.message }} onRetry={() => void load()} /> : <div className="grid gap-4">
       <Frame title={`${text(locale, "Products", "المنتجات")} · ${products.length}`}>
         {products.length ? <div className="grid gap-2" data-quick-action="sold-out">{products.map((product, index) => <ProductCard key={product.id} businessId={businessId} pageId={pageId} product={product} index={index} count={products.length} categories={catalog!.categories} fields={definitions.customFields} optionGroups={definitions.optionGroups} locale={locale} errors={validationErrors} saving={saving}
           onChange={(updated) => setCatalog((current) => {

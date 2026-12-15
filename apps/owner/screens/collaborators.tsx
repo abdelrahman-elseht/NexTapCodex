@@ -203,7 +203,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
           }
         >
           {loading ? (
-            <LoadingState label="Loading collaborators" />
+            <LoadingState label={locale === "ar" ? "جارٍ تحميل المشاركين" : "Loading collaborators"} />
           ) : error ? (
             <ErrorState
               error={{

@@ -204,7 +204,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
         title={locale === "en" ? "Scheduled updates" : "التحديثات المجدولة"}
       >
         {loading ? (
-          <LoadingState label="Loading schedules" />
+          <LoadingState label={locale === "ar" ? "جارٍ تحميل الجداول" : "Loading schedules"} />
         ) : error ? (
           <ErrorState
             error={{ code: "schedules_load_failed", message: error.message }}

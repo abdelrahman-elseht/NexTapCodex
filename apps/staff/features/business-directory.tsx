@@ -81,7 +81,7 @@ function CreateBusiness() {
         // so a delivery failure can safely replay the existing invitation operation.
         const invitation = await staffApi.issueOwnerInvitation(createdBusinessId, { email, expectedGrantRevision: 1, idempotencyKey: key });
         if (invitation.data.deliveryStatus !== "sent") {
-          setStatus(locale === "ar" ? "Invitation email delivery is unconfirmed. Retry to send it." : "Business and page created; the invitation is recorded, but email delivery is unconfirmed. Retry to send it.");
+          setStatus(locale === "ar" ? "تم إعداد النشاط والصفحة وتسجيل الدعوة، لكن لم يتأكد وصول البريد. أعد المحاولة لإرسالها." : "Business and page created; the invitation is recorded, but email delivery is unconfirmed. Retry to send it.");
           return;
         }
         setInvitationCreated(true);

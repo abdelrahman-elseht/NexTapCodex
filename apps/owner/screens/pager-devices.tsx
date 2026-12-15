@@ -78,6 +78,12 @@ const en = {
   ringFailed:
     "The test ring did not reach any connected device. Open the app on that phone, allow notifications, and connect it again.",
   ringUnavailable: "The test ring could not be sent. Try again in a moment.",
+  branchPages: "This business has branches, so the pager runs on each branch page. Open a branch to connect devices.",
+  editAccess: "You need edit access to this page.",
+  workerFailed: "The pager could not start on this phone. Reload the page and try again.",
+  subscriptionIncomplete: "This browser did not finish setting up alerts. Reload the page and try again.",
+  permissionDenied: "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
+  pushUnavailable: "This browser cannot receive pager alerts. Use a current Chrome, Edge, Firefox or Safari.",
 };
 
 const copy: Record<"en" | "ar", typeof en> = {
@@ -119,6 +125,12 @@ const copy: Record<"en" | "ar", typeof en> = {
     ringFailed:
       "لم يصل الجرس التجريبي إلى أي جهاز مرتبط. افتح التطبيق على الهاتف واسمح بالإشعارات ثم اربطه مرة أخرى.",
     ringUnavailable: "تعذر إرسال الجرس التجريبي. حاول مرة أخرى بعد قليل.",
+    branchPages: "لهذا النشاط فروع، لذلك يعمل الاستدعاء على صفحة كل فرع. افتح فرعًا لربط الأجهزة.",
+    editAccess: "تحتاج إلى صلاحية التعديل على هذه الصفحة.",
+    workerFailed: "تعذر تشغيل الاستدعاء على هذا الهاتف. أعد تحميل الصفحة وحاول مرة أخرى.",
+    subscriptionIncomplete: "لم يكمل المتصفح إعداد التنبيهات. أعد تحميل الصفحة وحاول مرة أخرى.",
+    permissionDenied: "الإشعارات محظورة لهذا الموقع. اسمح بها من إعدادات المتصفح ثم حاول مرة أخرى.",
+    pushUnavailable: "لا يستطيع هذا المتصفح استقبال تنبيهات الاستدعاء. استخدم إصدارًا حديثًا من Chrome أو Edge أو Firefox أو Safari.",
   },
 };
 
@@ -167,6 +179,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     if (code === "staff_unavailable") return t.ringUnavailable;
     if (code === "tables_out_of_range") return sectionCopy(locale).tablesOutOfRange(tableCount);
     if (code === "tables_invalid") return sectionCopy(locale).tablesInvalid;
+    const known: Record<string, string> = { pager_branch_pages: t.branchPages, pager_edit_access: t.editAccess, pager_worker_failed: t.workerFailed, pager_subscription_incomplete: t.subscriptionIncomplete, pager_permission_denied: t.permissionDenied, pager_push_unavailable: t.pushUnavailable };
+    if (code && known[code]) return known[code];
     return asError(e).message;
   }
   async function fetchDevices() {
@@ -279,7 +293,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     if (devices === null) {
       return loadError ? (
         <ErrorState
-          error={{ code: "pager_devices_unavailable", message: loadError.message || t.loadFailed }}
+          error={{ code: "pager_devices_unavailable", message: errorText(loadError) || t.loadFailed }}
           onRetry={() => void reload()}
         />
       ) : null;
@@ -291,7 +305,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       <div className="grid gap-2">
         {loadError && (
           <p role="alert" className="text-sm text-destructive">
-            {loadError.message}
+            {errorText(loadError)}
           </p>
         )}
         <ul className="grid">

@@ -92,6 +92,15 @@ export const businessStatusLabel = (status: string, locale: StaffLocale) => pick
 const PAGE_AVAILABILITY: Record<string, Pair> = { available: ["Visible", "ظاهرة"], unavailable: ["Hidden", "مخفية"], takedown: ["Taken down", "موقوفة"] };
 export const pageAvailabilityLabel = (state: string, locale: StaffLocale) => pick(PAGE_AVAILABILITY[state], locale) ?? humanizeCode(state);
 
+const CARD_STATE: Record<string, Pair> = { inactive: ["Not in use", "غير مستخدمة"], active: ["Active", "نشطة"], disabled: ["Deactivated", "معطّلة"], retired: ["Retired", "مسحوبة"] };
+/** A card's state as a word, for the card list, its filter and the batch counts. */
+export const cardStateLabel = (state: string, locale: StaffLocale) => pick(CARD_STATE[state], locale) ?? fallback(state, locale, "حالة أخرى");
+
+/** The message after a card batch is made: "B-12 created with 25 cards." */
+export function batchCreatedLabel(batchCode: string, quantity: number, locale: StaffLocale): string {
+  return locale === "ar" ? `تم إنشاء الدفعة ${batchCode} وفيها ${quantity} بطاقة.` : `${batchCode} created with ${quantity} cards.`;
+}
+
 const PAGE_KIND: Record<string, Pair> = { main: ["Main page", "الصفحة الرئيسية"], branch: ["Branch", "فرع"] };
 export const pageKindLabel = (kind: string, locale: StaffLocale) => pick(PAGE_KIND[kind], locale) ?? humanizeCode(kind);
 
@@ -132,4 +141,20 @@ export function mediaEmptyState(search: string, locale: StaffLocale): { title: s
 export function photoChoiceLabel(asset: { pageTitle: string; width: number | null; height: number | null; createdAt: string }, locale: StaffLocale, formatDate: (value: string, locale: StaffLocale) => string): string {
   const size = asset.width && asset.height ? `${asset.width}×${asset.height}` : (locale === "ar" ? "مقاس غير معروف" : "size unknown");
   return `${asset.pageTitle} · ${size} · ${formatDate(asset.createdAt, locale)}`;
+}
+
+/** The Profile factory page record as labelled facts. Codes (slug, template) stay as they are; states and the language read as words. */
+export function pageFacts(record: { title: string; slug: string; templateId: string; language: string; draftRevision: number; publicationVersion: number | null; availabilityState: string; catalogEnabled: boolean }, locale: StaffLocale): Array<[string, string]> {
+  const ar = locale === "ar";
+  const language = record.language === "ar" ? (ar ? "العربية" : "Arabic") : record.language === "en" ? (ar ? "الإنجليزية" : "English") : record.language;
+  return [
+    [ar ? "الاسم" : "Name", record.title],
+    [ar ? "الرابط" : "Slug", record.slug],
+    [ar ? "القالب" : "Template", record.templateId],
+    [ar ? "اللغة" : "Language", language],
+    [ar ? "إصدار المسودة" : "Draft revision", String(record.draftRevision)],
+    [ar ? "إصدار النشر" : "Publication version", record.publicationVersion == null ? "—" : String(record.publicationVersion)],
+    [ar ? "الإتاحة" : "Availability", pageAvailabilityLabel(record.availabilityState, locale)],
+    [ar ? "الكتالوج" : "Catalog", record.catalogEnabled ? (ar ? "مفعّل" : "Enabled") : (ar ? "غير مفعّل" : "Disabled")],
+  ];
 }

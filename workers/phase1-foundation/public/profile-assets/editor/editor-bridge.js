@@ -5,7 +5,10 @@
 /* global document, parent, location, innerWidth, innerHeight, addEventListener, requestAnimationFrame, getComputedStyle, MutationObserver, performance */
 (() => {
   "use strict";
-  const ar = document.documentElement.lang === "ar";
+  // The owner's own app language (the Edit frame's ?ui=en|ar), not the page's: an Arabic owner editing an English page
+  // still reads Arabic pills. Without it (an old link), the page language decides as before.
+  const ui = new URLSearchParams(location.search).get("ui");
+  const ar = (ui === "ar" || ui === "en" ? ui : document.documentElement.lang) === "ar";
   const labels = ar
     ? { edit: "تعديل", add: "+ إضافة", example: "مثال", hidden: "مخفي", up: "لأعلى", down: "لأسفل", hide: "إخفاء", show: "إظهار" }
     : { edit: "Edit", add: "+ Add", example: "Example", hidden: "Hidden", up: "Move up", down: "Move down", hide: "Hide", show: "Show" };
@@ -55,8 +58,32 @@
 
   // The cart's confirm button is drawn by cart.js after the page loads, so it is tagged here: a tap on it edits the words
   // of the WhatsApp messages (Book now and the order). The empty cart's "Browse the menu" button is not it.
+  // The "+ Add" cards (site-editor-marks.ts on the server, editor-marks.js for the catalog) and the example offer are written in
+  // English (editor-marks.js has a tight size budget), so they are put in the owner's language here, once each (data-ui marks them done).
+  const markWords = ar
+    ? { "nextap-editor-add-product": ["إضافة منتج", "+ إضافة"], "nextap-editor-add-chip": ["إضافة فئة", "+ إضافة"], "nextap-editor-add-offer": ["إضافة عرض", "+ إضافة عرض"] }
+    : null;
+  function localizeMarks() {
+    if (!markWords) return;
+    for (const node of document.querySelectorAll(".nextap-editor-add-card:not([data-ui]),.nextap-editor-add-chip:not([data-ui])")) {
+      node.dataset.ui = "ar";
+      const words = markWords[[...node.classList].find((name) => name in markWords)] || ["إضافة", "+ إضافة"];
+      node.setAttribute("aria-label", words[0]);
+      const text = node.querySelector("span");
+      if (text) text.textContent = words[1];
+    }
+    const sample = document.querySelector(".offer.nextap-editor-sample:not([data-ui])");
+    if (sample) {
+      sample.dataset.ui = "ar";
+      const title = sample.querySelector(".offer-title");
+      const detail = sample.querySelector(".offer-detail");
+      if (title) title.textContent = "مثال على عرض";
+      if (detail) detail.textContent = "يظهر حتى تضيف عرضًا.";
+    }
+  }
   const tagLate = () => {
     for (const button of document.querySelectorAll("#cart-summary .cart-confirm:not(.cart-browse):not([data-edit-section])")) button.dataset.editSection = "visitor-messages";
+    localizeMarks();
   };
   const targets = () => { tagLate(); return [...document.querySelectorAll("[data-edit-section]")]; };
   const sectionOf = (node) => node?.closest?.("[data-edit-section]");

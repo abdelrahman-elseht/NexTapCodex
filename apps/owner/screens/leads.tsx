@@ -222,7 +222,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
       )}
       <Frame title={locale === "en" ? "Recent leads" : "العملاء الأحدث"}>
         {loading ? (
-          <LoadingState label="Loading leads" />
+          <LoadingState label={locale === "ar" ? "جارٍ تحميل العملاء المحتملين" : "Loading leads"} />
         ) : error ? (
           <ErrorState
             error={{ code: "leads_load_failed", message: error.message }}

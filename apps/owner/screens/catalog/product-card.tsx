@@ -96,8 +96,8 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
         <Button type="button" disabled={saving || Boolean(titleError || priceError)} onClick={onSave}>{text(locale, "Save changes", "حفظ التغييرات")}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onDuplicate}>{text(locale, "Duplicate", "تكرار")}</Button>
         <Button type="button" variant="destructive" aria-haspopup="dialog" disabled={saving} onClick={() => setConfirmDelete(true)}>{text(locale, "Delete", "حذف")}</Button>
-        <Button type="button" variant="outline" aria-label="Move up" disabled={index === 0 || saving} onClick={() => onMove(-1)}>{text(locale, "Up", "لأعلى")}</Button>
-        <Button type="button" variant="outline" aria-label="Move down" disabled={index === count - 1 || saving} onClick={() => onMove(1)}>{text(locale, "Down", "لأسفل")}</Button>
+        <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأعلى" : "Move up"} disabled={index === 0 || saving} onClick={() => onMove(-1)}>{text(locale, "Up", "لأعلى")}</Button>
+        <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأسفل" : "Move down"} disabled={index === count - 1 || saving} onClick={() => onMove(1)}>{text(locale, "Down", "لأسفل")}</Button>
       </div>
     </div>
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>

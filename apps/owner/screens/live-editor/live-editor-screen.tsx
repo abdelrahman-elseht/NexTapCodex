@@ -254,7 +254,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             >
               <PreviewFrame
                 ref={editRef}
-                src={ownerPath(businessId, pageId, "/preview")}
+                src={ownerPath(businessId, pageId, `/preview?ui=${locale}`)}
                 title={pick(locale, "Your page, ready to edit", "صفحتك جاهزة للتعديل")}
                 hidden={mode !== "edit"}
                 onLoaded={() => { setEditLoaded(true); paintPreviews(); }}

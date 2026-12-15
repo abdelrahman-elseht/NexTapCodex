@@ -31,13 +31,16 @@ export function decodeApplicationServerKey(value: string): Uint8Array<ArrayBuffe
   return result;
 }
 
+/** An error with a code, so the screen can say it in the owner's language (screens/pager-devices.tsx errorText). */
+const pagerError = (code: string, message: string) => Object.assign(new Error(message), { code });
+
 async function withPagerApiErrors<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
   } catch (error) {
     const status = error && typeof error === "object" ? (error as { status?: unknown }).status : undefined;
-    if (status === 404 || status === 409) throw new Error("This business has branches, so the pager runs on each branch page. Open a branch to connect devices.");
-    if (status === 403) throw new Error("You need edit access to this page.");
+    if (status === 404 || status === 409) throw pagerError("pager_branch_pages", "This business has branches, so the pager runs on each branch page. Open a branch to connect devices.");
+    if (status === 403) throw pagerError("pager_edit_access", "You need edit access to this page.");
     throw error;
   }
 }
@@ -51,7 +54,7 @@ async function activeRegistration(registration: ServiceWorkerRegistration): Prom
   await new Promise<void>((resolve, reject) => {
     const check = () => {
       if (worker.state === "activated") { worker.removeEventListener("statechange", check); resolve(); }
-      else if (worker.state === "redundant") { worker.removeEventListener("statechange", check); reject(new Error("The pager service worker could not start. Reload the page and try again.")); }
+      else if (worker.state === "redundant") { worker.removeEventListener("statechange", check); reject(pagerError("pager_worker_failed", "The pager service worker could not start. Reload the page and try again.")); }
     };
     worker.addEventListener("statechange", check);
     check();
@@ -94,15 +97,15 @@ export async function subscribeThisPhone(vapidPublicKey: string): Promise<{ endp
   const registration = await activeRegistration(await navigator.serviceWorker.register("/pager-sw.js", { scope: "/owner/" }));
   const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeApplicationServerKey(vapidPublicKey) });
   const json = subscription.toJSON();
-  if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error("The browser returned an incomplete push subscription.");
+  if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw pagerError("pager_subscription_incomplete", "The browser returned an incomplete push subscription.");
   return { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } };
 }
 
 export async function connectThisDevice(businessId: string, pageId: string): Promise<{ id: string }> {
-  if (pagerSupport() === "denied") throw new Error("Notification permission is denied.");
-  if (pagerSupport() !== "ok") throw new Error("Web Push is unavailable in this browser.");
+  if (pagerSupport() === "denied") throw pagerError("pager_permission_denied", "Notification permission is denied.");
+  if (pagerSupport() !== "ok") throw pagerError("pager_push_unavailable", "Web Push is unavailable in this browser.");
   const permission = await Notification.requestPermission();
-  if (permission !== "granted") throw new Error("Notification permission was not granted.");
+  if (permission !== "granted") throw pagerError("pager_permission_denied", "Notification permission was not granted.");
   const listed = await withPagerApiErrors(() => ownerGet<PagerListResponse>(businessId, pageId, "/pager/subscriptions"));
   if (!listed.vapidPublicKey) throw Object.assign(new Error("Web Push is not configured."), { code: "pager_not_configured" });
   const json = await subscribeThisPhone(listed.vapidPublicKey);
