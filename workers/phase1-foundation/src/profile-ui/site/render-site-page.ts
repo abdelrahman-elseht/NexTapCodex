@@ -7,6 +7,7 @@ import { siteBodyOverlaysMarkup } from "./site-body-overlays";
 import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
+import { sitePalette, type SitePalette } from "./site-palette";
 import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
 import { tapBeaconScript } from "./site-tap-beacon";
 import type { BusinessProfileViewModel } from "../profile-view-model";
@@ -64,8 +65,8 @@ const siteDataFixtureEn: SiteData = {
 // (site-preloader-style.ts), so its letters play from the first paint; only the panels' opening waits for site.css (the gate).
 // The page colour (site-page-color.ts) is on the html tag itself, in the first bytes, and again in this style, so a reload in
 // any browser shows that colour, never white, from its first paint until the page is styled (site.css sets the same).
-const firstPaintGate = '<style>html { background: ' + sitePageColor + '; } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
-  + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: ' + sitePageColor + '; }'
+const firstPaintGate = '<style>html { background: var(--primary, ' + sitePageColor + '); } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
+  + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: var(--primary, ' + sitePageColor + '); }'
   + 'html[data-loading] body > :not(#preloader) { opacity: 0 !important; }'
   + '#preloader[hidden] { display: none; }</style>';
 
@@ -132,24 +133,27 @@ interface ShellOptions {
   fontSheetInBody?: boolean;
   /** Head scripts; the bundled demo page passes none (flow-number is the first part of its bundle). */
   head?: string[];
+  /** The café's colours (site-palette.ts); the template's own when absent. */
+  palette?: SitePalette;
 }
 
-function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts }: ShellOptions): string {
+function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts, palette = sitePalette(null) }: ShellOptions): string {
   const rtl = language === "ar";
   // The page scripts sit at the end of the body, after the embedded site data (about 100 KB in), so the browser met them only
   // when the whole page had arrived; a preload in the head starts them with the first bytes (they still run in order, after parsing).
   const firstViewPreloads = deferScripts ? scripts.map((name) => `<link rel="preload" href="${scriptHref(name)}" as="script" fetchpriority="high">`) : [];
   return [
     "<!DOCTYPE html>",
-    `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${sitePageColor}">`,
+    `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${palette.pageColor}${palette.vars ? ";" + palette.vars : ""}">`,
     "<head>",
     '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">',
     // Browser bars in the page colour (--primary in site.css): Chrome on Android and Safari before iOS 26 read this.
-    `<meta name="theme-color" content="${sitePageColor}">`,
+    `<meta name="theme-color" content="${palette.pageColor}">`,
     `<title>${title}</title>`,
     ...shareMeta,
     firstPaintGate,
+    ...(palette.css ? [palette.css] : []),
     // The two stylesheets sit in the body (about 16 KB in) and block the first paint, so they are asked for before the fonts and photos: on a
     // 3G line six requests run at a time, and the stylesheet found later waited a round trip (2 s) behind the preloads.
     ...(fontSheetInBody ? [`<link rel="preload" href="${selfHostedFontsCss}" as="style">`] : []),
@@ -235,6 +239,7 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     language,
     editor,
     htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
+    palette: sitePalette(model.presentation?.palette),
   });
 }
 

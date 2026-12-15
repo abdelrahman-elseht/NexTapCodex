@@ -4,6 +4,8 @@ import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profil
 import { sitePreloaderGateScript } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-preloader";
 import { sitePreloaderStyle } from "../../workers/phase1-foundation/src/profile-ui/site/site-preloader-style";
 import { sitePageColor } from "../../workers/phase1-foundation/src/profile-ui/site/site-page-color";
+import { getBusinessTypePreset } from "../../workers/phase1-foundation/src/domain/profile-presentation";
+import { sitePalette } from "../../workers/phase1-foundation/src/profile-ui/site/site-palette";
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
@@ -84,10 +86,31 @@ describe("bound site profile body", () => {
     }
   });
 
+  it("paints a café's own palette on the guest page, and leaves the default palette's page exactly as the template", () => {
+    const preset = getBusinessTypePreset(null);
+    const withPalette = (primary: string, secondary: string) => renderSitePage({ ...northsideDemoProfile,
+      presentation: { preset, palette: { primary, secondary } } });
+    const plain = renderSitePage({ ...northsideDemoProfile, presentation: { preset, palette: { primary: "#491024", secondary: "#D7AD58" } } });
+    expect(plain).toBe(renderSitePage(northsideDemoProfile));
+    // The default palette (#491024 / #D7AD58) is the template's own: nothing added.
+    expect(withPalette("#491024", "#D7AD58")).toBe(plain);
+    const teal = withPalette("#0B3D5C", "#F2B33D");
+    const htmlTag = /<html[^>]*>/.exec(teal)?.[0] ?? "";
+    expect(htmlTag).toContain('style="background-color:#0b3d5c;--primary:#0b3d5c;--accent:#f2b33d;--announcement:#105783;');
+    expect(htmlTag).toContain("--g-base:5 29 43");
+    expect(teal).toContain('<meta name="theme-color" content="#0b3d5c">');
+    expect(teal).toContain('[fill="#490F24" i]{fill:var(--primary)}');
+    expect(teal.length - plain.length).toBeLessThan(500);
+    // A bad colour never reaches the page.
+    expect(withPalette("red;}</style>", "#F2B33D")).toBe(plain);
+    expect(sitePalette({ primary: "#0b3d5c", secondary: "#f2b33d" })).toMatchObject({ pageColor: "#0b3d5c" });
+    expect(sitePalette(null)).toEqual({ pageColor: sitePageColor, vars: "", css: "" });
+  });
+
   it("paints the page colour from the first bytes in every language, and keeps it equal to site.css and the intro's panels", () => {
     const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
     expect(/:root\s*\{[^}]*--primary:\s*(#[0-9a-f]{6})/i.exec(css)?.[1]?.toLowerCase()).toBe(sitePageColor);
-    expect(sitePreloaderStyle).toContain(`#preloader .pl-shade {\n    position: absolute;\n    background-color: ${sitePageColor};`);
+    expect(sitePreloaderStyle).toContain(`#preloader .pl-shade {\n    position: absolute;\n    background-color: var(--primary, ${sitePageColor});`);
     expect(css).not.toContain("#preloader");
     expect(css).not.toContain("@keyframes pl-");
     for (const html of [renderSitePage(northsideDemoProfile), renderSitePage(northsideDemoProfileAr)]) {
@@ -95,7 +118,7 @@ describe("bound site profile body", () => {
       expect(htmlTag).toContain(`style="background-color:${sitePageColor}"`);
       expect(html.indexOf(htmlTag)).toBeLessThan(html.indexOf("<head>"));
       expect(html).toContain(`<meta name="theme-color" content="${sitePageColor}">`);
-      expect(html).toContain(`#preloader { position: fixed; inset: 0; z-index: 1000; background-color: ${sitePageColor}; }`);
+      expect(html).toContain(`#preloader { position: fixed; inset: 0; z-index: 1000; background-color: var(--primary, ${sitePageColor}); }`);
     }
     expect(readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8")).not.toContain(":where(body");
   });
