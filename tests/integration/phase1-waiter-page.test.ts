@@ -120,6 +120,11 @@ describe("waiter scan page on the static host", () => {
     };
     expect(await changeTier(1)).toMatchObject({ tier: 1, republished: [{ pageId: "waiter-page", republished: true }] });
     expect(await PUBLIC_OUTPUT.head("b/waiter-cafe/waiter")).toBeNull();
+    // the link still answers a short page that says why, not the app's JSON (job 7)
+    const tierOne = await request("/b/waiter-cafe/waiter");
+    expect(tierOne.status).toBe(404);
+    expect(tierOne.headers.get("content-type")).toContain("text/html");
+    expect(await tierOne.text()).toContain("doesn't include the waiter page");
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).not.toContain('"waiter":1');
     // ... and back up to tier 2 brings both back, with no publish from the owner.
     expect((await changeTier(2)).republished).toEqual([{ pageId: "waiter-page", republished: true }]);

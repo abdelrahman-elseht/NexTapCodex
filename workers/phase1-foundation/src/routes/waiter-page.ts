@@ -29,6 +29,23 @@ async function liveHtml(context: Context<App>, slug: string): Promise<string | n
   return artifact ? await artifact.text() : null;
 }
 
+// A live page that has no waiter page (tier 1, or no menu yet) answers a short page in the café's language, not the app's
+// JSON 404 (job 7: a waiter opening the link on a tier 1 café saw {"error":"not_found"}).
+const NO_WAITER_PAGE = {
+  en: ["No waiter page", "This café's plan doesn't include the waiter page, or its menu isn't published yet. Ask the café owner."],
+  ar: ["لا توجد صفحة للنادل", "باقة هذا المقهى لا تشمل صفحة النادل، أو قائمته لم تُنشر بعد. اسأل صاحب المقهى."],
+} as const;
+
+function noWaiterPage(context: Context<App>, liveHtml: string) {
+  const ar = /<html[^>]*\slang="ar"/.test(liveHtml);
+  const [title, text] = NO_WAITER_PAGE[ar ? "ar" : "en"];
+  const html = `<!doctype html><html lang="${ar ? "ar" : "en"}" dir="${ar ? "rtl" : "ltr"}"><head><meta charset="utf-8">`
+    + `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>`
+    + `<body style="font:16px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:32rem;padding:0 1rem"><h1 style="font-size:1.25rem">${title}</h1><p>${text}</p></body></html>`;
+  return context.html(html, 404, { ...PAGE_HEADERS, "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+    "cache-control": "public, max-age=60" });
+}
+
 async function waiterPage(context: Context<App>, local: boolean) {
   if (local && context.env.APP_ENV !== "local") return context.notFound();
   const slug = context.req.param("slug") ?? "";
@@ -51,7 +68,8 @@ async function waiterPage(context: Context<App>, local: boolean) {
   if (html === null) return context.notFound();
   const parts = waiterPageParts(html);
   let page = await freeItemPage(context.env.DB, slug, demo);
-  if (!parts || !page || (!demo && !parts.waiter)) return context.notFound();
+  if (!page) return context.notFound();
+  if (!parts || (!demo && !parts.waiter)) return noWaiterPage(context, html);
   if (demo) {
     const profile = arabic ? northsideDemoProfileAr : northsideDemoProfile;
     page = { ...page, businessName: profile.businessName, language: profile.language, logo: profile.logo, cover: profile.cover, mediaBasePath: profile.mediaBasePath };
