@@ -24,6 +24,7 @@ import { orderClaim } from "./pager";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, orderStampAnswer } from "./owner-loyalty";
 import { getLateMinutes } from "../domain/late-order-settings";
+import { orderCodeFresh } from "../domain/order-code-age";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -126,6 +127,8 @@ const scannedOrder = z.object({
   note: z.string().trim().max(100).refine((value) => value === "" || oneLine.test(value)).optional(),
   items: z.array(z.object({ name: z.string().trim().min(1).max(80).regex(oneLine), quantity: z.number().int().min(1).max(99),
     options: z.array(z.string().trim().min(1).max(60).regex(oneLine)).max(8).optional() }).strict()).min(1).max(40),
+  // the order's time from the code (ms); an owner app from before Dec 15 sends none and is let through
+  orderedAt: z.number().int().optional(),
 }).strict();
 router.post(counter + "/orders/scan", async (context) => {
   const denied = await requireCounter(context, false);
@@ -133,6 +136,8 @@ router.post(counter + "/orders/scan", async (context) => {
   const parsed = scannedOrder.safeParse(await context.req.json().catch(() => null));
   if (!parsed.success) return context.json({ error: "invalid_order_code" }, 400);
   const order = parsed.data;
+  // the time limit the owner chose in place of signing codes (domain/order-code-age.ts), against this server's clock
+  if (order.orderedAt !== undefined && !orderCodeFresh(order.orderedAt, Date.now())) return context.json({ error: "order_code_too_old" }, 422);
   const lock = context.get("counterLock")!;
   const env = context.env;
   const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone FROM business_pages p

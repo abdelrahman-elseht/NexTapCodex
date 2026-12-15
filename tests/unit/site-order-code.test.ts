@@ -93,11 +93,15 @@ describe("order code: drawn ahead and kept", () => {
     // a one-latte order: about 220 letters, a 65-module code at the swarm's level H (it was 202 bytes, 77 modules)
     expect(value.length).toBeLessThan(240);
     const { readOrderCode } = await import("../../apps/owner/screens/counter/order-code-scan");
-    expect(await readOrderCode(value)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", customerName: "Sara", phone: "01012345678", items: order.items });
+    expect(await readOrderCode(value)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", customerName: "Sara", phone: "01012345678", items: order.items, orderedAt: expect.any(Number) });
     expect(await readOrderCode("NXO2:@@@")).toBeNull();
-    // an older page's code (NXO1, base64url) still reads
-    const older = Buffer.from(JSON.stringify({ i: order.idempotencyKey, t: "1", l: [["Tea", 2, []]] })).toString("base64url");
-    expect(await readOrderCode(`NXO1:j${older}`)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", items: [{ name: "Tea", quantity: 2 }] });
+    // an NXO1 code (base64url) still reads; with no time, or older than 3 hours, it is refused as old (owner, Dec 15)
+    const nxo1 = (extra: object) => `NXO1:j${Buffer.from(JSON.stringify({ i: order.idempotencyKey, t: "1", l: [["Tea", 2, []]], ...extra })).toString("base64url")}`;
+    const minute = Math.round(Date.now() / 6e4);
+    expect(await readOrderCode(nxo1({ a: minute }))).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", items: [{ name: "Tea", quantity: 2 }], orderedAt: minute * 6e4 });
+    expect(await readOrderCode(nxo1({}))).toBe("old");
+    expect(await readOrderCode(nxo1({ a: minute - 4 * 1440 }))).toBe("old");
+    expect(await readOrderCode(value, Date.now() + 4 * 36e5)).toBe("old");
   });
 
   it("carries the order's minute: the send time when known, else now, and is not drawn again for it (Dec 15)", async () => {

@@ -37,6 +37,8 @@ const base45 = (bytes: Uint8Array) => {
 };
 const ID = "00000000-0000-4000-8000-000000000001";
 const code = (value: unknown) => `NXO2:${base45(deflateRawSync(Buffer.from(JSON.stringify(value))))}`;
+// the order's minute, as the guest's cart puts it in the code
+const now = () => Math.round(Date.now() / 6e4);
 
 function page(stored: Record<string, string> = {}, data: unknown = siteData) {
   const el = (): Record<string, unknown> => ({ innerHTML: "", textContent: "", dataset: {}, insertAdjacentHTML() {}, addEventListener() {}, querySelector: () => null });
@@ -61,7 +63,7 @@ function page(stored: Record<string, string> = {}, data: unknown = siteData) {
 describe("waiter scan page: reading and pricing an order code", () => {
   it("adds a guest's order once, priced from the page's own menu with its offers and table charges", async () => {
     const view = page();
-    const order = { i: ID, t: "4", n: "Mona", p: "", o: "No sugar", l: [["Coffee", 2, ["Size: Large"]], ["Tea", 1, []]] };
+    const order = { i: ID, t: "4", n: "Mona", p: "", o: "No sugar", l: [["Coffee", 2, ["Size: Large"]], ["Tea", 1, []]], a: now() };
     expect(await view.take(code(order))).toBe("Order added.");
     const html = view.open();
     expect(html).toContain("Table 4");
@@ -82,7 +84,7 @@ describe("waiter scan page: reading and pricing an order code", () => {
 
   it("reads the older NXO1 code too, and refuses text that is not an order code", async () => {
     const view = page();
-    const plain = Buffer.from(JSON.stringify({ i: ID, t: "2", l: [["Tea", 3, []]] })).toString("base64url");
+    const plain = Buffer.from(JSON.stringify({ i: ID, t: "2", l: [["Tea", 3, []]], a: now() })).toString("base64url");
     expect(await view.take(`NXO1:j${plain}`)).toBe("Order added.");
     expect(view.open()).toContain("90.00 EGP");
     expect(await view.take("https://example.com")).toBeNull();
@@ -90,11 +92,26 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(await view.take(code({ i: ID, t: "", l: [["Tea", 1, []]] }))).toBeNull();
   });
 
-  it("shows an item the menu no longer has without a price and says the total is incomplete", async () => {
+  it("refuses a code with an item or choice the menu does not have (owner, Dec 15)", async () => {
     const view = page();
-    expect(await view.take(code({ i: ID, t: "7", l: [["Hot chocolate", 1, []], ["Tea", 1, []]] }))).toBe("Order added.");
-    expect(view.open()).toContain("Hot chocolate × 1");
-    expect(view.open()).toContain("not on the menu now");
+    expect(await view.take(code({ i: ID, t: "7", l: [["Hot chocolate", 1, []], ["Tea", 1, []]], a: now() }))).toBe("This order has items that are not on the menu, so it was not added.");
+    expect(await view.take(code({ i: ID, t: "7", l: [["Coffee", 1, ["Size: Huge"]]], a: now() }))).toBe("This order has items that are not on the menu, so it was not added.");
+    expect(view.stored()).toBeUndefined();
+    // the other language's name is the same item: a guest on the Arabic page, a waiter on the English one
+    expect(await view.take(code({ i: ID, t: "7", l: [["قهوة", 1, ["الحجم: كبير"]]], a: now() }))).toBe("Order added.");
+    expect(view.open()).toContain("60.00 EGP");
+  });
+
+  it("refuses a code with no time, older than 3 hours, or from the future (owner, Dec 15)", async () => {
+    const view = page();
+    const tea = (a?: number) => code({ i: ID, t: "4", l: [["Tea", 1, []]], ...(a === undefined ? {} : { a }) });
+    const old = "This order code is more than 3 hours old, so it was not added. Ask the guest to order again.";
+    expect(await view.take(tea())).toBe(old);
+    expect(await view.take(tea(now() - 4 * 1440))).toBe(old);   // the test run's four-day-old code
+    expect(await view.take(tea(now() - 181))).toBe(old);
+    expect(await view.take(tea(now() + 20))).toBe(old);
+    expect(view.stored()).toBeUndefined();
+    expect(await view.take(tea(now() - 170))).toBe("Order added.");
   });
 
   it("prices a time-based offer at the order's own minute, not at the scan (Dec 15)", async () => {
@@ -107,14 +124,6 @@ describe("waiter scan page: reading and pricing an order code", () => {
     await timed.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute }));
     expect(timed.open()).toContain("-3.00 EGP");   // 10% off 30
     expect(timed.open()).toContain("27.00 EGP");
-    // an older code with no time is priced at the scan, outside the window
-    const older = page({}, data);
-    await older.take(code({ i: ID, t: "4", l: [["Tea", 1, []]] }));
-    expect(older.open()).not.toContain("-3.00 EGP");
-    // a time more than a day from this phone's clock is not trusted
-    const odd = page({}, data);
-    await odd.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute - 2 * 1440 }));
-    expect(odd.open()).not.toContain("-3.00 EGP");
   });
 
   it("keeps only today's orders on this phone", async () => {

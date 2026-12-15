@@ -8,9 +8,10 @@ import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { counterCall } from "./counter-api";
 import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
+import { orderCodeFresh } from "@/workers/phase1-foundation/src/domain/order-code-age";
 
 export type ScannedOrder = { orderId: string; tableNumber: string; customerName?: string; phone?: string; note?: string;
-  items: Array<{ name: string; quantity: number; options?: string[] }> };
+  items: Array<{ name: string; quantity: number; options?: string[] }>; orderedAt?: number };
 
 const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 const inflate = async (bytes: Uint8Array) => new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
@@ -28,8 +29,9 @@ export function fromBase45(text: string): Uint8Array | null {
 }
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
-/** The order in a code, or null when it is not an order code or does not read as one. Every field is checked again by the server. */
-export async function readOrderCode(raw: string): Promise<ScannedOrder | null> {
+/** The order in a code, "old" when its time is missing or outside the window (domain/order-code-age.ts), or null when it is
+ * not an order code or does not read as one. Every field, the time included, is checked again by the server. */
+export async function readOrderCode(raw: string, now = Date.now()): Promise<ScannedOrder | "old" | null> {
   if (!raw.startsWith("NXO1:") && !raw.startsWith("NXO2:")) return null;
   try {
     const packed = raw.slice(5);
@@ -49,8 +51,10 @@ export async function readOrderCode(raw: string): Promise<ScannedOrder | null> {
     }) : [];
     const orderId = text(code.i, 36), tableNumber = text(code.t, 12);
     if (!/^[0-9a-fA-F-]{36}$/.test(orderId) || !tableNumber || !items.length || items.some((i) => !i.name || !Number.isInteger(i.quantity))) return null;
+    const orderedAt = Number(code.a) * 60_000;
+    if (!orderCodeFresh(orderedAt, now)) return "old";
     const customerName = text(code.n, 40), phone = text(code.p, 40), note = text(code.o, 100);
-    return { orderId, tableNumber, items, ...(customerName ? { customerName } : {}), ...(phone ? { phone } : {}), ...(note ? { note } : {}) };
+    return { orderId, tableNumber, items, orderedAt, ...(customerName ? { customerName } : {}), ...(phone ? { phone } : {}), ...(note ? { note } : {}) };
   } catch {
     return null;
   }
@@ -74,6 +78,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
     if (answer.status === 401 || answer.error === "counter_required") { onSignedOut(); return; }
     setNote(answer.error === "table_out_of_range" ? tr("That table number is not on this page.", "رقم الطاولة غير موجود في هذه الصفحة.")
       : answer.error === "offline" ? tr("No connection. Try again.", "لا يوجد اتصال. حاول مرة أخرى.")
+      : answer.error === "order_code_too_old" ? tr("This order code is more than 3 hours old. Ask the guest to order again.", "كود الطلب هذا قديم (أكثر من 3 ساعات). اطلب من الضيف أن يطلب مرة أخرى.")
       : answer.error === "invalid_order_code" ? tr("This order code cannot be used.", "لا يمكن استخدام كود الطلب هذا.")
       : tr("The order was not sent. Try again.", "لم يُرسل الطلب. حاول مرة أخرى."));
   };
@@ -81,7 +86,10 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   if (scanning) {
     return <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} accept={(raw) => (/^NXO[12]:/.test(raw) ? raw : null)}
       wrong={tr("That is not an order code.", "هذا ليس كود طلب.")}
-      onCode={(raw) => { setScanning(false); void readOrderCode(raw).then((read) => { setOrder(read); setNote(read ? "" : tr("This order code cannot be read.", "تعذرت قراءة كود الطلب.")); }); }} />;
+      onCode={(raw) => { setScanning(false); void readOrderCode(raw).then((read) => {
+        setOrder(read === "old" ? null : read);
+        setNote(read === "old" ? tr("This order code is more than 3 hours old. Ask the guest to order again.", "كود الطلب هذا قديم (أكثر من 3 ساعات). اطلب من الضيف أن يطلب مرة أخرى.")
+          : read ? "" : tr("This order code cannot be read.", "تعذرت قراءة كود الطلب.")); }); }} />;
   }
   if (order) {
     return (

@@ -3,7 +3,7 @@
    never on a guest page. A waiter scans the order code a guest's cart shows for a table order (group-cart.js waiterCode:
    "NXO2:" + base45 of deflate-raw JSON, or "NXO1:" + base64url, 'z' deflated or 'j' plain; the JSON is
    { i: order id, t: table, n: name, p: number, o: note, l: [[item name, quantity, ["Group: Choice", ...]], ...],
-   a: the order's minute, ms / 60000; older codes have none }).
+   a: the order's minute, ms / 60000; a code with none, older than 3 hours or from the future is refused }).
    Time-based offers are priced at that minute, as the guest's cart did, not at the scan (Dec 15).
    The order is priced on this phone from the live page's own menu (the embedded site data, mapped by catalog-data.js)
    with the cart's own offers and charges (cart-order.js SiteCartOrder.amounts, dine-in), so the code never carries a
@@ -15,6 +15,8 @@
   const ar = document.documentElement.lang === 'ar';
   const W = ar ? {
     camera: 'وجّه الكاميرا إلى كود الطلب.', noCamera: 'لا يمكن فتح الكاميرا هنا. اسمح بالكاميرا لهذه الصفحة وحاول مرة أخرى.',
+    old: 'كود الطلب هذا قديم (أكثر من 3 ساعات)، فلم يُضف. اطلب من الضيف أن يطلب مرة أخرى.',
+    notMenu: 'في هذا الطلب أصناف غير موجودة في المنيو، فلم يُضف.',
     notCode: 'هذا ليس كود طلب.', added: 'أُضيف الطلب.', already: 'هذا الطلب موجود في قائمتك.', close: 'إغلاق',
     table: 'طاولة {t}', done: 'تم', reopen: 'إعادة فتح', show: 'اعرضه على الكاشير', whatsapp: 'واتساب للكاشير',
     showText: 'دع الكاشير يمسح هذا الكود من نفس الصفحة.', missing: 'بعض الأصناف غير موجودة في المنيو الآن، فالإجمالي غير مكتمل.',
@@ -23,6 +25,8 @@
     note: 'ملاحظة', order: 'طلب طاولة {t}', name: 'الاسم', phone: 'الرقم', offer: 'عرض',
   } : {
     camera: 'Point the camera at the order code.', noCamera: 'The camera cannot open here. Allow the camera for this page and try again.',
+    old: 'This order code is more than 3 hours old, so it was not added. Ask the guest to order again.',
+    notMenu: 'This order has items that are not on the menu, so it was not added.',
     notCode: 'This is not an order code.', added: 'Order added.', already: 'This order is already in your list.', close: 'Close',
     table: 'Table {t}', done: 'Done', reopen: 'Reopen', show: 'Show to cashier', whatsapp: 'WhatsApp cashier',
     showText: 'Let the cashier scan this code on this same page.', missing: 'Some items are not on the menu now, so the total is incomplete.',
@@ -56,6 +60,7 @@
     return Uint8Array.from(out);
   };
   const inflate = async (bytes) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  const OLD = { old: true };
   const str = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
   // the order in a code, or null; the same checks as the owner app's order scan (apps/owner/screens/counter/order-code-scan.tsx)
   const decode = async (code) => {
@@ -78,25 +83,29 @@
       }) : [];
       const i = str(value.i, 36), t = str(value.t, 12);
       if (!/^[0-9a-fA-F-]{36}$/.test(i) || !t || !l.length || l.some(([name, qty]) => !name || !Number.isInteger(qty) || qty < 1 || qty > 99)) return null;
-      // the order's time, trusted within a day of this phone's clock; else (or an older code) the scan's time
-      const a = Number(value.a) * 6e4, ot = Number.isFinite(a) && Math.abs(a - Date.now()) < 864e5 ? a : 0;
+      // the order's minute: a code with no time, older than 3 hours or more than 15 minutes ahead of this phone's clock is
+      // refused as old (owner, Dec 15: a time limit in place of signing; src/domain/order-code-age.ts has the same numbers)
+      const ot = Number(value.a) * 6e4, age = Date.now() - ot;
+      if (!(age <= 108e5 && age >= -9e5)) return OLD;
       return { i, t, n: str(value.n, 40), p: str(value.p, 40), o: str(value.o, 100), l, code, ot };
     } catch { return null; }
   };
 
   // ---- pricing from this page's menu ----
   let menu = null;
+  // an item's names in both languages: a guest on the Arabic page sends the Arabic name to an English waiter page
+  const titles = new Map((raw.catalog?.products || []).map((p) => [p.id, Object.values(p.title || {}).map((v) => String(v).trim())]));
   const catalog = () => {
     if (menu) return menu;
     try {
       const { PRODUCTS = [], OFFERS = [] } = globalThis.SiteCatalogData.embedded();
-      return (menu = [...PRODUCTS.map((p) => ({ id: p.id, name: p.name, price: Math.round(p.price * 100), options: p.options || [] })),
-        ...OFFERS.map((o) => ({ id: o.cartProductId, name: o.title, price: o.priceMinor, options: o.options || [] }))]);
+      return (menu = [...PRODUCTS.map((p) => ({ id: p.id, names: [p.name, ...(titles.get(p.id) || [])], price: Math.round(p.price * 100), options: p.options || [] })),
+        ...OFFERS.map((o) => ({ id: o.cartProductId, names: [o.title], price: o.priceMinor, options: o.options || [] }))]);
     } catch { return (menu = []); }
   };
   // one line: the item by its name, each "Group: Choice" by its group and choice names (or their other-language names)
   const priceLine = ([name, qty, options]) => {
-    const item = catalog().find((m) => m.name === name);
+    const item = catalog().find((m) => m.names.includes(name));
     if (!item) return { name, qty, options, missing: true };
     let price = item.price;
     for (const option of options) {
@@ -159,8 +168,15 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}
     paint();
     return W.added;
   };
-  // a scanned text: the order added (or already there) and the line to say, or null when it is not an order code
-  const take = async (text) => { const entry = await decode(text); return entry ? add(entry) : null; };
+  // a scanned text: the order added (or already there) and the line to say, or null when it is not an order code; an old
+  // code, or one with an item or choice this menu does not have, is refused (owner, Dec 15)
+  const take = async (text) => {
+    const entry = await decode(text);
+    if (!entry) return null;
+    if (entry.old) return W.old;
+    if (!orders.some((known) => known.i === entry.i) && priced(entry).missing) return W.notMenu;
+    return add(entry);
+  };
   globalThis.SiteWaiterPage = Object.freeze({ take });
 
   // ---- the window: scanner, the code for the cashier, the cashier's number ----

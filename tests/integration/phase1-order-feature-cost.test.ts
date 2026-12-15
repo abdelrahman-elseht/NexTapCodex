@@ -171,6 +171,10 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     const again = await measure(() => staff(counter + "/orders/scan", code));
     expect(await again.value.json()).toEqual({ already: true });
     line("waiter scan, already received", again);
+    // a code older than 3 hours is refused before anything is read or written (owner, Dec 15: the time limit)
+    const stale = await staff(counter + "/orders/scan", { ...code, orderId: crypto.randomUUID(), orderedAt: Date.now() - 4 * 86_400_000 });
+    expect(stale.status).toBe(422);
+    expect(await stale.json()).toEqual({ error: "order_code_too_old" });
 
     // The guest cancels a waiting group order with claims; a second cancel is refused.
     const doomed = await order({ tableNumber: "7", phone: "01044444444", items: [{ name: "Latte", quantity: 2 }], members: members(1) });
