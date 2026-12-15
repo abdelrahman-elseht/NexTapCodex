@@ -230,6 +230,9 @@ async function sendOwnerRequest<T>(
       if (missing) missingFieldsByError.set(plain, missing);
       throw plain;
     }
+    // The request never reached the Worker (no connection, or it dropped): plain words, not the browser's "Failed to
+    // fetch" (job 7). Still not an ApiRequestError, so ownerRequestErrorCode keeps calling it "offline".
+    if (error instanceof TypeError) throw new Error(ownerErrorText("offline", ""));
     throw error;
   }
 }

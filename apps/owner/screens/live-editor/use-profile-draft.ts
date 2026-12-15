@@ -25,6 +25,9 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [publishIssue, setPublishIssue] = useState<PublishIssue | null>(null);
+  // The page was saved elsewhere (another phone or tab) after this one loaded it. The owner's own edit stays on screen until
+  // they choose: keep theirs, or take the other version (job 7: the latest version used to replace their typing at once).
+  const [conflict, setConflict] = useState<{ mine: ProfileModel; latest: Draft } | null>(null);
 
   const revisionRef = useRef(0);
   const sequenceRef = useRef(0);
@@ -78,18 +81,20 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
         const overLimit = error.code === "image_count_limit_exceeded";
         try {
           const latest = await ownerGet<Draft>(businessId, pageId, "/draft");
+          if (!overLimit) {
+            setStatus("error");
+            setConflict({ mine: content, latest });
+            setNotice(pick(locale, "This page was changed on another phone or tab. Your last change isn't saved yet.",
+              "تغيّرت هذه الصفحة على هاتف أو تبويب آخر. آخر تعديل لك لم يُحفظ بعد."));
+            return;
+          }
           applyDraft(latest);
           onDraftChangedRef.current?.();
           setStatus("idle");
-          setNotice(overLimit
-            ? pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
-              "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر.")
-            : pick(locale,
-              "This page was changed somewhere else, so we loaded the latest version. Please make your change again.",
-              "تغيّرت هذه الصفحة في مكان آخر، لذلك حمّلنا أحدث نسخة. يرجى إجراء التغيير مرة أخرى.",
-            ));
+          setNotice(pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
+            "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر."));
           // The refused photo was uploaded for this edit only; don't leave it stored and unused.
-          if (overLimit) void removeFreshUploads(businessId, pageId, unusedFreshUploads(JSON.stringify(content), JSON.stringify(latest)));
+          void removeFreshUploads(businessId, pageId, unusedFreshUploads(JSON.stringify(content), JSON.stringify(latest)));
         } catch (reloadError) {
           setStatus("error");
           setNotice(asError(reloadError).message);
@@ -103,6 +108,7 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
 
   /** Shows the edit at once and saves it privately after earlier saves finish. */
   const commit = useCallback((next: ProfileModel) => {
+    setConflict(null);
     setModel(next);
     sequenceRef.current += 1;
     const sequence = sequenceRef.current;
@@ -133,5 +139,21 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
 
   const dismissNotice = useCallback(() => { setNotice(""); setLiveUrl(null); }, []);
 
-  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision };
+  /** After a conflict: save the owner's own version over the other one. */
+  const keepMine = useCallback(() => {
+    if (!conflict) return Promise.resolve();
+    revisionRef.current = conflict.latest.draftRevision;
+    return commit(conflict.mine);
+  }, [conflict, commit]);
+  /** After a conflict: show the version saved elsewhere and drop the owner's unsaved edit. */
+  const takeLatest = useCallback(() => {
+    if (!conflict) return;
+    applyDraft(conflict.latest);
+    setConflict(null);
+    setStatus("idle");
+    setNotice("");
+    onDraftChangedRef.current?.();
+  }, [conflict, applyDraft]);
+
+  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision };
 }

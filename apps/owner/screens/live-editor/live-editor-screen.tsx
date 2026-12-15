@@ -205,9 +205,16 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                 {pick(locale, "Open the live page", "افتح الصفحة المنشورة")}
               </a>
             )}
-            <Button type="button" variant="ghost" size="sm" onClick={draft.dismissNotice}>
-              {pick(locale, "Close", "إغلاق")}
-            </Button>
+            {draft.conflict ? (
+              <>
+                <Button type="button" size="sm" onClick={() => void draft.keepMine()}>{pick(locale, "Keep my change", "احتفظ بتعديلي")}</Button>
+                <Button type="button" variant="outline" size="sm" onClick={draft.takeLatest}>{pick(locale, "Use the other version", "استخدم النسخة الأخرى")}</Button>
+              </>
+            ) : (
+              <Button type="button" variant="ghost" size="sm" onClick={draft.dismissNotice}>
+                {pick(locale, "Close", "إغلاق")}
+              </Button>
+            )}
           </div>
         )}
         {draft.loadError ? (

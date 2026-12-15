@@ -2,6 +2,7 @@
 type Words = { en: string; ar: string };
 
 const known: Record<string, Words> = {
+  offline: { en: "Couldn't reach NexTap. Check your internet connection and try again.", ar: "تعذّر الوصول إلى NexTap. تحقق من اتصالك بالإنترنت وحاول مرة أخرى." },
   revision_conflict: { en: "This changed since you opened it. Reload and try again.", ar: "تغيّر هذا منذ فتحته. أعد التحميل وحاول مرة أخرى." },
   stale_revision: { en: "Your access was just updated. Reload and try again.", ar: "تم تحديث صلاحياتك للتو. أعد التحميل وحاول مرة أخرى." },
   idempotency_conflict: { en: "This was already sent with different details. Try again.", ar: "أُرسل هذا من قبل بتفاصيل مختلفة. حاول مرة أخرى." },
