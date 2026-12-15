@@ -291,11 +291,10 @@ export async function rollbackPublication(
   if (!prior.manifest_key || !prior.manifest_sha256 || prior.manifest_bytes === null) {
     throw new DomainError("publication_manifest_unverifiable", 409);
   }
-  const manifestIntegrity = await verifyR2Object(env.PUBLIC_OUTPUT, prior.manifest_key, {
-    sha256: prior.manifest_sha256, byteLength: prior.manifest_bytes,
-  });
-  if (!manifestIntegrity.matches) throw new DomainError("publication_manifest_integrity_failed", 502);
-  const manifest = JSON.parse(prior.manifest_json) as { artifacts?: Array<{ key: string; sha256: string; byteLength: number }> };
+  // The R2 copy is the full manifest (D1 keeps a slim one since job 7 item 1).
+  const full = await readFullManifest(env.PUBLIC_OUTPUT, prior.manifest_key, prior.manifest_sha256, prior.manifest_bytes);
+  if (!full) throw new DomainError("publication_manifest_integrity_failed", 502);
+  const manifest = full as { artifacts?: Array<{ key: string; sha256: string; byteLength: number }> };
   const artifact = manifest.artifacts?.find((entry) => entry.key === prior.html_key);
   if (!artifact) throw new DomainError("publication_manifest_invalid", 409);
   const integrity = await verifyR2Object(env.PUBLIC_OUTPUT, artifact.key, artifact);
@@ -384,6 +383,27 @@ async function loadProfile(db: D1Database, pageId: string, mediaIds: ReadonlySet
   }
 }
 
+/**
+ * What page_publications.manifest_json keeps (job 7 item 1): the row is capped at 64 KB (migration 0001) and every photo
+ * and site file added about 0.6 KB, so publishing failed above about 70 photos. The full manifest stays in R2 under
+ * manifest_key with its SHA-256 in the row; D1 keeps the page HTML artifact, the catalog and the counts. Readers that
+ * need the media list or the other artifacts read the R2 copy (`readFullManifest`).
+ */
+function d1Manifest(manifest: unknown): unknown {
+  const full = manifest as { artifacts?: unknown[]; media?: unknown[] } & Record<string, unknown>;
+  const { artifacts = [], media = [], ...rest } = full;
+  return { ...rest, artifacts: artifacts.slice(0, 1), artifactCount: artifacts.length, mediaCount: media.length, fullManifestInR2: true };
+}
+
+/** The publication's full manifest from R2, only when its bytes match the hash and size the row recorded. */
+async function readFullManifest(bucket: R2Bucket, key: string, sha256: string, byteLength: number): Promise<unknown | null> {
+  const object = await bucket.get(key);
+  if (!object) return null;
+  const bytes = new Uint8Array(await object.arrayBuffer());
+  if (bytes.byteLength !== byteLength || await sha256Hex(bytes) !== sha256) return null;
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+}
+
 async function activatePublication(
   db: D1Database,
   input: PublishPageInput,
@@ -404,7 +424,7 @@ async function activatePublication(
         SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ? AND publication_version = ?
           AND published_publication_id IS ? AND availability_state != 'takedown' AND deleted_at IS NULL
       ) AND (? = 0 OR EXISTS (SELECT 1 FROM catalog_publications WHERE page_id = ? AND revision = ?))`)
-      .bind(response.publicationId, input.pageId, input.businessId, response.version, JSON.stringify(snapshot), JSON.stringify(manifest),
+      .bind(response.publicationId, input.pageId, input.businessId, response.version, JSON.stringify(snapshot), JSON.stringify(d1Manifest(manifest)),
         response.htmlKey, response.sha256, response.byteLength, response.manifestKey, response.manifestSha256,
         response.manifestBytes, catalogRevision, createdAt, createdAt,
         input.pageId, input.businessId, input.expectedDraftRevision, page.publication_version, page.published_publication_id,
