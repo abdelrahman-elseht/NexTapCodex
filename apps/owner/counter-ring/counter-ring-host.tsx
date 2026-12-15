@@ -226,13 +226,15 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
     );
   }
 
-  // A small button at the bottom on the side away from the app's "+" button, so neither covers the other.
-  const pill = (label: string, onClick: () => void, strong = false) => (
+  // A small button at the bottom on the side away from the app's "+" button, so neither covers the other. While it shows, the
+  // page gets room at its end so the button never covers an order card's last lines or its buttons (Job 7).
+  const pill = (label: string, onClick: () => void, strong = false) => (<>
+    <style>{"body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}"}</style>
     <Button type="button" variant={strong ? "default" : "outline"} size={strong ? "touch" : "sm"} dir={dir} data-testid="counter-pill"
       className="fixed bottom-3 start-3 z-[90] max-w-[calc(100vw-6rem)] shadow-lg" style={{ marginBottom: "env(safe-area-inset-bottom)" }} onClick={onClick}>
       {label}
     </Button>
-  );
+  </>);
 
   if (queue.length && view !== "earlier" && (cardOpen || folded)) {
     return <>{cardOpen ? pill(t.nextOrder(queue.length), () => open(queue[0]!), true) : pill(t.waiting(queue.length), () => setFolded(false), true)}</>;

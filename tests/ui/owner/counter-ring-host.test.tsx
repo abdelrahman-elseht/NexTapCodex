@@ -89,6 +89,8 @@ describe("counter mode screen", () => {
     expect(markup).not.toContain('data-testid="counter-sheet"');
     expect(markup).toContain("Next order · 2 waiting");
     expect(markup).toContain("start-3");
+    // the page gets room at its end, so the button never covers the card's last lines or its buttons
+    expect(markup).toContain("body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}");
     store.dismissOrders(["a", "b"]);
     // handled orders leave the queue but stay reachable, until confirmed or ignored, from a small "Not confirmed" button
     markup = render();
