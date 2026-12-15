@@ -259,4 +259,12 @@ describe("site cart settings from the profile view model", () => {
     const model = { ...northsideDemoProfile, presentation: { preset: { fulfilmentModes: ["delivery", "pickup"] } } } as unknown as BusinessProfileViewModel;
     expect(siteCartSettings(model).orderModes.map((mode) => mode.id)).toEqual(["delivery", "pickup"]);
   });
+
+  it("leaves out delivery and pickup without a WhatsApp link, since they are sent by WhatsApp (job 7)", () => {
+    const off = { ...northsideDemoProfile, contact: { ...northsideDemoProfile.contact, whatsapp: "" } } as BusinessProfileViewModel;
+    expect(siteCartSettings(off).orderModes.map((mode) => mode.id)).toEqual(["dine_in"]);
+    // with nothing else offered they stay, and the cart says there is no WhatsApp number yet
+    const remoteOnly = { ...off, presentation: { preset: { fulfilmentModes: ["delivery", "pickup"] } } } as unknown as BusinessProfileViewModel;
+    expect(siteCartSettings(remoteOnly).orderModes.map((mode) => mode.id)).toEqual(["delivery", "pickup"]);
+  });
 });

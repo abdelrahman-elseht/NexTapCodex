@@ -22,10 +22,17 @@ export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSetti
   // tz: the café's time zone, so an offer's days and hours follow the café's clock, not the guest's phone (cart.js cafeNow)
   const charges: SiteCartSettings["charges"] = deals.length ? { ...model.orderCharges, deals, ...(model.orderDealsBestOnly ? { best: 1 as const } : {}),
     ...(model.pageTimeZone ? { tz: model.pageTimeZone } : {}) } : model.orderCharges ?? null;
+  const whatsapp = (model.contact.whatsapp ?? "").trim();
+  // Delivery and pickup are sent by WhatsApp (cart.js), so without a WhatsApp link they could never be sent (job 7: a branch
+  // with WhatsApp off showed them and Confirm did nothing). They are left out then, unless nothing else is offered, where the
+  // cart's own "no WhatsApp number yet" line explains it. Same test as cart-order.js isHandoffDestination.
+  const handoff = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(whatsapp);
+  const modes = ORDER_MODE_ORDER.filter((id) => offered.includes(id));
+  const sendable = handoff ? modes : modes.filter((id) => id === "dine_in");
   return {
-    orderModes: ORDER_MODE_ORDER.filter((id) => offered.includes(id)).map((id) => ({ id, label: ORDER_MODE_LABELS[id] })),
+    orderModes: (sendable.length ? sendable : modes).map((id) => ({ id, label: ORDER_MODE_LABELS[id] })),
     charges,
-    whatsapp: (model.contact.whatsapp ?? "").trim(),
+    whatsapp,
     // the receipt's area is the first branch's address (the view model has no page-level address)
     business: { name: model.businessName, area: model.branches?.[0]?.address ?? "" },
   };
