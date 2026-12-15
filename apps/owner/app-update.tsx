@@ -24,7 +24,13 @@ export function watchOwnerAppUpdates(container: Container, doc: Pick<Document, "
   let requested = false;
   let stopped = false;
   let lastCheck = now();
-  const ready = (worker: ServiceWorker) => { if (stopped || !container.controller) return; waiting = worker; hooks.onUpdateReady(); };
+  // Only our own worker running the page means an older version is open. A guest page's worker (/sw.js, scope /) can run
+  // this page before ours first installs on the same host; ours taking over then is a first install, not an update (job 7).
+  const ours = (worker: ServiceWorker | null) => {
+    try { return Boolean(worker) && new URL(worker!.scriptURL, "https://x").pathname === OWNER_SW_URL; } catch { return false; }
+  };
+  let ranOurs = ours(container.controller);
+  const ready = (worker: ServiceWorker) => { if (stopped || !ours(container.controller)) return; waiting = worker; hooks.onUpdateReady(); };
   const track = (worker: ServiceWorker | null) => {
     if (!worker) return;
     if (worker.state === "installed") { ready(worker); return; }
@@ -33,7 +39,10 @@ export function watchOwnerAppUpdates(container: Container, doc: Pick<Document, "
   container.addEventListener("controllerchange", () => {
     if (stopped) return;
     // Our own Update tap: load the new version. Another tab's tap: this tab still runs old code, so offer the reload.
-    if (requested) reload(); else hooks.onUpdateReady();
+    // Our worker replacing a guest page's worker (or none) is its first install: nothing old is running.
+    const wasOurs = ranOurs;
+    ranOurs = ours(container.controller);
+    if (requested) reload(); else if (wasOurs) hooks.onUpdateReady();
   });
   return container.register(OWNER_SW_URL, { scope: OWNER_SW_SCOPE }).then((registration) => {
     track(registration.waiting);

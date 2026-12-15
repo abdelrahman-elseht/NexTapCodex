@@ -205,12 +205,13 @@ const fakeWorker = (state: string): FakeWorker => {
   return worker;
 };
 
-function fakeContainer(options: { controller: boolean; waiting?: FakeWorker; installing?: FakeWorker }) {
+function fakeContainer(options: { controller: boolean | string; waiting?: FakeWorker; installing?: FakeWorker }) {
   const listeners: Record<string, Array<() => void>> = {};
   const registration = { waiting: options.waiting ?? null, installing: options.installing ?? null, update: vi.fn(async () => undefined),
     addEventListener: (name: string, handler: () => void) => { (listeners[`reg:${name}`] ??= []).push(handler); } };
   const container = {
-    controller: options.controller ? {} : null,
+    // true: the owner app's own worker runs the page; a string: another worker's script (a guest page's /sw.js)
+    controller: options.controller ? { scriptURL: `https://owner.example${options.controller === true ? "/pager-sw.js" : options.controller}` } : null,
     register: vi.fn(async () => registration),
     addEventListener: (name: string, handler: () => void) => { (listeners[name] ??= []).push(handler); },
   };
@@ -260,6 +261,26 @@ describe("owner app update banner logic", () => {
     const updates = await watchOwnerAppUpdates(fake.container as never, fake.doc as never, reload, { onUpdateReady });
     fake.fire("controllerchange");
     expect(reload).not.toHaveBeenCalled();
+    expect(onUpdateReady).toHaveBeenCalledTimes(1);
+    updates.stop();
+  });
+
+  it("shows no banner when a guest page's worker ran the page before ours first installed (job 7)", async () => {
+    const installing = fakeWorker("installing");
+    const fake = fakeContainer({ controller: "/sw.js", installing });
+    const onUpdateReady = vi.fn();
+    const updates = await watchOwnerAppUpdates(fake.container as never, fake.doc as never, vi.fn(), { onUpdateReady });
+    installing.state = "installed";
+    installing.listeners.forEach((handler) => handler());
+    fake.container.controller = { scriptURL: "https://owner.example/pager-sw.js" };
+    fake.fire("controllerchange");
+    expect(onUpdateReady).not.toHaveBeenCalled();
+    // a later real update to our own worker still shows it
+    const next = fakeWorker("installing");
+    fake.registration.installing = next as never;
+    fake.fire("reg:updatefound");
+    next.state = "installed";
+    next.listeners.forEach((handler) => handler());
     expect(onUpdateReady).toHaveBeenCalledTimes(1);
     updates.stop();
   });
