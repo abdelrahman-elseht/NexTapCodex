@@ -267,7 +267,7 @@ app.post(page + "/schedules/:scheduleId/publish", async (context) => {
     if (!pageRevision) throw new DomainError("page_not_found", 404);
     const publishedPage = await publishPage(context.env, {
       ...scope(context), expectedDraftRevision: pageRevision.draft_revision,
-      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours`,
+      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours`, source: "live",
     });
     return context.json({ schedule: publishedSchedule, publication: publishedPage });
   }

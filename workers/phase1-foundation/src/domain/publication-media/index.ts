@@ -30,10 +30,13 @@ export async function loadPublicationMedia(
   pageId: string,
   businessId: string,
   brandAssetIds: string[],
+  /** Photos the live content uses that the draft may have dropped (a republish of the live version, job 7 item 2). */
+  liveAssetIds: string[] = [],
 ): Promise<PublicationMediaRow[]> {
+  const live = JSON.stringify(liveAssetIds);
   const companion = "(SELECT rendition_asset_id FROM media_asset_renditions WHERE media_asset_id=m.id) AS companionAssetId";
   const share = "(SELECT share_asset_id FROM media_asset_share_images WHERE media_asset_id=m.id) AS shareAssetId";
-  const sources = "SELECT media_asset_id FROM page_media_references WHERE page_id = ? UNION SELECT ? UNION SELECT ?";
+  const sources = "SELECT media_asset_id FROM page_media_references WHERE page_id = ? UNION SELECT ? UNION SELECT ? UNION SELECT value FROM json_each(?)";
   const result = await db.prepare(`SELECT DISTINCT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, m.preview,
       ${companion}, ${share} FROM page_media_references r
     JOIN media_assets m ON m.id = r.media_asset_id AND m.page_id = r.page_id
@@ -41,7 +44,7 @@ export async function loadPublicationMedia(
     UNION
     SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, m.preview,
       ${companion}, ${share} FROM media_assets m
-    WHERE m.id IN (?, ?) AND m.business_id = ? AND m.privacy = 'private'
+    WHERE (m.id IN (?, ?) OR (m.page_id = ? AND m.id IN (SELECT value FROM json_each(?)))) AND m.business_id = ? AND m.privacy = 'private'
       AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     UNION
     SELECT m.id, m.business_id, m.page_id, m.object_key, m.content_type, m.byte_length, m.sha256, m.width, m.height, m.preview, NULL AS companionAssetId, NULL AS shareAssetId
@@ -54,9 +57,9 @@ export async function loadPublicationMedia(
     WHERE s.media_asset_id IN (${sources})
       AND m.business_id = ? AND m.privacy='private' AND m.media_role IN ('original','draft') AND m.deleted_at IS NULL
     ORDER BY id`)
-    .bind(pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId,
-      pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId,
-      pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, businessId).all<Omit<PublicationMediaRow, "publicId">>();
+    .bind(pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, pageId, live, businessId,
+      pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, live, businessId,
+      pageId, brandAssetIds[0] ?? null, brandAssetIds[1] ?? null, live, businessId).all<Omit<PublicationMediaRow, "publicId">>();
   if (brandAssetIds.some((id) => !(result.results ?? []).some((asset) => asset.id === id))) {
     throw new DomainError("publication_media_reference_missing", 409);
   }

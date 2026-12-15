@@ -43,6 +43,13 @@ export interface PublishPageInput {
   operationId: string;
   idempotencyKey: string;
   scheduledTransition?: { workId: string; scheduleId: string; generation: number; transition: "start" | "end" };
+  /**
+   * "live": publish the page's content as it is live now (page_sections.published_content_json), not the owner's draft.
+   * For every publish the owner did not ask for (a tier change, sold out today, a schedule's start, end or cancel, weekly
+   * hours): those once published the owner's unsaved draft edits too (job 7 item 2). Left out: the draft, as the owner's
+   * own Publish does, and the content published becomes the live content.
+   */
+  source?: "live";
 }
 
 export interface PublicationResult {
@@ -107,7 +114,9 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   if (!template) throw new DomainError("unknown_template", 422);
   const brand = await getBusinessBrandSettings(env.DB, page.business_id);
   const brandAssetIds = [brand.logoAssetId, brand.coverAssetId].filter((id): id is string => id !== null);
-  const media = await loadPublicationMedia(env.DB, page.id, page.business_id, brandAssetIds);
+  const content = await loadProfileContent(env.DB, page.id, input.source === "live");
+  const media = await loadPublicationMedia(env.DB, page.id, page.business_id, brandAssetIds,
+    input.source === "live" ? liveMediaIds(content.json) : []);
   const mediaBySourceId = new Map(media.map((asset) => [asset.id, asset]));
   const entitlement = getEntitlements(page.plan_tier);
   const catalogRevisionRow = entitlement.catalog ? await env.DB.prepare("SELECT published_revision FROM page_catalogs WHERE page_id = ?")
@@ -139,7 +148,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   // A live bundle offer's own photo and sticker live on the offer schedule, not in the page's media references.
   await addOfferPublicationMedia(env.DB, { pageId: page.id, businessId: page.business_id }, effects, media, mediaBySourceId);
   const profile = applyBusinessBrandSettings(
-    await loadProfile(env.DB, page.id, new Set(mediaBySourceId.keys()), "/media"), brand,
+    loadProfile(content, new Set(mediaBySourceId.keys()), "/media"), brand,
   );
   const wifiForm = await env.DB.prepare(`SELECT f.id,f.enabled,f.fields_json,a.assigned FROM wifi_forms f
     LEFT JOIN page_feature_assignments a ON a.page_id=f.page_id AND a.feature_id='wifi_leads' WHERE f.page_id=?`)
@@ -267,7 +276,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     publicationId, pageId: page.id, version, htmlKey, sha256, byteLength: bytes.byteLength,
     manifestKey, manifestSha256: manifestSha, manifestBytes: manifestBytes.byteLength,
   };
-  await activatePublication(env.DB, input, request, response, snapshot, manifest, storedAt, page, catalogRevision, media);
+  await activatePublication(env.DB, input, request, response, snapshot, manifest, storedAt, page, catalogRevision, media,
+    input.source === "live" ? null : content.json);
   // The static host's b/<slug> copies follow the new pointer, and only this page's URLs are purged. A failure here leaves the
   // queue row that activation wrote, and the cron finishes it; the publication itself is already live in D1.
   await refreshStaticPage(env, page.id, { sha256, bytes });
@@ -362,14 +372,25 @@ async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRo
   return page;
 }
 
-async function loadProfile(db: D1Database, pageId: string, mediaIds: ReadonlySet<string>, mediaBasePath: string): Promise<BusinessProfileViewModel> {
-  const row = await db.prepare(`SELECT s.content_json,p.language FROM page_sections s
-    JOIN business_pages p ON p.id=s.page_id
+/** The profile content to publish: the draft, or with live the content last published by the owner (a page published
+ *  before that copy was kept has none, and its draft is used as before). */
+async function loadProfileContent(db: D1Database, pageId: string, live: boolean): Promise<{ json: string; language: "en" | "ar" }> {
+  const row = await db.prepare(`SELECT CASE WHEN ? = 1 THEN COALESCE(s.published_content_json, s.content_json) ELSE s.content_json END AS json,
+    p.language FROM page_sections s JOIN business_pages p ON p.id=s.page_id
     WHERE s.page_id = ? AND s.section_kind = 'profile-view' AND s.enabled = 1`)
-    .bind(pageId).first<{ content_json: string; language: "en" | "ar" }>();
+    .bind(live ? 1 : 0, pageId).first<{ json: string; language: "en" | "ar" }>();
   if (!row) throw new DomainError("profile_view_missing", 422);
+  return row;
+}
+
+/** The photos the live content uses, so a republish of it finds them though the draft dropped them. */
+function liveMediaIds(json: string): string[] {
+  try { return collectMediaIds(JSON.parse(json)); } catch { return []; }
+}
+
+function loadProfile(row: { json: string; language: "en" | "ar" }, mediaIds: ReadonlySet<string>, mediaBasePath: string): BusinessProfileViewModel {
   try {
-    const value: unknown = JSON.parse(row.content_json);
+    const value: unknown = JSON.parse(row.json);
     validatePublishableProfile(value);
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_profile");
     const partial = value as Partial<BusinessProfileViewModel>;
@@ -415,6 +436,8 @@ async function activatePublication(
   page: PageRow,
   catalogRevision: number,
   media: PublicationMediaRow[],
+  /** The draft content this publish made live, kept as the page's live content; null for a republish of the live content. */
+  publishedContent: string | null,
 ): Promise<void> {
   const statements = [
     db.prepare(`INSERT INTO page_publications
@@ -490,6 +513,9 @@ async function activatePublication(
       WHERE m.id = ? AND m.business_id = ? AND m.deleted_at IS NULL AND m.privacy = 'public' AND m.media_role = 'derivative'
         AND EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND published_publication_id = ?)`)
       .bind(response.publicationId, asset.publicId, input.businessId, input.pageId, input.businessId, response.publicationId)),
+    ...(publishedContent === null ? [] : [db.prepare(`UPDATE page_sections SET published_content_json = ?
+      WHERE page_id = ? AND section_kind = 'profile-view' AND EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND published_publication_id = ?)`)
+      .bind(publishedContent, input.pageId, input.pageId, response.publicationId)]),
     queueStaticPageStatement(db, input.pageId, createdAt),
   ];
   let results: D1Result[];

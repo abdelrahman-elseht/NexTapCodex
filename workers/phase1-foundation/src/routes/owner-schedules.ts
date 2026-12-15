@@ -53,7 +53,7 @@ router.post(owner + "/schedules/:scheduleId/publish", async (context) => {
       pageId: context.req.param("pageId") ?? "" });
     const publication = await publishPage(context.env, { businessId: page.businessId, pageId: page.pageId,
       actorId: context.get("ownerActor")!.identityId, expectedDraftRevision: page.draftRevision,
-      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours` });
+      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours`, source: "live" });
     return context.json({ schedule: result, publication });
   }
   return context.json(result);

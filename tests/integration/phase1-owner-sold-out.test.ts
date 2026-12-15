@@ -90,4 +90,43 @@ describe("owner Sold out today switch", () => {
     expect(await cleared.json()).toMatchObject({ soldOutUntilUtc: null, live: true });
     expect((await siteData()).catalog?.products.find((product) => product.id === "latte")?.soldOutUntilUtc).toBeUndefined();
   });
+
+  // Job 7: a sold-out toggle or a tier change republished the owner's unsaved draft edits along with it.
+  it("keeps unpublished draft edits off the live page when sold out or the tier changes, until a real Publish", async () => {
+    expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staff,
+      body: JSON.stringify({ expectedRevision: 1, products: [{ id: "latte", productCode: "latte", title: { en: "Latte", ar: "لاتيه" },
+        options: [], priceMinor: 100, visible: true, priceVisible: true }] }) }, env)).status).toBe(200);
+    expect((await app.request("/admin/businesses/nb/pages/np/catalog/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedRevision: 2 }) }, env)).status).toBe(200);
+    expect((await app.request("/admin/businesses/nb/pages/np/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedDraftRevision: 1, operationId: "first-publish", idempotencyKey: "first-publish" }) }, env)).status).toBe(200);
+    const live = async () => (await app.request("/local/live/b/main", {}, env)).text();
+    expect(await live()).toContain("Northside Coffee");
+
+    expect((await app.request("/admin/businesses/nb/pages/np/sections/profile-view", { method: "PUT", headers: staff,
+      body: JSON.stringify({ expectedRevision: 1, content: { ...northsideDemoProfile, businessName: "Unfinished Draft Name" } }) }, env)).status).toBe(200);
+    expect(await live()).not.toContain("Unfinished Draft Name");
+
+    const marked = await app.request(`${base}/catalog/products/latte/sold-out`, { method: "PUT", headers: owner,
+      body: JSON.stringify({ soldOut: true, idempotencyKey: "draft-sold-out" }) }, env);
+    expect(await marked.json()).toMatchObject({ live: true });
+    let html = await live();
+    expect(html).toContain("Northside Coffee");
+    expect(html).not.toContain("Unfinished Draft Name");
+    expect(JSON.parse(html.match(/id="nextap-site-data">([\s\S]*?)<\/script>/)?.[1] ?? "{}").catalog.products[0].soldOutUntilUtc).toBeTruthy();
+
+    const tier = await app.request("/admin/businesses/nb/plan-tier", { method: "PUT", headers: staff,
+      body: JSON.stringify({ tier: 3, reason: "Upgrade", expectedRevision: 1 }) }, env);
+    expect(tier.status).toBe(200);
+    expect(await live()).not.toContain("Unfinished Draft Name");
+
+    const draft = await env.DB.prepare("SELECT draft_revision FROM business_pages WHERE id='np'").first<{ draft_revision: number }>();
+    expect((await app.request("/admin/businesses/nb/pages/np/publish", { method: "POST", headers: staff,
+      body: JSON.stringify({ expectedDraftRevision: draft!.draft_revision, operationId: "second-publish", idempotencyKey: "second-publish" }) }, env)).status).toBe(200);
+    html = await live();
+    expect(html).toContain("Unfinished Draft Name");
+    const stored = await env.DB.prepare("SELECT published_content_json FROM page_sections WHERE page_id='np' AND section_kind='profile-view'")
+      .first<{ published_content_json: string }>();
+    expect(JSON.parse(stored!.published_content_json).businessName).toBe("Unfinished Draft Name");
+  });
 });

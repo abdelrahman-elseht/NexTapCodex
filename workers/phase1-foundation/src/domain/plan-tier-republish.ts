@@ -1,6 +1,6 @@
 // Owns republishing a business's live pages after NexTap changes its plan tier, so the public pages, the waiter page and
 // the free-item page show the new tier's features at once instead of at the owner's next publish. Like a timed schedule
-// start, it publishes each page's current content. Excludes the tier change itself (domain/entitlements.ts).
+// start, it publishes each page's live content, never the owner's unpublished draft (job 7 item 2). Excludes the tier change itself (domain/entitlements.ts).
 import { DomainError } from "./errors";
 import { republishLivePage } from "./schedule-republish";
 

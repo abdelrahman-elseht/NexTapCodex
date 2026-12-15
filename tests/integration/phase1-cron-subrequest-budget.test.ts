@@ -6,7 +6,7 @@ import { SCHEDULE_CATALOG_CRON } from "../../workers/phase1-foundation/src/cron-
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
 
-// A busy five-minute run: many scheduled offers start at once on pages whose new photos were never published, and every
+// A busy five-minute run: many scheduled offers start at once on pages whose live photos went missing from the public bucket, and every
 // page's static copy is queued for repair. Cloudflare's free plan refuses the 1,001st subrequest of an invocation; the
 // platform stand-in below does the same, so the test shows what the run does at the limit.
 
@@ -114,7 +114,7 @@ describe("cron run near the subrequest limit", () => {
       });
       expect(created.status, `${page} ${await created.clone().text()}`).toBe(201);
       expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: 1, operationId: `p${page}`, idempotencyKey: `p${page}` })).status).toBe(200);
-      // New photos in the draft: the scheduled publish is the first to copy them to the public bucket.
+      // New photos, published (a scheduled publish puts the live version back up, never the owner's unpublished draft).
       const ids: string[] = [];
       for (let photo = 0; photo < PHOTOS_PER_PAGE; photo += 1) {
         const bytes = avif.slice();
@@ -127,6 +127,7 @@ describe("cron run near the subrequest limit", () => {
       expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: 1, content: {
         ...profile, gallery: ids.map((id, index) => ({ src: "", alt: `Photo ${index}`, mediaAssetId: id })),
       } })).status).toBe(200);
+      expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: 2, operationId: `q${page}`, idempotencyKey: `q${page}` })).status).toBe(200);
       const saved = await request(`${base}/schedules/offer-${page}`, "PUT", {
         kind: "announcement", expectedRevision: 0, expectedGeneration: 0, timezone: "UTC", allDay: false,
         startsAtUtc: startAt, endsAtUtc: endAt, draft: { en: `Notice ${page}`, ar: "تنويه" }, idempotencyKey: `save-${page}`,
@@ -137,6 +138,10 @@ describe("cron run near the subrequest limit", () => {
         expectedRevision: schedule.revision, expectedGeneration: schedule.generation,
         operationId: `sp-${page}`, idempotencyKey: `sp-${page}`,
       })).status).toBe(200);
+    }
+    // The live photos go missing from the public bucket (as after an outage), so each scheduled publish copies them again.
+    for (let listed = await rawPublic.list({ prefix: "media/" }); listed.objects.length; listed = await rawPublic.list({ prefix: "media/" })) {
+      await rawPublic.delete(listed.objects.map((object) => object.key));
     }
     // Every page's static copy is also queued for the repair (as after an outage).
     await rawDb.prepare("INSERT INTO static_page_sync (page_id, queued_at) SELECT id, '2026-01-01T00:00:00Z' FROM business_pages WHERE true ON CONFLICT(page_id) DO UPDATE SET queued_at = excluded.queued_at").run();
@@ -172,7 +177,7 @@ describe("cron run near the subrequest limit", () => {
     expect(await workStates()).toEqual([{ state: "completed", n: PAGES }]);
     expect(runs.at(-1)!.staticQueued).toBe(0);
     expect(publications).toHaveLength(PAGES);
-    for (const row of publications) expect(row.n).toBe(2);
+    for (const row of publications) expect(row.n).toBe(3); // two owner publishes, then one by the cron
     // Each live page links only to photos the public bucket holds.
     for (let page = 0; page < PAGES; page += 1) {
       const html = await (await rawPublic.get(`b/busy-${page}`))!.text();
