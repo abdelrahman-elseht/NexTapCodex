@@ -48,6 +48,26 @@ describe("Phase 1 security route boundaries", () => {
 
   afterEach(async () => miniflare?.dispose());
 
+  it("refuses writes to the staff and owner apps from another site's page, and keeps their answers out of other sites' frames", async () => {
+    const write = (extra: Record<string, string>) => app.request("http://staff.example.test/admin/businesses", {
+      method: "POST", headers: { "content-type": "text/plain", "x-local-test-staff": "test-admin", ...extra },
+      body: JSON.stringify({ businessId: "cross-site-business", name: "Cross Site", imagePlanTier: "T2" }),
+    }, env);
+    for (const extra of [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { origin: "https://evil.example.test" }]) {
+      const refused = await write(extra);
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toEqual({ error: "cross_site_request" });
+    }
+    const ownerWrite = await app.request("http://owner.example.test/owner/sign-out", { method: "POST", headers: { "sec-fetch-site": "cross-site" } }, env);
+    expect(ownerWrite.status).toBe(403);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM businesses WHERE id = 'cross-site-business'").first("n")).toBe(0);
+    const sameOrigin = await write({ "sec-fetch-site": "same-origin", origin: "http://staff.example.test" });
+    expect(sameOrigin.status).toBe(201);
+    expect(sameOrigin.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    const read = await app.request("http://staff.example.test/admin/businesses", { headers: { "x-local-test-staff": "test-admin", "sec-fetch-site": "cross-site" } }, env);
+    expect(read.status).not.toBe(403);
+  });
+
   async function createFixtureBusiness(): Promise<void> {
     const headers = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
     const business = await app.request("/admin/businesses", {

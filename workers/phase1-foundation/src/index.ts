@@ -9,6 +9,7 @@ import type { AppVariables, Env } from "./env";
 import type { Context } from "hono";
 import { authenticateStaff, requireCapability } from "./security/identity";
 import { safeRequestPath } from "./security/redaction";
+import { isCrossSiteWrite } from "./security/request-guards";
 import { logRequestCompleted, logRequestFailure, shouldLogRequest } from "./security/logger";
 import type { BusinessProfileViewModel } from "./profile-ui/profile-view-model";
 import { northsideDemoProfile } from "./profile-ui/demo-fixtures";
@@ -45,8 +46,16 @@ app.use("*", async (context, next) => {
   context.set("requestFailed", false);
   await next();
   context.header("x-request-id", context.get("requestId"));
+  // The staff and owner apps' answers are never framed by another site (security/request-guards.ts); the guest page is.
+  if (!/^\/b\//.test(new URL(context.req.url).pathname) && !context.res.headers.has("x-frame-options")) context.header("x-frame-options", "SAMEORIGIN");
   if (!context.get("requestFailed") && shouldLogRequest(context.res.status)) logRequestCompleted({ requestId: context.get("requestId"), method: context.req.method,
     pathname: new URL(context.req.url).pathname, statusCode: context.res.status, elapsedMs: Date.now() - startedAt });
+});
+
+// A write to the staff or owner app from another site's page is refused before any sign-in check (job 7).
+for (const path of ["/admin/*", "/owner/*"]) app.use(path, async (context, next) => {
+  if (isCrossSiteWrite(context.req.raw)) return context.json({ error: "cross_site_request" }, 403);
+  await next();
 });
 
 app.use("/admin/businesses/:businessId/*", authenticateStaff, requireBusinessGrant);

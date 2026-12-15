@@ -29,7 +29,8 @@ export const demoResources = {
 export const DEMO_APPS = ["staff", "owner"];
 // Vite names every file it writes to assets/ after its content (the app's index.html stays plain), so a phone keeps them
 // for a year instead of asking again on each visit. Added after the public folder's own _headers (hashed fonts).
-export const APP_ASSET_HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n";
+// Every app file and page: never in another site's frame (the Worker's own answers say the same, security/request-guards.ts).
+export const APP_ASSET_HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/*\n  X-Frame-Options: SAMEORIGIN\n";
 // The Worker answers these paths first, as the local demo's Vite proxy sends them to the Worker
 // (apps/shared/dev-worker-proxy.ts); every other path is the app's files, with its index.html for app pages.
 export const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/health", "/diagnostics"];

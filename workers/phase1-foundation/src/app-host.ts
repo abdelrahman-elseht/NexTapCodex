@@ -10,6 +10,7 @@
 export { OrderBookObject } from "./order-book-object";
 import app, { scheduled } from "./index";
 import { isOwnerAppPage } from "./demo-host";
+import { withFrameGuard } from "./security/request-guards";
 import type { Env } from "./env";
 import { publicStaticKey, serveStaticObject } from "./domain/public-static-serve";
 import type { ExecutionContext, ScheduledController } from "@cloudflare/workers-types";
@@ -58,7 +59,7 @@ export default {
       return new Response("not configured", { status: 503 });
     }
     if (env.HOSTED_APP === "owner" && isOwnerAppPage(request)) {
-      return env.ASSETS.fetch(new URL("/", request.url).toString()) as unknown as Response;
+      return withFrameGuard(await env.ASSETS.fetch(new URL("/", request.url).toString()) as unknown as Response);
     }
     const fromR2 = await staticHostFile(request, env);
     if (fromR2) return fromR2;
