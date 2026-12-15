@@ -87,6 +87,13 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(JSON.parse(view.stored()!)).toHaveLength(1);
   });
 
+  it("takes one order id once however its letters are cased (job 7 item 9)", async () => {
+    const view = page();
+    const id = "0000000a-0000-4000-8000-00000000000b";
+    expect(await view.take(code({ i: id, t: "4", l: [["Tea", 1, []]], a: now() }))).toBe("Order added.");
+    expect(await view.take(code({ i: id.toUpperCase(), t: "4", l: [["Tea", 1, []]], a: now() }))).toBe("This order is already in your list.");
+  });
+
   it("reads the older NXO1 code too, and refuses text that is not an order code", async () => {
     const view = page();
     const plain = Buffer.from(JSON.stringify({ i: ID, t: "2", l: [["Tea", 3, []]], a: now() })).toString("base64url");

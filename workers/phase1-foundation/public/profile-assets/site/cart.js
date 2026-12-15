@@ -841,7 +841,7 @@
             // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
             if (sent) {
               const reply = await response.json().catch(() => ({}));
-              saved = reply.orderId;
+              saved = reply.orderId || body.idempotencyKey;   // an answer cut short still names this order: one id, one card (job 7 item 9)
               if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
             }
           }

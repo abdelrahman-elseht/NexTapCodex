@@ -86,7 +86,7 @@
         const [name, qty, options] = Array.isArray(line) ? line : [];
         return [str(name, 80), Number(qty), Array.isArray(options) ? options.slice(0, 8).map((o) => str(o, 60)).filter(Boolean) : []];
       }) : [];
-      const i = str(value.i, 36), t = str(value.t, 12);
+      const i = str(value.i, 36).toLowerCase(), t = str(value.t, 12);   // one order id however its letters are cased (job 7 item 9)
       if (!/^[0-9a-fA-F-]{36}$/.test(i) || !t || !l.length || l.some(([name, qty]) => !name || !Number.isInteger(qty) || qty < 1 || qty > 99)) return null;
       // the order's minute: a code with no time, older than 3 hours or more than 15 minutes ahead of this phone's clock is
       // refused as old (owner, Dec 15: a time limit in place of signing; src/domain/order-code-age.ts has the same numbers)
