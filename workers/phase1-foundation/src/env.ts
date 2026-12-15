@@ -1,5 +1,6 @@
 import type { CounterLock } from "./domain/counter";
-import type { D1Database, DurableObjectNamespace, Fetcher, KVNamespace, R2Bucket, RateLimit } from "@cloudflare/workers-types";
+import type { AnalyticsEngineDataset, D1Database, DurableObjectNamespace, Fetcher, KVNamespace, R2Bucket, RateLimit } from "@cloudflare/workers-types";
+import type { TapRollupEnv } from "./domain/taps";
 
 export type StaffRole = "administrator" | "publisher" | "editor" | "inventory" | "auditor";
 
@@ -29,8 +30,14 @@ export interface Env {
   // Unset (the tests): the same rules run on D1 (domain/order-book.ts).
   ORDER_BOOK?: DurableObjectNamespace;
   ASSETS: Fetcher;
-  // Private service binding to the owner analytics adapter; GA4 credentials never enter this Worker.
-  GA4_REPORTS?: Fetcher;
+  // The tap counter (domain/taps.ts): the guest page's tap summaries go to this Analytics Engine dataset; unset (local, the
+  // tests) means they are dropped. TAPS_DATASET names the same dataset for the nightly rollup's query.
+  TAPS?: AnalyticsEngineDataset;
+  TAPS_DATASET?: string;
+  // Read-only access for the rollup: the Analytics SQL binding (preferred, no token), or a read-only token and its account.
+  ANALYTICS_SQL?: NonNullable<TapRollupEnv["ANALYTICS_SQL"]>;
+  ANALYTICS_READ_TOKEN?: string;
+  ANALYTICS_ACCOUNT_ID?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
   INVITATION_TOKEN_ENCRYPTION_KEY?: string;

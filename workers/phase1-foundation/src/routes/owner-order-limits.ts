@@ -22,8 +22,9 @@ router.get(orderLimits, async (context) => {
 });
 
 // The limits are per business; any branch's owner app with page:edit can set them (a cashier phone is locked out of owner routes).
+// Setting them is a tier 4 staff extra; below it the defaults apply.
 router.put(orderLimits, async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "staffExtras");
   if (denied) return denied;
   const body = await input(context, z.object({
     tableWaitingMax: z.number().int().min(TABLE_WAITING_MIN).max(TABLE_WAITING_MAX),

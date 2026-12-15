@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
+import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 // The waiter's order code (group-cart.js SiteWaiterCode) is drawn once per order and kept: opening it again, from the
@@ -99,11 +100,37 @@ describe("order code: drawn ahead and kept", () => {
     expect(await readOrderCode(`NXO1:j${older}`)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", items: [{ name: "Tea", quantity: 2 }] });
   });
 
+  it("carries the order's minute: the send time when known, else now, and is not drawn again for it (Dec 15)", async () => {
+    const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+    const read = (text: string) => {
+      const letters = text.slice(5), bytes: number[] = [];
+      for (let i = 0; i < letters.length; i += 3) {
+        const n = [...letters.slice(i, i + 3)].reduce((sum, c, k) => sum + B45.indexOf(c) * 45 ** k, 0);
+        if (letters.length - i >= 3) bytes.push(n >> 8, n & 255); else bytes.push(n);
+      }
+      return JSON.parse(inflateRawSync(Buffer.from(bytes)).toString()) as { a: number };
+    };
+    const sent = Date.UTC(2026, 11, 15, 8, 30);
+    const view = page(true);
+    view.code({ ...body("Latte"), at: sent }, "ready");
+    await settle();
+    expect(read(view.mounts[0]!.value).a).toBe(sent / 6e4);
+    view.code({ ...body("Latte"), at: sent + 36e5 }, "ready");   // the same order: the kept drawing, no new one
+    await settle();
+    expect(view.mounts).toHaveLength(1);
+    const now = Date.now() / 6e4;
+    view.code(body("Tea"), "ready");
+    await settle();
+    expect(Math.abs(read(view.mounts[1]!.value).a - now)).toBeLessThan(2);
+  });
+
   it("is drawn while the guest is still in the cart, with the id the send will use", () => {
     const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
-    // the id is chosen ahead; a resend of an order whose answer never came keeps its id; every send takes a fresh one next
+    // the id is chosen ahead; a resend of an order whose answer never came keeps its id; every attempt, sent or not and
+    // also on a page with no pager (the waiter page tells orders apart by it), takes a fresh one next
     expect(cart).toContain("idempotencyKey: lost.sig === sig ? lost.key : nextKey");
-    expect(cart).toContain("body = { ...order.body, ...window.SiteGroupCart?.body() };\n            nextKey = crypto.randomUUID();");
+    expect(cart).toContain("body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };");
+    expect(cart).toContain("finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }");
     // drawn after each cart change and each typed field, never opened
     expect(cart).toContain("cartPage.addEventListener('input', codeAhead);");
     expect(cart).toContain("window.SiteGroup?.('ready'); codeAhead();");

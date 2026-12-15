@@ -2,6 +2,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { encryptPush, vapidAuthorization } from "./pager-crypto";
 import { pagerRecipients } from "./pager-tables";
+import { tierHasFeature } from "./entitlements";
 export type PagerItem = { name: string; quantity: number; options?: string[] };
 // businessId/pageId (sent as `b`/`p`) let a notification tap open the owner app on that page; the app checks the owner's access.
 // orderId (`o`) lets staff mark the order done or fake; flagged (`f`) marks a phone staff ignored before or that kept hitting the limits.
@@ -38,7 +39,7 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
   }
   return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), ...orderRef(message), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
 }
-type Subscription = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null };
+type Subscription = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null; createdAt?: string; planTier?: string | null };
 type Credentials = { publicKey: string; privateKey: string; subject: string };
 /** One device's ready-to-send push. A retry reuses the same encrypted body and VAPID header, so it costs no crypto CPU. */
 type Attempt = { row: Subscription; body: Uint8Array; authorization: string } | { row: Subscription; body: null; authorization: null };
@@ -57,8 +58,10 @@ export async function sendPager(db: D1Database, pageId: string, message: PagerMe
   table: number | null = null, background?: PagerBackground): Promise<{ delivered: number; failed: number }> {
   let entry = cache.get(pageId);
   if (!entry || entry.expires <= Date.now()) {
-    const result = await db.prepare("SELECT id,endpoint,p256dh,auth,tables FROM pager_push_subscriptions WHERE page_id=? ORDER BY id").bind(pageId).all<Subscription>();
-    entry = { rows: result.results ?? [], expires: Date.now() + 60_000 }; cache.set(pageId, entry);
+    const result = await db.prepare(`SELECT s.id,s.endpoint,s.p256dh,s.auth,s.tables,s.created_at AS createdAt,
+      (SELECT b.plan_tier FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=s.page_id) AS planTier
+      FROM pager_push_subscriptions s WHERE s.page_id=? ORDER BY s.id`).bind(pageId).all<Subscription>();
+    entry = { rows: phonesForTier(result.results ?? []), expires: Date.now() + 60_000 }; cache.set(pageId, entry);
   }
   if (!entry.rows.length) return { delivered: 0, failed: 0 };
   const payload = formatPagerPayload(message);
@@ -72,6 +75,14 @@ export async function sendPager(db: D1Database, pageId: string, message: PagerMe
   const sofar = { delivered: sectionRetry.delivered + backup.delivered, failed: firstRound.failed - sectionRetry.delivered + backup.failed, retry: backup.retry };
   if (sofar.delivered) return settle(sofar, backup.retry, send, background);
   return finish(sofar, await retryNow(backup.retry, send));
+}
+
+/** Below tier 4 (no staff extras) one phone rings for every order: the first one connected, with no waiter section. A café
+ *  that moved down keeps its other phones and sections saved, and they ring again if it moves back up. */
+export function phonesForTier<T extends { tables: string | null; createdAt?: string; planTier?: string | null }>(rows: readonly T[]): T[] {
+  if (!rows.length || tierHasFeature(rows[0]!.planTier, "staffExtras")) return [...rows];
+  const first = rows.reduce((oldest, row) => ((row.createdAt ?? "") < (oldest.createdAt ?? "") ? row : oldest));
+  return [{ ...first, tables: null }];
 }
 
 async function prepare(rows: Subscription[], payload: Uint8Array, credentials: Credentials): Promise<Attempt[]> {

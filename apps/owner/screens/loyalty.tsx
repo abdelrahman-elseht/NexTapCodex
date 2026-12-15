@@ -8,6 +8,7 @@ import { ownerGet, ownerPath, ownerPost, ownerPut, ownerRequest, OwnerConflictEr
 import { setCounterPhone } from "../counter-mode";
 import { asError, PageHeader } from "../ui";
 import type { ContextProps } from "../types";
+import { FeatureGate } from "../plan-features";
 import { pageLoyalty } from "@/workers/phase1-foundation/src/domain/loyalty-page-line";
 import { typedDigits, type Program } from "./counter/counter-api";
 
@@ -70,7 +71,13 @@ export function wholeIn(raw: string, [min, max]: [number, number]): number | nul
 }
 export const pinOk = (raw: string) => /^\d{4,6}$/.test(typedDigits(raw).trim());
 
-export default function LoyaltySettings({ businessId, pageId, locale }: ContextProps) {
+/** Loyalty and its staff tools come with tier 4; below it the screen says so instead of loading what the Worker refuses. */
+export default function LoyaltySettings(props: ContextProps) {
+  return <FeatureGate businessId={props.businessId} feature="loyalty" locale={props.locale} page="owner-loyalty"
+    title={props.locale === "ar" ? "أختام الولاء" : "Loyalty stamps"}><LoyaltyEditor {...props} /></FeatureGate>;
+}
+
+function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const [settings, setSettings] = useState<Settings | null>(null);

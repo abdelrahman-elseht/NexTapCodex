@@ -35,3 +35,9 @@
 - **Symptom:** `npx playwright test` stops with `Process from config.webServer was not able to start` and `EPERM: operation not permitted, unlink '...apps\staff\node_modules\.vite\deps\...js'`. Deleting the folder by hand is also denied.
 - **Cause:** a delegated Codex run created the cache inside its Windows sandbox; the files' ACL gives the normal user read/write but not delete, so Vite cannot re-optimise when its config changes.
 - **Workaround:** run E2E with `NEXTAP_VITE_CACHE_DIR=E:\nextap-tmp\vite` (both app Vite configs honour it), which moves the cache off the repo. To remove the stale folder, an administrator runs `takeown /f <repo>\apps\staff\node_modules\.vite /r /d y` then deletes it.
+
+## Full Playwright suite: 52 failures that also fail on release/staging
+
+- **Symptom:** the full Playwright E2E suite run against the demo branch (2026-12-14, commit a80a3cf) had 52 failing tests; the same 52 fail on release/staging (987f637c), so they are old or environment failures, not new ones. Earlier notes counted only the two Vitest-wrapped Playwright screen tests (`tests/ui/public/public-journeys.test.ts`, `tests/ui/staff/staff-locale.test.ts`), which fail where the Playwright browsers are not installed.
+- **Cause:** not yet sorted test by test.
+- **Regression guard:** compare a branch's failing list with release/staging's before calling a failure new. One failure was only on the demo branch: `tests/e2e/analytics-settings.spec.ts` (tier plan step 2) timed out clicking a profile link made inert by a layer an earlier tap opened; the spec now closes any open layer and fires the click on the link itself (2026-12-14).

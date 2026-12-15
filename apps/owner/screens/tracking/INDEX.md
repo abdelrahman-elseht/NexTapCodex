@@ -1,9 +1,5 @@
-# Analytics tracking UI
+# Analytics tracking model
 
-Parent: [owner screens index](../INDEX.md). This folder owns the "What to track" option model and its presentation inside the Analytics screen. It excludes report queries, the save transport (the container calls the owner API), and option eligibility, which the Worker decides (`workers/phase1-foundation/src/domain/owner-features.ts`).
+Parent: [owner screens index](../INDEX.md). This folder owns the types of the page's counted buttons and menu items that the Analytics screen uses to name report rows. Since the tier plan (2026-12-14) there is no "What to track" screen: on tier 3 and 4 every button and menu item is counted (the analytics pack), and other tiers have no counting. Which buttons exist is decided by the Worker (`workers/phase1-foundation/src/domain/profile-tracking.ts`).
 
-- `tracking-model.ts`: response types, selection counts, cap rule, toggle routing (products to `productIds`, other options to `actions`), category grouping, and the save request shape.
-- `tracking-group.tsx`: one group card with icon and heading; products get a search box and category subheadings with thumbnails.
-- `tracking-option-row.tsx`: full-width 44px switch row.
-- `tracking-progress.tsx`: sticky "N of cap selected" counter, progress bar, and the plan-limit sentence.
-- Container: `../analytics-tracking.tsx` (load, unsaved selection, revision-fenced save, empty state).
+- `tracking-model.ts`: response types and `labelFor`.

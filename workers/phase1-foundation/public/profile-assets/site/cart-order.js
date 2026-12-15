@@ -15,13 +15,13 @@
       hello: 'Hello, I would like to ask about:', mode: 'Fulfilment', dine_in: 'Dine-in', delivery: 'Delivery', pickup: 'Pickup',
       orderNo: 'Order number', details: 'Details', name: 'Name', instructions: 'Delivery instructions', note: 'Note', confirms: 'The business confirms final price and availability.',
       service: 'Service', taxes: 'Taxes', deliveryFees: 'Delivery Fees', total: 'Total',
-      free_delivery: 'Free delivery', buy_get: 'Buy {b} get {g} free',
+      free_delivery: 'Free delivery', buy_get: 'Buy {b} get {g} free', order_off: 'Discount',
     },
     ar: {
       hello: 'مرحبًا، أود الاستفسار عن:', mode: 'طريقة الاستلام', dine_in: 'داخل المكان', delivery: 'توصيل', pickup: 'استلام',
       orderNo: 'رقم الطلب', details: 'التفاصيل', name: 'الاسم', instructions: 'تعليمات التوصيل', note: 'ملاحظة', confirms: 'يؤكد النشاط التجاري السعر النهائي والتوفر.',
       service: 'رسوم الخدمة', taxes: 'الضرائب', deliveryFees: 'رسوم التوصيل', total: 'الإجمالي',
-      free_delivery: 'توصيل مجاني', buy_get: 'اشترِ {b} واحصل على {g} مجانًا',
+      free_delivery: 'توصيل مجاني', buy_get: 'اشترِ {b} واحصل على {g} مجانًا', order_off: 'خصم',
     },
   };
 
@@ -34,27 +34,44 @@
 
   const chargeSettings = (charges, modeId) => (charges && charges[CHARGE_KEYS[modeId]]) || {};
 
-  // The owner's checkout offers live on the phone's date (domain/order-deals.ts dealIsLive): on, inside from/to, on a listed week day.
-  const liveDeals = (deals, now) => {
-    const day = new Date(now - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-    return (deals || []).filter((deal) => deal.on && !(deal.from > day) && !(deal.to < day) && (!deal.days || deal.days.includes(now.getDay())));
+  // The owner's checkout offers live on the phone's clock (domain/order-deals.ts dealIsLive): on, inside from/to, on a listed
+  // week day, inside the hour window [start, end) (a start after the end runs past midnight), for a listed order type.
+  const liveDeals = (deals, now, mode) => {
+    const day = new Date(now - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), m = now.getHours() * 60 + now.getMinutes();
+    return (deals || []).filter(({ on, from, to, days, hours: h, modes }) => on && !(from > day) && !(to < day) && (!days || days.includes(now.getDay()))
+      && (!modes || modes.includes(mode)) && (!h || (h[0] < h[1] ? h[0] <= m && m < h[1] : h[0] <= m || m < h[1])));
   };
 
   // Charge amounts in minor units over the given lines ({ productId, priceMinor, qty }), as the old cart computed them, after the
-  // live offers: buy X get Y makes the cheapest covered units free (before service and tax); free delivery drops the delivery fee
-  // once the subtotal after item offers reaches its minimum. deals lists what applied ({ kind, buy, get, minor }); hint is what is
-  // left to add for free delivery.
+  // live offers, all before service and tax: buy X get Y gives the cheapest units of the same items (or of freeIds) free or pct
+  // off (buy 0: up to get units, every unit when get is 0); then order_off takes pct or amountMinor off what is left once the cart after item
+  // offers reaches its minimum (each in turn, or only the biggest when charges.best); free delivery drops the delivery fee once the subtotal after offers reaches its minimum. deals lists
+  // what applied (the deal with its minor); hint is what is left to add for free delivery.
   const amounts = (lines, charges, modeId, now = new Date()) => {
-    const live = liveDeals(charges?.deals, now), deals = [], used = new Set();
+    const live = liveDeals(charges?.deals, now, modeId), deals = [];
     const gross = lines.reduce((sum, line) => sum + line.priceMinor * line.qty, 0);
     let off = 0, hint = 0;
+    // one entry per unit (its line), cheapest first; a deal takes out only the units it uses: the ones it makes free and
+    // the dearest ones that paid for them, so what is left still counts for the next deal
+    const pool = lines.flatMap((line) => Array(line.qty).fill(line)).sort((a, b) => a.priceMinor - b.priceMinor);
+    const units = (ids) => pool.filter((unit) => ids.includes(unit.productId));
+    const take = (deal, minor) => { if (minor > 0) { off += minor; deals.push({ ...deal, minor }); } };
     for (const deal of live) {
-      if (deal.kind !== 'buy_get' || gross < (deal.minSubtotalMinor || 0)) continue;
-      const units = lines.filter((line) => !used.has(line) && deal.productIds.includes(line.productId))
-        .flatMap((line) => (used.add(line), Array(line.qty).fill(line.priceMinor))).sort((a, b) => a - b);
-      const minor = units.slice(0, Math.floor(units.length / (deal.buy + deal.get)) * deal.get).reduce((sum, price) => sum + price, 0);
-      if (minor) { off += minor; deals.push({ ...deal, minor }); }
+      const { kind, buy, get, freeIds, pct } = deal, min = deal.minSubtotalMinor || 0;
+      if (kind === 'buy_get' && gross >= min) {
+        const got = units(freeIds || deal.productIds), paid = freeIds ? units(deal.productIds) : got;
+        const k = Math.floor(paid.length / (freeIds ? buy : buy + get)), free = got.slice(0, buy ? k * get : get || got.length);
+        [...free, ...paid.reverse().slice(0, k * buy)].map((unit) => pool.splice(pool.indexOf(unit), 1));
+        take(deal, free.reduce((sum, unit) => sum + Math.round(unit.priceMinor * (pct || 100) / 100), 0));
+      }
     }
+    // every whole-order minimum is checked against the cart after item offers (what the guest sees), not after earlier discounts
+    let best = [, 0], base = gross - off;
+    for (const deal of live) {
+      const rest = gross - off, minor = Math.min(rest, deal.pct ? Math.round(rest * deal.pct / 100) : deal.amountMinor);
+      if (deal.kind === 'order_off' && base >= (deal.minSubtotalMinor || 0)) charges.best ? minor > best[1] && (best = [deal, minor]) : take(deal, minor);
+    }
+    take(...best);
     const computed = profileCartRouting.calculateOrderCharges(
       [...lines.map((line) => ({ amountMinor: line.priceMinor, quantity: line.qty })), ...(off ? [{ amountMinor: -off }] : [])],
       chargeSettings(charges, modeId),
@@ -69,8 +86,10 @@
     return { ...computed, deals, hint };
   };
 
-  // An applied offer's name in the page language: "Free delivery" or "Buy 1 get 1 free".
-  const dealLabel = (deal, words) => words[deal.kind].replace('{b}', deal.buy).replace('{g}', deal.get);
+  // An applied offer's name: the owner's own, else "Free delivery", "Buy 1 get 1 free" or "Discount 20%" in the page language
+  // (domain/order-deals.ts dealLabel).
+  const dealLabel = (deal, words) => deal.name || (deal.kind === 'free_delivery' || deal.buy && !deal.pct
+    ? words[deal.kind].replace('{b}', deal.buy).replace('{g}', deal.get) : words.order_off + (deal.pct ? ` ${deal.pct}%` : ''));
 
   // The rows a mode shows: tax, service (on-site, percent or flat) and delivery fee (delivery). A charge the page does not set is null.
   const chargeRows = (charges, modeId, computed) => {

@@ -67,3 +67,62 @@ INSERT OR IGNORE INTO counter_cashiers (id, business_id, name, role, pin_salt, p
 ('staff-demo-cashier','biz-test-001','Cashier','cashier','b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2','689999eb31fd8dbc1af326a7c3a367c7ba1cc5c304a82d3a280d89f5f797d93a',NULL,'2026-12-13T00:00:00.000Z','2026-12-13T00:00:00.000Z'),
 ('staff-demo-waiter-a','biz-test-001','Waiter Ali','cashier','c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3','309d89191c30f3049e69719cd082c333e73c7cb499727874ae73eda6afff4bb7','1-5','2026-12-13T00:00:00.000Z','2026-12-13T00:00:00.000Z'),
 ('staff-demo-waiter-b','biz-test-001','Waiter Sara','cashier','d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4','9c0593a79d534eb44db86e28e8ea805a33db5a39755a336e722acf2e748aa1b0','6-10','2026-12-13T00:00:00.000Z','2026-12-13T00:00:00.000Z');
+
+-- The demo menu in the owner app (Dec 14): the customer demo's items (site-data-fixture.ts, combos left out) and its
+-- categories, so the owner's offer builder has items to pick; only while the page has no items, so the owner's own menu stays.
+-- Demo prices are minor units (475 is 4.75 EGP), as on the customer demo.
+WITH c(id,page_id,title_json,position) AS (VALUES
+('demo-cat-coffee','page-test-001','{"en":"Coffee","ar":"قهوة"}',0),
+('demo-cat-cold','page-test-001','{"en":"Cold drinks","ar":"مشروبات باردة"}',1),
+('demo-cat-bakery','page-test-001','{"en":"Bakery","ar":"المخبوزات"}',2),
+('demo-cat-breakfast','page-test-001','{"en":"Breakfast","ar":"الإفطار"}',3),
+('demo-cat-beans','page-test-001','{"en":"Beans","ar":"حبوب القهوة"}',4))
+INSERT OR IGNORE INTO catalog_categories(id,page_id,title_json,position) SELECT * FROM c
+WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id='page-test-001')
+  AND NOT EXISTS (SELECT 1 FROM catalog_products WHERE page_id='page-test-001')
+  AND NOT EXISTS (SELECT 1 FROM catalog_categories WHERE page_id='page-test-001');
+
+WITH p(id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position) AS (VALUES
+('cappuccino','page-test-001','demo-cappuccino','{"en":"House cappuccino","ar":"كابتشينو المنزل"}','[]',475,1,1,0),
+('honey-oat-latte','page-test-001','demo-honey-oat-latte','{"en":"Honey oat latte","ar":"لاتيه الشوفان بالعسل"}','[]',580,1,1,1),
+('flat-white','page-test-001','demo-flat-white','{"en":"Northside Flat White","ar":"فلات وايت نورثسايد"}','[]',550,1,1,2),
+('pour-over','page-test-001','demo-pour-over','{"en":"Single-Origin Pour-over","ar":"بور أوفر أحادي المصدر"}','[]',600,1,1,3),
+('iced-caramel-latte','page-test-001','demo-iced-caramel-latte','{"en":"Iced caramel latte","ar":"لاتيه كراميل مثلج"}','[]',675,1,1,4),
+('pistachio-cloud','page-test-001','demo-pistachio-cloud','{"en":"Pistachio cloud","ar":"سحابة الفستق"}','[]',590,1,1,5),
+('cold-brew','page-test-001','demo-cold-brew','{"en":"Cold brew","ar":"قهوة مُخمّرة باردة"}','[]',450,1,1,6),
+('iced-matcha','page-test-001','demo-iced-matcha','{"en":"Iced matcha","ar":"ماتشا مثلجة"}','[]',520,1,1,7),
+('butter-croissant','page-test-001','demo-butter-croissant','{"en":"Butter croissant","ar":"كرواسون بالزبدة"}','[]',450,1,1,8),
+('market-focaccia','page-test-001','demo-market-focaccia','{"en":"Market focaccia","ar":"فوكاشيا السوق"}','[]',850,1,1,9),
+('cardamom-bun','page-test-001','demo-cardamom-bun','{"en":"Cardamom Morning Bun","ar":"بن الهال الصباحي"}','[]',425,1,1,10),
+('avocado-toast','page-test-001','demo-avocado-toast','{"en":"Avocado toast","ar":"توست الأفوكادو"}','[]',1000,1,1,11),
+('halloumi-eggs','page-test-001','demo-halloumi-eggs','{"en":"Eggs and halloumi","ar":"بيض وجبنة حلومي"}','[]',1600,1,1,12),
+('ethiopia-beans','page-test-001','demo-ethiopia-beans','{"en":"Ethiopia Yirgacheffe","ar":"إثيوبيا يرغاتشيفي"}','[]',2250,1,1,13),
+('house-blend','page-test-001','demo-house-blend','{"en":"House blend 500 g","ar":"خلطة المنزل 500 غ"}','[]',3000,1,1,14))
+INSERT OR IGNORE INTO catalog_products(id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position) SELECT * FROM p
+WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id='page-test-001')
+  AND NOT EXISTS (SELECT 1 FROM catalog_products WHERE page_id='page-test-001');
+
+WITH l(product_id,category_id,page_id,position) AS (VALUES
+('cappuccino','demo-cat-coffee','page-test-001',0),
+('honey-oat-latte','demo-cat-coffee','page-test-001',0),
+('flat-white','demo-cat-coffee','page-test-001',0),
+('pour-over','demo-cat-coffee','page-test-001',0),
+('iced-caramel-latte','demo-cat-cold','page-test-001',0),
+('pistachio-cloud','demo-cat-cold','page-test-001',0),
+('cold-brew','demo-cat-cold','page-test-001',0),
+('iced-matcha','demo-cat-cold','page-test-001',0),
+('butter-croissant','demo-cat-bakery','page-test-001',0),
+('market-focaccia','demo-cat-bakery','page-test-001',0),
+('cardamom-bun','demo-cat-bakery','page-test-001',0),
+('avocado-toast','demo-cat-breakfast','page-test-001',0),
+('halloumi-eggs','demo-cat-breakfast','page-test-001',0),
+('ethiopia-beans','demo-cat-beans','page-test-001',0),
+('house-blend','demo-cat-beans','page-test-001',0))
+INSERT OR IGNORE INTO catalog_product_categories(product_id,category_id,page_id,position) SELECT * FROM l
+WHERE EXISTS (SELECT 1 FROM catalog_products WHERE id=l.product_id AND page_id='page-test-001')
+  AND EXISTS (SELECT 1 FROM catalog_categories WHERE id=l.category_id AND page_id='page-test-001');
+
+-- The 15 sample checkout offers (demo-order-deals.ts, kept equal by tests/unit/demo-order-deals.test.ts), one of each shape
+-- the owner's offer builder makes, while the page has none; an owner who deletes every offer gets them back on the next push.
+UPDATE page_sections SET content_json=json_set(content_json,'$.orderDeals',json('[{"id":"fd-over","kind":"free_delivery","on":true,"minSubtotalMinor":2000},{"id":"fd-weekend","kind":"free_delivery","on":true,"days":[5,6],"name":"Weekend free delivery"},{"id":"b2g1-hot","kind":"buy_get","on":true,"productIds":["cappuccino","honey-oat-latte","flat-white","pour-over"],"buy":2,"get":1},{"id":"bogo-croissant","kind":"buy_get","on":true,"productIds":["butter-croissant"],"buy":1,"get":1,"days":[1]},{"id":"b3g2-cold","kind":"buy_get","on":true,"productIds":["iced-caramel-latte","pistachio-cloud","cold-brew","iced-matcha"],"buy":3,"get":2,"minSubtotalMinor":2500},{"id":"coffee-bun","kind":"buy_get","on":true,"productIds":["cappuccino","honey-oat-latte","flat-white"],"freeIds":["cardamom-bun"],"buy":1,"get":1,"name":"Free bun with any coffee"},{"id":"beans-half","kind":"buy_get","on":true,"productIds":["ethiopia-beans","house-blend"],"buy":1,"get":1,"pct":50,"name":"Second bag half price"},{"id":"bakery-am","kind":"buy_get","on":true,"productIds":["butter-croissant","market-focaccia","cardamom-bun"],"buy":0,"get":0,"pct":20,"hours":[420,600],"name":"Morning bakery 20% off"},{"id":"happy-hour","kind":"order_off","on":true,"pct":20,"hours":[900,1020],"name":"Happy hour"},{"id":"spend-30","kind":"order_off","on":true,"pct":10,"minSubtotalMinor":3000,"name":"10% off over 30 EGP"},{"id":"spend-50","kind":"order_off","on":true,"amountMinor":500,"minSubtotalMinor":5000,"name":"5 EGP off over 50 EGP"},{"id":"pickup-10","kind":"order_off","on":true,"pct":10,"modes":["pickup"],"name":"Pickup 10% off"},{"id":"gift-bun","kind":"buy_get","on":true,"productIds":["cardamom-bun"],"buy":0,"get":1,"minSubtotalMinor":4000,"name":"Free bun over 40 EGP"},{"id":"breakfast","kind":"buy_get","on":true,"productIds":["avocado-toast","halloumi-eggs"],"buy":0,"get":0,"pct":15,"modes":["dine_in"],"days":[0,1,2,3,4],"hours":[480,720],"name":"Weekday breakfast 15% off"},{"id":"family-fri","kind":"order_off","on":true,"amountMinor":1000,"minSubtotalMinor":8000,"days":[5],"from":"2026-12-01","to":"2027-12-31","name":"Friday family: 10 EGP off"}]'))
+WHERE page_id='page-test-001' AND section_kind='profile-view' AND json_type(content_json,'$.orderDeals') IS NULL;

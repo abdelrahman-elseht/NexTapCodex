@@ -21,7 +21,7 @@ export function placeOf(url: string | null): Place | null {
 function readSaved(): Record<string, number> {
   try {
     const raw = JSON.parse(localStorage.getItem(LATE_KEY) ?? "{}") as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(raw).flatMap(([id, value]) => { const minutes = parseLateMinutes(value); return minutes === null ? [] : [[id, minutes]]; }));
+    return Object.fromEntries(Object.entries(raw).flatMap(([id, value]) => { const minutes = value === 0 ? 0 : parseLateMinutes(value); return minutes === null ? [] : [[id, minutes]]; }));
   } catch { return {}; }
 }
 
@@ -40,8 +40,9 @@ async function refresh(place: Place): Promise<void> {
   try {
     const answer = isCounterPhone()
       ? await counterCall<{ minutes: number }>(`${counterBase(place)}/late-orders`)
-      : await ownerRequest<{ minutes: number }>(ownerPath(place.businessId, place.pageId, "/late-orders")).then((data) => ({ ok: true as const, data }));
-    if (answer.ok) { const minutes = parseLateMinutes(answer.data.minutes); if (minutes !== null) rememberLateMinutes(place.businessId, minutes); }
+      : await ownerRequest<{ minutes: number; badge?: boolean }>(ownerPath(place.businessId, place.pageId, "/late-orders")).then((data) => ({ ok: true as const, data }));
+    // Below tier 4 the Worker answers badge: false, saved as 0 minutes, which means no order turns Late.
+    if (answer.ok) { const minutes = (answer.data as { badge?: boolean }).badge === false ? 0 : parseLateMinutes(answer.data.minutes); if (minutes !== null) rememberLateMinutes(place.businessId, minutes); }
   } catch { /* offline: the saved value (or the default) keeps counting */ }
 }
 
@@ -58,12 +59,13 @@ export function useLateMinutes(urls: Array<string | null>): (url: string | null)
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [key]);
-  return useCallback((url) => lateMinutesOrDefault(snapshot[placeOf(url)?.businessId ?? ""]), [snapshot]);
+  return useCallback((url) => { const saved = snapshot[placeOf(url)?.businessId ?? ""]; return saved === 0 ? 0 : lateMinutesOrDefault(saved); }, [snapshot]);
 }
 
-/** Late right now: unanswered, not a test ring, and waiting for at least the business's minutes. */
+/** Late right now: unanswered, not a test ring, and waiting for at least the business's minutes. 0 minutes (below tier 4)
+ *  means no Late badge at all. */
 export const isLate = (order: LateOrderLike, minutes: number, now = Date.now()): boolean =>
-  !order.test && isLateOrder({ arrivedAt: order.at, answeredAt: order.answeredAt ?? null, minutes, now });
+  minutes > 0 && !order.test && isLateOrder({ arrivedAt: order.at, answeredAt: order.answeredAt ?? null, minutes, now });
 
 /** One timer for a whole list: re-renders the caller at the moment its next unanswered order turns Late (nothing runs
  * while no order is waiting to turn Late), and when the app comes back on screen, since a hidden page's timer sleeps. */
@@ -71,7 +73,7 @@ export function useLateTick(orders: LateOrderLike[], minutesOf: (url: string | n
   const [, setTick] = useState(0);
   const now = Date.now();
   const next = orders.reduce((soonest, order) => {
-    const due = order.test || order.answeredAt !== undefined ? Infinity : lateDueAt(order.at, minutesOf(order.url));
+    const due = order.test || order.answeredAt !== undefined || minutesOf(order.url) === 0 ? Infinity : lateDueAt(order.at, minutesOf(order.url));
     return due > now && due < soonest ? due : soonest;
   }, Infinity);
   useEffect(() => {

@@ -1,16 +1,18 @@
 // Owns the static public host's files in PUBLIC_OUTPUT, whose R2 keys are the public URL paths: `b/<slug>` (the live page of
-// every slug a page has) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
+// every slug a page has) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `b/<slug>/waiter` (its waiter scan page on tier 2 and up, profile-ui/site/waiter-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
 // (`sw.js` and its routing script, the QR drawing script). Also purges a page's own URLs from the edge cache by URL.
 // Excludes rendering, publication activation (publication.ts), hashed site files (publication-site-assets.ts) and the
 // private-to-public photo copy (publication-media/derivatives.ts).
 //
-// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticFreePageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
+// Map: STATIC_PAGE_CACHE_CONTROL, staticPageKey, staticFreePageKey, staticWaiterPageKey, mediaFileExtension, staticMediaKey, storedCopyMatches, putStatic, putStaticOnce, queueStaticPageStatement,
 // queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
 import { freeItemPage } from "./loyalty-guest";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
+import { renderWaiterPage, waiterPageParts } from "../profile-ui/site/waiter-page";
+import type { FreeItemPage } from "./loyalty-guest";
 import type { SiteAssetSource } from "./publication-site-assets";
 
 /** Same as the static export's page policy (scripts/public-cache-policy.mjs). Publish purges the edge copy, and the
@@ -33,6 +35,7 @@ export interface StaticHostEnvironment {
 
 export const staticPageKey = (slug: string) => `b/${slug}`;
 export const staticFreePageKey = (slug: string) => `b/${slug}/free`;
+export const staticWaiterPageKey = (slug: string) => `b/${slug}/waiter`;
 /** The file extension of a stored photo: AVIF or WebP, or JPEG for a cover's or logo's link-preview share copy. */
 export const mediaFileExtension = (contentType: string): "avif" | "webp" | "jpg" =>
   contentType === "image/webp" ? "webp" : contentType === "image/jpeg" ? "jpg" : "avif";
@@ -93,6 +96,17 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const state = await readPageState(env.DB, pageId);
     let html: Uint8Array<ArrayBuffer> | null = knownHtml && state.live?.sha256 === knownHtml.sha256 ? knownHtml.bytes : null;
+    const liveHtml = async (live: NonNullable<PageState["live"]>) => {
+      if (!html) {
+        const object = await env.PUBLIC_OUTPUT.get(live.htmlKey);
+        const bytes = object ? new Uint8Array(await object.arrayBuffer()) : null;
+        if (!bytes || bytes.byteLength !== live.bytes || await sha256Hex(bytes) !== live.sha256) {
+          throw new Error("static_page_source_invalid");
+        }
+        html = bytes;
+      }
+      return html;
+    };
     let raced = false;
     for (const slug of state.slugs) {
       const key = staticPageKey(slug);
@@ -102,25 +116,22 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
         continue;
       }
       if (current?.customMetadata?.publicationId === state.live.publicationId) continue;
-      if (!html) {
-        const object = await env.PUBLIC_OUTPUT.get(state.live.htmlKey);
-        const bytes = object ? new Uint8Array(await object.arrayBuffer()) : null;
-        if (!bytes || bytes.byteLength !== state.live.bytes || await sha256Hex(bytes) !== state.live.sha256) {
-          throw new Error("static_page_source_invalid");
-        }
-        html = bytes;
-      }
-      const written = await env.PUBLIC_OUTPUT.put(key, html, {
+      const written = await env.PUBLIC_OUTPUT.put(key, await liveHtml(state.live), {
         onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256: state.live.sha256,
         httpMetadata: { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL },
         customMetadata: { publicationId: state.live.publicationId, sha256: state.live.sha256 },
       });
       if (!written) raced = true;
     }
-    for (const slug of state.slugs) if (!await syncFreePage(env, slug, state.live !== null)) raced = true;
+    const live = state.live;
+    for (const slug of state.slugs) {
+      const page = live ? await freeItemPage(env.DB, slug) : null;
+      if (!await syncFreePage(env, slug, page)) raced = true;
+      if (!await syncWaiterPage(env, slug, page, live && (async () => new TextDecoder().decode(await liveHtml(live))))) raced = true;
+    }
     const after = await readPageState(env.DB, pageId);
     if (!raced && after.live?.publicationId === state.live?.publicationId && after.slugs.join() === state.slugs.join()) {
-      return state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`]);
+      return state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`, `/${staticWaiterPageKey(slug)}`]);
     }
   }
   throw new Error("static_page_sync_raced");
@@ -131,10 +142,9 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
  * removed when the page is not public. It is compared by the rendered bytes' SHA-256, so a deploy that changes the page
  * is picked up at the next sync of each page. False when another write replaced the copy first.
  */
-async function syncFreePage(env: StaticHostEnvironment, slug: string, live: boolean): Promise<boolean> {
+async function syncFreePage(env: StaticHostEnvironment, slug: string, page: FreeItemPage | null): Promise<boolean> {
   const key = staticFreePageKey(slug);
   const current = await env.PUBLIC_OUTPUT.head(key);
-  const page = live ? await freeItemPage(env.DB, slug) : null;
   if (!page) {
     if (current) await env.PUBLIC_OUTPUT.delete(key);
     return true;
@@ -147,6 +157,31 @@ async function syncFreePage(env: StaticHostEnvironment, slug: string, live: bool
   return Boolean(await env.PUBLIC_OUTPUT.put(key, bytes, {
     onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256,
     // The policy is kept beside the copy so the Worker route (routes/loyalty-free.ts) can also send it as a header.
+    httpMetadata: { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL }, customMetadata: { sha256, csp },
+  }));
+}
+
+/**
+ * Makes `b/<slug>/waiter` match the live page: written when the live page's data says tier 2 and up (`waiter: 1`) and it
+ * has a menu, from the live HTML's site data and cart script names and the same facts as the free page; removed otherwise.
+ * Compared by the rendered bytes' SHA-256 like the free page. False when another write replaced the copy first.
+ */
+async function syncWaiterPage(env: StaticHostEnvironment, slug: string, page: FreeItemPage | null,
+  liveHtml: (() => Promise<string>) | null): Promise<boolean> {
+  const key = staticWaiterPageKey(slug);
+  const current = await env.PUBLIC_OUTPUT.head(key);
+  const parts = page && liveHtml ? waiterPageParts(await liveHtml()) : null;
+  if (!page || !parts?.waiter) {
+    if (current) await env.PUBLIC_OUTPUT.delete(key);
+    return true;
+  }
+  const { html, csp } = await renderWaiterPage(page, parts, { slug });
+  const bytes = new TextEncoder().encode(html) as Uint8Array<ArrayBuffer>;
+  const sha256 = await sha256Hex(bytes);
+  if (current?.customMetadata?.sha256 === sha256) return true;
+  return Boolean(await env.PUBLIC_OUTPUT.put(key, bytes, {
+    onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256,
+    // The policy is kept beside the copy so the Worker route (routes/waiter-page.ts) can also send it as a header.
     httpMetadata: { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL }, customMetadata: { sha256, csp },
   }));
 }
@@ -188,13 +223,15 @@ export async function refreshQueuedStaticPages(env: StaticHostEnvironment, limit
 }
 
 /** Plain-named files a published page needs from the same host: the service worker (it must sit at the root to cover
- *  /b/), its routing script, the QR drawing script windows.js loads by name, and the QR reader worker the group cart's
- *  Scan button starts on browsers without BarcodeDetector. They change only with a deploy. */
+ *  /b/), its routing script, the QR drawing script windows.js loads by name, the QR reader worker the group cart's
+ *  Scan button starts on browsers without BarcodeDetector, and the waiter scan page's own script (`b/<slug>/waiter`).
+ *  They change only with a deploy. */
 export const SHARED_STATIC_FILES = [
   { path: "/sw.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },
   { path: "/profile-assets/profile-sw-routing.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },
   { path: "/profile-assets/site/assets/vendor/gold-qr-swarm.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
   { path: "/profile-assets/site/assets/vendor/qr-reader-worker.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
+  { path: "/profile-assets/waiter.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
 ] as const;
 
 // Files this Worker instance already checked against R2, by path and content hash.

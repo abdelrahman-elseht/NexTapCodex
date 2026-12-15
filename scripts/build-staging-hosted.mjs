@@ -72,6 +72,8 @@ const origin = (app, subdomain) => (subdomain ? `https://${stagingWorkerName(app
 // The Worker runs next to its D1 database, which was created in western North America (WNAM): one owner request makes many dependent
 // queries, and from the visitor's edge each is a long round trip. Static assets are still served from the nearest edge.
 export const STAGING_PLACEMENT_REGION = "aws:us-west-2";
+/** Staging's own Analytics Engine dataset for the tap counter; the demo and production write to their own. */
+export const STAGING_TAPS_DATASET = "nextap_staging_taps";
 
 /** The wrangler config of one staging Worker; paths are relative to the folder it is written to. */
 export function stagingWranglerConfig(app, { date, configDir, settings }) {
@@ -81,6 +83,8 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
     HOSTED_APP: app,
     // Staging has no hostname in front of R2 yet, so the staff Worker stands in for the static host (app-host.ts).
     ...(app === "staff" ? { PUBLIC_HOST_FROM_R2: "true" } : {}),
+    // The tap counter's dataset (domain/taps.ts), named for the nightly rollup's query; production uses its own.
+    ...(app === "staff" ? { TAPS_DATASET: STAGING_TAPS_DATASET } : {}),
     APP_ENV: "staging",
     LOCAL_TEST_AUTH: "false",
     SITE_SCRIPT_BUNDLE: "true",
@@ -115,6 +119,13 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
       { binding: "PRIVATE_MEDIA", bucket_name: stagingResources.privateBucket },
     ],
     kv_namespaces: [{ binding: "LOOKUP_CACHE", id: settings.kvId }],
+    // The tap counter (domain/taps.ts): the staff Worker serves the guest page and /api/taps, writes taps to Analytics
+    // Engine, and its hourly cron reads them back through the Analytics SQL binding (read-only, own account, no token).
+    // Wrangler creates the dataset on the first write. Not in the local wrangler.jsonc: that binding has no local version.
+    ...(app === "staff" ? {
+      analytics_engine_datasets: [{ binding: "TAPS", dataset: STAGING_TAPS_DATASET }],
+      analytics: { binding: "ANALYTICS_SQL" },
+    } : {}),
     // Own namespace ids, apart from local (1001-1003) and the demo (7101-7103).
     ratelimits: [
       { name: "PAGER_IP_LIMITER", namespace_id: "7201", simple: { limit: 15, period: 60 } },
@@ -148,6 +159,11 @@ export function assertStagingOnly(config) {
     if (key in config.vars) throw new Error(`build-staging-hosted: staging must not set ${key} in its config`);
   }
   if (config.services) throw new Error("build-staging-hosted: staging has no service bindings");
+  for (const dataset of config.analytics_engine_datasets ?? []) {
+    if (dataset.dataset !== STAGING_TAPS_DATASET || dataset.dataset !== config.vars.TAPS_DATASET) {
+      throw new Error(`build-staging-hosted: staging writes taps only to ${STAGING_TAPS_DATASET}`);
+    }
+  }
   if (config.triggers && config.vars.HOSTED_APP !== "staff") throw new Error("build-staging-hosted: only the staff Worker runs crons");
   if (!config.durable_objects?.bindings?.some((binding) => binding.name === "ORDER_BOOK")) {
     throw new Error("build-staging-hosted: staging needs the ORDER_BOOK binding, or orders fall back to D1");

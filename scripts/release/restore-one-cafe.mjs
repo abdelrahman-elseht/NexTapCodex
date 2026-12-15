@@ -8,7 +8,8 @@
 // DELETE CASCADE or RESTRICT fires on them. It then runs that SQL on an in-memory copy of now.sql with foreign keys on
 // and stops unless verify passes there. verify checks that the café's rows equal the backup's, that no other
 // business's row changed, and that no new foreign-key problem appeared.
-// Not restored (each is named in the runbook): nightly totals and tap counts (page_order_days, profile_analytics_daily,
+// Not restored (each is named in the runbook): nightly totals and tap counts (page_order_days, page_tap_days,
+// tap_rollup_days, profile_analytics_daily,
 // rebuilt from live counts, so a day is never lost or counted twice), history (audit_events, takedown_events), Wi-Fi
 // sign-ups (wifi_leads, so expired guest details do not come back), shared tables with no business (owner sign-ins,
 // staff, limits), R2 files, and each page's order book Durable Object, which a D1 restore never touches.
@@ -17,7 +18,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 
-export const NOT_RESTORED = ["page_order_days", "profile_analytics_daily", "audit_events", "takedown_events", "wifi_leads"];
+export const NOT_RESTORED = ["page_order_days", "page_tap_days", "tap_rollup_days", "profile_analytics_daily", "audit_events", "takedown_events", "wifi_leads"];
 const SKIP = (table) => table.startsWith("sqlite_") || table.startsWith("_cf_") || table === "d1_migrations";
 
 /** Loads a `wrangler d1 export` file into an in-memory database (foreign keys off while loading, as D1 exports). */

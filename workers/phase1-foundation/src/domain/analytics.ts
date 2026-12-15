@@ -1,4 +1,4 @@
-import type { D1Database, Fetcher } from "@cloudflare/workers-types";
+import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 
 export type ProfileAction = "whatsapp" | "phone" | "directions";
@@ -40,47 +40,6 @@ export async function getDailyAnalytics(db: D1Database, scope: {
     days.set(row.utc_day, aggregate);
   }
   return [...days.values()];
-}
-
-export interface PageAnalyticsReport {
-  status: "available";
-  complete: true;
-  actions: Array<{ action: string; count: number }>;
-  products: Array<{ productId: string; count: number }>;
-}
-
-export async function getPageAnalyticsReport(fetcher: Fetcher | undefined, input: {
-  businessId: string; pageId: string; fromUtcDay: string; throughUtcDay: string; actions: string[]; productIds: string[];
-}): Promise<{ status: "unavailable" } | { status: "available"; report: PageAnalyticsReport }> {
-  validateDay(input.fromUtcDay);
-  validateDay(input.throughUtcDay);
-  if (input.fromUtcDay > input.throughUtcDay) throw new DomainError("invalid_analytics_range", 400);
-  if (!fetcher) return { status: "unavailable" };
-  try {
-    const response = await fetcher.fetch("https://ga4-reports.internal/v1/page-report", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ businessId: input.businessId, pageId: input.pageId, fromUtcDay: input.fromUtcDay,
-        throughUtcDay: input.throughUtcDay, actions: input.actions, productIds: input.productIds }),
-    });
-    if (!response.ok) return { status: "unavailable" };
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > 65536) return { status: "unavailable" };
-    const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    if (!isCompletePageReport(value, input)) return { status: "unavailable" };
-    return { status: "available", report: value };
-  } catch {
-    return { status: "unavailable" };
-  }
-}
-
-function isCompletePageReport(value: unknown, scope: { actions: string[]; productIds: string[] }): value is PageAnalyticsReport {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const report = value as Partial<PageAnalyticsReport>;
-  if (report.status !== "available" || report.complete !== true || !Array.isArray(report.actions) || !Array.isArray(report.products)) return false;
-  return report.actions.every((item) => item && scope.actions.includes(item.action) && Number.isSafeInteger(item.count) && item.count >= 0) &&
-    report.products.every((item) => item && scope.productIds.includes(item.productId) && Number.isSafeInteger(item.count) && item.count >= 0) &&
-    new Set(report.actions.map((item) => item.action)).size === report.actions.length &&
-    new Set(report.products.map((item) => item.productId)).size === report.products.length;
 }
 
 function validateDay(day: string): void {

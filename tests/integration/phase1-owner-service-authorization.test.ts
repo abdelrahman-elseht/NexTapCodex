@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
-import { saveTrackingSettings, trackingSelectionForPublication } from "../../workers/phase1-foundation/src/domain/owner-features";
+import { getTrackingOptions } from "../../workers/phase1-foundation/src/domain/profile-tracking";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const profile = { language: "en", direction: "ltr", brandName: "Owner Test", businessName: "Owner Test", logo: { src: "/logo.svg", alt: "Owner Test" },
@@ -106,35 +106,20 @@ describe("owner-service Wi-Fi API safety", () => {
     expect(audit?.metadata_json).not.toContain("needle@example.test");
   });
 
-  it("enforces exact combined tracking caps for every tier and trims a saved selection after downgrade", async () => {
-    const cases = [
-      { tier: "T1", cap: 3, actions: ["whatsapp", "phone", "directions"] },
-      { tier: "T2", cap: 10, actions: ["whatsapp", "phone", "directions", "reviews", "catalog"] },
-      { tier: "T3", cap: 25, actions: ["whatsapp", "phone", "directions", "reviews", "catalog"] },
-      { tier: "T4", cap: 80, actions: ["whatsapp", "phone", "directions", "reviews", "catalog"] },
-    ] as const;
-    for (const { tier, cap, actions } of cases) {
+  it("counts every button on tier 3 and 4 pages, with no per-button limit, and nothing on tier 1 and 2", async () => {
+    for (const tier of ["T1", "T2", "T3", "T4"] as const) {
       const businessId = `tracking-${tier}`;
       const pageId = `${businessId}-page`;
       expect((await app.request("/admin/businesses", { method: "POST", headers: admin,
         body: JSON.stringify({ businessId, name: businessId, imagePlanTier: tier }) }, env)).status).toBe(201);
       expect((await app.request(`/admin/businesses/${businessId}/pages`, { method: "POST", headers: admin,
         body: JSON.stringify({ pageId, title: pageId, slug: pageId, language: "en", templateId: "profile-default", initialProfile: profile }) }, env)).status).toBe(201);
-      const productIds = Array.from({ length: cap - actions.length }, (_, index) => `${businessId}-product-${index}`);
-      if (productIds.length) await env.DB.batch(productIds.map((id, position) => env.DB.prepare(`INSERT INTO catalog_products
-        (id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position) VALUES(?,?,?,?,?,100,1,1,?)`)
-        .bind(id, pageId, id, JSON.stringify({ en: id, ar: id }), "[]", position)));
-      const valid = await saveTrackingSettings(env.DB, { businessId, pageId, expectedRevision: 0,
-        actions: [...actions], productIds, updatedAt: new Date().toISOString() });
-      expect(valid.actions.length + valid.productIds.length).toBe(cap);
-      await expect(saveTrackingSettings(env.DB, { businessId, pageId, expectedRevision: 1,
-        actions: [...actions], productIds: [...productIds, `${businessId}-overflow`], updatedAt: new Date().toISOString() }))
-        .rejects.toMatchObject({ code: "tracking_selection_limit", status: 400 });
-      if (tier === "T4") {
-        await env.DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id=?").bind(businessId).run();
-        expect(await trackingSelectionForPublication(env.DB, { businessId, pageId, eligibleProductIds: productIds }))
-          .toEqual({ actions: ["whatsapp", "phone", "directions"], productIds: [] });
-      }
+      await env.DB.prepare("UPDATE businesses SET plan_tier=? WHERE id=?").bind(tier, businessId).run();
+      const options = await getTrackingOptions(env.DB, { businessId, pageId });
+      expect(options.requiredTier).toBe(3);
+      expect(options.enabled).toBe(tier === "T3" || tier === "T4");
+      if (options.enabled) expect(options.groups.flatMap((group) => group.options).length).toBeGreaterThan(0);
+      else expect(options.groups).toEqual([]);
     }
   });
 });

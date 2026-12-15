@@ -9,10 +9,10 @@ import { staffApi, type StaffPlanTier } from "./staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 
 const tiers = [
-  { tier: 1, images: "35", en: "Profile only", ar: "الملف فقط" },
-  { tier: 2, images: "85", en: "Catalog & inquiry cart", ar: "الكتالوج وسلة الاستفسار" },
-  { tier: 3, images: "135", en: "Catalog, cart & palette choice", ar: "الكتالوج والسلة واختيار الألوان" },
-  { tier: 4, images: "∞", en: "Everything, unlimited images", ar: "كل الميزات وصور غير محدودة" },
+  { tier: 1, images: "35", en: "Home page only", ar: "الصفحة الرئيسية فقط" },
+  { tier: 2, images: "65", en: "Menu, cart, offers, group orders, waiter scan", ar: "المنيو والسلة والعروض وطلبات المجموعة ومسح الويتر" },
+  { tier: 3, images: "135", en: "Adds cashier ring, analytics & palette", ar: "يضيف رنين الكاشير والإحصائيات واختيار الألوان" },
+  { tier: 4, images: "∞", en: "Adds loyalty & staff tools, unlimited images", ar: "يضيف الولاء وأدوات الموظفين وصور غير محدودة" },
 ] as const;
 
 export function PlanTierCard({ businessId, locale }: { businessId: string; locale: "en" | "ar" }) {
@@ -21,7 +21,7 @@ export function PlanTierCard({ businessId, locale }: { businessId: string; local
   return <Card>
     <CardHeader>
       <CardTitle>{ar ? "خطة الاشتراك" : "Plan tier"}</CardTitle>
-      <CardDescription>{ar ? "تحدد NexTap الخطة. التخفيض لا يحذف المحتوى؛ الحدود الجديدة تطبق على التعديلات القادمة، والصفحات تحتاج إعادة نشر." : "Assigned by NexTap. A downgrade keeps existing content; new limits apply to future edits and pages need republishing."}</CardDescription>
+      <CardDescription>{ar ? "تحدد NexTap الخطة. التخفيض لا يحذف المحتوى؛ الحدود الجديدة تطبق على التعديلات القادمة، والصفحات المنشورة يعاد نشرها فورًا بمحتواها الحالي." : "Assigned by NexTap. A downgrade keeps existing content; new limits apply to future edits, and live pages are republished at once with their current content."}</CardDescription>
     </CardHeader>
     <CardContent>
       <Region state={plan.state} retry={plan.reload} empty={<EmptyState title={ar ? "الخطة غير متاحة" : "Plan unavailable"} description={ar ? "لم يرجع الخادم بيانات الخطة." : "The service returned no plan details."} />}>
@@ -29,6 +29,15 @@ export function PlanTierCard({ businessId, locale }: { businessId: string; local
       </Region>
     </CardContent>
   </Card>;
+}
+
+/** What the staff member reads after a change: how many live pages now follow the new tier, and how many kept their old version. */
+export function planSavedText(pages: ReadonlyArray<{ republished: boolean; error?: string }>, ar: boolean): string {
+  const done = pages.filter((page) => page.republished).length;
+  const failed = pages.filter((page) => page.error).length;
+  if (!pages.length) return ar ? "تم تحديث الخطة. لا توجد صفحات منشورة بعد." : "Plan updated. No page is live yet.";
+  const base = ar ? `تم تحديث الخطة وإعادة نشر ${done} من ${pages.length} صفحة.` : `Plan updated. ${done} of ${pages.length} live pages republished.`;
+  return failed ? base + (ar ? ` ${failed} لم تُنشر؛ انشرها من تطبيق المالك.` : ` ${failed} kept the old version; publish them from the owner app.`) : base;
 }
 
 function PlanTierForm({ value, businessId, locale, onSaved }: { value: StaffPlanTier; businessId: string; locale: "en" | "ar"; onSaved: () => void }) {
@@ -43,8 +52,8 @@ function PlanTierForm({ value, businessId, locale, onSaved }: { value: StaffPlan
     if (tier === null || unchanged || !reason.trim()) return;
     setPending(true); setStatus("");
     try {
-      await staffApi.savePlanTier(businessId, { tier, reason: reason.trim(), expectedRevision: value.revision });
-      setStatus(ar ? "تم تحديث الخطة. أعد نشر الصفحات لتطبيقها." : "Plan updated. Republish pages to apply it publicly.");
+      const saved = await staffApi.savePlanTier(businessId, { tier, reason: reason.trim(), expectedRevision: value.revision });
+      setStatus(planSavedText(saved.data.republished ?? [], ar));
       onSaved();
     } catch (error) { setStatus(failed(error).message); } finally { setPending(false); }
   }

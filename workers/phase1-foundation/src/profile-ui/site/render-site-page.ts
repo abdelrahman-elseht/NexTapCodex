@@ -8,6 +8,7 @@ import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
 import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
+import { tapBeaconScript } from "./site-tap-beacon";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import { escapeHtml } from "../profile-view-model";
 import { renderSiteDataScript, siteCatalogData, type SiteData } from "./site-data";
@@ -183,7 +184,7 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const settings = siteCartSettings(model);
   // The business's own currency (EGP when the owner has not chosen one), shown in the page language; never the demo's.
   const currencyCode = isPageCurrency(model.currency) ? model.currency : DEFAULT_PAGE_CURRENCY;
-  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}) };
+  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}), ...(model.waiterScan ? { waiter: 1 as const } : {}) };
   if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug, ...owner };
   return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug, ...owner };
 }
@@ -221,7 +222,8 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
     ...(editor ? {} : { shareMeta: siteShareMetaTags(model, options.pageUrl) }),
     bodyClass: "",
-    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays,
+    body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays
+      + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
     siteData,
     fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
     ...(editor ? {} : { firstScreenPreload: siteFirstScreenPreloads(pageModel) }),

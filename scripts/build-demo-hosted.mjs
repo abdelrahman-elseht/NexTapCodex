@@ -56,7 +56,10 @@ export function demoWranglerConfig(app, { date, d1Id = "local-demo-only", kvId =
     preview_urls: false,
     placement: { region: DEMO_PLACEMENT_REGION },
     observability: { enabled: false },
-    assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: WORKER_FIRST },
+    // /profile-assets/*: a page's content-hashed site files (the demo page's and its waiter page's scripts) are in R2, not
+    // in the assets folder (publication-site-assets.ts), as on staging; without it the assets layer answered them with the
+    // app's index.html (Dec 15: the demo waiter page could price nothing)
+    assets: { directory: "./public", binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: [...WORKER_FIRST, "/profile-assets/*"] },
     vars: {
       DEMO_APP: app,
       APP_ENV: "local",

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { dealIsLive, validateOrderDeals, verifiedOfferLines, type OrderDeal } from "../../workers/phase1-foundation/src/domain/order-deals";
+import { dealIsLive, validateOrderDeals, validateOrderDealsBestOnly, verifiedOfferLines, type OrderDeal } from "../../workers/phase1-foundation/src/domain/order-deals";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { siteCartSettings } from "../../workers/phase1-foundation/src/profile-ui/site/site-cart-settings";
 
@@ -11,7 +11,7 @@ const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets
 const context = createContext({ URL });
 runInContext(readFileSync(new URL("profile-cart-routing.js", publicDir), "utf8"), context);
 runInContext(readFileSync(new URL("site/cart-order.js", publicDir), "utf8"), context);
-type Deal = { kind: string; minor: number; buy?: number; get?: number };
+type Deal = { id?: string; kind: string; minor: number; buy?: number; get?: number };
 type Amounts = { subtotalMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; deals: Deal[]; hint: number };
 const cart = (context as unknown as { SiteCartOrder: {
   amounts(lines: unknown[], charges: unknown, modeId: string, now?: Date): Amounts;
@@ -30,16 +30,39 @@ describe("order deals validation", () => {
   });
   it.each([
     [{ ...bogo, productIds: [] }],
-    [{ ...bogo, buy: 0 }],
+    [{ ...bogo, buy: 10 }],
+    [{ ...bogo, buy: 1, get: 0 }],
+    [{ ...bogo, buy: 0, freeIds: ["cake"] }],
+    [{ ...bogo, freeIds: ["latte"] }],
+    [{ ...bogo, pct: 100 }],
+    [{ ...bogo, amountMinor: 100 }],
+    [{ id: "o", kind: "order_off", on: true }],
+    [{ id: "o", kind: "order_off", on: true, pct: 10, amountMinor: 100 }],
+    [{ id: "o", kind: "order_off", on: true, pct: 91 }],
+    [{ id: "o", kind: "order_off", on: true, pct: 10, productIds: ["latte"] }],
+    [{ ...freeOver, hours: [600, 600] }],
+    [{ ...freeOver, hours: [600, 1440] }],
+    [{ ...freeOver, modes: ["pickup"] }],
+    [{ ...bogo, modes: ["takeaway"] }],
+    [{ ...bogo, name: " padded " }],
+    [{ ...bogo, name: "x".repeat(41) }],
     [{ ...freeOver, productIds: ["latte"] }],
     [{ ...freeOver, days: [7] }],
     [{ ...freeOver, from: "2026-12-31", to: "2026-12-01" }],
     [{ ...freeOver, minSubtotalMinor: 0 }],
     [{ ...freeOver, extra: 1 }],
   ])("refuses %j", (deal) => expect(() => validateOrderDeals([deal])).toThrow());
-  it("refuses duplicate ids and more than ten offers", () => {
+  it("refuses duplicate ids and more than twenty offers", () => {
     expect(() => validateOrderDeals([freeOver, freeOver])).toThrow();
-    expect(() => validateOrderDeals(Array.from({ length: 11 }, (_, i) => ({ ...freeOver, id: `d${i}` })))).toThrow();
+    expect(() => validateOrderDeals(Array.from({ length: 20 }, (_, i) => ({ ...freeOver, id: `d${i}` })))).not.toThrow();
+    expect(() => validateOrderDeals(Array.from({ length: 21 }, (_, i) => ({ ...freeOver, id: `d${i}` })))).toThrow();
+  });
+  it("is live only inside its hours (past midnight too) and for its order types", () => {
+    expect(dealIsLive({ ...bogo, hours: [660, 780] }, friday)).toBe(true);
+    expect(dealIsLive({ ...bogo, hours: [780, 840] }, friday)).toBe(false);
+    expect(dealIsLive({ ...bogo, hours: [1320, 780] }, friday)).toBe(true);
+    expect(dealIsLive({ ...bogo, modes: ["pickup"] }, friday, undefined, "pickup")).toBe(true);
+    expect(dealIsLive({ ...bogo, modes: ["pickup"] }, friday, undefined, "delivery")).toBe(false);
   });
   it("is live only when on, inside its dates and on a listed day", () => {
     expect(dealIsLive({ ...freeOver, days: [5] }, friday)).toBe(true);
@@ -51,6 +74,14 @@ describe("order deals validation", () => {
 });
 
 describe("site settings carry switched-on offers", () => {
+  it("carries the owner's best-only choice, and accepts only a yes or no for it", () => {
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver], orderDealsBestOnly: true }).charges).toMatchObject({ best: 1 });
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver] }).charges).not.toHaveProperty("best");
+    expect(() => validateOrderDealsBestOnly(undefined)).not.toThrow();
+    expect(() => validateOrderDealsBestOnly(false)).not.toThrow();
+    expect(() => validateOrderDealsBestOnly("yes")).toThrow();
+  });
+
   it("adds live deals beside the charges and leaves off ones out", () => {
     const charges = siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver, { ...bogo, on: false }] }).charges;
     expect(charges?.deals).toEqual([freeOver]);
@@ -82,6 +113,72 @@ describe("cart applies the offers", () => {
     expect(cart.amounts([latte(2)], saturdayOnly, "pickup", friday).deals).toEqual([]);
   });
 
+  it("gives other items (freeIds) free per set bought, at most what is in the cart", () => {
+    const bun = { id: "bun", kind: "buy_get", on: true, productIds: ["latte"], freeIds: ["bun"], buy: 1, get: 1 };
+    const result = cart.amounts([latte(2), { productId: "bun", priceMinor: 2_000, qty: 3 }], { pickup: {}, deals: [bun] }, "pickup", friday);
+    expect(result.deals).toEqual([expect.objectContaining({ id: "bun", minor: 4_000 })]);
+  });
+
+  it("takes a percent off the given units, and buy 0 discounts the items themselves (all, or up to get)", () => {
+    const half = { id: "h", kind: "buy_get", on: true, productIds: ["latte"], buy: 1, get: 1, pct: 50 };
+    expect(cart.amounts([latte(1, 6_000), latte(1)], { pickup: {}, deals: [half] }, "pickup", friday).deals[0]!.minor).toBe(2_500);
+    const all = { id: "a", kind: "buy_get", on: true, productIds: ["latte"], buy: 0, get: 0, pct: 20 };
+    expect(cart.amounts([latte(3)], { pickup: {}, deals: [all] }, "pickup", friday).deals[0]!.minor).toBe(3_000);
+    const gift = { id: "g", kind: "buy_get", on: true, productIds: ["latte"], buy: 0, get: 1, minSubtotalMinor: 10_000 };
+    expect(cart.amounts([latte(2)], { pickup: {}, deals: [gift] }, "pickup", friday).deals[0]!.minor).toBe(5_000);
+    expect(cart.amounts([latte(1)], { pickup: {}, deals: [gift] }, "pickup", friday).deals).toEqual([]);
+  });
+
+  it("takes a percent or an amount off the order after item offers, only for its order types and hours", () => {
+    const pct = { id: "p", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 5_000 };
+    const amount = { id: "m", kind: "order_off", on: true, amountMinor: 99_000 };
+    const both = cart.amounts([latte(2)], { pickup: { taxPercent: 10 }, deals: [bogo, pct] }, "pickup", friday);
+    // the pair leaves 5000, which reaches the minimum: 10% of it is 500
+    expect(both.deals.map((deal) => deal.minor)).toEqual([5_000, 500]);
+    expect(both).toMatchObject({ subtotalMinor: 4_500, taxMinor: 450 });
+    expect(cart.amounts([latte(1)], { pickup: {}, deals: [amount] }, "pickup", friday)).toMatchObject({ totalMinor: 0 });
+    const pickupOnly = { ...pct, minSubtotalMinor: undefined, modes: ["pickup"] };
+    expect(cart.amounts([latte(1)], { delivery: {}, deals: [pickupOnly] }, "delivery", friday).deals).toEqual([]);
+    const evening = { ...pickupOnly, hours: [1080, 1200] };
+    expect(cart.amounts([latte(1)], { pickup: {}, deals: [evening] }, "pickup", friday).deals).toEqual([]);
+  });
+
+  it("uses up only the units an offer takes, so the rest of the same line still counts for the next offer", () => {
+    const bun: OrderDeal = { id: "bun", kind: "buy_get", on: true, productIds: ["latte"], freeIds: ["bun"], buy: 1, get: 1 };
+    const bunLine = { productId: "bun", priceMinor: 2_000, qty: 1 };
+    // buy one get one on four lattes leaves nothing; on five, the fifth latte pays for the bun
+    expect(cart.amounts([latte(4), bunLine], { pickup: {}, deals: [bogo, bun] }, "pickup", friday).deals.map((deal) => deal.minor)).toEqual([10_000]);
+    expect(cart.amounts([latte(5), bunLine], { pickup: {}, deals: [bogo, bun] }, "pickup", friday).deals.map((deal) => deal.minor)).toEqual([10_000, 2_000]);
+    // an offer that applies to nothing holds nothing back
+    const gift: OrderDeal = { id: "gift", kind: "buy_get", on: true, productIds: ["bun"], buy: 0, get: 1 };
+    expect(cart.amounts([bunLine], { pickup: {}, deals: [bun, gift] }, "pickup", friday).deals.map((deal) => deal.id)).toEqual(["gift"]);
+  });
+
+  it("adds whole-order discounts up by default, and gives only the biggest when the owner unticked that", () => {
+    const tenPct = { id: "p", kind: "order_off", on: true, pct: 10 };
+    const fifty = { id: "m", kind: "order_off", on: true, amountMinor: 1_500 };
+    const deals = [bogo, tenPct, fifty];
+    // the pair leaves 5000: stacked, 10% (500) then 1500 off what is left; best only, the 1500 alone; the item offer stays
+    const stacked = cart.amounts([latte(2)], { pickup: {}, deals }, "pickup", friday);
+    expect(stacked.deals.map((deal) => deal.minor)).toEqual([5_000, 500, 1_500]);
+    const best = cart.amounts([latte(2)], { pickup: {}, deals, best: 1 }, "pickup", friday);
+    expect(best.deals.map((deal) => [deal.kind, deal.minor])).toEqual([["buy_get", 5_000], ["order_off", 1_500]]);
+    expect(best.subtotalMinor).toBe(3_500);
+    // the 10% wins on a bigger order, and free delivery still applies on top
+    const big = cart.amounts([latte(10)], { delivery: { deliveryFeeMinor: 300 }, deals: [tenPct, fifty, { ...freeOver, minSubtotalMinor: 0 }], best: 1 }, "delivery", friday);
+    expect(big.deals.map((deal) => [deal.kind, deal.minor])).toEqual([["order_off", 5_000], ["free_delivery", 300]]);
+    expect(cart.amounts([latte(1)], { pickup: {}, deals: [{ ...fifty, minSubtotalMinor: 9_000 }], best: 1 }, "pickup", friday).deals).toEqual([]);
+  });
+
+  it("names offers by the owner's name, else a made-up label like the server's", () => {
+    const words = { free_delivery: "Free delivery", buy_get: "Buy {b} get {g} free", order_off: "Discount" };
+    const label = (deal: Record<string, unknown>) => (cart as unknown as { dealLabel(d: unknown, w: unknown): string }).dealLabel(deal, words);
+    expect(label({ kind: "buy_get", buy: 2, get: 1, name: "Happy hour" })).toBe("Happy hour");
+    expect(label({ kind: "buy_get", buy: 2, get: 1 })).toBe("Buy 2 get 1 free");
+    expect(label({ kind: "buy_get", buy: 1, get: 1, pct: 50 })).toBe("Discount 50%");
+    expect(label({ kind: "order_off", amountMinor: 500 })).toBe("Discount");
+  });
+
   it("writes the applied offers into the WhatsApp text", () => {
     const computed = cart.amounts([latte(2)], charges, "pickup", friday);
     const text = cart.orderMessage({ language: "en", modeId: "pickup", details: "x", orderNo: 1, items: [], rows: cart.chargeRows(charges, "pickup", computed), totalMinor: computed.totalMinor, currency: "EGP", words: {} });
@@ -104,6 +201,14 @@ describe("verifiedOfferLines (the order route's check)", () => {
     expect(check(["fd"], "dine_in")).toEqual([]);
     expect(check(["mon", "mon"])).toEqual(["Buy 1 get 1 free"]);
     expect(verifiedOfferLines(published, ["mon"], { mode: "delivery", now, timeZone: "Africa/Cairo", language: "ar" })).toEqual(["اشترِ 1 واحصل على 1 مجانًا"]);
+  });
+
+  it("checks the hours in the page's time zone and the order's type", () => {
+    const deals: OrderDeal[] = [{ id: "hh", kind: "order_off", on: true, pct: 20, hours: [60, 120], name: "Happy hour" },
+      { id: "pk", kind: "order_off", on: true, amountMinor: 100, modes: ["pickup"] }];
+    // 23:30 UTC is 01:30 in Cairo, inside 01:00 to 02:00
+    expect(verifiedOfferLines(deals, ["hh", "pk"], { mode: "pickup", now, timeZone: "Africa/Cairo", language: "ar" })).toEqual(["Happy hour", "خصم"]);
+    expect(verifiedOfferLines(deals, ["hh", "pk"], { mode: "delivery", now, timeZone: "UTC", language: "en" })).toEqual([]);
   });
 
   it("drops everything when the stored offers are missing or broken", () => {

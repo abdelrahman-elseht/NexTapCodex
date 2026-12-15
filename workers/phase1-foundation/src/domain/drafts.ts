@@ -6,7 +6,7 @@ import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
 import { validateProfileVisitorSettings } from "./profile-visitor-settings";
 import { validateOrderCharges } from "./order-charges";
-import { validateOrderDeals } from "./order-deals";
+import { validateOrderDeals, validateOrderDealsBestOnly } from "./order-deals";
 import { validateProfileSectionLists } from "../profile-ui/profile-sections";
 import { validateProfileContentFields, validateProfileRatings, validateProfileSocialHandles } from "./profile-validation";
 
@@ -26,6 +26,7 @@ export async function updateSection(
     if (input.content && typeof input.content === "object") {
       validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
       validateOrderDeals((input.content as { orderDeals?: unknown }).orderDeals);
+      validateOrderDealsBestOnly((input.content as { orderDealsBestOnly?: unknown }).orderDealsBestOnly);
     }
   }
   const page = await db.prepare("SELECT draft_revision FROM business_pages WHERE id = ? AND business_id = ? AND deleted_at IS NULL")
@@ -118,6 +119,7 @@ export async function createSection(
     if (input.content && typeof input.content === "object") {
       validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
       validateOrderDeals((input.content as { orderDeals?: unknown }).orderDeals);
+      validateOrderDealsBestOnly((input.content as { orderDealsBestOnly?: unknown }).orderDealsBestOnly);
     }
   }
   const now = new Date().toISOString();

@@ -132,6 +132,15 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Section:** real orders go only to devices whose waiter section covers the table; the test ring goes to every device. A phone outside the section gets no push for that table.
 - **Regression guard:** `tests/unit/counter-ring.test.ts` and `tests/ui/owner/counter-ring-host.test.tsx`.
 
+## Cashier phone: order shown with no ring, or the ring came late (iPhone)
+
+- **Status:** Fixed on the demo branch (2026-12-14); real-phone check pending.
+- **Symptom:** On a cashier iPhone with counter mode on, an order sometimes appeared in the "N waiting" sheet with no sound, or rang only later. Header showed "Ring on".
+- **Verified causes:** (1) After iOS reloads the Home Screen app (it often does after the app was in the background), sound stays locked until the first tap. An order that came before that tap was listed, the page could not play, and the push notification of an app open on screen made no sound on the iPhone either, so nobody heard it. The tap that followed unlocked sound but, by design, did not ring for orders already on screen. (2) With sound unlocked, the ring starts by unmuting a muted loop. iPhone can take the unmute and pause the element a moment later; the app had already told the service worker "ringing", so the notification was made silent and the order had no sound.
+- **Solution:** `store.ts` marks an order that came in while sound was locked and did not ring as unheard, and rings for it 250 ms after the tap that unlocks sound, unless it was opened meanwhile. After the app opens, a full-screen "Tap anywhere to turn the ring on" covers the app until that tap (owner, Dec 14; it replaces the Dec 12 choice of no prompt after reopening), so staff always see that sound is not on yet. `ringer.ts` watches a started ring for 150 ms before answering "ringing"; a paused or still-muted element answers "blocked", so the notification keeps its own sound and the red screen shows "Tap here if you hear no ring". The red screen now shows when the ring starts, not after the check.
+- **Still a limit:** before the first tap after a reload, iPhone cannot play the ring at all; the order waits under the full-screen tap and rings on that tap. Push delivery delays from Apple or Google (or a phone's battery saver) are outside the app.
+- **Regression guard:** `tests/unit/counter-ring.test.ts` ("counter mode rings for an order that came in silently, once a tap unlocks sound") and `tests/unit/counter-ringer.test.ts` (pause right after the unmute answers blocked; a ring stopped during the check is not a refusal).
+
 ## Schedules: empty drafts saved, announcements broke publishing, cancelled live schedules stayed on the page
 
 - **Status:** Fixed (2026-12-12).
@@ -140,3 +149,23 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Fix:** `domain/schedule-validation.ts` (moved out of `schedules.ts`) refuses `announcement_text_required`, `announcement_too_long`, `invalid_availability_override` and, for overrides and offers without both dates, `schedule_dates_required`. The renderer reads both announcement shapes and falls back to the other language. Cancelling a schedule that is live (`active`) republishes the page (`domain/schedule-republish.ts`), which needs publish rights as well; like a timed start or end, this publishes the page's current content. The owner Schedules screen shows plain type, date and state names, offers no Edit on cancelled or ended rows, and disables Save with a reason when dates or text are missing (`apps/owner/schedule-labels.ts`).
 - **See the hours grouping locally:** open `/local/preview/site?hours=weekly` (add `&lang=ar` for Arabic). The demo's own week is applied as a live weekly schedule, so rows read "Sunday", "Mon – Fri", "Saturday". Nothing is published.
 - **Regression guard:** `tests/integration/phase1-schedule-cancel-republish.test.ts`, `tests/unit/phase1-schedule-effects.test.ts`, `tests/ui/owner/schedule-labels.test.ts`, and the `?hours=weekly` case in `tests/integration/phase1-worker-runtime.test.ts`.
+
+## Tap counter: taps can be sent by anyone (Phase 3 task 5)
+
+- **Status:** Open, by design for now (2026-12-14).
+- **Products:** fixed 2026-12-14 by the tier plan's step 2 (task 11): tier 3 and 4 pages mark every menu item (`data-i` in `catalog.js`) and the counter counts them.
+- **Open endpoint:** `/api/taps` takes a summary from any visitor, like any page counter. Each summary counts at most 20 taps per button or item, and only tier 3 and 4 pages are rolled up, so a script can raise one page's numbers but cannot write elsewhere or reach D1.
+- **First run on staging:** the Analytics SQL binding is new and has no local version, so the rollup's real query is checked only on staging. If it fails there, the log shows `tap_rollup_failed`; the fallback is a read-only "Account Analytics Read" token as the secret `ANALYTICS_READ_TOKEN` with `ANALYTICS_ACCOUNT_ID`.
+- **Regression guard:** `tests/unit/taps.test.ts`, `tests/integration/phase1-security-routes.test.ts` (report), `tests/integration/phase1-profile-tracking-render.test.ts` (beacon on the published page).
+
+## Tier plan: what a tier change leaves open (task 11)
+
+- **Status:** Open, accepted for now (2026-12-14).
+- **Current content goes live:** a staff tier change republishes each live page with its current content, as a timed schedule start does, so owner edits not yet published go live with it.
+- **Owner app reads the plan once:** the owner app reads `/plan-usage` once per business per app load (`apps/owner/plan-features.tsx`), so a tier change shows its locks after the app reloads. The Worker refuses what the tier lacks at once either way.
+- **Ring follows within a minute:** the pager keeps each page's phone list for 60 seconds, so after a move down a second phone may ring for up to a minute.
+- **Moving down deletes nothing:** below tier 4 the first connected phone rings for every table, the default order limits apply, the owner app shows no Late badge, and a phone left in cashier mode can read, sign in and leave (manager PIN) but its card and order actions are refused. Saved phones, waiter sections, limits, cashiers and the late wait come back on a move up.
+- **Free-item page on every tier:** `b/<slug>/free` is still written below tier 4; there the card reads "off", so it shows no free item.
+- **Not checked yet:** the waiter scan page with a real phone camera, and the analytics settings browser test after its fix.
+- **Order time on the waiter page (fixed 2026-12-15):** a code drawn before the order is sent carries the minute it was drawn (the drawing is kept and not redrawn at send), so an offer whose window ends between the guest building the cart and sending it is priced as at the drawing. Older codes with no time, or a time more than a day off the waiter phone's clock, are priced at the scan.
+- **Regression guard:** `tests/integration/phase1-waiter-page.test.ts` (tier change republishes), `tests/integration/phase1-late-orders.test.ts` (badge), `tests/integration/phase1-loyalty-counter.test.ts` (cashier mode after a move down), `tests/unit/pager-retry.test.ts` (`phonesForTier`), `tests/unit/owner-plan-features.test.ts`, `tests/unit/site-waiter-page.test.ts` and `tests/unit/site-order-code.test.ts` (order time).

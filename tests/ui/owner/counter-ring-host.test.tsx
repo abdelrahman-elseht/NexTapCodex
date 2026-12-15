@@ -45,13 +45,17 @@ describe("counter mode screen", () => {
     expect((await load(false)).render()).toBe("");
   });
 
-  it("shows no enable prompts when reopened with the ring enabled", async () => {
+  it("covers the screen with one tap to turn the ring on when reopened with the ring enabled (owner, Dec 14)", async () => {
     const { store, render, button, card } = await load(true);
     expect(store.getCounterState()).toMatchObject({ wanted: true, armed: false });
-    expect(render()).toBe("");
+    const markup = render();
+    expect(markup).toContain('data-testid="counter-tap-gate"');
+    expect(markup.match(/Tap anywhere to turn the ring on/g)).toHaveLength(1);
+    expect(markup).not.toContain("waiting");
+    expect(render("ar")).toContain("اضغط في أي مكان لتشغيل الجرس");
     expect(button()).toBe("");
     expect(card()).toContain("Counter mode is on.");
-    expect(card()).not.toMatch(/Turn on ring|Turn ring on|Turn on counter mode|Tap anywhere to hear the ring/);
+    expect(card()).not.toMatch(/Turn on ring|Turn ring on|Turn on counter mode|Tap anywhere/);
   });
 
   it("fills the screen with one big button while an order rings, then queues orders oldest first once silenced", async () => {
@@ -94,19 +98,23 @@ describe("counter mode screen", () => {
     expect(markup).not.toContain("end-3");
   });
 
-  it("shows one localized tap bar and lists the order that arrived before sound was armed", async () => {
+  it("keeps the tap screen over an order that arrived before sound was armed, with the count, then lists it once tapped", async () => {
     const { store, render } = await load(true);
     const url = `${origin}/owner/businesses/b1/pages/p1/pager-devices${hash({ table: "", name: "", mode: "delivery", details: "12 Nile St, flat 4", instructions: "Gate code 55", note: "Extra napkins",
       items: [{ n: "Latte", q: 2, o: ["Milk: Oat", "Size: Large"] }, { n: "Croissant", q: 1 }], truncated: 0, receivedAt: Date.now(), id: "0d4b7c1e-2f3a-4b5c-8d6e-000000000009" })}`;
     let reply = "";
     await store.receiveOrder(store.readOrderMessage({ type: "nextap-pager-order", tag: "d1", title: "Delivery", body: "x", url }, origin)!, (answer) => { reply = answer; });
     expect(reply).toBe("off"); // the notification keeps its own sound until the ring is turned on
+    const gate = render();
+    expect(gate).not.toContain('role="alertdialog"');
+    expect(gate).toContain('data-testid="counter-tap-gate"');
+    expect(gate).toContain("1 waiting");
+    expect(gate).not.toContain('data-testid="counter-sheet"');
+    expect(await store.armFromTap()).toBe(true);
+    store.silence();
     const markup = render();
-    expect(markup).not.toContain('role="alertdialog"');
     expect(markup).toContain('data-testid="counter-sheet"');
-    expect(markup.match(/Tap anywhere to hear the ring/g)).toHaveLength(1);
-    expect(markup).not.toContain("Turn ring on");
-    expect(render("ar").match(/اضغط في أي مكان لسماع الجرس/g)).toHaveLength(1);
+    expect(markup).not.toContain("Tap anywhere");
     // one item per line with its quantity, each option under it, and the address, instructions and note kept apart
     for (const part of ["2×", "Latte", "Milk", "Oat", "Large", "Croissant", "12 Nile St, flat 4", "Gate code 55", "Extra napkins", "Order history"]) expect(markup).toContain(part);
     expect(markup.indexOf("12 Nile St")).toBeLessThan(markup.indexOf("Gate code 55"));
@@ -194,17 +202,17 @@ describe("counter mode screen", () => {
     });
   }
 
-  it("arms silently on a page tap and removes the tap bar", async () => {
+  it("arms on the tap, removes the tap screen and rings for the order that came in silently", async () => {
     const { store, render, order, page, unlock } = await load(true);
     await store.receiveOrder(order("a", "Table 4"), () => undefined);
     expect(store.getCounterState().armed).toBe(false);
-    expect(render()).toContain("Tap anywhere to hear the ring");
+    expect(render()).toContain("Tap anywhere to turn the ring on");
     page.dispatchEvent(new Event("click"));
     await vi.waitFor(() => expect(store.getCounterState().armed).toBe(true));
     expect(unlock).toHaveBeenCalledWith(true);
-    expect(store.getCounterState().ringing).toBe(false);
-    expect(render()).toContain("1 waiting");
-    expect(render()).not.toContain("Tap anywhere to hear the ring");
+    expect(render()).not.toContain("Tap anywhere");
+    await vi.waitFor(() => expect(store.getCounterState().ringing).toBe(true));
+    expect(render()).toContain('role="alertdialog"');
   });
 
   it("shows Turn on ring when off and Ring on after enabling", async () => {

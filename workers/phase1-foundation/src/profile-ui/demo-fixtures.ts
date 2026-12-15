@@ -6,6 +6,7 @@ import { defaultProgram } from "../domain/loyalty";
 import { pageLoyalty } from "../domain/loyalty-page-line";
 import { demoPhotoPreviews } from "./site/demo-photo-previews";
 import { siteDataFixture } from "./site/site-data-fixture";
+import { demoOrderDeals } from "./demo-order-deals";
 
 const asset = (name: string, alt: string) => ({ src: name, alt });
 const navigation = {
@@ -146,6 +147,8 @@ export const northsideDemoProfile: BusinessProfileViewModel = {
   loyalty: pageLoyalty({ ...defaultProgram, enabled: true, rewardEn: "A free coffee", rewardAr: "قهوة مجانية" }),
   // The six live bundle offers of final-next's Top picks; the same data the catalog reads from site-data-fixture.
   liveOffers: siteDataFixture.liveOffers as unknown as LiveOffers,
+  // The 15 sample checkout offers (demo-order-deals.ts), one of each shape the owner's offer builder makes.
+  orderDeals: demoOrderDeals("en"),
   vodafoneCash: { number: "01004060919" },
   wifi: { slug: "northside-coffee", skipEnabled: true, ssid: "Northside-Guest", password: "northside-guest-2026", fields: [{ name: "name", type: "text", required: true, label: "Name" }, { name: "phone", type: "phone", required: true, label: "Phone number" }, { name: "instagram", type: "text", required: false, label: "Instagram link (optional)" }] },
 };

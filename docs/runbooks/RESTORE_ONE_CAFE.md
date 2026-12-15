@@ -13,7 +13,7 @@ Time Travel puts the **whole** database back to a minute in the last 30 days, so
 Restored: every row of the café's business, its pages, products, sections, media records, publications, loyalty program, cards and events, cashiers and PINs, cashier-mode phones, pager phones, Wi-Fi forms and settings.
 
 Not restored, on purpose:
-- **Nightly totals and tap counts** (`page_order_days`, `profile_analytics_daily`). They stay as they are now, so no day is lost or counted twice (see "Nightly totals" below).
+- **Nightly totals and tap counts** (`page_order_days`, `page_tap_days`, `tap_rollup_days`, `profile_analytics_daily`). They stay as they are now, so no day is lost or counted twice (see "Nightly totals" below).
 - **History** (`audit_events`, `takedown_events`): what happened stays recorded.
 - **Wi-Fi sign-ups** (`wifi_leads`), so guest details that expired after the backup do not come back.
 - **Shared tables** with no business: owner sign-ins and sessions, NexTap staff, rate limits, image plan limits, palettes.
@@ -36,6 +36,7 @@ Since release 2 a page's guest orders live in its order book Durable Object (`or
 
 - The order book writes each finished day once, 15 minutes after the page's local midnight, as one row per page per day (`page_order_days`, primary key page and day). A second run rewrites the same row from the object's rows and never adds to it.
 - The restore leaves `page_order_days` as it is. So days written after the backup stay, and no day is written twice.
+- The tap counter works the same way: the hourly rollup writes each finished local day once per time zone (`tap_rollup_days`) and replaces that day's rows in `page_tap_days`, never adds to them. The restore leaves both as they are.
 - Check: run `nightly-totals` before and after the restore. The same days with the same counts must show, and each day only once.
 
 ## Steps

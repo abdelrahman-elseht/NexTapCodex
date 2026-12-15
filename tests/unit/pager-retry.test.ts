@@ -1,13 +1,13 @@
 // Owns pager retry coverage: one more try only for devices that failed for a temporary reason; excludes routes and payload format.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { pagerBackground, pagerPublicKeyCacheBust, retryAfterMs, sendPager } from "../../workers/phase1-foundation/src/domain/pager-push";
+import { pagerBackground, pagerPublicKeyCacheBust, phonesForTier, retryAfterMs, sendPager } from "../../workers/phase1-foundation/src/domain/pager-push";
 
 const receiverPublic = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
 const credentials = { publicKey: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
   privateKey: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", subject: "mailto:pager@example.test" };
 const message = { tableNumber: "4", customerName: "Ahmed", items: [{ name: "Tea", quantity: 1 }] };
-type Row = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null };
-const row = (id: string, tables: string | null = null, p256dh = receiverPublic): Row => ({ id, endpoint: `https://push.example.test/${id}`, p256dh, auth: "BTBZMqHH6r4Tts7J_aSIgg", tables });
+type Row = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null; planTier: string };
+const row = (id: string, tables: string | null = null, p256dh = receiverPublic): Row => ({ id, endpoint: `https://push.example.test/${id}`, p256dh, auth: "BTBZMqHH6r4Tts7J_aSIgg", tables, planTier: "T4" });
 function fakeDb(rows: Row[]) {
   const deleted: string[] = [];
   const db = { prepare: (sql: string) => ({ bind: (...args: unknown[]) => ({
@@ -112,5 +112,19 @@ describe("pager retry", () => {
     pagerBackground(() => ({ waitUntil }))!(Promise.resolve());
     expect(waitUntil).toHaveBeenCalledOnce();
     expect(pagerBackground(() => { throw new Error("This context has no ExecutionContext"); })).toBeUndefined();
+  });
+});
+
+describe("phones that ring below tier 4", () => {
+  it("rings only the first phone connected, for every table, until the café is on tier 4 again", () => {
+    const rows = [
+      { id: "b", tables: "1-4", createdAt: "2026-12-14T10:00:00Z", planTier: "T3" },
+      { id: "a", tables: "5-8", createdAt: "2026-12-14T09:00:00Z", planTier: "T3" },
+    ];
+    expect(phonesForTier(rows)).toEqual([{ id: "a", tables: null, createdAt: "2026-12-14T09:00:00Z", planTier: "T3" }]);
+    expect(rows[1]!.tables).toBe("5-8");
+    const tier4 = rows.map((row) => ({ ...row, planTier: "T4" }));
+    expect(phonesForTier(tier4)).toEqual(tier4);
+    expect(phonesForTier([])).toEqual([]);
   });
 });

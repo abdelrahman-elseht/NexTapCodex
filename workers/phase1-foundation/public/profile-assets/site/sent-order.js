@@ -37,7 +37,7 @@
   const nextCheck = (at, now) => { const due = [20e3, MIN, 2 * MIN, 4 * MIN, 6 * MIN].map(t => at + t).find(t => t > now); return due ? due - now : null; };
   globalThis.SiteSentOrder = Object.assign(() => mount(), { usable, nextCheck });
   // the order code a waiter scans: its id is this order's, so scanning an order that arrived sends nothing twice
-  const codeOf = o => ({ ...o.body, idempotencyKey: o.id });
+  const codeOf = o => ({ ...o.body, idempotencyKey: o.id, at: o.at });   // at: when it was sent, for the waiter page's offer times
   const dineIn = o => !o.body.mode || o.body.mode === 'dine_in';
 
   // one card per kept order, each with its own checks

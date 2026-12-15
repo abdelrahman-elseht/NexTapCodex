@@ -9,13 +9,16 @@ import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import type { ApiError } from "@/apps/shared";
 import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
 import { OwnerPlanPalette } from "@/apps/owner/plan-palette";
+import { defaultFeatureTiers, featureName, type PlanFeature } from "@/apps/owner/plan-features";
 
 export interface PlanUsage {
   tier: number | null;
   revision: number;
   imageUsage: number;
   imageLimit: number | null;
-  entitlements: { catalog: boolean; cart: boolean; canChoosePalette: boolean } | null;
+  entitlements: { catalog: boolean; cart: boolean; canChoosePalette: boolean; features?: Partial<Record<PlanFeature, boolean>> } | null;
+  /** The tier each feature starts at, so a locked feature can say which tier includes it. */
+  featureTiers?: Partial<Record<PlanFeature, number>>;
 }
 
 const copy = {
@@ -31,6 +34,7 @@ const copy = {
     contactDetail: "Your plan is managed by NexTap. Send us a message and we will get back to you.",
     email: "Email", whatsapp: "WhatsApp",
     paletteLocked: "Color choice is available on Tier 3 and above.",
+    fromTier: (tier: number) => `Tier ${tier}`,
   },
   ar: {
     title: "الخطة والاستخدام", description: "تدير NexTap خطتك. تواصل مع NexTap لتغييرها.",
@@ -44,6 +48,7 @@ const copy = {
     contactDetail: "تدير NexTap خطتك. أرسل لنا رسالة وسنعاود التواصل معك.",
     email: "البريد الإلكتروني", whatsapp: "واتساب",
     paletteLocked: "اختيار الألوان متاح من الفئة 3 فأعلى.",
+    fromTier: (tier: number) => `الفئة ${tier}`,
   },
 } as const;
 
@@ -102,7 +107,12 @@ export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; bus
   const { entitlements } = plan;
   if (plan.tier === null || !entitlements) return <EmptyState title={t.unset} description={t.unsetDetail} />;
 
-  const features = [[t.catalog, entitlements.catalog], [t.cart, entitlements.cart], [t.palette, entitlements.canChoosePalette]] as const;
+  // Every tier feature, in the order the tiers add them; a missing one names the tier that includes it.
+  const listed = entitlements.features;
+  const features: ReadonlyArray<readonly [string, boolean, number]> = listed
+    ? (Object.keys(defaultFeatureTiers) as PlanFeature[]).sort((a, b) => defaultFeatureTiers[a] - defaultFeatureTiers[b])
+      .map((feature) => [featureName(feature, locale), listed[feature] === true, plan.featureTiers?.[feature] ?? defaultFeatureTiers[feature]] as const)
+    : [[t.catalog, entitlements.catalog, 2], [t.cart, entitlements.cart, 2], [t.palette, entitlements.canChoosePalette, 3]];
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
@@ -122,10 +132,10 @@ export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; bus
         <CardHeader><CardTitle>{t.features}</CardTitle></CardHeader>
         <CardContent>
           <ul className="grid gap-2">
-            {features.map(([label, enabled]) => (
-              <li key={label} className="flex items-center justify-between gap-3 text-sm">
+            {features.map(([label, enabled, tier]) => (
+              <li key={label} className="flex items-center justify-between gap-3 text-sm" data-included={enabled ? "yes" : "no"}>
                 <span>{label}</span>
-                <Badge variant={enabled ? "default" : "outline"}>{enabled ? t.included : t.notIncluded}</Badge>
+                <Badge variant={enabled ? "default" : "outline"}>{enabled ? t.included : t.fromTier(tier)}</Badge>
               </li>
             ))}
           </ul>

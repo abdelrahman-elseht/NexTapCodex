@@ -6,7 +6,6 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { getCatalog, getPublishedCatalog, publishCatalog, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../../workers/phase1-foundation/src/domain/catalog";
 import { getDailyAnalytics, recordProfileAction } from "../../workers/phase1-foundation/src/domain/analytics";
 import { configureBranchCatalog } from "../../workers/phase1-foundation/src/domain/branch-catalogs";
-import { saveTrackingSettings } from "../../workers/phase1-foundation/src/domain/owner-features";
 import { claimDueScheduleWork, finishScheduleTransition, publishSchedule, saveScheduleDraft } from "../../workers/phase1-foundation/src/domain/schedules";
 
 let platform: PlatformProxy<{ DB: D1Database }>;
@@ -222,7 +221,7 @@ describe("phase 1 domain services against the real local D1 binding", () => {
     expect(sourceAfterTransitions).toMatchObject({ products: [{ id: "branch-source-product", customFields: { marker: "preserved" } }] });
   });
 
-  it("validates and persists typed catalog option fields and combined tracking caps", async () => {
+  it("validates and persists typed catalog option fields", async () => {
     await saveCatalogOptionGroup(db, { businessId: "b1", id: "heat-levels", name: "Heat levels", options: [
       { value: "mild", label: { en: "Mild", ar: "خفيف" } }, { value: "hot", label: { en: "Hot", ar: "حار" } },
     ] });
@@ -241,14 +240,5 @@ describe("phase 1 domain services against the real local D1 binding", () => {
       updatedAt: "2026-09-02", products: [{ ...products[0]!, customFields: { heat: "very-hot" } }] }))
       .rejects.toMatchObject({ code: "invalid_catalog_custom_fields", status: 400 });
 
-    const eligible = await db.prepare("SELECT id FROM catalog_products WHERE page_id='pg1' AND visible=1 ORDER BY id LIMIT 10")
-      .all<{ id: string }>();
-    const productIds = (eligible.results ?? []).map((row) => row.id);
-    const settings = await saveTrackingSettings(db, { businessId: "b1", pageId: "pg1", expectedRevision: 0,
-      actions: ["whatsapp", "phone", "directions", "reviews", "catalog"], productIds: productIds.slice(0, 5), updatedAt: "2026-09-03" });
-    expect(settings.actions.length + settings.productIds.length).toBe(10);
-    await expect(saveTrackingSettings(db, { businessId: "b1", pageId: "pg1", expectedRevision: settings.revision,
-      actions: settings.actions, productIds: [...settings.productIds, productIds[5] ?? "not-eligible"], updatedAt: "2026-09-04" }))
-      .rejects.toMatchObject({ code: "tracking_selection_limit", status: 400 });
   });
 });

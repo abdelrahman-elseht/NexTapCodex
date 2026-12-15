@@ -382,7 +382,10 @@
       l: body.items.map(i => [i.name, i.quantity, i.options || []]) }, key = JSON.stringify(plain);
     let code = codes.get(key);
     if (!code) {
-      codes.set(key, code = waiterPack(plain).then(packed => (packed.length > 900 ? null : mountCode(packed))));
+      // a: the order's own minute (its send time when known, else now), so the waiter page prices time-based offers as
+      // the guest's cart did, not at the scan's hour (Dec 15: a 10:30 breakfast offer was lost on a scan at 20:00);
+      // kept out of the key, so the code drawn ahead is the one shown, not drawn again
+      codes.set(key, code = waiterPack({ ...plain, a: Math.round((body.at || Date.now()) / 6e4) }).then(packed => (packed.length > 900 ? null : mountCode(packed))));
       code.catch(() => codes.delete(key));
       if (codes.size > 4) codes.delete(codes.keys().next().value);
     }

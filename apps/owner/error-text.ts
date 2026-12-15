@@ -22,6 +22,7 @@ const known: Record<string, Words> = {
   media_still_referenced: { en: "This photo is still used on the page. Remove it there first.", ar: "هذه الصورة ما زالت مستخدمة في الصفحة. احذفها من هناك أولًا." },
   image_count_limit_exceeded: { en: "You've reached the photo limit for your plan.", ar: "وصلت إلى حد الصور في خطتك." },
   unsupported_or_mismatched_media_type: { en: "This file type isn't supported. Use a JPEG, PNG or WebP photo.", ar: "نوع الملف غير مدعوم. استخدم صورة JPEG أو PNG أو WebP." },
+  feature_not_entitled: { en: "Your plan doesn't include this. Ask NexTap to change your plan.", ar: "باقتك لا تشمل هذا. اطلب من NexTap تغيير باقتك." },
   too_soon: { en: "Please wait a moment before trying again.", ar: "انتظر قليلًا قبل المحاولة مرة أخرى." },
   pin_locked: { en: "Too many wrong PINs. Wait a few minutes and try again.", ar: "محاولات PIN خاطئة كثيرة. انتظر بضع دقائق وحاول مرة أخرى." },
   pager_not_configured: { en: "Order alerts aren't set up for this page yet.", ar: "تنبيهات الطلبات غير مُعدة لهذه الصفحة بعد." },

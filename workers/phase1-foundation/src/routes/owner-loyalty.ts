@@ -14,6 +14,7 @@ import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
 import { authorizeBranch } from "./owner-pager";
+import type { PlanFeature } from "../domain/entitlements";
 import { formatTableList, parseTableList } from "../domain/pager-tables";
 import { pagerTableCount } from "../domain/pager-subscriptions";
 import { input, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
@@ -42,7 +43,9 @@ async function staffTables(context: OwnerContext, raw: string | null | undefined
 const businessOf = (context: { req: { param(name: string): string | undefined } }) => context.req.param("businessId") ?? "";
 /** The program, cashier PINs, other phones' cashier mode and guests' counts are the owner's alone; a collaborator with page
  * access can still read the settings, stamp orders and send card links. */
-const authorizeOwnerOnly = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
+// Loyalty is tier 4 (domain/entitlements.ts); cashiers with PINs and cashier-mode phones are tier 4 staff extras.
+const requireOwnerOnlyAnyTier = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
+const authorizeOwnerOnly = async (context: OwnerContext, feature: PlanFeature = "loyalty") => (await authorizeBranch(context, feature)) ?? requireBusinessOwner(context);
 
 router.get(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
@@ -81,7 +84,7 @@ router.put(owner + "/settings", async (context) => {
 });
 
 router.post(owner + "/cashiers", async (context) => {
-  const denied = await authorizeOwnerOnly(context);
+  const denied = await authorizeOwnerOnly(context, "staffExtras");
   if (denied) return denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40), role, pin: pinInput, tables: tablesInput }).strict());
   const id = await createCashier(context.env.DB, businessOf(context), { ...body, tables: (await staffTables(context, tables)) ?? null }, new Date().toISOString());
@@ -89,7 +92,7 @@ router.post(owner + "/cashiers", async (context) => {
 });
 
 router.patch(owner + "/cashiers/:cashierId", async (context) => {
-  const denied = await authorizeOwnerOnly(context);
+  const denied = await authorizeOwnerOnly(context, "staffExtras");
   if (denied) return denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40).optional(), role: role.optional(), pin: pinInput.optional(), active: z.boolean().optional(), tables: tablesInput }).strict());
   const typed = await staffTables(context, tables);
@@ -99,7 +102,7 @@ router.patch(owner + "/cashiers/:cashierId", async (context) => {
 
 // Puts the phone making this request into cashier mode for this page.
 router.post(owner + "/counter-phones", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "staffExtras");
   if (denied) return denied;
   const body = await input(context, z.object({ label: oneLine(40).nullable() }).strict());
   const lock = await createLock(context.env.DB, { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "",
@@ -110,14 +113,14 @@ router.post(owner + "/counter-phones", async (context) => {
 
 // Turns cashier mode off on another phone (for example when a manager PIN is forgotten).
 router.delete(owner + "/counter-phones/:lockId", async (context) => {
-  const denied = await authorizeOwnerOnly(context);
+  const denied = await requireOwnerOnlyAnyTier(context);
   if (denied) return denied;
   if (!await revokeLock(context.env.DB, businessOf(context), context.req.param("lockId") ?? "", new Date().toISOString())) return context.notFound();
   return context.body(null, 204);
 });
 
 router.get(owner + "/summary", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "loyalty");
   if (denied) return denied;
   // The daily totals are kept 400 days (domain/loyalty-history.ts).
   const days = z.coerce.number().int().min(1).max(400).catch(30).parse(context.req.query("days") ?? 30);
@@ -136,7 +139,7 @@ router.post(owner + "/remove-guest", async (context) => {
 });
 
 router.post(owner + "/guest-card", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone: z.string().min(1).max(40) }).strict());
   const phone = normalizePhone(body.phone);
@@ -165,7 +168,7 @@ router.post(owner + "/fix-count", async (context) => {
 // One-tap stamp from an order card in the owner app (no cashier signed in: the stamp is recorded as "Owner app"). It also
 // marks the order done.
 router.post(owner + "/orders/:orderId/stamp", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "loyalty");
   if (denied) return denied;
   // A table order has no number: staff type the guest's WhatsApp number (`phone`) and the order's name goes on a new card.
   const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), phone: z.string().min(1).max(40).optional(),
@@ -186,7 +189,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
 
 // A private link to a guest's card, for the WhatsApp message with their count (owner app order card).
 router.post(owner + "/card-link", async (context) => {
-  const denied = await authorizeBranch(context);
+  const denied = await authorizeBranch(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone: z.string().min(1).max(40) }).strict());
   return context.json(await cardLink(context, body.phone), 201);

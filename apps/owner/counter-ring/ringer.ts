@@ -9,6 +9,8 @@
 import { ringWav, RING_LOOP_SECONDS } from "./ring-sound";
 
 export type RingStart = "ringing" | "blocked";
+/** How long start() watches a started ring before saying it really plays (the worker waits up to 500 ms in all). */
+export const RING_CONFIRM_MS = 150;
 
 export class Ringer {
   private audio: HTMLAudioElement | null = null;
@@ -98,11 +100,16 @@ export class Ringer {
     }
     try {
       if (audio.paused) await audio.play();
-      this.warm = true;
-      return "ringing";
     } catch {
       return "blocked";
     }
+    // iPhone can take the unmute and then pause the element a moment later, which left an order on screen with no sound
+    // while the notification had already been made silent. One short look before answering "ringing" catches that, and
+    // the notification then keeps its own sound. Stopped meanwhile (staff tapped): that is not a refusal.
+    await new Promise((settled) => setTimeout(settled, RING_CONFIRM_MS));
+    if (this.ringing && (audio.paused || audio.muted)) return "blocked";
+    this.warm = true;
+    return "ringing";
   }
 
   stop(): void {

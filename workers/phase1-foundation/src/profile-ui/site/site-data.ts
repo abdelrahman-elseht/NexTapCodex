@@ -119,6 +119,8 @@ export interface SiteData {
   settings: SiteCartSettings;
   /** Present when loyalty stamps are on: on-site checkout offers the optional WhatsApp number; line is the text under it (null: none). */
   loyalty?: { line: LocalizedText | null; group?: true };
+  /** 1 on tier 2 and up (waiterScan): a table order shows the guest an order code, which the waiter scan page reads, also with no pager. */
+  waiter?: 1;
   /** Business values for the Book now links and the Vodafone and Wi-Fi windows (site-page-data.ts); absent in the demo fixture. */
   page?: SitePageData;
 }
@@ -131,7 +133,7 @@ export interface SiteCartSettings {
   /** Enabled order types in cart order; labels are localized, icons are picked by id in cart-order.js. */
   orderModes: Array<{ id: SiteOrderModeId; label: LocalizedText }>;
   /** Charges by order type, plus `deals`: the owner's switched-on checkout offers (cart-order.js applies them). */
-  charges: (OrderCharges & { deals?: OrderDeal[] }) | null;
+  charges: (OrderCharges & { deals?: OrderDeal[]; best?: 1 }) | null;
   /** WhatsApp destination for the order message (wa.me or api.whatsapp.com https URL); empty when the page has none. */
   whatsapp: string;
   /** Shop name and area printed on the receipt. */

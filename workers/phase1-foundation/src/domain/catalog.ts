@@ -2,7 +2,6 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
-import { trackingSelectionForPublication } from "./owner-features";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
 import type { OfferStickerText } from "./offer-stickers";
@@ -231,8 +230,8 @@ async function catalogSnapshotFromDraft(db: D1Database, draft: Catalog, scope: {
   const shownProducts = options.includeHidden === true ? draft.products : visibleProducts;
   const usedCategoryIds = new Set(visibleProducts.flatMap((product) => product.categoryIds));
   const categoryKept = (id: string) => options.keepUnusedCategories === true || usedCategoryIds.has(id);
-  const tracking = await trackingSelectionForPublication(db, { businessId: scope.businessId, pageId: scope.pageId,
-    eligibleProductIds: visibleProducts.map((product) => product.id) });
+  // Kept in the snapshot shape for older readers; items are counted by the tap counter (T3/T4), not by a selection.
+  const tracking = { actions: [] as string[], productIds: [] as string[] };
   return {
     categories: draft.categories.filter((category) => categoryKept(category.id)),
     products: shownProducts.map((product) => {

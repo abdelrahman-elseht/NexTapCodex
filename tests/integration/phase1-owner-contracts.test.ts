@@ -58,41 +58,26 @@ describe("Phase 1 owner service contracts", () => {
     expect(response.status).toBe(201);
   }
 
-  it("enforces combined tier caps and keeps branch settings isolated", async () => {
+  it("lists every button and visible item for tier 3 and 4 pages, with no per-button limit and no save route", async () => {
     await createBusiness("tracking-business", "tracking-main", "tracking-main");
-    await createBusiness("tracking-business", "tracking-branch", "tracking-branch", "T2", "tracking-main");
-    const products = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => ({
-      id: `${prefix}-${index}`, productCode: `${prefix}-${index}`, title: { en: `Product ${index}`, ar: `منتج ${index}` },
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='tracking-business'").run();
+    const products = Array.from({ length: 30 }, (_, index) => ({
+      id: `main-item-${index}`, productCode: `main-item-${index}`, title: { en: `Product ${index}`, ar: `منتج ${index}` },
       options: [], priceMinor: 100, visible: true, priceVisible: true,
     }));
-    for (const [pageId, items] of [["tracking-main", products("main-item", 6)], ["tracking-branch", products("branch-item", 3)]] as const) {
-      const response = await app.request(`/admin/businesses/tracking-business/pages/${pageId}/catalog`, { method: "PUT", headers: admin,
-        body: JSON.stringify({ expectedRevision: 1, products: items }) }, env);
-      expect(response.status).toBe(200);
-    }
-    const main = await app.request("/admin/businesses/tracking-business/pages/tracking-main/tracking", { method: "PUT", headers: admin,
-      body: JSON.stringify({ expectedRevision: 0, actions: ["whatsapp", "phone", "directions", "reviews", "catalog"],
-        productIds: products("main-item", 5).map((product) => product.id) }) }, env);
-    expect(main.status).toBe(200);
-    const overflow = await app.request("/admin/businesses/tracking-business/pages/tracking-main/tracking", { method: "PUT", headers: admin,
-      body: JSON.stringify({ expectedRevision: 1, actions: ["whatsapp", "phone", "directions", "reviews", "catalog"],
-        productIds: products("main-item", 6).map((product) => product.id) }) }, env);
-    expect(overflow.status).toBe(400);
-    const branch = await app.request("/admin/businesses/tracking-business/pages/tracking-branch/tracking", { method: "PUT", headers: admin,
-      body: JSON.stringify({ expectedRevision: 0, actions: ["phone"], productIds: ["branch-item-0", "branch-item-1"] }) }, env);
-    expect(branch.status).toBe(200);
-    expect(await (await app.request("/admin/businesses/tracking-business/pages/tracking-main/tracking", { headers: admin }, env)).json())
-      .toMatchObject({ actions: ["whatsapp", "phone", "directions", "reviews", "catalog"], productIds: products("main-item", 5).map((product) => product.id) });
-    expect(await (await app.request("/admin/businesses/tracking-business/pages/tracking-branch/tracking", { headers: admin }, env)).json())
-      .toMatchObject({ actions: ["phone"], productIds: ["branch-item-0", "branch-item-1"] });
+    expect((await app.request("/admin/businesses/tracking-business/pages/tracking-main/catalog", { method: "PUT", headers: admin,
+      body: JSON.stringify({ expectedRevision: 1, products }) }, env)).status).toBe(200);
+    const options = await (await app.request("/admin/businesses/tracking-business/pages/tracking-main/tracking", { headers: admin }, env)).json() as {
+      enabled: boolean; requiredTier: number; groups: Array<{ id: string; options: Array<{ id: string }> }> };
+    expect(options).toMatchObject({ enabled: true, requiredTier: 3 });
+    expect(options.groups.find((group) => group.id === "products")?.options).toHaveLength(30);
+    expect((await app.request("/admin/businesses/tracking-business/pages/tracking-main/tracking", { method: "PUT", headers: admin,
+      body: JSON.stringify({ expectedRevision: 0, actions: ["phone"], productIds: [] }) }, env)).status).toBe(404);
 
-    await createBusiness("tier-one", "tier-one-page", "tier-one-page", "T1");
-    const exact = await app.request("/admin/businesses/tier-one/pages/tier-one-page/tracking", { method: "PUT", headers: admin,
-      body: JSON.stringify({ expectedRevision: 0, actions: ["whatsapp", "phone", "directions"], productIds: [] }) }, env);
-    expect(exact.status).toBe(200);
-    const over = await app.request("/admin/businesses/tier-one/pages/tier-one-page/tracking", { method: "PUT", headers: admin,
-      body: JSON.stringify({ expectedRevision: 1, actions: ["whatsapp", "phone", "directions", "reviews"], productIds: [] }) }, env);
-    expect(over.status).toBe(400);
+    await createBusiness("tier-two", "tier-two-page", "tier-two-page", "T2");
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T2' WHERE id='tier-two'").run();
+    expect(await (await app.request("/admin/businesses/tier-two/pages/tier-two-page/tracking", { headers: admin }, env)).json())
+      .toEqual({ enabled: false, requiredTier: 3, groups: [] });
   });
 
   it("rejects malformed Vodafone Cash wallet numbers at the section API boundary", async () => {

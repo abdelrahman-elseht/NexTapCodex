@@ -1,5 +1,6 @@
 // Arabic demo of the bound site page (/local/preview/site?lang=ar): the Northside demo profile and its catalog with Arabic text.
 // Owns the Arabic demo content only. Excludes the fixed UI copy (site-copy.ts), the English demo (demo-fixtures.ts, site-data-fixture.ts) and rendering.
+import { demoOrderDeals } from "../demo-order-deals";
 import { northsideDemoProfile } from "../demo-fixtures";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import type { LocalizedText, SiteData } from "./site-data";
@@ -111,6 +112,7 @@ export const northsideDemoProfileAr: BusinessProfileViewModel = {
   ...northsideDemoProfile,
   language: "ar",
   direction: "rtl",
+  orderDeals: demoOrderDeals("ar"),
   catalogSearchLabel: "ابحث عن القهوة والمعجنات والمزيد",
   brandName: "مقهى نورثسايد",
   businessName: "مقهى نورثسايد",

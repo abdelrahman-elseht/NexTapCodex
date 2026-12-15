@@ -2,7 +2,8 @@
 // repairs, then static page repairs. Hourly: expired Wi-Fi leads, the loyalty log older than 14 days, free-item claims
 // older than 90 days, loyalty order claims and guest order-limit rows older than 2 days, each until caught up
 // (domain/prune-oldest.ts, at most 20 rounds each), and in the 03 UTC run loyalty totals and flags older than 400 days
-// (domain/loyalty-history.ts). Each five-minute run counts its subrequests and stops
+// (domain/loyalty-history.ts), then the tap counter's daily totals for every local day that has ended and is not yet
+// rolled up (domain/taps.ts). Each five-minute run counts its subrequests and stops
 // before Cloudflare's per-invocation limit (domain/subrequest-budget.ts); whatever it did not reach stays queued, and the
 // next run starts with it. Nothing a run stops before is lost or counted as a failed attempt, and nothing is done twice.
 //
@@ -16,6 +17,7 @@ import { repairCatalogReference } from "./domain/catalog-publication";
 import { claimDueScheduleWork, finishScheduleTransition, releaseScheduleWork, staleClaimBefore } from "./domain/schedules";
 import { pruneLoyaltyEvents } from "./domain/loyalty";
 import { prunePagerOrderGuard } from "./domain/pager-order-guard";
+import { rollupTaps } from "./domain/taps";
 import { budgetLimits, createSubrequestBudget, meterBindings, type SubrequestBudget } from "./domain/subrequest-budget";
 
 type Job = "publish" | "catalog" | "static";
@@ -50,6 +52,11 @@ export async function processScheduledWork(rawEnv: Env, scheduledAt: number, cro
       await prunePagerOrderGuard(rawEnv.DB, new Date(scheduledAt));
     } catch {
       console.error(JSON.stringify({ code: "pager_order_guard_prune_failed" }));
+    }
+    try {
+      await rollupTaps(rawEnv, scheduledAt);
+    } catch {
+      console.error(JSON.stringify({ code: "tap_rollup_failed" }));
     }
     return;
   }

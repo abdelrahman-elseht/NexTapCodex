@@ -34,7 +34,7 @@ describe("owner pager subscriptions", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
     await DB.batch([
-      ...["pager-business", "other-business"].map((id) => DB.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES (?,?,'now','now')").bind(id, id)),
+      ...["pager-business", "other-business"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES (?,?,'T4','now','now')").bind(id, id)),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('pager-main','pager-business','Main','pager-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('pager-branch','pager-business','pager-main','Branch','pager-branch','branch','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('other-main','other-business','Other main','other-main','main','now','now')"),
@@ -83,6 +83,35 @@ describe("owner pager subscriptions", () => {
     const deletedAgain = await app.request(`${base}/${id}`, { method: "DELETE", headers: ownerHeaders }, env);
     expect(deleted.status).toBe(204);
     expect(deletedAgain.status).toBe(204);
+  });
+
+  it("connects phones from tier 3, one phone below tier 4, and waiter sections only on tier 4", async () => {
+    const tier = (planTier: string) => env.DB.prepare("UPDATE businesses SET plan_tier=? WHERE id='pager-business'").bind(planTier).run();
+    const connect = (device: string) => app.request(base, { method: "POST", headers: ownerHeaders,
+      body: JSON.stringify({ endpoint: `https://push.example.test/${device}`, keys: { p256dh: "abc_DEF-123", auth: "secret_123" } }) }, env);
+    await tier("T2");
+    // the phone list stays readable, so the owner app can show the lock; connecting a phone needs tier 3
+    expect((await app.request(base, { headers: ownerHeaders }, env)).status).toBe(200);
+    const below = await connect("first");
+    expect(below.status).toBe(403);
+    expect(await below.json()).toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 });
+    await tier("T3");
+    const first = await connect("first");
+    expect(first.status).toBe(201);
+    const { id } = await first.json() as { id: string };
+    expect((await connect("first")).status).toBe(200);
+    const second = await connect("second");
+    expect(second.status).toBe(403);
+    expect(await second.json()).toEqual({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 });
+    const patch = (body: unknown) => app.request(`${base}/${id}`, { method: "PATCH", headers: ownerHeaders, body: JSON.stringify(body) }, env);
+    expect((await patch({ label: "Counter", tables: null })).status).toBe(200);
+    expect((await patch({ label: "Counter", tables: "1-3" })).status).toBe(403);
+    await tier("T4");
+    expect((await connect("second")).status).toBe(201);
+    expect((await patch({ label: "Counter", tables: "1-3" })).status).toBe(200);
+    // removing a phone stays open on every tier, so a café that moved down can clear its phones
+    await tier("T2");
+    expect((await app.request(`${base}/${id}`, { method: "DELETE", headers: ownerHeaders }, env)).status).toBe(204);
   });
 
   it("requires page edit and a branch belonging to the requested business", async () => {

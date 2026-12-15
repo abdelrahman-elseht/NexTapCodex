@@ -3,13 +3,14 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireCapability } from "../security/identity";
 import type { AppVariables, Env } from "../env";
-import { ownerTrackingOptions, saveTrackingSettings } from "../domain/owner-features";
-import { getPageAnalyticsReport } from "../domain/analytics";
+import { ownerTrackingOptions } from "../domain/owner-features";
+import { pageTapReport } from "../domain/taps";
 import { DomainError } from "../domain/errors";
 import { quoteCsvCell } from "./csv";
-import { auditLeadAccess, input, identifier, scope } from "./owner";
+import { auditLeadAccess, input } from "./owner";
 import { authorizeBusiness } from "../security/authorization";
 import { changeBusinessPlanTier, getBusinessPlanUsage } from "../domain/entitlements";
+import { republishAfterTierChange } from "../domain/plan-tier-republish";
 type App = { Bindings: Env; Variables: AppVariables };
 const page = "/admin/businesses/:businessId/pages/:pageId";
 const router = new Hono<App>();
@@ -32,7 +33,11 @@ router.put(business + "/plan-tier", async (context) => {
   if (scopeDenied) return scopeDenied;
   const body = await input(context, z.object({ tier: z.number().int().min(1).max(4),
     reason: z.string().trim().min(1).max(500), expectedRevision: z.number().int().nonnegative() }).strict());
-  return context.json(await changeBusinessPlanTier(context.env.DB, { businessId, actorId: context.get("actor").subject, ...body }));
+  const actorId = context.get("actor").subject;
+  const plan = await changeBusinessPlanTier(context.env.DB, { businessId, actorId, ...body });
+  // The live pages follow the new tier now (menu, waiter page, cashier ring, loyalty line); a page that fails is listed.
+  const republished = await republishAfterTierChange(context.env, { businessId, actorId, revision: plan.revision });
+  return context.json({ ...plan, republished });
 });
 
 router.get(business + "/wifi-leads-entitlement", async (context) => {
@@ -86,29 +91,9 @@ router.get(page + "/tracking/report", async (context) => {
   const denied = requireCapability(context, "read");
   if (denied) return denied;
   const range = z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() }).parse(context.req.query());
-  const pageId = context.req.param("pageId") ?? "";
-  const config = await context.env.DB.prepare(`SELECT selected_actions_json AS actions,selected_product_ids_json AS products
-    FROM page_tracking_settings WHERE page_id=? AND EXISTS (SELECT 1 FROM business_pages WHERE id=? AND business_id=?)`)
-    .bind(pageId, pageId, context.req.param("businessId"))
-    .first<{ actions: string; products: string }>();
-  const businessId = context.req.param("businessId") ?? "";
-  const labels = await context.env.DB.prepare(`SELECT b.name AS businessName,p.title AS pageName
-    FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(pageId, businessId).first<{ businessName: string; pageName: string }>();
-  const report = await getPageAnalyticsReport(context.env.GA4_REPORTS, { businessId, pageId, ...range,
-    actions: config ? JSON.parse(config.actions) as string[] : [], productIds: config ? JSON.parse(config.products) as string[] : [] });
-  return context.json({ businessId, pageId, ...labels, viewsSource: "cloudflare-web-analytics",
-    trackingSource: "ga4-data-api", ...report });
-});
-
-router.put(page + "/tracking", async (context) => {
-  const denied = requireCapability(context, "edit");
-  if (denied) return denied;
-  const body = await input(context, z.object({ expectedRevision: z.number().int().nonnegative(),
-    actions: z.array(z.string().min(1).max(140)).max(80),
-    productIds: z.array(identifier).max(80),
-  }).strict());
-  return context.json(await saveTrackingSettings(context.env.DB, { ...scope(context), ...body, updatedAt: new Date().toISOString() }));
+  const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", fromDay: range.fromUtcDay, throughDay: range.throughUtcDay });
+  return report ? context.json(report) : context.notFound();
 });
 
 router.put(page + "/wifi-form", async (context) => {

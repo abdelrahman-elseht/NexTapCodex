@@ -4,6 +4,6 @@ Purpose: Stores shared contact and font assets plus the prototype public site's 
 
 Boundary: Prototype page assets live in `site/`; profile rendering logic belongs in `src/profile-ui/site`. Shared charge routing and service-worker routing stay at this level. Generated encoder output is outside this folder.
 
-Important files: `profile-cart-routing.js` (shared cart charge and WhatsApp URL rules), `profile-sw-routing.js` (service-worker routing rules), `northside-contact.vcf`, and the generated [subset WOFF2 fonts](fonts/INDEX.md). Prototype styles, scripts, and imagery live under [site](site/INDEX.md); root `public/sw.js` owns offline cache behavior.
+Important files: `profile-cart-routing.js` (shared cart charge and WhatsApp URL rules), `profile-sw-routing.js` (service-worker routing rules), `waiter.js` (the waiter scan page's script: reads a guest's order code, prices it from the published menu with `site/cart-order.js`, keeps today's orders on that phone and hands one to the cashier; loaded only by `/b/<slug>/waiter`, so it is outside the guest page's size budget), `northside-contact.vcf`, and the generated [subset WOFF2 fonts](fonts/INDEX.md). Prototype styles, scripts, and imagery live under [site](site/INDEX.md); root `public/sw.js` owns offline cache behavior.
 
 Navigation: Parent [public index](../INDEX.md).

@@ -38,7 +38,7 @@ describe("owner late-order setting", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"] };
     await DB.batch([
-      ...["late-business", "other-business"].map((id) => DB.prepare("INSERT INTO businesses (id,name,created_at,updated_at) VALUES (?,?,'now','now')").bind(id, id)),
+      ...["late-business", "other-business"].map((id) => DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES (?,?,'T4','now','now')").bind(id, id)),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('late-main','late-business','Main','late-main','main','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,parent_page_id,title,slug,page_kind,created_at,updated_at) VALUES ('late-branch','late-business','late-main','Branch','late-branch','branch','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('other-main','other-business','Other main','other-main','main','now','now')"),
@@ -62,22 +62,31 @@ describe("owner late-order setting", () => {
   const save = (minutes: unknown, headers: Record<string, string> = ownerHeaders) => app.request(base, { method: "PUT", headers, body: JSON.stringify({ minutes }) }, env);
 
   it("answers 5 until the owner saves a value, then keeps it for the business", async () => {
-    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 5 });
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 5, badge: true });
     const saved = await save(1);
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual({ minutes: 1 });
-    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 1 });
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 1, badge: true });
     expect((await save(240)).status).toBe(200);
-    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 240 });
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 240, badge: true });
     const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM business_counter_settings WHERE business_id='late-business'").first<{ n: number }>();
     expect(row?.n).toBe(1);
+  });
+
+  it("turns the Late badge off below tier 4 and keeps the saved wait for a move back up", async () => {
+    expect((await save(12)).status).toBe(200);
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='late-business'").run();
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 12, badge: false });
+    expect((await save(20)).status).toBe(403);
+    await env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='late-business'").run();
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 12, badge: true });
   });
 
   it("rejects minutes outside 1 to 240, fractions, text and unknown fields, and keeps the saved value", async () => {
     await save(7);
     for (const bad of [0, 241, -3, 2.5, "5", null]) expect((await save(bad)).status).toBe(400);
     expect((await app.request(base, { method: "PUT", headers: ownerHeaders, body: JSON.stringify({ minutes: 5, extra: 1 }) }, env)).status).toBe(400);
-    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 7 });
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 7, badge: true });
   });
 
   it("needs page edit on a branch of the business", async () => {
@@ -104,13 +113,13 @@ describe("owner late-order setting", () => {
   it("saving the order limits keeps the late minutes, and saving the late minutes keeps the order limits", async () => {
     await save(9);
     await saveLimits({ tableWaitingMax: 6, phoneGapMinutes: 4 });
-    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 9 });
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 9, badge: true });
     await save(11);
     expect(await readLimits()).toEqual({ tableWaitingMax: 6, phoneGapMinutes: 4 });
     // A first save of the limits leaves the late minutes at their default.
     await env.DB.prepare("DELETE FROM business_counter_settings").run();
     await saveLimits({ tableWaitingMax: 5, phoneGapMinutes: 1 });
-    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 5 });
+    expect(await (await app.request(base, { headers: ownerHeaders }, env)).json()).toEqual({ minutes: 5, badge: true });
   });
 
   it("rejects order limits outside 1 to 20 and 0 to 30, fractions, text, missing and unknown fields, and keeps the saved values", async () => {

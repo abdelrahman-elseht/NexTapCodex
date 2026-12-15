@@ -12,6 +12,7 @@ import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
 import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
 import type { OrderBookApi, OrderClaim } from "./order-book";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
+import { tierHasFeature } from "./entitlements";
 
 /** Staff can stamp an order this long after it arrived. */
 export const ORDER_STAMP_HOURS = 24;
@@ -139,7 +140,7 @@ export async function createCardLink(db: D1Database, secret: string, businessId:
 export type GuestCard = { state: "card"; stamps: number; stampsNeeded: number; rewardsReady: number; rewardEn: string; rewardAr: string }
   | { state: "pending" } | { state: "off" } | { state: "none" };
 
-type CardRow = { business_id: string; stamps: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
+type CardRow = { business_id: string; plan_tier: string | null; stamps: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
 
 /**
  * The card a signed token opens on this public page (its slug), one D1 read. `none` when the token is malformed, was
@@ -148,13 +149,14 @@ type CardRow = { business_id: string; stamps: number | null; enabled: number | n
 export async function guestCard(db: D1Database, secret: string, slug: string, token: string): Promise<GuestCard> {
   const key = cardTokenKey(token);
   if (!key) return { state: "none" };
-  const card = await db.prepare(`SELECT bp.business_id, c.stamps, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
-    FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id
+  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.stamps, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
+    FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
     LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.phone_key=?
     LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
     WHERE s.slug=? LIMIT 1`).bind(key, slug).first<CardRow>();
   if (!card || !await cardTokenValid(secret, card.business_id, token, ["card", "view"])) return { state: "none" };
-  if (card.enabled !== 1 || !card.stamps_needed) return { state: "off" };
+  // Loyalty is tier 4 (domain/entitlements.ts): below it the card reads as off.
+  if (card.enabled !== 1 || !card.stamps_needed || !tierHasFeature(card.plan_tier, "loyalty")) return { state: "off" };
   if (card.stamps === null) return { state: "pending" };
   return { state: "card", stamps: card.stamps % card.stamps_needed, stampsNeeded: card.stamps_needed,
     rewardsReady: Math.floor(card.stamps / card.stamps_needed), rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" };
