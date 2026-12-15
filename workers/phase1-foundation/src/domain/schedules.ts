@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { getEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, getEntitlements } from "./entitlements";
 import { offerImageIds, offerProductIds, validateOfferProducts } from "./schedule-offers";
 import { readIdempotentResult, requestDigest } from "./operations";
 import { normalizeInstant, validateScheduleInput } from "./schedule-validation";
@@ -124,7 +124,7 @@ async function checkOfferImages(db: D1Database, input: SaveScheduleInput): Promi
     .bind(input.businessId).first<{ plan_tier: string | null }>();
   const limit = getEntitlements(tier?.plan_tier).maxPageImages;
   if (limit === null) return ids;
-  const others = await db.prepare(`SELECT DISTINCT media_asset_id FROM page_media_references WHERE page_id = ? AND reference_key NOT LIKE ?`)
+  const others = await db.prepare(`SELECT DISTINCT media_asset_id FROM page_media_references WHERE page_id = ? AND reference_key NOT LIKE ? AND ${COUNTED_IMAGE_SQL}`)
     .bind(input.pageId, offerReferencePrefix(input.id)).all<{ media_asset_id: string }>();
   const unique = new Set((others.results ?? []).map((row) => row.media_asset_id));
   for (const id of ids) unique.add(id);

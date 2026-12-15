@@ -1,6 +1,6 @@
 // Covers which photos meet the tier image limit (Dec 15 checks): the limit counts the distinct photos a page uses
 // (page_media_references), gallery and location (branch) photos and offer photos included; offer stickers and the logo and
-// cover (business_brand_settings) add nothing; Plan & usage shows the fullest page's count. Excludes the upload itself
+// cover (business_brand_settings, and the page's own logo and cover; owner 2026-12-15) add nothing; Plan & usage shows the fullest page's count. Excludes the upload itself
 // (R2), which only reaches this through addPageMediaReference.
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -71,6 +71,22 @@ describe("photos against the tier image limit", () => {
       } });
     expect(await countDistinctPageImages(db, "limit-page")).toBe(3);
     expect(await getBusinessPlanUsage(db, "limit-biz")).toMatchObject({ imageUsage: 3 });
+  });
+
+  it("leaves the page's own logo and cover out of the count, but still counts a gallery photo that is also the logo", async () => {
+    for (let i = 0; i < 35; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:extra:${i}`);
+    // Full at 35; the logo and cover photos are new to the page and still save, and the count stays 35.
+    await createSection(db, { pageId: "limit-page", businessId: "limit-biz", sectionKind: "profile-view", position: 0, expectedRevision: 1,
+      actorId: "owner-1", content: {
+        logo: { src: "", alt: "Logo", mediaAssetId: "photo-35" }, cover: { src: "", alt: "Cover", mediaAssetId: "photo-36" },
+      } });
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(35);
+    expect(await getBusinessPlanUsage(db, "limit-biz")).toMatchObject({ imageUsage: 35 });
+    // The references stay, so a logo in use is still protected from deletion.
+    const logoRef = await db.prepare("SELECT 1 AS found FROM page_media_references WHERE media_asset_id = 'photo-35'").first();
+    expect(logoRef).toMatchObject({ found: 1 });
+    // The same logo photo used in a gallery counts like any other photo, so a full page refuses it.
+    await expect(addPageMediaReference(env(), scope, "photo-35", "section:extra:logo-again")).rejects.toMatchObject({ code: "image_count_limit_exceeded" });
   });
 
   it("counts an offer's photo but not its sticker, refuses a photo over the limit and frees it when the offer is cancelled", async () => {

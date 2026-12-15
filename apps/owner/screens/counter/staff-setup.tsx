@@ -14,26 +14,50 @@ export function staffSetupFailure(error: unknown): "locked" | "signIn" {
   return error instanceof OwnerAccessError && error.code === "feature_not_entitled" ? "locked" : "signIn";
 }
 
+export type StaffPhonePlace = { businessId: string; pageId: string; name: string };
+/** Where a staff phone can be set up: each business the person owns (else each they can reach), at its in-store page.
+ * With more than one, the person picks (e2e Dec 15: the first business was taken without asking). */
+export function staffPhonePlaces(businesses: DiscoveryBusiness[]): StaffPhonePlace[] {
+  const owned = businesses.filter((b) => b.membershipKind === "owner");
+  return (owned.length ? owned : businesses).flatMap((business) => {
+    const page = business.pages.find((p) => p.operatesInStore) ?? business.pages[0];
+    return page ? [{ businessId: business.businessId, pageId: page.pageId, name: business.name || page.title }] : [];
+  });
+}
+
 export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
   const ar = locale === "ar";
   // signIn: no owner session on this phone; locked: the plan has no staff phones (tier 4, Dec 15: below it this said to sign in)
   const [failed, setFailed] = useState<null | "signIn" | "locked">(null);
+  const [places, setPlaces] = useState<StaffPhonePlace[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const setUp = async (place: StaffPhonePlace) => {
+    setBusy(true);
+    try {
+      await ownerPost(place.businessId, place.pageId, "/loyalty/counter-phones", { label: ar ? "هاتف الموظفين" : "Staff phone" });
+      setCounterPhone(true);
+      window.location.replace("/owner/");
+    } catch (error) {
+      setFailed(staffSetupFailure(error));
+    } finally {
+      setBusy(false);
+    }
+  };
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
         const { businesses } = await ownerRequest<{ businesses: DiscoveryBusiness[] }>("/owner/discovery");
-        const business = businesses.find((b) => b.membershipKind === "owner") ?? businesses[0];
-        const page = business?.pages.find((p) => p.operatesInStore) ?? business?.pages[0];
-        if (!business || !page) throw new Error("no page");
-        await ownerPost(business.businessId, page.pageId, "/loyalty/counter-phones", { label: ar ? "هاتف الموظفين" : "Staff phone" });
-        setCounterPhone(true);
-        window.location.replace("/owner/");
+        const found = staffPhonePlaces(businesses);
+        if (!found.length) throw new Error("no page");
+        if (!live) return;
+        if (found.length === 1) await setUp(found[0]!); else setPlaces(found);
       } catch (error) {
         if (live) setFailed(staffSetupFailure(error));
       }
     })();
     return () => { live = false; };
+    // runs once per language; setUp only reads ar
   }, [ar]);
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-4 p-6 text-center" data-testid="staff-setup">
@@ -42,6 +66,13 @@ export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
           <p className="text-sm">{ar ? "سجّل دخول المالك على هذا الهاتف أولًا، ثم افتح هذا الرابط مرة أخرى."
             : "Sign in as the owner on this phone first, then open this link again."}</p>
           <Button type="button" onClick={() => window.location.assign("/owner/")}>{ar ? "تسجيل الدخول" : "Sign in"}</Button>
+        </>
+      ) : places ? (
+        <>
+          <p className="text-sm">{ar ? "لأي نشاط هذا الهاتف؟" : "Which business is this staff phone for?"}</p>
+          {places.map((place) => (
+            <Button key={place.businessId} type="button" variant="outline" disabled={busy} onClick={() => void setUp(place)}>{place.name}</Button>
+          ))}
         </>
       ) : <p className="text-sm text-muted-foreground">{ar ? "جارٍ تجهيز هاتف الموظفين…" : "Setting up the staff phone…"}</p>}
     </main>

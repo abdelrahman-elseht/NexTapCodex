@@ -53,11 +53,11 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     </summary>
     <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
       <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}
-        <Input value={product.title.en} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.en`])} aria-describedby={errors[`${product.id}:title.en`] ? `${product.id}-title-en-error` : undefined} onChange={(event) => set({ title: { ...product.title, en: event.target.value } })} />
+        <Input value={product.title.en ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.en`])} aria-describedby={errors[`${product.id}:title.en`] ? `${product.id}-title-en-error` : undefined} onChange={(event) => set({ title: { ...product.title, en: event.target.value } })} />
         {errors[`${product.id}:title.en`] && <span id={`${product.id}-title-en-error`} className="text-destructive">{errors[`${product.id}:title.en`]}</span>}
       </label>
       <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}
-        <Input dir="rtl" value={product.title.ar} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.ar`])} aria-describedby={errors[`${product.id}:title.ar`] ? `${product.id}-title-ar-error` : undefined} onChange={(event) => set({ title: { ...product.title, ar: event.target.value } })} />
+        <Input dir="rtl" value={product.title.ar ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.ar`])} aria-describedby={errors[`${product.id}:title.ar`] ? `${product.id}-title-ar-error` : undefined} onChange={(event) => set({ title: { ...product.title, ar: event.target.value } })} />
         {errors[`${product.id}:title.ar`] && <span id={`${product.id}-title-ar-error`} className="text-destructive">{errors[`${product.id}:title.ar`]}</span>}
       </label>
       <label className="grid gap-1 text-sm">{text(locale, "English description", "الوصف بالإنجليزية")}

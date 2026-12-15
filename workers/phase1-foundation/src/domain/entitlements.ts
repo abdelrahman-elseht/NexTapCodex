@@ -70,6 +70,12 @@ export async function requireBusinessFeature(db: D1Database, businessId: string,
   requireFeature(business.plan_tier, feature);
 }
 
+/** Brand images that never count toward the page image limit (owner 2026-12-15: "No, leave them out"). The references stay,
+ * so a logo or cover in use still can't be deleted; only the counts skip them. Same photo also used in a gallery still counts. */
+export const UNCOUNTED_IMAGE_KEYS = ["section:profile-view:root.logo", "section:profile-view:root.cover", "section:profile-view:root.footerLogo"] as const;
+/** SQL condition on page_media_references for rows that count toward the image limit. */
+export const COUNTED_IMAGE_SQL = `reference_key NOT IN (${UNCOUNTED_IMAGE_KEYS.map((key) => `'${key}'`).join(",")})`;
+
 export function getEntitlements(planTier: string | null | undefined): PlanEntitlements {
   if (!planTier || !Object.hasOwn(plans, planTier)) throw new DomainError("image_plan_unconfigured", 409);
   return plans[planTier as PlanTier];
@@ -87,7 +93,7 @@ export async function getBusinessPlanUsage(db: D1Database, businessId: string) {
   const row = await db.prepare(`SELECT b.plan_tier AS planTier,b.revision,
       (SELECT COALESCE(MAX(page_usage.image_count),0) FROM (
         SELECT r.page_id,COUNT(DISTINCT r.media_asset_id) AS image_count FROM page_media_references r
-        JOIN business_pages p ON p.id=r.page_id WHERE p.business_id=b.id GROUP BY r.page_id
+        JOIN business_pages p ON p.id=r.page_id WHERE p.business_id=b.id AND r.${COUNTED_IMAGE_SQL} GROUP BY r.page_id
       ) page_usage) AS imageUsage
     FROM businesses b WHERE b.id=? AND b.status='active'`).bind(businessId)
     .first<{ planTier: string | null; revision: number; imageUsage: number }>();

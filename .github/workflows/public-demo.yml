@@ -70,6 +70,14 @@ jobs:
       - name: Update the demo database
         if: steps.ready.outputs.go == 'true'
         run: node scripts/build-demo-hosted.mjs --data ${{ (inputs.reset || vars.DEMO_RESET == 'yes' || contains(github.event.head_commit.message, '[demo reset]')) && 'reset' || 'migrate' }} --remote
+      # One-off write (owner, Dec 15: "remove phone"): takes back the test staff phone that /owner/staff tied to Northside
+      # Coffee during the e2e run, the same way the owner's Remove button does. Only that one row; runs only when the
+      # pushed commit says so, and does nothing once the phone is removed.
+      - name: Remove the e2e test staff phone from Northside Coffee
+        if: steps.ready.outputs.go == 'true' && contains(github.event.head_commit.message, '[demo remove northside test phone]')
+        run: >-
+          npx wrangler d1 execute nextap-public-demo --config .wrangler/demo-hosted/staff/wrangler.json --remote --yes --command
+          "UPDATE counter_locks SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='a6868f04-93a6-404b-8a97-f60f452f071c' AND business_id='biz-test-001' AND page_id='page-test-001' AND revoked_at IS NULL"
       - name: Deploy the staff demo
         if: steps.ready.outputs.go == 'true'
         run: npx wrangler deploy --config .wrangler/demo-hosted/staff/wrangler.json

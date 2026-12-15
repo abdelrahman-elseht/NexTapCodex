@@ -242,7 +242,8 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
       {offers.map((offer) => (
         <div key={offer.id} className="grid gap-2 rounded-lg border p-3">
           <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="font-medium">{offer.draft.productIds.map(productName).join("، ")}</span>
+            {/* the card leads with the offer's own title, as guests see it; the products follow */}
+            <span className="grid min-w-0"><span className="font-medium">{offer.draft.title || offer.draft.productIds.map(productName).join("، ")}</span>{offer.draft.title && <span className="truncate text-xs text-muted-foreground">{offer.draft.productIds.map(productName).join("، ")}</span>}</span>
             <span className="tabular-nums">{summary(offer)}</span>
           </div>
           <div className="flex gap-2">

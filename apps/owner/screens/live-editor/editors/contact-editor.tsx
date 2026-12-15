@@ -1,5 +1,6 @@
 // Owns the contact editors: the phone, the WhatsApp number (or "same as phone"), and for contact buttons also the directions link.
 // WhatsApp is stored as a wa.me link with the Egypt country code (01x becomes 201x), so owners type local numbers. Excludes saving and validation (validation.ts).
+import { useState } from "react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { pick } from "../copy";
 import { Field, Switch } from "./controls";
@@ -29,8 +30,14 @@ export function ContactEditor({ ctx, model, section, onChange, onFieldTouched }:
   const phone = model.contact.phone;
   const link = model.contact.whatsapp ?? "";
   const whatsappOn = link !== "";
-  const sameAsPhone = whatsappOn && link === whatsappLinkFor(phone);
+  // "Same as phone" is the owner's choice, kept here; it can't be worked out from the numbers, because a separate
+  // WhatsApp number starts out equal to the phone (e2e Dec 15: the switch could not be turned off).
+  const [separate, setSeparate] = useState(whatsappOn && link !== whatsappLinkFor(phone));
+  const [ownText, setOwnText] = useState(localNumberOf(link));
+  const sameAsPhone = whatsappOn && !separate;
   const setContact = (patch: Partial<typeof model.contact>) => onChange({ ...model, contact: { ...model.contact, ...patch } });
+  // An emptied box keeps the bare prefix, so the button stays on and the check asks for a number instead of hiding it.
+  const typeOwn = (text: string) => { setOwnText(text); setContact({ whatsapp: whatsappLinkFor(text) || WHATSAPP_PREFIX }); };
 
   return (
     <div className="grid gap-5">
@@ -49,12 +56,16 @@ export function ContactEditor({ ctx, model, section, onChange, onFieldTouched }:
       </Field>
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-medium">{pick(locale, "Show WhatsApp button", "إظهار زر واتساب")}</span>
-        <Switch label={pick(locale, "Show WhatsApp button", "إظهار زر واتساب")} checked={whatsappOn} onCheckedChange={(on) => setContact({ whatsapp: on ? whatsappLinkFor(phone) : undefined })} />
+        <Switch label={pick(locale, "Show WhatsApp button", "إظهار زر واتساب")} checked={whatsappOn}
+          onCheckedChange={(on) => { setSeparate(false); setContact({ whatsapp: on ? whatsappLinkFor(phone) || WHATSAPP_PREFIX : undefined }); }} />
       </div>
       {whatsappOn && (
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm font-medium">{pick(locale, "Same as phone", "نفس رقم الهاتف")}</span>
-          <Switch label={pick(locale, "Same as phone", "نفس رقم الهاتف")} checked={sameAsPhone} onCheckedChange={(same) => setContact({ whatsapp: same ? whatsappLinkFor(phone) : link })} />
+          <Switch label={pick(locale, "Same as phone", "نفس رقم الهاتف")} checked={sameAsPhone} onCheckedChange={(same) => {
+            setSeparate(!same);
+            if (same) setContact({ whatsapp: whatsappLinkFor(phone) || WHATSAPP_PREFIX }); else typeOwn("");
+          }} />
         </div>
       )}
       {whatsappOn && !sameAsPhone && (
@@ -66,8 +77,8 @@ export function ContactEditor({ ctx, model, section, onChange, onFieldTouched }:
             autoComplete="off"
             dir="ltr"
             className="h-11 text-base"
-            value={localNumberOf(link)}
-            onChange={(event) => setContact({ whatsapp: whatsappLinkFor(event.target.value) })}
+            value={ownText}
+            onChange={(event) => typeOwn(event.target.value)}
             onBlur={onFieldTouched}
           />
         </Field>

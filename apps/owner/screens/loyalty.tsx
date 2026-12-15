@@ -182,6 +182,10 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
       <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Program", "البرنامج")}>
         <h2 className="font-semibold">{tr("Program", "البرنامج")}</h2>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={program.enabled} onChange={(event) => setProgram({ ...program, enabled: event.target.checked })} />{tr("Stamps are on", "الأختام مفعّلة")}</label>
+        {/* The box is only a choice until "Save program" is pressed; cashiers follow the saved value (e2e Dec 15: ticked, never saved, counter got loyalty_off). */}
+        {program.enabled !== settings.program.enabled && <p role="status" className="text-sm text-destructive">{program.enabled
+          ? tr("Not on yet. Press \"Save program\" below to turn stamps on for cashiers.", "لم تُفعّل بعد. اضغط \"حفظ البرنامج\" بالأسفل لتفعيل الأختام للكاشير.")
+          : tr("Still on. Press \"Save program\" below to turn stamps off.", "ما زالت مفعّلة. اضغط \"حفظ البرنامج\" بالأسفل لإيقافها.")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           {numberBox("stampsNeeded", ["Stamps for one free item", "أختام لكل هدية"], ["Use 2 to 20 stamps.", "من ٢ إلى ٢٠ ختمًا."], unitText("stamps", "ختم"),
             ["A guest gets the free item after collecting this many stamps.", "يحصل الضيف على الهدية بعد جمع هذا العدد من الأختام."])}

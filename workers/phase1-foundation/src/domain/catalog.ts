@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { getBusinessEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
@@ -376,8 +376,8 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
       const guard = entitlement.maxPageImages === null ? [] : [db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
         SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ?
           AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)
-          AND NOT EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ?)
-          AND (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) >= ?`)
+          AND NOT EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ? AND ${COUNTED_IMAGE_SQL})
+          AND (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL}) >= ?`)
         .bind(input.pageId, input.pageId, nextRevision, input.pageId, imageAssetId, input.pageId, entitlement.maxPageImages)];
       return [...guard, db.prepare(`INSERT INTO page_media_references
         (page_id, media_asset_id, reference_key, created_at) SELECT ?, ?, ?, ? WHERE EXISTS

@@ -1,9 +1,10 @@
 // Owns the dialog footer: Cancel, Done (disabled with a plain reason while invalid), and delete with an inline confirm for saved cards.
 // Excludes saving; the screen passes the validation message and performs commit, close, and delete.
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { pick, type Locale } from "../copy";
+import { subscribeUploads, uploadsInFlight } from "../fresh-uploads";
 
 export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDelete }: {
   locale: Locale;
@@ -14,9 +15,12 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
   onDelete: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  // Done waits while a photo is still uploading; otherwise the photo was left out of the save (e2e Dec 15).
+  const uploading = useSyncExternalStore(subscribeUploads, uploadsInFlight, () => 0) > 0;
   return (
     <div className="sticky bottom-0 z-10 grid shrink-0 gap-3 border-t bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {!error && uploading && <p role="status" className="text-sm text-muted-foreground">{pick(locale, "Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
       {confirming ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium">{pick(locale, "Delete this card? This cannot be undone.", "هل تريد حذف هذه البطاقة؟ لا يمكن التراجع عن ذلك.")}</p>
@@ -41,7 +45,7 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
             <Button type="button" variant="outline" className="min-h-11" onClick={onCancel}>
               {pick(locale, "Cancel", "إلغاء")}
             </Button>
-            <Button type="button" className="min-h-11" disabled={Boolean(error)} onClick={onDone}>
+            <Button type="button" className="min-h-11" disabled={Boolean(error) || uploading} onClick={onDone}>
               {pick(locale, "Done", "تم")}
             </Button>
           </div>

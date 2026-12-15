@@ -21,6 +21,7 @@ import { ProductTagsPicker } from "./product-tags-picker";
 import { SoldOutSwitch } from "./sold-out-switch";
 import { productTagsFrom, withProductTags, type ProductTag } from "./product-tags";
 import { decimalText } from "@/apps/owner/number-text";
+import { removeFreshUploads, unusedFreshUploads } from "../fresh-uploads";
 
 type Props = { ctx: EditorContext; item: string | null; context: SelectContext | null; onSaved: () => void; onCancel: () => void };
 type Loaded = { catalog: CatalogState; offers: OfferSchedule[] };
@@ -124,7 +125,13 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
       if (JSON.stringify(offer) !== JSON.stringify(initialOffer)) await syncOffer(offerDraft, offerWindow);
       onSaved();
     } catch (reason) {
-      setError(reason instanceof OwnerConflictError && reason.code === "schedule_overlap"
+      const overLimit = reason instanceof OwnerConflictError && reason.code === "image_count_limit_exceeded";
+      // A photo uploaded for this item that the refused save would have used: don't leave it stored and unused.
+      if (overLimit && imageAssetId && imageAssetId !== existing?.imageAssetId) void removeFreshUploads(ctx.businessId, ctx.pageId, unusedFreshUploads(imageAssetId, ""));
+      if (overLimit) setImageAssetId(existing?.imageAssetId ?? null);
+      setError(overLimit
+        ? pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.", "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر.")
+        : reason instanceof OwnerConflictError && reason.code === "schedule_overlap"
         ? pick(locale, "The item is saved, but another offer already covers it at these times. Change the dates or end the other offer.", "تم حفظ المنتج، لكن عرضًا آخر يشمله في هذه الأوقات. غيّر التواريخ أو أنهِ العرض الآخر.")
         : reason instanceof OwnerConflictError
         ? pick(locale, "This catalog changed in another tab. Close and open the product again.", "تغير الكتالوج في تبويب آخر. أغلق المنتج وافتحه مرة أخرى.")

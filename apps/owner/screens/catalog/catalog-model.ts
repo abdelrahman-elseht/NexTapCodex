@@ -80,8 +80,10 @@ export function duplicateProduct(product: CatalogProduct, ids = new Set<string>(
 export function validateCatalogDraft(draft: CatalogDraft, locale: Locale): Record<string, string> {
   const errors: Record<string, string> = {};
   draft.products.forEach((product) => {
-    if (!product.title.en.trim()) errors[`${product.id}:title.en`] = locale === "en" ? "English title is required." : "العنوان بالإنجليزية مطلوب.";
-    if (!product.title.ar.trim()) errors[`${product.id}:title.ar`] = locale === "en" ? "Arabic title is required." : "العنوان بالعربية مطلوب.";
+    // Items made in the page editor may have no title in the other language (filledText drops a blank one): read it as
+    // empty so the box asks for it, instead of throwing (e2e Dec 15: .trim() of a missing Arabic title blanked the Products screen).
+    if (!product.title.en?.trim()) errors[`${product.id}:title.en`] = locale === "en" ? "English title is required." : "العنوان بالإنجليزية مطلوب.";
+    if (!product.title.ar?.trim()) errors[`${product.id}:title.ar`] = locale === "en" ? "Arabic title is required." : "العنوان بالعربية مطلوب.";
     if (product.priceMinor !== null && (!Number.isInteger(product.priceMinor) || product.priceMinor < 0)) {
       errors[`${product.id}:priceMinor`] = locale === "en" ? "Price must be at least 0." : "يجب ألا يقل السعر عن 0.";
     }

@@ -11,6 +11,7 @@ import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
 import { pick, type Locale } from "../copy";
 import type { ProfileImage } from "../profile-model";
 import type { PageCurrency } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
+import { markFreshUpload, removeFreshUploads, startUpload } from "../fresh-uploads";
 
 /** `currency` is the page currency for price labels (editors/currency.ts); absent means EGP. */
 export type EditorContext = { businessId: string; pageId: string; locale: Locale; currency?: PageCurrency };
@@ -80,6 +81,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
   // The owner's crop, shown in the thumbnail while the photo is prepared and uploaded in the background.
   const [pendingUrl, setPendingUrl] = useState("");
   const uploadRun = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => () => { if (pendingUrl) URL.revokeObjectURL(pendingUrl); }, [pendingUrl]);
   const cropFile = cropStep?.file ?? null;
   const chooseButton = useRef<HTMLButtonElement>(null);
@@ -129,6 +132,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       if (uploadRun.current !== run) { URL.revokeObjectURL(preview); return; }
       setPendingUrl(preview); setOpen(false);
     }).catch(() => undefined);
+    const uploaded = startUpload();
     try {
       const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
       setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
@@ -143,6 +147,9 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
         method: "POST",
         body: payload,
       });
+      markFreshUpload(created.id);
+      // The editor was closed while this uploaded: nothing will use the photo, so don't keep it.
+      if (!mounted.current) { void removeFreshUploads(ctx.businessId, ctx.pageId, [created.id]); return; }
       setAssets(null);
       choose(created);
     } catch (error) {
@@ -150,6 +157,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
         ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
         : pick(locale, "The photo did not upload. Try a smaller photo.", "لم تُرفع الصورة. جرّب صورة أصغر."));
     } finally {
+      uploaded();
       if (uploadRun.current === run) uploadRun.current += 1;
       setBusy(false);
       setPendingUrl("");

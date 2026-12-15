@@ -5,7 +5,7 @@ import { sitePreloaderGateScript } from "../../workers/phase1-foundation/src/pro
 import { sitePreloaderStyle } from "../../workers/phase1-foundation/src/profile-ui/site/site-preloader-style";
 import { sitePageColor } from "../../workers/phase1-foundation/src/profile-ui/site/site-page-color";
 import { getBusinessTypePreset } from "../../workers/phase1-foundation/src/domain/profile-presentation";
-import { sitePalette } from "../../workers/phase1-foundation/src/profile-ui/site/site-palette";
+import { contrastRatio, sitePalette } from "../../workers/phase1-foundation/src/profile-ui/site/site-palette";
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
@@ -105,6 +105,23 @@ describe("bound site profile body", () => {
     expect(withPalette("red;}</style>", "#F2B33D")).toBe(plain);
     expect(sitePalette({ primary: "#0b3d5c", secondary: "#f2b33d" })).toMatchObject({ pageColor: "#0b3d5c" });
     expect(sitePalette(null)).toEqual({ pageColor: sitePageColor, vars: "", css: "" });
+    // the home tab's raised bubble used to stay gold and wine whatever the palette
+    expect(sitePalette({ primary: "#0b3d5c", secondary: "#f2b33d" }).css).toContain(".tab-bubble circle{fill:var(--accent)}");
+  });
+
+  it("keeps text at 4.5:1 on every seeded palette (e2e Dec 15: Terracotta and Olive ink failed)", () => {
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+    const paper = rgb("#f8f4ec");
+    const seeded: Record<string, [string, string]> = { oliveInk: ["#3f4a2b", "#c8a45d"], terracotta: ["#a4502f", "#e2b07a"], harbor: ["#1f4e6b", "#8fc1d4"], berry: ["#6b1f4a", "#e3a1c4"] };
+    for (const [name, [primary, accent]] of Object.entries(seeded)) {
+      const vars = sitePalette({ primary, secondary: accent }).vars;
+      const main = rgb(/--primary:(#[0-9a-f]{6})/.exec(vars)![1]!), bar = rgb(/--announcement:(#[0-9a-f]{6})/.exec(vars)![1]!);
+      expect(contrastRatio(main, paper), `${name} main on paper`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(main, rgb(accent)), `${name} accent on main`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(bar, paper), `${name} cream on announcement`).toBeGreaterThanOrEqual(4.5);
+    }
+    // Palettes that already pass keep their own main colour.
+    expect(sitePalette({ primary: "#6b1f4a", secondary: "#e3a1c4" }).pageColor).toBe("#6b1f4a");
   });
 
   it("paints the page colour from the first bytes in every language, and keeps it equal to site.css and the intro's panels", () => {

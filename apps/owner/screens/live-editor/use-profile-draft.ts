@@ -6,6 +6,7 @@ import { asError } from "@/apps/owner/ui";
 import type { Draft } from "@/apps/owner/types";
 import { pick, type Locale } from "./copy";
 import type { ProfileModel } from "./profile-model";
+import { removeFreshUploads, unusedFreshUploads } from "./fresh-uploads";
 import { normalizeProfileModel } from "./profile-normalize";
 import { publishEverything, publishIssueFrom, type PublishIssue } from "./publish";
 
@@ -73,15 +74,22 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
       onDraftChangedRef.current?.();
     } catch (error) {
       if (error instanceof OwnerConflictError) {
+        // Over the plan's photo limit is also a 409, but nothing changed elsewhere: say so (e2e Dec 15).
+        const overLimit = error.code === "image_count_limit_exceeded";
         try {
           const latest = await ownerGet<Draft>(businessId, pageId, "/draft");
           applyDraft(latest);
           onDraftChangedRef.current?.();
           setStatus("idle");
-          setNotice(pick(locale, 
-            "This page was changed somewhere else, so we loaded the latest version. Please make your change again.",
-            "تغيّرت هذه الصفحة في مكان آخر، لذلك حمّلنا أحدث نسخة. يرجى إجراء التغيير مرة أخرى.",
-          ));
+          setNotice(overLimit
+            ? pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
+              "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر.")
+            : pick(locale,
+              "This page was changed somewhere else, so we loaded the latest version. Please make your change again.",
+              "تغيّرت هذه الصفحة في مكان آخر، لذلك حمّلنا أحدث نسخة. يرجى إجراء التغيير مرة أخرى.",
+            ));
+          // The refused photo was uploaded for this edit only; don't leave it stored and unused.
+          if (overLimit) void removeFreshUploads(businessId, pageId, unusedFreshUploads(JSON.stringify(content), JSON.stringify(latest)));
         } catch (reloadError) {
           setStatus("error");
           setNotice(asError(reloadError).message);

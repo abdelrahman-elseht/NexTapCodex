@@ -7,7 +7,7 @@
 // plainSiteAssetHtml, storeSiteAssets, assetsSource.
 import type { Fetcher, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
-import { writeAndVerify } from "./publication-media/derivatives";
+import { DERIVATIVE_COPY_CONCURRENCY, forEachLimited, writeAndVerify } from "./publication-media/derivatives";
 
 const extensions = /\.(css|js|woff2|png|jpe?g|webp|avif|svg)$/;
 // A path this module may rename: a file of the site folder, or the cart script shared with the older public page.
@@ -172,14 +172,14 @@ const storedKeys = new Set<string>();
 /** Writes each hashed site file to R2 unless it is already there. Old files are never replaced or removed here, so pages
  *  published earlier keep loading the files they were published with. */
 export async function storeSiteAssets(bucket: R2Bucket, files: SiteAssetFile[]): Promise<void> {
-  await Promise.all(files.map(async (file) => {
+  await forEachLimited(files, DERIVATIVE_COPY_CONCURRENCY, async (file) => {
     if (storedKeys.has(file.key)) return;
     const existing = await bucket.head(file.key);
     if (!existing || existing.customMetadata?.sha256 !== file.sha256) {
       await writeAndVerify(bucket, file.key, file.bytes, file.sha256, file.contentType);
     }
     storedKeys.add(file.key);
-  }));
+  });
 }
 
 /** Reads site files from the Worker's static assets. 404 means the deployment has no such file; other failures throw. */

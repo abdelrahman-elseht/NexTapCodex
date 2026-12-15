@@ -117,7 +117,7 @@
     const itemsHTML = (friends = friendLines()) => ITEMS.length ? ITEMS.map((it, i) => { const from = fromOf(it, friends); return `
       <article class="cart-item${from ? ' has-from' : ''}" data-index="${i}">
         <button class="cart-swipe-del" type="button" data-remove tabindex="-1" aria-hidden="true"><svg class="ico ico-delete" aria-hidden="true"><use href="#site-icon-delete"/></svg>${SiteCopy.t('Delete')}</button>
-        <div class="cart-photo" data-open-item data-md-trigger aria-controls="item-sheet" tabindex="-1" style="background-image: url('${esc(cssUrl(it.photo))}')"><img class="product-photo" data-part="image" src="${esc(it.photo)}" alt="" decoding="async"></div>
+        <div class="cart-photo" data-open-item data-md-trigger aria-controls="item-sheet" tabindex="-1" ${it.photo ? `style="background-image: url('${esc(cssUrl(it.photo))}')"><img class="product-photo" data-part="image" src="${esc(it.photo)}" alt="" decoding="async">` : '><div class="product-photo" data-part="image"></div>'}</div>
         <div class="cart-item-info">
           <div class="cart-item-top">
             <div class="cart-line">
@@ -455,7 +455,7 @@
     // The cart line for an item window's choice set (the same shape for a new line and an edited one)
     const lineFrom = ({ key, name, desc, price, photo, options: selected = [], showOptions = false }) => {
       const { productId, options: keyedOptions } = SiteCartOrder.optionsFromKey(key, PRODUCTS);
-      const options = selected.length ? selected.map(option => ({ name: option.group || option.name, value: option.label || option.value, priceMinorDelta: Math.round((option.price || 0) * 100) })) : keyedOptions;
+      const options = selected.length ? selected.map(option => ({ name: option.group || option.name, value: option.label || option.value, priceMinorDelta: Math.round((option.price || 0) * 100) })) : keyedOptions.filter(option => option.value);   // no choice picked: no empty "Size:" (e2e Dec 15)
       return { key, productId, name, desc, price, photo, options, showOptions, priceMinor: Math.round(price * 100) };
     };
     // Add to cart (item window): the same product with the same options adds to its quantity
