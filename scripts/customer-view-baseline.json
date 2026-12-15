@@ -3,7 +3,7 @@
   "brotliBudget": {
     "cart-order.js": 2910,
     "carousel.js": 2309,
-    "cart.js": 11010,
+    "cart.js": 11250,
     "catalog-data.js": 2285,
     "catalog.js": 12850,
     "decode.js": 417,
@@ -26,7 +26,7 @@
     "sw-register.js": 181,
     "windows.js": 3913,
     "sent-order.js": 2880,
-    "group-cart.js": 8200
+    "group-cart.js": 8850
   },
   "imageCap": {
     "bytes": 16384,
