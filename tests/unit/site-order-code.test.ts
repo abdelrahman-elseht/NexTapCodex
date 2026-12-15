@@ -95,13 +95,15 @@ describe("order code: drawn ahead and kept", () => {
     const { readOrderCode } = await import("../../apps/owner/screens/counter/order-code-scan");
     expect(await readOrderCode(value)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", customerName: "Sara", phone: "01012345678", items: order.items, orderedAt: expect.any(Number) });
     expect(await readOrderCode("NXO2:@@@")).toBeNull();
-    // an NXO1 code (base64url) still reads; with no time, or older than 3 hours, it is refused as old (owner, Dec 15)
+    // an NXO1 code (base64url) still reads; with no time, older than 3 hours, or ahead of the reader's clock it is refused,
+    // each with its own reason (owner, Dec 15; job 7: a guest phone a day off read as "more than 3 hours old")
     const nxo1 = (extra: object) => `NXO1:j${Buffer.from(JSON.stringify({ i: order.idempotencyKey, t: "1", l: [["Tea", 2, []]], ...extra })).toString("base64url")}`;
     const minute = Math.round(Date.now() / 6e4);
     expect(await readOrderCode(nxo1({ a: minute }))).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", items: [{ name: "Tea", quantity: 2 }], orderedAt: minute * 6e4 });
-    expect(await readOrderCode(nxo1({}))).toBe("old");
+    expect(await readOrderCode(nxo1({}))).toBe("no_time");
     expect(await readOrderCode(nxo1({ a: minute - 4 * 1440 }))).toBe("old");
     expect(await readOrderCode(value, Date.now() + 4 * 36e5)).toBe("old");
+    expect(await readOrderCode(value, Date.now() - 864e5)).toBe("ahead");
   });
 
   it("carries the order's minute: the send time when known, else now, and is not drawn again for it (Dec 15)", async () => {

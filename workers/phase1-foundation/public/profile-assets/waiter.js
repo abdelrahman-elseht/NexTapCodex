@@ -17,6 +17,8 @@
   const W = ar ? {
     camera: 'وجّه الكاميرا إلى كود الطلب.', noCamera: 'لا يمكن فتح الكاميرا هنا. اسمح بالكاميرا لهذه الصفحة وحاول مرة أخرى.',
     old: 'كود الطلب هذا قديم (أكثر من 3 ساعات)، فلم يُضف. اطلب من الضيف أن يطلب مرة أخرى.',
+    ahead: 'وقت كود الطلب متقدم عن ساعة هذا الهاتف، فلم يُضف. راجع التاريخ والوقت على هاتف الضيف وعلى هذا الهاتف.',
+    noTime: 'كود الطلب هذا لا يحمل وقتًا، فلم يُضف. اطلب من الضيف أن يعيد تحميل الصفحة ويطلب مرة أخرى.',
     notMenu: 'في هذا الطلب أصناف غير موجودة في المنيو، فلم يُضف.',
     notCode: 'هذا ليس كود طلب.', added: 'أُضيف الطلب.', already: 'هذا الطلب موجود في قائمتك.', close: 'إغلاق',
     table: 'طاولة {t}', done: 'تم', reopen: 'إعادة فتح', show: 'اعرضه على الكاشير', whatsapp: 'واتساب للكاشير',
@@ -29,6 +31,8 @@
   } : {
     camera: 'Point the camera at the order code.', noCamera: 'The camera cannot open here. Allow the camera for this page and try again.',
     old: 'This order code is more than 3 hours old, so it was not added. Ask the guest to order again.',
+    ahead: "This order code's time is ahead of this phone's clock, so it was not added. Check the date and time on the guest's phone and on this one.",
+    noTime: 'This order code has no time in it, so it was not added. Ask the guest to reload the page and order again.',
     notMenu: 'This order has items that are not on the menu, so it was not added.',
     notCode: 'This is not an order code.', added: 'Order added.', already: 'This order is already in your list.', close: 'Close',
     table: 'Table {t}', done: 'Done', reopen: 'Reopen', show: 'Show to cashier', whatsapp: 'WhatsApp cashier',
@@ -65,7 +69,6 @@
     return Uint8Array.from(out);
   };
   const inflate = async (bytes) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-  const OLD = { old: true };
   const str = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
   // the order in a code, or null; the same checks as the owner app's order scan (apps/owner/screens/counter/order-code-scan.tsx)
   const decode = async (code) => {
@@ -89,9 +92,10 @@
       const i = str(value.i, 36).toLowerCase(), t = str(value.t, 12);   // one order id however its letters are cased (job 7 item 9)
       if (!/^[0-9a-fA-F-]{36}$/.test(i) || !t || !l.length || l.some(([name, qty]) => !name || !Number.isInteger(qty) || qty < 1 || qty > 99)) return null;
       // the order's minute: a code with no time, older than 3 hours or more than 15 minutes ahead of this phone's clock is
-      // refused as old (owner, Dec 15: a time limit in place of signing; src/domain/order-code-age.ts has the same numbers)
+      // refused, each with its own line (owner, Dec 15: a time limit in place of signing; src/domain/order-code-age.ts has
+      // the same numbers; job 7: a guest phone a day off read as "more than 3 hours old")
       const ot = Number(value.a) * 6e4, age = Date.now() - ot;
-      if (!(age <= 108e5 && age >= -9e5)) return OLD;
+      if (!(age <= 108e5 && age >= -9e5)) return { refused: age < -9e5 ? W.ahead : age > 108e5 ? W.old : W.noTime };
       return { i, t, n: str(value.n, 40), p: str(value.p, 40), o: str(value.o, 100), l, code, ot };
     } catch { return null; }
   };
@@ -193,7 +197,7 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}${soldOut ? `<p class="
   const take = async (text) => {
     const entry = await decode(text);
     if (!entry) return null;
-    if (entry.old) return W.old;
+    if (entry.refused) return entry.refused;
     if (!orders.some((known) => known.i === entry.i) && priced(entry).missing) return W.notMenu;
     return add(entry);
   };

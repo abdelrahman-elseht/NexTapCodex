@@ -8,9 +8,15 @@ export const ORDER_CODE_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 /** Phone clocks drift a little; a code a few minutes in the future is still the same order. */
 export const ORDER_CODE_AHEAD_MS = 15 * 60 * 1000;
 
+/** Why a code can't be taken at nowMs, or null when it can: no time in it, too old, or ahead of this clock (the guest's
+ * or this phone's clock is wrong, job 7: a day off read as "more than 3 hours old"). */
+export function orderCodeProblem(orderedAtMs: number | undefined, nowMs: number): "no_time" | "old" | "ahead" | null {
+  if (typeof orderedAtMs !== "number" || !Number.isFinite(orderedAtMs)) return "no_time";
+  const age = nowMs - orderedAtMs;
+  return age > ORDER_CODE_MAX_AGE_MS ? "old" : age < -ORDER_CODE_AHEAD_MS ? "ahead" : null;
+}
+
 /** True when an order made at orderedAtMs may still be taken at nowMs. */
 export function orderCodeFresh(orderedAtMs: number | undefined, nowMs: number): boolean {
-  if (typeof orderedAtMs !== "number" || !Number.isFinite(orderedAtMs)) return false;
-  const age = nowMs - orderedAtMs;
-  return age <= ORDER_CODE_MAX_AGE_MS && age >= -ORDER_CODE_AHEAD_MS;
+  return orderCodeProblem(orderedAtMs, nowMs) === null;
 }

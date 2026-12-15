@@ -24,7 +24,7 @@ import { orderClaim } from "./pager";
 import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { cardLink, orderStampAnswer } from "./owner-loyalty";
 import { getLateMinutes } from "../domain/late-order-settings";
-import { orderCodeFresh } from "../domain/order-code-age";
+import { orderCodeProblem } from "../domain/order-code-age";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -137,7 +137,8 @@ router.post(counter + "/orders/scan", async (context) => {
   if (!parsed.success) return context.json({ error: "invalid_order_code" }, 400);
   const order = parsed.data;
   // the time limit the owner chose in place of signing codes (domain/order-code-age.ts), against this server's clock
-  if (order.orderedAt !== undefined && !orderCodeFresh(order.orderedAt, Date.now())) return context.json({ error: "order_code_too_old" }, 422);
+  const timeProblem = order.orderedAt === undefined ? null : orderCodeProblem(order.orderedAt, Date.now());
+  if (timeProblem) return context.json({ error: timeProblem === "ahead" ? "order_code_ahead" : "order_code_too_old" }, 422);
   const lock = context.get("counterLock")!;
   const env = context.env;
   const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone FROM business_pages p

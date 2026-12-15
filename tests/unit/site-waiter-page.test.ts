@@ -114,14 +114,17 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(view.open()).toContain("60.00 EGP");
   });
 
-  it("refuses a code with no time, older than 3 hours, or from the future (owner, Dec 15)", async () => {
+  it("refuses a code with no time, older than 3 hours, or from the future, each with its own reason (owner, Dec 15; job 7)", async () => {
     const view = page();
     const tea = (a?: number) => code({ i: ID, t: "4", l: [["Tea", 1, []]], ...(a === undefined ? {} : { a }) });
     const old = "This order code is more than 3 hours old, so it was not added. Ask the guest to order again.";
-    expect(await view.take(tea())).toBe(old);
+    expect(await view.take(tea())).toBe("This order code has no time in it, so it was not added. Ask the guest to reload the page and order again.");
     expect(await view.take(tea(now() - 4 * 1440))).toBe(old);   // the test run's four-day-old code
     expect(await view.take(tea(now() - 181))).toBe(old);
-    expect(await view.take(tea(now() + 20))).toBe(old);
+    // a guest phone a day ahead used to read as "more than 3 hours old"
+    const ahead = "This order code's time is ahead of this phone's clock, so it was not added. Check the date and time on the guest's phone and on this one.";
+    expect(await view.take(tea(now() + 20))).toBe(ahead);
+    expect(await view.take(tea(now() + 1440))).toBe(ahead);
     expect(view.stored()).toBeUndefined();
     expect(await view.take(tea(now() - 170))).toBe("Order added.");
   });
