@@ -56,8 +56,8 @@ function page(stored: Record<string, string> = {}, data: unknown = siteData) {
     },
   });
   for (const file of ["profile-cart-routing.js", "site/catalog-data.js", "site/cart-order.js", "waiter.js"]) runInContext(source(file), context);
-  const take = (context as unknown as { SiteWaiterPage: { take(text: string): Promise<string | null> } }).SiteWaiterPage.take;
-  return { take, open: () => String(lists.open.innerHTML), done: () => String(lists.done.innerHTML), stored: () => store.get("nextap:waiter:cafe") };
+  const { take, paste } = (context as unknown as { SiteWaiterPage: { take(text: string): Promise<string | null>; paste(text: string): Promise<string | null> } }).SiteWaiterPage;
+  return { take, paste, open: () => String(lists.open.innerHTML), done: () => String(lists.done.innerHTML), stored: () => store.get("nextap:waiter:cafe") };
 }
 
 describe("waiter scan page: reading and pricing an order code", () => {
@@ -124,6 +124,17 @@ describe("waiter scan page: reading and pricing an order code", () => {
     await timed.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute }));
     expect(timed.open()).toContain("-3.00 EGP");   // 10% off 30
     expect(timed.open()).toContain("27.00 EGP");
+  });
+
+  it("takes a pasted code when the camera fails, with the same time and menu checks as a scan (owner, Dec 15)", async () => {
+    const view = page();
+    const text = code({ i: ID, t: "3", l: [["Tea", 1, []]], a: now() });
+    // a copy from another app can wrap the code over lines and add spaces at its ends
+    expect(await view.paste(`  ${text.slice(0, 20)}\n${text.slice(20)}\r\n `)).toBe("Order added.");
+    expect(view.open()).toContain("Table 3");
+    expect(await view.paste(code({ i: ID, t: "3", l: [["Tea", 1, []]], a: now() - 181 }))).toBe("This order code is more than 3 hours old, so it was not added. Ask the guest to order again.");
+    expect(await view.paste(code({ i: "00000000-0000-4000-8000-000000000002", t: "3", l: [["Hot chocolate", 1, []]], a: now() }))).toBe("This order has items that are not on the menu, so it was not added.");
+    expect(await view.paste("table 3, two teas")).toBeNull();
   });
 
   it("keeps only today's orders on this phone", async () => {

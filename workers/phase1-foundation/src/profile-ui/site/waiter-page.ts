@@ -61,7 +61,9 @@ dialog button{margin-top:10px}
 .qr{display:grid;place-items:center;margin:10px auto;padding:12px;background:#fff;border-radius:16px;border:2px solid var(--secondary);width:fit-content}
 .qr canvas{display:block}
 label{display:block;text-align:start;font-size:14px;margin-top:10px}
-input{display:block;width:100%;margin-top:4px;padding:12px;border:1px solid #ccc;border-radius:12px;font:inherit}
+input,textarea{display:block;width:100%;margin-top:4px;padding:12px;border:1px solid #ccc;border-radius:12px;font:inherit}
+textarea{resize:vertical}
+label.btn{margin-top:10px;text-align:center;font-size:15px}
 [hidden]{display:none!important}
 .gap{margin-top:24px}
 `;

@@ -1,4 +1,4 @@
-/* global BarcodeDetector, Blob, DecompressionStream, Response, TextDecoder, Worker, atob, clearTimeout, document, localStorage, navigator, requestAnimationFrame, setTimeout, window */
+/* global BarcodeDetector, Blob, createImageBitmap, DecompressionStream, Response, TextDecoder, Worker, atob, clearTimeout, document, localStorage, navigator, requestAnimationFrame, setTimeout, window */
 /* The waiter scan page (/b/<slug>/waiter, tier 2 and up; rendered by src/profile-ui/site/waiter-page.ts). Loads only there,
    never on a guest page. A waiter scans the order code a guest's cart shows for a table order (group-cart.js waiterCode:
    "NXO2:" + base45 of deflate-raw JSON, or "NXO1:" + base64url, 'z' deflated or 'j' plain; the JSON is
@@ -10,7 +10,8 @@
    price. Today's orders stay on this phone only (localStorage, one list per page; open on top, done below, the same order
    id once). Hand-off to the cashier: the same code shown again as a QR (the cashier scans it on this page, or with the
    owner app's order scan), or the order as a WhatsApp message to the cashier's number, kept on this phone.
-   The camera reader is the group cart's: BarcodeDetector, else the QR reader worker on a frame cut to 640 px. */
+   The camera reader is the group cart's: BarcodeDetector, else the QR reader worker on a frame cut to 640 px.
+   With no camera, a pasted code or a photo of the code (read at up to 1600 px) goes through the same checks (Dec 15). */
 (() => {
   const ar = document.documentElement.lang === 'ar';
   const W = ar ? {
@@ -23,6 +24,7 @@
     items: 'الأصناف', service: 'الخدمة', tax: 'الضريبة', total: 'الإجمالي', empty: 'لا توجد طلبات اليوم بعد.',
     cashier: 'رقم واتساب الكاشير', save: 'حفظ', change: 'تغيير رقم الكاشير', badNumber: 'اكتب رقمًا صحيحًا.',
     note: 'ملاحظة', order: 'طلب طاولة {t}', name: 'الاسم', phone: 'الرقم', offer: 'عرض',
+    paste: 'أو الصق نص الكود (من تطبيق الكاميرا مثلًا)', add: 'إضافة الطلب', photo: 'التقط صورة للكود',
   } : {
     camera: 'Point the camera at the order code.', noCamera: 'The camera cannot open here. Allow the camera for this page and try again.',
     old: 'This order code is more than 3 hours old, so it was not added. Ask the guest to order again.',
@@ -33,6 +35,7 @@
     items: 'Items', service: 'Service', tax: 'Tax', total: 'Total', empty: 'No orders yet today.',
     cashier: "Cashier's WhatsApp number", save: 'Save', change: 'Change cashier number', badNumber: 'Type a valid number.',
     note: 'Note', order: 'Table {t} order', name: 'Name', phone: 'Number', offer: 'Offer',
+    paste: "Or paste the code's text (from the phone's camera app, for example)", add: 'Add order', photo: 'Take a photo of the code',
   };
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fill = (text, t) => text.replace('{t}', t);
@@ -177,7 +180,13 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}
     if (!orders.some((known) => known.i === entry.i) && priced(entry).missing) return W.notMenu;
     return add(entry);
   };
-  globalThis.SiteWaiterPage = Object.freeze({ take });
+  // pasted text: a copy can carry line breaks or spaces at its ends; a code can itself end in a space (base45), so the
+  // text is read as it is first, then without its end spaces
+  const paste = async (text) => {
+    const code = String(text).replace(/[\r\n]/g, '').trimStart();
+    return (await take(code)) ?? (code === code.trimEnd() ? null : take(code.trimEnd()));
+  };
+  globalThis.SiteWaiterPage = Object.freeze({ take, paste });
 
   // ---- the window: scanner, the code for the cashier, the cashier's number ----
   const dialog = document.querySelector('[data-w-dialog]');
@@ -187,7 +196,8 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}
   const open = (html) => { stop(); dialog.innerHTML = `${html}<button type="button" data-w="close">${esc(W.close)}</button>`; if (!dialog.open) dialog.showModal(); };
 
   const QR_WORKER = '/profile-assets/site/assets/vendor/qr-reader-worker.js';
-  const qrReader = (failed) => {
+  // max: the frame's longest side for the QR reader worker (a photo needs more pixels than a live frame)
+  const qrReader = (failed, max = 640) => {
     if (globalThis.BarcodeDetector) {
       const detector = new BarcodeDetector({ formats: ['qr_code'] });
       return { read: async (video) => (await detector.detect(video))[0]?.rawValue || '', end() {} };
@@ -199,9 +209,9 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}
     worker.onerror = () => { answer(''); if (!heard) failed(); };
     return {
       read: (video) => new Promise((done) => {
-        const width = video.videoWidth, height = video.videoHeight;
+        const width = video.videoWidth || video.width, height = video.videoHeight || video.height;
         if (!width || !height) return done('');
-        const scale = Math.min(1, 640 / Math.max(width, height));
+        const scale = Math.min(1, max / Math.max(width, height));
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
         pen.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -211,10 +221,19 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}
       end: () => worker.terminate(),
     };
   };
+  // When the live camera fails or can't read the code (owner, Dec 15): paste the code's text, or take a photo with the
+  // phone's own camera app. Both go through take(), so the same 3-hour limit and menu checks apply.
+  const other = `<label>${esc(W.paste)}<textarea rows="3" autocomplete="off" spellcheck="false" data-w-code></textarea></label>`
+    + `<button type="button" data-w="typed">${esc(W.add)}</button><label class="btn">${esc(W.photo)}<input type="file" accept="image/*" capture="environment" hidden data-w-photo></label>`;
+  const result = (note) => { if (note) { dialog.close(); say(note); } else dialog.querySelector('[data-w-say]').textContent = W.notCode; };
+  const photo = async (file) => {
+    const one = qrReader(() => {}, 1600);
+    try { result(await take(await one.read(await createImageBitmap(file)))); } catch { result(null); } finally { one.end(); }
+  };
   const scan = async () => {
-    const noCamera = () => { stop(); open(`<p role="status">${esc(W.noCamera)}</p>`); };
+    const noCamera = () => { stop(); open(`<p role="status" data-w-say>${esc(W.noCamera)}</p>${other}`); };
     if (!navigator.mediaDevices?.getUserMedia || !(globalThis.BarcodeDetector || globalThis.Worker)) return noCamera();
-    open(`<p role="status" data-w-say>${esc(W.camera)}</p><video playsinline muted></video>`);
+    open(`<p role="status" data-w-say>${esc(W.camera)}</p><video playsinline muted></video>${other}`);
     const video = dialog.querySelector('video');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
@@ -277,12 +296,14 @@ ${missing ? `<p class="miss">${esc(W.missing)}</p>` : ''}
     if (!button) return;
     const action = button.dataset.w, entry = orders.find((known) => known.i === button.closest('[data-id]')?.dataset.id);
     if (action === 'scan') scan();
+    else if (action === 'typed') paste(dialog.querySelector('[data-w-code]').value).then(result, () => result(null));
     else if (action === 'close') dialog.close();
     else if (action === 'cashier') askCashier();
     else if (entry && action === 'toggle') { entry.done = !entry.done; save(); paint(); }
     else if (entry && action === 'show') showCode(entry);
     else if (entry && action === 'whatsapp') whatsapp(entry);
   });
+  document.addEventListener('change', (event) => { const file = event.target.closest?.('[data-w-photo]')?.files?.[0]; if (file) photo(file); });
   document.querySelector('main').insertAdjacentHTML('beforeend', `<button class="gap" type="button" data-w="cashier">${esc(W.change)}</button>`);
   paint();
 })();
