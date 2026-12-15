@@ -79,6 +79,7 @@ interface PageRow {
   published_publication_id: string | null;
   has_menu: number;
   business_type_preset_id: string;
+  timezone: string | null;
 }
 
 interface PublicationRow {
@@ -170,6 +171,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   effective.profile.catalogEnabled = entitlement.catalog;
   // The analytics pack (T3/T4): every button marked and the tap counter on the page; other tiers get neither.
   effective.profile.analyticsPageId = page.id;
+  // Checkout offers run on the café's clock (the same zone the server checks them in, routes/pager.ts), not the guest's phone.
+  effective.profile.pageTimeZone = page.timezone ?? "Africa/Cairo";
   effective.profile.analyticsActions = analyticsActionsFor(page.plan_tier, effective.profile);
   effective.profile.analyticsEnabled = tierHasFeature(page.plan_tier, "analyticsPack");
   effective.profile.waiterScan = tierHasFeature(page.plan_tier, "waiterScan");
@@ -363,7 +366,7 @@ export async function rollbackPublication(
 
 async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRow> {
   const page = await db.prepare(`SELECT p.id, p.business_id, p.slug, p.page_kind, p.template_id, p.draft_revision, p.publication_version,
-    p.published_publication_id, p.has_menu, p.business_type_preset_id, b.plan_tier,
+    p.published_publication_id, p.has_menu, p.business_type_preset_id, p.timezone, b.plan_tier,
     CASE WHEN ${operatingPageCondition("p")} THEN 1 ELSE 0 END AS operates
     FROM business_pages p JOIN businesses b ON b.id = p.business_id
     WHERE p.id = ? AND p.business_id = ? AND p.deleted_at IS NULL AND p.availability_state != 'takedown' AND b.status = 'active'`)

@@ -86,6 +86,9 @@ describe("site settings carry switched-on offers", () => {
   it("carries the owner's best-only choice, and accepts only a yes or no for it", () => {
     expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver], orderDealsBestOnly: true }).charges).toMatchObject({ best: 1 });
     expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver] }).charges).not.toHaveProperty("best");
+    // the café's time zone rides with the deals, so the phone checks their days and hours on the café's clock (job 7 item 6)
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver], pageTimeZone: "Africa/Cairo" }).charges).toMatchObject({ tz: "Africa/Cairo" });
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [], pageTimeZone: "Africa/Cairo" }).charges).not.toHaveProperty("tz");
     expect(() => validateOrderDealsBestOnly(undefined)).not.toThrow();
     expect(() => validateOrderDealsBestOnly(false)).not.toThrow();
     expect(() => validateOrderDealsBestOnly("yes")).toThrow();

@@ -81,7 +81,9 @@
       priceMinor: Math.round(unitPrice(it) * 100),
       options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${(option.priceMinorDelta / 100).toFixed(2)} ${CURRENCY})` : option.value })),
     }));
-    const orderAmounts = m => SiteCartOrder.amounts(validItems(), CHARGES, SEGMENTS[m].id);
+    // Offers run on the café's clock (CHARGES.tz), not the phone's: a Date whose own hours and day read the café's time.
+    const cafeNow = () => { try { const d = new Date(new Date().toLocaleString('sv', { timeZone: CHARGES.tz, hourCycle: 'h23' }).replace(' ', 'T')); if (+d) return d; } catch {} return new Date(); };
+    const orderAmounts = m => SiteCartOrder.amounts(validItems(), CHARGES, SEGMENTS[m].id, cafeNow());
     // an applied owner offer's name, as the WhatsApp text writes it
     const dealText = d => SiteCartOrder.dealLabel(d, SiteCartOrder.words(language));
     const totalOf = m => orderAmounts(m).totalMinor / 100;

@@ -138,6 +138,19 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(timed.open()).toContain("27.00 EGP");
   });
 
+  it("checks an offer's hours on the café's clock, not the phone's (job 7 item 6)", async () => {
+    // a café far from this phone's zone: a one-minute window two hours ago on the café's clock
+    const tz = "Pacific/Kiritimati";
+    const minute = Math.round((Date.now() - 2 * 36e5) / 6e4);
+    const [h, m] = new Date(minute * 6e4).toLocaleString("en-GB", { timeZone: tz, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).split(":").map(Number);
+    const deals = [{ id: "d3", on: true, kind: "order_off", pct: 10, hours: [h! * 60 + m!, (h! * 60 + m! + 1) % 1440] }];
+    const data = { ...siteData, settings: { ...siteData.settings, charges: { onsite: { servicePercent: 0, taxPercent: 0 }, deals, tz } } };
+    const view = page({}, data);
+    await view.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute }));
+    expect(view.open()).toContain("-3.00 EGP");
+    expect(view.open()).toContain("27.00 EGP");
+  });
+
   it("takes a pasted code when the camera fails, with the same time and menu checks as a scan (owner, Dec 15)", async () => {
     const view = page();
     const text = code({ i: ID, t: "3", l: [["Tea", 1, []]], a: now() });

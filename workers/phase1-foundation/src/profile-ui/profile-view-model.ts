@@ -115,6 +115,8 @@ export interface BusinessProfileViewModel {
   orderDealsBestOnly?: boolean;
   /** Stable published page identifier used only for tap summaries. */
   analyticsPageId?: string;
+  /** The page's IANA time zone (business_pages.timezone); checkout offers run on this clock. Set at publish. */
+  pageTimeZone?: string;
   /** Action keys marked for the tap counter: every button on a T3/T4 page (analytics pack), none otherwise. */
   analyticsActions?: string[];
   /** True on a T3/T4 page (analytics pack): the tap counter loads and counts buttons and menu items. */

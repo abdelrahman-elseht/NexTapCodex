@@ -19,7 +19,9 @@ export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSetti
   // Item offers counted "after other discounts" go last: cart-order.js applies deals in this order.
   const deals = minAfterOffersLast((model.orderDeals ?? []).filter((deal) => deal.on && !dealHasEnded(deal, new Date())));
   // best: 1 when the owner unticked "whole-order discounts add up" (cart-order.js then keeps only the biggest one)
-  const charges: SiteCartSettings["charges"] = deals.length ? { ...model.orderCharges, deals, ...(model.orderDealsBestOnly ? { best: 1 as const } : {}) } : model.orderCharges ?? null;
+  // tz: the café's time zone, so an offer's days and hours follow the café's clock, not the guest's phone (cart.js cafeNow)
+  const charges: SiteCartSettings["charges"] = deals.length ? { ...model.orderCharges, deals, ...(model.orderDealsBestOnly ? { best: 1 as const } : {}),
+    ...(model.pageTimeZone ? { tz: model.pageTimeZone } : {}) } : model.orderCharges ?? null;
   return {
     orderModes: ORDER_MODE_ORDER.filter((id) => offered.includes(id)).map((id) => ({ id, label: ORDER_MODE_LABELS[id] })),
     charges,

@@ -130,13 +130,18 @@
     // the item or a choice sold out now (the live page's flag): kept on the card with a warning, left out of the total (job 7 item 5)
     return { name, qty, options, productId: item.id, priceMinor: price, ...(out ? { soldOut: true } : {}) };
   };
+  // The order's time on the café's clock (charges.tz), as the guest's cart checked its offers (cart.js cafeNow)
+  const cafeTime = (ms, tz) => {
+    try { const d = new Date(new Date(ms).toLocaleString('sv', { timeZone: tz, hourCycle: 'h23' }).replace(' ', 'T')); if (+d) return d; } catch {}
+    return new Date(ms);
+  };
   const priced = (entry) => {
     const lines = entry.l.map(priceLine);
     const known = lines.filter((line) => !line.missing && !line.soldOut);
     const charges = raw.settings?.charges || null;
     let sums = null;
     if (order && known.length) {
-      const computed = order.amounts(known.map((line) => ({ productId: line.productId, priceMinor: line.priceMinor, qty: line.qty })), charges, 'dine_in', new Date(entry.ot || entry.at));
+      const computed = order.amounts(known.map((line) => ({ productId: line.productId, priceMinor: line.priceMinor, qty: line.qty })), charges, 'dine_in', cafeTime(entry.ot || entry.at, charges?.tz));
       sums = { rows: order.chargeRows(charges, 'dine_in', computed), total: computed.totalMinor };
     }
     return { lines, sums, missing: lines.some((line) => line.missing), soldOut: lines.some((line) => line.soldOut) };
