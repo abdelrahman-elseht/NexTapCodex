@@ -97,7 +97,7 @@ export interface StaffPlanTier {
   revision: number;
   imageUsage: number;
   imageLimit: number | null;
-  entitlements: { catalog: boolean; cart: boolean; canChoosePalette: boolean; maxPageImages: number | null } | null;
+  entitlements: { catalog: boolean; cart: boolean; maxPageImages: number | null } | null;
   /** After a change: each live page republished for the new tier, or the error that kept its old version. */
   republished?: Array<{ pageId: string; republished: boolean; error?: string }>;
 }

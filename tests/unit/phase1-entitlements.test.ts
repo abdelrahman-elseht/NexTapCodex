@@ -6,14 +6,14 @@ describe("business plan entitlements", () => {
     ["T1", false, 35], ["T2", true, 65], ["T3", true, 135], ["T4", true, null],
   ] as const)("maps %s to its catalog and page image entitlements", (tier, catalog, maxPageImages) => {
     expect(getEntitlements(tier)).toMatchObject({
-      planTier: tier, catalog, cart: catalog, canChoosePalette: tier === "T3" || tier === "T4", maxPageImages,
+      planTier: tier, catalog, cart: catalog, maxPageImages,
     });
   });
 
   it.each([
     ["T1", []],
     ["T2", ["catalog", "cart", "offers", "groupOrders", "waiterScan"]],
-    ["T3", ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack", "palette"]],
+    ["T3", ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack"]],
     ["T4", [...planFeatures]],
   ] as const)("gives %s exactly its tier plan features", (tier, expected) => {
     const features = getEntitlements(tier).features;

@@ -15,6 +15,8 @@ export interface BusinessBrandSettings {
   /** The profile QR look (domain/qr-style.ts); the default when none is stored. */
   qrStyle: QrStyle;
   updatedAt: string;
+  /** When the owner made their one palette pick (domain/palettes.ts chooseOwnerPalette); null until then. */
+  ownerPaletteChosenAt: string | null;
 }
 
 interface BusinessBrandSettingsRow {
@@ -25,13 +27,14 @@ interface BusinessBrandSettingsRow {
   cover_media_asset_id: string | null;
   qr_style_json: string | null;
   updated_at: string;
+  owner_palette_chosen_at: string | null;
 }
 
 export async function getBusinessBrandSettings(db: D1Database, businessId: string): Promise<BusinessBrandSettings> {
   assertBusinessId(businessId);
   await ensureBusinessBrandSettings(db, businessId);
   const row = await db.prepare(`SELECT business_id, revision, palette_id, logo_media_asset_id,
-      cover_media_asset_id, qr_style_json, updated_at FROM business_brand_settings WHERE business_id = ?`)
+      cover_media_asset_id, qr_style_json, updated_at, owner_palette_chosen_at FROM business_brand_settings WHERE business_id = ?`)
     .bind(businessId).first<BusinessBrandSettingsRow>();
   if (!row) throw new DomainError("business_not_found", 404);
   const storedPaletteId = row.palette_id;
@@ -161,5 +164,6 @@ function mapSettings(row: BusinessBrandSettingsRow, paletteId: string): Business
     coverAssetId: row.cover_media_asset_id,
     qrStyle: storedQrStyle(row.qr_style_json),
     updatedAt: row.updated_at,
+    ownerPaletteChosenAt: row.owner_palette_chosen_at ?? null,
   };
 }

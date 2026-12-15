@@ -95,32 +95,41 @@ export async function archiveProfilePalette(db: D1Database, input: {
   return (await getProfilePalette(db, input.id))!;
 }
 
-export async function assignBusinessPalette(db: D1Database, input: {
-  businessId: string; expectedRevision: number; paletteId: string; actorId: string; requireActive?: boolean;
-}): Promise<{ businessId: string; revision: number; paletteId: string; updatedAt: string }> {
+/**
+ * The owner's one palette pick, made while first building the page (owner decision 2026-12-15). It works on every tier,
+ * once: a second pick is refused with palette_already_chosen, and from then on only staff change the palette (staff brand
+ * editor, domain/staff-brand.ts), which leaves owner_palette_chosen_at as it is.
+ */
+export async function chooseOwnerPalette(db: D1Database, input: {
+  businessId: string; expectedRevision: number; paletteId: string; actorId: string;
+}): Promise<{ businessId: string; revision: number; paletteId: string; updatedAt: string; ownerPaletteChosenAt: string }> {
   validateRevision(input.expectedRevision);
   if (!input.actorId.trim()) throw new DomainError("invalid_actor", 400);
   const palette = await getProfilePalette(db, input.paletteId);
-  if (!palette || (input.requireActive !== false && palette.status !== "active")) throw new DomainError("palette_not_available", 409);
+  if (!palette || palette.status !== "active") throw new DomainError("palette_not_available", 409);
   const now = new Date().toISOString();
   const writes = await db.batch([
     db.prepare(`INSERT OR IGNORE INTO business_brand_settings (business_id,palette_id,updated_at)
       SELECT id,'default',? FROM businesses WHERE id=?`).bind(now, input.businessId),
-    db.prepare(`UPDATE business_brand_settings SET palette_id=?,revision=revision+1,updated_at=? WHERE business_id=? AND revision=?`)
-      .bind(input.paletteId, now, input.businessId, input.expectedRevision),
+    db.prepare(`UPDATE business_brand_settings SET palette_id=?,owner_palette_chosen_at=?,revision=revision+1,updated_at=?
+      WHERE business_id=? AND revision=? AND owner_palette_chosen_at IS NULL`)
+      .bind(input.paletteId, now, now, input.businessId, input.expectedRevision),
     db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
-      SELECT ?,?,'business.palette.assign',?,'business_brand_settings',?,'succeeded',?,? WHERE changes()=1`)
+      SELECT ?,?,'business.palette.owner_choose',?,'business_brand_settings',?,'succeeded',?,? WHERE changes()=1`)
       .bind(crypto.randomUUID(), input.actorId, input.businessId, input.businessId,
         JSON.stringify({ paletteId: input.paletteId, revision: input.expectedRevision + 1 }), now),
   ]);
   if (writes.some((write) => !write.success)) throw new DomainError("palette_assignment_failed", 503);
   if (writes[1]?.meta.changes !== 1) {
-    const exists = await db.prepare("SELECT revision FROM business_brand_settings WHERE business_id=?").bind(input.businessId).first<{ revision: number }>();
-    if (!exists) throw new DomainError("business_not_found", 404);
+    const row = await db.prepare("SELECT revision,owner_palette_chosen_at FROM business_brand_settings WHERE business_id=?")
+      .bind(input.businessId).first<{ revision: number; owner_palette_chosen_at: string | null }>();
+    if (!row) throw new DomainError("business_not_found", 404);
+    if (row.owner_palette_chosen_at) throw new DomainError("palette_already_chosen", 409);
     throw new DomainError("revision_conflict", 409);
   }
   if (writes[2]?.meta.changes !== 1) throw new DomainError("palette_audit_failed", 503);
-  return { businessId: input.businessId, revision: input.expectedRevision + 1, paletteId: input.paletteId, updatedAt: now };
+  return { businessId: input.businessId, revision: input.expectedRevision + 1, paletteId: input.paletteId, updatedAt: now,
+    ownerPaletteChosenAt: now };
 }
 
 function validatePaletteInput(input: { nameEn: string; nameAr: string; primaryColor: string; secondaryColor: string; actorId: string }): void {

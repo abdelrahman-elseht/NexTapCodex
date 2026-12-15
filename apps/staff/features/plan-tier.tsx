@@ -65,7 +65,7 @@ export function PlanTierForm({ value, businessId, locale, savedText, onSaved }: 
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">{ar ? "الحالية:" : "Current:"}</span>
       <Badge variant={value.tier === null ? "outline" : "default"}>{value.tier === null ? (ar ? "غير محددة" : "Not assigned") : `${ar ? "الفئة" : "Tier"} ${value.tier}`}</Badge>
-      <span className="text-muted-foreground tabular-nums">{ar ? "الصور" : "Images"}: {value.imageUsage} / {value.imageLimit ?? "∞"}</span>
+      <span className="text-muted-foreground tabular-nums">{ar ? "الصور في أكثر الصفحات صوراً" : "Images on the fullest page"}: {value.imageUsage} / {value.imageLimit ?? "∞"}</span>
     </div>
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-sm font-medium">{ar ? "اختر الفئة" : "Choose tier"}</legend>

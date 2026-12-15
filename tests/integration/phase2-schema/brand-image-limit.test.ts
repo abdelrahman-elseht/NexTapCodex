@@ -1,6 +1,7 @@
-// Covers how the business logo and cover meet the tier image limit (Dec 15 check): the limit counts the distinct photos a
-// page uses (page_media_references); the logo and cover live in business_brand_settings and add nothing to a page's count
-// or to the plan usage total. Excludes the upload itself (R2), which only reaches this through addPageMediaReference.
+// Covers which photos meet the tier image limit (Dec 15 checks): the limit counts the distinct photos a page uses
+// (page_media_references), gallery and location (branch) photos and offer photos and stickers included; the logo and cover
+// live in business_brand_settings and add nothing; Plan & usage shows the fullest page's count. Excludes the upload itself
+// (R2), which only reaches this through addPageMediaReference.
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,10 +9,12 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { updateBusinessBrandSettings, getBusinessBrandSettings } from "../../../workers/phase1-foundation/src/domain/staff-brand";
 import { addPageMediaReference, countDistinctPageImages } from "../../../workers/phase1-foundation/src/domain/media";
 import { getBusinessPlanUsage } from "../../../workers/phase1-foundation/src/domain/entitlements";
+import { createSection } from "../../../workers/phase1-foundation/src/domain/drafts";
+import { cancelSchedule, saveScheduleDraft } from "../../../workers/phase1-foundation/src/domain/schedules";
 
 const migrationDirectory = resolve("infra/cloudflare/d1/migrations");
 
-describe("logo and cover against the tier image limit", () => {
+describe("photos against the tier image limit", () => {
   let miniflare: Miniflare;
   let db: D1Database;
   const scope = { actorId: "owner-1", businessId: "limit-biz", pageId: "limit-page" };
@@ -58,5 +61,54 @@ describe("logo and cover against the tier image limit", () => {
     await updateBusinessBrandSettings(db, { businessId: "limit-biz", expectedRevision: brand.revision + 1, paletteId: brand.paletteId,
       logoAssetId: "photo-0", coverAssetId: null, actorId: "staff-1" });
     expect(await countDistinctPageImages(db, "limit-page")).toBe(35);
+  });
+
+  it("counts gallery and location photos saved in the page sections", async () => {
+    await createSection(db, { pageId: "limit-page", businessId: "limit-biz", sectionKind: "profile-view", position: 0, expectedRevision: 1,
+      actorId: "owner-1", content: {
+        gallery: [{ src: "", alt: "Room", mediaAssetId: "photo-0", extras: [{ src: "", alt: "Bar", mediaAssetId: "photo-1" }] }],
+        branches: [{ id: "main", name: "Main", address: "Street", image: { src: "", alt: "Front", mediaAssetId: "photo-2" } }],
+      } });
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(3);
+    expect(await getBusinessPlanUsage(db, "limit-biz")).toMatchObject({ imageUsage: 3 });
+  });
+
+  it("counts an offer's photo and sticker, refuses one over the limit and frees them when the offer is cancelled", async () => {
+    await db.batch([
+      db.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('limit-page',1,'now')"),
+      db.prepare(`INSERT INTO catalog_products(id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position)
+        VALUES ('tea','limit-page','tea',?,'[]',100,1,1,0)`).bind(JSON.stringify({ en: "Tea", ar: "شاي" })),
+    ]);
+    for (let i = 0; i < 33; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:profile:${i}`);
+    const offer = (id: string, draft: Record<string, unknown>, expectedRevision = 0, expectedGeneration = 0) => saveScheduleDraft(db, {
+      businessId: "limit-biz", pageId: "limit-page", actorId: "owner-1", id, kind: "offer", expectedRevision, expectedGeneration,
+      timezone: "Africa/Cairo", allDay: false, startsAtUtc: "2030-01-01T08:00:00.000Z", endsAtUtc: "2030-01-02T08:00:00.000Z",
+      draft: { productIds: ["tea"], discount: { type: "percent", value: 10 }, ...draft }, updatedAt: new Date().toISOString(),
+      idempotencyKey: `${id}-${expectedRevision}-${JSON.stringify(draft)}` });
+    const saved = await offer("breakfast", { imageAssetId: "photo-33", stickerAssetId: "photo-34" });
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(35);
+    // Saving the same offer again with its own photos is not counted twice; a third new photo is over the tier 1 limit.
+    const again = await offer("breakfast", { imageAssetId: "photo-33", stickerAssetId: "photo-34", description: "Same photos" }, saved.revision, saved.generation);
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(35);
+    await expect(offer("lunch", { imageAssetId: "photo-35" })).rejects.toMatchObject({ code: "image_count_limit_exceeded" });
+    await expect(offer("dinner", { imageAssetId: "someone-else" })).rejects.toMatchObject({ code: "media_reference_invalid" });
+
+    await cancelSchedule(db, { businessId: "limit-biz", pageId: "limit-page", actorId: "owner-1", id: "breakfast",
+      expectedRevision: again.revision, expectedGeneration: again.generation, cancelledAt: new Date().toISOString(), idempotencyKey: "cancel-breakfast" });
+    expect(await countDistinctPageImages(db, "limit-page")).toBe(33);
+  });
+
+  it("shows the fullest page's count in Plan & usage, not all pages added up", async () => {
+    await db.prepare(`INSERT INTO business_pages (id,business_id,page_kind,parent_page_id,title,slug,created_at,updated_at)
+      VALUES ('second-page','limit-biz','branch','limit-page','Second','second-page','now','now')`).run();
+    const insert = db.prepare(`INSERT INTO media_assets
+      (id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
+      VALUES (?,'limit-biz','second-page','private','original',?,'image/avif',1,?,'now')`);
+    await db.batch(Array.from({ length: 10 }, (_, i) => insert.bind(`second-${i}`, `private/limit-biz/second-page/second-${i}`, "b".repeat(64))));
+    for (let i = 0; i < 35; i += 1) await addPageMediaReference(env(), scope, `photo-${i}`, `section:profile:${i}`);
+    for (let i = 0; i < 10; i += 1) {
+      await addPageMediaReference(env(), { ...scope, pageId: "second-page" }, `second-${i}`, `section:profile:${i}`);
+    }
+    expect(await getBusinessPlanUsage(db, "limit-biz")).toMatchObject({ imageUsage: 35, imageLimit: 35 });
   });
 });

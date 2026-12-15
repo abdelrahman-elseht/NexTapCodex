@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../../../workers/phase1-foundation/src/index";
 import type { Env } from "../../../../workers/phase1-foundation/src/env";
+import { updateBusinessBrandSettings } from "../../../../workers/phase1-foundation/src/domain/staff-brand";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headers = { "content-type": "application/json", "x-local-test-owner": "catalog-owner",
@@ -83,34 +84,43 @@ describe("owner catalog definitions and custom fields contract", () => {
     }
   });
 
-  it("allows owners to choose active palettes only at tiers T3 and T4", async () => {
-    await env.DB.prepare(`INSERT INTO profile_palettes
-      (id,name_en,name_ar,primary_color,secondary_color,status,revision,created_at,created_by,updated_at,updated_by)
-      VALUES ('owner-choice','Choice','اختيار','#112233','#AABBCC','active',1,'now','staff','now','staff')`).run();
+  it("lets the owner pick an active palette once on any tier, then only staff change it", async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO profile_palettes
+        (id,name_en,name_ar,primary_color,secondary_color,status,revision,created_at,created_by,updated_at,updated_by)
+        VALUES ('owner-choice','Choice','اختيار','#112233','#AABBCC','active',1,'now','staff','now','staff')`),
+      env.DB.prepare(`INSERT INTO profile_palettes
+        (id,name_en,name_ar,primary_color,secondary_color,status,revision,created_at,created_by,updated_at,updated_by)
+        VALUES ('old-choice','Old','قديم','#445566','#DDEEFF','archived',1,'now','staff','now','staff')`),
+      env.DB.prepare("UPDATE businesses SET plan_tier='T1' WHERE id='b'"),
+    ]);
+    const put = (paletteId: string, expectedRevision: number) => app.request("/owner/businesses/b/palette", { method: "PUT", headers,
+      body: JSON.stringify({ expectedRevision, paletteId }) }, env);
     const choices = await app.request("/owner/businesses/b/profile-palettes", { headers }, env);
     expect(choices.status).toBe(200);
-    expect(await choices.json()).toMatchObject({ palettes: expect.arrayContaining([expect.objectContaining({ id: "owner-choice" })]) });
-    for (const tier of ["T1", "T2"] as const) {
-      await env.DB.prepare("UPDATE businesses SET plan_tier=? WHERE id='b'").bind(tier).run();
-      const denied = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
-        body: JSON.stringify({ expectedRevision: 1, paletteId: "owner-choice" }) }, env);
-      expect(denied.status).toBe(403);
-      expect(await denied.json()).toMatchObject({ error: "feature_not_entitled", requiredTier: 3 });
-    }
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='b'").run();
-    const tier3 = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 1, paletteId: "owner-choice" }) }, env);
-    expect(tier3.status).toBe(200);
-    await expect(env.DB.prepare("SELECT operation,entity_id FROM audit_events WHERE operation='business.palette.assign'").first())
-      .resolves.toMatchObject({ operation: "business.palette.assign", entity_id: "b" });
-    await env.DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='b'").run();
-    const tier4 = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 2, paletteId: "default" }) }, env);
-    expect(tier4.status).toBe(200);
-    await env.DB.prepare("UPDATE profile_palettes SET status='archived' WHERE id='owner-choice'").run();
-    const archived = await app.request("/owner/businesses/b/palette", { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 3, paletteId: "owner-choice" }) }, env);
+    expect(await choices.json()).toMatchObject({ canChoose: true, brand: { ownerPaletteChosenAt: null },
+      palettes: expect.arrayContaining([expect.objectContaining({ id: "owner-choice" })]) });
+
+    const archived = await put("old-choice", 1);
     expect(archived.status).toBe(409);
+    expect(await archived.json()).toMatchObject({ error: "palette_not_available" });
+
+    const first = await put("owner-choice", 1);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ paletteId: "owner-choice", revision: 2, ownerPaletteChosenAt: expect.any(String) });
+    await expect(env.DB.prepare("SELECT operation,entity_id FROM audit_events WHERE operation='business.palette.owner_choose'").first())
+      .resolves.toMatchObject({ entity_id: "b" });
+    expect(await (await app.request("/owner/businesses/b/profile-palettes", { headers }, env)).json())
+      .toMatchObject({ canChoose: false, brand: { paletteId: "owner-choice", ownerPaletteChosenAt: expect.any(String) } });
+
+    const second = await put("default", 2);
+    expect(second.status).toBe(409);
+    expect(await second.json()).toMatchObject({ error: "palette_already_chosen" });
+
+    const staffChange = await updateBusinessBrandSettings(env.DB, { businessId: "b", expectedRevision: 2, paletteId: "default",
+      logoAssetId: null, coverAssetId: null, actorId: "staff" });
+    expect(staffChange).toMatchObject({ paletteId: "default", revision: 3, ownerPaletteChosenAt: expect.any(String) });
+    expect((await put("owner-choice", 3)).status).toBe(409);
   });
 
   it("keeps blank, copied, linked, and unlinked branch catalogs behind revision fences", async () => {

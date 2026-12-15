@@ -17,7 +17,7 @@ import { publishPage } from "../domain/publication";
 import { getProgram } from "../domain/loyalty";
 import { pageLoyalty } from "../domain/loyalty-page-line";
 import { quoteCsvCell } from "./csv";
-import { getBusinessPlanUsage, requireBusinessFeature } from "../domain/entitlements";
+import { getBusinessPlanUsage } from "../domain/entitlements";
 import collaboratorsRoutes from "./owner-collaborators";
 import catalogRoutes from "./owner-catalog";
 import scheduleRoutes from "./owner-schedules";
@@ -26,7 +26,7 @@ import loyaltyRoutes from "./owner-loyalty";
 import counterRoutes from "./owner-counter";
 import mediaRoutes from "./owner-media";
 import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
-import { assignBusinessPalette, listProfilePalettes } from "../domain/palettes";
+import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
 import { getBusinessBrandSettings } from "../domain/staff-brand";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows, offerMediaIds, previewCatalogMedia } from "../domain/publication-media";
@@ -80,11 +80,13 @@ router.get("/owner/businesses/:businessId/profile-palettes", async (context) => 
   const actor = context.get("ownerActor");
   if (!actor) return context.json({ error: "unauthorized" }, 401);
   const businessId = context.req.param("businessId") ?? "";
-  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
-    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, businessId).first<{ allowed: number }>();
+  const membership = await context.env.DB.prepare(`SELECT membership_kind AS kind FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, businessId).first<{ kind: string }>();
   if (!membership) return context.json({ error: "forbidden" }, 403);
-  return context.json({ palettes: await listProfilePalettes(context.env.DB, true),
-    brand: await getBusinessBrandSettings(context.env.DB, businessId) });
+  const brand = await getBusinessBrandSettings(context.env.DB, businessId);
+  // canChoose: the owner (not a collaborator) has not made their one pick yet; after it, only staff change the palette.
+  return context.json({ palettes: await listProfilePalettes(context.env.DB, true), brand,
+    canChoose: membership.kind === "owner" && brand.ownerPaletteChosenAt === null });
 });
 
 router.get("/owner/businesses/:businessId/business-type-presets", async (context) => {
@@ -105,10 +107,9 @@ router.put("/owner/businesses/:businessId/palette", async (context) => {
   const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
     WHERE identity_id=? AND business_id=? AND membership_kind='owner' AND active=1`).bind(actor.identityId, businessId).first();
   if (!membership) return context.json({ error: "forbidden" }, 403);
-  // Palette choice is a tier 3 feature: below it the owner app reads the same feature_not_entitled as every other lock.
-  await requireBusinessFeature(context.env.DB, businessId, "palette");
+  // Any tier, once (owner decision 2026-12-15): a second pick answers palette_already_chosen; staff change it after that.
   const body = await input(context, z.object({ expectedRevision: revision, paletteId: identifier }).strict());
-  return context.json(await assignBusinessPalette(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
+  return context.json(await chooseOwnerPalette(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
 });
 
 // Invitation redemption is the only pre-mapping path: authority comes from a verified Access assertion (or, in local test auth only, the local owner headers).

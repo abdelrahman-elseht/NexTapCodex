@@ -20,6 +20,7 @@ import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setS
 import { pageCurrency } from "./editors/currency";
 import { isMovableSection, type ProfileModel } from "./profile-model";
 import { SampleNote } from "./sample-note";
+import { OwnerPlanPalette } from "@/apps/owner/plan-palette";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { pick } from "./copy";
@@ -222,6 +223,8 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           </div>
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col md:w-[390px] md:flex-none">
+            {/* The owner's one-time colour pick while building the page; gone after the pick (staff change it later). */}
+            <OwnerPlanPalette key={businessId} businessId={businessId} locale={locale} variant="editor" onChosen={() => reloadPreviews()} />
             <SampleNote
               locale={locale}
               mode={mode}

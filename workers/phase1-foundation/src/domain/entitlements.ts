@@ -6,17 +6,18 @@ export type PlanTier = "T1" | "T2" | "T3" | "T4";
 /**
  * What a tier gets (owner tier plan, Dec 14 2026). One list, read by the server, publication and the owner app.
  * T1 home page only; T2 menu, cart, offers, group orders and the waiter scan page (dine-in) with WhatsApp delivery and
- * pickup; T3 adds live orders to the cashier with the ring and the analytics pack, plus palette choice; T4 adds loyalty
- * and the staff extras (cashiers with PINs, waiter table sections, ringing on several phones, late badge, order limits).
+ * pickup; T3 adds live orders to the cashier with the ring and the analytics pack; T4 adds loyalty and the staff extras
+ * (cashiers with PINs, waiter table sections, ringing on several phones, late badge, order limits). The palette is not a
+ * tier feature (owner decision 2026-12-15): the owner picks it once on any tier, then staff change it (domain/palettes.ts).
  */
 export const planFeatures = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack",
-  "palette", "loyalty", "staffExtras"] as const;
+  "loyalty", "staffExtras"] as const;
 export type PlanFeature = typeof planFeatures[number];
 
 /** The lowest tier that includes each feature; every tier above it has it too. */
 const featureFromTier: Record<PlanFeature, 1 | 2 | 3 | 4> = {
   catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2,
-  cashierRing: 3, analyticsPack: 3, palette: 3,
+  cashierRing: 3, analyticsPack: 3,
   loyalty: 4, staffExtras: 4,
 };
 
@@ -24,7 +25,6 @@ export interface PlanEntitlements {
   planTier: PlanTier;
   catalog: boolean;
   cart: boolean;
-  canChoosePalette: boolean;
   maxPageImages: number | null;
   features: Readonly<Record<PlanFeature, boolean>>;
 }
@@ -34,7 +34,7 @@ const imageLimits: Record<PlanTier, number | null> = { T1: 35, T2: 65, T3: 135, 
 function buildPlan(planTier: PlanTier): PlanEntitlements {
   const tier = Number(planTier.slice(1));
   const features = Object.freeze(Object.fromEntries(planFeatures.map((feature) => [feature, tier >= featureFromTier[feature]])) as Record<PlanFeature, boolean>);
-  return Object.freeze({ planTier, catalog: features.catalog, cart: features.cart, canChoosePalette: features.palette,
+  return Object.freeze({ planTier, catalog: features.catalog, cart: features.cart,
     maxPageImages: imageLimits[planTier], features });
 }
 
@@ -82,9 +82,10 @@ export async function getBusinessEntitlements(db: D1Database, businessId: string
   return getEntitlements(business.plan_tier);
 }
 
+/** The plan and image use; imageUsage is the fullest page's distinct images, since the limit is per page (owner OK 2026-12-15). */
 export async function getBusinessPlanUsage(db: D1Database, businessId: string) {
   const row = await db.prepare(`SELECT b.plan_tier AS planTier,b.revision,
-      (SELECT COALESCE(SUM(page_usage.image_count),0) FROM (
+      (SELECT COALESCE(MAX(page_usage.image_count),0) FROM (
         SELECT r.page_id,COUNT(DISTINCT r.media_asset_id) AS image_count FROM page_media_references r
         JOIN business_pages p ON p.id=r.page_id WHERE p.business_id=b.id GROUP BY r.page_id
       ) page_usage) AS imageUsage

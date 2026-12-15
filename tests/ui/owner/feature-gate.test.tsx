@@ -1,7 +1,7 @@
 // Covers the owner app's tier locks: every feature locked below its tier and open from it, the same tiers as the Worker,
 // what FeatureGate shows while the plan loads, below the tier and at it, and that the menu and loyalty screens sit behind
 // their gates. Excludes the plan read and FeatureLock text (tests/unit/owner-plan-features.test.ts) and the Worker's own
-// refusals (integration suites, owner-catalog for the palette).
+// refusals (integration suites).
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,7 @@ vi.mock("@/apps/owner/api", async (original) => ({
   ownerRequest: (path: string) => request.fn(path),
 }));
 
-const order: PlanFeature[] = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack", "palette", "loyalty", "staffExtras"];
+const order: PlanFeature[] = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack", "loyalty", "staffExtras"];
 function planAt(tier: number): PlanFeatureState {
   const features = Object.fromEntries(order.map((feature) => [feature, defaultFeatureTiers[feature] <= tier]));
   return { tier, features, featureTiers: { ...defaultFeatureTiers } };

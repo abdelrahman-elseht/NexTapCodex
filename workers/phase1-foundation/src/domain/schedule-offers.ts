@@ -56,3 +56,21 @@ export function offerProductIds(draft: unknown): string[] {
   }
   return productIds as string[];
 }
+
+/**
+ * The photos an offer shows (its own photo, its sticker, and any photo inside its bundle groups), for the page image
+ * limit: an offer's photos count like the page's other photos while the offer is saved (owner 2026-12-15).
+ */
+export function offerImageIds(draft: unknown): string[] {
+  const ids = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) { value.forEach(visit); return; }
+    if (!value || typeof value !== "object") return;
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if ((key === "imageAssetId" || key === "stickerAssetId" || key === "mediaAssetId") && typeof entry === "string" && entry.trim()) ids.add(entry.trim());
+      else visit(entry);
+    }
+  };
+  visit(draft);
+  return [...ids];
+}

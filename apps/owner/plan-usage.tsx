@@ -16,7 +16,7 @@ export interface PlanUsage {
   revision: number;
   imageUsage: number;
   imageLimit: number | null;
-  entitlements: { catalog: boolean; cart: boolean; canChoosePalette: boolean; features?: Partial<Record<PlanFeature, boolean>> } | null;
+  entitlements: { catalog: boolean; cart: boolean; features?: Partial<Record<PlanFeature, boolean>> } | null;
   /** The tier each feature starts at, so a locked feature can say which tier includes it. */
   featureTiers?: Partial<Record<PlanFeature, number>>;
 }
@@ -24,8 +24,8 @@ export interface PlanUsage {
 const copy = {
   en: {
     title: "Plan & usage", description: "Your plan is managed by NexTap. Contact NexTap to change it.",
-    plan: "Current plan", tier: "Tier", images: "Images used", unlimited: "Unlimited",
-    features: "Included features", catalog: "Catalog", cart: "Inquiry cart", palette: "Choose a color palette",
+    plan: "Current plan", tier: "Tier", images: "Images on your fullest page", unlimited: "Unlimited",
+    features: "Included features", catalog: "Catalog", cart: "Inquiry cart",
     included: "Included", notIncluded: "Not included", unset: "No plan assigned yet",
     unsetDetail: "NexTap has not assigned a plan to this business. Contact NexTap support.",
     nearLimit: "You have used most of your image limit.",
@@ -33,13 +33,12 @@ const copy = {
     contact: "Contact NexTap to change your plan",
     contactDetail: "Your plan is managed by NexTap. Send us a message and we will get back to you.",
     email: "Email", whatsapp: "WhatsApp",
-    paletteLocked: "Color choice is available on Tier 3 and above.",
     fromTier: (tier: number) => `Tier ${tier}`,
   },
   ar: {
     title: "الخطة والاستخدام", description: "تدير NexTap خطتك. تواصل مع NexTap لتغييرها.",
-    plan: "الخطة الحالية", tier: "الفئة", images: "الصور المستخدمة", unlimited: "غير محدود",
-    features: "الميزات المتاحة", catalog: "الكتالوج", cart: "سلة الاستفسار", palette: "اختيار لوحة الألوان",
+    plan: "الخطة الحالية", tier: "الفئة", images: "الصور في أكثر صفحاتك صوراً", unlimited: "غير محدود",
+    features: "الميزات المتاحة", catalog: "الكتالوج", cart: "سلة الاستفسار",
     included: "متاح", notIncluded: "غير متاح", unset: "لم تُحدد خطة بعد",
     unsetDetail: "لم تحدد NexTap خطة لهذا النشاط. تواصل مع دعم NexTap.",
     nearLimit: "استخدمت معظم حد الصور.",
@@ -47,7 +46,6 @@ const copy = {
     contact: "تواصل مع NexTap لتغيير خطتك",
     contactDetail: "تدير NexTap خطتك. أرسل لنا رسالة وسنعاود التواصل معك.",
     email: "البريد الإلكتروني", whatsapp: "واتساب",
-    paletteLocked: "اختيار الألوان متاح من الفئة 3 فأعلى.",
     fromTier: (tier: number) => `الفئة ${tier}`,
   },
 } as const;
@@ -112,7 +110,7 @@ export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; bus
   const features: ReadonlyArray<readonly [string, boolean, number]> = listed
     ? (Object.keys(defaultFeatureTiers) as PlanFeature[]).sort((a, b) => defaultFeatureTiers[a] - defaultFeatureTiers[b])
       .map((feature) => [featureName(feature, locale), listed[feature] === true, plan.featureTiers?.[feature] ?? defaultFeatureTiers[feature]] as const)
-    : [[t.catalog, entitlements.catalog, 2], [t.cart, entitlements.cart, 2], [t.palette, entitlements.canChoosePalette, 3]];
+    : [[t.catalog, entitlements.catalog, 2], [t.cart, entitlements.cart, 2]];
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
@@ -142,9 +140,7 @@ export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; bus
         </CardContent>
       </Card>
       <div className="md:col-span-2">
-        {entitlements.canChoosePalette
-          ? <OwnerPlanPalette key={businessId} businessId={businessId} locale={locale} />
-          : <p className="text-sm text-muted-foreground">{t.paletteLocked}</p>}
+        <OwnerPlanPalette key={businessId} businessId={businessId} locale={locale} />
       </div>
     </div>
   );

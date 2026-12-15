@@ -26,7 +26,7 @@ export function PalettesScreen({ locale }: { locale: "en" | "ar" }) {
   const palettes = useRequest((signal) => staffApi.palettes(signal), "palettes");
   const [editing, setEditing] = useState<StaffPalette | null>(null);
   return <div className="grid gap-6">
-    <div className="grid gap-1"><h1 className="text-2xl font-semibold tracking-tight">{ar ? "لوحات الألوان" : "Color palettes"}</h1><p className="text-sm text-muted-foreground">{ar ? "قوالب الألوان التي يختار منها فريق NexTap وأصحاب الخطط 3 و4. التصميم ثابت؛ يتغير اللونان الأساسي والثانوي فقط." : "Color templates NexTap staff assign and Tier 3/4 owners choose from. The design stays fixed; only the primary and secondary colors change."}</p></div>
+    <div className="grid gap-1"><h1 className="text-2xl font-semibold tracking-tight">{ar ? "لوحات الألوان" : "Color palettes"}</h1><p className="text-sm text-muted-foreground">{ar ? "قوالب الألوان التي يعيّنها فريق NexTap، ويختار منها صاحب النشاط مرة واحدة في أي خطة أثناء بناء صفحته؛ بعدها تغيّرها أنت من محرر العلامة. التصميم ثابت؛ يتغير اللونان الأساسي والثانوي فقط." : "Color templates NexTap staff assign and owners pick from once, on any tier, while building their page; after that you change it in the brand editor. The design stays fixed; only the primary and secondary colors change."}</p></div>
     <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
       <Card><CardHeader><CardTitle>{ar ? "اللوحات" : "Palettes"}</CardTitle></CardHeader><CardContent>
         <Region state={palettes.state} retry={palettes.reload} empty={<EmptyState title={ar ? "لا توجد لوحات" : "No palettes yet"} description={ar ? "أنشئ أول لوحة." : "Create the first palette."} />}>

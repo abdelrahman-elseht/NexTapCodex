@@ -1,7 +1,7 @@
-// Covers the owner plan display and the palette save request at the HTTP boundary.
+// Covers the owner plan display, the one-time palette chooser and its preview, and the palette save request at the HTTP boundary.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { saveOwnerPalette } from "@/apps/owner/plan-palette";
+import { PaletteChoices, PalettePreview, PaletteSet, readableTextOn, saveOwnerPalette, type Palette } from "@/apps/owner/plan-palette";
 import { PlanDetails, type PlanUsage } from "@/apps/owner/plan-usage";
 
 const businessId = "business one";
@@ -10,7 +10,7 @@ const tierTwoPlan: PlanUsage = {
   revision: 3,
   imageUsage: 79,
   imageLimit: 100,
-  entitlements: { catalog: true, cart: false, canChoosePalette: false },
+  entitlements: { catalog: true, cart: false },
 };
 
 function renderPlan(plan: PlanUsage) {
@@ -28,7 +28,7 @@ describe("owner plan and usage", () => {
     const markup = renderPlan({ ...tierTwoPlan, imageUsage });
     const meter = markup.match(/<svg\b[^>]*role="meter"[^>]*>[\s\S]*?<\/svg>/)?.[0];
     expect(meter).toBeDefined();
-    expect(meter).toContain('aria-label="Images used"');
+    expect(meter).toContain('aria-label="Images on your fullest page"');
     expect(meter).toContain('aria-valuemin="0"');
     expect(meter).toContain('aria-valuemax="100"');
     expect(meter).toContain(`aria-valuenow="${imageUsage}"`);
@@ -38,15 +38,39 @@ describe("owner plan and usage", () => {
     expect(markup.includes('role="alert"')).toBe(warning !== null);
   });
 
-  it.each([
-    [2, false],
-    [3, true],
-  ] as const)("shows brand color controls only when entitled on Tier %i", (tier, canChoosePalette) => {
-    const markup = renderPlan({
-      ...tierTwoPlan, tier, entitlements: { catalog: true, cart: true, canChoosePalette },
-    });
-    expect(markup.includes("Brand colors")).toBe(canChoosePalette);
-    expect(markup.includes("Color choice is available on Tier 3 and above.")).toBe(!canChoosePalette);
+  it("labels the meter as the fullest page's images and has no tier lock on colors", () => {
+    const markup = renderPlan({ ...tierTwoPlan, tier: 1 });
+    expect(markup).toContain("Images on your fullest page");
+    expect(markup).not.toContain("Tier 3 and above");
+  });
+
+  const coast: Palette = { id: "coast", nameEn: "Coast", nameAr: "الساحل", primaryColor: "#0B3D5C", secondaryColor: "#F2E3B3", status: "active" };
+  const sun: Palette = { id: "sun", nameEn: "Sun", nameAr: "شمس", primaryColor: "#FFD84D", secondaryColor: "#222222", status: "active" };
+
+  it("shows one preview button per palette, named in the page language", () => {
+    const en = renderToStaticMarkup(<PaletteChoices palettes={[coast, sun]} locale="en" onOpen={() => {}} />);
+    expect(en.match(/data-palette="/g)).toHaveLength(2);
+    expect(en).toContain('aria-label="Preview: Coast"');
+    expect(en).toContain("You pick once");
+    const ar = renderToStaticMarkup(<PaletteChoices palettes={[coast]} locale="ar" onOpen={() => {}} />);
+    expect(ar).toContain("معاينة: الساحل");
+  });
+
+  it("previews the page in the palette with readable text on each colour", () => {
+    expect(readableTextOn("#0B3D5C")).toBe("#ffffff");
+    expect(readableTextOn("#FFD84D")).toBe("#111111");
+    expect(readableTextOn("not a colour")).toBe("#ffffff");
+    const markup = renderToStaticMarkup(<PalettePreview palette={sun} locale="en" />);
+    expect(markup).toContain("background-color:#FFD84D;color:#111111");
+    expect(markup).toContain("background-color:#222222;color:#ffffff");
+    expect(markup).toContain("Top picks");
+    expect(markup).toContain("pp-demo");
+  });
+
+  it("after the pick shows the colours and the contact-NexTap line", () => {
+    const markup = renderToStaticMarkup(<PaletteSet palette={coast} locale="en" />);
+    expect(markup).toContain("Coast. Your colors are set. To change them, contact NexTap.");
+    expect(renderToStaticMarkup(<PaletteSet palette={coast} locale="ar" />)).toContain("تواصل مع NexTap");
   });
 
   it("saves the chosen palette with the brand revision in the PUT body", async () => {
