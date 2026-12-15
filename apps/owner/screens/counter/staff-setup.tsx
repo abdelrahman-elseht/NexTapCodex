@@ -25,12 +25,28 @@ export function staffPhonePlaces(businesses: DiscoveryBusiness[]): StaffPhonePla
   });
 }
 
+/** The question before a phone becomes a staff phone; setting it up happens only on its button (job 7). */
+export function StaffPhoneConfirm({ place, ar, busy, onConfirm, onBack }: { place: StaffPhonePlace; ar: boolean; busy: boolean; onConfirm: () => void; onBack?: (() => void) | undefined }) {
+  return (
+    <>
+      <p className="text-sm font-medium">{ar ? `هل تجعل هذا الهاتف هاتف موظفين لـ ${place.name}؟` : `Make this phone a staff phone for ${place.name}?`}</p>
+      <p className="text-sm text-muted-foreground">{ar ? "سيعرض الطلبات ويضيف أختام الولاء. يمكنك إزالته لاحقًا من الولاء."
+        : "It will show orders and give loyalty stamps. You can remove it later in Loyalty."}</p>
+      <Button type="button" disabled={busy} onClick={onConfirm} data-testid="staff-setup-confirm">{ar ? "اجعله هاتف موظفين" : "Make it a staff phone"}</Button>
+      {onBack ? <Button type="button" variant="outline" disabled={busy} onClick={onBack}>{ar ? "رجوع" : "Back"}</Button> : null}
+    </>
+  );
+}
+
 export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
   const ar = locale === "ar";
   // signIn: no owner session on this phone; locked: the plan has no staff phones (tier 4, Dec 15: below it this said to sign in)
   const [failed, setFailed] = useState<null | "signIn" | "locked">(null);
   const [places, setPlaces] = useState<StaffPhonePlace[] | null>(null);
   const [busy, setBusy] = useState(false);
+  // The business the person picked; nothing is set up until they confirm it (job 7: one tap, or just opening the link with
+  // one business, made the phone a staff phone at once).
+  const [chosen, setChosen] = useState<StaffPhonePlace | null>(null);
   const setUp = async (place: StaffPhonePlace) => {
     setBusy(true);
     try {
@@ -51,13 +67,14 @@ export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
         const found = staffPhonePlaces(businesses);
         if (!found.length) throw new Error("no page");
         if (!live) return;
-        if (found.length === 1) await setUp(found[0]!); else setPlaces(found);
+        setPlaces(found);
+        if (found.length === 1) setChosen(found[0]!);
       } catch (error) {
         if (live) setFailed(staffSetupFailure(error));
       }
     })();
     return () => { live = false; };
-    // runs once per language; setUp only reads ar
+    // runs once per language
   }, [ar]);
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-4 p-6 text-center" data-testid="staff-setup">
@@ -67,11 +84,14 @@ export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
             : "Sign in as the owner on this phone first, then open this link again."}</p>
           <Button type="button" onClick={() => window.location.assign("/owner/")}>{ar ? "تسجيل الدخول" : "Sign in"}</Button>
         </>
+      ) : chosen ? (
+        <StaffPhoneConfirm place={chosen} ar={ar} busy={busy} onConfirm={() => void setUp(chosen)}
+          onBack={places && places.length > 1 ? () => setChosen(null) : undefined} />
       ) : places ? (
         <>
           <p className="text-sm">{ar ? "لأي نشاط هذا الهاتف؟" : "Which business is this staff phone for?"}</p>
           {places.map((place) => (
-            <Button key={place.businessId} type="button" variant="outline" disabled={busy} onClick={() => void setUp(place)}>{place.name}</Button>
+            <Button key={place.businessId} type="button" variant="outline" disabled={busy} onClick={() => setChosen(place)}>{place.name}</Button>
           ))}
         </>
       ) : <p className="text-sm text-muted-foreground">{ar ? "جارٍ تجهيز هاتف الموظفين…" : "Setting up the staff phone…"}</p>}
