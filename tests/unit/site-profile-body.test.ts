@@ -145,6 +145,11 @@ describe("bound site profile body", () => {
     expect(readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8")).not.toContain(":where(body");
   });
 
+  it("wraps a long café name inside the hero instead of running off the screen (job 7)", () => {
+    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
+    expect(css.match(/\.site-hero-name \{[^}]*\}/)?.[0]).toContain("overflow-wrap: anywhere");
+  });
+
   it("places the stylesheet after the preloader and before the page content", () => {
     const html = renderSiteProfileBody(northsideDemoProfile);
     expect(html.indexOf('id="preloader"')).toBeLessThan(html.indexOf('<!-- site stylesheet -->'));

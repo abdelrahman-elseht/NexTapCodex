@@ -2077,6 +2077,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   font-weight: 600;
   color: var(--white);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 .site-hero-line { display: block; }
 .site-hero-line-2 { width: 352.63px; margin-left: 2.79px; }
