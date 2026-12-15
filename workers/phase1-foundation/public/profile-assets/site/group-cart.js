@@ -354,7 +354,7 @@
     // stays dark on light, the way it scans best.
     const css = document.documentElement.style, dark = css.getPropertyValue('--ink-dark').trim();
     const gradient = dark ? { angle: INK.angle, stops: [[0, dark], [0.5, css.getPropertyValue('--ink').trim()], [1, dark]] } : INK;
-    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient, labels: { label: 'QR' }, ...options }); }
+    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient, inkLogo: !!dark, labels: { label: 'QR' }, ...options }); }
     finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
     // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
     canvas.width = canvas.height = Math.round(size * dpr);

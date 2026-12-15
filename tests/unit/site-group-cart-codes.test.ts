@@ -106,6 +106,8 @@ describe("the Scan window", () => {
     expect(source).toContain("+ (own ? `.gc-cam::after{background:var(--accent);box-shadow:0 0 12px 2px var(--accent)}.gc-qr{background:${own}}` : '')");
     expect(source).toContain(".gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;");
     expect(source).toContain("const gradient = dark ? { angle: INK.angle, stops: [[0, dark], [0.5, css.getPropertyValue('--ink').trim()], [1, dark]] } : INK;");
+    // and the N mark in the code's ink on a café's own palette only (gold-qr-swarm.js inkLogo)
+    expect(source).toContain("gradient, inkLogo: !!dark, labels");
   });
 });
 

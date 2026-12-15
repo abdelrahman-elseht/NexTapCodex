@@ -87,7 +87,7 @@ const SCRIPT = `(() => {
     // under the mark; reduced motion settles without the swarm.
     const ink = box.dataset.qr?.split(",");
     qr = swarm.mountGoldQrSwarm(canvas, { value: token, size: 248, showLogo: true, shown: false, paper: "#ffffff", labels: { label: box.dataset.label },
-      ...(ink && { gradient: { angle: Math.PI / 4, stops: ink.map((c, i) => [i / (ink.length - 1), c]) } }) });
+      ...(ink && { gradient: { angle: Math.PI / 4, stops: ink.map((c, i) => [i / (ink.length - 1), c]) }, inkLogo: true }) });
     // The swarm sizes its store to size x devicePixelRatio and then resets the width attribute; sized again so a 3x phone scans it.
     canvas.width = canvas.height = Math.round(248 * Math.max(1, devicePixelRatio || 1));
     return true;
