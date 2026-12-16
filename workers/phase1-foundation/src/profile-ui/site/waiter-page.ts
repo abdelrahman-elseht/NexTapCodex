@@ -54,6 +54,7 @@ h2{font-size:15px;margin:20px 4px 8px;color:#5b5552}
 .lines{margin:8px 0;padding:0;list-style:none}
 .lines li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid #eee}
 .lines small{display:block;color:#6b6562}
+.lines li>span:first-child{min-width:0;overflow-wrap:break-word}
 .sum{display:flex;justify-content:space-between;font-size:14px;color:#5b5552}
 .total{display:flex;justify-content:space-between;font-weight:700;margin-top:4px}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}

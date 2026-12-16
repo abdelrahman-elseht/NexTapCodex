@@ -25,6 +25,8 @@ import { claimOrderByPhone, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loya
 import { cardLink, orderStampAnswer } from "./owner-loyalty";
 import { getLateMinutes } from "../domain/late-order-settings";
 import { orderCodeProblem } from "../domain/order-code-age";
+import { pricingSource, PRICING_PATHS } from "../domain/order-pricing";
+import { priceOrderCode } from "../domain/order-code-pricing";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -122,8 +124,16 @@ router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
 // The waiter scanned a guest's order code (the QR on the guest's phone when its order could not be sent, or while it
 // waits): the order reaches the staff phones as if the guest had sent it. The code is the guest's, so every field is
 // checked as the guest route checks it, and the first copy of the order id wins: an order that already arrived (or was
-// scanned) answers { already: true } and writes and rings nothing; one the guest cancelled adds cancelled: true. No prices travel; staff see names and quantities.
+// scanned) answers { already: true } and writes and rings nothing; one the guest cancelled adds cancelled: true.
+// Prices (Job 8 item 3): the code carries names only (the QR stays small), so the server prices it from the published page
+// by name (domain/order-code-pricing.ts, then order-pricing.ts priceOrder) and staff get line prices, the total and the
+// flags, as from the guest route. `preview: true` answers 200 { lines, totals, offers } and writes and rings nothing (the
+// cashier's card shows it before Send). A line that is sold out, has a choice not on the menu, or is not on the menu at all
+// ("gone") stops the send with 409 order_flagged and the same priced lines, until the cashier sends again with
+// `confirmFlagged: true`; staff then see the flags on the card. `expectTotalMinor` (the total the card showed) answers 409
+// prices_changed when the menu changed since. A page with no published menu sends names only, as before.
 const oneLine = /^[^\p{Cc}]+$/u;
+const MAX_CODE_LINES = 40;
 const scannedOrder = z.object({
   orderId: z.string().uuid(),
   tableNumber: z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9-]+$/),
@@ -131,14 +141,20 @@ const scannedOrder = z.object({
   phone: z.string().max(40).optional(),
   note: z.string().trim().max(100).refine((value) => value === "" || oneLine.test(value)).optional(),
   items: z.array(z.object({ name: z.string().trim().min(1).max(80).regex(oneLine), quantity: z.number().int().min(1).max(99),
-    options: z.array(z.string().trim().min(1).max(60).regex(oneLine)).max(8).optional() }).strict()).min(1).max(40),
+    options: z.array(z.string().trim().min(1).max(60).regex(oneLine)).max(8).optional() }).strict()).min(1).max(MAX_CODE_LINES),
   // the order's time from the code (ms); an owner app from before Dec 15 sends none and is let through
   orderedAt: z.number().int().optional(),
+  preview: z.literal(true).optional(),
+  confirmFlagged: z.literal(true).optional(),
+  expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
 }).strict();
 router.post(counter + "/orders/scan", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
-  const parsed = scannedOrder.safeParse(await context.req.json().catch(() => null));
+  const body = await context.req.json().catch(() => null) as { items?: unknown } | null;
+  // a code over 40 lines is never cut short: it is refused with its count (Job 8 item 4)
+  if (Array.isArray(body?.items) && body.items.length > MAX_CODE_LINES) return context.json({ error: "too_many_items", count: body.items.length, max: MAX_CODE_LINES }, 422);
+  const parsed = scannedOrder.safeParse(body);
   if (!parsed.success) return context.json({ error: "invalid_order_code" }, 400);
   const order = parsed.data;
   // the time limit the owner chose in place of signing codes (domain/order-code-age.ts), against this server's clock
@@ -146,12 +162,23 @@ router.post(counter + "/orders/scan", async (context) => {
   if (timeProblem) return context.json({ error: timeProblem === "ahead" ? "order_code_ahead" : "order_code_too_old" }, 422);
   const lock = context.get("counterLock")!;
   const env = context.env;
-  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone FROM business_pages p
-    LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id WHERE p.id=? AND p.business_id=?`)
-    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null }>();
+  // the published page's prices come in the same read (PRICING_PATHS, as routes/pager.ts reads them)
+  const page = await env.DB.prepare(`SELECT ps.table_count AS tableCount,lp.enabled AS loyaltyOn,p.timezone AS timezone,p.language AS language,
+      (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) AS pricing
+    FROM business_pages p LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id WHERE p.id=? AND p.business_id=?`)
+    .bind(lock.pageId, lock.businessId).first<{ tableCount: number | null; loyaltyOn: number | null; timezone: string | null; language: string | null; pricing: string | null }>();
   if (!page) return context.notFound();
   const table = tableNumberWithin(order.tableNumber, page.tableCount ?? null);
   if (page.tableCount != null && table === null) return context.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
+  // priced now, on the café's clock: what the staff charge is today's menu, sold-out items included
+  const source = pricingSource(page.pricing);
+  const priced = source ? priceOrderCode(source, order.items, { mode: "dine_in", now: new Date(), timeZone: page.timezone ?? "Africa/Cairo", language: page.language === "ar" ? "ar" : "en" }) : null;
+  const totals = priced ? { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor, taxMinor: priced.taxMinor,
+    deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } : null;
+  const view = priced && totals ? { lines: priced.lines, totals, offers: priced.offers.map(({ label, minor }) => ({ label, minor })) } : {};
+  if (order.preview) return context.json(view);
+  if (priced && priced.lines.some((line) => line.problem) && !order.confirmFlagged) return context.json({ error: "order_flagged", ...view }, 409);
+  if (priced && order.expectTotalMinor !== undefined && priced.totalMinor !== order.expectTotalMinor) return context.json({ error: "prices_changed", ...view }, 409);
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return context.json({ error: "staff_unavailable" }, 503);
   const phone = order.phone ? normalizePhone(order.phone) : null;
   const orderId = order.orderId.toLowerCase();
@@ -164,9 +191,13 @@ router.post(counter + "/orders/scan", async (context) => {
   const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber,
     ...(order.customerName ? { customerName: order.customerName } : {}), ...(phone ? { phone } : {}), ...(order.note ? { note: order.note } : {}),
     ...(stamp ? { stamp: true } : !phone && page.loyaltyOn === 1 ? { stampByPhone: true } : {}),
-    items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
+    // the same push as a priced guest order (routes/pager.ts): line prices or flags, the offers with amounts, the totals
+    ...(priced && totals ? { ...(priced.offers.length ? { offers: priced.offers.map((offer) => offer.label), offerMinors: priced.offers.map((offer) => offer.minor) } : {}), prices: totals } : {}),
+    items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => context.executionCtx));
-  if (result.delivered) return context.json({ sent: true }, 201);
+  if (result.delivered) return context.json({ sent: true, ...view }, 201);
   await orders.release(orderId);
   return context.json({ error: "staff_unavailable" }, 503);
 });
