@@ -16,7 +16,7 @@ import type { ProfileModel } from "../profile-model";
 import { loadCatalog, type CatalogState } from "./catalog-api";
 import { Field, Segmented, Switch } from "./controls";
 import { currencyLabel, pageCurrency } from "./currency";
-import { SHORTCUTS, SHORTCUT_LABELS, dealOf, dealSentence, draftFromShortcut, savableDeals, draftOf, type DealDraft, type Shortcut } from "./order-deal-builder";
+import { SHORTCUTS, SHORTCUT_LABELS, dealOf, dealSentence, draftFromShortcut, savableDeals, draftOf, sharedItemOffers, type DealDraft, type Shortcut } from "./order-deal-builder";
 import type { EditorProps } from "./types";
 
 // Saturday first, as the week reads in Egypt; values are Date.getDay() numbers.
@@ -117,6 +117,14 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
     );
   }
 
+  // Two item offers on the same items: the later one's card says which goes first (job 7: offers dropped silently).
+  const shared = sharedItemOffers(drafts);
+  function overlapText(first: DealDraft, itemIds: string[]): string {
+    const names = itemIds.slice(0, 2).map(itemName).join(say(" and ", " و")) + (itemIds.length > 2 ? say(` (+${itemIds.length - 2} more)`, ` (+${itemIds.length - 2} أخرى)`) : "");
+    const other = first.name.trim() || dealSentence(first, locale, itemName, unit);
+    return say(`${names} ${itemIds.length > 1 ? "are" : "is"} also in “${other}”, which the cart applies first. When both are on together, this offer only gets what that one leaves.`,
+      `${names} ضمن عرض «${other}» أيضًا، والسلة تطبّقه أولًا. عندما يعمل العرضان معًا، يحصل هذا العرض على ما يتبقى فقط.`);
+  }
   const digit = (value: string) => value.replace(/\D/g, "").slice(0, 1);
   return (
     <section className="grid gap-3 border-t pt-4" aria-labelledby="order-deals-title">
@@ -128,6 +136,7 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
         const result = results[index]!;
         const id = `deal-${draft.id}`;
         const sentence = dealSentence(draft, locale, itemName, unit);
+        const overlap = shared.get(draft.id);
         return (
           <article key={draft.id} className="grid gap-3 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-2">
@@ -135,6 +144,7 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
                 <span className="text-sm font-medium">{draft.name.trim() || sentence}</span>
                 {draft.name.trim() && <span className="text-sm text-muted-foreground">{sentence}</span>}
                 <span className={typeof result === "string" ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{state(draft, result)}</span>
+                {overlap && <span className="text-xs text-amber-700 dark:text-amber-400">{overlapText(overlap.first, overlap.itemIds)}</span>}
               </button>
               <Switch checked={draft.on} onCheckedChange={(on) => edit(draft.id, { on })} label={say("Offer on", "العرض يعمل")} />
             </div>

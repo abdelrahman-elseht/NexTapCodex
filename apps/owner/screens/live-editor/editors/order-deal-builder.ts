@@ -166,6 +166,27 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
   return [reward, ...conditions].join(" · ");
 }
 
+/** Item offers (buy_get, on) that share items with an item offer the cart applies before them, for a warning on the later
+ * offer's card (job 7: overlapping item offers dropped silently). The cart goes through the item offers in list order,
+ * those counting their minimum after other discounts last (domain/order-deals.ts minAfterOffersLast), and each takes the
+ * units it uses, so the later one only gets what is left when both are on together. Keyed by the later offer's id: the
+ * first offer it shares items with, and the shared item ids. */
+export function sharedItemOffers(drafts: readonly DealDraft[]): Map<string, { first: DealDraft; itemIds: string[] }> {
+  const items = (draft: DealDraft) => new Set([...draft.productIds, ...(draft.other && draft.buy !== "0" ? draft.freeIds : [])]);
+  const after = (draft: DealDraft) => Boolean(draft.min && draft.minAfter);
+  const live = drafts.filter((draft) => draft.on && draft.kind === "buy_get");
+  const order = [...live.filter((draft) => !after(draft)), ...live.filter(after)];
+  const shared = new Map<string, { first: DealDraft; itemIds: string[] }>();
+  order.forEach((draft, index) => {
+    const mine = items(draft);
+    for (const first of order.slice(0, index)) {
+      const itemIds = [...items(first)].filter((id) => mine.has(id));
+      if (itemIds.length) { shared.set(draft.id, { first, itemIds }); return; }
+    }
+  });
+  return shared;
+}
+
 /** The offers that are saved: every finished one. An unfinished offer is left out (its card says why) and the rest still
  * save; it used to hold back every change after it, so Done dropped the offers added later (job 7). Null when the finished
  * ones still fail the Worker's own check. */
