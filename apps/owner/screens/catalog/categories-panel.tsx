@@ -1,14 +1,15 @@
-// Owns bilingual catalog category editing, ordering, and product-reference protection.
+// Owns bilingual catalog category editing, chip photos (../live-editor/editors/category-photo-field.tsx), ordering, and product-reference protection.
 import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
+import { CategoryPhotoField } from "../live-editor/editors/category-photo-field";
 import type { CatalogCategory, CatalogProduct, Locale } from "./catalog-model";
 
-type Props = { categories: CatalogCategory[]; products: CatalogProduct[]; locale: Locale; saving: boolean; onChange: (categories: CatalogCategory[]) => void; onSave: () => void };
+type Props = { businessId: string; pageId: string; categories: CatalogCategory[]; products: CatalogProduct[]; locale: Locale; saving: boolean; onChange: (categories: CatalogCategory[]) => void; onSave: () => void };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
 
-export function CategoriesPanel({ categories, products, locale, saving, onChange, onSave }: Props) {
+export function CategoriesPanel({ businessId, pageId, categories, products, locale, saving, onChange, onSave }: Props) {
   const [name, setName] = useState({ en: "", ar: "" });
   const [deleting, setDeleting] = useState<CatalogCategory | null>(null);
   const [blocked, setBlocked] = useState("");
@@ -34,6 +35,7 @@ export function CategoriesPanel({ categories, products, locale, saving, onChange
       <label className="grid gap-1 text-sm">{text(locale, "English category name", "اسم الفئة بالإنجليزية")}<Input value={category.title.en} onChange={(event) => replace(index, { en: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{text(locale, "Arabic category name", "اسم الفئة بالعربية")}<Input dir="rtl" value={category.title.ar} onChange={(event) => replace(index, { ar: event.target.value })} /></label>
       <div className="flex items-end gap-1"><Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأعلى" : "Move up"} disabled={index === 0 || saving} onClick={() => move(index, -1)}>{text(locale, "Up", "لأعلى")}</Button><Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأسفل" : "Move down"} disabled={index === categories.length - 1 || saving} onClick={() => move(index, 1)}>{text(locale, "Down", "لأسفل")}</Button><Button type="button" variant="destructive" disabled={saving} onClick={() => remove(category)}>{text(locale, "Delete", "حذف")}</Button></div>
+      <CategoryPhotoField ctx={{ businessId, pageId, locale }} category={category} onChange={(next) => onChange(categories.map((entry) => entry.id === next.id ? next : entry))} />
     </div>)}
     <div className="grid gap-2 sm:grid-cols-2" data-quick-action="add-category">
       <label className="grid gap-1 text-sm">{text(locale, "English category name", "اسم الفئة بالإنجليزية")}<Input value={name.en} onChange={(event) => setName({ ...name, en: event.target.value })} /></label>

@@ -83,13 +83,17 @@ export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string
   return `/profile-assets/${image.src.replace(/^\/+/, "").replace(/^profile-assets\//, "")}`;
 }
 
-export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
+/** libraryLabel: a heading over the library photos (absent: none). windowCrop false: a catalog-slot photo skips the second,
+ * item-window crop (its window file is centred on the card crop), for a photo no item window shows, such as a category's. */
+export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true }: {
   ctx: EditorContext;
   label: string;
   image: ProfileImage | null;
   alt: string;
   slot: PhotoSlot;
   onChange: (next: ProfileImage) => void;
+  libraryLabel?: string;
+  windowCrop?: boolean;
 }) {
   const { locale } = ctx;
   const [open, setOpen] = useState(false);
@@ -204,6 +208,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
             }} />
           </label>
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+          {libraryLabel && <span className="text-sm">{libraryLabel}</span>}
           {(() => {
             const fitting = assets?.filter((asset) => fitsSlot(asset, slot)) ?? null;
             return fitting === null ? (
@@ -239,7 +244,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       )}
       {!open && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
       {cropStep && !cropStep.card && <PhotoCropScreen key="card" file={cropStep.file} slot={slot} locale={locale} onCancel={() => setCropStep(null)} onConfirm={(crop) => {
-        if (slot === "catalog") { setCropStep({ file: cropStep.file, card: crop }); return; }
+        if (slot === "catalog" && windowCrop) { setCropStep({ file: cropStep.file, card: crop }); return; }
         setCropStep(null);
         void upload(cropStep.file, crop);
       }} />}

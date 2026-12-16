@@ -237,6 +237,14 @@ export function transformCatalogMedia(
 ): typeof catalog {
   return {
     ...catalog,
+    // a category chip's own photo gets its public id and type; a photo that is not published is left off (the chip then
+    // uses a product photo), never failing the page
+    categories: catalog.categories.map((source) => {
+      const asset = source.imageAssetId ? assets.get(source.imageAssetId) : undefined;
+      const category = { ...source };
+      delete category.imageAssetId; delete category.imageContentType;
+      return asset ? { ...category, imageAssetId: asset.publicId, imageContentType: asset.content_type as "image/avif" | "image/webp" } : category;
+    }),
     products: catalog.products.map((withChoices) => {
       const product = { ...withChoices, options: transformChoicePhotos(withChoices.options, assets) };
       if (!product.imageAssetId) return product;

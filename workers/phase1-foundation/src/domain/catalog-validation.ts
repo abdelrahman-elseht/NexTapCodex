@@ -15,6 +15,10 @@ export function validateCatalogInputForLanguage(
   for (const category of categories) {
     if (!category.id.trim() || categoryIds.has(category.id)) throw new DomainError("invalid_catalog_category", 400);
     validateLocalized(category.title, language, "invalid_catalog_localized_text", 200);
+    if (category.imageAssetId !== undefined && category.imageAssetId !== null &&
+      (typeof category.imageAssetId !== "string" || !category.imageAssetId.trim() || category.imageAssetId.length > MEDIA_ASSET_ID_MAX_LENGTH)) {
+      throw new DomainError("invalid_catalog_media", 400);
+    }
     categoryIds.add(category.id);
   }
   for (const product of products) {

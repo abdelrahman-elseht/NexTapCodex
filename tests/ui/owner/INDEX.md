@@ -12,6 +12,7 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `test-pass-fixes.test.tsx`: fixes from the Dec 12 phone test pass (update bar at the bottom, Schedules editor closed on open, plain labels for roles, media, errors, page access and invite results, the action menu listing every menu page, and analytics numbers).
 - `quick-actions.test.ts`: the + quick actions follow the screen (own entries per screen, none for the screen itself, pager screens hidden off in-store pages, every pressed control marked on a screen) and the Media library names each photo by the spot it was cropped for.
 - `schedule-time.test.ts`: schedule date pickers in the page's time zone (Cairo winter and summer, a clock-change day, bad input).
+- `category-photo.test.tsx`: the category chip photo field (picker on each category, EN and AR copy, product-photo library with one crop, remove, save payload).
 - `owner-api.test.ts`: owner API fences, including the business revision for people changes and the one retry after `stale_revision`.
 - `loyalty-settings.test.ts`: Loyalty stamps screen input rules (leading zeros, Arabic digits, number ranges, 4 to 6 digit PINs).
 - `help-features.test.ts`: which features the How to use guide reads for a business (no cart hides orders and stamps; stamps off and no delivery read from settings; a failed read shows the topic).

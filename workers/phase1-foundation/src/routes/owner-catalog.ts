@@ -19,8 +19,8 @@ type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
 const router = new Hono<App>();
 
-/** Each product carries the stored type of its photo; the editor needs it to show the photo before the photo library list loads. */
-async function withImageContentTypes<T extends { imageAssetId: string | null }>(db: Env["DB"], businessId: string, products: T[]) {
+/** Each product and category carries the stored type of its photo; the editor needs it to show the photo before the photo library list loads. */
+async function withImageContentTypes<T extends { imageAssetId?: string | null }>(db: Env["DB"], businessId: string, products: T[]) {
   const ids = [...new Set(products.map((product) => product.imageAssetId).filter((id): id is string => Boolean(id)))];
   const types = await mediaContentTypes(db, businessId, ids);
   return products.map((product) => (product.imageAssetId && types.has(product.imageAssetId)
@@ -131,7 +131,9 @@ router.get(owner + "/catalog", async (context) => {
   if (!catalog) return context.notFound();
   // soldOutUntilUtc on items sold out today, so the owner's switches show their state; PUT /catalog ignores it.
   const live = applySoldOut(catalog, await loadSoldOut(context.env.DB, context.req.param("pageId") ?? "", new Date()));
-  return context.json({ ...live, products: await withImageContentTypes(context.env.DB, context.req.param("businessId") ?? "", live.products) });
+  const businessId = context.req.param("businessId") ?? "";
+  return context.json({ ...live, categories: await withImageContentTypes(context.env.DB, businessId, live.categories),
+    products: await withImageContentTypes(context.env.DB, businessId, live.products) });
 });
 
 /** Draft catalog for the owner page editor's catalog panel; same JSON shape as the published artifact, read-only. */
@@ -146,7 +148,8 @@ router.get(owner + "/preview/catalog.json", async (context) => {
   const preview = await withSoldOut(context.env.DB, pageId, applyOfferEffectsToCatalog(draft, await loadLiveOfferEffects(context.env.DB, pageId)));
   // The editor loads draft photos from /preview/media/<id>.<ext>, so each product carries the stored type that sets the extension.
   const products = await withImageContentTypes(context.env.DB, businessId, preview.products);
-  return context.json({ ...preview, products }, 200, { "cache-control": "private, no-store" });
+  const categories = await withImageContentTypes(context.env.DB, businessId, preview.categories);
+  return context.json({ ...preview, categories, products }, 200, { "cache-control": "private, no-store" });
 });
 
 router.put(owner + "/catalog", async (context) => {
@@ -154,7 +157,7 @@ router.put(owner + "/catalog", async (context) => {
   if (denied) return denied;
   await requireCatalogEntitlement(context);
   const body = await input(context, z.object({ expectedRevision: revision,
-    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)) })).max(100).optional(),
+    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)), imageAssetId: mediaAssetId.nullable().optional() })).max(100).optional(),
     products: z.array(z.object({ id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
       // Either language may be absent: the page language is filled, the other is optional.
       description: z.partialRecord(z.enum(["en", "ar"]), z.string().max(2000)).optional(),
@@ -165,7 +168,7 @@ router.put(owner + "/catalog", async (context) => {
     })).max(100),
   }).strict());
   const result = await saveCatalog(context.env.DB, { expectedRevision: body.expectedRevision,
-    ...(body.categories === undefined ? {} : { categories: body.categories }),
+    ...(body.categories === undefined ? {} : { categories: body.categories.map(({ imageAssetId, ...category }) => ({ ...category, ...(imageAssetId ? { imageAssetId } : {}) })) }),
     products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, description, details, ...product }) => ({ ...product,
       ...(description ? { description } : {}),
       ...(details !== undefined ? { details: details as NonNullable<CatalogProductInput["details"]> } : {}),

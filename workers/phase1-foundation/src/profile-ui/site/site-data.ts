@@ -76,7 +76,8 @@ export interface SiteCatalogProduct {
 /** The published catalog artifact shape (catalog-publication.ts), plus the optional presentation fields noted above. */
 export interface SiteCatalog {
   pageId: string;
-  categories: Array<{ id: string; title: LocalizedText; position: number }>;
+  /** imageAssetId: the category chip's own photo (its URL is in SiteData.media); absent when the owner set none. */
+  categories: Array<{ id: string; title: LocalizedText; position: number; imageAssetId?: string }>;
   products: SiteCatalogProduct[];
   offers?: SiteBundleOffer[];
 }
@@ -150,7 +151,7 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
   return {
     catalog: {
       pageId: source.pageId,
-      categories: source.categories,
+      categories: source.categories.map(({ id, title, position, imageAssetId }) => ({ id, title, position, ...(imageAssetId ? { imageAssetId } : {}) })),
       products: source.products.map((product) => ({
         id: product.id, productCode: product.productCode, title: product.title,
         ...(product.description ? { description: product.description } : {}),
@@ -168,7 +169,7 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
       ...(source.offers ? { offers: source.offers.map((offer) => siteBundleOffer(offer, language)) } : {}),
     },
     liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map((offer) => siteBundleOffer(offer, language)) } : null,
-    media: { ...choicePhotoMedia(source.products, mediaBasePath), ...offerPhotoMedia([...(source.offers ?? []), ...(liveOffers?.offers ?? [])], mediaBasePath) },
+    media: { ...choicePhotoMedia(source.products, mediaBasePath), ...categoryPhotoMedia(source.categories, mediaBasePath), ...offerPhotoMedia([...(source.offers ?? []), ...(liveOffers?.offers ?? [])], mediaBasePath) },
     ...catalogPreviews(source.products),
     presentation: {},
   };
@@ -195,6 +196,15 @@ function choicePhotoMedia(products: PublishedCatalog["products"], mediaBasePath:
         media[photo.imageAssetId] = `${mediaBasePath}/${encodeURIComponent(photo.imageAssetId)}.${photo.imageContentType === "image/webp" ? "webp" : "avif"}`;
       }
     }
+  }
+  return media;
+}
+
+/** A category chip's own photo by public id, with its file type (publication-media transformCatalogMedia). */
+function categoryPhotoMedia(categories: PublishedCatalog["categories"], mediaBasePath: string): Record<string, string> {
+  const media: Record<string, string> = {};
+  for (const { imageAssetId: id, imageContentType: type } of categories) {
+    if (id && type) media[id] = `${mediaBasePath}/${encodeURIComponent(id)}.${type === "image/webp" ? "webp" : "avif"}`;
   }
   return media;
 }

@@ -1,4 +1,4 @@
-// Owns the catalog category editor in the live editor dialog: rename, reorder with arrows, and add by name.
+// Owns the catalog category editor in the live editor dialog: rename, chip photo (category-photo-field.tsx), reorder with arrows, and add by name.
 // Excludes product placement (catalog-products-editor.tsx) and persistence (catalog-api.ts). Category visibility is not in the catalog model, so there is no hide control.
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
@@ -9,6 +9,7 @@ import { reorder, type CatalogCategory } from "@/apps/owner/screens/catalog/cata
 import { asError } from "@/apps/owner/ui";
 import { pick } from "../copy";
 import { loadCatalog, saveCatalog, type CatalogState } from "./catalog-api";
+import { CategoryPhotoField } from "./category-photo-field";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
 
@@ -60,19 +61,22 @@ export function CatalogCategoriesEditor({ ctx, onSaved, onCancel }: Props) {
     <>
       <ul className="grid gap-2 px-4 py-4">
         {categories.map((category, index) => (
-          <li key={category.id} className="flex items-center gap-2">
-            <Input
-              aria-label={pick(locale, "Category name", "اسم الفئة")}
-              value={category.title[locale]}
-              onChange={(event) => rename(category.id, event.target.value)}
-              className="min-h-11 flex-1"
-            />
-            <Button type="button" variant="outline" size="touch-icon" disabled={index === 0} aria-label={pick(locale, "Move up", "تحريك لأعلى")} onClick={() => setCategories(reorder(categories, index, -1))}>
-              <ArrowUp aria-hidden="true" />
-            </Button>
-            <Button type="button" variant="outline" size="touch-icon" disabled={index === categories.length - 1} aria-label={pick(locale, "Move down", "تحريك لأسفل")} onClick={() => setCategories(reorder(categories, index, 1))}>
-              <ArrowDown aria-hidden="true" />
-            </Button>
+          <li key={category.id} className="grid gap-2 rounded-xl border p-3">
+            <div className="flex items-center gap-2">
+              <Input
+                aria-label={pick(locale, "Category name", "اسم الفئة")}
+                value={category.title[locale]}
+                onChange={(event) => rename(category.id, event.target.value)}
+                className="min-h-11 flex-1"
+              />
+              <Button type="button" variant="outline" size="touch-icon" disabled={index === 0} aria-label={pick(locale, "Move up", "تحريك لأعلى")} onClick={() => setCategories(reorder(categories, index, -1))}>
+                <ArrowUp aria-hidden="true" />
+              </Button>
+              <Button type="button" variant="outline" size="touch-icon" disabled={index === categories.length - 1} aria-label={pick(locale, "Move down", "تحريك لأسفل")} onClick={() => setCategories(reorder(categories, index, 1))}>
+                <ArrowDown aria-hidden="true" />
+              </Button>
+            </div>
+            <CategoryPhotoField ctx={ctx} category={category} onChange={(next) => setCategories(categories.map((entry) => (entry.id === next.id ? next : entry)))} />
           </li>
         ))}
         <li>

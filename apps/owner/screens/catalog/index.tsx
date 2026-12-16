@@ -136,7 +136,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
         </form>
       </Frame>
       {catalog && <>
-        <CategoriesPanel categories={catalog.categories} products={products} locale={locale} saving={saving} onChange={(categories) => setCatalog((current) => current ? { ...current, categories } : current)} onSave={() => void saveDraft(catalog)} />
+        <CategoriesPanel businessId={businessId} pageId={pageId} categories={catalog.categories} products={products} locale={locale} saving={saving} onChange={(categories) => setCatalog((current) => current ? { ...current, categories } : current)} onSave={() => void saveDraft(catalog)} />
         <SuggestedFields suggestions={suggestions} fields={definitions.customFields} locale={locale} saving={saving} onAdd={(suggestion) => void addSuggestedField(suggestion)} />
       </>}
     </div>}

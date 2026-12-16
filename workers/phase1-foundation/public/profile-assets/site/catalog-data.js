@@ -197,14 +197,15 @@
       }));
     }
 
-    // the chip bar: the page's presentation list when given, else All plus one chip per category
+    // the chip bar: the page's presentation list when given, else All plus one chip per category. A chip's photo: the
+    // category's own, else the first photo of any of its products (shown or not), else none (catalog.js letters the chip)
     const firstPhoto = (members) => photoUrl(members.find((p) => p.imageAssetId)?.imageAssetId, media);
     const chips = data.presentation?.chips
       ? data.presentation.chips.map((chip) => ({ label: chip.label, image: photoUrl(chip.imageAssetId, media), size: CHIP_SIZE, category: chip.category }))
-      : [{ label: SiteCopy.t('All'), image: firstPhoto(shown), size: CHIP_SIZE, category: null },
+      : [{ label: SiteCopy.t('All'), image: firstPhoto(allProducts), size: CHIP_SIZE, category: null },
         ...categories.map((category) => ({
           label: text(category.title),
-          image: firstPhoto(shown.filter((p) => (p.categoryIds || []).includes(category.id))),
+          image: photoUrl(category.imageAssetId, media) || firstPhoto(allProducts.filter((p) => (p.categoryIds || []).includes(category.id))),
           size: CHIP_SIZE,
           category: category.id,
         }))];
