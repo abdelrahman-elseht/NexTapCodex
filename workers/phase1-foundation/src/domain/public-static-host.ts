@@ -1,7 +1,7 @@
 // Owns the static public host's files in PUBLIC_OUTPUT, whose R2 keys are the public URL paths: `b/<slug>` (the live page of
 // every slug a page has), `b/<slug>/en` or `b/<slug>/ar` (the same page in its second language when the owner turned the
 // language switch on; public-static-language.ts) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `b/<slug>/waiter` (its waiter scan page on tier 2 and up, profile-ui/site/waiter-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
-// (`sw.js` and its routing script, the QR drawing script). Also purges a page's own URLs from the edge cache by URL.
+// (`sw.js` and its routing script, the QR drawing script) and `b/404.html`, the not-available page for the host's 404 response (profile-ui/site/not-found-page.ts). Also purges a page's own URLs from the edge cache by URL.
 // Excludes rendering, publication activation (publication.ts), hashed site files (publication-site-assets.ts) and the
 // private-to-public photo copy (publication-media/derivatives.ts).
 //
@@ -14,6 +14,7 @@ import { freeItemPage } from "./loyalty-guest";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
 import { renderWaiterPage, waiterPageParts } from "../profile-ui/site/waiter-page";
+import { NOT_FOUND_HTML, NOT_FOUND_PAGE_KEY } from "../profile-ui/site/not-found-page";
 import type { FreeItemPage } from "./loyalty-guest";
 import type { SiteAssetSource } from "./publication-site-assets";
 
@@ -261,6 +262,13 @@ export async function storeSharedStaticFiles(env: StaticHostEnvironment, source:
     if (await putStaticOnce(env.PUBLIC_OUTPUT, file.path.slice(1), bytes, sha256, file.contentType, file.cacheControl)) changed.push(file.path);
     checkedShared.add(`${file.path}:${sha256}`);
   }));
+  // The not-available page for the host's custom 404 response (infra/cloudflare/README.md); generated, so it is not read from ASSETS.
+  const notFound = new TextEncoder().encode(NOT_FOUND_HTML) as Uint8Array<ArrayBuffer>;
+  const notFoundHash = await sha256Hex(notFound);
+  if (!checkedShared.has(`${NOT_FOUND_PAGE_KEY}:${notFoundHash}`)) {
+    if (await putStaticOnce(env.PUBLIC_OUTPUT, NOT_FOUND_PAGE_KEY, notFound, notFoundHash, HTML, STATIC_PAGE_CACHE_CONTROL)) changed.push(`/${NOT_FOUND_PAGE_KEY}`);
+    checkedShared.add(`${NOT_FOUND_PAGE_KEY}:${notFoundHash}`);
+  }
   if (changed.length > 0) await purgePublicUrls(env, changed);
   return changed;
 }

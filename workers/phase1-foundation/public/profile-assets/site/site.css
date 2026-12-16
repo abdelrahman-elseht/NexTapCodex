@@ -1015,7 +1015,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .deal-price { display: flex; align-items: baseline; gap: var(--space-15); font: 400 var(--fs-body)/1.2 'Open Sans', sans-serif; color: var(--white); }
   .deal-price s { font-size: var(--fs-small); color: var(--on-dark-muted); text-decoration-thickness: 1.5px; }
   .deal-price b { font: 600 var(--fs-body-lg)/1.2 'Poppins', sans-serif; color: var(--accent); }
-  .deal-save { font: 600 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: var(--accent); white-space: nowrap; }   /* "You save", amount and currency stay on one line */
+  .deal-save { font: 600 var(--fs-small)/1.2 'Open Sans', sans-serif; color: var(--accent); white-space: nowrap; }   /* "You save", amount and currency stay on one line */
   /* discounted offers keep the plain offer's body, so title and price sit on the same line; the savings text goes into the detail line */
   .offer-body.glass-variant.is-deal .offer-title { width: auto; white-space: nowrap; }
   .offer-body.glass-variant.is-deal .offer-title-row { gap: var(--space-2); }

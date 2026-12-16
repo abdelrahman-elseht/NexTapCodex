@@ -5,6 +5,7 @@ import domainRoutes from "./routes/domain";
 import ownerSignInRoutes from "./routes/owner-sign-in";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
 import waiterPageRoutes from "./routes/waiter-page";
+import { guestMissResponse } from "./profile-ui/site/not-found-page";
 import type { AppVariables, Env } from "./env";
 import type { Context } from "hono";
 import { authenticateStaff, requireCapability } from "./security/identity";
@@ -401,7 +402,9 @@ app.route("/", waiterPageRoutes);
 app.route("/", ownerSignInRoutes);
 app.route("/", domainRoutes);
 
-app.notFound((context) => context.json({ error: "not_found", requestId: context.get("requestId") }, 404));
+// Guest page addresses (/b/...) get the HTML not-available page (a missing /en or /ar goes to the page itself); every other path keeps the JSON 404.
+app.notFound((context) => (context.req.method === "GET" || context.req.method === "HEAD" ? guestMissResponse(context.req.path) : null)
+  ?? context.json({ error: "not_found", requestId: context.get("requestId") }, 404));
 app.onError((error, context) => {
   context.set("requestFailed", true);
   const errorCode = error instanceof DomainError ? error.code : error instanceof SyntaxError || error instanceof ZodError ? "invalid_request" : undefined;

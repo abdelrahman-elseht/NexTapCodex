@@ -26,6 +26,13 @@ This directory preserves Cloudflare environment decisions and operating records.
 - The local synthetic owner receives owner access to businesses created through the local staff test identity, including their pages. This provisioning is guarded by `APP_ENV=local`, `LOCAL_TEST_AUTH=true`, and the fixed `test-admin` staff subject; regular staff creation and production authorization behavior are unchanged. The isolated E2E harness uses its own unique `.wrangler/e2e/<run-id>` store.
 - `npm run dev:owner-demo` is an explicit opt-in local demo. It applies migrations and only the owner demo fixture to `nextap-owner-demo` under `.wrangler/owner-demo`, starts a demo Worker on 8788, and starts owner Vite with a proxy to that Worker. The config binds a different database name and requires `LOCAL_OWNER_DEMO=1`, `APP_ENV=local`, and exact matching database/persist identifiers. The demo identity is fixed server-side; no request header or body selects its identity. This command never uses `--remote` and is not enabled by either normal local configuration or production builds.
 
+## Guest page 404 on the production static host
+
+Publication writes the not-available page (English and Arabic, inline CSS, under 2 KB compressed; source `workers/phase1-foundation/src/profile-ui/site/not-found-page.ts`) to `PUBLIC_OUTPUT` as `b/404.html` (`storeSharedStaticFiles`, so it is served at `https://<host>/b/404.html` and already passes the `/b/` allow-list). R2 itself answers a missing key with its own bare 404, and that is a Cloudflare setting, not code. Still to set up on the production host (not done, not verified against the dashboard):
+
+- A Custom Error Rule (or the equivalent Cloudflare error-response setting) for status 404 on paths under `/b/` that returns the contents of `b/404.html` with status 404 and `content-type: text/html`.
+- A missing `/b/<slug>/en` or `/b/<slug>/ar` redirects to `/b/<slug>` (302) in the local Worker and on staging (`guestMissResponse`). The static host cannot read the slug in an error response, so there the visitor gets the 404 page until a redirect rule for `/b/*/en` and `/b/*/ar` on 404 exists. The guest page only links to a second-language address when it is published.
+
 ## Primary contract
 
 The [Landing Delivery and Supabase Exit PRD](../../docs/specs/NEXTAP_LANDING_DELIVERY_AND_SUPABASE_EXIT_PRD.md) owns Cloudflare routing, immutable publication, data, security, performance, backup, recovery, migration, and cutover requirements. The [rebuild plan](../../docs/REBUILD_EXECUTION_PLAN.md) defines the current implementation sequence and deployment boundaries.
