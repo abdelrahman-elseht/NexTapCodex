@@ -65,7 +65,9 @@
     const defaultIds = Array.isArray(group.defaultValue) ? group.defaultValue.map(text) : [wanted];
     const defaults = choices.filter((choice, i) => (defaultIds.includes(choice.id) || defaultIds.includes(stored[i])) && !choice.soldOut).map((choice) => choice.id);
     const firstAvailable = choices.find((choice) => !choice.soldOut)?.id;
-    const fallback = selection === 'single' && (group.required === true || !rich) ? firstAvailable : undefined;
+    // a required choice the owner gave no default is left for the guest to pick, so nobody gets Small unasked (job 7);
+    // an old plain list (not rich) still starts on its first choice, as its dropdown did
+    const fallback = selection === 'single' && !rich ? firstAvailable : undefined;
     return {
       id: group.id,
       label: text(group.title),

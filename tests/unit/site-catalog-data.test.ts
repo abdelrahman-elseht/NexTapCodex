@@ -132,14 +132,28 @@ describe("site catalog adapter", () => {
     expect(product?.name).toBe("Soup");
   });
 
-  it("maps priced single and multi choices, falls back from sold out defaults, and keeps legacy string values free", () => {
+  it("preselects a required choice only when the owner set a default (job 7: guests got Small unasked)", () => {
+    const data = structuredClone(siteDataFixture) as unknown as SiteData;
+    (data.catalog.products[0] as unknown as { options: unknown[] }).options = [
+      { id: "size", title: { en: "Size" }, values: [{ label: { en: "Small" } }, { label: { en: "Large" } }], required: true },
+      { id: "milk", title: { en: "Milk" }, values: [{ label: { en: "Whole" } }, { label: { en: "Oat" } }], required: true, defaultValue: "Oat" },
+      { id: "sugar", title: { en: "Sugar" }, values: ["None", "One"] },
+    ];
+    const [size, milk, sugar] = adapter.map(data, NOW).PRODUCTS[0]!.options as Array<{ defaultId?: string }>;
+    expect(size!.defaultId).toBeUndefined();
+    expect(milk!.defaultId).toBe("Oat");
+    expect(sugar!.defaultId).toBe("None");   // an old plain list still starts on its first choice
+  });
+
+  it("maps priced single and multi choices, drops sold out defaults, and keeps legacy string values free", () => {
     const data = structuredClone(siteDataFixture) as unknown as SiteData;
     (data.catalog.products[0] as unknown as { options: unknown[] }).options = [
         { id: "size", title: { en: "Size" }, values: [{ label: { en: "Regular" }, priceMinorDelta: 0 }, { label: { en: "Large" }, priceMinorDelta: 250 }, { label: "Sold out", priceMinorDelta: 100, soldOut: true }], defaultValue: "Sold out", required: true },
         { id: "extras", title: { en: "Extras" }, values: [{ label: "Shot", priceMinorDelta: 125 }, "Cinnamon"], selection: "multi", max: 2 },
       ];
     const product = adapter.map(data, NOW).PRODUCTS[0]!;
-    expect(product.options[0]).toMatchObject({ defaultId: "Regular", required: true });
+    // the owner's default is sold out: a required choice is then left for the guest, not swapped for another size (job 7)
+    expect(product.options[0]).toMatchObject({ defaultId: undefined, required: true });
     expect(product.options[0]?.choices.map(({ label, price, soldOut }) => ({ label, price, soldOut }))).toEqual([
       { label: "Regular", price: 0, soldOut: false }, { label: "Large", price: 2.5, soldOut: false }, { label: "Sold out", price: 1, soldOut: true },
     ]);
