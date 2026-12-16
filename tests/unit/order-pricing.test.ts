@@ -147,6 +147,19 @@ describe("server order price", () => {
     expect(priceOrder(sourceOf({ deals: happy }), order, { mode: "pickup", now: at, timeZone: "UTC", language: "en" })!.offers).toEqual([]);
   });
 
+  it("rounds a percentage item offer once over the discounted units, on the server and in the guest's cart (Job 8 item 10)", () => {
+    // 20 units at 20.05 with 50% off: exactly 200.50 off, where rounding each unit (10.025 to 10.03) came to 200.60
+    const half: OrderDeal[] = [{ id: "half", kind: "buy_get", on: true, buy: 0, get: 0, pct: 50, productIds: ["bun"] }];
+    validateOrderDeals(half);
+    const bun = product("bun", 2005);
+    const server = priceOrder(sourceOf({ products: [bun] as never, offers: [], liveOffers: null, charges: null, deals: half }), [{ id: "bun", name: "Bun", quantity: 20 }],
+      { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
+    expect(server).toMatchObject({ subtotalMinor: 40100, discountMinor: 20050, totalMinor: 20050 });
+    const cart = guest.SiteCartOrder.amounts([{ productId: "bun", priceMinor: 2005, qty: 20 }], { deals: half }, "pickup", NOW);
+    expect(cart.deals.map(({ id, minor }) => ({ id, minor }))).toEqual([{ id: "half", minor: 20050 }]);
+    expect(cart.totalMinor).toBe(20050);
+  });
+
   it("leaves an order from an old guest page (no item ids) unpriced", () => {
     expect(priceOrder(sourceOf(), [{ id: "tea", name: "Tea", quantity: 1 }, { name: "Latte", quantity: 1 }], { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })).toBeNull();
   });

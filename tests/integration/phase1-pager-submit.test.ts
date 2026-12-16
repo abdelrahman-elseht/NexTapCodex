@@ -387,6 +387,63 @@ describe("guest pager submission", () => {
       expect((await submit(delivery({ items: [{ id: "x".repeat(65), name: "Tea", quantity: 1 }] }))).status).toBe(400);
     });
 
+    it("refuses a cart priced from an older menu (409 prices_changed), writing and ringing nothing, and returns the server's prices on 202 (Job 8 items 1, 2)", async () => {
+      await addSubscription("s1");
+      const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+      const publish = (products: unknown[]) => env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
+        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products } })).run();
+      const tea = { id: "tea", title: { en: "Mint tea" }, priceMinor: 3000, categoryIds: ["c1"] };
+      const croissant = { id: "croissant", title: { en: "Croissant" }, priceMinor: 3200, categoryIds: ["c1"] };
+      const items = [{ id: "tea", name: "Mint tea", quantity: 2 }, { id: "croissant", name: "Croissant", quantity: 1 }];
+      const order = (expectTotalMinor?: number) => ({ ...goodBody, idempotencyKey: crypto.randomUUID(), items, ...(expectTotalMinor === undefined ? {} : { expectTotalMinor }) });
+      const book = orderBook(env, "pager-branch");
+      const pushes = async () => (await sent()).length;
+
+      // the cart's total matches the published menu: sent, and the reply carries the server's lines and total
+      await publish([tea, croissant]);
+      const matching = await submit(order(9200));
+      expect(matching.status).toBe(202);
+      expect(await matching.json()).toMatchObject({ accepted: true,
+        lines: [{ name: "Mint tea", quantity: 2, lineMinor: 6000 }, { name: "Croissant", quantity: 1, lineMinor: 3200 }],
+        totals: { subtotalMinor: 9200, totalMinor: 9200, currency: "EGP" } });
+      const rung = await pushes();
+
+      // the owner repriced tea to 32.00 while the guest's cart still showed 30.00: refused with the server's lines and
+      // totals, nothing in the order book, no push
+      await publish([{ ...tea, priceMinor: 3200 }, croissant]);
+      const repriced = order(9200);
+      const refused = await submit(repriced);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({ error: "prices_changed",
+        lines: [{ name: "Mint tea", quantity: 2, lineMinor: 6400 }, { name: "Croissant", quantity: 1, lineMinor: 3200 }],
+        totals: { subtotalMinor: 9600, serviceMinor: 0, taxMinor: 0, deliveryFeeMinor: 0, totalMinor: 9600, currency: "EGP" } });
+      expect(await book.state(repriced.idempotencyKey)).toBeNull();
+      expect(await pushes()).toBe(rung);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // the croissant sold out: even with the total of the lines left, the line is flagged and nothing goes
+      await publish([tea, { ...croissant, soldOutUntilUtc: at(1) }]);
+      const soldOut = order(6000);
+      const flagged = await submit(soldOut);
+      expect(flagged.status).toBe(409);
+      expect(await flagged.json()).toMatchObject({ error: "prices_changed", lines: [{ name: "Mint tea", lineMinor: 6000 }, { name: "Croissant", problem: "sold_out" }], totals: { totalMinor: 6000 } });
+      expect(await book.state(soldOut.idempotencyKey)).toBeNull();
+      expect(await pushes()).toBe(rung);
+
+      // the guest confirms again with the server's lines (a fresh id): sent at the server's total
+      const again = await submit({ ...order(6000), items: items.slice(0, 1) });
+      expect(again.status).toBe(202);
+      expect(await again.json()).toMatchObject({ totals: { totalMinor: 6000 } });
+      expect(await pushes()).toBe(rung + 1);
+
+      // a guest page from before (no expectTotalMinor) keeps today's behaviour: sent, the sold-out line flagged for staff
+      const old = await submit(order());
+      expect(old.status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ items: [{ name: "Mint tea", minor: 6000 }, { name: "Croissant", problem: "sold_out" }], prices: { totalMinor: 6000 } });
+      // the expected total is a whole number of minor units
+      expect((await submit({ ...order(), expectTotalMinor: 60.5 })).status).toBe(400);
+    });
+
     it("lets the owner choose whether counter mode rings for delivery and pickup orders, and remembers it", async () => {
       await addSubscription("s1");
       expect(await settings()).toBe(true);

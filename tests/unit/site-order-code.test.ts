@@ -28,6 +28,7 @@ function page(deflate = false) {
     addEventListener: () => undefined,
     __nextapSiteData: { catalog: { pageId: "page-1" } },
     SiteEscape: { html: (value: string) => value },
+    SiteCopy: { t: (text: string) => text },
     SiteCartOrder: {},
     devicePixelRatio: 3,
     innerWidth: 390,
@@ -45,7 +46,8 @@ function page(deflate = false) {
   (context as { window?: unknown }).window = context;
   runInContext(script, context);
   const code = (context as unknown as { SiteWaiterCode: (body: unknown, ready?: string) => void }).SiteWaiterCode;
-  return { code, mounts, plays, placed, styles: () => styles, opened: () => dialog.open, ratio: () => (context as { devicePixelRatio: number }).devicePixelRatio };
+  // the window's text: the dialog copies the element's parts, so its innerHTML is a plain value
+  return { code, mounts, plays, placed, html: () => (dialog as { innerHTML?: string }).innerHTML ?? "", styles: () => styles, opened: () => dialog.open, ratio: () => (context as { devicePixelRatio: number }).devicePixelRatio };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 const body = (item: string) => ({ idempotencyKey: "00000000-0000-4000-8000-000000000001", tableNumber: "4", items: [{ name: item, quantity: 1 }] });
@@ -128,6 +130,24 @@ describe("order code: drawn ahead and kept", () => {
     view.code(body("Tea"), "ready");
     await settle();
     expect(Math.abs(read(view.mounts[1]!.value).a - now)).toBeLessThan(2);
+  });
+
+  it("draws no code for an order over 40 lines, and says why when it is opened (Job 8 item 4: no silent cut to 40)", async () => {
+    const view = page();
+    const big = { ...body("Latte"), items: Array.from({ length: 45 }, (_, index) => ({ name: `T${index}`, quantity: 1 })) };
+    view.code(big, "ready");
+    await settle();
+    expect(view.mounts).toHaveLength(0);
+    expect(view.opened()).toBe(false);
+    view.code(big);
+    await settle();
+    expect(view.mounts).toHaveLength(0);
+    expect(view.opened()).toBe(true);
+    expect(view.html()).toContain("An order can have up to 40 different items. Remove some and send them as a second order.");
+    // 40 lines still make a code
+    view.code({ ...big, items: big.items.slice(0, 40) }, "ready");
+    await settle();
+    expect(view.mounts).toHaveLength(1);
   });
 
   it("is drawn while the guest is still in the cart, with the id the send will use", () => {

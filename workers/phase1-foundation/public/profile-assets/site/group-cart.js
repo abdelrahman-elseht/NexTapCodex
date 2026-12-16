@@ -525,6 +525,12 @@
   // SiteWaiterCode(body) opens the window with the order's code; SiteWaiterCode(body, 'ready') only draws it ahead
   globalThis.SiteWaiterCode = Object.assign((body, ready) => {
     if (!esc || !body?.idempotencyKey || !Array.isArray(body.items)) return;
+    // over 40 lines (the order route's limit) no code is drawn, as a waiter's screen would read only 40 of them (Job 8
+    // item 4); opened, the window says why with the cart's own 40-item line
+    if (body.items.length > 40) {
+      if (!ready) { ui(); paint(`<p class="pay-note">${esc(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.'))}</p>`, w.order); show(); }
+      return;
+    }
     // ahead: the window itself is built too (its style is added now, not on the tap, so the tap restyles no page)
     if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => { ui(); waiterCode(body); });
     ui();

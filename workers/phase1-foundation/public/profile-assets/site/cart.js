@@ -86,7 +86,6 @@
     const orderAmounts = m => SiteCartOrder.amounts(validItems(), CHARGES, SEGMENTS[m].id, cafeNow());
     // an applied owner offer's name, as the WhatsApp text writes it
     const dealText = d => SiteCartOrder.dealLabel(d, SiteCartOrder.words(language));
-    const totalOf = m => orderAmounts(m).totalMinor / 100;
     const saveCart = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SiteCartOrder.toStored(ITEMS, Date.now()))); } catch { /* storage is optional */ }
     };
@@ -451,7 +450,7 @@
         fee.querySelector('[data-fee-label]').textContent = SiteCopy.t(rows.service ? 'Service fees' : 'Delivery Fees');
         fee.querySelector('[data-fee-amount]').textContent = money(feeRow.minor / 100);
       }
-      setFlow(summaryEl.querySelector('.cart-sum-total'), totalOf(mode));
+      setFlow(summaryEl.querySelector('.cart-sum-total'), computed.totalMinor / 100);
       summaryEl.querySelector('.cart-confirm').textContent = SiteCopy.t(SEGMENTS[mode].id === 'dine_in' ? 'Confirm' : 'Confirm on whatsapp');
       // a group at one table: friends send their items to one phone by QR (group-cart.js), for table orders to staff phones
       const group = summaryEl.querySelector('.cart-group');
@@ -521,7 +520,8 @@
     // waiting for staff (an older page kept one object), and the cart empties for a next round. Table orders call it here;
     // delivery and pickup orders from phone.js once their order reaches staff phones. No id: nothing was saved, and the
     // cart stays as it was. sent-order.js drops orders not confirmed within an hour.
-    let codeBody = null, lost = {};
+    // agreed: the server's total from its last prices_changed answer, which the guest has seen; the next send expects it
+    let codeBody = null, lost = {}, agreed;
     // The table order as it will be sent, and its signature. Its id is chosen ahead (nextKey) so the waiter's order code can be
     // drawn while the guest is still in the cart (owner, Dec 13: no wait at all on Order code); the same order again after a
     // send whose answer never came keeps that send's id, and every send attempt takes a fresh id for the next one.
@@ -590,7 +590,8 @@
     // the delivery address as the details card shows it: its first two values (address, building / floor / apartment)
     const addressText = () => [details.address, details.building].map(v => v.trim()).filter(Boolean).join(SiteCopy.t(', '));
     // No new tab is opened for WhatsApp: iOS Safari would switch to a blank tab and leave the receipt in the background.
-    const showConfirmReceipt = (pagerSent = false) => {
+    // paid: the server's total for a sent table order (its 202 answer), shown in place of this page's own sum
+    const showConfirmReceipt = (pagerSent = false, paid) => {
       closeConfirmReceipt();
       const modeId = SEGMENTS[mode].id;
       const viaWA = modeId !== 'dine_in';   // delivery or pickup: pending, then WhatsApp
@@ -622,7 +623,7 @@
       const lines = ITEMS.map(it => lineOf(it));   // each line computed once
       const computed = orderAmounts(mode);
       const rows = SiteCartOrder.chargeRows(CHARGES, modeId, computed);
-      const total = totalOf(mode);
+      const total = (paid ?? computed.totalMinor) / 100;
       const subtotal = r2(lines.reduce((s, v) => s + v, 0));
       const items = ITEMS.map((it, i) => `
           <div class="cf-item">
@@ -810,7 +811,7 @@
           return;
         }
         button.disabled = true;
-        let sent = false, saved, body;   // saved: the id of an order the server took
+        let sent = false, saved, body, paid;   // saved: the id of an order the server took; paid: its total by the server
         try {
           const endpoint = SitePagerRequest.endpoint(SITE_RAW);
           // the same order again after a send whose answer never came (it may have arrived): the same id, so the
@@ -819,16 +820,18 @@
           body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };
           if (endpoint) {
             // the ids of the offers the cart applied; the server keeps the published, live ones and names them for staff
-            const offers = orderAmounts(mode).deals.map(d => d.id);
+            const computed = orderAmounts(mode), offers = computed.deals.map(d => d.id);
             if (offers.length) body.offers = offers;
+            // the total this cart shows: the server sends nothing on and rings no one when its own price differs (409 below)
+            body.expectTotalMinor = agreed ?? computed.totalMinor;
+            agreed = undefined;
             lost = { sig, key: body.idempotencyKey };   // kept until the server saves it (cleared below)
             const response = await fetch(endpoint, {
               // same-origin (the default) so the order route's own nx_pager cookie can mark this phone for the order limits
               method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-            });
+            }), reply = await response.json().catch(() => ({}));   // an answer cut short reads as {}
             if (response.status === 429) {
               // order_limit: the server names the English line (Arabic comes from SiteCopy) and its minutes as n.
-              const reply = await response.json().catch(() => ({}));
               // rate_limited (the network's shared limit): count the server's wait down here, no more requests
               if (reply.error === 'rate_limited') { startNetworkWait(Math.ceil(Number(reply.retryAfterSeconds)) || 60); return; }
               status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);
@@ -837,7 +840,6 @@
             }
             // The restaurant set how many tables it has: say the range under the table field and let the guest fix it.
             if (response.status === 422) {
-              const reply = await response.json().catch(() => ({}));
               if (reply.error === 'table_out_of_range' && Number(reply.tableCount) > 0) {
                 error.textContent = SiteCopy.t('Table numbers here go from 1 to {max}', { max: Number(reply.tableCount) });
                 error.hidden = false;
@@ -846,13 +848,32 @@
                 return;
               }
             }
-            sent = response.status === 202;
-            if (sent) lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
+            // prices_changed: the owner repriced an item or marked one sold out since this page loaded (Job 8 items 1, 2).
+            // Nothing was saved and no code was shown for this id, so the next Confirm takes a fresh one (the server's
+            // one-send-a-minute limit on an id would refuse the same id again). Each line takes the server's price and a line it can
+            // no longer take leaves the cart; the line under Confirm gives the server's new total and asks to confirm again.
+            if (response.status === 409) {
+              lost = {};
+              agreed = reply.totals?.totalMinor;
+              // (only the price shown and summed changes: the line keeps the catalog price it was added at, so it stays valid)
+              for (let i = ITEMS.length; i--;) {
+                const it = ITEMS[i], line = reply.lines?.[i];
+                if (line?.problem) ITEMS.splice(i, 1);
+                else if (line) it.price = r2(line.lineMinor / line.quantity / 100 - optionDelta(it.options));
+              }
+              saveCart(); paintOrder();
+              const changed = summaryEl.querySelector('.cart-status');   // the summary may have been rebuilt
+              changed.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(agreed / 100) });
+              changed.hidden = false;
+              return;
+            }
             // Saved by the server: the order waits locked on this page until staff confirm it (sent-order.js), and the
             // cart empties for a next round. Not saved: the cart stays as it was, and Confirm sends it again.
+            sent = response.status === 202;
             if (sent) {
-              const reply = await response.json().catch(() => ({}));
+              lost = {};   // not saved: the same order keeps its id, so a waiter's scan of its code and a later tap stay one order
               saved = reply.orderId || body.idempotencyKey;   // an answer cut short still names this order: one id, one card (job 7 item 9)
+              paid = reply.totals?.totalMinor;
               if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
             }
           }
@@ -863,7 +884,7 @@
         // so a waiter's scan of an order that did arrive adds nothing twice, and one that did not (weak internet) reaches staff
         codeBody = body;
         if (window.SiteWaiterCode?.ahead) window.SiteWaiterCode(body, 'ready');   // drawn ahead in idle time, never opened
-        showConfirmReceipt(sent);
+        showConfirmReceipt(sent, paid);
         keepSentOrder(saved, body);
         return;
       }
@@ -874,7 +895,7 @@
     // Vaporize on remove: the row fades, blurs and collapses while plum dust drifts off it; then it is taken out.
     // Particles sit on the body, so they keep going after the row is rebuilt. Reduced motion removes at once.
     const vaporizeRow = (row, done) => {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+      if (reduceMotion.matches) { done(); return; }
       let finished = false;
       const finish = () => { if (!finished) { finished = true; done(); } };
       row.classList.add('is-vanishing');
@@ -903,7 +924,7 @@
     // Last item gone: the order sections (receive, details, note, summary) dissolve the same way, then the empty state fades in.
     const vaporizeSections = () => {
       const els = [receiveEl, detailsEl, noteEl, summaryEl].filter(el => !el.hidden);
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || els.length === 0) return;
+      if (reduceMotion.matches || els.length === 0) return;
       els.forEach((el, s) => {
         el.classList.add('is-vanishing-block');
         const box = el.getBoundingClientRect();

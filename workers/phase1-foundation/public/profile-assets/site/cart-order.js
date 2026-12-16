@@ -59,12 +59,13 @@
     const units = (ids) => pool.filter((unit) => ids.includes(unit.productId));
     const take = (deal, minor) => { if (minor > 0) { off += minor; deals.push({ ...deal, minor }); } };
     for (const deal of live) {
-      const { kind, buy, get, freeIds, pct } = deal, min = deal.minSubtotalMinor || 0;
-      if (kind === 'buy_get' && gross - (deal.minAfterOffers ? off : 0) >= min) {
+      const { buy, get, freeIds, pct } = deal;
+      if (deal.kind === 'buy_get' && gross - (deal.minAfterOffers ? off : 0) >= (deal.minSubtotalMinor || 0)) {
         const got = units(freeIds || deal.productIds), paid = freeIds ? units(deal.productIds) : got;
         const k = Math.floor(paid.length / (freeIds ? buy : buy + get)), free = got.slice(0, buy ? k * get : get || got.length);
         [...free, ...paid.reverse().slice(0, k * buy)].map((unit) => pool.splice(pool.indexOf(unit), 1));
-        take(deal, free.reduce((sum, unit) => sum + Math.round(unit.priceMinor * (pct || 100) / 100), 0));
+        // the percentage is rounded once over the free units' sum, not per unit (20 x 20.05 at 50% is 200.50, not 200.60)
+        take(deal, Math.round(free.reduce((sum, unit) => sum + unit.priceMinor, 0) * (pct || 100) / 100));
       }
     }
     // every whole-order minimum is checked against the cart after item offers (what the guest sees), not after earlier discounts

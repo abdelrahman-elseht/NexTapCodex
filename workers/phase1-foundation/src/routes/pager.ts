@@ -61,6 +61,10 @@ const schema = z.object({
   // (group-cart.js) with a WhatsApp number. Never shown to staff; used only for stamps when the owner chose "members".
   members: z.array(z.object({ phone: z.string().max(40), name: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional() }).strict())
     .max(MAX_GROUP_MEMBERS).optional(),
+  // The total the guest's cart showed, in minor units (site/cart.js). A priced order whose server total differs, or that has
+  // a line the page no longer offers, is refused with 409 prices_changed and the server's lines; without it (a guest page
+  // from before) the order goes on as before.
+  expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
 }).strict().superRefine((order, ctx) => {
   if (order.mode === "dine_in" && !order.tableNumber) ctx.addIssue({ code: "custom", path: ["tableNumber"], message: "required" });
   if (order.mode !== "delivery" && !order.customerName) ctx.addIssue({ code: "custom", path: ["customerName"], message: "required" });
@@ -144,6 +148,16 @@ router.post("/api/pager/:slug", async (c) => {
   if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
     console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
   }
+  // The server's totals, for staff (the push) and for the guest (the 202 and 409 replies).
+  const totals = priced ? { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor, taxMinor: priced.taxMinor,
+    deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } : null;
+  // The guest's cart prices from the menu loaded with its page; the owner may have repriced an item or marked one sold out
+  // since (Job 8 items 1 and 2). When the guest's total is not the server's, or a line can no longer be ordered, nothing is
+  // written and no phone rings: the guest's page shows the server's lines and totals and asks for Confirm again (with a new
+  // idempotency key, as this one wrote nothing).
+  if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
+    return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
+  }
   // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
   // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random
   // id in an HttpOnly cookie that only this route reads; a phone without one gets one now.
@@ -184,14 +198,14 @@ router.post("/api/pager/:slug", async (c) => {
     ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
     // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
     ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
-    ...(priced ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor,
-      taxMinor: priced.taxMinor, deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } } : {}),
+    ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
     items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
       ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
       : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
-  // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it.
-  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}) }, 202);
+  // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
+  // order also returns the server's lines and totals, which the guest's receipt shows.
+  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) }, 202);
   await orders.release(guard.orderId);
   return c.json({ error: "staff_unavailable" }, 503);
 });
