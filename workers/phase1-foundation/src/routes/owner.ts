@@ -36,7 +36,7 @@ import { analyticsActionsFor } from "../domain/profile-tracking";
 import { getProfileTemplate } from "../profile-templates";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
-import { getDraftCatalogPreview, productImageIds, publishedShapeOfPreview } from "../domain/catalog";
+import { catalogImageIds, getDraftCatalogPreview, publishedShapeOfPreview } from "../domain/catalog";
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { withSoldOut } from "../domain/catalog-sold-out";
 import { languageSwitchOn, otherLanguage, translatedProfile, withoutTranslations } from "../domain/profile-translations";
@@ -244,9 +244,9 @@ router.get(owner + "/preview", async (context) => {
     const catalog = previewCatalog ? await withSoldOut(db, pageId, customer ? publishedShapeOfPreview(previewCatalog) : previewCatalog) : null;
     if (catalog) {
       model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, unwrap(offerEffectsRead)));
-      // the draft's product photos and the live offers' own photos and stickers, from /preview/media like every draft photo
+      // the draft's product and category photos and the live offers' own photos and stickers, from /preview/media like every draft photo
       model.catalogMedia = await previewCatalogMedia(db, businessId,
-        [...catalog.products.flatMap(productImageIds), ...offerMediaIds(unwrap(offerEffectsRead))], model.mediaBasePath);
+        [...catalogImageIds(catalog), ...offerMediaIds(unwrap(offerEffectsRead))], model.mediaBasePath);
     }
     // Customer view shows the page in the language guests see first (the owner's choice); with the switch on it shows the
     // switch, and ?lang=<other> shows the other language, exactly as publishing does (domain/publication-pages.ts).

@@ -1,7 +1,8 @@
 // Owns pure catalog draft types, normalization, ordering, duplication, and validation.
 export type Locale = "en" | "ar";
 export type Localized = { en: string; ar: string };
-export type CatalogCategory = { id: string; title: Localized; position?: number };
+/** imageAssetId: the guest menu chip's own photo (absent or null: none); imageContentType: its stored type, from the server, for the editor preview. */
+export type CatalogCategory = { id: string; title: Localized; position?: number; imageAssetId?: string | null; imageContentType?: "image/avif" | "image/webp" | null };
 /** A customer choice group such as Milk with Oat, Dairy, and Almond. A choice with productId is another catalog item (an add-on, or a pick in a combo): the page shows that item's name and photo, and its price unless priceMinorDelta sets one (0 means included). */
 export type OptionChoice = string | Partial<Localized> | { label: string | Partial<Localized>; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string };
 export function choiceLabel(choice: OptionChoice, locale: Locale): string {
@@ -103,7 +104,7 @@ function storedOption(option: CatalogOption) {
 
 export function toCatalogPayload(draft: CatalogDraft) {
   return {
-    categories: draft.categories.map(({ id, title }) => ({ id, title: filledText(title) })),
+    categories: draft.categories.map(({ id, title, imageAssetId }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}) })),
     products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
       id, productCode, title: filledText(title), ...(description ? { description: filledText(description) } : {}), options: options.map(storedOption), priceMinor, visible, priceVisible,
       ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}) } } : {}),
