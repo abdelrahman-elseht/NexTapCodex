@@ -9,8 +9,8 @@
 import type { R2Bucket } from "@cloudflare/workers-types";
 import { pageVersionOf } from "../profile-ui/site/site-version";
 
-/** The browser asks the CDN every time (a 304 costs nothing at the origin); the CDN keeps the file for 60 seconds and a publish purges it. */
-export const VERSION_CACHE_CONTROL = "public, max-age=0, s-maxage=60";
+/** The browser asks the CDN every time (free); the CDN keeps the file a day and every publish or sold-out change purges it, so R2 is read about once per page per day ($0 inside the free reads). */
+export const VERSION_CACHE_CONTROL = "public, max-age=0, s-maxage=86400";
 
 export const staticVersionKey = (pageKey: string) => `${pageKey}/v`;
 

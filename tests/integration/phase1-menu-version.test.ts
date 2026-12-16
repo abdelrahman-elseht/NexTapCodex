@@ -112,7 +112,7 @@ describe("guest page menu version file", () => {
     const response = await app.request("/b/main/v", {}, { ...env, DB: watched });
     expect(response.status).toBe(200);
     expect(await response.text()).toBe(token);
-    expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=86400");
     expect(queries).toEqual([]);
     // The browser's next check is a conditional request: the stand-in answers 304 with no body.
     const again = await app.request("/b/main/v", { headers: { "if-none-match": response.headers.get("etag") ?? "" } }, { ...env, DB: watched });
