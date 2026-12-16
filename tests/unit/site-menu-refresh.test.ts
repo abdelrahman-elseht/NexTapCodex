@@ -32,6 +32,8 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   const fetched: string[] = [];
   const timers: Array<() => void> = [];
   const repainted: string[] = [];
+  const cartName = { textContent: "Latte" };
+  const cartRow = { querySelector: (selector: string) => selector === ".cart-name" ? cartName : null };
   const elements: Record<string, unknown> = {
     "nextap-site-data": { textContent: JSON.stringify(initial) },
     "nextap-asset-map": { textContent: JSON.stringify({ "/profile-assets/site/menu-refresh.js": "/profile-assets/site/menu-refresh.0123456789abcdef.js" }) },
@@ -45,6 +47,7 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
     addEventListener: (type: string, handler: Listener) => { (listeners[type] ??= []).push(handler); },
     removeEventListener: (type: string, handler: Listener) => { listeners[type] = (listeners[type] ?? []).filter((item) => item !== handler); },
     getElementById: (id: string) => elements[id] ?? null,
+    querySelectorAll: (selector: string) => selector === ".cart-item" ? [cartRow] : [],
     createElement: () => element(),
     body: { append: (node: { src?: string }) => appended.push(node) },
   };
@@ -122,6 +125,7 @@ describe("menu-refresh.js on an open page", () => {
     expect(tea).toMatchObject({ price: 0.5 });
     expect(tea.soldOut).toBeUndefined();
     expect(page.api.SiteCartOrder.isValidLine(line, page.products())).toBe(false);
+    expect(page.read<string>("document.querySelectorAll('.cart-item')[0].querySelector('.cart-name').textContent")).toBe("Latte · Sold out");
     // only the changed card was repainted, and the cart repainted from the patched data
     expect(page.repainted).toEqual(["latte"]);
     expect(page.calls).toContain("cart");

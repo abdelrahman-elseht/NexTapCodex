@@ -54,6 +54,11 @@
         updatePrice();
       }
       window.Cart?.sync();
+      document.querySelectorAll?.('.cart-item').forEach((row) => {
+        const name = row.querySelector('.cart-name');
+        const product = changed.find((p) => p.name === name?.textContent);
+        if (product) name.textContent = product.soldOut ? `${product.name} · ${SiteCopy.t('Sold out')}` : product.name;
+      });
       const note = Object.assign(document.createElement('p'), { className: 'add-note', textContent: SiteCopy.t('Menu updated') });
       note.setAttribute('role', 'status');
       document.getElementById(itemSheet.open ? 'add-cart' : 'cart-items')?.before(note);

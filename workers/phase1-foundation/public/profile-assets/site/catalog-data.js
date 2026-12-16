@@ -40,9 +40,9 @@
   // Option groups mirror the item-sheet contract; prices enter this UI in major currency units.
   function mapGroup(group) {
     const rich = group.selection !== undefined || group.max !== undefined || group.required !== undefined
-      || (group.values || []).some((value) => typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label'));
+      || (group.values || []).some((value) => 'label' in Object(value));
     const choices = (group.values || []).map((value) => {
-      const record = typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label');
+      const record = 'label' in Object(value);
       const raw = record ? value.label : value, saved = text(raw);
       const item = record && typeof value.productId === 'string' ? linkedItem(value.productId) : null;
       const label = item?.name || saved;
@@ -81,15 +81,20 @@
 
   // A live product offer: priceMinor is the before price, priceMinorAfter the offer price (the owner's schedule keeps both).
   // The card shows the after price with the before price struck through, and the sticker only when a before price exists.
+  // A percentage offer keeps its unrounded unit (20.05 at 50% is 10.025) when the after price is that unit rounded, so the cart
+  // rounds once over the line (20 x 10.025 = 200.50). A fraction is lifted by a ten-millionth of itself so that a half sits
+  // above its binary float and rounds up (cart lines, toFixed on the card); a whole price stays as it is.
+  // domain/order-pricing.ts exactPriceOf is the server's copy of this rule.
   function mapProduct(product, sectionId, media, live) {
     const options = (product.options || []).map(mapGroup);
     const after = live && Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : product.priceMinor;
     const before = live && Number.isSafeInteger(live.priceMinorBefore) ? live.priceMinorBefore : null;
+    const exact = before * (100 - live?.discount?.value) / 100;
     return {
       id: product.id,
       section: sectionId,
       name: text(product.title) || product.productCode,
-      price: after / 100,
+      price: (Math.round(exact) === after ? exact + exact % 1 * 1e-7 : after) / 100,
       ...(before !== null ? { was: before / 100, badge: live.badge || null, stickerLabel: live.stickerText ? text(live.stickerText) : '' } : {}),
       desc: product.summary || text(product.description),
       longDesc: text(product.description),

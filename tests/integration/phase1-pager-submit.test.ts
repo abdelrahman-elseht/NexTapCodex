@@ -444,6 +444,19 @@ describe("guest pager submission", () => {
       expect((await submit({ ...order(), expectTotalMinor: 60.5 })).status).toBe(400);
     });
 
+    it("checks a published price change before reporting that no staff phone is subscribed", async () => {
+      const publish = (priceMinor: number) => env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
+        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products: [{ id: "latte", title: { en: "Latte" }, priceMinor, categoryIds: ["c1"] }] } })).run();
+      await publish(6000);
+      await publish(6500);
+      const body = { ...goodBody, idempotencyKey: crypto.randomUUID(), items: [{ id: "latte", name: "Latte", quantity: 1 }], expectTotalMinor: 6000 };
+      const response = await submit(body);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: "prices_changed", lines: [{ name: "Latte", lineMinor: 6500 }], totals: { totalMinor: 6500 } });
+      expect(await orderBook(env, "pager-branch").state(body.idempotencyKey)).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it("lets the owner choose whether counter mode rings for delivery and pickup orders, and remembers it", async () => {
       await addSubscription("s1");
       expect(await settings()).toBe(true);

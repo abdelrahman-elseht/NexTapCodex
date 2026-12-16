@@ -17,7 +17,7 @@ type Choice = { label?: Text; priceMinorDelta?: number; soldOut?: boolean; produ
 type Group = { title?: Text; values?: Choice[] };
 type Product = { id: string; title?: Text; productCode?: string; options?: unknown; categoryIds?: string[]; priceMinor?: number | null; visible?: boolean; priceVisible?: boolean;
   offer?: LiveProductOffer; soldOutUntilUtc?: string };
-type LiveProductOffer = { priceMinorAfter?: number; endsAtUtc: string };
+type LiveProductOffer = { priceMinorBefore?: number; priceMinorAfter?: number; discount?: { type: "percent" | "fixed"; value: number }; endsAtUtc: string };
 type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown };
 export type PricingSource = { products: Product[]; categories: Array<{ id: string }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
   charges: OrderCharges | null; deals: OrderDeal[]; best: boolean; currency: string };
@@ -63,6 +63,7 @@ function charges(lines: Array<{ amountMinor: number; quantity?: number }>, setti
   return { subtotalMinor, serviceMinor, taxMinor, deliveryFeeMinor, totalMinor: subtotalMinor + serviceMinor + taxMinor + deliveryFeeMinor };
 }
 
+/** A priced line: priceMinor may be a fraction (a line rounded once over its qty, as the cart passes it); qty * priceMinor is rounded back. */
 type Unit = { productId: string; priceMinor: number };
 /**
  * cart-order.js amounts, with the offers that are live on the café's clock: item offers (buy_get) first, cheapest units
@@ -72,7 +73,7 @@ type Unit = { productId: string; priceMinor: number };
 export function orderAmounts(lines: Array<Unit & { qty: number }>, source: Pick<PricingSource, "charges" | "deals" | "best">, mode: OrderDealMode, live: (deal: OrderDeal) => boolean) {
   const deals = minAfterOffersLast(source.deals.filter((deal) => deal.on)).filter(live);
   const applied: Array<{ deal: OrderDeal; minor: number }> = [];
-  const gross = lines.reduce((sum, line) => sum + line.priceMinor * line.qty, 0);
+  const gross = lines.reduce((sum, line) => sum + Math.round(line.priceMinor * line.qty), 0);
   let off = 0;
   const pool: Unit[] = lines.flatMap((line) => Array<Unit>(line.qty).fill(line)).sort((a, b) => a.priceMinor - b.priceMinor);
   const units = (ids: readonly string[]) => pool.filter((unit) => ids.includes(unit.productId));
@@ -96,7 +97,7 @@ export function orderAmounts(lines: Array<Unit & { qty: number }>, source: Pick<
   }
   take(...best);
   const settings = (source.charges?.[CHARGE_KEYS[mode]] ?? {}) as Parameters<typeof charges>[1];
-  const computed = charges([...lines.map((line) => ({ amountMinor: line.priceMinor, quantity: line.qty })), ...(off ? [{ amountMinor: -off }] : [])], settings);
+  const computed = charges([...lines.map((line) => ({ amountMinor: Math.round(line.priceMinor * line.qty) })), ...(off ? [{ amountMinor: -off }] : [])], settings);
   const fee = mode === "delivery" ? computed.deliveryFeeMinor : 0;
   const hit = deals.find((deal) => fee && deal.kind === "free_delivery" && computed.subtotalMinor >= (deal.minSubtotalMinor || 0));
   if (hit) { applied.push({ deal: hit, minor: fee }); computed.totalMinor -= fee; }
@@ -119,6 +120,14 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     return offer && Date.parse(offer.endsAtUtc) > at ? offer : null;
   };
   const priceOf = (product: Product) => { const after = liveOffer(product)?.priceMinorAfter; return Number.isSafeInteger(after) ? after! : product.priceMinor; };
+  // catalog-data.js mapProduct price, in minor units and the same float steps: a percentage offer keeps its unrounded unit
+  // (20.05 at 50% is 1002.5, a fraction lifted by a ten-millionth of itself so a half rounds up) when the after price is that
+  // unit rounded; otherwise the after price
+  const exactPriceOf = (product: Product) => {
+    const offer = liveOffer(product), after = priceOf(product)!, before = offer && Number.isSafeInteger(offer.priceMinorBefore) ? offer.priceMinorBefore! : 0;
+    const exact = before * (100 - (offer?.discount?.value ?? NaN)) / 100;   // no percentage: NaN, never equal to the after price
+    return Math.round(exact) === after ? exact + exact % 1 * 1e-7 : after;
+  };
   const soldOut = (product: Product) => typeof product.soldOutUntilUtc === "string" && Date.parse(product.soldOutUntilUtc) > at;
   // shown on the page (catalog-data.js: visible, priced, in a category); orderable when also not sold out today
   const shown = (product: Product | undefined): product is Product => Boolean(product) && product!.visible !== false && product!.priceVisible !== false
@@ -137,7 +146,7 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
     if (bundle ? !(Date.parse(bundle.endsAtUtc) > at) || !members.length : !shown(product)) { lines.push({ ...base, name, problem: "gone" }); continue; }
     if (bundle ? members.some(soldOut) : soldOut(product!)) { lines.push({ ...base, name, problem: "sold_out" }); continue; }
     // each option line is "Group: Choice" in either language, cut as the guest's request cuts it
-    let unit = bundle ? bundle.priceMinor : priceOf(product!)!;
+    let deltaMinor = 0;
     let problem: PricedLine["problem"];
     for (const option of item.options ?? []) {
       let match: { delta: number; soldOut: boolean } | null = null;
@@ -158,11 +167,15 @@ export function priceOrder(source: PricingSource, items: readonly PricingItem[],
       }
       if (!match) { problem = "option"; break; }
       if (match.soldOut) { problem = "sold_out"; break; }
-      unit += match.delta;
+      deltaMinor += match.delta;
     }
     if (problem) { lines.push({ ...base, name, problem }); continue; }
-    lines.push({ ...base, name, lineMinor: unit * item.quantity });
-    priced.push({ productId: item.id!, priceMinor: unit, qty: item.quantity });
+    // the line rounded once, in cart.js's own float steps (lineOf, then validItems' priceMinor), so both agree to the minor unit:
+    // 20 x 20.05 at 50% is 200.50, not 20 x 10.03
+    const major = Math.round(((bundle ? bundle.priceMinor : exactPriceOf(product!)) / 100 + deltaMinor / 100) * item.quantity * 100) / 100;
+    const unitMinor = major * 100 / item.quantity;
+    lines.push({ ...base, name, lineMinor: Math.round(unitMinor * item.quantity) });
+    priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity });
   }
   const amounts = orderAmounts(priced, source, input.mode, (deal) => dealIsLive(deal, now, input.timeZone, input.mode));
   return { lines, offers: amounts.applied.map(({ deal, minor }) => ({ id: deal.id, label: dealLabel(deal, language), minor })),

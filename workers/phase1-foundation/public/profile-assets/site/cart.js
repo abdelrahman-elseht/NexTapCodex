@@ -74,11 +74,13 @@
       valueSeparator: SiteCopy.t(', '),
       valueText: option => option.value + (option.priceMinorDelta ? ' (+' + (option.priceMinorDelta / 100).toFixed(2) + ' ' + CURRENCY + ')' : ''),
     });
-    const lineOf = it => r2(unitPrice(it) * it.qty);
+    // A line is rounded once, not per unit: a percentage offer's unit keeps its fraction (catalog-data.js), so 20 x 10.025 is
+    // 200.50, not 20 x 10.03. domain/order-pricing.ts lineMinor repeats these exact float steps, so both agree to the minor unit.
+    const lineOf = it => r2((it.price + optionDelta(it.options)) * it.qty);
     // charges and the total count the lines the catalog still offers (the old cart's rule)
     const validItems = () => ITEMS.filter(it => SiteCartOrder.isValidLine(it, PRODUCTS)).map(it => ({
       ...it,
-      priceMinor: Math.round(unitPrice(it) * 100),
+      priceMinor: lineOf(it) * 100 / it.qty,   // may be a fraction: SiteCartOrder.amounts rounds each line's total back
       options: it.options.map(option => ({ ...option, value: option.priceMinorDelta ? `${option.value} (+${(option.priceMinorDelta / 100).toFixed(2)} ${CURRENCY})` : option.value })),
     }));
     // Offers run on the café's clock (CHARGES.tz), not the phone's: a Date whose own hours and day read the café's time.
@@ -500,6 +502,8 @@
       if (restored) ITEMS.push(...restored.map(line => {
         const item = SiteCartOrder.itemFromLine(line, PRODUCTS);
         const product = PRODUCTS.find(candidate => candidate.id === item.productId);
+        // a stored line keeps a whole priceMinor: a percentage offer's unit takes its fraction back from the catalog
+        if (SiteCartOrder.isValidLine(item, PRODUCTS)) item.price = product.price;
         item.showOptions = !!product?.enhanced;
         item.options = item.options.map(option => {
           const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
@@ -859,7 +863,7 @@
               for (let i = ITEMS.length; i--;) {
                 const it = ITEMS[i], line = reply.lines?.[i];
                 if (line?.problem) ITEMS.splice(i, 1);
-                else if (line) it.price = r2(line.lineMinor / line.quantity / 100 - optionDelta(it.options));
+                else if (line) it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options);
               }
               saveCart(); paintOrder();
               const changed = summaryEl.querySelector('.cart-status');   // the summary may have been rebuilt
