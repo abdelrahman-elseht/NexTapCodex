@@ -9,7 +9,7 @@ const px = (name: string) => Number(new RegExp(`--${name}: (\\d+)px;`).exec(css)
 const tapRule = css.split("\n").find((line) => line.includes("::before { content: \"\"; position: absolute; inset: var(--hit, -7px)"))!;
 const relative = css.split("\n").find((line) => line.trimStart().startsWith(":is(.step-btn, .cart-qty-btn"))!;
 const reach = (cls: string) => {
-  const line = css.split("\n").find((l) => /^\s*[^{]+\{ --hit: -\d+px; \}$/.test(l) && l.split("{")[0].split(",").map((s) => s.trim()).includes(`.${cls}`));
+  const line = css.split("\n").find((l) => /^\s*[^{]+\{ --hit: -\d+px; \}$/.test(l) && (l.split("{")[0] ?? "").split(",").map((s) => s.trim()).includes(`.${cls}`));
   return line ? Number(/--hit: -(\d+)px/.exec(line)![1]) : 7;
 };
 
@@ -22,7 +22,7 @@ describe("guest tap areas", () => {
   it.each(Object.keys(drawn))("%s takes taps over 44px or more", (cls) => {
     expect(tapRule).toContain(`.${cls}`);
     if (cls !== "sheet-close") expect(relative).toContain(`.${cls}`);
-    expect(drawn[cls] + 2 * reach(cls)).toBeGreaterThanOrEqual(44);
+    expect((drawn[cls] ?? 0) + 2 * reach(cls)).toBeGreaterThanOrEqual(44);
   });
 
   it("the filter pills reach no further than half their gap, so two pills never share a tap", () => {
