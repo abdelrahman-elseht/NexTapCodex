@@ -223,6 +223,10 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   const stampKey = useRef(newKey());
   const redeemKey = useRef(newKey());
   useEffect(() => { if (orderName && !found) setFirstName(orderName); }, [orderName, found]);
+  // The screen stays mounted while the cashier opens an order from the list, so the number is copied when the order's number changes
+  // (not on every render: what the cashier types for the same order stays).
+  const orderPhone = order?.phone ?? "";
+  useEffect(() => { if (orderPhone) setPhone(orderPhone); }, [orderPhone]);
 
   // Keys already sent once: only those are kept for a retry. A key made when the screen opened is renewed at its first send,
   // so its time (counter-api.ts newKey) is when the press happened.

@@ -139,10 +139,13 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           idempotencyKey: crypto.randomUUID(),
         },
       );
+      // Publishing weekly hours also publishes the whole page (routes/domain.ts schedule publish), so the hours show at once.
       setNotice(
-        locale === "en"
-          ? "Schedule published. Weekly hours also requested whole-page publication."
-          : "تم نشر الجدول. كما طلبت ساعات العمل نشر الصفحة كاملة.",
+        selected.kind !== "weekly_hours"
+          ? (locale === "en" ? "Schedule published." : "تم نشر الجدول.")
+          : locale === "en"
+            ? "Schedule published. Your page was published too, so the new weekly hours show now."
+            : "تم نشر الجدول. نُشرت صفحتك أيضًا، فتظهر ساعات العمل الجديدة الآن.",
       );
       await load();
     } catch (e) {

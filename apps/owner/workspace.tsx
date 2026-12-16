@@ -297,7 +297,8 @@ function OwnerWorkspace({
           // a refusal keeps its code (order_cancelled, already_stamped); only a failed request is offline (Dec 13)
           (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))} />}
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
-      {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
+      {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it. */}
+      {!liveEditorRoute && screenKey !== "wifi" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the floating quick actions button, so it covers no last line (Dec 15). */}
       <div key={screenKey} className={liveEditorRoute ? undefined : `nx-screen ${SCREEN_END_ROOM}`}>

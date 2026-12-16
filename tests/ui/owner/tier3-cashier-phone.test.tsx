@@ -47,6 +47,13 @@ describe("tier 3 cashier phone in the owner app", () => {
     }
   });
 
+  it("copies the guest's number into the stamp box whenever the opened order changes, not only at first mount", () => {
+    // The panel stays mounted while an order opens from the counter list (hash change), so useState alone left the box empty.
+    const app = readFileSync("apps/owner/screens/counter/cashier-app.tsx", "utf8");
+    expect(app).toContain('const orderPhone = order?.phone ?? "";');
+    expect(app).toContain("useEffect(() => { if (orderPhone) setPhone(orderPhone); }, [orderPhone]);");
+  });
+
   it("hides every stamp control on the cashier phone when the Worker says loyalty is off for the tier", () => {
     const app = readFileSync("apps/owner/screens/counter/cashier-app.tsx", "utf8");
     expect(app).toContain("const loyalty = state.loyalty !== false;");
