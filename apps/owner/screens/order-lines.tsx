@@ -11,11 +11,11 @@ import type { PagerOrder } from "./pager-order";
 const words = {
   en: { table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", address: "Delivery address", building: "Building / floor / apartment", pickupTime: "Pickup", instructions: "Delivery instructions",
     note: "Note", offers: "Offers", none: "No items in this order.", more: (n: number) => `${n} more items did not fit in the notification.`,
-    gone: "No longer on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is not on the menu, not in the total",
+    gone: "No longer on the menu, not in the total", not_on_menu: "Not on the menu, not in the total", sold_out: "Sold out, not in the total", option: "A choice is not on the menu, not in the total",
     subtotal: "Subtotal", service: "Service", tax: "Tax", deliveryFee: "Delivery fee", total: "Total" },
   ar: { table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", address: "عنوان التوصيل", building: "المبنى / الطابق / الشقة", pickupTime: "الاستلام", instructions: "تعليمات التوصيل",
     note: "ملاحظة", offers: "العروض", none: "لا توجد أصناف في هذا الطلب.", more: (n: number) => `و${n} أصناف أخرى لم تسعها الرسالة.`,
-    gone: "لم يعد في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ليس في القائمة، ليس في الإجمالي",
+    gone: "لم يعد في القائمة، ليس في الإجمالي", not_on_menu: "ليس في القائمة، ليس في الإجمالي", sold_out: "نفد، ليس في الإجمالي", option: "اختيار ليس في القائمة، ليس في الإجمالي",
     subtotal: "المجموع الفرعي", service: "الخدمة", tax: "الضريبة", deliveryFee: "رسوم التوصيل", total: "الإجمالي" },
 };
 

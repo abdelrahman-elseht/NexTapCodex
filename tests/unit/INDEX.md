@@ -17,3 +17,5 @@ Important files: `profile-labels-cta.test.ts` (owner's renamed titles and button
 Navigation: Parent [tests index](../INDEX.md).
 
 `order-deals.test.ts` covers the checkout offer rules (validation, dates, days, hours, order types), the server's offer lines for staff and the cart math for every reward; `demo-order-deals.test.ts` covers the demo café's 15 sample offers (valid, seeded unchanged into the public demo, read back by the owner's builder, each applied by the cart in an order that fits it and not in one that does not) and the builder's shortcuts, error text and plain sentence.
+
+`order-text-cut.test.ts` covers cutting staff order text at a word with "…" (`clipWords` and its copy in the owner service worker give the same result) and the lock screen lines for a long item name, a long option list and a scanned line not on the menu (English and Arabic).

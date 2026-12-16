@@ -1,13 +1,13 @@
 // Owns pricing a scanned order code (Job 8 item 3). The code a guest's cart draws (public site group-cart.js waiterCode)
 // carries names only, so the QR stays small: each line is matched to the published page's items by name (either language,
 // cut as the code cuts it) and then priced by priceOrder, whose "Group: Choice" rule checks the options. When two items
-// share a name, the one whose options all match (and that can be ordered) wins. A line no item has is flagged "gone"
-// (not on the menu), as priceOrder flags an item that left the menu.
+// share a name, the one whose options all match (and that can be ordered) wins. A line no item has is flagged
+// "not_on_menu"; "gone" stays for an item that was on the page and left it (priceOrder's own flag, the guest route's).
 // Excludes the scan route's checks and push (routes/owner-counter.ts) and the price math itself (order-pricing.ts).
 import { priceOrder, type PricedLine, type PricedOrder, type PricingItem, type PricingSource } from "./order-pricing";
 
 type Text = string | { en?: string; ar?: string } | undefined;
-/** No product has this id, so priceOrder names the line as the code did and flags it "gone". */
+/** No product has this id, so priceOrder names the line as the code did (flagged "gone"; priceOrderCode renames the flag). */
 const NOT_ON_MENU = "__not_on_menu__";
 const names = (value: Text): string[] => (typeof value === "string" ? [value] : [value?.en, value?.ar])
   .flatMap((name) => (typeof name === "string" && name.trim() ? [name.trim()] : []));
@@ -35,8 +35,14 @@ export function codeItemIds(source: PricingSource, items: readonly PricingItem[]
   });
 }
 
-/** The scanned order priced from the published page: every line has a price or a flag (sold_out, option, or gone when it
- * is not on the menu). */
-export function priceOrderCode(source: PricingSource, items: readonly PricingItem[], input: Parameters<typeof priceOrder>[2]): PricedOrder {
-  return priceOrder(source, codeItemIds(source, items, input), input)!;
+/** A priced line of a scanned order: priceOrder's flags plus "not_on_menu", a line no item on the page has. */
+export type ScannedLine = Omit<PricedLine, "problem"> & { problem?: PricedLine["problem"] | "not_on_menu" };
+export type ScannedPricedOrder = Omit<PricedOrder, "lines"> & { lines: ScannedLine[] };
+
+/** The scanned order priced from the published page: every line has a price or a flag (sold_out, option, gone, or
+ * not_on_menu when no item on the page has that name). */
+export function priceOrderCode(source: PricingSource, items: readonly PricingItem[], input: Parameters<typeof priceOrder>[2]): ScannedPricedOrder {
+  const coded = codeItemIds(source, items, input);
+  const priced = priceOrder(source, coded, input)!;
+  return { ...priced, lines: priced.lines.map((line, at): ScannedLine => coded[at]?.id === NOT_ON_MENU ? { ...line, problem: "not_on_menu" } : line) };
 }

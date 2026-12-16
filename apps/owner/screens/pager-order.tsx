@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "@/apps/shared/components/ui/button";
+import { clipWords } from "../clip-words";
 import { callLink, latinDigits, stampsTowardNext, whatsappLink } from "./guest-card-share";
 import { ShareCard } from "./counter/share-card";
 import { OrderLines, orderHeading } from "./order-lines";
@@ -17,7 +18,7 @@ import { LateBadge } from "../counter-ring/late-badge";
 import { counterRingWanted } from "../counter-ring/flag";
 
 /** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it. */
-export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" };
+export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" | "not_on_menu" };
 /** A priced order's totals in minor units, from the published menu (`pr` in the push): staff charge `total`. */
 export type PagerOrderPrices = { subtotal: number; service: number; tax: number; delivery: number; total: number; currency: string };
 export type PagerOrder = { table: string; name: string; items: PagerOrderItem[]; note: string; truncated: number; receivedAt: number;
@@ -57,7 +58,7 @@ const markAnswered = (id: string) => { if (counterRingWanted()) void import("../
 /** Orders this phone already marked Done, Ignored or Stamped (order history keeps the mark) are answered even when the card is opened later. */
 const keptAnswer = (id: string) => import("../order-history/store").then((history) => history.keptOrderState(id)).catch(() => undefined);
 
-const text = (value: unknown, max: number) => typeof value === "string" ? value.slice(0, max) : "";
+const text = (value: unknown, max: number) => typeof value === "string" ? clipWords(value, max) : "";
 
 /** Reads `#order=<base64url JSON>`; anything that does not look like an order is ignored. */
 export function readPagerOrder(hash: string): PagerOrder | null {
@@ -81,7 +82,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     const entry = item as Record<string, unknown>;
     const options = Array.isArray(entry.o) ? entry.o.slice(0, 8).map((option) => text(option, 60)).filter(Boolean) : [];
     const quantity = Number(entry.q);
-    const problem = entry.x === "gone" || entry.x === "sold_out" || entry.x === "option" ? entry.x as NonNullable<PagerOrderItem["x"]> : null;
+    const problem = entry.x === "gone" || entry.x === "sold_out" || entry.x === "option" || entry.x === "not_on_menu" ? entry.x as NonNullable<PagerOrderItem["x"]> : null;
     return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}),
       ...(problem ? { x: problem } : minor(entry.p) ? { p: entry.p } : {}) }];
   }) : [];
