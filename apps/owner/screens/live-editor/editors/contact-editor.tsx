@@ -5,13 +5,13 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { pick } from "../copy";
 import { Field, Switch } from "./controls";
 import type { EditorProps } from "./types";
+import { whatsappPhone } from "@/workers/phase1-foundation/src/domain/profile-cta";
 
 const WHATSAPP_PREFIX = "https://wa.me/";
 
 /** Digits of a phone as wa.me expects them: the Egypt country code 20 in place of a leading 0. */
 function internationalDigits(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  return digits.startsWith("0") ? `20${digits.slice(1)}` : digits;
+  return whatsappPhone(phone) ?? "";
 }
 
 export function whatsappLinkFor(phone: string): string {

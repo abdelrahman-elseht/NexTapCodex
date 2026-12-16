@@ -13,4 +13,9 @@ describe("scanned order send failure", () => {
   it("falls back to a plain sentence for any other refusal, a 503 included", () => {
     expect(source).toContain('tr("The order was not sent. Try again."');
   });
+  it("explains how to connect a staff phone when staff_unavailable is returned", () => {
+    expect(source).toContain('answer.error === "staff_unavailable"');
+    expect(source).toContain("No staff phone is receiving orders right now. Connect a phone in Pager devices.");
+    expect(source).toContain("لا يوجد هاتف للفريق يستقبل الطلبات الآن.");
+  });
 });

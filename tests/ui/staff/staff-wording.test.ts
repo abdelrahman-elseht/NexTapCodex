@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityLine, auditActionLabel, auditActorLabel, auditEntityLabel, mediaEmptyState, overviewFacts, photoChoiceLabel, planTierLabel, republishNote, schedulesCountLabel } from "@/apps/staff/features/staff-wording";
+import { activityLine, auditActionLabel, auditActorLabel, auditEntityLabel, businessStatusLabel, mediaEmptyState, overviewFacts, photoChoiceLabel, planTierLabel, republishNote, schedulesCountLabel } from "@/apps/staff/features/staff-wording";
 import { scheduleKindLabel, scheduleStateLabel, scheduleSummaryLines } from "@/apps/staff/features/screens/operations/schedule-summary";
 
 const record = { kind: "weekly_hours" as const, state: "active" as const, draft: null as unknown, startsAtUtc: null, endsAtUtc: null, cancelledAt: null };
@@ -25,6 +25,16 @@ describe("staff plain wording", () => {
     expect(auditActorLabel("staff@example.com", "en")).toBe("staff@example.com");
     const line = activityLine({ operation: "schedule.cancel", entityType: "schedule", outcome: "succeeded" }, "en");
     expect(`${line.action} ${line.detail}`).not.toMatch(/[._]/);
+  });
+
+  it("labels plan tier automatic republishing in both languages", () => {
+    expect(auditActionLabel("publication.plan_tier_republish", "en")).toBe("Page republished for the plan change");
+    expect(auditActionLabel("publication.plan_tier_republish", "ar")).toBe("أُعيد نشر الصفحة بسبب تغيير الخطة");
+  });
+
+  it("translates business statuses", () => {
+    expect(businessStatusLabel("active", "ar")).toBe("نشط");
+    expect(businessStatusLabel("archived", "ar")).toBe("مؤرشف");
   });
 
   it("never shows English words for activity in Arabic", () => {

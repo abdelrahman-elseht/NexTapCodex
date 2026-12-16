@@ -124,6 +124,14 @@
   // options 60), so a long menu name is matched cut the same way (job 7 item 8: a name past the cut never matched and the
   // whole code was refused). A guest page from before Job 8 item 5 cut names at 60, so a name also matches cut there.
   const asSent = (value, max) => str(String(value ?? ''), max);
+  const displayItemName = (name, item) => {
+    if (!item.names.some((value) => [...String(value).trim()].length > 80 && asSent(value, 80) === name)) return name;
+    const letters = [...name];
+    const room = letters.slice(0, 79);
+    let space = /\s/.test(letters[room.length] || '') ? room.length : room.length - 1;
+    while (space > 0 && !/\s/.test(letters[space])) space--;
+    return `${(space > 0 ? room.slice(0, space) : room).join('').replace(/[\s,;:]+$/, '')}…`;
+  };
   // one line: the item by its name, each "Group: Choice" by its group and choice names (or their other-language names)
   const priceLine = ([name, qty, options]) => {
     const item = catalog().find((m) => m.names.some((n) => asSent(n, 80) === name || asSent(n, 60) === name));
@@ -140,7 +148,7 @@
       out ||= !!choice.soldOut;
     }
     // the item or a choice sold out now (the live page's flag): kept on the card with a warning, left out of the total (job 7 item 5)
-    return { name, qty, options, productId: item.id, priceMinor: price, ...(out ? { soldOut: true } : {}) };
+    return { name: displayItemName(name, item), qty, options, productId: item.id, priceMinor: price, ...(out ? { soldOut: true } : {}) };
   };
   // The order's time on the café's clock (charges.tz), as the guest's cart checked its offers (cart.js cafeNow)
   const cafeTime = (ms, tz) => {

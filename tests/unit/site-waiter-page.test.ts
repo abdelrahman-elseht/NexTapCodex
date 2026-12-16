@@ -104,6 +104,16 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(await view.take(code({ i: ID, t: "", l: [["Tea", 1, []]] }))).toBeNull();
   });
 
+  it("cuts a long guest name at a word boundary and marks the cut", async () => {
+    const long = "Iced Vanilla Oat Cloud Latte with Extra Caramel Drizzle and Toasted Coconut Foam plus cream";
+    const data = { ...siteData, catalog: { ...siteData.catalog, products: [...siteData.catalog.products,
+      { id: "long", productCode: "long", title: { en: long }, position: 2, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 7000, options: [] }] } };
+    const clipped = [...long].slice(0, 80).join("");
+    const viewWithLongName = page({}, data);
+    await viewWithLongName.take(code({ i: ID, t: "2", l: [[clipped, 1, []]], a: now() }));
+    expect(viewWithLongName.open()).toContain("Iced Vanilla Oat Cloud Latte with Extra Caramel Drizzle and Toasted Coconut…");
+  });
+
   it("refuses a code with an item or choice the menu does not have (owner, Dec 15)", async () => {
     const view = page();
     expect(await view.take(code({ i: ID, t: "7", l: [["Hot chocolate", 1, []], ["Tea", 1, []]], a: now() }))).toBe("This order has items that are not on the menu, so it was not added.");

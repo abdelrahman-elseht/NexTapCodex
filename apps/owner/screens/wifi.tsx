@@ -20,7 +20,7 @@ export default function WifiSettings({ businessId, pageId, locale }: ContextProp
           : "اضبط شبكة الضيوف والبيانات التي يملؤها الزائر قبل أن يرى كلمة المرور."}
       />
       {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
-      <section aria-label={en ? "Guest Wi-Fi" : "واي فاي الضيوف"} className="overflow-hidden rounded-xl border bg-card">
+      <section aria-label={en ? "Guest Wi-Fi" : "واي فاي الضيوف"} className="rounded-xl border bg-card">
           <WifiFormEditor
             key={version}
             ctx={{ businessId, pageId, locale }}

@@ -20,7 +20,7 @@ export function EditorFooter({ locale, error, canDelete, onCancel, onDone, onDel
   // Done waits while a photo is still uploading; otherwise the photo was left out of the save (e2e Dec 15).
   const uploading = useSyncExternalStore(subscribeUploads, uploadsInFlight, () => 0) > 0;
   return (
-    <div className="sticky bottom-0 z-10 grid shrink-0 gap-3 border-t bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="sticky bottom-0 z-10 grid shrink-0 gap-3 border-t bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {!error && uploading && <p role="status" className="text-sm text-muted-foreground">{pick(locale, "Wait for the photo to finish uploading.", "انتظر حتى ينتهي رفع الصورة.")}</p>}
       {confirming ? (

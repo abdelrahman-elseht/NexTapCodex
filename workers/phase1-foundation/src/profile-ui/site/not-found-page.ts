@@ -37,7 +37,7 @@ a:focus-visible{outline:2px solid #f8f4ec;outline-offset:3px}
 <p class="code" aria-hidden="true">404</p>
 <section lang="en"><h1>This page isn't available</h1><p>The link may be wrong, or the page isn't published yet.</p></section>
 <section lang="ar" dir="rtl"><h1>هذه الصفحة غير متاحة</h1><p>قد يكون الرابط غير صحيح، أو لم يتم نشر الصفحة بعد.</p></section>
-<a href="/" lang="en">Back to NexTap<span lang="ar" dir="rtl"> · العودة إلى NexTap</span></a>
+<a href="/" lang="en">Back to NexTap</a>
 </main>
 </body>
 </html>
