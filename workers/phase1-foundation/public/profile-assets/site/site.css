@@ -1238,12 +1238,13 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   @media (prefers-reduced-motion: reduce) { .sheet-close:active { transform: none; } }
   /* Tap areas: small controls keep their drawn size and take taps over about 44px through an invisible layer; each
      reach stays clear of the next control (the steppers' pairs keep a gap between their areas). */
-  :is(.step-btn, .cart-qty-btn, .offer-cta, .wifi-copy) { position: relative; }
-  :is(.sheet-close, .step-btn, .cart-qty-btn, .product-add, .offer-cta, .wifi-copy, .sheet-more)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
-  .sheet-close { --hit: -8px; }
+  /* Job 7 call 10: the filter pills, the receipt's Order code, the sent order's Remove and the recent search's X too. */
+  :is(.step-btn, .cart-qty-btn, .offer-cta, .wifi-copy, .ftag, .nx-code, .so-drop, .sg-forget) { position: relative; }
+  :is(.sheet-close, .step-btn, .cart-qty-btn, .product-add, .offer-cta, .wifi-copy, .sheet-more, .ftag, .nx-code, .so-drop, .sg-forget)::before { content: ""; position: absolute; inset: var(--hit, -7px); border-radius: inherit; }
+  .sheet-close, .sg-forget { --hit: -8px; }
   .cart-qty-btn { --hit: -11px; }
   .product-add { --hit: -9px; }
-  .wifi-copy { --hit: -4px; }
+  .wifi-copy, .ftag, .nx-code, .so-drop { --hit: -4px; }
 
   .sheet-photos { display: flex; flex-direction: column; gap: var(--space-4); height: 189px; }
   .photo-track {
