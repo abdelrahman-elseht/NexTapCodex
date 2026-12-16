@@ -430,6 +430,7 @@
         row.querySelector('[data-edit]').disabled = !valid;
         row.querySelector('[data-open-item]').toggleAttribute('data-md-trigger', valid);
         const srow = summaryEl.querySelector(`[data-sum="${i}"]`);
+        srow.hidden = !valid;   // the summary lists only the lines the total counts (a sold-out or changed line is left out)
         setFlow(srow.querySelector('small'), it.qty);
         setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));
       });

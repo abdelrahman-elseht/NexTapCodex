@@ -169,6 +169,11 @@ describe("menu-refresh.js on an open page", () => {
     const total = () => page.read<number>("SiteCartOrder.amounts(ITEMS.filter((it) => SiteCartOrder.isValidLine(it, PRODUCTS)), {}, 'pickup', at).totalMinor");
     Object.assign(page.context, { Date, at });
     expect(total()).toBe(50);
+    // the order summary (cart.js paintOrder) hides each line the total leaves out, so its listed amounts add up to the total
+    const paint = cartJs.slice(cartJs.indexOf("const valid = SiteCartOrder.isValidLine(it, PRODUCTS);"), cartJs.indexOf("setFlow(srow.querySelector('.cart-sum-price'), lineOf(it));"));
+    expect(paint).toContain("srow.hidden = !valid;");
+    const listed = page.read<Array<{ priceMinor: number; qty: number }>>("ITEMS.filter((it) => SiteCartOrder.isValidLine(it, PRODUCTS))");
+    expect(listed.reduce((sum, it) => sum + it.priceMinor * it.qty, 0)).toBe(total());
     const body = page.read<{ items: Array<{ id: string; name: string }> }>("SitePagerRequest.body({ tableNumber: '3', items: ITEMS })");
     expect(body.items.map((item) => [item.id, item.name])).toEqual([["tea", "Tea"]]);
     expect(JSON.stringify(body)).not.toContain("Sold out");
