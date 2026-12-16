@@ -9,7 +9,7 @@ import { PlanTierCard } from "../plan-tier";
 import { PalettePicker } from "../presentation";
 import { BusinessLifecycle } from "./business-lifecycle";
 import { formatStaffDate, staffLabels } from "../staff-labels";
-import { photoChoiceLabel } from "../staff-wording";
+import { photoChoiceLabel, republishNote } from "../staff-wording";
 import type { StaffBusinessMediaAsset } from "../staff-api";
 
 // The QR drawing code loads only when Settings opens, never with the staff app's first screen.
@@ -32,7 +32,7 @@ export function BrandSettingsEditor({ value, businessId, locale, onSaved }: { va
   // Photos already uploaded to this business's pages: the logo and cover are picked from them, by page, size and date.
   const media = useRequest((signal) => staffApi.businessMedia(businessId, "", signal), `brand-photos:${businessId}`);
   const photos = media.state.status === "success" ? media.state.data.assets : [];
-  async function save(event: FormEvent) { event.preventDefault(); setPending(true); setStatus(""); try { await staffApi.saveBrand(businessId, { expectedRevision: value.revision, paletteId, logoAssetId: logoAssetId.trim() || null, coverAssetId: coverAssetId.trim() || null }); setStatus(ar ? "تم حفظ إعدادات العلامة." : "Business brand settings saved."); onSaved(); } catch (error) { setStatus(failed(error).message); } finally { setPending(false); } }
+  async function save(event: FormEvent) { event.preventDefault(); setPending(true); setStatus(""); try { await staffApi.saveBrand(businessId, { expectedRevision: value.revision, paletteId, logoAssetId: logoAssetId.trim() || null, coverAssetId: coverAssetId.trim() || null }); setStatus(`${ar ? "تم حفظ إعدادات العلامة." : "Business brand settings saved."} ${republishNote(locale)}`); onSaved(); } catch (error) { setStatus(failed(error).message); } finally { setPending(false); } }
   return <form className="grid gap-4" onSubmit={save}><PalettePicker value={paletteId} onChange={setPaletteId} locale={locale} />
     <PhotoChoice id="business-logo-asset" label={ar ? "الشعار" : "Logo"} value={logoAssetId} onChange={setLogoAssetId} photos={photos} locale={locale} />
     <PhotoChoice id="business-cover-asset" label={ar ? "صورة الغلاف" : "Cover photo"} value={coverAssetId} onChange={setCoverAssetId} photos={photos} locale={locale} />

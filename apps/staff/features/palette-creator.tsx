@@ -8,6 +8,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Check, X } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
+import { republishNote } from "./staff-wording";
 import {
   hexOf, isHexColor, paletteFromBrand, readableTokens, rgbOf, type PairResult, type PalettePage, type ReadablePalette,
 } from "@/workers/phase1-foundation/src/domain/palette-colors";
@@ -96,7 +97,7 @@ export function PaletteChecks({ pairs, locale }: { pairs: PairResult[]; locale: 
 }
 
 /** Create or edit form. Saves the readable colours, never the raw input. */
-export function PaletteCreator({ palette, locale, onDone, onCancel }: { palette: StaffPalette | null; locale: Locale; onDone: () => void; onCancel: () => void }) {
+export function PaletteCreator({ palette, locale, onDone, onCancel }: { palette: StaffPalette | null; locale: Locale; onDone: (message: string) => void; onCancel: () => void }) {
   const ar = locale === "ar";
   const [nameEn, setNameEn] = useState(palette?.nameEn ?? "");
   const [nameAr, setNameAr] = useState(palette?.nameAr ?? "");
@@ -116,7 +117,7 @@ export function PaletteCreator({ palette, locale, onDone, onCancel }: { palette:
     const input = { nameEn: nameEn.trim(), nameAr: nameAr.trim(), primaryColor: result.primary, secondaryColor: result.accent };
     try {
       if (palette) await staffApi.updatePalette(palette.id, { ...input, expectedRevision: palette.revision }); else await staffApi.createPalette(input);
-      onDone();
+      onDone(`${ar ? "تم حفظ اللوحة." : "Palette saved."} ${republishNote(locale)}`);
     } catch (error) { setStatus(failed(error).message); } finally { setPending(false); }
   }
 
