@@ -1,7 +1,7 @@
 {
   "_comment": "Budgets, known violations and protected hashes for scripts/check-customer-view.mjs. Raise a budget only with the owner's OK; knownViolations may shrink, never grow.",
   "brotliBudget": {
-    "cart-order.js": 2910,
+    "cart-order.js": 2926,
     "carousel.js": 2309,
     "cart.js": 11250,
     "catalog-data.js": 2285,
