@@ -240,7 +240,7 @@ describe("static public host in R2", () => {
     expect(await version("b/static-renamed/ar/v")).toBe(pageVersionOf(arabic));
     expect(await version("b/static-renamed/v")).not.toBe(await version("b/static-renamed/ar/v"));
     expect((await rawBucket.head("b/static-renamed/ar/v"))!.size).toBeLessThanOrEqual(120);
-    expect((await rawBucket.head("b/static-renamed/ar/v"))!.httpMetadata).toMatchObject({ cacheControl: "public, max-age=0, s-maxage=60" });
+    expect((await rawBucket.head("b/static-renamed/ar/v"))!.httpMetadata).toMatchObject({ cacheControl: "public, max-age=0, s-maxage=86400" });
     expect((await rawBucket.head("b/static-renamed/ar"))!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8" });
     expect(await rawBucket.head("b/static-renamed/en")).toBeNull();
     expect((await request("/b/static-renamed/ar")).status).toBe(200);
