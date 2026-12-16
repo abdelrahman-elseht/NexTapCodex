@@ -521,10 +521,10 @@
     // send whose answer never came keeps that send's id, and every send attempt takes a fresh id for the next one.
     let nextKey = crypto.randomUUID();
     const orderBody = (tableNumber, phoneText) => {
-      const items = ITEMS.map(item => ({ name: item.name, quantity: item.qty, options: item.options.map(option => `${option.name}: ${option.value}`) }));
-      const sig = JSON.stringify([tableNumber, items]);
-      return { sig, body: { ...SitePagerRequest.body({ tableNumber, customerName: details.name, note: details.note, items,
-        idempotencyKey: lost.sig === sig ? lost.key : nextKey }), ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}) } };
+      const body = SitePagerRequest.body({ tableNumber, customerName: details.name, note: details.note, items: ITEMS });
+      const sig = JSON.stringify([tableNumber, body.items]);
+      body.idempotencyKey = lost.sig === sig ? lost.key : nextKey;
+      return { sig, body: { ...body, ...(phoneText ? { phone: SitePhone.clean(phoneText) } : {}) } };
     };
     // the order code drawn ahead in idle time, 0.6 s after the cart or a field last changed; only a changed order draws anew
     let aheadTimer = 0;

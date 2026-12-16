@@ -19,19 +19,23 @@ describe("public pager request builder", () => {
     expect(pagerRequest.endpoint({})).toBeNull();
   });
 
-  it("creates a schema-shaped body and trims names and options to their limits", () => {
+  it("creates a schema-shaped body from the cart's lines and trims names and options to their limits", () => {
     const long = "x".repeat(80);
     expect(pagerRequest.body({
       tableNumber: " 12 ",
       customerName: `  Ahmed\n  ${long} `,
-      items: [{ name: ` ${long} `, quantity: 2, options: [` ${long} `] }],
+      // the cart's own lines (cart.js ITEMS, cart-order.js fromStored): the item's id, qty and each choice as name and value
+      items: [{ productId: "latte", name: ` ${long} `, qty: 2, priceMinor: 5000, options: [{ name: "Size", value: long }] }],
     })).toEqual({
       idempotencyKey: "2f1a9be1-3344-4aec-a944-5a6ce991b12a",
       tableNumber: "12",
       customerName: `Ahmed ${"x".repeat(34)}`,
       note: "",
-      items: [{ name: "x".repeat(60), quantity: 2, options: ["x".repeat(60)] }],
+      items: [{ id: "latte", name: "x".repeat(60), quantity: 2, options: [`Size: ${"x".repeat(54)}`] }],
     });
+    // a quantity the server would refuse is kept within 1 to 99
+    const quantities = [0, 120, 2.7, Number.NaN].map((qty) => (pagerRequest.body({ tableNumber: "1", items: [{ productId: "a", name: "A", qty }] }) as { items: Array<{ quantity: number }> }).items[0]?.quantity);
+    expect(quantities).toEqual([1, 99, 2, 1]);
   });
 
   it("sends the guest's special instructions as one line of at most 100 characters, and an empty one when there are none", () => {
@@ -42,7 +46,7 @@ describe("public pager request builder", () => {
   });
 
   it("caps the item and option counts and preserves a caller key for retries", () => {
-    const items = Array.from({ length: 45 }, (_, index) => ({ name: ` Item ${index} `, quantity: 1, options: Array(10).fill(" option ") }));
+    const items = Array.from({ length: 45 }, (_, index) => ({ productId: `p${index}`, name: ` Item ${index} `, qty: 1, options: Array(10).fill({ name: "Group", value: "option" }) }));
     const retryKey = "2f1a9be1-3344-4aec-a944-5a6ce991b12a";
     const result = pagerRequest.body({ idempotencyKey: retryKey, tableNumber: "4", items }) as {
       idempotencyKey: string; items: Array<{ name: string; options?: string[] }>;

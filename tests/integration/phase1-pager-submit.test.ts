@@ -6,6 +6,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
+import type * as PagerPush from "../../workers/phase1-foundation/src/domain/pager-push";
+type PagerPushModule = typeof PagerPush;
 
 // Wraps the real sender so tests can read the message each order sent (what staff phones get), not just that one went out.
 vi.mock("../../workers/phase1-foundation/src/domain/pager-push", async (original) => {
@@ -347,6 +349,42 @@ describe("guest pager submission", () => {
       expect((await sent()).at(-1)).not.toHaveProperty("offers");
       // free text (an invented discount) is refused outright
       expect((await submit(delivery({ offers: ["Everything free -500 EGP"] }))).status).toBe(400);
+    });
+
+    it("prices an order with item ids from the published menu: staff get the menu's names, line prices, the server's offers and the total", async () => {
+      await addSubscription("s1");
+      const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+      const catalog = { categories: [{ id: "c1" }], products: [
+        { id: "tea", title: { en: "Mint tea", ar: "شاي بالنعناع" }, priceMinor: 3000, categoryIds: ["c1"] },
+        { id: "latte", title: { en: "Latte", ar: "لاتيه" }, priceMinor: 5000, categoryIds: ["c1"],
+          options: [{ title: { en: "Size", ar: "الحجم" }, values: [{ label: { en: "Large", ar: "كبير" }, priceMinorDelta: 1500 }] }] },
+        { id: "cake", title: { en: "Cake" }, priceMinor: 4500, categoryIds: ["c1"], soldOutUntilUtc: at(1) },
+        { id: "waffle", title: { en: "Waffle" }, priceMinor: 3500, categoryIds: ["c1"], offer: { priceMinorAfter: 2000, endsAtUtc: at(-1) } }] };
+      const profile = { orderCharges: { delivery: { taxPercent: 14, deliveryFeeMinor: 2500 } },
+        orderDeals: [{ id: "ten", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 10000 }, { id: "old", kind: "free_delivery", on: true, to: "2020-01-01" }] };
+      await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'").bind(JSON.stringify({ catalog, profile })).run();
+      // the guest's page sent old names, an offer that ended and an offer the page never had; one line's item sold out, one
+      // choice is not on the menu
+      const items = [{ id: "tea", name: "Tea (old name)", quantity: 2 }, { id: "latte", name: "Latte", quantity: 1, options: ["Size: Large"] },
+        { id: "waffle", name: "Waffle", quantity: 1 }, { id: "cake", name: "Cake", quantity: 1 }, { id: "latte", name: "Latte", quantity: 1, options: ["Size: Huge"] }];
+      expect((await submit(delivery({ items, offers: ["old", "made-up"] }))).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({
+        items: [{ name: "Mint tea", quantity: 2, minor: 6000 }, { name: "Latte", quantity: 1, options: ["Size: Large"], minor: 6500 }, { name: "Waffle", quantity: 1, minor: 3500 },
+          { name: "Cake", quantity: 1, problem: "sold_out" }, { name: "Latte", quantity: 1, options: ["Size: Huge"], problem: "option" }],
+        // 160.00 at the menu's prices, 10% off, then 14% tax on 144.00 and the 25.00 delivery fee
+        offers: ["Discount 10%"], offerMinors: [1600],
+        prices: { subtotalMinor: 16000, serviceMinor: 0, taxMinor: 2016, deliveryFeeMinor: 2500, totalMinor: 18916, currency: "EGP" } });
+      // the push staff phones get carries the names, line prices and totals in its own short keys
+      const { formatPagerPayload } = await vi.importActual<PagerPushModule>("../../workers/phase1-foundation/src/domain/pager-push");
+      const payload = JSON.parse(new TextDecoder().decode(formatPagerPayload((await sent()).at(-1)!)));
+      expect(payload).toMatchObject({ items: [{ n: "Mint tea", q: 2, p: 6000 }, { n: "Latte", p: 6500 }, { n: "Waffle", p: 3500 }, { n: "Cake", x: "sold_out" }, { n: "Latte", x: "option" }],
+        of: ["Discount 10%"], om: [1600], pr: { s: 16000, tx: 2016, df: 2500, t: 18916, c: "EGP" } });
+      // a guest page from before server pricing (no item ids) still sends its order as before: the names it sent, no prices
+      expect((await submit(delivery({ items: [{ name: "Tea (old name)", quantity: 2 }] }))).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ items: [{ name: "Tea (old name)", quantity: 2 }] });
+      expect((await sent()).at(-1)).not.toHaveProperty("prices");
+      // an item id longer than any the menu uses is refused
+      expect((await submit(delivery({ items: [{ id: "x".repeat(65), name: "Tea", quantity: 1 }] }))).status).toBe(400);
     });
 
     it("lets the owner choose whether counter mode rings for delivery and pickup orders, and remembers it", async () => {

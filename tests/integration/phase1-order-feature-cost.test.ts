@@ -207,4 +207,21 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(stamped.book).toBeLessThanOrEqual(2);
     expect(groupStamped.written - stamped.written).toBeLessThanOrEqual(16);
   });
+
+  it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {
+    // owner decision 2026-12-16 (about $0.36 a month): the published page's prices come in the order's own page read
+    const catalog = { categories: [{ id: "c1" }], products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, title: { en: `Item ${i}`, ar: `صنف ${i}` }, priceMinor: 2500 + i, categoryIds: ["c1"],
+      options: [{ title: { en: "Size" }, values: [{ label: { en: "Large" }, priceMinorDelta: 500 }] }] })) };
+    const profile = { orderCharges: { onsite: { taxPercent: 14, servicePercent: 12 } }, orderDeals: [{ id: "ten", kind: "order_off", on: true, pct: 10 }] };
+    await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='cost-pub'").bind(JSON.stringify({ catalog, profile })).run();
+    const lines = (withIds: boolean) => Array.from({ length: 12 }, (_, i) => ({ ...(withIds ? { id: `p${i}` } : {}), name: `Item ${i}`, quantity: 2, options: ["Size: Large"] }));
+    const plain = await measure(() => order({ tableNumber: "11", items: lines(false) }));
+    const priced = await measure(() => order({ tableNumber: "12", items: lines(true) }));
+    expect([plain.value.status, priced.value.status]).toEqual([202, 202]);
+    line("order, unpriced (old guest page)", plain);
+    line("order, priced from the published menu", priced);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect(priced.read - plain.read).toBeLessThanOrEqual(1);
+    expect([priced.calls, priced.written, priced.book]).toEqual([plain.calls, 0, 1]);
+  });
 });

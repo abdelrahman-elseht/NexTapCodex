@@ -9,10 +9,13 @@
     customerName: line(customerName, 40),
     // the guest's special instructions, one line, at most 100 characters (the server takes the same; empty is ignored)
     note: line(note, 100),
+    // the cart's lines as the order carries them: the item's id (the server prices the order from the published menu by it,
+    // domain/order-pricing.ts), its name for staff and the waiter's code, and each choice as "Group: Choice"
     items: items.slice(0, 40).map((item) => ({
+      id: item.productId,
       name: limit(item.name, 60),
-      quantity: Math.max(1, Math.min(99, Math.trunc(Number(item.quantity) || 1))),
-      ...(item.options?.length ? { options: item.options.slice(0, 8).map((option) => limit(option, 60)).filter(Boolean) } : {}),
+      quantity: Math.max(1, Math.min(99, item.qty | 0)),
+      ...(item.options?.length ? { options: item.options.slice(0, 8).map((option) => limit(`${option.name}: ${option.value}`, 60)) } : {}),
     })).filter((item) => item.name),
   });
   const endpoint = (siteData) => siteData?.publicPageSlug

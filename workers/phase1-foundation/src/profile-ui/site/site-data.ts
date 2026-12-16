@@ -216,7 +216,8 @@ function siteBundleOffer(offer: Omit<SiteBundleOffer, "options"> & { options?: P
   return { ...rest, ...(options ? { options: optionGroups(options) } : {}) };
 }
 
-function optionGroups(options: unknown): SiteOptionGroup[] {
+/** The catalog's option groups as the guest page reads them (also the server's order pricing, domain/order-pricing.ts). */
+export function optionGroups(options: unknown): SiteOptionGroup[] {
   if (!Array.isArray(options)) return [];
   return options.flatMap((item, index) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];

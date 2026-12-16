@@ -159,6 +159,23 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(bodies[2]).not.toContain("not shown");
   });
 
+  it("shows a priced order's item names, the lines the menu no longer offers and the total, and keeps its prices", async () => {
+    const idb = fakeIndexedDb();
+    const bodies: string[] = [];
+    const sw = loadWorker(idb, bodies);
+    const priced = { ...tableOrder, o: id(8), items: [{ q: 2, n: "Mint tea", p: 6000 }, { q: 1, n: "Cake", x: "sold_out" }], of: ["Discount 10%"], om: [600],
+      pr: { s: 6000, sv: 648, tx: 830, t: 6878, c: "EGP" } };
+    await sw.push(priced);
+    expect(bodies[0]!.split("\n")).toEqual(["2 × Mint tea", "1 × Cake ⚠ Sold out", "Discount 10%", "Total: 68.78 EGP", "Note: No sugar"]);
+    expect(idb.rows()[0]).toMatchObject({ items: [{ n: "Mint tea", p: 6000 }, { n: "Cake", x: "sold_out" }], offers: ["Discount 10%"], offerMinors: [600],
+      prices: { subtotal: 6000, service: 648, tax: 830, delivery: 0, total: 6878, currency: "EGP" } });
+    // totals that are not whole amounts, or offer amounts that do not match the offers, are dropped; the order still comes
+    await sw.push({ ...priced, o: id(9), om: [600, 5], pr: { s: 6000, t: "68.78", c: "EGP" } });
+    expect(idb.rows()[1]).not.toHaveProperty("prices");
+    expect(idb.rows()[1]).not.toHaveProperty("offerMinors");
+    expect(bodies[1]).not.toContain("Total");
+  });
+
   it("keeps the server's send time for an order that reached the phone late, never a time ahead of the phone's clock", async () => {
     const idb = fakeIndexedDb();
     const sw = loadWorker(idb);

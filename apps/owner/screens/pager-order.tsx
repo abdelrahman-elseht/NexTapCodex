@@ -16,13 +16,19 @@ import { isLate, useLateMinutes, useLateTick } from "../counter-ring/late";
 import { LateBadge } from "../counter-ring/late-badge";
 import { counterRingWanted } from "../counter-ring/flag";
 
-export type PagerOrder = { table: string; name: string; items: Array<{ n: string; q: number; o?: string[] }>; note: string; truncated: number; receivedAt: number;
+/** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it. */
+export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" };
+/** A priced order's totals in minor units, from the published menu (`pr` in the push): staff charge `total`. */
+export type PagerOrderPrices = { subtotal: number; service: number; tax: number; delivery: number; total: number; currency: string };
+export type PagerOrder = { table: string; name: string; items: PagerOrderItem[]; note: string; truncated: number; receivedAt: number;
   /** Server id for Done / Ignore (orders sent before the order limits have none). */ id?: string;
   /** The guest's phone had an order ignored, or kept hitting the order limits, in the last day. */ flagged?: boolean;
   /** The server saw the same items from this table or phone number in the last 10 minutes. */ repeat?: boolean;
   /** A delivery or pickup order (a table order has none), with the guest's WhatsApp number and the address or pickup time. */
   mode?: "delivery" | "pickup"; phone?: string; details?: string;
-  /** The checkout offers the guest's cart applied, one line each (`of` in the push). */ offers?: string[];
+  /** The checkout offers on the order, one line each (`of` in the push); on a priced order the server's own, with amounts. */ offers?: string[];
+  /** A priced order's offer amounts, in the order of `offers` (`om`). */ offerMinors?: number[];
+  /** A priced order's totals; an order from an older guest page has none. */ prices?: PagerOrderPrices;
   /** The delivery form's building / floor / apartment line, kept apart from the street and area in `details`. */ building?: string;
   /** The guest's delivery instructions (gate code, landmark), kept apart from the address. */ instructions?: string;
   /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean;
@@ -66,16 +72,26 @@ export function readPagerOrder(hash: string): PagerOrder | null {
   }
 }
 
+/** An amount in minor units as a priced order carries it. */
+const minor = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) < 1e9;
 /** Keeps only the order fields this app knows, in their limits. Also used for orders kept on the phone (order-history/). */
 export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
-  const items = Array.isArray(raw.items) ? raw.items.slice(0, 40).flatMap((item) => {
+  const items = Array.isArray(raw.items) ? raw.items.slice(0, 40).flatMap((item): PagerOrderItem[] => {
     if (!item || typeof item !== "object") return [];
     const entry = item as Record<string, unknown>;
     const options = Array.isArray(entry.o) ? entry.o.slice(0, 8).map((option) => text(option, 60)).filter(Boolean) : [];
     const quantity = Number(entry.q);
-    return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}) }];
+    const problem = entry.x === "gone" || entry.x === "sold_out" || entry.x === "option" ? entry.x as NonNullable<PagerOrderItem["x"]> : null;
+    return [{ n: text(entry.n, 120), q: Number.isInteger(quantity) && quantity > 0 && quantity < 100 ? quantity : 1, ...(options.length ? { o: options } : {}),
+      ...(problem ? { x: problem } : minor(entry.p) ? { p: entry.p } : {}) }];
   }) : [];
-  const offers = Array.isArray(raw.offers) ? raw.offers.slice(0, 5).map((line) => text(line, 80)).filter(Boolean) : [];
+  const offerList = Array.isArray(raw.offers) ? raw.offers.slice(0, 5).map((line) => text(line, 80)) : [];
+  const offers = offerList.filter(Boolean);
+  const offerMinors = offers.length && offers.length === offerList.length && Array.isArray(raw.offerMinors) && raw.offerMinors.length === offers.length && raw.offerMinors.every(minor)
+    ? raw.offerMinors as number[] : null;
+  const priced = raw.prices && typeof raw.prices === "object" ? raw.prices as Record<string, unknown> : null;
+  const prices = priced && ["subtotal", "service", "tax", "delivery", "total"].every((key) => minor(priced[key])) && typeof priced.currency === "string" && /^[A-Z]{3}$/.test(priced.currency)
+    ? { subtotal: priced.subtotal as number, service: priced.service as number, tax: priced.tax as number, delivery: priced.delivery as number, total: priced.total as number, currency: priced.currency } : null;
   const receivedAt = Number(raw.receivedAt);
   const id = typeof raw.id === "string" && /^[0-9a-f-]{36}$/.test(raw.id) ? raw.id : null;
   const mode = raw.mode === "delivery" || raw.mode === "pickup" ? raw.mode : null;
@@ -86,6 +102,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
     ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}), ...(offers.length ? { offers } : {}),
+    ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
     ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) <= 30 ? { groupStamps: raw.groupStamps as number } : {}) };
 }

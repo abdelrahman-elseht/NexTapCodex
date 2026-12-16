@@ -23,4 +23,26 @@ describe("Arabic layout", () => {
     expect(html.match(/<li dir="auto" class="text-start">/g)).toHaveLength(2);
     expect(html).toMatch(/<span class="tabular-nums" dir="ltr">2×<\/span> A better morning/);
   });
+
+  it("shows a priced order's names with line prices, the lines left out of the total and the totals, in either language", () => {
+    const order = { table: "4", name: "", note: "", truncated: 0, receivedAt: 1, offers: ["Discount 10%"], offerMinors: [600],
+      items: [{ n: "Mint tea", q: 2, p: 6000 }, { n: "Cake", q: 1, x: "sold_out" as const }],
+      prices: { subtotal: 6000, service: 648, tax: 830, delivery: 0, total: 6878, currency: "EGP" } };
+    const english = renderToStaticMarkup(<OrderLines locale="en" order={order} />);
+    expect(english).toContain("Mint tea");
+    expect(english).toContain("EGP\u00a060.00");
+    expect(english).toContain("Cake");
+    expect(english).toContain("Sold out, not in the total");
+    expect(english).toContain("Discount 10% −EGP\u00a06.00");
+    expect(english).toMatch(/Total<\/dt><dd[^>]*>EGP\u00a068.78</);
+    expect(english).not.toContain("Delivery fee");
+    const arabic = renderToStaticMarkup(<OrderLines locale="ar" order={order} />);
+    expect(arabic).toContain("Mint tea");
+    expect(arabic).toContain("الإجمالي");
+    expect(arabic).toContain("نفد، ليس في الإجمالي");
+    // an order from an older guest page has no prices: names only, as before
+    const plain = renderToStaticMarkup(<OrderLines locale="en" order={{ ...order, prices: undefined as never, offerMinors: undefined as never }} />);
+    expect(plain).not.toContain("Total");
+    expect(plain).not.toContain("60.00");
+  });
 });

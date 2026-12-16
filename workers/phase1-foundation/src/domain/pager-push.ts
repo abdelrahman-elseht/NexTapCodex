@@ -3,7 +3,12 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { encryptPush, vapidAuthorization } from "./pager-crypto";
 import { pagerRecipients } from "./pager-tables";
 import { tierHasFeature } from "./entitlements";
-export type PagerItem = { name: string; quantity: number; options?: string[] };
+// A priced order (domain/order-pricing.ts) gives each line its price for the quantity (`p`, in minor units) or, for a line
+// the page no longer offers, why (`x`: gone, sold_out or option); unpriced orders (an old guest page) carry neither.
+export type PagerItem = { name: string; quantity: number; options?: string[]; minor?: number; problem?: "gone" | "sold_out" | "option" };
+/** A priced order's totals in minor units, sent as `pr` {s, sv, tx, df, t, c}: subtotal before offers, service, tax, delivery
+ * fee, total after every offer, and the currency. The offers (`of`) then carry their amounts in `om`, in the same order. */
+export type PagerPrices = { subtotalMinor: number; serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };
 // businessId/pageId (sent as `b`/`p`) let a notification tap open the owner app on that page; the app checks the owner's access.
 // orderId (`o`) lets staff mark the order done or fake; flagged (`f`) marks a phone staff ignored before or that kept hitting the limits.
 // mode (`m`: "delivery" or "pickup"; absent for a table order), phone (`ph`, the guest's WhatsApp number), details (`ad`,
@@ -13,27 +18,33 @@ export type PagerItem = { name: string; quantity: number; options?: string[] };
 // to ring only for table orders, so an open counter app does not ring for this one (a normal notification still comes).
 // groupStamps (`g`): a group order whose stamp also stamps that many other guests' cards (the owner chose "members");
 // staff see the count only, never their names.
-// offers (`of`): the checkout offers the guest's cart applied, one line each, so staff charge the same total.
+// offers (`of`): the checkout offers on the order, one line each (on a priced order the server's own, with amounts `om`).
 // repeat (`r`): the same items came from the same table (or number) in the last 10 minutes ("Possible repeat"; never blocked).
 // at: when the server sent the ring (ms), so the order screen shows the order's time, not when a late push reached the phone.
 // kind "cancel": the guest cancelled waiting order `o` of table `table` (or a delivery or pickup order, `m`).
-export type PagerMessage = { kind?: "pager" | "test" | "cancel"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; items?: PagerItem[];
+export type PagerMessage = { kind?: "pager" | "test" | "cancel"; businessId?: string; pageId?: string; orderId?: string; flagged?: boolean; tableNumber?: string; customerName?: string; note?: string; offers?: string[]; offerMinors?: number[]; prices?: PagerPrices; items?: PagerItem[];
   mode?: "delivery" | "pickup"; phone?: string; details?: string; building?: string; instructions?: string; stamp?: boolean; stampByPhone?: boolean; counterQuiet?: boolean; repeat?: boolean; groupStamps?: number };
 const pageRef = (message: PagerMessage) => message.businessId && message.pageId ? { b: message.businessId, p: message.pageId } : {};
 const orderRef = (message: PagerMessage) => ({ ...(message.orderId ? { o: message.orderId } : {}), ...(message.flagged ? { f: 1 } : {}),
   ...(message.mode ? { m: message.mode } : {}), ...(message.phone ? { ph: message.phone } : {}), ...(message.details ? { ad: message.details } : {}),
   ...(message.building ? { bu: message.building } : {}), ...(message.instructions ? { di: message.instructions } : {}), ...(message.stamp ? { s: 1 } : {}), ...(message.stampByPhone ? { l: 1 } : {}), ...(message.counterQuiet ? { q: 1 } : {}),
-  ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.offers?.length ? { of: message.offers } : {}) });
+  ...(message.repeat ? { r: 1 } : {}), ...(message.groupStamps ? { g: message.groupStamps } : {}), ...(message.offers?.length ? { of: message.offers } : {}),
+  ...(message.offers?.length && message.offerMinors?.length === message.offers.length ? { om: message.offerMinors } : {}),
+  ...(message.prices ? { pr: { s: message.prices.subtotalMinor, ...(message.prices.serviceMinor ? { sv: message.prices.serviceMinor } : {}),
+    ...(message.prices.taxMinor ? { tx: message.prices.taxMinor } : {}), ...(message.prices.deliveryFeeMinor ? { df: message.prices.deliveryFeeMinor } : {}),
+    t: message.prices.totalMinor, c: message.prices.currency } } : {}) });
 export function formatPagerPayload(message: PagerMessage): Uint8Array {
   const items = [...(message.items ?? [])];
-  const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { at: Date.now(), table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[] }> }), ...(message.note ? { note: message.note } : {}) };
+  const base = { v: 1, kind: message.kind ?? "pager", ...pageRef(message), ...orderRef(message), ...(message.kind === "test" ? {} : { at: Date.now(), table: message.tableNumber ?? "", ...(message.customerName ? { name: message.customerName } : {}), items: [] as Array<{ n: string; q: number; o?: string[]; p?: number; x?: string }> }), ...(message.note ? { note: message.note } : {}) };
   if (message.kind === "cancel") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "cancel", ...pageRef(message), ...(message.orderId ? { o: message.orderId } : {}),
     ...(message.mode ? { m: message.mode } : { table: message.tableNumber ?? "" }) }));
   if (message.kind === "test") return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "test", ...pageRef(message), note: "Test ring / اختبار الرنين" }));
   for (let count = items.length; count >= 0; count--) {
-    const visible = items.slice(0, count).map((i) => ({ n: i.name, q: i.quantity, ...(i.options?.length ? { o: i.options } : {}) }));
+    const visible = items.slice(0, count).map((i) => ({ n: i.name, q: i.quantity, ...(i.options?.length ? { o: i.options } : {}),
+      ...(i.minor !== undefined ? { p: i.minor } : {}), ...(i.problem ? { x: i.problem } : {}) }));
     const remain = items.length - count;
-    if (remain && visible.length) { const last = visible[visible.length - 1]!; visible[visible.length - 1] = { n: `${last.n} +${remain} more items`, q: last.q, ...(last.o ? { o: last.o } : {}) }; }
+    // the totals stay whole when lines are cut: the last line shown names how many more there are
+    if (remain && visible.length) { const last = visible[visible.length - 1]!; visible[visible.length - 1] = { ...last, n: `${last.n} +${remain} more items` }; }
     const candidate = { ...base, items: visible, ...(remain ? { truncated: remain } : {}) };
     const encoded = new TextEncoder().encode(JSON.stringify(candidate));
     if (encoded.length <= 3993) return encoded;
