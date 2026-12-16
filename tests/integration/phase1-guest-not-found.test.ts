@@ -32,7 +32,10 @@ describe("guest page addresses with no page", () => {
       expect(html).toContain("This page isn't available");
       expect(html).toContain("هذه الصفحة غير متاحة");
       expect(html).toContain('href="/"');
-      expect(html.match(/<a href="\/"[^>]*>(.*?)<\/a>/s)?.[1]).toBe("Back to NexTap");
+      expect(html.match(/<a href="\/" lang="en">(.*?)<\/a>/s)?.[1]).toBe("Back to NexTap");
+      expect(html.match(/<a href="\/" lang="ar" dir="rtl">(.*?)<\/a>/s)?.[1]).toBe("العودة إلى NexTap");
+      expect(html.match(/Back to NexTap/g)).toHaveLength(1);
+      expect(html.match(/العودة إلى NexTap/g)).toHaveLength(1);
     }
   });
 
