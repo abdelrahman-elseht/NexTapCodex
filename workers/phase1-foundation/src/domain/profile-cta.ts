@@ -32,6 +32,12 @@ export function ctaPhone(value: string): string | null {
   return /^\+?\d{6,15}$/.test(compact) ? compact : null;
 }
 
+/** WhatsApp's Egyptian local 01x number in international digits; other valid numbers keep their country code. */
+export function whatsappPhone(value: string): string | null {
+  const phone = ctaPhone(value);
+  return phone ? phone.replace(/^\+/, "").replace(/^0(?=1\d{9}$)/, "20") : null;
+}
+
 export const isCtaEmail = (value: string): boolean => value.length <= MAX_CTA_EMAIL_LENGTH && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(value);
 
 export function isCtaLink(value: string): boolean {

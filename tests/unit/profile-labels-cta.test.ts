@@ -95,6 +95,9 @@ describe("Book now: validation", () => {
 });
 
 describe("Book now: the link built at publish", () => {
+  it("converts Egyptian local WhatsApp numbers with the shared phone normalizer", () => {
+    expect(linkOf(page({ bookNow: { to: "whatsapp", address: "01012345678" } })).href).toMatch(/^https:\/\/wa\.me\/201012345678\?text=/);
+  });
   it("keeps the old rule with no choice: WhatsApp when the page has it, else a call, else no link", () => {
     expect(linkOf(base)).toMatchObject({ href: expect.stringMatching(/^https:\/\/wa\.me\/14165550148\?text=/), newTab: true, action: "whatsapp" });
     expect(linkOf(page({ contact: { phone: "+1 416 555 0148" } }))).toEqual({ href: "tel:+14165550148", newTab: false, action: "phone" });

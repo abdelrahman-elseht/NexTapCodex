@@ -44,7 +44,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
   }
   return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`}>
     <summary className="flex cursor-pointer flex-wrap items-center gap-2 p-3">
-      <span className="w-full min-w-0 flex-1 truncate font-medium">{title}</span>
+      <span className="w-full min-w-0 flex-1 break-words font-medium">{title}</span>
       <span className="text-xs text-muted-foreground">{product.productCode}</span>
       <Badge variant="secondary">{product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}</Badge>
       {!product.categoryIds?.length && <Badge variant="destructive">{text(locale, "Not shown: no category", "لا يظهر: بلا فئة")}</Badge>}

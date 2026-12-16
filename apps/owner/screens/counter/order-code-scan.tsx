@@ -131,7 +131,8 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
       setNote(tr("The menu changed since the scan. Check the order, then send.", "تغيرت القائمة منذ المسح. راجع الطلب ثم أرسله."));
       return;
     }
-    setNote(answer.error === "too_many_items" ? tooMany(Number(answer.body.count) || MAX_CODE_LINES + 1)
+    setNote(answer.error === "staff_unavailable" ? tr("No staff phone is receiving orders right now. Connect a phone in Pager devices.", "لا يوجد هاتف للفريق يستقبل الطلبات الآن. اربط هاتفًا من أجهزة التنبيه.")
+      : answer.error === "too_many_items" ? tooMany(Number(answer.body.count) || MAX_CODE_LINES + 1)
       : answer.error === "table_out_of_range" ? tr("That table number is not on this page.", "رقم الطاولة غير موجود في هذه الصفحة.")
       : answer.error === "offline" ? tr("No connection. Try again.", "لا يوجد اتصال. حاول مرة أخرى.")
       : answer.error === "order_code_too_old" ? timeWords("old") : answer.error === "order_code_ahead" ? timeWords("ahead")

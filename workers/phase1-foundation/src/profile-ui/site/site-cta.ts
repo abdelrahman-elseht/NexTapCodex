@@ -3,7 +3,7 @@
 // placeholders filled. Unset parts follow the page default; a page with no choice keeps the older rule (WhatsApp when the
 // business has a number there, else a phone call). Owns the link, whether it opens a new tab and the tap counter's id.
 // Excludes the card markup (site-profile-bands.ts) and validation (domain/profile-cta.ts).
-import { ctaPhone, fillCtaTemplate, resolvedCta, type CtaTarget } from "../../domain/profile-cta";
+import { ctaPhone, fillCtaTemplate, resolvedCta, whatsappPhone, type CtaTarget } from "../../domain/profile-cta";
 import type { BusinessProfileViewModel, ProfileService } from "../profile-view-model";
 import { siteMessages } from "./site-messages";
 
@@ -41,7 +41,7 @@ function linkFor(to: CtaTarget, address: string, message: string, subject: strin
   const text = encodeURIComponent(message);
   switch (to) {
     case "whatsapp": {
-      const number = phone?.replace(/^\+/, "") || pageWhatsapp(model);
+      const number = whatsappPhone(address) || pageWhatsapp(model);
       if (number) return { href: `https://wa.me/${number}${message ? `?text=${text}` : ""}`, newTab: true, action: "whatsapp" };
       // No WhatsApp number anywhere: the phone, as the older renderer did.
       return linkFor("call", "", message, subject, model);

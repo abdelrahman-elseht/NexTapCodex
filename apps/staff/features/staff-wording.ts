@@ -29,6 +29,7 @@ const ACTIONS: Record<string, Pair> = {
   "owner.section.reorder": ["Sections reordered", "إعادة ترتيب الأقسام"],
   "owner.section.visibility": ["Section shown or hidden", "إظهار أو إخفاء قسم"],
   "publication.activate": ["Page published", "نشر الصفحة"],
+  "publication.plan_tier_republish": ["Page republished for the plan change", "أُعيد نشر الصفحة بسبب تغيير الخطة"],
   "publication.rollback": ["Page rolled back", "إرجاع الصفحة لنسخة سابقة"],
   "catalog.rollback": ["Catalog rolled back", "إرجاع الكتالوج لنسخة سابقة"],
   "catalog.branch.link": ["Catalog linked to branch", "ربط الكتالوج بالفرع"],

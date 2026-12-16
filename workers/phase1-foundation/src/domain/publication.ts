@@ -51,6 +51,7 @@ export interface PublishPageInput {
    * own Publish does, and the content published becomes the live content.
    */
   source?: "live";
+  auditOperation?: "publication.activate" | "publication.plan_tier_republish";
 }
 
 export interface PublicationResult {
@@ -484,10 +485,10 @@ async function activatePublication(
         input.pageId, response.publicationId),
     db.prepare(`INSERT INTO audit_events
       (id, actor_id, operation, business_id, entity_type, entity_id, outcome, metadata_json, created_at)
-      SELECT ?, ?, 'publication.activate', ?, 'publication', ?, 'succeeded', ?, ? WHERE EXISTS (
+      SELECT ?, ?, ?, ?, 'publication', ?, 'succeeded', ?, ? WHERE EXISTS (
         SELECT 1 FROM business_pages WHERE id = ? AND published_publication_id = ?
       )`)
-      .bind(crypto.randomUUID(), input.actorId, input.businessId, response.publicationId,
+      .bind(crypto.randomUUID(), input.actorId, input.auditOperation ?? "publication.activate", input.businessId, response.publicationId,
         JSON.stringify({ pageId: input.pageId, version: response.version }), createdAt, input.pageId, response.publicationId),
     ...(input.scheduledTransition ? [
       db.prepare(`UPDATE page_schedules SET state = ?, revision = revision + 1, updated_at = ?
