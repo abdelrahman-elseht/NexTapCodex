@@ -7,12 +7,12 @@ import type { MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signInCashier } from "../domain/counter";
+import { basicStaffIds, checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signInCashier } from "../domain/counter";
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { subscriptionInput } from "./owner-pager";
 import { cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
-import { tierHasFeature } from "../domain/entitlements";
+import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
 import { authenticateOwner } from "../security/identity";
 import { input, type OwnerContext } from "./owner-route-helpers";
@@ -55,8 +55,10 @@ export const counterGate: MiddlewareHandler<App> = async (context, next) => {
   return next();
 };
 
-/** A cashier route needs this phone's lock for this page, made by the same signed-in identity, still a member. */
-async function requireCounter(context: OwnerContext, needsCashier: boolean): Promise<Response | null> {
+/** A cashier route needs this phone's lock for this page, made by the same signed-in identity, still a member.
+ *  `need`: "phone" for the phone itself (state, sign-in, confirming orders); "ring" for a signed-in cashier's order alerts
+ *  (tier 3, cashierRing); "loyalty" for a signed-in cashier's stamps and free items (tier 4). */
+async function requireCounter(context: OwnerContext, need: "phone" | "ring" | "loyalty"): Promise<Response | null> {
   const lock = context.get("counterLock");
   const actor = context.get("ownerActor");
   if (!lock || !actor) return context.json({ error: "counter_required" }, 403);
@@ -66,10 +68,13 @@ async function requireCounter(context: OwnerContext, needsCashier: boolean): Pro
   const member = await context.env.DB.prepare(`SELECT b.plan_tier AS planTier FROM owner_memberships m JOIN owner_service_settings s ON s.business_id=m.business_id AND s.enabled=1
     JOIN businesses b ON b.id=m.business_id WHERE m.identity_id=? AND m.business_id=? AND m.active=1`).bind(actor.identityId, lock.businessId).first<{ planTier: string | null }>();
   if (!member) return context.json({ error: "forbidden" }, 403);
-  if (needsCashier && !lock.cashierId) return context.json({ error: "cashier_sign_in_required" }, 401);
-  // Cashier mode is a tier 4 staff extra. A phone left in cashier mode after a move down can still read, sign in and leave
-  // with the manager PIN, but its card and order actions are refused until the café is on tier 4 again.
-  if (needsCashier && !tierHasFeature(member.planTier, "staffExtras")) return context.json({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 }, 403);
+  context.set("counterPlanTier", member.planTier);
+  if (need === "phone") return null;
+  if (!lock.cashierId) return context.json({ error: "cashier_sign_in_required" }, 401);
+  // One cashier phone rings at tier 3; stamps and free items are tier 4 (owner, Dec 16). A phone left in cashier mode
+  // after a move down can still read, sign in and leave with the manager PIN; what its tier lacks is refused.
+  const feature = need === "ring" ? "cashierRing" : "loyalty";
+  if (!tierHasFeature(member.planTier, feature)) return context.json({ error: "feature_not_entitled", feature, requiredTier: featureMinimumTier(feature) }, 403);
   return null;
 }
 
@@ -103,7 +108,7 @@ const actorOf = (context: OwnerContext) => {
 // routes/owner-pager.ts; a confirm is named after the signed-in cashier (or the phone's label).
 // The id pattern keeps "/orders/scan" (below) from being read as an order id: Hono tries routes in the order they are added.
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
-  const denied = await requireCounter(context, false);
+  const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   const body = await input(context, z.object({ action: z.enum(["done", "ignore"]) }).strict());
   const orderId = context.req.param("orderId") ?? "";
@@ -131,7 +136,7 @@ const scannedOrder = z.object({
   orderedAt: z.number().int().optional(),
 }).strict();
 router.post(counter + "/orders/scan", async (context) => {
-  const denied = await requireCounter(context, false);
+  const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   const parsed = scannedOrder.safeParse(await context.req.json().catch(() => null));
   if (!parsed.success) return context.json({ error: "invalid_order_code" }, 400);
@@ -169,7 +174,7 @@ router.post(counter + "/orders/scan", async (context) => {
 // One-tap stamp from an order card: the order's own phone number (domain/loyalty-guest.ts), by the signed-in cashier.
 // It also marks the order done.
 router.post(counter + "/orders/:orderId/stamp", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   // A table order has no number: the cashier types the guest's WhatsApp number (`phone`) and the order's name goes on a
   // new card (domain/loyalty-guest.ts claimOrderByPhone).
@@ -189,7 +194,7 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
 
 // The guest's card token (signed, nothing stored), for a private link to their card.
 router.post(counter + "/card-link", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone }).strict());
   return context.json(await cardLink(context, body.phone), 201);
@@ -206,13 +211,18 @@ router.get("/owner/counter", authenticateOwner, async (context) => {
 });
 
 router.get(counter + "/state", async (context) => {
-  const denied = await requireCounter(context, false);
+  const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   const lock = context.get("counterLock")!;
-  const [program, cashiers, page] = await Promise.all([getProgram(context.env.DB, lock.businessId), listCashiers(context.env.DB, lock.businessId, true),
-    context.env.DB.prepare("SELECT title FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string }>()]);
-  return context.json({ program, label: lock.label, pageTitle: page?.title ?? "",
-    cashiers: cashiers.map(({ id, name, role, tables }) => ({ id, name, role, tables })),
+  const tier = context.get("counterPlanTier");
+  const extras = tierHasFeature(tier, "staffExtras");
+  const [program, cashiers, page, basic] = await Promise.all([getProgram(context.env.DB, lock.businessId), listCashiers(context.env.DB, lock.businessId, true),
+    context.env.DB.prepare("SELECT title FROM business_pages WHERE id=?").bind(lock.pageId).first<{ title: string }>(),
+    extras ? null : basicStaffIds(context.env.DB, lock.businessId)]);
+  // below tier 4 the phone lists only the one cashier and the one manager who may sign in, with no waiter tables
+  const shown = basic ? cashiers.filter((cashier) => basic.has(cashier.id)) : cashiers;
+  return context.json({ program, label: lock.label, pageTitle: page?.title ?? "", loyalty: tierHasFeature(tier, "loyalty"),
+    cashiers: shown.map(({ id, name, role, tables }) => ({ id, name, role, tables: basic ? null : tables })),
     signedIn: lock.cashierId ? { id: lock.cashierId, name: lock.cashierName, tables: lock.cashierTables ?? null } : null, lockedUntil: lock.lockedUntil,
     vapidPublicKey: context.env.VAPID_PUBLIC_KEY ?? null });
 });
@@ -220,7 +230,7 @@ router.get(counter + "/state", async (context) => {
 // The staff phone's order notifications: saved for this page, for the signed-in waiter's tables (every table for a
 // cashier). Called after each sign-in, so the next waiter on the same phone gets their own tables.
 router.post(counter + "/pager-device", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "ring");
   if (denied) return denied;
   const body = await input(context, subscriptionInput);
   const lock = context.get("counterLock")!;
@@ -233,31 +243,35 @@ router.post(counter + "/pager-device", async (context) => {
 
 // How long an incoming order may wait before the cashier screen marks it Late (the owner's setting, domain/late-order.ts).
 router.get(counter + "/late-orders", async (context) => {
-  const denied = await requireCounter(context, false);
+  const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   context.header("cache-control", "private, no-store");
   return context.json({ minutes: await getLateMinutes(context.env.DB, context.get("counterLock")!.businessId) });
 });
 
 router.post(counter + "/sign-in", async (context) => {
-  const denied = await requireCounter(context, false);
+  const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   const body = await input(context, z.object({ cashierId: z.string().min(1).max(64), pin }).strict());
   const lock = context.get("counterLock")!;
+  // below tier 4 only the first cashier and the first manager sign in (a café that moved down keeps the rest saved)
+  if (!tierHasFeature(context.get("counterPlanTier"), "staffExtras") && !(await basicStaffIds(context.env.DB, lock.businessId)).has(body.cashierId)) {
+    return context.json({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: featureMinimumTier("staffExtras") }, 403);
+  }
   const cashier = await checkPin(context.env.DB, lock, body.cashierId, body.pin, new Date());
   await signInCashier(context.env.DB, lock.id, cashier.id, new Date().toISOString());
   return context.json({ signedIn: { id: cashier.id, name: cashier.name } });
 });
 
 router.post(counter + "/sign-out", async (context) => {
-  const denied = await requireCounter(context, false);
+  const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   await signInCashier(context.env.DB, context.get("counterLock")!.id, null, new Date().toISOString());
   return context.json({ signedIn: null });
 });
 
 router.post(counter + "/lookup", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone }).strict());
   const card = await cardKey(context, body.phone);
@@ -266,7 +280,7 @@ router.post(counter + "/lookup", async (context) => {
 });
 
 router.post(counter + "/stamp", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone, firstName: firstName.optional(), idempotencyKey: key }).strict());
   const card = await cardKey(context, body.phone);
@@ -276,7 +290,7 @@ router.post(counter + "/stamp", async (context) => {
 });
 
 router.post(counter + "/undo", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone, eventId: z.string().uuid() }).strict());
   const card = await cardKey(context, body.phone);
@@ -284,7 +298,7 @@ router.post(counter + "/undo", async (context) => {
 });
 
 router.post(counter + "/redeem", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
   const card = await cardKey(context, body.phone);
@@ -295,7 +309,7 @@ router.post(counter + "/redeem", async (context) => {
 // The free-item code from the guest's page (profile-ui/site/free-item-page.ts), scanned by the cashier: the same answer
 // as /lookup. The card must exist; the code holds no phone number, so last3 comes from the card.
 router.post(counter + "/lookup-token", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ token: cardCode }).strict());
   const key = await tokenCardKey(context, body.token);
@@ -307,7 +321,7 @@ router.post(counter + "/lookup-token", async (context) => {
 // Gives the free item for a scanned code, with /redeem's rules: a screenshot shown again after the item was given is
 // refused (already_redeemed, or not_enough_stamps once no free item is left).
 router.post(counter + "/redeem-token", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ token: cardCode, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
   const cardKeyHex = await tokenCardKey(context, body.token);
@@ -317,7 +331,7 @@ router.post(counter + "/redeem-token", async (context) => {
 
 // The guest asked to change (or drop, with null) the first name on their card.
 router.post(counter + "/name", async (context) => {
-  const denied = await requireCounter(context, true);
+  const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ phone, firstName: firstName.nullable() }).strict());
   const card = await cardKey(context, body.phone);
@@ -327,7 +341,7 @@ router.post(counter + "/name", async (context) => {
 
 // Leaves cashier mode: a manager's PIN, then the lock ends and the cookie goes.
 router.post(counter + "/unlock", async (context) => {
-  const denied = await requireCounter(context, false);
+  const denied = await requireCounter(context, "phone");
   if (denied) return denied;
   const body = await input(context, z.object({ cashierId: z.string().min(1).max(64), pin }).strict());
   const lock = context.get("counterLock")!;

@@ -36,9 +36,30 @@ async function pinTaken(db: D1Database, businessId: string, pin: string, exceptI
   return false;
 }
 
-export async function createCashier(db: D1Database, businessId: string, input: { name: string; role: CashierRole; pin: string; tables?: string | null }, now: string): Promise<string> {
+/**
+ * Tier 3 cashier (owner, Dec 16, job 7 call 7): one cashier PIN and one manager PIN (to take the phone out of cashier mode)
+ * on one counter phone, with no waiter tables. More staff, sections and phones stay tier 4 staff extras. A café that moved
+ * down from tier 4 keeps its other staff saved; only the first cashier and the first manager can sign in until it moves back.
+ */
+export const BASIC_STAFF = { perRole: 1, phones: 1 } as const;
+
+/** Below tier 4: the ids of the staff who may sign in (the oldest active cashier and the oldest active manager). */
+export async function basicStaffIds(db: D1Database, businessId: string): Promise<Set<string>> {
+  const rows = await db.prepare(`SELECT id FROM counter_cashiers c WHERE business_id=?1 AND active=1 AND NOT EXISTS
+    (SELECT 1 FROM counter_cashiers o WHERE o.business_id=?1 AND o.active=1 AND o.role=c.role AND (o.created_at<c.created_at OR (o.created_at=c.created_at AND o.id<c.id)))`)
+    .bind(businessId).all<{ id: string }>();
+  return new Set((rows.results ?? []).map((row) => row.id));
+}
+
+async function roleTaken(db: D1Database, businessId: string, role: CashierRole, exceptId?: string): Promise<boolean> {
+  return !!await db.prepare("SELECT 1 AS found FROM counter_cashiers WHERE business_id=? AND active=1 AND role=? AND id!=?").bind(businessId, role, exceptId ?? "").first();
+}
+
+export async function createCashier(db: D1Database, businessId: string, input: { name: string; role: CashierRole; pin: string; tables?: string | null }, now: string, basic = false): Promise<string> {
   const count = await db.prepare("SELECT COUNT(*) AS n FROM counter_cashiers WHERE business_id=? AND active=1").bind(businessId).first<{ n: number }>();
   if ((count?.n ?? 0) >= 50) throw new DomainError("too_many_cashiers", 409);
+  if (basic && input.tables) throw new DomainError("feature_not_entitled", 403, "feature_not_entitled", { feature: "staffExtras", requiredTier: 4 });
+  if (basic && await roleTaken(db, businessId, input.role)) throw new DomainError("one_per_role_below_tier_4", 409, undefined, { feature: "staffExtras", requiredTier: 4 });
   if (await nameTaken(db, businessId, input.name)) throw new DomainError("cashier_name_taken", 409);
   if (await pinTaken(db, businessId, input.pin)) throw new DomainError("cashier_pin_taken", 409);
   const id = crypto.randomUUID();
@@ -49,9 +70,15 @@ export async function createCashier(db: D1Database, businessId: string, input: {
 }
 
 /** Changes a cashier; a new PIN also clears wrong tries. Removing (active false) signs them out of every locked phone. */
-export async function updateCashier(db: D1Database, businessId: string, id: string, input: { name?: string | undefined; role?: CashierRole | undefined; pin?: string | undefined; active?: boolean | undefined; tables?: string | null | undefined }, now: string): Promise<void> {
-  const current = await db.prepare("SELECT id,active FROM counter_cashiers WHERE id=? AND business_id=?").bind(id, businessId).first<{ id: string; active: number }>();
+export async function updateCashier(db: D1Database, businessId: string, id: string, input: { name?: string | undefined; role?: CashierRole | undefined; pin?: string | undefined; active?: boolean | undefined; tables?: string | null | undefined }, now: string, basic = false): Promise<void> {
+  const current = await db.prepare("SELECT id,active,role FROM counter_cashiers WHERE id=? AND business_id=?").bind(id, businessId).first<{ id: string; active: number; role: CashierRole }>();
   if (!current) throw new DomainError("cashier_not_found", 404);
+  if (basic && input.tables) throw new DomainError("feature_not_entitled", 403, "feature_not_entitled", { feature: "staffExtras", requiredTier: 4 });
+  // below tier 4, bringing someone back or changing their role may not make a second cashier or a second manager
+  const activeAfter = input.active ?? current.active === 1;
+  if (basic && activeAfter && (input.active === true || (input.role && input.role !== current.role)) && await roleTaken(db, businessId, input.role ?? current.role, id)) {
+    throw new DomainError("one_per_role_below_tier_4", 409, undefined, { feature: "staffExtras", requiredTier: 4 });
+  }
   if (input.name !== undefined && await nameTaken(db, businessId, input.name, id)) throw new DomainError("cashier_name_taken", 409);
   if (input.pin !== undefined && await pinTaken(db, businessId, input.pin, id)) throw new DomainError("cashier_pin_taken", 409);
   const pin = input.pin === undefined ? null : await hashPin(input.pin);
@@ -73,10 +100,11 @@ export async function hasActiveManager(db: D1Database, businessId: string): Prom
 }
 
 /** Puts this phone in cashier mode; returns the cookie value (shown once, stored only as a hash). */
-export async function createLock(db: D1Database, input: { businessId: string; pageId: string; identityId: string; label: string | null }, now: string): Promise<{ id: string; token: string }> {
+export async function createLock(db: D1Database, input: { businessId: string; pageId: string; identityId: string; label: string | null }, now: string, basic = false): Promise<{ id: string; token: string }> {
   if (!await hasActiveManager(db, input.businessId)) throw new DomainError("manager_pin_required", 409);
   const active = await db.prepare("SELECT COUNT(*) AS n FROM counter_locks WHERE business_id=? AND revoked_at IS NULL").bind(input.businessId).first<{ n: number }>();
   if ((active?.n ?? 0) >= 20) throw new DomainError("too_many_counter_phones", 409);
+  if (basic && (active?.n ?? 0) >= BASIC_STAFF.phones) throw new DomainError("one_phone_below_tier_4", 409, undefined, { feature: "staffExtras", requiredTier: 4 });
   const { token, tokenHash } = await newCounterToken();
   const id = crypto.randomUUID();
   await db.prepare(`INSERT INTO counter_locks (token_hash,id,business_id,page_id,identity_id,label,created_at) VALUES (?,?,?,?,?,?,?)`)

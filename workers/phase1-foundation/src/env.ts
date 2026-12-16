@@ -86,6 +86,8 @@ export interface AppVariables {
   ownerActor?: OwnerActor;
   // Set by routes/owner-counter.ts when this phone is in cashier mode (its cookie matches an active lock).
   counterLock?: CounterLock;
+  /** The counter phone's café tier, read by routes/owner-counter.ts requireCounter. */
+  counterPlanTier?: string | null;
   requestId: string;
   requestStartedAt: number;
   requestFailed: boolean;

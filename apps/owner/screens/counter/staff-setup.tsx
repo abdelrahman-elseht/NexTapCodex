@@ -30,8 +30,8 @@ export function StaffPhoneConfirm({ place, ar, busy, onConfirm, onBack }: { plac
   return (
     <>
       <p className="text-sm font-medium">{ar ? `هل تجعل هذا الهاتف هاتف موظفين لـ ${place.name}؟` : `Make this phone a staff phone for ${place.name}?`}</p>
-      <p className="text-sm text-muted-foreground">{ar ? "سيعرض الطلبات ويضيف أختام الولاء. يمكنك إزالته لاحقًا من الولاء."
-        : "It will show orders and give loyalty stamps. You can remove it later in Loyalty."}</p>
+      <p className="text-sm text-muted-foreground">{ar ? "سيعرض الطلبات ويرن معها، ويضيف أختام الولاء في الباقة ٤. يمكنك إزالته لاحقًا من الولاء."
+        : "It will show orders and ring for them, and give loyalty stamps on tier 4. You can remove it later in Loyalty."}</p>
       <Button type="button" disabled={busy} onClick={onConfirm} data-testid="staff-setup-confirm">{ar ? "اجعله هاتف موظفين" : "Make it a staff phone"}</Button>
       {onBack ? <Button type="button" variant="outline" disabled={busy} onClick={onBack}>{ar ? "رجوع" : "Back"}</Button> : null}
     </>
@@ -40,7 +40,7 @@ export function StaffPhoneConfirm({ place, ar, busy, onConfirm, onBack }: { plac
 
 export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
   const ar = locale === "ar";
-  // signIn: no owner session on this phone; locked: the plan has no staff phones (tier 4, Dec 15: below it this said to sign in)
+  // signIn: no owner session on this phone; locked: the plan has no staff phone (tier 3 and up since Dec 16; below it this said to sign in)
   const [failed, setFailed] = useState<null | "signIn" | "locked">(null);
   const [places, setPlaces] = useState<StaffPhonePlace[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +78,7 @@ export default function StaffSetup({ locale }: { locale: "en" | "ar" }) {
   }, [ar]);
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-4 p-6 text-center" data-testid="staff-setup">
-      {failed === "locked" ? <FeatureLock feature="staffExtras" tier={defaultFeatureTiers.staffExtras} locale={locale} /> : failed ? (
+      {failed === "locked" ? <FeatureLock feature="cashierRing" tier={defaultFeatureTiers.cashierRing} locale={locale} /> : failed ? (
         <>
           <p className="text-sm">{ar ? "سجّل دخول المالك على هذا الهاتف أولًا، ثم افتح هذا الرابط مرة أخرى."
             : "Sign in as the owner on this phone first, then open this link again."}</p>

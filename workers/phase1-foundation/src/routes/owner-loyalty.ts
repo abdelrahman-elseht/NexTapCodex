@@ -13,8 +13,8 @@ import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
-import { authorizeBranch } from "./owner-pager";
-import type { PlanFeature } from "../domain/entitlements";
+import { authorizeBranch, branchAccess } from "./owner-pager";
+import { tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { formatTableList, parseTableList } from "../domain/pager-tables";
 import { pagerTableCount } from "../domain/pager-subscriptions";
 import { input, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
@@ -43,9 +43,17 @@ async function staffTables(context: OwnerContext, raw: string | null | undefined
 const businessOf = (context: { req: { param(name: string): string | undefined } }) => context.req.param("businessId") ?? "";
 /** The program, cashier PINs, other phones' cashier mode and guests' counts are the owner's alone; a collaborator with page
  * access can still read the settings, stamp orders and send card links. */
-// Loyalty is tier 4 (domain/entitlements.ts); cashiers with PINs and cashier-mode phones are tier 4 staff extras.
+// Loyalty is tier 4 (domain/entitlements.ts). One cashier PIN phone comes with tier 3; more staff, tables and phones are tier 4.
 const requireOwnerOnlyAnyTier = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
 const authorizeOwnerOnly = async (context: OwnerContext, feature: PlanFeature = "loyalty") => (await authorizeBranch(context, feature)) ?? requireBusinessOwner(context);
+/** Cashier PINs and the counter phone start at tier 3 (cashierRing): one cashier, one manager and one phone, no waiter tables;
+ *  tier 4 staff extras lift those limits (domain/counter.ts BASIC_STAFF). `basic` is true below tier 4. */
+async function staffAccess(context: OwnerContext, ownerOnly: boolean): Promise<{ denied: Response } | { basic: boolean }> {
+  const access = await branchAccess(context, "cashierRing");
+  if ("denied" in access) return access;
+  const denied = ownerOnly ? await requireBusinessOwner(context) : null;
+  return denied ? { denied } : { basic: !tierHasFeature(access.planTier, "staffExtras") };
+}
 
 router.get(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
@@ -81,29 +89,29 @@ router.put(owner + "/settings", async (context) => {
 });
 
 router.post(owner + "/cashiers", async (context) => {
-  const denied = await authorizeOwnerOnly(context, "staffExtras");
-  if (denied) return denied;
+  const access = await staffAccess(context, true);
+  if ("denied" in access) return access.denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40), role, pin: pinInput, tables: tablesInput }).strict());
-  const id = await createCashier(context.env.DB, businessOf(context), { ...body, tables: (await staffTables(context, tables)) ?? null }, new Date().toISOString());
+  const id = await createCashier(context.env.DB, businessOf(context), { ...body, tables: (await staffTables(context, tables)) ?? null }, new Date().toISOString(), access.basic);
   return context.json({ id }, 201);
 });
 
 router.patch(owner + "/cashiers/:cashierId", async (context) => {
-  const denied = await authorizeOwnerOnly(context, "staffExtras");
-  if (denied) return denied;
+  const access = await staffAccess(context, true);
+  if ("denied" in access) return access.denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40).optional(), role: role.optional(), pin: pinInput.optional(), active: z.boolean().optional(), tables: tablesInput }).strict());
   const typed = await staffTables(context, tables);
-  await updateCashier(context.env.DB, businessOf(context), context.req.param("cashierId") ?? "", { ...body, ...(typed === undefined ? {} : { tables: typed }) }, new Date().toISOString());
+  await updateCashier(context.env.DB, businessOf(context), context.req.param("cashierId") ?? "", { ...body, ...(typed === undefined ? {} : { tables: typed }) }, new Date().toISOString(), access.basic);
   return context.json({ updated: true });
 });
 
 // Puts the phone making this request into cashier mode for this page.
 router.post(owner + "/counter-phones", async (context) => {
-  const denied = await authorizeBranch(context, "staffExtras");
-  if (denied) return denied;
+  const access = await staffAccess(context, false);
+  if ("denied" in access) return access.denied;
   const body = await input(context, z.object({ label: oneLine(40).nullable() }).strict());
   const lock = await createLock(context.env.DB, { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "",
-    identityId: context.get("ownerActor")!.identityId, label: body.label }, new Date().toISOString());
+    identityId: context.get("ownerActor")!.identityId, label: body.label }, new Date().toISOString(), access.basic);
   setCounterCookie(context, lock.token);
   return context.json({ id: lock.id }, 201);
 });

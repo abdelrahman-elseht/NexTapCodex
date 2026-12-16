@@ -6,8 +6,9 @@ export type PlanTier = "T1" | "T2" | "T3" | "T4";
 /**
  * What a tier gets (owner tier plan, Dec 14 2026). One list, read by the server, publication and the owner app.
  * T1 home page only; T2 menu, cart, offers, group orders and the waiter scan page (dine-in) with WhatsApp delivery and
- * pickup; T3 adds live orders to the cashier with the ring and the analytics pack; T4 adds loyalty and the staff extras
- * (cashiers with PINs, waiter table sections, ringing on several phones, late badge, order limits). The palette is not a
+ * pickup; T3 adds live orders to the cashier with the ring (on one cashier phone with one cashier PIN and one manager PIN,
+ * owner 2026-12-16) and the analytics pack; T4 adds loyalty and the staff extras (more cashiers and waiters with PINs, waiter
+ * table sections, ringing on several phones, late badge, order limits). The palette is not a
  * tier feature (owner decision 2026-12-15): the owner picks it once on any tier, then staff change it (domain/palettes.ts).
  */
 export const planFeatures = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack",

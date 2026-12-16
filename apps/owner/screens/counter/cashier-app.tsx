@@ -261,12 +261,14 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
     return () => { current = false; };
   }, [base, linkPhone]);
   const waitUntil = card?.nextStampAt && Date.parse(card.nextStampAt) > Date.now() ? card.nextStampAt : null;
+  // Tier 3's cashier phone confirms orders but gives no stamps: loyalty is tier 4 (owner, Dec 16). An older Worker sends no flag.
+  const loyalty = state.loyalty !== false;
 
   return (
     <div className="grid gap-4">
       <PagerOrderCard locale={ar ? "ar" : "en"} pageUrl={base} onMark={async (orderId, action) => { const answer = await counterCall<{ already?: MarkAlready }>(`${base}/orders/${encodeURIComponent(orderId)}`, { action });
         return answer.ok ? answer.data.already ?? true : false; }}
-        onStamp={async (orderId, idempotencyKey, guest) => {
+        onStamp={!loyalty ? undefined : async (orderId, idempotencyKey, guest) => {
           const answer = await counterCall<OrderStampAnswer>(`${base}/orders/${encodeURIComponent(orderId)}/stamp`, { idempotencyKey, ...guest });
           if (answer.ok) return readOrderStamp(answer.data, ar, state.pageTitle);
           if (answer.status === 401 || answer.error === "counter_required") onSignedOut();
@@ -274,8 +276,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           return { ok: false, error: answer.error, nextStampAt: card?.nextStampAt ?? null };
         }} />
       <OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />
-      {!state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
-      {!found && scanning ? (
+      {loyalty && !state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
+      {!loyalty ? null : !found && scanning ? (
         <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} onCode={(token) => {
           setScanning(false);
           void run<{ card: CardView; last3: string }>("/lookup-token", { token }, (data) => {
@@ -379,7 +381,7 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
         </section>
       )}
       {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
-      <StampHelp ar={ar} cooldownMinutes={state.program.cooldownMinutes} undoMinutes={state.program.undoMinutes} />
+      {loyalty && <StampHelp ar={ar} cooldownMinutes={state.program.cooldownMinutes} undoMinutes={state.program.undoMinutes} />}
       <div className="mt-6 flex justify-between gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => void counterCall(base + "/sign-out", {}).then(onSignedOut)}>{tr("Sign out", "تسجيل الخروج")}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={onLeave}>{tr("Leave cashier mode", "الخروج من وضع الكاشير")}</Button>

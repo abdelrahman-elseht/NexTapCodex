@@ -51,7 +51,7 @@ export function formatPagerPayload(message: PagerMessage): Uint8Array {
   }
   return new TextEncoder().encode(JSON.stringify({ v: 1, kind: "pager", ...pageRef(message), ...orderRef(message), at: Date.now(), table: message.tableNumber, ...(message.customerName ? { name: message.customerName } : {}), items: [], ...(message.note ? { note: message.note } : {}) }));
 }
-type Subscription = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null; createdAt?: string; planTier?: string | null };
+type Subscription = { id: string; endpoint: string; p256dh: string; auth: string; tables: string | null; createdAt?: string; planTier?: string | null; counterLockId?: string | null };
 type Credentials = { publicKey: string; privateKey: string; subject: string };
 /** One device's ready-to-send push. A retry reuses the same encrypted body and VAPID header, so it costs no crypto CPU. */
 type Attempt = { row: Subscription; body: Uint8Array; authorization: string } | { row: Subscription; body: null; authorization: null };
@@ -70,7 +70,7 @@ export async function sendPager(db: D1Database, pageId: string, message: PagerMe
   table: number | null = null, background?: PagerBackground): Promise<{ delivered: number; failed: number }> {
   let entry = cache.get(pageId);
   if (!entry || entry.expires <= Date.now()) {
-    const result = await db.prepare(`SELECT s.id,s.endpoint,s.p256dh,s.auth,s.tables,s.created_at AS createdAt,
+    const result = await db.prepare(`SELECT s.id,s.endpoint,s.p256dh,s.auth,s.tables,s.created_at AS createdAt,s.counter_lock_id AS counterLockId,
       (SELECT b.plan_tier FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=s.page_id) AS planTier
       FROM pager_push_subscriptions s LEFT JOIN counter_locks l ON l.id=s.counter_lock_id
       WHERE s.page_id=? AND (s.counter_lock_id IS NULL OR l.revoked_at IS NULL) ORDER BY s.id`).bind(pageId).all<Subscription>();
@@ -90,11 +90,13 @@ export async function sendPager(db: D1Database, pageId: string, message: PagerMe
   return finish(sofar, await retryNow(backup.retry, send));
 }
 
-/** Below tier 4 (no staff extras) one phone rings for every order: the first one connected, with no waiter section. A café
- *  that moved down keeps its other phones and sections saved, and they ring again if it moves back up. */
-export function phonesForTier<T extends { tables: string | null; createdAt?: string; planTier?: string | null }>(rows: readonly T[]): T[] {
+/** Below tier 4 (no staff extras) one phone rings for every order, with no waiter section: the cashier phone (tier 3's one
+ *  counter phone, owner Dec 16) when there is one, else the first phone connected. A café that moved down keeps its other
+ *  phones and sections saved, and they ring again if it moves back up. */
+export function phonesForTier<T extends { tables: string | null; createdAt?: string; planTier?: string | null; counterLockId?: string | null }>(rows: readonly T[]): T[] {
   if (!rows.length || tierHasFeature(rows[0]!.planTier, "staffExtras")) return [...rows];
-  const first = rows.reduce((oldest, row) => ((row.createdAt ?? "") < (oldest.createdAt ?? "") ? row : oldest));
+  const counter = rows.filter((row) => row.counterLockId);
+  const first = (counter.length ? counter : rows).reduce((oldest, row) => ((row.createdAt ?? "") < (oldest.createdAt ?? "") ? row : oldest));
   return [{ ...first, tables: null }];
 }
 

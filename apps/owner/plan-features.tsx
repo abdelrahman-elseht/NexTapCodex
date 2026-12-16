@@ -57,10 +57,10 @@ const names: Record<PlanFeature, { en: string; ar: string }> = {
   offers: { en: "Offers", ar: "العروض" },
   groupOrders: { en: "Group orders", ar: "الطلبات الجماعية" },
   waiterScan: { en: "The waiter scan page", ar: "صفحة مسح الويتر" },
-  cashierRing: { en: "Live orders with the cashier ring", ar: "الطلبات المباشرة مع رنة الكاشير" },
+  cashierRing: { en: "Live orders with the cashier ring, on one cashier phone with a cashier PIN", ar: "الطلبات المباشرة مع رنة الكاشير، على هاتف كاشير واحد برقم سري للكاشير" },
   analyticsPack: { en: "Tap counts", ar: "عدّ الضغطات" },
   loyalty: { en: "Loyalty stamps", ar: "أختام الولاء" },
-  staffExtras: { en: "Staff tools (cashier PINs, waiter sections, more than one phone, order limits, late orders)", ar: "أدوات الفريق (أرقام سرية للكاشير، أقسام الويتر، أكثر من هاتف، حدود الطلبات، الطلبات المتأخرة)" },
+  staffExtras: { en: "Staff tools (more cashiers and waiters with PINs, waiter sections, more than one phone, order limits, late orders)", ar: "أدوات الفريق (كاشير وويتر أكثر بأرقام سرية، أقسام الويتر، أكثر من هاتف، حدود الطلبات، الطلبات المتأخرة)" },
 };
 
 export function featureName(feature: PlanFeature, locale: "en" | "ar"): string { return names[feature][locale]; }

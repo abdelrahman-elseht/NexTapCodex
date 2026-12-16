@@ -6,7 +6,9 @@ export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string
   lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string; groupStamps?: "owner" | "members" };
 export type CounterState = { program: Program; label: string | null; pageTitle: string;
   cashiers: Array<{ id: string; name: string; role: "cashier" | "manager"; tables?: string | null }>;
-  signedIn: { id: string; name: string; tables?: string | null } | null; lockedUntil: string | null; vapidPublicKey?: string | null };
+  signedIn: { id: string; name: string; tables?: string | null } | null; lockedUntil: string | null; vapidPublicKey?: string | null;
+  /** false on tier 3: the phone confirms orders but gives no stamps (loyalty is tier 4). Missing from older Workers: stamps shown. */
+  loyalty?: boolean };
 export type Lock = { locked: false } | { locked: true; otherAccount: true } | { locked: true; otherAccount?: undefined; businessId: string; pageId: string; label: string | null };
 export type Answer<T> = { ok: true; data: T } | { ok: false; status: number; error: string; body: Record<string, unknown> };
 

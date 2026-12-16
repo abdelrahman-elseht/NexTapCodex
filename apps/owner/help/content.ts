@@ -144,10 +144,11 @@ const parts: PartPairs[] = [
       },
       {
         id: "cashiers",
-        needs: ["loyalty"],
+        // cashier mode starts at tier 3 (one cashier and one manager there), stamps or not (owner, Dec 16)
+        needs: ["orders"],
         title: ["Add cashiers and turn on cashier mode", "إضافة الكاشير وتشغيل وضع الكاشير"],
         steps: [
-          ["Open Loyalty stamps.", "افتح أختام الولاء."],
+          ["Open Loyalty stamps. On tier 3 it shows only the cashier phone: one cashier and one manager.", "افتح أختام الولاء. في الباقة ٣ تعرض هاتف الكاشير فقط: كاشير واحد ومدير واحد."],
           ["Add each cashier with a name and a PIN. Add at least one manager.", "أضف كل كاشير باسم ورقم سري. أضف مديرًا واحدًا على الأقل."],
           ["On the counter phone, connect it in Pager devices first.", "على هاتف الكاشير، اربطه أولًا من أجهزة الاستدعاء."],
           ["Then tap Turn on cashier mode on this phone.", "ثم اضغط شغّل وضع الكاشير على هذا الهاتف."],

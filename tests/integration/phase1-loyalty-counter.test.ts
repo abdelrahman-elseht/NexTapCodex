@@ -82,7 +82,7 @@ describe("loyalty stamps and cashier mode", () => {
 
   afterEach(async () => miniflare?.dispose());
 
-  it("keeps loyalty and the staff extras (cashiers, cashier phones, late badge, order limits) on tier 4", async () => {
+  it("keeps loyalty and the staff extras (more cashiers, waiter tables, more phones, late badge, order limits) on tier 4", async () => {
     await DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();
     const loyalty = { error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 };
     const staff = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 };
@@ -94,8 +94,7 @@ describe("loyalty stamps and cashier mode", () => {
       [await call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني" } }), loyalty],
       [await call(settings + "/summary"), loyalty],
       [await call(settings + "/guest-card", { body: { phone } }), loyalty],
-      [await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } }), staff],
-      [await call(settings + "/counter-phones", { body: {} }), staff],
+      [await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234", tables: "1-4" } }), staff],
       [await call(page + "/late-orders", { method: "PUT", body: { minutes: 9 } }), staff],
       [await call(page + "/order-limits", { method: "PUT", body: { tableWaitingMax: 4, phoneGapMinutes: 3 } }), staff],
     ];
@@ -105,7 +104,62 @@ describe("loyalty stamps and cashier mode", () => {
     }
     await DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='loyal-business'").run();
     expect((await call(page + "/late-orders", { method: "PUT", body: { minutes: 9 } })).status).toBe(200);
-    expect((await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } })).status).toBe(201);
+    expect((await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234", tables: "1-4" } })).status).toBe(201);
+  });
+
+  it("gives tier 3 one cashier PIN phone: one cashier, one manager, one phone, no tables, alerts but no stamps (owner, Dec 16)", async () => {
+    const extras = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 };
+    // tier 2 has no cashier phone at all
+    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
+    expect(await json(await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } })))
+      .toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 });
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    const mona = (await json(await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } }))).id as string;
+    expect(mona).toBeTruthy();
+    const second = await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555" } });
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ ...extras, error: "one_per_role_below_tier_4" });
+    const omar = (await json(await call(settings + "/cashiers", { body: { name: "Omar", role: "manager", pin: "9876" } }))).id as string;
+    expect((await call(settings + "/cashiers", { body: { name: "Hany", role: "manager", pin: "4444" } })).status).toBe(409);
+    // no waiter tables, and no turning the manager into a second cashier
+    expect((await call(settings + "/cashiers/" + mona, { method: "PATCH", body: { tables: "1-3" } })).status).toBe(403);
+    expect((await call(settings + "/cashiers/" + omar, { method: "PATCH", body: { role: "cashier" } })).status).toBe(409);
+    // a cashier who left can be replaced, and the one who left cannot come back while the new one is there
+    expect((await call(settings + "/cashiers/" + mona, { method: "PATCH", body: { active: false } })).status).toBe(200);
+    const nour = (await json(await call(settings + "/cashiers", { body: { name: "Nour", role: "cashier", pin: "2468" } }))).id as string;
+    expect((await call(settings + "/cashiers/" + mona, { method: "PATCH", body: { active: true } })).status).toBe(409);
+
+    const locked = await call(settings + "/counter-phones", { body: { label: "Counter" } });
+    expect(locked.status).toBe(201);
+    const cookie = /nextap_counter=([^;]+)/.exec(locked.headers.get("set-cookie") ?? "")![1]!;
+    const another = await call(settings + "/counter-phones", { body: { label: "Bar" }, headers: headersFor("loyal-other") });
+    expect(another.status).toBe(409);
+    expect(await another.json()).toEqual({ ...extras, error: "one_phone_below_tier_4" });
+
+    const state = await json(await call(counter + "/state", { cookie }));
+    expect(state.loyalty).toBe(false);
+    expect(state.cashiers.map((cashier: { name: string }) => cashier.name).sort()).toEqual(["Nour", "Omar"]);
+    expect((await call(counter + "/sign-in", { body: { cashierId: nour, pin: "2468" }, cookie })).status).toBe(200);
+    // the cashier's phone takes order alerts; loyalty stays tier 4
+    const ring = await call(counter + "/pager-device", { body: { endpoint: "https://push.example.test/counter-t3", keys: { p256dh: "BPkey", auth: "authkey" } }, cookie });
+    expect(ring.status).toBe(200);
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 });
+    expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: "t3-stamp-1" }, cookie })).status).toBe(403);
+    // leaving cashier mode still takes the manager PIN
+    expect(await json(await call(counter + "/unlock", { body: { cashierId: omar, pin: "9876" }, cookie }))).toEqual({ locked: false });
+  });
+
+  it("after a move down to tier 3, only the first cashier and the first manager sign in; the rest wait for tier 4", async () => {
+    const { cookie, mona, omar } = await lockedPhone();
+    const sara = (await json(await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555", tables: "" } }))).id as string;
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    const state = await json(await call(counter + "/state", { cookie }));
+    expect(state.cashiers.map((cashier: { id: string }) => cashier.id).sort()).toEqual([mona, omar].sort());
+    expect(await json(await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie })))
+      .toEqual({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 });
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).toBe(200);
+    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    expect((await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie })).status).toBe(200);
   });
 
   it("keeps program defaults, refuses duplicate cashier names and PINs, and needs a manager before cashier mode", async () => {
@@ -272,7 +326,7 @@ describe("loyalty stamps and cashier mode", () => {
     expect(await json(await call(counter + "/undo", { body: { phone, eventId: third.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
     // A move down to tier 3 leaves the phone in cashier mode, but its card actions wait for tier 4 again.
     await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
-    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 });
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 });
     await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
     expect((await call(counter + "/lookup", { body: { phone }, cookie })).status).toBe(200);
   });

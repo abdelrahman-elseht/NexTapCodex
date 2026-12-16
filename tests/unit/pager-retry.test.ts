@@ -127,4 +127,12 @@ describe("phones that ring below tier 4", () => {
     expect(phonesForTier(tier4)).toEqual(tier4);
     expect(phonesForTier([])).toEqual([]);
   });
+
+  it("below tier 4, rings the cashier phone when there is one, even if the owner's phone was connected first (owner, Dec 16)", () => {
+    const rows = [
+      { id: "owner", tables: null, createdAt: "2026-12-14T08:00:00Z", planTier: "T3", counterLockId: null },
+      { id: "cashier", tables: "1-4", createdAt: "2026-12-14T09:00:00Z", planTier: "T3", counterLockId: "lock-1" },
+    ];
+    expect(phonesForTier(rows).map((phone) => [phone.id, phone.tables])).toEqual([["cashier", null]]);
+  });
 });
