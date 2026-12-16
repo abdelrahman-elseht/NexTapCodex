@@ -1,6 +1,6 @@
 # Claude orchestrator handoff
 
-Give this file to a new Claude Code session that continues the work. It describes how the work is run, what is decided, and exactly where it stands on 2026-12-10. It contains no credentials.
+Give this file to a new Claude Code session that continues the work. It describes how the work is run, what is decided, and exactly where it stands (latest: section 5c, 2026-12-16). It contains no credentials.
 
 Start the new session in `F:\projects\NextapCloudflareRebuild` and tell it: "Read docs/runbooks/CLAUDE_ORCHESTRATOR_HANDOFF.md and continue from its Next steps."
 
@@ -20,6 +20,12 @@ Start the new session in `F:\projects\NextapCloudflareRebuild` and tell it: "Rea
 - The public page must match the prototype 100% in design AND motion, pixel for pixel. Never simplify a design or drop an animation.
 
 ## 3. Delegation lanes
+
+**Current lanes (owner, 2026-12-16; these replace the Codex table below for Claude sessions):** Agent tool subagents. Testing, browser use, screenshots, screen recordings and real-user E2E: `model: haiku`, effort high. Medium coding: `sonnet`, high (the default coding lane). Hard or risky work (pricing/money logic, cross-layer security, migrations): `opus`, medium. Every brief: a Goal with a number the agent can measure itself, Scope, Out of scope, and the exact files and line ranges to start from (no broad reading). Shared slice rules (gates, budgets, UTF-8, commit format) went in one rules file every brief pointed to. Commit and push each finished part to `claude/project-thread-yl8kz5`.
+
+Worktree pattern used 2026-12-16: the main checkout `F:\projects\NextapCloudflareRebuild` holds three files owned by the Codex sandbox user that Claude cannot delete, so integration ran in a clean worktree `E:\nextap-int` (branch `int-yl8kz5`, pushed with `git push origin int-yl8kz5:claude/project-thread-yl8kz5`), and each agent in its own worktree under `E:\nextap-wt\<slice>`, with `node_modules` as a junction to the main checkout's.
+
+Older Codex lanes (history):
 
 | Lane | Model id | Effort | Use for |
 |---|---|---|---|
@@ -115,6 +121,17 @@ Work now happens on GitHub branch `claude/project-thread-yl8kz5` (shared demo br
 - Owner and staff: every feature runs on each branch page, or on the main page when the business has no branches (`domain/operating-pages.ts`); pager devices, Wi-Fi, leads, invitations, catalog categories, live-page link after publish (`PUBLIC_PROFILE_ORIGIN` for hosted), staff Settings, readable URL review.
 - Tests: Vitest 712 pass; known local failures are the entitlements image-cap test (fails on older code too) and photo tests that need `F:`. A full E2E run has not been done since 2026-12-07.
 - Codespaces setup (`.devcontainer`) starts the local demo.
+
+## 5c. Where things stand (2026-12-16, after Job 8)
+
+Started from the Job 8 handover (browser test of f037e7e7, causes checked at 1ff6a01). Every Job 8 code item is fixed and pushed on `claude/project-thread-yl8kz5`: over-limit save 500; the guest cart re-checks prices and sold-out with the server (409 `prices_changed`, `expectTotalMinor`); scanned order codes priced by name on the server (`domain/order-code-pricing.ts`: preview, 409 `order_flagged`, `confirmFlagged`, `not_on_menu`); no silent cut at 40 lines; the late-push line removed; rounding once over discounted units; the owner picks what stays after a tier downgrade (`/loyalty/keep-staff`); main page archive; bundle offer Arabic fields; staff "Unpublished changes"; HTML 404 page and the /ar and /en redirect; category photos (migration 0048); the item window opens with nothing picked ("Pick your options"; the owner's default choice is gone); live menu update through a static version file `b/<slug>/v` and the lazy `menu-refresh.js` ($0 server cost); guest pages kept at the edge one day and purged on every change (`tests/integration/phase1-edge-purge.test.ts`); the small copy, direction and layout fixes. Owner OKs that day: `cart.js` budget 11250 to 11340 B, and a new `menu-refresh.js` budget entry. Left as designed: the receipt's "Not sent" stamp over the total.
+
+Not verified in a browser yet. Next:
+1. Haiku browser test of all of the above, plus the 1ff6a01 title and button editors and the 12px savings line at 390 px. Needs the owner's yes and a test phone number the owner owns (publishing requires a phone; never the +20 100 000 08xx range). Update `tests/e2e/customer-view.spec.ts` addLine, which assumed preselected choices.
+2. Production 404: a Cloudflare custom error rule on the R2 host (`infra/cloudflare/README.md`).
+3. Then the spec plan: staging PR (merge on the owner's word), staging setup, staging acceptance, speed work, real phones, production.
+
+Local test failures that predate this work: the missing `./tlds/tlds.js` under wrangler in node_modules (real-D1 suites), site-safe-urls, site-tap-areas, owner-photo-pipeline, and the staff-locale and public-journeys browser tests.
 
 ## 6. Next steps
 
