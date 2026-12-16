@@ -32,8 +32,8 @@ export const SHORTCUT_LABELS: Record<Shortcut, [string, string]> = {
   items_off: ["Percent off some items", "خصم نسبة على منتجات"],
   happy_hour: ["Happy hour", "ساعة الخصم"],
   order_pct: ["Percent off the order", "خصم نسبة على الطلب"],
-  order_amount: ["Amount off above a total", "خصم مبلغ فوق حد معين"],
-  free_gift: ["Free gift above a total", "هدية مجانية فوق حد معين"],
+  order_amount: ["Amount off from a set total", "خصم مبلغ من حد معين"],
+  free_gift: ["Free gift from a set total", "هدية مجانية من حد معين"],
   pickup_off: ["Pickup discount", "خصم الاستلام"],
   blank: ["Start from scratch", "ابدأ من الصفر"],
 };
@@ -129,7 +129,8 @@ export function dealOf(draft: DealDraft, locale: Locale): OrderDeal | string {
 const DAY_NAMES: Record<string, [string, string]> = { 0: ["Sun", "الأحد"], 1: ["Mon", "الاثنين"], 2: ["Tue", "الثلاثاء"], 3: ["Wed", "الأربعاء"], 4: ["Thu", "الخميس"], 5: ["Fri", "الجمعة"], 6: ["Sat", "السبت"] };
 const MODE_NAMES: Record<OrderDealMode, [string, string]> = { dine_in: ["on-site", "داخل المكان"], delivery: ["delivery", "توصيل"], pickup: ["pickup", "استلام"] };
 
-/** One plain sentence on what the offer gives and when, e.g. "Buy 2 of Latte or Mocha, get 1 more free · orders over 150 EGP · Fri, Sat". */
+/** One plain sentence on what the offer gives and when, e.g. "Buy 2 of Latte or Mocha, get 1 more free · orders of 150 EGP or more · Fri, Sat". The minimum counts
+ * its own amount ("150 EGP or more"): the cart applies it at exactly 150 (job 7 "over 200").. */
 export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: string) => string, unit: string): string {
   const say = (en: string, ar: string) => pick(locale, en, ar);
   const list = (ids: string[]) => {
@@ -155,7 +156,7 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
   }
   const sep = say(", ", "، ");
   const conditions = [
-    draft.min ? say(`orders over ${draft.min} ${unit}`, `للطلبات فوق ${draft.min} ${unit}`)
+    draft.min ? say(`orders of ${draft.min} ${unit} or more`, `للطلبات من ${draft.min} ${unit} فأكثر`)
       + (draft.kind === "buy_get" && draft.minAfter ? say(" after other discounts", " بعد الخصومات الأخرى") : "") : "",
     draft.modes.length && draft.modes.length < 3 ? draft.modes.map((mode) => pick(locale, ...MODE_NAMES[mode])).join(sep) + say(" only", " فقط") : "",
     draft.days.length && draft.days.length < 7 ? ["6", "0", "1", "2", "3", "4", "5"].filter((day) => draft.days.includes(day)).map((day) => pick(locale, ...DAY_NAMES[day]!)).join(sep) : "",
