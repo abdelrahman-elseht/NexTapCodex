@@ -145,9 +145,6 @@ router.post("/api/pager/:slug", async (c) => {
   // A delivery or pickup order has no table: it rings every phone.
   const table = remote ? null : tableNumberWithin(order.tableNumber!, page.tableCount ?? null);
   if (!remote && page.tableCount != null && table === null) return c.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
-  if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
-    console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
-  }
   // The server's totals, for staff (the push) and for the guest (the 202 and 409 replies).
   const totals = priced ? { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor, taxMinor: priced.taxMinor,
     deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } : null;
@@ -157,6 +154,9 @@ router.post("/api/pager/:slug", async (c) => {
   // idempotency key, as this one wrote nothing).
   if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
     return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
+  }
+  if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
+    console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
   }
   // One order per phone every few minutes and a cap on waiting orders per table, both the owner's per-business settings
   // (default 2 minutes and 3 orders; domain/order-limits.ts, domain/pager-order-guard.ts). The phone is known by a random

@@ -48,10 +48,11 @@
   // offers reaches its minimum (each in turn, or only the biggest when charges.best); free delivery drops the delivery fee once the subtotal after offers reaches its minimum. deals lists
   // what applied (the deal with its minor); hint is what is left to add for free delivery. An item offer's minimum counts the cart
   // before item offers, or after the item offers before it when the owner ticked minAfterOffers (the page data lists those last,
-  // domain/order-deals.ts minAfterOffersLast, so every other item offer counts first).
+  // domain/order-deals.ts minAfterOffersLast, so every other item offer counts first). A line's priceMinor may be a fraction
+  // (a percentage offer's line total, rounded once, over its qty: cart.js minorOf); a line's total is rounded back to whole minor.
   const amounts = (lines, charges, modeId, now = new Date()) => {
     const live = liveDeals(charges?.deals, now, modeId), deals = [];
-    const gross = lines.reduce((sum, line) => sum + line.priceMinor * line.qty, 0);
+    const gross = lines.reduce((sum, line) => sum + Math.round(line.priceMinor * line.qty), 0);
     let off = 0, hint = 0;
     // one entry per unit (its line), cheapest first; a deal takes out only the units it uses: the ones it makes free and
     // the dearest ones that paid for them, so what is left still counts for the next deal
@@ -76,7 +77,7 @@
     }
     take(...best);
     const computed = profileCartRouting.calculateOrderCharges(
-      [...lines.map((line) => ({ amountMinor: line.priceMinor, quantity: line.qty })), ...(off ? [{ amountMinor: -off }] : [])],
+      [...lines.map((line) => ({ amountMinor: Math.round(line.priceMinor * line.qty) })), ...(off ? [{ amountMinor: -off }] : [])],
       chargeSettings(charges, modeId),
     );
     const fee = modeId === 'delivery' ? computed.deliveryFeeMinor : 0;

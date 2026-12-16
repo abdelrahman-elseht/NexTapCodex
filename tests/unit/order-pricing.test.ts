@@ -160,6 +160,37 @@ describe("server order price", () => {
     expect(cart.totalMinor).toBe(20050);
   });
 
+  it("rounds a live percentage product offer once across the line on the guest page and server", () => {
+    const bun = product("bun", 2005);
+    const offer = { products: { bun: { priceMinorBefore: 2005, priceMinorAfter: 1003, discount: { type: "percent", value: 50 }, endsAtUtc: future } }, offers: [] };
+    const source = sourceOf({ products: [bun] as never, offers: [], liveOffers: offer as never, charges: null, deals: [] });
+    const mapped = guest.SiteCatalogData.map({ ...siteCatalogData({ ...catalog, products: [bun] } as never, offer as never), language: "en", currency: "EGP" }, NOW.getTime());
+    // the unit keeps its fraction (the card still reads 10.03); the cart's line is 20 x 10.025 rounded once (cart.js lineOf)
+    expect(mapped.PRODUCTS[0]!.price).toBeCloseTo(10.025, 8);
+    expect(mapped.PRODUCTS[0]!.price.toFixed(2)).toBe("10.03");
+    const lineMajor = Math.round(mapped.PRODUCTS[0]!.price * 20 * 100) / 100;
+    expect(guest.SiteCartOrder.amounts([{ productId: "bun", priceMinor: lineMajor * 100 / 20, qty: 20 }], {}, "pickup", NOW).totalMinor).toBe(20050);
+    const server = priceOrder(source, [{ id: "bun", name: "Bun", quantity: 20 }], { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })!;
+    expect(server).toMatchObject({ lines: [{ lineMinor: 20050 }], totalMinor: 20050 });
+    // other prices, percentages, choices and quantities: the cart's line (cart.js lineOf, then validItems' priceMinor) and
+    // the server's agree to the minor unit, with a buy-one-get-one and 14% tax on top
+    const bogo: OrderDeal[] = [{ id: "bogo", kind: "buy_get", on: true, buy: 1, get: 1, productIds: ["p"] }];
+    validateOrderDeals(bogo);
+    for (const [price, pct, delta, qty] of [[2005, 50, 0, 20], [101, 25, 0, 14], [101, 10, 125, 5], [3333, 33, 50, 7], [1999, 15, 0, 3], [4567, 27, 1005, 99]] as const) {
+      const after = Math.round(price * (100 - pct) / 100);
+      const item = product("p", price, { options: [g("Add", "إضافة", [v("Yes", "نعم", delta)], { selection: "single" })] });
+      const live = { products: { p: { priceMinorBefore: price, priceMinorAfter: after, discount: { type: "percent", value: pct }, endsAtUtc: future } }, offers: [] };
+      const page = guest.SiteCatalogData.map({ ...siteCatalogData({ ...catalog, products: [item] } as never, live as never), language: "en", currency: "EGP" }, NOW.getTime()).PRODUCTS[0]!;
+      const lineMajor = Math.round((page.price + delta / 100) * qty * 100) / 100;
+      const cart = guest.SiteCartOrder.amounts([{ productId: "p", priceMinor: lineMajor * 100 / qty, qty }], { onsite: { taxPercent: 14 }, deals: bogo }, "dine_in", NOW);
+      const priced = priceOrder(sourceOf({ products: [item] as never, offers: [], liveOffers: live as never, charges: { onsite: { taxPercent: 14 } } as never, deals: bogo }),
+        [{ id: "p", name: "P", quantity: qty, options: ["Add: Yes"] }], { mode: "dine_in", now: NOW, timeZone: "UTC", language: "en" })!;
+      expect(priced.lines[0]!.lineMinor, `${price} at ${pct}% x ${qty}`).toBe(Math.round(price * qty * (100 - pct) / 100) + delta * qty);
+      expect(priced.totalMinor, `${price} at ${pct}% x ${qty}`).toBe(cart.totalMinor);
+      expect(Number.isSafeInteger(priced.totalMinor)).toBe(true);
+    }
+  });
+
   it("leaves an order from an old guest page (no item ids) unpriced", () => {
     expect(priceOrder(sourceOf(), [{ id: "tea", name: "Tea", quantity: 1 }, { name: "Latte", quantity: 1 }], { mode: "pickup", now: NOW, timeZone: "UTC", language: "en" })).toBeNull();
   });
