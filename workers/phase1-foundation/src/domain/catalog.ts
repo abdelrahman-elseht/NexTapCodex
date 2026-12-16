@@ -342,6 +342,13 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
   if (!catalog) throw new DomainError("page_not_found", 404);
   if (catalog.revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
   const nextRevision = input.expectedRevision + 1;
+  // Race guard (runs before the DELETEs): a duplicate page_catalogs key rolls the batch back, but only when the save grows the
+  // page's counted photos past its limit (the photos outside the catalog plus this menu's, against the count now). A page
+  // already over its limit still saves what does not grow it.
+  const imagesAfterSave = `(SELECT COUNT(*) FROM (
+        SELECT media_asset_id FROM page_media_references WHERE page_id = ? AND reference_key NOT LIKE 'catalog:%' AND ${COUNTED_IMAGE_SQL}
+        UNION SELECT value FROM json_each(?)))`;
+  const imageIds = JSON.stringify([...new Set(input.products.flatMap(productImageIds))]);
   const statements = [
     db.prepare("UPDATE page_catalogs SET revision = ?, updated_at = ? WHERE page_id = ? AND revision = ?")
       .bind(nextRevision, input.updatedAt, input.pageId, input.expectedRevision),
@@ -350,6 +357,11 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
     db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
       SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND changes() = 0`)
       .bind(input.pageId),
+    ...(entitlement.maxPageImages === null ? [] : [db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
+      SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND revision = ?
+        AND ${imagesAfterSave} > ?
+        AND ${imagesAfterSave} > (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL})`)
+      .bind(input.pageId, nextRevision, input.pageId, imageIds, entitlement.maxPageImages, input.pageId, imageIds, input.pageId)]),
     db.prepare("DELETE FROM catalog_products WHERE page_id = ? AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)")
       .bind(input.pageId, input.pageId, nextRevision),
     db.prepare("DELETE FROM catalog_categories WHERE page_id = ? AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)")
@@ -372,18 +384,10 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
       (product_id, category_id, page_id, position) SELECT ?, ?, ?, ? WHERE EXISTS
       (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
       .bind(product.id, categoryId, input.pageId, position, input.pageId, nextRevision))),
-    ...input.products.flatMap((product) => productImageIds(product).flatMap((imageAssetId) => {
-      const guard = entitlement.maxPageImages === null ? [] : [db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
-        SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ?
-          AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)
-          AND NOT EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ? AND ${COUNTED_IMAGE_SQL})
-          AND (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL}) >= ?`)
-        .bind(input.pageId, input.pageId, nextRevision, input.pageId, imageAssetId, input.pageId, entitlement.maxPageImages)];
-      return [...guard, db.prepare(`INSERT INTO page_media_references
+    ...input.products.flatMap((product) => productImageIds(product).map((imageAssetId) => db.prepare(`INSERT INTO page_media_references
         (page_id, media_asset_id, reference_key, created_at) SELECT ?, ?, ?, ? WHERE EXISTS
         (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
-        .bind(input.pageId, imageAssetId, `catalog:${product.id}`, input.updatedAt, input.pageId, nextRevision)];
-    })),
+        .bind(input.pageId, imageAssetId, `catalog:${product.id}`, input.updatedAt, input.pageId, nextRevision))),
   ];
   const results = await db.batch(statements);
   if (results.some((result) => !result.success) || results[0]?.meta.changes !== 1) {

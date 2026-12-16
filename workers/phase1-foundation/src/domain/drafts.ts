@@ -184,17 +184,24 @@ async function sectionReferenceStatements(
   }
   const fence = (revision: number) => `EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ${revision})`;
   const newRevision = input.expectedRevision + 1;
-  const statements = [db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE ? AND ${fence(newRevision)}`)
-    .bind(input.pageId, `section:${input.sectionKind}:%`, input.pageId, input.businessId)];
+  // Race guard, first in the batch (before the DELETE): fails only a save that grows the page past its limit, judged as the
+  // counted photos outside this section plus the ones being written, against the page's count now. A page already over its
+  // limit still saves what does not grow it. A duplicate page_catalogs key rolls the whole batch back.
+  const afterCount = `(SELECT COUNT(*) FROM (
+        SELECT media_asset_id FROM page_media_references WHERE page_id = ? AND reference_key NOT LIKE ? AND ${COUNTED_IMAGE_SQL}
+        UNION SELECT value FROM json_each(?)))`;
+  const sectionKeys = `section:${input.sectionKind}:%`;
+  const statements = imageLimit === null ? [] : [db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
+    SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND ${fence(newRevision)}
+      AND ${afterCount} > ?
+      AND ${afterCount} > (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL})`)
+    .bind(input.pageId, input.pageId, input.businessId,
+      input.pageId, sectionKeys, JSON.stringify([...countedIds]), imageLimit,
+      input.pageId, sectionKeys, JSON.stringify([...countedIds]), input.pageId)];
+  statements.push(db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE ? AND ${fence(newRevision)}`)
+    .bind(input.pageId, sectionKeys, input.pageId, input.businessId));
   const now = new Date().toISOString();
   for (const reference of references) {
-    if (imageLimit !== null && counts(reference)) {
-      statements.push(db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
-        SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND ${fence(newRevision)}
-          AND NOT EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ? AND ${COUNTED_IMAGE_SQL})
-          AND (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL}) >= ?`)
-        .bind(input.pageId, input.pageId, input.businessId, input.pageId, reference.id, input.pageId, imageLimit));
-    }
     statements.push(db.prepare(`INSERT INTO page_media_references (page_id, media_asset_id, reference_key, created_at)
       SELECT ?, ?, ?, ? WHERE ${fence(newRevision)} AND EXISTS (
         SELECT 1 FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ? AND privacy = 'private' AND deleted_at IS NULL
