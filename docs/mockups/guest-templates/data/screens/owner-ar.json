@@ -1,0 +1,189 @@
+[
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/overview",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/overview",
+  "title": "الرئيسية",
+  "file": "owner-ar-overview.jpg",
+  "h": 1086,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/pages",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/pages",
+  "title": "Northside Coffee",
+  "file": "owner-ar-pages.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/catalog",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/catalog",
+  "title": "المنتجات",
+  "file": "owner-ar-catalog.jpg",
+  "h": 3244,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/order-history",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/order-history",
+  "title": "سجل الطلبات",
+  "file": "owner-ar-order-history.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/loyalty",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/loyalty",
+  "title": "أختام الولاء",
+  "file": "owner-ar-loyalty.jpg",
+  "h": 3462,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/pager-devices",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/pager-devices",
+  "title": "أجهزة الاستدعاء",
+  "file": "owner-ar-pager-devices.jpg",
+  "h": 2118,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/share",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/share",
+  "title": "المشاركة ورمز QR",
+  "file": "owner-ar-share.jpg",
+  "h": 1010,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/schedules",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/schedules",
+  "title": "تغييرات مجدولة",
+  "file": "owner-ar-schedules.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/media",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/media",
+  "title": "الوسائط",
+  "file": "owner-ar-media.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/analytics",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/analytics",
+  "title": "الإحصائيات",
+  "file": "owner-ar-analytics.jpg",
+  "h": 1079,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/leads",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/leads",
+  "title": "تسجيلات الواي فاي",
+  "file": "owner-ar-leads.jpg",
+  "h": 1114,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/wifi",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/wifi",
+  "title": "إعداد Wi-Fi",
+  "file": "owner-ar-wifi.jpg",
+  "h": 1083,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/requests",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/requests",
+  "title": "تغيير رابط الصفحة",
+  "file": "owner-ar-requests.jpg",
+  "h": 946,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/collaborators",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/collaborators",
+  "title": "الأشخاص والصلاحيات",
+  "file": "owner-ar-collaborators.jpg",
+  "h": 1162,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/usage",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/usage",
+  "title": "الخطة والاستخدام",
+  "file": "owner-ar-usage.jpg",
+  "h": 1214,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/help",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/help",
+  "title": "طريقة الاستخدام",
+  "file": "owner-ar-help.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "ar",
+  "route": "/owner/staff",
+  "url": "http://127.0.0.1:5174/owner/",
+  "title": "من على الكاشير؟",
+  "file": "owner-ar-owner_staff.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ }
+]

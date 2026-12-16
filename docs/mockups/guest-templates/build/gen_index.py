@@ -1,0 +1,25 @@
+import json,os,subprocess
+from paths import PAL, SPEED, HERE, OUT, REPO
+p=json.load(open(PAL))
+sp=json.load(open(SPEED)) if os.path.exists(SPEED) else {}
+commit=subprocess.run(['git','rev-parse','--short','HEAD'],cwd=REPO,capture_output=True,text=True).stdout.strip() or 'unknown'
+TN={'radiusCard':'card corners','radiusButton':'button corners','radiusTile':'tile corners'}
+SN={'stripes':'diagonal stripe trim under the news band','checker':'checker trim under the news band','rule':'double line trim under the news band','ticket':'dashed ticket edge under the news band','tape':'tape stripe trim under the news band'}
+rows=[]
+for t in p:
+    ch=[]
+    if t['id']!='classic':
+        ch.append('Palette: main %s, text on main %s, page %s, accent %s'%(t['main'],t['onMain'],t['page'],t['accent']))
+        ch.append('Heading font: %s (Arabic: %s)'%(t['font'],t['arFont']))
+        for k,v in t['touch'].items():
+            if k in TN: ch.append('%s: %s'%(TN[k].capitalize(),'pill' if v==999 else '%spx'%v))
+            elif k=='strip': ch.append(SN[v].capitalize())
+            elif k=='caps': ch.append('Headings in capitals (English only)')
+    else: ch.append('No change. This is the page as it is on the demo today.')
+    tok=t.get('tokensJson') or t['tokens']
+    rows.append(dict(id=t['id'],name=t['name'],ref=t['ref'],mood=t['mood'],sw=[t['main'],t['onMain'],t['page'],t['accent']],changes=ch,
+      font=t['font'],ar=t['arFont'],kb=t.get('kb',0),arKb=t.get('arKb',0),contrast=t['contrast'],speed=sp.get(t['id']),
+      json=dict(id=t['id'],name=t['name'],tokens=tok,touches=t['touch'],headingFont=None if t['id']=='classic' else dict(latin=t['font'],latinFile=t.get('fontFile'),latinKB=t.get('kb'),sizeAdjust=t.get('sizeAdjust'),arabic=t['arFont'],arabicFile=t.get('arFile'),arabicKB=t.get('arKb'),arabicSizeAdjust=t.get('arSizeAdjust')))))
+html=open(os.path.join(HERE,'index.tpl.html')).read().replace('/*DATA*/',json.dumps(rows)).replace('/*COMMIT*/',commit)
+open(os.path.join(OUT,'index.html'),'w').write(html)
+print(len(html))
