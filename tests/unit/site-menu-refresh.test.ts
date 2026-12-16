@@ -32,8 +32,8 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   const fetched: string[] = [];
   const timers: Array<() => void> = [];
   const repainted: string[] = [];
-  const cartName = { textContent: "Latte" };
-  const cartRow = { querySelector: (selector: string) => selector === ".cart-name" ? cartName : null };
+  // the cart list's line names (cart.js itemsHTML writes each as it.name), and its rebuild watcher (menu-refresh.js mark)
+  const cart = { names: [{ textContent: "Latte" }], rebuilt: [] as Array<() => void> };
   const elements: Record<string, unknown> = {
     "nextap-site-data": { textContent: JSON.stringify(initial) },
     "nextap-asset-map": { textContent: JSON.stringify({ "/profile-assets/site/menu-refresh.js": "/profile-assets/site/menu-refresh.0123456789abcdef.js" }) },
@@ -47,12 +47,13 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
     addEventListener: (type: string, handler: Listener) => { (listeners[type] ??= []).push(handler); },
     removeEventListener: (type: string, handler: Listener) => { listeners[type] = (listeners[type] ?? []).filter((item) => item !== handler); },
     getElementById: (id: string) => elements[id] ?? null,
-    querySelectorAll: (selector: string) => selector === ".cart-item" ? [cartRow] : [],
+    querySelectorAll: (selector: string) => selector === ".cart-name" ? cart.names : [],
     createElement: () => element(),
     body: { append: (node: { src?: string }) => appended.push(node) },
   };
   const context = createContext({
     document, location: { pathname: "/b/cafe/" }, profileCartRouting: {},
+    MutationObserver: class { constructor(fn: () => void) { cart.rebuilt.push(fn); } observe() { /* the stand-in list changes only when a test rebuilds it */ } },
     Date: Object.assign(Object.create(Date), { now: () => clock.now, parse: Date.parse }),
     setTimeout: (fn: () => void) => { timers.push(fn); return 0; },
     fetch: async (url: string) => {
@@ -91,7 +92,7 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   runInContext("window.Cart = { sync: () => hook('cart') };", context);
   const api = context as unknown as { SiteCartOrder: { isValidLine(line: unknown, products: unknown): boolean }; SiteCopy: { t(key: string): string } };
   const read = <T,>(code: string) => runInContext(code, context) as T;
-  return { clock, listeners, calls, appended, noted, removedNotes, fetched, timers, repainted, served, context, api, read,
+  return { cart, clock, listeners, calls, appended, noted, removedNotes, fetched, timers, repainted, served, context, api, read,
     products: () => read<Array<Record<string, unknown>>>("PRODUCTS"),
     openWindow: (id: string) => runInContext(`itemSheet.open = true; current = PRODUCTS.find((p) => p.id === '${id}');`, context),
     tap: (selector: string) => listeners.click?.forEach((handler) => handler({ target: { closest: (wanted: string) => (wanted.includes(selector) ? {} : null) } })),
@@ -125,7 +126,7 @@ describe("menu-refresh.js on an open page", () => {
     expect(tea).toMatchObject({ price: 0.5 });
     expect(tea.soldOut).toBeUndefined();
     expect(page.api.SiteCartOrder.isValidLine(line, page.products())).toBe(false);
-    expect(page.read<string>("document.querySelectorAll('.cart-item')[0].querySelector('.cart-name').textContent")).toBe("Latte · Sold out");
+    expect(page.cart.names.map((name) => name.textContent)).toEqual(["Latte · Sold out"]);
     // only the changed card was repainted, and the cart repainted from the patched data
     expect(page.repainted).toEqual(["latte"]);
     expect(page.calls).toContain("cart");
@@ -134,11 +135,11 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.removedNotes).toHaveLength(1);
   });
 
-  it("keeps \"Sold out\" on the cart line after another line is added and the list is rebuilt, and leaves it out of the total", async () => {
+  it("keeps \"Sold out\" on a cart line through a rebuilt list, never sends it, and clears it once the item is back", async () => {
     const page = openPage(dataFor("aaaaaaaaaaaaaa"), { version: "bbbbbbbbbbbbbb", data: dataFor("bbbbbbbbbbbbbb", { soldOut: true }) });
     // cart.js's own restore (run at load and by Cart.sync after a menu update), over a saved cart holding the latte
-    const cart = source("cart.js");
-    const restore = cart.slice(cart.indexOf("    const readSaved = () =>"), cart.indexOf("    restore();\n", cart.indexOf("    const restore = () =>")));
+    const cartJs = source("cart.js");
+    const restore = cartJs.slice(cartJs.indexOf("    const readSaved = () =>"), cartJs.indexOf("    restore();\n", cartJs.indexOf("    const restore = () =>")));
     const stored: Record<string, string> = {};
     Object.assign(page.context, { localStorage: { getItem: (k: string) => stored[k] ?? null, setItem: (k: string, v: string) => { stored[k] = v; }, removeItem: (k: string) => { delete stored[k]; } } });
     runInContext(`
@@ -147,18 +148,39 @@ describe("menu-refresh.js on an open page", () => {
       ${restore}
       window.Cart = { sync: () => { restore(); hook('cart'); } };
     `, page.context);
-    stored.cart = JSON.stringify(page.read<object>(`SiteCartOrder.toStored([{ productId: 'latte', name: 'Latte', qty: 1, options: [{ name: 'Size', value: 'Small' }], priceMinor: 100 }], Date.now())`));
+    runInContext(source("pager-request.js"), Object.assign(page.context, { crypto: { randomUUID: () => "id" } }));
+    runInContext(source("../profile-cart-routing.js"), page.context);
+    const save = () => { stored.cart = JSON.stringify(page.read<object>("SiteCartOrder.toStored(ITEMS, Date.now())")); };
+    page.read("ITEMS.push({ key: 'latte|Small', productId: 'latte', name: 'Latte', qty: 1, options: [{ name: 'Size', value: 'Small' }], price: 1, priceMinor: 100 })");
+    save();
     page.read("restore()");
-    expect(page.read<string[]>("ITEMS.map((it) => it.name)")).toEqual(["Latte"]);
     loadScript(page);
     await settle();
-    // the guest adds a tea (cart.js addItem pushes the new line; the list is rebuilt from ITEMS, each name as it.name)
+    expect(page.cart.names.map((name) => name.textContent)).toEqual(["Latte · Sold out"]);
+    // the guest adds a tea: cart.js pushes the line and rebuilds the list from ITEMS (each name is it.name)
+    expect(cartJs).toContain('<p class="cart-name">${esc(it.name)}</p>');
     page.read("ITEMS.push({ key: 'tea', productId: 'tea', name: 'Tea', qty: 1, options: [], price: 0.5, priceMinor: 50 })");
-    expect(cart).toContain('<p class="cart-name">${esc(it.name)}</p>');
-    expect(page.read<string[]>("ITEMS.map((it) => it.name)")).toEqual(["Latte · Sold out", "Tea"]);
-    // the total counts only the lines the catalog still offers (validItems)
-    runInContext(source("../profile-cart-routing.js"), Object.assign(page.context, { Date, at: new Date(page.clock.now) }));
-    expect(page.read<number>("SiteCartOrder.amounts(ITEMS.filter((it) => SiteCartOrder.isValidLine(it, PRODUCTS)), {}, 'pickup', at).totalMinor")).toBe(50);
+    save();
+    page.cart.names = page.read<string[]>("ITEMS.map((it) => it.name)").map((textContent) => ({ textContent }));
+    page.cart.rebuilt.forEach((fn) => fn());
+    expect(page.cart.names.map((name) => name.textContent)).toEqual(["Latte · Sold out", "Tea"]);
+    // out of the total (validItems), and out of the order sent and of the waiter code (both are this body); the saved cart keeps the plain name
+    const at = new Date(page.clock.now);
+    const total = () => page.read<number>("SiteCartOrder.amounts(ITEMS.filter((it) => SiteCartOrder.isValidLine(it, PRODUCTS)), {}, 'pickup', at).totalMinor");
+    Object.assign(page.context, { Date, at });
+    expect(total()).toBe(50);
+    const body = page.read<{ items: Array<{ id: string; name: string }> }>("SitePagerRequest.body({ tableNumber: '3', items: ITEMS })");
+    expect(body.items.map((item) => [item.id, item.name])).toEqual([["tea", "Tea"]]);
+    expect(JSON.stringify(body)).not.toContain("Sold out");
+    expect(stored.cart).not.toContain("Sold out");
+    expect(source("group-cart.js")).toContain("l: body.items.map(i => [i.name, i.quantity, i.options || []])");
+    // back in stock at the next update: plain name again, counted and sent
+    page.read("PRODUCTS.find((p) => p.id === 'latte').soldOut = undefined");
+    page.read("window.Cart.sync()");
+    page.cart.rebuilt.forEach((fn) => fn());
+    expect(page.cart.names.map((name) => name.textContent)).toEqual(["Latte", "Tea"]);
+    expect(total()).toBe(150);
+    expect(page.read<{ items: Array<{ name: string }> }>("SitePagerRequest.body({ tableNumber: '3', items: ITEMS })").items.map((item) => item.name)).toEqual(["Latte", "Tea"]);
   });
 
   it("greys a choice and an item that went sold out in the open item window, and shows the Arabic note on an Arabic page", async () => {
