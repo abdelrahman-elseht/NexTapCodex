@@ -1019,6 +1019,8 @@
       });
     });
     addCartBtn.disabled = current.soldOut || missingChoice();
+    // the label follows the required picks until an add (the Added / Add another labels, timer set) takes it over
+    if (!addLabelTimer) addCartBtn.textContent = SiteCopy.t(current.soldOut ? 'Sold out' : addCartBtn.disabled ? 'Pick your options' : editing ? 'Update item' : 'Add to cart');
   }
 
   function renderChoice(choice, group, row) {
@@ -1229,15 +1231,10 @@
     current = p;
     editing = edit;
     cartPhotoWarm.style.backgroundImage = p.photo ? `url("${p.photo}")` : '';
-    sheetState = { qty: edit ? edit.item.qty : 1, choices: Object.fromEntries(p.options.map((group) => {
-      const limit = group.selection === 'multi' ? group.max : 1;
-      const ids = edit
+    sheetState = { qty: edit ? edit.item.qty : 1, choices: Object.fromEntries(p.options.map((group) => [group.id, edit
         ? group.choices.filter((choice) => edit.item.options.some((option) => option.name === group.label && option.value === choice.label)).map((choice) => choice.id)
-        : group.defaultIds || (group.defaultId ? [group.defaultId] : []);
-      return [group.id, ids.slice(0, limit)];
-    })) };
-    clearTimeout(addLabelTimer);
-    addCartBtn.textContent = SiteCopy.t(p.soldOut ? 'Sold out' : edit ? 'Update item' : 'Add to cart');
+        : []])) };
+    addLabelTimer = clearTimeout(addLabelTimer);   // undefined: no add is in flight, so syncOptionGroups (from renderGroups below) sets the label
     addNote.hidden = true;
 
     // The slides are rebuilt only for a different photo: reopening the same item keeps its decoded photos instead of
@@ -1482,6 +1479,6 @@
     flyToCart(photoUrl, () => {
       window.siteTap();
       window.Cart.add(line, qty);
-      addCartBtn.disabled = current.soldOut || missingChoice();   // the window may show another item by now, with a required choice still open
+      syncOptionGroups();   // the window may show another item by now, with a required choice still open
     });
   });

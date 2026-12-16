@@ -41,13 +41,11 @@
   function mapGroup(group) {
     const rich = group.selection !== undefined || group.max !== undefined || group.required !== undefined
       || (group.values || []).some((value) => typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label'));
-    const stored = [];   // each choice's saved name: a default saved before a linked item was renamed still matches
     const choices = (group.values || []).map((value) => {
       const record = typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label');
       const raw = record ? value.label : value, saved = text(raw);
       const item = record && typeof value.productId === 'string' ? linkedItem(value.productId) : null;
       const label = item?.name || saved;
-      stored.push(saved);
       const set = record && Number.isSafeInteger(value.priceMinorDelta);
       return {
         id: label,
@@ -60,21 +58,13 @@
         ...(record && typeof value.imageAssetId === 'string' && value.imageAssetId ? { view: photoUrl(value.imageAssetId, mediaMap) } : {}),
       };
     });
-    const wanted = group.defaultValue === undefined ? undefined : text(group.defaultValue);
     const selection = group.selection === 'multi' ? 'multi' : 'single';
-    const defaultIds = Array.isArray(group.defaultValue) ? group.defaultValue.map(text) : [wanted];
-    const defaults = choices.filter((choice, i) => (defaultIds.includes(choice.id) || defaultIds.includes(stored[i])) && !choice.soldOut).map((choice) => choice.id);
-    const firstAvailable = choices.find((choice) => !choice.soldOut)?.id;
-    // a required choice the owner gave no default is left for the guest to pick, so nobody gets Small unasked (job 7);
-    // an old plain list (not rich) still starts on its first choice, as its dropdown did
-    const fallback = selection === 'single' && !rich ? firstAvailable : undefined;
+    // the owner's stored default (defaultValue) is no longer used: every group opens empty and the guest picks (owner, Dec 16)
     return {
       id: group.id,
       label: text(group.title),
       alt: text(group.title, 1),
       choices,
-      defaultId: defaults[0] || fallback,
-      defaultIds: defaults.length ? defaults : (selection === 'multi' ? [] : undefined),
       selection,
       max: selection === 'multi' ? (group.max || 1) : undefined,
       required: group.required === true,

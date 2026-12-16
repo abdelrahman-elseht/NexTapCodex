@@ -51,6 +51,7 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Sold out": "نفد",
   "Includes": "يشمل",
   "Add to cart": "أضف إلى السلة",
+  "Pick your options": "اختر الخيارات",
   "Edit": "تعديل",
   "Remove": "إزالة",
   "Delete": "حذف",

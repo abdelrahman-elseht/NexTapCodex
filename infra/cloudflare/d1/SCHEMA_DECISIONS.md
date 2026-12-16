@@ -84,7 +84,7 @@ Profile layout templates remain code-owned; the registry still contains only `pr
 
 Migration 0013 adds optional bilingual descriptions to catalog products as bounded `description_json`. Owner catalog writes validate English/Arabic keys and a 2,000-character per-language limit, while existing rows read as an empty description. Catalog draft and published product representations carry the field without changing revision or publication boundaries.
 
-Migration 0016 adds `catalog_products.details_json`, defaulting to `{}` and capped at 16 KiB. Product details support bounded localized tags, facts, and included items. Option choices retain legacy strings and localized labels, with optional price deltas and sold-out state. Single-selection defaults must identify an existing value; multi-selection maxima cannot exceed available values. Draft reads and immutable publication snapshots carry these fields through the existing catalog path.
+Migration 0016 adds `catalog_products.details_json`, defaulting to `{}` and capped at 16 KiB. Product details support bounded localized tags, facts, and included items. Option choices retain legacy strings and localized labels, with optional price deltas and sold-out state. Single-selection defaults must identify an existing value; multi-selection maxima cannot exceed available values. Since 2026-12-16 the owner app no longer offers a default choice and the guest page ignores a stored one (every group opens empty and a required group must be picked); the field stays valid so older saved catalogs still load. Draft reads and immutable publication snapshots carry these fields through the existing catalog path.
 
 ## Behavioral and target invariants
 
