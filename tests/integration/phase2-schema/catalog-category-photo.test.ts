@@ -99,6 +99,8 @@ describe("a category's own photo", () => {
     const site = siteCatalogData(published, undefined);
     expect(site.catalog.categories[0]).toEqual({ id: "drinks", title: { en: "drinks" }, position: 0, imageAssetId: publicId });
     expect(site.media[publicId]).toBe(`/media/${publicId}.webp`);
+    const productPublicId = `media_photo-0_${"a".repeat(64)}`;
+    expect(site.catalog.products[0]).toMatchObject({ imageAssetId: productPublicId });
     // a category photo that is not published is left off rather than failing the page
     expect(transformCatalogMedia(candidate, new Map(media.filter((asset) => asset.id === "photo-0").map((asset) => [asset.id, asset]))).categories[0]).not.toHaveProperty("imageAssetId");
   });

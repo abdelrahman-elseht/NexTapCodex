@@ -1,18 +1,22 @@
 // Owns bilingual catalog category editing, chip photos (../live-editor/editors/category-photo-field.tsx), ordering, and product-reference protection.
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 import { CategoryPhotoField } from "../live-editor/editors/category-photo-field";
 import type { CatalogCategory, CatalogProduct, Locale } from "./catalog-model";
+import { subscribeUploads, uploadsInFlight } from "../live-editor/fresh-uploads";
 
 type Props = { businessId: string; pageId: string; categories: CatalogCategory[]; products: CatalogProduct[]; locale: Locale; saving: boolean; onChange: (categories: CatalogCategory[]) => void; onSave: () => void };
 const text = (locale: Locale, en: string, ar: string) => locale === "en" ? en : ar;
+export const categorySaveBlocked = (saving: boolean, uploads: number): boolean => saving || uploads > 0;
 
 export function CategoriesPanel({ businessId, pageId, categories, products, locale, saving, onChange, onSave }: Props) {
   const [name, setName] = useState({ en: "", ar: "" });
   const [deleting, setDeleting] = useState<CatalogCategory | null>(null);
   const [blocked, setBlocked] = useState("");
+  const uploadCount = useSyncExternalStore(subscribeUploads, uploadsInFlight, () => 0);
+  const uploading = uploadCount > 0;
   function replace(index: number, patch: Partial<CatalogCategory["title"]>) {
     onChange(categories.map((category, position) => position === index ? { ...category, title: { ...category.title, ...patch } } : category));
   }
@@ -41,7 +45,8 @@ export function CategoriesPanel({ businessId, pageId, categories, products, loca
       <label className="grid gap-1 text-sm">{text(locale, "English category name", "اسم الفئة بالإنجليزية")}<Input value={name.en} onChange={(event) => setName({ ...name, en: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{text(locale, "Arabic category name", "اسم الفئة بالعربية")}<Input dir="rtl" value={name.ar} onChange={(event) => setName({ ...name, ar: event.target.value })} /></label>
     </div>
-    <div className="flex gap-2"><Button type="button" variant="outline" disabled={saving || !name.en.trim() || !name.ar.trim()} onClick={() => { onChange([...categories, { id: crypto.randomUUID(), title: { en: name.en.trim(), ar: name.ar.trim() } }]); setName({ en: "", ar: "" }); }}>{text(locale, "Add category", "إضافة فئة")}</Button><Button type="button" disabled={saving} onClick={onSave}>{text(locale, "Save categories", "حفظ الفئات")}</Button></div>
+    {uploading && <p role="status" className="text-sm text-muted-foreground">{text(locale, "Wait for the photo to finish uploading before saving.", "انتظر حتى ينتهي رفع الصورة قبل الحفظ.")}</p>}
+    <div className="flex gap-2"><Button type="button" variant="outline" disabled={categorySaveBlocked(saving, uploadCount) || !name.en.trim() || !name.ar.trim()} onClick={() => { onChange([...categories, { id: crypto.randomUUID(), title: { en: name.en.trim(), ar: name.ar.trim() } }]); setName({ en: "", ar: "" }); }}>{text(locale, "Add category", "إضافة فئة")}</Button><Button type="button" disabled={categorySaveBlocked(saving, uploadCount)} onClick={onSave}>{text(locale, "Save categories", "حفظ الفئات")}</Button></div>
     <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open) setDeleting(null); }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text(locale, "Delete category?", "حذف الفئة؟")}</AlertDialogTitle><AlertDialogDescription>{deleting?.title[locale]}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{text(locale, "Cancel", "إلغاء")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => { if (deleting) onChange(categories.filter((category) => category.id !== deleting.id)); setDeleting(null); }}>{text(locale, "Delete", "حذف")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
     </AlertDialog>

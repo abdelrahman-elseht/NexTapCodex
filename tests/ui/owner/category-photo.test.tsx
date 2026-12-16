@@ -9,6 +9,7 @@ import { CategoriesPanel } from "@/apps/owner/screens/catalog/categories-panel";
 import { toCatalogPayload, type CatalogCategory } from "@/apps/owner/screens/catalog/catalog-model";
 import { CategoryPhotoField } from "@/apps/owner/screens/live-editor/editors/category-photo-field";
 import { PhotoPicker } from "@/apps/owner/screens/live-editor/editors/photo-picker";
+import { categorySaveBlocked } from "@/apps/owner/screens/catalog/categories-panel";
 
 const drinks: CatalogCategory = { id: "drinks", title: { en: "Drinks", ar: "مشروبات" } };
 const withPhoto: CatalogCategory = { ...drinks, imageAssetId: "photo-1", imageContentType: "image/webp" };
@@ -56,5 +57,10 @@ describe("category photo", () => {
       { id: "drinks", title: { en: "Drinks", ar: "مشروبات" }, imageAssetId: "photo-1" },
       { id: "food", title: { en: "Drinks", ar: "مشروبات" } },
     ]);
+  });
+
+  it("blocks category save while a photo upload is preparing", () => {
+    expect(categorySaveBlocked(false, 1)).toBe(true);
+    expect(categorySaveBlocked(false, 0)).toBe(false);
   });
 });
