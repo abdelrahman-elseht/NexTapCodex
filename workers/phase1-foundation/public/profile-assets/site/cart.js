@@ -502,9 +502,12 @@
       if (restored) ITEMS.push(...restored.map(line => {
         const item = SiteCartOrder.itemFromLine(line, PRODUCTS);
         const product = PRODUCTS.find(candidate => candidate.id === item.productId);
+        // a line whose item went sold out (catalog-data.js, or menu-refresh.js on an open page) says so after its name, in
+        // every paint, also after the list is rebuilt; validItems leaves it out of the total
+        if (product?.soldOut) item.name += ' · ' + SiteCopy.t('Sold out');
         // a stored line keeps a whole priceMinor: a percentage offer's unit takes its fraction back from the catalog
         if (SiteCartOrder.isValidLine(item, PRODUCTS)) item.price = product.price;
-        item.showOptions = !!product?.enhanced;
+        item.showOptions = product?.enhanced;   // truthy when the item window has rich options
         item.options = item.options.map(option => {
           const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
           return { ...option, priceMinorDelta: Math.round((choice?.price || 0) * 100) };

@@ -134,6 +134,33 @@ describe("menu-refresh.js on an open page", () => {
     expect(page.removedNotes).toHaveLength(1);
   });
 
+  it("keeps \"Sold out\" on the cart line after another line is added and the list is rebuilt, and leaves it out of the total", async () => {
+    const page = openPage(dataFor("aaaaaaaaaaaaaa"), { version: "bbbbbbbbbbbbbb", data: dataFor("bbbbbbbbbbbbbb", { soldOut: true }) });
+    // cart.js's own restore (run at load and by Cart.sync after a menu update), over a saved cart holding the latte
+    const cart = source("cart.js");
+    const restore = cart.slice(cart.indexOf("    const readSaved = () =>"), cart.indexOf("    restore();\n", cart.indexOf("    const restore = () =>")));
+    const stored: Record<string, string> = {};
+    Object.assign(page.context, { localStorage: { getItem: (k: string) => stored[k] ?? null, setItem: (k: string, v: string) => { stored[k] = v; }, removeItem: (k: string) => { delete stored[k]; } } });
+    runInContext(`
+      const STORAGE_KEY = 'cart';
+      const ITEMS = [];
+      ${restore}
+      window.Cart = { sync: () => { restore(); hook('cart'); } };
+    `, page.context);
+    stored.cart = JSON.stringify(page.read<object>(`SiteCartOrder.toStored([{ productId: 'latte', name: 'Latte', qty: 1, options: [{ name: 'Size', value: 'Small' }], priceMinor: 100 }], Date.now())`));
+    page.read("restore()");
+    expect(page.read<string[]>("ITEMS.map((it) => it.name)")).toEqual(["Latte"]);
+    loadScript(page);
+    await settle();
+    // the guest adds a tea (cart.js addItem pushes the new line; the list is rebuilt from ITEMS, each name as it.name)
+    page.read("ITEMS.push({ key: 'tea', productId: 'tea', name: 'Tea', qty: 1, options: [], price: 0.5, priceMinor: 50 })");
+    expect(cart).toContain('<p class="cart-name">${esc(it.name)}</p>');
+    expect(page.read<string[]>("ITEMS.map((it) => it.name)")).toEqual(["Latte · Sold out", "Tea"]);
+    // the total counts only the lines the catalog still offers (validItems)
+    runInContext(source("../profile-cart-routing.js"), Object.assign(page.context, { Date, at: new Date(page.clock.now) }));
+    expect(page.read<number>("SiteCartOrder.amounts(ITEMS.filter((it) => SiteCartOrder.isValidLine(it, PRODUCTS)), {}, 'pickup', at).totalMinor")).toBe(50);
+  });
+
   it("greys a choice and an item that went sold out in the open item window, and shows the Arabic note on an Arabic page", async () => {
     const page = openPage(dataFor("aaaaaaaaaaaaaa", { language: "ar" }), { version: "cccccccccccccc", data: dataFor("cccccccccccccc", { language: "ar", choiceSoldOut: true }) });
     page.openWindow("latte");
