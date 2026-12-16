@@ -3,7 +3,7 @@
 // (inline custom properties beat site.css's :root) and its icons recoloured by one small rule. A café on the default palette
 // gets nothing extra, so its page is byte-for-byte as before. Excludes the waiter and free-item pages (their own :root rule)
 // and the colour maths (domain/palette-colors.ts: derived tones, contrast pairs and the fix every palette goes through).
-import { hexOf, isHexColor, readablePalette, readableTokens, rgbOf, type Rgb } from "../../domain/palette-colors";
+import { hexOf, isHexColor, qrStops, readablePalette, readableTokens, rgbOf, type Rgb } from "../../domain/palette-colors";
 import { sitePageColor } from "./site-page-color";
 
 export { contrastRatio } from "../../domain/palette-colors";
@@ -21,9 +21,14 @@ export interface SitePalette {
   vars: string;
   /** One rule that recolours the template's burgundy and gold icons ("" on the template's own palette). */
   css: string;
+  /**
+   * The Wi-Fi QR's colours on the main colour (qrStops, accent and cream), for the box's data-qr: the swarm QR reads it
+   * (gold-qr-swarm.js) and the page skips the stored gold SVG ("" on the template's own palette, which keeps the gold).
+   */
+  wifiQr: string;
 }
 
-const templatePalette: SitePalette = { pageColor: sitePageColor, vars: "", css: "" };
+const templatePalette: SitePalette = { pageColor: sitePageColor, vars: "", css: "", wifiQr: "" };
 
 /**
  * The palette's primary takes --primary (headers, bars, buttons) and its secondary takes --accent (the gold lines, dots and
@@ -61,5 +66,5 @@ export function sitePalette(palette: { primary?: string | null; secondary?: stri
     + "[stroke=\"#2D0917\" i]{stroke:var(--ink)}"
     // the bottom bar's raised bubble draws its own gold and wine, so it follows the palette too
     + ".tab-bubble circle{fill:var(--accent)}.tab-bubble g{stroke:var(--primary)}</style>";
-  return { pageColor: readable.primary, vars, css };
+  return { pageColor: readable.primary, vars, css, wifiQr: qrStops(readable.primary, readable.accent, "main")?.join(",") ?? "" };
 }

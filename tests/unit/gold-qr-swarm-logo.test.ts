@@ -17,7 +17,7 @@ function load() {
       : key === "getImageData" ? () => ({ data: new Uint8ClampedArray(4) }) : () => undefined,
     set: () => true,
   });
-  const canvas = () => ({ getContext: context, style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, removeAttribute() {}, width: 0, height: 0 });
+  const canvas = (qr?: string) => ({ getContext: context, closest: (sel: string) => (sel === "[data-qr]" && qr ? { dataset: { qr } } : null), style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, removeAttribute() {}, width: 0, height: 0 });
   const sandbox: Record<string, unknown> = {
     document: { createElement: canvas }, Path2D: class { addPath() {} roundRect() {} rect() {} moveTo() {} lineTo() {} arc() {} closePath() {} }, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
     window: { matchMedia: () => ({ matches: false }), devicePixelRatio: 1 }, DOMMatrix: class {}, TextEncoder, Math, Uint8Array, Float64Array, Int32Array, Uint8ClampedArray,
@@ -25,7 +25,7 @@ function load() {
   sandbox.globalThis = sandbox;
   runInNewContext(SOURCE, sandbox);
   const swarm = sandbox.GoldQrSwarm as { mountGoldQrSwarm: (canvas: unknown, options: object) => { update: (o: object) => void } };
-  return { gradients, mount: (options: object) => swarm.mountGoldQrSwarm(canvas(), { value: "https://nextap.services/b/cafe", size: 240, shown: true, ...options }) };
+  return { gradients, mount: (options: object, qr?: string) => swarm.mountGoldQrSwarm(canvas(qr), { value: "https://nextap.services/b/cafe", size: 240, shown: true, ...options }) };
 }
 
 /** The logo's own gradients are drawn in its 413 x 322 box (x1 113.9 or -7). */
@@ -53,5 +53,17 @@ describe("swarm QR logo colours", () => {
     const again = logoStops(gradients);
     expect(again.length).toBeGreaterThan(0);
     for (const stops of again) expect(stops[0]).toEqual([0, LOGO_GOLD]);
+  });
+
+  it("takes its colours, N mark included, from the nearest data-qr box when the caller gives no gradient (the guest page's Wi-Fi card)", () => {
+    const { gradients, mount } = load();
+    mount({}, "#f2b33d,#f8f4ec,#f2b33d");
+    const logo = logoStops(gradients);
+    expect(logo.length).toBeGreaterThan(0);
+    for (const stops of logo) expect(stops).toEqual([[0, "#f2b33d"], [0.5, "#f8f4ec"], [1, "#f2b33d"]]);
+    // a caller's own gradient wins over the box
+    const other = load();
+    other.mount({ gradient: ink }, "#f2b33d,#f8f4ec,#f2b33d");
+    for (const stops of logoStops(other.gradients)) expect(stops[0]).toEqual([0, LOGO_GOLD]);
   });
 });

@@ -220,7 +220,20 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')
     .replace('<button class="tab" type="button" data-index="2"', '<button class="tab" type="button" hidden data-index="2"');
-  const siteData = options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
+  const palette = sitePalette(model.presentation?.palette);
+  const builtData = options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
+  // A café on its own palette (owner, Dec 15): the Wi-Fi QR is drawn in its colours, N mark included (data-qr, read by
+  // gold-qr-swarm.js), so the page leaves out the stored SVG, which the owner app draws in NexTap's gold.
+  let siteData = builtData;
+  if (palette.wifiQr) {
+    overlays = overlays.replace('id="wifi-qr"', `id="wifi-qr" data-qr="${palette.wifiQr}"`);
+    const wifi = builtData.page?.wifi;
+    if (builtData.page && wifi?.qrSvgPath !== undefined) {
+      const drawn = { ...wifi };
+      delete drawn.qrSvgPath;
+      siteData = { ...builtData, page: { ...builtData.page, wifi: drawn } };
+    }
+  }
   const profileTitle = language === "ar" ? copy("Profile") : "Profile";
   return documentShell({
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
@@ -239,7 +252,7 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     language,
     editor,
     htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
-    palette: sitePalette(model.presentation?.palette),
+    palette,
   });
 }
 
