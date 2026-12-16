@@ -58,7 +58,8 @@ export async function syncLanguagePages(
       if (!bytes || bytes.byteLength !== want.byteLength || await sha256Hex(bytes) !== want.sha256) throw new Error("static_page_source_invalid");
       return (source = bytes);
     };
-    if (current?.customMetadata?.publicationId !== live.publicationId) {
+    // Also written again when the copy carries an older cache policy, so a changed policy reaches pages that did not change.
+    if (current?.customMetadata?.publicationId !== live.publicationId || current.httpMetadata?.cacheControl !== httpMetadata.cacheControl) {
       const written = await bucket.put(key, await read(), {
         onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256: want.sha256,
         httpMetadata, customMetadata: { publicationId: live.publicationId, sha256: want.sha256 },
