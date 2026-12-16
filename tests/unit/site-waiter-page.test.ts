@@ -234,6 +234,17 @@ describe("waiter scan page: rendered from the live page", () => {
     expect((data.catalog as { products: unknown[] }).products).toHaveLength(2);
   });
 
+  it("signs up for offline use with the service worker script the live page itself loads (job 7 call 9)", async () => {
+    const hashed = live(siteData).replace("<body>", '<body><script src="/profile-assets/site/sw-register.0123456789abcdef.js" defer fetchpriority="high"></script>');
+    const parts = waiterPageParts(hashed)!;
+    expect(parts.scripts.at(-1)).toBe("/profile-assets/site/sw-register.0123456789abcdef.js");
+    const { html } = await renderWaiterPage(facts, parts, { slug: "cafe" });
+    expect(html).toContain('<script src="/profile-assets/site/sw-register.0123456789abcdef.js" defer></script>');
+    // a look-alike name is not taken
+    const odd = live(siteData).replace("<body>", '<body><script src="/profile-assets/site/sw-register.evil.js"></script>');
+    expect(waiterPageParts(odd)!.scripts).toHaveLength(3);
+  });
+
   it("has no page without a menu, and reports a page below tier 2", () => {
     expect(waiterPageParts(live({ ...siteData, catalog: { ...siteData.catalog, products: [] } }))).toBeNull();
     expect(waiterPageParts("<html></html>")).toBeNull();

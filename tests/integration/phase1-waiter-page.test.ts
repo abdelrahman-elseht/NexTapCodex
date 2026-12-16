@@ -82,6 +82,11 @@ describe("waiter scan page on the static host", () => {
     expect(html).toContain("Table orders");
     expect(html).toContain('"Coffee"');
     expect(html).toContain("/profile-assets/waiter.js");
+    // ... and signs up for offline use with the same service worker script the guest page loads, at its stored name (job 7 call 9).
+    const swRegister = /<script src="(\/profile-assets\/site\/sw-register[^"]*)"/.exec(guestPage)?.[1];
+    expect(swRegister).toBeTruthy();
+    expect(html).toContain(`<script src="${swRegister}" defer></script>`);
+    expect(await PUBLIC_OUTPUT.head(swRegister!.slice(1))).not.toBeNull();
     expect(html).not.toContain("+15551234567");
     // The script the page loads is stored with the other shared files.
     expect(await PUBLIC_OUTPUT.head("profile-assets/waiter.js")).not.toBeNull();

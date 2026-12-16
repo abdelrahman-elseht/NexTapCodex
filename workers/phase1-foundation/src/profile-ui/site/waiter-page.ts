@@ -18,6 +18,10 @@ export const WAITER_SCRIPT = "/profile-assets/waiter.js";
 const FALLBACK_SECONDARY = "#c9a34e";
 /** The cart scripts the page needs, by their plain names (the live page's asset map gives their hashed names). */
 const CART_SCRIPTS = ["/profile-assets/profile-cart-routing.js", "/profile-assets/site/catalog-data.js", "/profile-assets/site/cart-order.js"] as const;
+/** The guest page's service worker sign-up, at the name the live page itself loads it by (published pages only hold the
+ *  hashed copy), so the waiter page and its scripts open offline too (job 7 product call 9; public/sw.js keeps the page
+ *  as it keeps the café's own page, without the menu photos). */
+const SW_REGISTER = /<script src="(\/profile-assets\/site\/sw-register(?:\.[a-f0-9]{16})?\.js)"/;
 const scriptPath = /^\/profile-assets\/[A-Za-z0-9._/-]+\.js$/;
 
 const COPY = {
@@ -95,6 +99,8 @@ export function waiterPageParts(liveHtml: string): WaiterPageParts | null {
     const hashed = map[path];
     return typeof hashed === "string" && scriptPath.test(hashed) ? hashed : path;
   });
+  const swRegister = SW_REGISTER.exec(liveHtml)?.[1];
+  if (swRegister) scripts.push(swRegister);
   const trimmed = { language: data.language, copy: data.copy, currency: data.currency, currencyCode: data.currencyCode,
     catalog: data.catalog, liveOffers: data.liveOffers ?? null, media: {}, presentation: {}, settings: data.settings };
   return { siteData: JSON.stringify(trimmed).replace(/</g, "\\u003c"), scripts, waiter: data.waiter === 1 };
