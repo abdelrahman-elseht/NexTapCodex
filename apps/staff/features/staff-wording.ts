@@ -126,6 +126,9 @@ export function activityLine(item: { operation: string; entityType: string; outc
   return { action: auditActionLabel(item.operation, locale), detail: `${auditEntityLabel(item.entityType, locale)} · ${auditOutcomeLabel(item.outcome, locale)}` };
 }
 
+/** Shown on a page whose draft is ahead of the published page (the owner saved edits and has not published them). */
+export const unpublishedChangesLabel = (locale: StaffLocale) => locale === "ar" ? "تغييرات غير منشورة" : "Unpublished changes";
+
 /** Media list with nothing to show: "no matches" only once something was searched for. */
 export function mediaEmptyState(search: string, locale: StaffLocale): { title: string; description: string } {
   const ar = locale === "ar";
