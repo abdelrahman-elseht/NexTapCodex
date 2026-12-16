@@ -2,7 +2,7 @@
    Loaded only when html[data-nextap-editor]; it never mutates profile data. The markers it reads are set by
    src/profile-ui/site/site-editor-marks.ts (server) and public/profile-assets/site/editor-marks.js (catalog).
    Message contract: apps/owner/screens/live-editor/bridge-messages.ts (do not change without the owner app). */
-/* global document, parent, location, innerWidth, innerHeight, addEventListener, requestAnimationFrame, getComputedStyle, MutationObserver, performance */
+/* global document, parent, location, innerWidth, innerHeight, addEventListener, requestAnimationFrame, getComputedStyle, MutationObserver, performance, URLSearchParams */
 (() => {
   "use strict";
   // The owner's own app language (the Edit frame's ?ui=en|ar), not the page's: an Arabic owner editing an English page
