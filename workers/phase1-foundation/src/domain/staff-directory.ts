@@ -45,10 +45,14 @@ export async function getStaffBusinessOverview(
       p.title,p.slug,p.template_id AS templateId,p.availability_state AS availabilityState,
       p.draft_revision AS draftRevision,p.revision,p.archived_at AS archivedAt,p.publication_version AS publicationVersion,
       p.published_publication_id AS publishedPublicationId,p.updated_at AS updatedAt,
+      CASE WHEN p.published_publication_id IS NOT NULL AND EXISTS (SELECT 1 FROM page_sections s WHERE s.page_id=p.id AND s.section_kind='profile-view'
+        AND CASE WHEN s.published_content_json IS NOT NULL THEN s.content_json!=s.published_content_json
+          ELSE COALESCE((SELECT json_extract(pp.snapshot_json,'$.draftRevision') FROM page_publications pp WHERE pp.id=p.published_publication_id),-1)!=p.draft_revision END)
+        THEN 1 ELSE 0 END AS hasUnpublishedChanges,
       (SELECT COUNT(*) FROM page_schedules s WHERE s.page_id=p.id AND s.state IN ('draft','scheduled','active')) AS activeScheduleCount
     FROM business_pages p WHERE p.business_id=? AND p.deleted_at IS NULL AND (?=1 OR p.archived_at IS NULL)
     ORDER BY CASE p.page_kind WHEN 'main' THEN 0 ELSE 1 END,p.title COLLATE NOCASE,p.id`)
-    .bind(input.businessId, input.showArchived ? 1 : 0).all();
+    .bind(input.businessId, input.showArchived ? 1 : 0).all<{ hasUnpublishedChanges: number }>();
   const activity = await db.prepare(`SELECT id,actor_id AS actorId,operation,entity_type AS entityType,
       entity_id AS entityId,outcome,created_at AS createdAt
     FROM audit_events WHERE business_id=? ORDER BY created_at DESC,id DESC LIMIT 20`)
@@ -56,7 +60,10 @@ export async function getStaffBusinessOverview(
   const cards = await db.prepare(`SELECT c.state,COUNT(*) AS count FROM cards c
     JOIN card_batches cb ON cb.id=c.batch_id WHERE cb.business_id=? GROUP BY c.state ORDER BY c.state`)
     .bind(input.businessId).all();
-  return { business, pages: pages.results ?? [], recentActivity: activity.results ?? [], cardsByState: cards.results ?? [] };
+  // The draft is ahead of the live page when the profile content differs from what the owner last published (a tier change or a
+  // sold-out republish keeps that content, so it never clears this). Pages published before that content was kept compare revisions.
+  const pageRows = (pages.results ?? []).map((page) => ({ ...page, hasUnpublishedChanges: page.hasUnpublishedChanges === 1 }));
+  return { business, pages: pageRows, recentActivity: activity.results ?? [], cardsByState: cards.results ?? [] };
 }
 
 export async function searchStaffAudit(
