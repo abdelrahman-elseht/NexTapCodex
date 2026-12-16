@@ -14,10 +14,10 @@
     note: line(note, 100),
     // the cart's lines as the order carries them: the item's id (the server prices the order from the published menu by it,
     // domain/order-pricing.ts), its name for staff and the waiter's code (80 characters, the server's limit), and each
-    // choice as "Group: Choice" (60)
+    // choice as "Group: Choice" (60). A line whose item is sold out (cart.js out) gets no name, so it is not sent.
     items: items.map((item) => ({
       id: item.productId,
-      name: limit(item.name, 80),
+      name: !item.out && limit(item.name, 80),
       quantity: Math.max(1, Math.min(99, item.qty | 0)),
       ...(item.options?.length ? { options: item.options.slice(0, 8).map((option) => limit(`${option.name}: ${option.value}`, 60)) } : {}),
     })).filter((item) => item.name),

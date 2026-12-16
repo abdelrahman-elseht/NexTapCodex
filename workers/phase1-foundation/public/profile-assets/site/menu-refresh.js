@@ -27,6 +27,14 @@
     });
   };
 
+  // "Sold out" after the name of each cart line whose item is sold out, plain again once it is back (cart.js keeps the line
+  // out of the total and of the order sent). Run after each update and whenever cart.js rebuilds its list.
+  const mark = () => document.querySelectorAll('.cart-name').forEach((name) => {
+    const sold = ` · ${SiteCopy.t('Sold out')}`, base = name.textContent.replace(sold, '');
+    const text = PRODUCTS.find((p) => p.name === base)?.soldOut ? base + sold : base;
+    if (name.textContent !== text) name.textContent = text;
+  });
+
   const check = async () => {
     if (busy || Date.now() - last < 6e4) return;
     busy = true;
@@ -54,11 +62,7 @@
         updatePrice();
       }
       window.Cart?.sync();
-      document.querySelectorAll?.('.cart-item').forEach((row) => {
-        const name = row.querySelector('.cart-name');
-        const product = changed.find((p) => p.name === name?.textContent);
-        if (product) name.textContent = product.soldOut ? `${product.name} · ${SiteCopy.t('Sold out')}` : product.name;
-      });
+      mark();
       const note = Object.assign(document.createElement('p'), { className: 'add-note', textContent: SiteCopy.t('Menu updated') });
       note.setAttribute('role', 'status');
       document.getElementById(itemSheet.open ? 'add-cart' : 'cart-items')?.before(note);
@@ -68,5 +72,8 @@
 
   document.addEventListener('click', (event) => { if (event.target.closest?.('[data-md-trigger], .tab[data-index="2"]')) check(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  const list = document.getElementById('cart-items');
+  if (list) new MutationObserver(mark).observe(list, { childList: true });
+  mark();
   check();
 })();

@@ -504,7 +504,11 @@
         const product = PRODUCTS.find(candidate => candidate.id === item.productId);
         // a stored line keeps a whole priceMinor: a percentage offer's unit takes its fraction back from the catalog
         if (SiteCartOrder.isValidLine(item, PRODUCTS)) item.price = product.price;
-        item.showOptions = !!product?.enhanced;
+        item.showOptions = product?.enhanced;   // truthy when the item window has rich options
+        // out: the line's item is sold out (catalog-data.js, or menu-refresh.js on an open page, then Cart.sync); never stored,
+        // cleared by the next restore once the item is back. The line stays out of the total (validItems) and out of the
+        // order sent and the waiter code (pager-request.js body); menu-refresh.js writes "Sold out" after its name.
+        item.out = product?.soldOut;
         item.options = item.options.map(option => {
           const choice = product?.options.find(group => group.label === option.name)?.choices.find(candidate => candidate.label === option.value);
           return { ...option, priceMinorDelta: Math.round((choice?.price || 0) * 100) };
@@ -860,11 +864,12 @@
               lost = {};
               agreed = reply.totals?.totalMinor;
               // (only the price shown and summed changes: the line keeps the catalog price it was added at, so it stays valid)
-              for (let i = ITEMS.length; i--;) {
-                const it = ITEMS[i], line = reply.lines?.[i];
-                if (line?.problem) ITEMS.splice(i, 1);
+              // the reply's lines are the lines sent, in order: a sold-out line (out) was not sent
+              ITEMS.filter(it => !it.out).forEach((it, i) => {
+                const line = reply.lines?.[i];
+                if (line?.problem) ITEMS.splice(ITEMS.indexOf(it), 1);
                 else if (line) it.price = line.lineMinor / line.quantity / 100 - optionDelta(it.options);
-              }
+              });
               saveCart(); paintOrder();
               const changed = summaryEl.querySelector('.cart-status');   // the summary may have been rebuilt
               changed.textContent = SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(agreed / 100) });
