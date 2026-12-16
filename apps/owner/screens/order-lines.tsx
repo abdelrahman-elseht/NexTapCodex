@@ -4,7 +4,8 @@
 // and order history. Item and option lines each take their own text direction (English left to right on an Arabic screen).
 // A priced order (the server priced it from the published menu) also shows each line's price, the lines the page no
 // longer offers (left out of the total), the offers with their amounts and the totals staff charge.
-// Colours are inherited, so the same lines read on the red ringing screen and on a white card.
+// Colours are inherited, so the same lines read on the red ringing screen and on a white card; only the sold-out line is
+// amber, and `onRed` (the red ringing screen) turns it into bold inherited white text.
 import type { PagerOrder } from "./pager-order";
 
 const words = {
@@ -54,8 +55,8 @@ function Fact({ label, value, dir }: { label: string; value: string; dir?: "ltr"
   return <p className="break-words"><span className="font-semibold">{label}: </span><span dir={dir ?? "auto"}>{value}</span></p>;
 }
 
-/** The order's lines. `large` is for the full-screen ringing view; `max` shows only the first items (a list row). */
-export function OrderLines({ order, locale, large = false, max }: { order: PagerOrder; locale: "en" | "ar"; large?: boolean; max?: number }) {
+/** The order's lines. `large` is for the full-screen ringing view; `max` shows only the first items (a list row); `onRed` is for lines drawn on the red ringing screen. */
+export function OrderLines({ order, locale, large = false, max, onRed = false }: { order: PagerOrder; locale: "en" | "ar"; large?: boolean; max?: number; onRed?: boolean }) {
   const t = words[locale];
   const items = max ? order.items.slice(0, max) : order.items;
   const hidden = order.items.length - items.length + order.truncated;
@@ -72,7 +73,7 @@ export function OrderLines({ order, locale, large = false, max }: { order: Pager
             <li key={index} dir="auto" className="min-w-0 break-words text-start">
               <p className="flex items-baseline gap-2 font-semibold"><span className="min-w-0 flex-1"><span className="tabular-nums" dir="ltr">{item.q}×</span> {item.n}</span>
                 {item.p !== undefined && prices ? <span className="shrink-0 tabular-nums">{money(item.p)}</span> : null}</p>
-              {item.x ? <p className={`font-semibold text-amber-700 ${large ? "text-base" : "text-xs"}`}>⚠ {t[item.x]}</p> : null}
+              {item.x ? <p className={`${onRed ? "font-bold" : "font-semibold text-amber-700"} ${large ? "text-base" : "text-xs"}`}>⚠ {t[item.x]}</p> : null}
               {item.o?.length ? (
                 <ul className={`grid ps-5 ${large ? "text-base" : "text-xs"}`}>
                   {item.o.map((option, at) => <li key={at} dir="auto" className="text-start"><Option text={option} /></li>)}
