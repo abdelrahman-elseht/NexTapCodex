@@ -27,3 +27,5 @@ Site data: `site-data.ts` owns the input shape of the embedded `<script type="ap
 Arabic (RTL): inline offsets use `inlineStart` (`site-profile-helpers.ts`): `left:` in English, `right:` with the same value in Arabic. `site-demo-ar.ts` is the Arabic demo fixture (`/local/preview/site?lang=ar`). The bottom tabs are mirrored in `render-site-page.ts` (`mirrorTabbar`).
 
 Navigation: Parent [profile-ui](../INDEX.md); static files [profile-assets/site](../../../public/profile-assets/site/INDEX.md); repository map [FOLDERS_INDEX.md](../../../../../../FOLDERS_INDEX.md).
+
+Owner words: `site-copy.ts` `pageCopy(model)` puts the owner's renamed titles and buttons (`labels`, domain/profile-labels.ts) over the built-in words, escaped; the menu and cart ones also go to the page's scripts through the site data `copy`. `site-cta.ts` builds each service card's Book now link at publish (the owner's target, address and filled message), so `services.js` no longer builds it on the phone.

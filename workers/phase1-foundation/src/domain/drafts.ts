@@ -10,6 +10,8 @@ import { validateOrderDeals, validateOrderDealsBestOnly } from "./order-deals";
 import { validateProfileSectionLists } from "../profile-ui/profile-sections";
 import { validateProfileContentFields, validateProfileRatings, validateProfileSocialHandles } from "./profile-validation";
 import { validateProfileTranslations } from "./profile-translations";
+import { validateProfileLabels } from "./profile-labels";
+import { validateProfileCtas } from "./profile-cta";
 
 export async function updateSection(
   db: D1Database,
@@ -25,6 +27,8 @@ export async function updateSection(
     validateVodafoneCashNumber(input.content);
     validateProfileVisitorSettings(input.content);
     validateProfileTranslations(input.content);
+    validateProfileLabels(input.content);
+    validateProfileCtas(input.content);
     if (input.content && typeof input.content === "object") {
       validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
       validateOrderDeals((input.content as { orderDeals?: unknown }).orderDeals);
@@ -119,6 +123,8 @@ export async function createSection(
     validateProfileSocialHandles(input.content);
     validateProfileContentFields(input.content);
     validateProfileTranslations(input.content);
+    validateProfileLabels(input.content);
+    validateProfileCtas(input.content);
     if (input.content && typeof input.content === "object") {
       validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
       validateOrderDeals((input.content as { orderDeals?: unknown }).orderDeals);

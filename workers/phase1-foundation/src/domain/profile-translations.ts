@@ -15,6 +15,7 @@
 // rebasedProfile, withoutTranslations.
 import { DomainError } from "./errors";
 import { VISITOR_MESSAGE_KEYS } from "./profile-visitor-settings";
+import { dropUntranslatedBound, rebaseUntranslatedBound } from "./profile-language-bound";
 
 export type PageLanguage = "en" | "ar";
 
@@ -86,6 +87,7 @@ export function translatedProfile<T extends { language: PageLanguage; direction:
   const source = profile as T & { brandName?: string; businessName?: string };
   // the brand bar repeats the business name unless the owner set a separate one, so it follows the translated name
   const brandName = source.brandName === source.businessName ? out.businessName : out.brandName;
+  dropUntranslatedBound(source as unknown as Record<string, unknown>, out as unknown as Record<string, unknown>, language);
   return {
     ...out, ...(brandName !== undefined ? { brandName } : {}), ...visitorMessagesIn(profile, language),
     language, direction: language === "ar" ? "rtl" : "ltr",
@@ -103,6 +105,7 @@ export function rebasedProfile<T extends { language: PageLanguage; direction: "l
   const out = rebase(profile, language, from, 0) as T & { brandName?: string; businessName?: string; visitorMessages?: unknown };
   const source = profile as T & { brandName?: string; businessName?: string; visitorMessages?: unknown };
   const brandName = source.brandName === source.businessName ? out.businessName : out.brandName;
+  rebaseUntranslatedBound(source as unknown as Record<string, unknown>, out as unknown as Record<string, unknown>, language, from);
   const messages = isRecord(source.visitorMessages) ? source.visitorMessages : null;
   const own = messages ? Object.fromEntries(Object.entries(messages).filter((entry): entry is [string, string] =>
     (VISITOR_MESSAGE_KEYS as readonly string[]).includes(entry[0]) && typeof entry[1] === "string" && Boolean(entry[1].trim()))) : {};

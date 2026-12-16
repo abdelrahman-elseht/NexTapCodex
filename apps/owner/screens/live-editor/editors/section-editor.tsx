@@ -18,6 +18,7 @@ import { OrderChargesEditor } from "./order-charges-editor";
 import { FooterLogoEditor } from "./footer-logo-editor";
 import { isExternalSection } from "./external-editor";
 import { VisitorMessagesEditor } from "./visitor-messages-editor";
+import { PageLabelsEditor } from "./page-labels-editor";
 import { TranslateButton } from "../translations/translate-button";
 
 export function sectionTitle(section: string, locale: Locale, isNew: boolean): string {
@@ -35,7 +36,8 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
     "catalog-offers": ["Offers", "العروض"],
     "catalog-import": ["Import catalog", "استيراد الكتالوج"],
     "order-charges": ["Charges and offers", "الرسوم والعروض"],
-    "visitor-messages": ["WhatsApp messages", "رسائل واتساب"],
+    "visitor-messages": ["Button messages", "رسائل الأزرار"],
+    "page-labels": ["Button and title text", "نصوص الأزرار والعناوين"],
     "order-modes": ["Order types", "أنواع الطلب"],
     "social-links": ["Social link", "رابط التواصل"],
     "opening-hours": ["Opening hours", "ساعات العمل"],
@@ -50,10 +52,12 @@ export function sectionTitle(section: string, locale: Locale, isNew: boolean): s
   return isNew ? pick(locale, `New ${base.toLowerCase()}`, `${base} جديد`) : base;
 }
 
-/** Every profile section id that has an editor here, plus the self-saving catalog, offers, order type and Wi-Fi editors. */
+/** Every profile section id that has an editor here (page-labels is opened from the button above the preview), plus the
+ * self-saving catalog, offers, order type and Wi-Fi editors. */
 const PROFILE_EDITOR_IDS = [
   "profile-hero", "profile-footer", "add-contact", "contact-actions", "update", "services", "reviews", "about",
   "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "order-charges", "visitor-messages",
+  "page-labels",
 ];
 
 /** True when a bridge select may open an editor. Fixed chrome and unknown ids are not editable. */
@@ -105,6 +109,7 @@ function sectionBody(section: string, props: EditorProps) {
     case "payment-options": return <PaymentsEditor {...props} />;
     case "order-charges": return <OrderChargesEditor {...props} />;
     case "visitor-messages": return <VisitorMessagesEditor {...props} />;
+    case "page-labels": return <PageLabelsEditor {...props} />;
     default:
       // Unknown sections are ignored by the screen, so this branch only guards a typo in a new section id.
       return null;

@@ -4,6 +4,8 @@ import type { OrderDeal } from "../domain/order-deals";
 import type { PageLoyalty } from "../domain/loyalty-page-line";
 import type { CatalogProductDetails } from "../domain/catalog";
 import type { PageCurrency, VisitorMessages } from "../domain/profile-visitor-settings";
+import type { ProfileLabels } from "../domain/profile-labels";
+import type { ProfileCta } from "../domain/profile-cta";
 
 export type ProfileLanguage = "en" | "ar";
 export type ProfilePaletteId = string;
@@ -48,7 +50,10 @@ export interface ProfileService {
   description: string;
   image: ProfileImage;
   detail?: string;
+  /** The owner's own text for this card's Book now button; unset uses the page's (labels.bookNow, else "Book now"). */
   actionLabel?: string;
+  /** Where this card's Book now sends the guest; unset parts follow the page default (`bookNow`, domain/profile-cta.ts). */
+  cta?: ProfileCta;
   /** Site page: the price shown on the card back as "From <price>", e.g. "60.00 EGP". */
   price?: string;
   /** Site page: up to three short lines on the card back. */
@@ -165,6 +170,12 @@ export interface BusinessProfileViewModel {
   currency?: PageCurrency;
   /** The owner's own wording of the messages visitors send (Book now, the WhatsApp order); unset parts use the defaults. */
   visitorMessages?: VisitorMessages;
+  /** Where Book now sends the guest by default (WhatsApp, call, SMS, email or a link); its message is visitorMessages.bookNow. */
+  bookNow?: ProfileCta;
+  /** The owner's own text for the page's fixed titles and buttons (domain/profile-labels.ts); unset ones use the built-in text. */
+  labels?: ProfileLabels;
+  /** Set by whoever renders the public page: its own absolute address, for the {link} placeholder of a Book now message. */
+  pageUrl?: string;
   paymentDetailsNote?: string;
   footerLogo: ProfileImage;
   navigation?: ProfileNavigation;
@@ -197,7 +208,7 @@ export function escapeHtml(value: string): string {
 }
 
 export function safeHref(href: string): string {
-  const allowedScheme = /^(https?:\/\/|tel:|mailto:|#|\/(?![\\/]))/i.test(href);
+  const allowedScheme = /^(https?:\/\/|tel:|sms:|mailto:|#|\/(?![\\/]))/i.test(href);
   const hasControlCharacter = Array.from(href).some((character) => {
     const codePoint = character.charCodeAt(0);
     return codePoint < 32 || codePoint === 127;

@@ -5,6 +5,8 @@ import { isListSection } from "./model-updates";
 import type { ProfileImage, ProfileModel, ProfileService } from "./profile-model";
 import { TEXT_LIMITS, firstOverLimit } from "./text-limits";
 import { specialRowsFrom, specialRowsProblem } from "./editors/hours-model";
+import { labelsProblem } from "./editors/page-labels";
+import { actionLabelProblem, ctaProblem, type ProfileCta } from "./editors/cta";
 
 export function isHttpUrl(value: string): boolean {
   try {
@@ -82,6 +84,8 @@ export function editValidation(section: string, model: ProfileModel, index: numb
       }
       const limitProblem = serviceLimitProblem(item, locale);
       if (limitProblem) return limitProblem;
+      const buttonProblem = actionLabelProblem(item.actionLabel, locale) ?? ctaProblem(item.cta, locale);
+      if (buttonProblem) return buttonProblem;
       return hasPhoto(item.image) ? null : pick(locale, "Choose a photo for this card.", "اختر صورة لهذه البطاقة.");
     }
     case "reviews": {
@@ -135,6 +139,10 @@ export function editValidation(section: string, model: ProfileModel, index: numb
       }
       return null;
     }
+    case "visitor-messages":
+      return ctaProblem(model.bookNow as ProfileCta | undefined, locale);
+    case "page-labels":
+      return labelsProblem(model, locale);
     default:
       return null;
   }

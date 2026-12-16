@@ -4,7 +4,7 @@
 import { escapeHtml, safeHref, type BusinessProfileViewModel } from "../profile-view-model";
 import { socialPlatform } from "../../domain/profile-tracking";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
-import { siteCopy } from "./site-copy";
+import { pageCopy } from "./site-copy";
 import { analyticsAttr, siteIconSrc } from "./site-profile-helpers";
 
 const actionGlyphs = {
@@ -35,11 +35,11 @@ function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => s
     if (!glyph) return [];
     return [`<li><a href="${safeHref(link.href)}" aria-label="${escapeHtml(link.label)}" class="footer-social"${analyticsAttr(model.analyticsActions, `social:${platform}`)}>${glyph}</a></li>`];
   });
-  return items.length ? `<ul aria-label="${escapeHtml(copy("Social links"))}" class="footer-socials">${items.join("")}</ul>` : "";
+  return items.length ? `<ul aria-label="${copy("Social links")}" class="footer-socials">${items.join("")}</ul>` : "";
 }
 
 export function renderSiteFrame(model: BusinessProfileViewModel): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   // The wordmark is the business name's first Latin word in capitals (NORTHSIDE for "Northside Coffee"), on Arabic pages too.
   // A name with no Latin letters uses the Arabic rule: Arabic names put the category first ("مقهى نورثسايد"), so the last word is the wordmark,
   // stretched rather than letter-spaced so the glyphs stay joined.

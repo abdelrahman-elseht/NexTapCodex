@@ -5,6 +5,9 @@ import type { ProfileModel } from "../profile-model";
 import { ORDER_PARTS, BOOK_NOW_PART } from "../editors/visitor-messages";
 import { TEXT_LIMITS } from "../text-limits";
 import { MAX_VISITOR_MESSAGE_LENGTH } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
+import { MAX_CTA_LABEL_LENGTH, MAX_CTA_SUBJECT_LENGTH } from "@/workers/phase1-foundation/src/domain/profile-cta";
+import { PAGE_LABELS, type LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
+import { LABEL_NAMES } from "../editors/page-labels";
 
 export type PageLanguage = "en" | "ar";
 /** Path from the model root to the object that holds the field, e.g. ["services", 2]. */
@@ -53,7 +56,7 @@ const SERVICE: Candidate[] = [
   { field: "title", label: ["Name", "الاسم"], limit: TEXT_LIMITS.serviceTitle.max },
   { field: "description", label: ["Description", "الوصف"], long: true, limit: TEXT_LIMITS.serviceDescription.max },
   { field: "detail", label: ["Back title", "عنوان الخلف"], limit: TEXT_LIMITS.serviceBackTitle.max },
-  { field: "actionLabel", label: ["Button text", "نص الزر"] },
+  { field: "actionLabel", label: ["Button text", "نص الزر"], limit: MAX_CTA_LABEL_LENGTH },
 ];
 const REVIEW: Candidate[] = [
   { field: "quote", label: ["Review", "التقييم"], long: true },
@@ -66,6 +69,14 @@ const BRANCH: Candidate[] = [
   { field: "hours", label: ["Hours", "المواعيد"] },
 ];
 
+const CTA: Candidate[] = [
+  { field: "subject", label: ["Email subject", "عنوان البريد"], limit: MAX_CTA_SUBJECT_LENGTH },
+  { field: "message", label: ["Book now message", "رسالة زر الحجز"], long: true, limit: MAX_VISITOR_MESSAGE_LENGTH },
+];
+const LABELS: Candidate[] = (Object.keys(PAGE_LABELS) as LabelId[]).map((id) => ({
+  field: id, label: [LABEL_NAMES[id].en, LABEL_NAMES[id].ar], limit: PAGE_LABELS[id].max,
+}));
+
 /** Where each section keeps its text: the object path and the text fields in it. List sections need the card's index. */
 function sectionSpots(section: string, index: number | null): Array<{ spot: Spot; fields: Candidate[] }> {
   const card = (key: string, fields: Candidate[]) => (index === null ? [] : [{ spot: [key, index], fields }]);
@@ -74,7 +85,7 @@ function sectionSpots(section: string, index: number | null): Array<{ spot: Spot
     case "update": return [{ spot: ["update"], fields: [
       { field: "label", label: ["Label", "العنوان"] }, { field: "message", label: ["Message", "الرسالة"], long: true },
     ] }];
-    case "services": return card("services", SERVICE);
+    case "services": return index === null ? [] : [{ spot: ["services", index], fields: SERVICE }, { spot: ["services", index, "cta"], fields: CTA }];
     case "reviews": return card("testimonials", REVIEW);
     case "branches": return card("branches", BRANCH);
     case "faq": return card("faqs", [
@@ -87,8 +98,9 @@ function sectionSpots(section: string, index: number | null): Array<{ spot: Spot
     case "visitor-messages": {
       // only wording the owner wrote: unset parts already use each language's own default
       const parts = [BOOK_NOW_PART, ...ORDER_PARTS];
-      return [{ spot: ["visitorMessages"], fields: parts.map((part) => ({ field: part.key, label: [part.en, part.ar] as [string, string], limit: MAX_VISITOR_MESSAGE_LENGTH, ...(part.long ? { long: true } : {}) })) }];
+      return [{ spot: ["bookNow"], fields: [CTA[0]!] }, { spot: ["visitorMessages"], fields: parts.map((part) => ({ field: part.key, label: [part.en, part.ar] as [string, string], limit: MAX_VISITOR_MESSAGE_LENGTH, ...(part.long ? { long: true } : {}) })) }];
     }
+    case "page-labels": return [{ spot: ["labels"], fields: LABELS }];
     default: return [];
   }
 }

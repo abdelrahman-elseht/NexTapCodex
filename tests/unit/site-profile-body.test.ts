@@ -365,7 +365,8 @@ describe("bound site profile body", () => {
     expect(html).toContain("id=\"home-offers\"");
     expect(html.match(/class="photo-card"/g)).toHaveLength(3);
     expect(html.match(/class="review"/g)).toHaveLength(3);
-    expect(html).toContain('data-book="Thoughtful brews, from 60.00 EGP"');
+    // Book now's WhatsApp link is built here, with the service and its price in the message (site-cta.ts).
+    expect(html).toContain(`href="https://wa.me/14165550148?text=${encodeURIComponent("Hi Northside Coffee, I'd like to book: Thoughtful brews, from 60.00 EGP").replace(/'/g, "&#39;")}"`);
     expect(html).toContain('href="tel:+14165550148"');
     expect(html).toContain('href="https://wa.me/14165550148"');
   });

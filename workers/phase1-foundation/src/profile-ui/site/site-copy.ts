@@ -1,7 +1,10 @@
 // Fixed UI copy of the bound site page in Arabic, keyed by the English prototype text. One dictionary feeds the server markup
 // (the bands, the top, the footer, and the static overlay markup) and the browser scripts (site data field "copy").
-// English pages use the prototype text unchanged. Owns the dictionary and the lookup only. Excludes the business's own text
-// (view model and catalog values), and the scripts that read the dictionary (public/profile-assets/site/catalog-data.js).
+// English pages use the prototype text unchanged. The owner's renamed titles and buttons (profile-view `labels`,
+// domain/profile-labels.ts) come in as overrides keyed the same way and win over both. Owns the dictionary and the lookup
+// only. Excludes the business's other text (view model and catalog values), and the scripts that read the dictionary
+// (public/profile-assets/site/catalog-data.js).
+import { labelCopy } from "../../domain/profile-labels";
 
 export type SiteCopyLanguage = "en" | "ar";
 
@@ -227,20 +230,39 @@ function fill(text: string, values: Record<string, string | number> = {}): strin
   return text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ""));
 }
 
-/** The copy lookup for a page language: English returns the prototype text, Arabic the dictionary entry (English when missing). */
-export function siteCopy(language: string): (key: string, values?: Record<string, string | number>) => string {
-  return (key, values) => fill(language === "ar" ? (SITE_COPY_AR[key] ?? key) : key, values);
+const escapeText = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * The copy lookup for a page language: English returns the prototype text, Arabic the dictionary entry (English when
+ * missing). `own` (English key to the owner's text) wins over both and comes back HTML-escaped, as the rest is safe markup.
+ */
+export function siteCopy(language: string, own: Readonly<Record<string, string>> = {}): (key: string, values?: Record<string, string | number>) => string {
+  return (key, values) => {
+    const owner = Object.prototype.hasOwnProperty.call(own, key) ? own[key] : undefined;
+    return owner !== undefined ? escapeText(owner) : fill(language === "ar" ? (SITE_COPY_AR[key] ?? key) : key, values);
+  };
+}
+
+/** The copy lookup for a page, with the owner's renamed titles and buttons. */
+export function pageCopy(model: { language: string; labels?: unknown }): (key: string, values?: Record<string, string | number>) => string {
+  return siteCopy(model.language, labelCopy(model.labels));
 }
 
 /**
- * Replaces the English text of static markup with its Arabic entry. A match must be a whole text node or a whole
- * attribute value ("&gt;Text&lt;" or "Text" in quotes), so a longer sentence is never changed in part.
+ * Replaces the English text of static markup with the owner's text (`own`) or, on Arabic pages, its Arabic entry. A match
+ * must be a whole text node or a whole attribute value ("&gt;Text&lt;" or "Text" in quotes), so a longer sentence is never
+ * changed in part. The owner's text is put in last, so a renamed button that reads like another English key stays as written.
  */
-export function localizeStaticMarkup(markup: string, language: SiteCopyLanguage): string {
-  if (language !== "ar") return markup;
+export function localizeStaticMarkup(markup: string, language: SiteCopyLanguage, own: Readonly<Record<string, string>> = {}): string {
   let result = markup;
-  for (const [english, arabic] of Object.entries(SITE_COPY_AR)) {
-    result = result.split(`>${english}<`).join(`>${arabic}<`).split(`"${english}"`).join(`"${arabic}"`);
+  const owned = Object.entries(own);
+  owned.forEach(([english], index) => {
+    result = result.split(`>${english}<`).join(`>\ue000${index}\ue000<`).split(`"${english}"`).join(`"\ue000${index}\ue000"`);
+  });
+  if (language === "ar") {
+    for (const [english, arabic] of Object.entries(SITE_COPY_AR)) {
+      result = result.split(`>${english}<`).join(`>${arabic}<`).split(`"${english}"`).join(`"${arabic}"`);
+    }
   }
-  return result;
+  return owned.length ? result.replace(/\ue000(\d+)\ue000/g, (_, index: string) => escapeText(owned[Number(index)]?.[1] ?? "")) : result;
 }

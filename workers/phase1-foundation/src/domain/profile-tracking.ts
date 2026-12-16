@@ -30,7 +30,7 @@ export function paymentMethod(alt: string): string {
 }
 
 export function isTrackingActionId(value: string): boolean {
-  return ["phone", "whatsapp", "vcard", "directions", "reviews", "catalog", "wifi"].includes(value) ||
+  return ["phone", "whatsapp", "vcard", "directions", "reviews", "catalog", "wifi", "booking"].includes(value) ||
     /^branch:(?:\d{1,3}|[A-Za-z0-9_-]{1,100})$/.test(value) ||
     new RegExp(`^social:(?:${socialPlatforms.join("|")})$`).test(value) || /^pay:[a-z0-9_]{1,30}$/.test(value);
 }
@@ -62,6 +62,12 @@ export function pageActionGroups(profile: Record<string, unknown>, catalogAllowe
     seenPayments.add(method); addAction("payments", `pay:${method}`, paymentLabel(method, alt));
   });
   if (nonempty(record(profile.vodafoneCash).number) && !seenPayments.has("vodafone_cash")) addAction("payments", "pay:vodafone_cash", { en: "Vodafone Cash", ar: "فودافون كاش" });
+  // Book now to an email or a web link is counted on its own (site-cta.ts); to WhatsApp, a call or SMS it counts as those.
+  const bookTo = (cta: unknown) => record(cta).to;
+  const pageBookTo = bookTo(profile.bookNow);
+  if (array(profile.services).some((service) => ["email", "link"].includes(string(bookTo(record(service).cta) ?? pageBookTo)))) {
+    addAction("page", "booking", { en: "Book now (email or link)", ar: "احجز الآن (بريد أو رابط)" });
+  }
   if (nonempty(pageActions.reviews) || array(profile.testimonials).length) addAction("page", "reviews", { en: "Reviews", ar: "التقييمات" });
   if (catalogAllowed) addAction("page", "catalog", { en: "Catalog", ar: "الكتالوج" });
   if (record(profile.wifi).slug) addAction("page", "wifi", { en: "Wi-Fi", ar: "واي فاي" });

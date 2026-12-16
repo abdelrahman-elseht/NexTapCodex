@@ -248,6 +248,17 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
               samples={samples}
               onAdd={(section) => openSectionFromIssue(section)}
             />
+            {mode === "edit" && (
+              // Page-wide words that no single section owns: renamed titles and buttons, and where Book now sends guests.
+              <div className="flex shrink-0 flex-wrap gap-2 px-3 pb-2 md:px-1" data-testid="live-editor-page-words">
+                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openSectionFromIssue("page-labels")}>
+                  {sectionTitle("page-labels", locale, false)}
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openSectionFromIssue("visitor-messages")}>
+                  {sectionTitle("visitor-messages", locale, false)}
+                </Button>
+              </div>
+            )}
             <div
               ref={frameBoxRef}
               className="relative min-h-0 flex-1 overflow-hidden bg-background md:max-h-[844px] md:rounded-[2.5rem] md:border md:shadow-xl"

@@ -5,7 +5,7 @@ import { escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import { analyticsAttr, inlineStart, openStatusText, siteGlyph, siteImageSources, siteLargeImageSrc } from "./site-profile-helpers";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
-import { siteCopy, type SiteCopyLanguage } from "./site-copy";
+import { pageCopy, type SiteCopyLanguage } from "./site-copy";
 import { openingScheduleData } from "./opening-schedule";
 import { LANGUAGE_SWITCH_ROOM, renderLanguageSwitch } from "./site-language-switch";
 
@@ -29,7 +29,7 @@ function heroName(businessName: string): string {
 }
 
 function heroRows(model: BusinessProfileViewModel): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   const rows: string[] = [];
   if (model.location) {
     rows.push(`<div class="site-hero-row">${siteGlyph("location", "site-hero-icon")}<p dir="auto" class="os-rg body site-hero-text">${escapeHtml(model.location)}</p></div>`);
@@ -56,7 +56,7 @@ function heroLogo(model: BusinessProfileViewModel, ed: EditorMarks): string {
   if (!model.logo.src && !model.logo.mediaAssetId) return "";
   const logo = `<img class="site-hero-logo"${siteImageSources(model.mediaBasePath, model.logo)} fetchpriority="high" alt="${escapeHtml(model.logo.alt)}">`;
   if (ed.on) return logo;
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   return `<button class="site-hero-logo-btn" type="button" data-md-trigger aria-controls="logo-view" aria-haspopup="dialog" aria-label="${escapeHtml(copy("Show the logo larger"))}">${logo}</button>`;
 }
 
@@ -66,7 +66,7 @@ function heroLogo(model: BusinessProfileViewModel, ed: EditorMarks): string {
  *  close button (owner, Dec 11): a tap outside the picture or Escape closes it. */
 function logoWindow(model: BusinessProfileViewModel, ed: EditorMarks): string {
   if (ed.on || (!model.logo.src && !model.logo.mediaAssetId)) return "";
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   return [
     `<dialog class="md-dialog is-center" id="logo-view" aria-label="${escapeHtml(model.logo.alt || copy("Logo"))}">`,
     '<div class="md-overlay"></div>',
@@ -105,7 +105,7 @@ const contactsIcon = '<svg class="contacts-ico" viewBox="0 0 24 24" aria-hidden=
 // A button: shell.js builds the contact card from the business name and location carried in the data attributes
 // and downloads it, as the prototype does. No contact details means no band.
 function contactsBand(model: BusinessProfileViewModel, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   const vcard = model.contact.vcard?.trim();
   const phone = model.contact.phone.trim();
   if (!vcard && !phone) return "";
@@ -120,7 +120,7 @@ function contactsBand(model: BusinessProfileViewModel, ed: EditorMarks): string 
 function updateBanner(model: BusinessProfileViewModel, ed: EditorMarks): string {
   const update = model.update;
   if (!update?.message) return "";
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   const label = [update.label, update.age].filter(Boolean).join(", ");
   return [
     `<section class="update" aria-label="${escapeHtml(copy("Today's update"))}"${sectionAttrs(ed, "update", true)}>`,
@@ -137,7 +137,7 @@ function updateBanner(model: BusinessProfileViewModel, ed: EditorMarks): string 
 type QuickTile = { action: string; label: string; href: string; icon: "call" | "whatsapp" | "directions" | "google"; aria: string };
 
 function quickTiles(model: BusinessProfileViewModel, ed: EditorMarks): string[] {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   const edge = inlineStart(model.language);
   const phone = model.contact.phone.trim();
   const tiles: QuickTile[] = [];
@@ -161,7 +161,7 @@ function quickTiles(model: BusinessProfileViewModel, ed: EditorMarks): string[] 
 }
 
 function wifiTile(model: BusinessProfileViewModel, left: string, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   return `<a class="qa" id="wifi-qa" href="#wifi" data-md-trigger aria-controls="wifi-sheet" aria-haspopup="dialog" aria-label="${copy("Wi-Fi")}" style="${left}"${sectionAttrs(ed, "wifi", true)}${analyticsAttr(model.analyticsActions, "wifi")}>${siteGlyph("wifi", "qa-icon")}<span class="qa-label">${copy("WI-FI")}</span></a>`;
 }
 

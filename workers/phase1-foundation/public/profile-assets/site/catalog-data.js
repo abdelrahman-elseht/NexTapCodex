@@ -6,8 +6,8 @@
   const CHIP_SIZE = 44;
   const OFFER_VARIANT = 'glass';
   // fixed UI copy: the prototype text as written; on an Arabic page the site data's copy map gives the Arabic (site-copy.ts)
-  // The embedded block is parsed once per page: every script that reads it (this file, cart.js, windows.js,
-  // services.js) shares globalThis.__nextapSiteData. Nothing changes the parsed object.
+  // The embedded block is parsed once per page: every script that reads it (this file, cart.js, windows.js and the
+  // others) shares globalThis.__nextapSiteData. Nothing changes the parsed object.
   const SITE_BLOCK = typeof document !== 'undefined' ? document.getElementById('nextap-site-data') : null;
   const siteRaw = () => (globalThis.__nextapSiteData ??= JSON.parse(SITE_BLOCK.textContent));
   const SITE_COPY = SITE_BLOCK ? siteRaw().copy || {} : {};

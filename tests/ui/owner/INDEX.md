@@ -3,6 +3,7 @@
 Parent: [UI test index](../INDEX.md). This folder owns focused owner browser-side boundary tests for owner feature transport and screen behavior.
 
 It excludes Worker route/domain acceptance, shared runtime tests, and cross-role browser journeys owned by the integration suite.
+- `page-words-editors.test.tsx`: Button and title text and the Book now picker (built-in words equal the page's own copy, blank boxes store nothing, Done checks match the server, boxes per target, the live example equals the link the page builds).
 - `live-editor-contract.test.ts`: bridge message parsing, sparse draft normalization, offer form conversion, and publish issue mapping for the live editor.
 - `order-history.test.tsx`: one row of the on-phone order history (table, delivery with number and address, Done/Stamped and Check marks, Arabic words), and the "saved only on this phone" note (last download, keep status and its undo, wording per iPhone, Android and computer, the iPhone tab warning, Arabic).
 - `counter-ring-host.test.tsx`: counter mode screens (paused bar after reopening, full-screen ring with one button, order list after silencing, Arabic words).

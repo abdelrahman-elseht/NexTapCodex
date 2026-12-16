@@ -4,10 +4,11 @@
 // the customer page's own message builder (public/profile-assets/site/cart-order.js, which the example matches; tested).
 import type { VisitorMessageKey, VisitorMessages } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
 import { SITE_MESSAGE_DEFAULTS } from "@/workers/phase1-foundation/src/profile-ui/site/site-messages";
+import { fillCtaTemplate } from "@/workers/phase1-foundation/src/domain/profile-cta";
 
 export type MessagePart = { key: VisitorMessageKey; en: string; ar: string; long?: boolean };
 
-/** The Book now message: one text with {business} and {service}. */
+/** The Book now message: one text with {business} {service} {price} {branch} {link} (domain/profile-cta.ts). */
 export const BOOK_NOW_PART: MessagePart = { key: "bookNow", en: "Book now message", ar: "رسالة زر الحجز", long: true };
 
 /** The order message, in the order its lines appear in WhatsApp. */
@@ -46,9 +47,9 @@ export function withPart(messages: VisitorMessages | undefined, key: VisitorMess
   return next;
 }
 
-/** The example Book now text, as services.js builds it. */
-export function exampleBookNow(words: Record<VisitorMessageKey, string>, businessName: string, service: string): string {
-  return words.bookNow.replace(/\{(business|service)\}/g, (_, key: string) => (key === "business" ? businessName : service));
+/** The example Book now text, as the page builds it at publish (domain/profile-cta.ts fillCtaTemplate). */
+export function exampleBookNow(words: Record<VisitorMessageKey, string>, businessName: string, service: string, language: "en" | "ar" = "en", price = ""): string {
+  return fillCtaTemplate(words.bookNow, language, { business: businessName, title: service, price, branch: "", link: "" });
 }
 
 /** Sample delivery order: what the example message shows besides the owner's words. */

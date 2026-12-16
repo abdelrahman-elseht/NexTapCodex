@@ -25,6 +25,10 @@ import { siteMessages } from "./site-messages";
 import { siteShareMetaTags } from "./site-share-meta";
 import { siteFirstScreenPreloads, siteRevealPreloads } from "./site-reveal-preloads";
 import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
+import { labelCopy, type LabelGroup } from "../../domain/profile-labels";
+
+/** The renamed words the page's scripts and its static overlay screens use; titles and home buttons are in the server markup. */
+const SCRIPT_LABEL_GROUPS: readonly LabelGroup[] = ["menu", "cart"];
 
 const siteAssetBase = "/profile-assets/site";
 
@@ -183,7 +187,9 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   // The demo catalog carries both languages on both pages, as a published catalog does, so a cart saved on one page
   // still counts on the other (the cart matches a saved option by the other language's label).
   const base = language === "ar" ? siteDataFixtureAr : siteDataFixtureEn;
-  const copy = language === "ar" ? SITE_COPY_AR : {};
+  // The page's scripts look up the menu and cart words here; the owner's renamed ones win (domain/profile-labels.ts).
+  const ownCopy = labelCopy(model.labels, SCRIPT_LABEL_GROUPS);
+  const copy = Object.keys(ownCopy).length ? { ...(language === "ar" ? SITE_COPY_AR : {}), ...ownCopy } : language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
   const settings = siteCartSettings(model);
   // The business's own currency (EGP when the owner has not chosen one), shown in the page language; never the demo's.
@@ -201,7 +207,9 @@ function editorOverlays(overlays: string): string {
 }
 
 /** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
-export function renderSitePage(model: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null } = {}): string {
+export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null } = {}): string {
+  // The page's own address also fills the {link} placeholder of a Book now message (site-cta.ts).
+  const model = options.pageUrl && !input.pageUrl ? { ...input, pageUrl: options.pageUrl } : input;
   const editor = options.editor === true;
   const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
@@ -214,7 +222,7 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
   const marks: EditorMarks = samples ? { on: true, samples: samples.sections, hidden: new Set() } : publicMarks;
   const sampleCatalog = editor && catalogEnabled && !(options.catalog?.products.length);
   const catalogLabel = language === "ar" ? `${model.businessName} ${copy("Catalog")}` : `${model.businessName} catalog`;
-  let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
+  let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, labelCopy(model.labels, SCRIPT_LABEL_GROUPS)).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
   if (editor) overlays = editorOverlays(overlays);
   if (!catalogEnabled) overlays = overlays.replace('<div class="page" id="page-catalog">', '<div class="page" id="page-catalog" hidden>')
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
