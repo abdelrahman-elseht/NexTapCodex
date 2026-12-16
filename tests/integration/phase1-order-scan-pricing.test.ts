@@ -30,6 +30,7 @@ const catalog = { categories: [{ id: "c1" }], products: [
     options: [{ title: { en: "Size", ar: "الحجم" }, values: [{ label: { en: "Small", ar: "صغير" } }, { label: { en: "Large", ar: "كبير" }, priceMinorDelta: 700 }] }] },
   { id: "croissant", title: { en: "Croissant", ar: "كرواسون" }, priceMinor: 2400, categoryIds: ["c1"], soldOutUntilUtc: later },
   { id: "hidden-flat", title: { en: "Flat white" }, priceMinor: 100, categoryIds: ["c1"], visible: false },
+  { id: "retired", title: { en: "Retired cake" }, priceMinor: 900, categoryIds: ["c1"], visible: false },
 ] };
 const profile = { orderCharges: { onsite: { taxPercent: 14 } } };
 
@@ -129,12 +130,22 @@ describe("cashier scan of an order code, priced by the server", () => {
     expect(JSON.parse(new TextDecoder().decode(formatPagerPayload(message)))).toMatchObject({ items: [{ n: "Flat white", p: 3800 }, { n: "Croissant", x: "sold_out" }], pr: { t: 4332 } });
   });
 
-  it("flags a line no menu item has as not on the menu (gone)", async () => {
+  it("flags a line no menu item has as not_on_menu, not as gone", async () => {
     const refused = await scan({ items: [{ name: "Pizza", quantity: 1 }, { name: "Flat white", quantity: 1 }] });
     expect(refused.status).toBe(409);
     const body = await refused.json() as { lines: Array<{ name: string; problem?: string }> };
-    expect(body.lines[0]).toEqual({ name: "Pizza", quantity: 1, problem: "gone" });
+    expect(body.lines[0]).toEqual({ name: "Pizza", quantity: 1, problem: "not_on_menu" });
     expect(await sent()).toHaveLength(0);
+  });
+
+  it("keeps gone for an item the page has but no longer shows, and sends not_on_menu on to the staff phones", async () => {
+    const preview = await scan({ items: [{ name: "Retired cake", quantity: 1 }, { name: "Pizza", quantity: 1 }], preview: true });
+    expect((await preview.json() as { lines: Array<{ problem?: string }> }).lines.map((line) => line.problem)).toEqual(["gone", "not_on_menu"]);
+    const confirmed = await scan({ items: [{ name: "Pizza", quantity: 1 }], confirmFlagged: true });
+    expect(confirmed.status).toBe(201);
+    expect((await sent()).at(-1)!.items).toEqual([{ name: "Pizza", quantity: 1, problem: "not_on_menu" }]);
+    const { formatPagerPayload } = await vi.importActual<typeof PagerPush>("../../workers/phase1-foundation/src/domain/pager-push");
+    expect(JSON.parse(new TextDecoder().decode(formatPagerPayload((await sent()).at(-1)!))).items).toEqual([{ n: "Pizza", q: 1, x: "not_on_menu" }]);
   });
 
   it("matches a line in Arabic, its choice too", async () => {

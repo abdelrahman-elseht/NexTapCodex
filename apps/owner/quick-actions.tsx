@@ -1,7 +1,8 @@
 // Owner "Quick actions" menu: a button in the context bar on wider screens, and a floating round button on phones so it
 // stays in thumb reach without crowding the bar. This file owns the trigger button; the menu and its entries live in
 // quick-actions-menu.tsx and load after first paint (apps/shared/deferred-menu.tsx). Routes live in workspace.tsx.
-import { cloneElement } from "react";
+// The floating button is hidden while a text field, text area or select has focus, so it never covers what is being typed.
+import { cloneElement, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { deferredMenu } from "@/apps/shared/deferred-menu";
@@ -46,16 +47,39 @@ export function quickActionsTrigger(locale: "en" | "ar", floating: boolean) {
   return { button, content };
 }
 
+const NON_TEXT_INPUTS = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
+
+/** True when the element is one the on-screen keyboard types into (or a select), not a checkbox, button or the page. */
+export function isTypingField(target: unknown): boolean {
+  const element = target as { tagName?: string; type?: string; isContentEditable?: boolean } | null;
+  if (!element || typeof element.tagName !== "string") return false;
+  const tag = element.tagName.toUpperCase();
+  if (tag === "INPUT") return !NON_TEXT_INPUTS.has(String(element.type ?? "text").toLowerCase());
+  return tag === "TEXTAREA" || tag === "SELECT" || element.isContentEditable === true;
+}
+
+/** Tells `onChange` whether a typing field has focus: true on focusin into one, false once focus leaves it (or moves to a non-field). Returns the stop function. */
+export function watchTyping(target: Pick<Document, "addEventListener" | "removeEventListener">, onChange: (typing: boolean) => void): () => void {
+  const focusin = (event: Event) => onChange(isTypingField(event.target));
+  const focusout = (event: Event) => onChange(isTypingField((event as FocusEvent).relatedTarget));
+  target.addEventListener("focusin", focusin);
+  target.addEventListener("focusout", focusout);
+  return () => { target.removeEventListener("focusin", focusin); target.removeEventListener("focusout", focusout); };
+}
+
 const DeferredQuickActions = deferredMenu<QuickActionsProps>(
   () => import("./quick-actions-menu"),
 );
 
 export function QuickActions(props: QuickActionsProps) {
   const trigger = quickActionsTrigger(props.locale, props.floating ?? false);
-  return (
+  const [typing, setTyping] = useState(false);
+  useEffect(() => (props.floating ? watchTyping(document, setTyping) : undefined), [props.floating]);
+  const button = (
     <DeferredQuickActions
       {...props}
       placeholder={cloneElement(trigger.button, undefined, trigger.content)}
     />
   );
+  return props.floating ? <div className={typing ? "hidden" : undefined}>{button}</div> : button;
 }

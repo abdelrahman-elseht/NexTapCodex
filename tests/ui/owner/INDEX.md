@@ -10,6 +10,8 @@ It excludes Worker route/domain acceptance, shared runtime tests, and cross-role
 - `feature-gate.test.tsx`: every plan feature locked below its tier and open from it, the same tiers as the Worker, and what FeatureGate shows while loading, locked and open (menu and loyalty screens).
 - `tier-test-fixes.test.tsx`: fixes from the Dec 15 tier test pass (staff phone setup lock, pager screen while the plan loads and on tier 2, the phone Edit button, room under the quick-actions button).
 - `test-pass-fixes.test.tsx`: fixes from the Dec 12 phone test pass (update bar at the bottom, Schedules editor closed on open, plain labels for roles, media, errors, page access and invite results, the action menu listing every menu page, and analytics numbers).
+- `quick-actions-typing.test.ts`: the floating + button hides while a text field, text area or select has focus and returns on blur.
+- `order-text.test.tsx`: long item names wrap whole on the staff order card; a scanned line not on the menu says so (English and Arabic).
 - `quick-actions.test.ts`: the + quick actions follow the screen (own entries per screen, none for the screen itself, pager screens hidden off in-store pages, every pressed control marked on a screen) and the Media library names each photo by the spot it was cropped for.
 - `schedule-time.test.ts`: schedule date pickers in the page's time zone (Cairo winter and summer, a clock-change day, bad input).
 - `category-photo.test.tsx`: the category chip photo field (picker on each category, EN and AR copy, product-photo library with one crop, remove, save payload).
