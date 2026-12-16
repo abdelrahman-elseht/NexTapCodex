@@ -1,4 +1,5 @@
-// Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches): connect this browser, list, remove, and test ring.
+// Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches): connect this browser, list, remove, and test ring;
+// below tier 4, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
 // Owns the pager device screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/apps/shared/components/ui/badge";
@@ -37,6 +38,7 @@ import { LateMinutesChoice } from "../counter-ring/late-minutes-choice";
 import { OrderLimitsChoice } from "../counter-ring/order-limits-choice";
 import { FeatureLock, lockedTier, usePlanFeatures } from "../plan-features";
 import { ringCopy } from "../counter-ring/copy";
+import { KeepWithinPlan } from "../keep-within-plan";
 
 type Notice = { text: string; error: boolean };
 type Busy = "connect" | "remove" | "test" | "tables" | "device" | null;
@@ -359,6 +361,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         </p>
       )}
       <div className="grid gap-4">
+        {!planLoading && staffLock !== null && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void fetchDevices()} />}
         <Frame title={t.thisBrowser}>
           <div className="grid justify-items-start gap-3">
             {support && supportText[support] && (

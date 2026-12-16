@@ -102,5 +102,10 @@ export async function upsertPagerSubscription(db: D1Database, input: {
 }
 
 export async function deletePagerSubscription(db: D1Database, pageId: string, id: string): Promise<void> {
-  await db.prepare("DELETE FROM pager_push_subscriptions WHERE page_id=? AND id=?").bind(pageId, id).run();
+  await pagerSubscriptionDelete(db, pageId, id).run();
+}
+
+/** The delete as a statement, for a batch (domain/staff-plan-keep.ts). */
+export function pagerSubscriptionDelete(db: D1Database, pageId: string, id: string) {
+  return db.prepare("DELETE FROM pager_push_subscriptions WHERE page_id=? AND id=?").bind(pageId, id);
 }

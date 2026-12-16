@@ -162,6 +162,78 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie })).status).toBe(200);
   });
 
+  it("after a move down to tier 3, the owner keeps one of each and the rest can no longer sign in or ring (owner, Dec 16)", async () => {
+    // a tier 4 café: 2 cashiers, 2 managers, 3 counter phones (one linked to order alerts) and 2 phones connected in the owner app
+    const { cookie: first, mona, omar } = await lockedPhone();
+    const sara = (await json(await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555" } }))).id as string;
+    const hany = (await json(await call(settings + "/cashiers", { body: { name: "Hany", role: "manager", pin: "4444" } }))).id as string;
+    const cookieOf = (response: Response) => /nextap_counter=([^;]+)/.exec(response.headers.get("set-cookie") ?? "")![1]!;
+    const second = cookieOf(await call(settings + "/counter-phones", { body: { label: "Bar" } }));
+    const third = cookieOf(await call(settings + "/counter-phones", { body: { label: "Terrace" } }));
+    expect((await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie: second })).status).toBe(200);
+    expect((await call(counter + "/pager-device", { body: { endpoint: "https://push.example.test/bar", keys: { p256dh: "BKey_5", auth: "auth_5" } }, cookie: second })).status).toBe(200);
+    await DB.batch(["a", "b"].map((name, n) => DB.prepare(`INSERT INTO pager_push_subscriptions (id,page_id,endpoint,p256dh,auth,created_at,updated_at)
+      VALUES (?,'loyal-branch',?,'BKey_6','auth_6',?,'now')`).bind("device-" + name, "https://push.example.test/device-" + name, `2026-12-0${n + 1}T09:00:00Z`)));
+    const credentials = { publicKey: "x", privateKey: "x", subject: "mailto:test@example.test" };
+    const tried = async () => { pagerPublicKeyCacheBust(); const r = await sendPager(DB, "loyal-branch", { kind: "test" }, credentials, async () => new Response(null, { status: 201 })); return r.delivered + r.failed; };
+    expect(await tried()).toBe(3);
+    // tier 4 is within its limits: no card, and nothing to remove
+    expect((await json(await call(settings + "/keep-staff"))).over).toBe(false);
+    expect(await json(await call(settings + "/keep-staff", { body: { counterPhones: [], staff: [], devices: [] } }))).toEqual({ error: "staff_within_plan" });
+
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    const listed = await json(await call(settings + "/keep-staff"));
+    expect(listed.over).toBe(true);
+    expect([listed.counterPhones.length, listed.cashiers.length, listed.managers.length, listed.devices.length]).toEqual([3, 2, 2, 2]);
+    const front = (listed.counterPhones as Array<{ id: string; label: string }>).find((phone) => phone.label === "Front counter")!.id;
+    const others = (listed.counterPhones as Array<{ id: string }>).map((phone) => phone.id).filter((id) => id !== front);
+    // a keep-list still over the plan
+    const over = await call(settings + "/keep-staff", { body: { counterPhones: [front, others[0]], staff: [mona, omar], devices: ["device-a"] } });
+    expect(over.status).toBe(409);
+    expect(await over.json()).toEqual({ error: "keep_over_plan_limit", feature: "staffExtras", requiredTier: 4 });
+    expect((await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: [mona, omar, sara], devices: [] } })).status).toBe(409);
+    // another business's ids
+    await DB.batch([
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('other-business','Other','T3','now','now')"),
+      DB.prepare("INSERT INTO counter_cashiers (id,business_id,name,role,pin_salt,pin_hash,created_at,updated_at) VALUES ('other-cashier','other-business','Zed','cashier',?,?,'now','now')")
+        .bind("s".repeat(32), "h".repeat(64)),
+    ]);
+    const foreign = await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: ["other-cashier", omar], devices: [] } });
+    expect(foreign.status).toBe(404);
+    expect(await foreign.json()).toEqual({ error: "staff_not_found" });
+    // a collaborator with page edit access is not the owner
+    await DB.batch([
+      DB.prepare(`INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('loyal-collab-id','https://owner.cloudflareaccess.com','loyal-collab','loyal-collab@example.test','loyal-collab@example.test','now','now')`),
+      DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('loyal-collab-member','loyal-collab-id','loyal-business','staff',1,'now','now')"),
+      ...["page:read", "page:edit"].map((capability) => DB.prepare(`INSERT INTO owner_page_grants (membership_id,business_id,page_id,capability,active,revision,updated_at)
+        VALUES ('loyal-collab-member','loyal-business','loyal-branch',?,1,1,'now')`).bind(capability)),
+    ]);
+    const collaborator = { ...headersFor("loyal-collab"), "x-owner-page-grant-revision": "1" };
+    for (const method of ["GET", "POST"]) {
+      const refused = await call(settings + "/keep-staff", { method, headers: collaborator, ...(method === "POST" ? { body: { counterPhones: [front], staff: [mona, omar], devices: ["device-a"] } } : {}) });
+      expect(refused.status, method).toBe(403);
+      expect(await json(refused)).toEqual({ error: "owner_only" });
+    }
+    // keeping a counter phone but no manager would leave nobody to take it out of cashier mode
+    expect(await json(await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: [mona], devices: ["device-a"] } }))).toEqual({ error: "manager_pin_required" });
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM counter_locks WHERE revoked_at IS NULL").first("n")).toBe(3);
+
+    // keep 1 / 1 / 1 and one connected phone: the rest goes in one call
+    expect(await json(await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: [mona, omar], devices: ["device-a"] } }))).toEqual({ removed: 5 });
+    expect((await json(await call(settings + "/keep-staff"))).over).toBe(false);
+    for (const cookie of [second, third]) expect(await json(await call(counter + "/state", { cookie }))).toEqual({ error: "counter_required" });
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie: first })).status).toBe(200);
+    // back on tier 4 the removed staff and phones stay removed: their PINs no longer sign in, only the kept connected phone rings
+    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    for (const [cashierId, pin] of [[hany, "4444"], [sara, "5555"]]) {
+      expect(await json(await call(counter + "/sign-in", { body: { cashierId, pin }, cookie: first }))).toEqual({ error: "cashier_not_found" });
+    }
+    expect(await tried()).toBe(1);
+    expect((await DB.prepare("SELECT id FROM pager_push_subscriptions").all<{ id: string }>()).results.map((row) => row.id)).toEqual(["device-a"]);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM counter_cashiers WHERE business_id='loyal-business' AND active=1").first("n")).toBe(2);
+  });
+
   it("keeps program defaults, refuses duplicate cashier names and PINs, and needs a manager before cashier mode", async () => {
     const empty = await json(await call(settings + "/settings"));
     expect(empty.program).toMatchObject({ enabled: false, stampsNeeded: 8, cooldownMinutes: 30 });

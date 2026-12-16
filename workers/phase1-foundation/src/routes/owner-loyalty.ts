@@ -1,11 +1,12 @@
 // Owns the owner's loyalty and cashier-mode settings routes: the program, cashiers and their PINs, phones in cashier mode
-// (turning this phone on, turning another off), the daily view, removing a guest's card on request, and the owner app's
-// one-tap order stamp and private card link. A phone in
+// (turning this phone on, turning another off), choosing what to keep after a move below tier 4 (keep-staff), the daily
+// view, removing a guest's card on request, and the owner app's one-tap order stamp and private card link. A phone in
 // cashier mode cannot reach these (routes/owner-counter.ts gate). Rules live in domain/loyalty.ts and domain/counter.ts.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
+import { keepWithinPlan, staffOverPlan } from "../domain/staff-plan-keep";
 import { getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
 import { cardRound } from "../domain/loyalty-history";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
@@ -122,6 +123,31 @@ router.delete(owner + "/counter-phones/:lockId", async (context) => {
   if (denied) return denied;
   if (!await revokeLock(context.env.DB, businessOf(context), context.req.param("lockId") ?? "", new Date().toISOString())) return context.notFound();
   return context.body(null, 204);
+});
+
+/** Choosing what to keep after a move below tier 4 is the owner's, on any tier (it only removes), like turning a phone off. */
+async function keepAccess(context: OwnerContext): Promise<{ denied: Response } | { basic: boolean }> {
+  const access = await branchAccess(context);
+  if ("denied" in access) return access;
+  const denied = await requireBusinessOwner(context);
+  return denied ? { denied } : { basic: !tierHasFeature(access.planTier, "staffExtras") };
+}
+
+// The counter phones, cashiers, managers and this page's connected phones, and whether the business is over its plan's
+// staff limits (the owner app's "Choose what to keep" card; domain/staff-plan-keep.ts).
+router.get(owner + "/keep-staff", async (context) => {
+  const access = await keepAccess(context);
+  if ("denied" in access) return access.denied;
+  return context.json(await staffOverPlan(context.env.DB, businessOf(context), context.req.param("pageId") ?? "", access.basic));
+});
+
+// Keeps the chosen ids and removes the rest of each list over the plan, in one batch.
+router.post(owner + "/keep-staff", async (context) => {
+  const access = await keepAccess(context);
+  if ("denied" in access) return access.denied;
+  const ids = z.array(z.string().min(1).max(64)).max(100);
+  const body = await input(context, z.object({ counterPhones: ids, staff: ids, devices: ids }).strict());
+  return context.json(await keepWithinPlan(context.env.DB, { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "" }, body, new Date().toISOString(), access.basic));
 });
 
 router.get(owner + "/summary", async (context) => {

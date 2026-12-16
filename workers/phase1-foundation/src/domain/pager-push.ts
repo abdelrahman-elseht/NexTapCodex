@@ -92,7 +92,8 @@ export async function sendPager(db: D1Database, pageId: string, message: PagerMe
 
 /** Below tier 4 (no staff extras) one phone rings for every order, with no waiter section: the cashier phone (tier 3's one
  *  counter phone, owner Dec 16) when there is one, else the first phone connected. A café that moved down keeps its other
- *  phones and sections saved, and they ring again if it moves back up. */
+ *  phones and sections saved until the owner chooses what to keep (domain/staff-plan-keep.ts); until then they ring again
+ *  if it moves back up, and a phone removed by that choice must be connected again. */
 export function phonesForTier<T extends { tables: string | null; createdAt?: string; planTier?: string | null; counterLockId?: string | null }>(rows: readonly T[]): T[] {
   if (!rows.length || tierHasFeature(rows[0]!.planTier, "staffExtras")) return [...rows];
   const counter = rows.filter((row) => row.counterLockId);

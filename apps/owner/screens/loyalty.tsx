@@ -1,6 +1,7 @@
 // Owns the owner's "Loyalty stamps" screen: the program (on/off, stamps per free item, wording, minutes between stamps,
 // a cashier's daily cap), cashiers and their PINs, turning cashier mode on for this phone or off for another, the daily
-// view, and removing a guest's card on request. Requests go to routes/owner-loyalty.ts; rules live in the Worker.
+// view, removing a guest's card on request, and (below tier 4, when over the plan) the "Choose what to keep" card
+// (../keep-within-plan.tsx). Requests go to routes/owner-loyalty.ts; rules live in the Worker.
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -11,6 +12,7 @@ import type { ContextProps } from "../types";
 import { FeatureGateView, lockedTier, usePlanFeatures, type PlanFeatureState } from "../plan-features";
 import { pageLoyalty } from "@/workers/phase1-foundation/src/domain/loyalty-page-line";
 import { typedDigits, type Program } from "./counter/counter-api";
+import { KeepWithinPlan } from "../keep-within-plan";
 
 /** tables: a waiter's tables ("1-5,8"); null for a cashier who takes every table. */
 type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null; tables?: string | null };
@@ -194,6 +196,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
           "هاتف واحد على الكاونتر يسجّل فيه الكاشير برقم سري ويستلم تنبيهات الطلبات، بعيدًا عن حسابك. أختام الولاء متوفرة في الباقة ٤.") : tr("Guests collect stamps by phone number at the counter. No SMS is sent; only the last 3 digits are shown to cashiers.",
           "يجمع الضيوف الأختام برقم الهاتف عند الكاشير. لا تُرسل رسائل؛ يرى الكاشير آخر ٣ أرقام فقط.")} />
       {errorAt("top")}
+      {!extras && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void load()} />}
 
       {!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Program", "البرنامج")}>
         <h2 className="font-semibold">{tr("Program", "البرنامج")}</h2>

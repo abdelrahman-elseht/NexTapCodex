@@ -39,7 +39,8 @@ async function pinTaken(db: D1Database, businessId: string, pin: string, exceptI
 /**
  * Tier 3 cashier (owner, Dec 16, job 7 call 7): one cashier PIN and one manager PIN (to take the phone out of cashier mode)
  * on one counter phone, with no waiter tables. More staff, sections and phones stay tier 4 staff extras. A café that moved
- * down from tier 4 keeps its other staff saved; only the first cashier and the first manager can sign in until it moves back.
+ * down from tier 4 keeps its other staff saved, and only the first cashier and the first manager can sign in, until the
+ * owner chooses what to keep (domain/staff-plan-keep.ts, owner Dec 16): the rest are then removed for good.
  */
 export const BASIC_STAFF = { perRole: 1, phones: 1 } as const;
 
@@ -91,8 +92,13 @@ export async function updateCashier(db: D1Database, businessId: string, id: stri
   // A waiter's new tables reach the phones they are signed in on at once.
   if (input.tables !== undefined) statements.push(db.prepare(`UPDATE pager_push_subscriptions SET tables=?, updated_at=? WHERE counter_lock_id IN
     (SELECT id FROM counter_locks WHERE business_id=? AND cashier_id=? AND revoked_at IS NULL)`).bind(input.tables, now, businessId, id));
-  if (input.active === false || input.role === "cashier") statements.push(db.prepare("UPDATE counter_locks SET cashier_id=NULL, cashier_since=NULL WHERE business_id=? AND cashier_id=?").bind(businessId, id));
+  if (input.active === false || input.role === "cashier") statements.push(signOutEverywhere(db, businessId, id));
   await db.batch(statements);
+}
+
+/** Signs a cashier out of every locked phone (they were removed, or are no longer a manager). */
+export function signOutEverywhere(db: D1Database, businessId: string, cashierId: string) {
+  return db.prepare("UPDATE counter_locks SET cashier_id=NULL, cashier_since=NULL WHERE business_id=? AND cashier_id=?").bind(businessId, cashierId);
 }
 
 export async function hasActiveManager(db: D1Database, businessId: string): Promise<boolean> {
@@ -130,17 +136,23 @@ export async function listLocks(db: D1Database, businessId: string) {
 /** Turns a staff phone off. Its order alerts go with it (job 7, Dec 15: a removed phone kept ringing, as its push
  *  subscription stayed on the page); sendPager also skips any subscription whose lock is revoked. */
 export async function revokeLock(db: D1Database, businessId: string, lockId: string, now: string): Promise<boolean> {
-  const [revoked] = await db.batch([
-    db.prepare("UPDATE counter_locks SET revoked_at=? WHERE id=? AND business_id=? AND revoked_at IS NULL RETURNING page_id AS pageId").bind(now, lockId, businessId),
-    db.prepare(`DELETE FROM pager_push_subscriptions WHERE counter_lock_id=? AND EXISTS
-      (SELECT 1 FROM counter_locks WHERE id=? AND business_id=? AND revoked_at=?)`).bind(lockId, lockId, businessId, now),
-  ]);
+  const [revoked] = await db.batch(revokeLockStatements(db, businessId, lockId, now));
   const pageId = (revoked?.results as Array<{ pageId: string }> | undefined)?.[0]?.pageId;
   if (!pageId) return false;
   // sendPager keeps each page's phone list for 60 s per Worker instance: this instance's list is cleared now, another
   // instance's may still ring the removed phone for up to a minute
   pagerPublicKeyCacheBust(pageId);
   return true;
+}
+
+/** revokeLock's two writes, for a caller that turns off several phones in one batch (domain/staff-plan-keep.ts); the
+ *  caller clears each page's phone list (pagerPublicKeyCacheBust) afterwards. */
+export function revokeLockStatements(db: D1Database, businessId: string, lockId: string, now: string) {
+  return [
+    db.prepare("UPDATE counter_locks SET revoked_at=? WHERE id=? AND business_id=? AND revoked_at IS NULL RETURNING page_id AS pageId").bind(now, lockId, businessId),
+    db.prepare(`DELETE FROM pager_push_subscriptions WHERE counter_lock_id=? AND EXISTS
+      (SELECT 1 FROM counter_locks WHERE id=? AND business_id=? AND revoked_at=?)`).bind(lockId, lockId, businessId, now),
+  ];
 }
 
 /**
