@@ -140,3 +140,30 @@ export function withTranslation(model: ProfileModel, field: TranslatableField, l
 export function missingCount(model: ProfileModel, fields: TranslatableField[], language: PageLanguage): number {
   return fields.filter((field) => sourceText(model, field).trim() && !translatedText(model, field, language).trim()).length;
 }
+
+/** The language guests see (first, with both on): the owner's choice, else the language the page is written in. */
+export function guestLanguageOf(model: ProfileModel): PageLanguage {
+  return model.guestLanguage === "en" || model.guestLanguage === "ar" ? model.guestLanguage : model.language;
+}
+
+/** True when guests can see the language the page is not written in: both are on, or the owner chose that one. */
+export function secondTextShown(model: ProfileModel): boolean {
+  return model.languageSwitch === true || guestLanguageOf(model) !== model.language;
+}
+
+const SINGLE_SECTIONS = ["profile-hero", "update", "about", "payment-options"];
+const CARD_SECTIONS: ReadonlyArray<[section: string, key: string]> = [["services", "services"], ["reviews", "testimonials"], ["branches", "branches"], ["faq", "faqs"]];
+
+/** How many texts guests can see on the page with nothing in `language` yet (hidden sections left out). */
+export function pageMissingCount(model: ProfileModel, language: PageLanguage): number {
+  const hidden = new Set(Array.isArray(model.hiddenSections) ? model.hiddenSections : []);
+  const shown = (section: string) => section === "profile-hero" || !hidden.has(section);
+  const fields = [
+    ...SINGLE_SECTIONS.filter(shown).flatMap((section) => translatableFields(model, section, null)),
+    ...CARD_SECTIONS.filter(([section]) => shown(section)).flatMap(([section, key]) => {
+      const list = model[key];
+      return (Array.isArray(list) ? list : []).flatMap((_, index) => translatableFields(model, section, index));
+    }),
+  ];
+  return missingCount(model, fields, language);
+}

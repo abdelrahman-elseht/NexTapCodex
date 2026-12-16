@@ -12,6 +12,7 @@ import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../do
 import { republishLivePage } from "../domain/schedule-republish";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
+import { missingLanguageCount } from "../domain/localized-text";
 import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, revision, type OwnerContext } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -62,6 +63,23 @@ router.get(owner + "/slug-change-requests", async (context) => {
     FROM slug_change_requests WHERE business_id=? AND page_id=? ORDER BY created_at DESC`)
     .bind(context.req.param("businessId"), context.req.param("pageId")).all();
   return context.json({ requests: rows.results ?? [] });
+});
+
+/** Menu items guests can see, and categories, with no name in each language, for the owner's guest-language choice (none without a menu).
+ * Read-only and read by the page editor, so it takes the editor's page-read check, as /preview/catalog.json does. */
+router.get(owner + "/catalog/language-gaps", async (context) => {
+  const denied = await authorizeOwnerPreview(context);
+  if (denied) return denied;
+  const none = { products: { en: 0, ar: 0 }, categories: { en: 0, ar: 0 } };
+  const businessId = context.req.param("businessId") ?? "";
+  if (!(await getBusinessEntitlements(context.env.DB, businessId)).catalog) return context.json(none);
+  const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch((error: unknown) => {
+    if (error instanceof DomainError) return null;
+    throw error;
+  });
+  if (!catalog) return context.json(none);
+  const count = (items: ReadonlyArray<{ title: Record<string, string> }>) => ({ en: missingLanguageCount(items, "en"), ar: missingLanguageCount(items, "ar") });
+  return context.json({ products: count(catalog.products.filter((product) => product.visible)), categories: count(catalog.categories) });
 });
 
 router.put(owner + "/catalog/option-groups/:optionGroupId", async (context) => {

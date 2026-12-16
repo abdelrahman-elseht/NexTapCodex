@@ -1,5 +1,6 @@
 // Owns the "Arabic text" / "English text" button at the top of a section editor and the morph window it opens from.
-// Shown only when the owner turned on the page's language switch and the section has text to translate. The panel and
+// Shown only when guests can see the language the page is not written in (both languages on, or the owner chose the other
+// one) and the section has text to translate. The panel and
 // its word lists load only when the button is first pressed (translate-panel.tsx), so editing stays as light as before.
 // Excludes the panel itself and which fields a section has (translation-fields.ts).
 import { lazy, Suspense, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import type { PreviewRect } from "../bridge-messages";
 import { pick } from "../copy";
 import type { EditorProps } from "../editors/types";
 import { MorphDialog } from "../morph-dialog";
-import { missingCount, otherLanguage, translatableFields } from "./translation-fields";
+import { missingCount, otherLanguage, secondTextShown, translatableFields } from "./translation-fields";
 
 const TranslatePanel = lazy(() => import("./translate-panel"));
 
@@ -23,7 +24,7 @@ export function TranslateButton({ section, ctx, model, index, onChange }: Editor
   const [origin, setOrigin] = useState<PreviewRect | null>(null);
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  if (model.languageSwitch !== true) return null;
+  if (!secondTextShown(model)) return null;
   const fields = translatableFields(model, section, index);
   if (!fields.length) return null;
   const target = otherLanguage(model.language);

@@ -177,6 +177,8 @@ export interface BusinessProfileViewModel {
   quickActionsPerRow?: number;
   /** The owner's language-switch setting as saved in the draft (domain/profile-translations.ts languageSwitchOn). */
   languageSwitch?: boolean;
+  /** The language guests see (first, with the switch on), when the owner chose the other one from `language`. */
+  guestLanguage?: "en" | "ar";
   /** Set by whoever renders a page with the switch on: the address of the same page in the other language (site-language-switch.ts). */
   languageSwitchHref?: string;
 }

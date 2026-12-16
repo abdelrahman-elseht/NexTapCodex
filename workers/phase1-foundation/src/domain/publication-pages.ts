@@ -1,14 +1,15 @@
 // Owns rendering a publication's HTML: the page in its own language and, when the owner turned on the language switch,
 // the same page in the other language, each with its content-hashed site files; plus that second page's manifest entries
 // and R2 writes. The page is written at b/<slug>, the other language at b/<slug>/<language>, each linking to the other.
-// Off: one page, as before, with no switch and no second-language text.
+// Off: one page, as before, with no switch and no second-language text. The page at b/<slug> is in the language the owner
+// chose for guests (guestFirstProfile), which may be the other one from the language the page's text was written in.
 // Excludes the rest of a publish (publication.ts) and keeping b/<slug>/<language> in step with the live publication
 // (public-static-host.ts). Second-language text and its rules: profile-translations.ts.
 import type { Fetcher, R2Bucket } from "@cloudflare/workers-types";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { sha256Hex } from "./digests";
 import { DomainError } from "./errors";
-import { languageSwitchOn, otherLanguage, translatedProfile, withoutTranslations, type PageLanguage } from "./profile-translations";
+import { guestLanguageOf, languageSwitchOn, otherLanguage, rebasedProfile, translatedProfile, withoutTranslations, type PageLanguage } from "./profile-translations";
 import { writeAndVerify } from "./publication-media/derivatives";
 import { assetsSource, fingerprintSitePage, storeSiteAssets, type SiteAssetFile } from "./publication-site-assets";
 import { staticPageKey } from "./public-static-host";
@@ -27,6 +28,11 @@ export interface PageRenderInput {
   assets: Fetcher | undefined;
   /** The template's render with this publish's options; only the model and address differ between the two pages. */
   render: (model: BusinessProfileViewModel, pageUrl: string | null) => string;
+}
+
+/** The profile in the language guests see (first): the owner's Arabic, English or first-of-both choice. */
+export function guestFirstProfile<T extends { language: PageLanguage; direction: "ltr" | "rtl"; guestLanguage?: unknown }>(profile: T): T {
+  return rebasedProfile(profile, guestLanguageOf(profile));
 }
 
 async function renderOne(input: PageRenderInput, model: BusinessProfileViewModel, pageUrl: string | null): Promise<RenderedPage> {

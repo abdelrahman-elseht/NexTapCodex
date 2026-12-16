@@ -244,8 +244,33 @@ describe("static public host in R2", () => {
     expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: offRevision + 1, operationId: "static-5", idempotencyKey: "static-5" })).status).toBe(200);
     expect(await rawBucket.head("b/static-renamed/ar")).toBeNull();
     expect(await (await rawBucket.get("b/static-renamed"))!.text()).not.toContain("site-lang");
+    // Owner chose Arabic first (Dec 16): b/<slug> is the Arabic page, the English one moves to b/<slug>/en, and the
+    // page's own English text shows there. Then Arabic only: one Arabic page, no switch, no English copy.
+    const arFirstRevision = offRevision + 1;
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: arFirstRevision,
+      content: { ...bilingual, languageSwitch: true, guestLanguage: "ar" } })).status).toBe(200);
+    expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: arFirstRevision + 1, operationId: "static-6", idempotencyKey: "static-6" })).status).toBe(200);
+    const arabicFirst = await (await rawBucket.get("b/static-renamed"))!.text();
+    const englishSecond = await (await rawBucket.get("b/static-renamed/en"))!.text();
+    expect(arabicFirst).toContain('<html lang="ar" dir="rtl"');
+    expect(arabicFirst).toContain("نص عربي");
+    expect(arabicFirst).toContain('href="/b/static-renamed/en#lang"');
+    expect(englishSecond).toContain('<html lang="en"');
+    expect(englishSecond).not.toContain("نص عربي");
+    expect(englishSecond).toContain('href="/b/static-renamed#lang"');
+    expect(await rawBucket.head("b/static-renamed/ar")).toBeNull();
+    const arOnlyRevision = arFirstRevision + 1;
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: arOnlyRevision,
+      content: { ...bilingual, languageSwitch: false, guestLanguage: "ar" } })).status).toBe(200);
+    expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: arOnlyRevision + 1, operationId: "static-7", idempotencyKey: "static-7" })).status).toBe(200);
+    const arabicOnly = await (await rawBucket.get("b/static-renamed"))!.text();
+    expect(arabicOnly).toContain('<html lang="ar" dir="rtl"');
+    expect(arabicOnly).not.toContain("site-lang");
+    expect(await rawBucket.head("b/static-renamed/en")).toBeNull();
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: arOnlyRevision + 1,
+      content: { ...bilingual, guestLanguage: "fr" } })).status).toBe(422);
     // A bad translation block is refused.
-    const badRevision = offRevision + 1;
+    const badRevision = arOnlyRevision + 1;
     expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: badRevision,
       content: { ...bilingual, i18n: { fr: { businessName: "x" } } } })).status).toBe(422);
   });

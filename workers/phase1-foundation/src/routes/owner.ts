@@ -40,6 +40,7 @@ import { getDraftCatalogPreview, productImageIds, publishedShapeOfPreview } from
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { withSoldOut } from "../domain/catalog-sold-out";
 import { languageSwitchOn, otherLanguage, translatedProfile, withoutTranslations } from "../domain/profile-translations";
+import { guestFirstProfile } from "../domain/publication-pages";
 export { input, identifier, mediaAssetId, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
 type APIContext = Context<App>;
@@ -247,12 +248,12 @@ router.get(owner + "/preview", async (context) => {
       model.catalogMedia = await previewCatalogMedia(db, businessId,
         [...catalog.products.flatMap(productImageIds), ...offerMediaIds(unwrap(offerEffectsRead))], model.mediaBasePath);
     }
-    // Customer view with the language switch on shows the switch, and ?lang=<other> shows the page in the other language,
-    // exactly as the second page is published (domain/profile-translations.ts).
-    const pageLanguage = model.language;
-    const second = customer && languageSwitchOn(model) ? otherLanguage(pageLanguage) : null;
+    // Customer view shows the page in the language guests see first (the owner's choice); with the switch on it shows the
+    // switch, and ?lang=<other> shows the other language, exactly as publishing does (domain/publication-pages.ts).
+    const guest = customer ? guestFirstProfile(model) : model;
+    const second = customer && languageSwitchOn(guest) ? otherLanguage(guest.language) : null;
     const showSecond = second !== null && context.req.query("lang") === second;
-    const shown = showSecond ? translatedProfile(model, second) : withoutTranslations(model);
+    const shown = showSecond ? translatedProfile(guest, second) : withoutTranslations(guest);
     if (second) shown.languageSwitchHref = showSecond ? "?view=customer#lang" : `?view=customer&lang=${second}#lang`;
     return context.html(template.renderProfile(shown, { editor: !customer, catalog }), 200, { "cache-control": "private, no-store" });
   } catch {

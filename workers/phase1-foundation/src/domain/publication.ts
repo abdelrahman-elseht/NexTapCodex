@@ -19,7 +19,7 @@ import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
 import { resolveProfilePresentation } from "./profile-presentation";
 import { resolveQuickActionsPerRow } from "./profile-quick-actions";
 import { assetsSource, storeSiteAssets } from "./publication-site-assets";
-import { languagePageManifest, renderPublicationPages, storeLanguagePage } from "./publication-pages";
+import { guestFirstProfile, languagePageManifest, renderPublicationPages, storeLanguagePage } from "./publication-pages";
 import { mediaFileExtension, queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import {
@@ -398,7 +398,7 @@ function loadProfile(row: { json: string; language: "en" | "ar" }, mediaIds: Rea
     const partial = value as Partial<BusinessProfileViewModel>;
     if (partial.language !== undefined && partial.language !== "en" && partial.language !== "ar") throw new Error("invalid_profile");
     if (collectMediaIds(partial as BusinessProfileViewModel).some((id) => !mediaIds.has(id))) throw new DomainError("publication_media_reference_missing", 409);
-    const profile = withProfileDraftDefaults(partial, partial.language ?? row.language);
+    const profile = guestFirstProfile(withProfileDraftDefaults(partial, partial.language ?? row.language));
     return { ...profile, mediaBasePath, quickActionsPerRow: resolveQuickActionsPerRow(profile.quickActionsPerRow) };
   } catch (error) {
     if (error instanceof DomainError) throw error;

@@ -88,6 +88,9 @@ export type ProfileModel = {
   /** Shows the Arabic/English button on the page (off when unset). The other language's text sits beside each field as
    * `i18n: { en?: {...}, ar?: {...} }` (translations/translation-fields.ts; Worker: domain/profile-translations.ts). */
   languageSwitch?: boolean | undefined;
+  /** The language guests see (first, with the button on), when the owner chose the one the page is not written in.
+   * Unset: the page's own language (Worker: domain/profile-translations.ts guestLanguageOf). */
+  guestLanguage?: "en" | "ar" | undefined;
   [extra: string]: unknown;
 };
 

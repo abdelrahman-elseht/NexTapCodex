@@ -1,9 +1,10 @@
-// Owns the profile hero editor: business name, location, rating, open status, the Arabic/English button setting, logo, and cover.
+// Owns the profile hero editor: business name, location, rating, open status, the guest page language, logo, and cover.
 // Excludes saving (the dialog footer) and the name rule (validation.ts).
 import { Input } from "@/apps/shared/components/ui/input";
 import { pick, type Locale } from "../copy";
 import { PhotoPicker } from "./photo-picker";
-import { Field, RatingPicker, Segmented, SwitchRow } from "./controls";
+import { Field, RatingPicker, Segmented } from "./controls";
+import { GuestLanguageField } from "./guest-language";
 import type { EditorProps } from "./types";
 
 const STATUS_PRESETS: Record<Locale, string[]> = {
@@ -43,18 +44,7 @@ export function HeroEditor({ ctx, model, onChange }: EditorProps) {
         <span className="text-sm font-medium">{pick(locale, "Rating", "التقييم")}</span>
         <RatingPicker locale={locale} value={model.rating} onChange={(rating) => onChange({ ...model, rating })} />
       </div>
-      <div className="grid gap-1">
-        <SwitchRow
-          checked={model.languageSwitch === true}
-          onCheckedChange={(languageSwitch) => onChange({ ...model, languageSwitch })}
-          label={pick(locale, "Arabic and English button", "زر العربية والإنجليزية")}
-        />
-        <p className="text-xs text-muted-foreground">
-          {model.languageSwitch === true
-            ? pick(locale, "Visitors can switch your page's language. Write the other language with the button at the top of each section; anything left empty shows as it is.", "يمكن للزوار تبديل لغة صفحتك. اكتب اللغة الأخرى من الزر أعلى كل قسم، وما تتركه فارغًا يظهر كما هو.")
-            : pick(locale, "Off: your page shows in one language.", "مغلق: صفحتك تظهر بلغة واحدة.")}
-        </p>
-      </div>
+      <GuestLanguageField ctx={ctx} model={model} onChange={onChange} />
       <PhotoPicker ctx={ctx} slot="logo" label={pick(locale, "Logo", "الشعار")} image={model.logo} alt={model.businessName || "Logo"} onChange={(logo) => onChange({ ...model, logo })} />
       <PhotoPicker ctx={ctx} slot="cover" label={pick(locale, "Cover photo", "صورة الغلاف")} image={model.cover} alt={model.businessName || "Cover"} onChange={(cover) => onChange({ ...model, cover })} />
     </div>
