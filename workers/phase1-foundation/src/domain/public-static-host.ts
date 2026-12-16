@@ -1,6 +1,6 @@
 // Owns the static public host's files in PUBLIC_OUTPUT, whose R2 keys are the public URL paths: `b/<slug>` (the live page of
 // every slug a page has), `b/<slug>/en` or `b/<slug>/ar` (the same page in its second language when the owner turned the
-// language switch on; public-static-language.ts) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `b/<slug>/waiter` (its waiter scan page on tier 2 and up, profile-ui/site/waiter-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
+// language switch on; public-static-language.ts), each page's `/v` version file (public-static-version.ts) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `b/<slug>/waiter` (its waiter scan page on tier 2 and up, profile-ui/site/waiter-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
 // (`sw.js` and its routing script, the QR drawing script) and `b/404.html`, the not-available page for the host's 404 response (profile-ui/site/not-found-page.ts). Also purges a page's own URLs from the edge cache by URL.
 // Excludes rendering, publication activation (publication.ts), hashed site files (publication-site-assets.ts) and the
 // private-to-public photo copy (publication-media/derivatives.ts).
@@ -10,6 +10,7 @@
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
 import { languagePageOf, syncLanguagePages, type LanguagePage } from "./public-static-language";
+import { syncVersionFile } from "./public-static-version";
 import { freeItemPage } from "./loyalty-guest";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
@@ -128,6 +129,13 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
       });
       if (!written) raced = true;
     }
+    // Each slug's version file follows its page (written after it), and is purged with it: the guest's cheap "did the menu change" check.
+    const versionPaths: string[] = [];
+    for (const slug of state.slugs) {
+      const synced = await syncVersionFile(env.PUBLIC_OUTPUT, staticPageKey(slug), state.live, async () => await liveHtml(state.live!));
+      if (!synced.ok) raced = true;
+      if (synced.path) versionPaths.push(synced.path);
+    }
     // Only the second-language addresses that exist now, or existed until this sync, are purged.
     const languagePaths: string[] = [];
     for (const slug of state.slugs) {
@@ -144,7 +152,7 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
     const after = await readPageState(env.DB, pageId);
     if (!raced && after.live?.publicationId === state.live?.publicationId && after.slugs.join() === state.slugs.join()) {
       return [...state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`, `/${staticWaiterPageKey(slug)}`]),
-        ...languagePaths];
+        ...versionPaths, ...languagePaths];
     }
   }
   throw new Error("static_page_sync_raced");

@@ -10,6 +10,8 @@ const hex64 = "[a-f0-9]{64}";
 /** The URL paths a published page loads from the static host. Anything else in the bucket is never served from here. */
 const publicPaths = [
   /^\/b\/[^/]+(?:\/(?:free|en|ar))?$/,
+  // a page's version file (public-static-version.ts), read by the open page's menu-refresh.js
+  /^\/b\/[^/]+(?:\/(?:en|ar))?\/v$/,
   /^\/media\/[A-Za-z0-9_%./-]+\.(?:avif|webp|jpg)$/,
   /^\/catalogs\/[A-Za-z0-9_.-]+\/(?:current|[a-f0-9]{64})\.json$/,
   new RegExp(`^/publications/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/v\\d+/wifi-qr/${hex64}\\.svg$`),

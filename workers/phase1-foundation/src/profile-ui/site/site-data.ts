@@ -124,6 +124,8 @@ export interface SiteData {
   waiter?: 1;
   /** Business values for the Vodafone and Wi-Fi windows and the empty cart (site-page-data.ts); absent in the demo fixture. */
   page?: SitePageData;
+  /** Menu version of a published page (site-version.ts): the token its `/v` file holds, so menu-refresh.js can tell the menu changed. Absent on previews and demos. */
+  v?: string;
 }
 
 /** Profile-view order type ids (dine_in is the on-site type; its charge key is onsite, see domain/order-charges.ts). */

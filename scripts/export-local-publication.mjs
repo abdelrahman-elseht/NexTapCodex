@@ -8,6 +8,7 @@ import { transform } from "esbuild";
 import { contactFileResponse } from "../workers/phase1-foundation/src/domain/contact.ts";
 import { renderSitePage } from "../workers/phase1-foundation/src/profile-ui/site/render-site-page.ts";
 import { plainSiteAssetHtml } from "../workers/phase1-foundation/src/domain/publication-site-assets.ts";
+import { pageVersionOf } from "../workers/phase1-foundation/src/profile-ui/site/site-version.ts";
 import { locateD1File, readR2Object, requireIntegrity, sha256, withLocalBindings } from "./local-backup.mjs";
 import { buildSiteAssets, siteScriptTarget } from "./build-site-assets.mjs";
 import { generateHeadersFile } from "./public-cache-policy.mjs";
@@ -252,10 +253,12 @@ async function exportPage(db, env, page, output, fingerprintedAssets, bundles, a
     ...snapshot.profile,
     mediaBasePath: "/media",
   };
-  const expectedHtml = Buffer.from(renderSitePage(rendererProfile, { catalog: snapshot.catalog ?? null }));
   // Publication names site files by content hash (publication-site-assets.ts); the export compares with the renderer's
   // plain names and gives the files its own hashed names from its minified build below.
   const storedHtml = plainSiteAssetHtml(Buffer.from(html.bytes).toString("utf8"));
+  // A page published with a menu version (site-version.ts) is rendered with one here, and its `v` file is exported beside it.
+  const menuVersion = pageVersionOf(storedHtml);
+  const expectedHtml = Buffer.from(renderSitePage(rendererProfile, { catalog: snapshot.catalog ?? null, version: menuVersion !== null }));
   if (!expectedHtml.equals(Buffer.from(storedHtml))) {
     fail(`Active profile artifact differs from the shared renderer for ${page.id}`);
   }
@@ -265,6 +268,7 @@ async function exportPage(db, env, page, output, fingerprintedAssets, bundles, a
     const pageDirectory = join(output, "b", slug);
     await mkdir(pageDirectory, { recursive: true });
     await writeFileOnce(join(pageDirectory, "index.html"), exportedHtml);
+    if (menuVersion) await writeFileOnce(join(pageDirectory, "v"), menuVersion);
   }
   const contactResponse = contactFileResponse(snapshot.profile?.contact
     ? { name: snapshot.profile.businessName, ...snapshot.profile.contact }

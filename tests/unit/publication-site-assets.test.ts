@@ -81,8 +81,9 @@ describe("content-hashed site files on a published page", () => {
       .map((match) => `/profile-assets/site/${match[1]}.js`);
     expect(groups).toContain("SHARED");
     // phone.js is outside the groups: the loader loads it by name (window.SitePhone) only when cart.js asks, on delivery or pickup checkout.
+    // menu-refresh.js is outside it too: catalog-data.js loads it on the first tap of an item or the cart tab, from this same map.
     expect(loader).toContain("window.SitePhone = () => loadScript('phone')");
-    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual(["/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/phone.js", ...named].sort());
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual(["/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/phone.js", "/profile-assets/site/menu-refresh.js", ...named].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());

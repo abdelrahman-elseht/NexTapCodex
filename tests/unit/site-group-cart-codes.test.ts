@@ -26,7 +26,7 @@ const page = () => {
   const store: Record<string, string> = {};
   const ctx = createContext({
     store,
-    document: { documentElement: { lang: "en", dataset: {}, style: { getPropertyValue: () => "" } }, getElementById: (id: string) => (id === "nextap-site-data" ? { textContent: json } : null), querySelector: () => null },
+    document: { documentElement: { lang: "en", dataset: {}, style: { getPropertyValue: () => "" } }, addEventListener: () => undefined, getElementById: (id: string) => (id === "nextap-site-data" ? { textContent: json } : null), querySelector: () => null },
     location: { origin: "https://demo.example", pathname: "/local/preview/site", search: "", hash: "" },
     localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: () => undefined },
     addEventListener: () => undefined, TextEncoder, TextDecoder, btoa, atob, crypto, Date, JSON, Math, Uint32Array, Uint8ClampedArray,

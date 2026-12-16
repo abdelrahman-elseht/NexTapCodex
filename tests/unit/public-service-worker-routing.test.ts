@@ -23,6 +23,10 @@ describe("public service-worker routing", () => {
     expect(routing.classify("GET", "/b/cafe/ar")).toBe("profile");
     expect(routing.classify("GET", "/b/cafe/en")).toBe("profile");
     expect(routing.classify("GET", "/b/cafe/fr")).toBe("pass");
+    // the page's version file (menu-refresh.js) is never answered by the worker: the browser asks the CDN, so a change shows within a minute
+    expect(routing.classify("GET", "/b/cafe/v")).toBe("pass");
+    expect(routing.classify("GET", "/b/cafe/ar/v")).toBe("pass");
+    expect(routing.decision({ method: "GET", pathname: "/b/cafe/v", online: true, fetchTime: 0, now: 1 }).strategy).toBe("network");
     expect(routing.classify("GET", "/profile-assets/site/site.0123456789abcdef.css")).toBe("immutable");
     expect(routing.classify("GET", "/profile-assets/profile-cart-routing.0123456789abcdef.js")).toBe("immutable");
     expect(routing.classify("GET", "/profile-assets/bundles/0123456789abcdef.css")).toBe("immutable");

@@ -36,6 +36,7 @@ import { readOwnerPhotoBody } from "./owner-media";
 import { demoPageUrl, localDemoPage } from "./local-demo-page";
 import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticPageKey } from "../domain/public-static-host";
 import { staticLanguagePageKey } from "../domain/public-static-language";
+import { staticVersionKey } from "../domain/public-static-version";
 import { serveStaticObject } from "../domain/public-static-serve";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -439,6 +440,19 @@ app.get("/b/:slug/:language{en|ar}", async (context) => {
   if (context.env.APP_ENV !== "local") return context.notFound();
   const language = context.req.param("language") === "ar" ? "ar" : "en";
   return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticLanguagePageKey(context.req.param("slug"), language),
+    context.req.header("if-none-match")) ?? context.notFound();
+});
+
+// Local stand-in for a page's version file (b/<slug>/v, b/<slug>/en/v): one R2 read, no database. Production serves it from the CDN.
+app.get("/b/:slug/v", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticVersionKey(staticPageKey(context.req.param("slug"))), context.req.header("if-none-match"))
+    ?? context.notFound();
+});
+app.get("/b/:slug/:language{en|ar}/v", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  const language = context.req.param("language") === "ar" ? "ar" : "en";
+  return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticVersionKey(staticLanguagePageKey(context.req.param("slug"), language)),
     context.req.header("if-none-match")) ?? context.notFound();
 });
 

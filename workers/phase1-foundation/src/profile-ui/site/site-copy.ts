@@ -70,6 +70,8 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "instagram.com/yourname": "instagram.com/اسمك",
   "Update item": "تحديث الصنف",
   "Max 99 per item": "الحد الأقصى ٩٩ لكل صنف",
+  // shown by menu-refresh.js when the open page took the owner's newer prices or sold-out marks
+  "Menu updated": "تم تحديث القائمة",
   "An order can have up to 40 different items. Remove some and send them as a second order.": "يمكن أن يضم الطلب حتى ٤٠ صنفًا مختلفًا. احذف بعضها وأرسلها في طلب ثانٍ.",
   "Prices or items changed. New total {t}. Check your order and tap Confirm again.": "تغيّرت الأسعار أو الأصناف. الإجمالي الجديد {t}. راجع طلبك ثم اضغط تأكيد مرة أخرى.",
   "No items in {category} yet.": "لا توجد عناصر في {category} حتى الآن.",

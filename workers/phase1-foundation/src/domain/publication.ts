@@ -222,6 +222,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
       publicPageSlug: page.operates === 1 && tierHasFeature(page.plan_tier, "cashierRing") ? page.slug : null,
       // The link preview's og:url and og:image need the public origin; without it the page carries the text tags only.
       pageUrl,
+      // The page's menu version, for its `/v` file (public-static-version.ts): a guest with the page open sees menu changes without a reload.
+      version: true,
     }),
   });
   const { files: siteFiles, bytes, sha256 } = primary;

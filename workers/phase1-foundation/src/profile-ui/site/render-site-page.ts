@@ -23,6 +23,7 @@ import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
 import { siteMessages } from "./site-messages";
 import { siteShareMetaTags } from "./site-share-meta";
+import { siteDataVersion } from "./site-version";
 import { siteFirstScreenPreloads, siteRevealPreloads } from "./site-reveal-preloads";
 import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
 import { labelCopy, type LabelGroup } from "../../domain/profile-labels";
@@ -207,7 +208,7 @@ function editorOverlays(overlays: string): string {
 }
 
 /** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
-export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null } = {}): string {
+export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean } = {}): string {
   // The page's own address also fills the {link} placeholder of a Book now message (site-cta.ts).
   const model = options.pageUrl && !input.pageUrl ? { ...input, pageUrl: options.pageUrl } : input;
   const editor = options.editor === true;
@@ -249,7 +250,8 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     bodyClass: "",
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays
       + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
-    siteData,
+    // A published page carries its menu version, the token of its `/v` file (site-version.ts); previews and demos do not.
+    siteData: options.version && !editor ? { ...siteData, v: siteDataVersion(JSON.stringify(siteData)) } : siteData,
     fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
     ...(editor ? {} : { firstScreenPreload: siteFirstScreenPreloads(pageModel) }),
     ...(editor || !catalogEnabled ? {} : { revealPreloads: siteRevealPreloads(siteData) }),
