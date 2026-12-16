@@ -225,6 +225,7 @@
         <div class="cart-head"><span class="slot"><svg class="ico ico-moped" aria-hidden="true"><use href="#site-icon-moped"/></svg></span><p class="cart-card-title">${esc(T.deliveryTitle)}</p></div>
         ${field('address', 'location')}
         ${field('building', 'building')}
+        ${field('name', 'user').replace('</label>', ` <span class="cart-small">${SiteCopy.t('(optional)')}</span></label>`)}
         ${field('instructions', 'note')}
       </section>`;
       return `
@@ -307,9 +308,12 @@
       if (rule && !rule.ok(details[rule.key] || '')) showFieldError(rule, true);
     });
     // While the pickup card is open the earliest time moves on with the clock, and a chosen time that passes dims Confirm.
+    // The same timer re-prices an open cart when a happy hour starts or ends (its offers follow the café's clock).
     const refreshPickup = () => {
+      if (document.hidden) return;
+      if (ITEMS.length && JSON.stringify(orderAmounts(mode)) !== priced) paintOrder();
       const input = document.getElementById('cart-pickup');
-      if (!input || document.hidden) return;
+      if (!input) return;
       const min = pickupMin();
       if (input.min !== min) input.min = min;
       syncConfirm();
@@ -380,6 +384,7 @@
     let builtFor = null;   // the item names the list was built for
     let orderShown = false;   // whether the order sections (receive, details, note, summary) are showing
     let placeSegPill = () => {};   // set once the segmented pill exists (below)
+    let priced = '';
     const paintOrder = () => {
       // a change of the note, or of whose a line is ("From: …"), rebuilds the list too
       const friends = friendLines();
@@ -429,6 +434,7 @@
       });
       // the tax row and the fee row (service on-site, delivery fee for delivery) show only when the page's charges set them
       const computed = orderAmounts(mode), rows = SiteCartOrder.chargeRows(CHARGES, SEGMENTS[mode].id, computed);
+      priced = JSON.stringify(computed);
       // the owner's offers that apply (each a minus row), then what is left to add for free delivery
       summaryEl.querySelector('[data-deals]').innerHTML = rows.deals.map(d => `<div class="cart-sum-row"><span>${esc(dealText(d))}</span><span class="cart-sum-price">-${esc(money(d.minor / 100))}</span></div>`).join('')
         + (computed.hint > 0 ? `<p class="cart-desc">${esc(SiteCopy.t('Add {m} more for free delivery', { m: money(computed.hint / 100) }))}</p>` : '');
@@ -600,9 +606,9 @@
       const when = cfWhen.format(now);
       const orderNo = 'NS-' + String(now.getTime()).slice(-5);
       const detail = SiteCartOrder.detailsText(modeId, language, addressText(), details.pickup.trim(), SITE_RAW.messages);
-      // What the customer entered, on the receipt and in the WhatsApp text: the name (on-site and pickup), the
+      // What the customer entered, on the receipt and in the WhatsApp text: the name (optional for delivery), the
       // delivery instructions (delivery) and the order note, each only when written. Kept on this page only.
-      const name = modeId === 'delivery' ? '' : details.name.trim();
+      const name = details.name.trim();
       const instructions = modeId === 'delivery' ? details.instructions.trim() : '';
       const note = details.note.trim();
       const yours = [
