@@ -1,6 +1,6 @@
 // Owns reading a pager order from the owner app address (`#order=`); excludes the service worker and the card's layout.
 import { describe, expect, it } from "vitest";
-import { cleanPagerOrder, readPagerOrder } from "../../apps/owner/screens/pager-order";
+import { cleanPagerOrder, pushLate, readPagerOrder } from "../../apps/owner/screens/pager-order";
 
 const encode = (value: unknown) => `#order=${Buffer.from(JSON.stringify(value)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
 
@@ -47,4 +47,12 @@ describe("pager order link", () => {
     expect(odd).not.toHaveProperty("prices");
   });
 
+  it("keeps when the push reached the phone, and says so only when it came 30 seconds or more after the server sent it", () => {
+    const sent = 1_765_000_000_000;
+    expect(cleanPagerOrder({ table: "4", items: [], receivedAt: sent, arrivedAt: sent + 95_000 })).toMatchObject({ receivedAt: sent, arrivedAt: sent + 95_000 });
+    expect(cleanPagerOrder({ table: "4", items: [], receivedAt: sent, arrivedAt: "late" })).not.toHaveProperty("arrivedAt");
+    expect(pushLate({ receivedAt: sent, arrivedAt: sent + 95_000 })).toBe(95);
+    expect(pushLate({ receivedAt: sent, arrivedAt: sent + 4_000 })).toBeNull();
+    expect(pushLate({ receivedAt: sent })).toBeNull();
+  });
 });

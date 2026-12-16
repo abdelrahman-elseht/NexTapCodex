@@ -145,6 +145,9 @@ self.addEventListener("push", (event) => {
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
   const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Math.min(Date.now(), Number(payload.at) || Date.now()),
+    // when the push reached this phone: with the server's send time above, it shows how long the push service took
+    // (Dec 16: an order reached a staff iPhone about 1.5 minutes after it was sent)
+    arrivedAt: Date.now(),
     ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}), ...(offers.length ? { offers } : {}),
     ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),

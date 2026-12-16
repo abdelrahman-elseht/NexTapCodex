@@ -185,6 +185,8 @@ describe("pager orders kept on the phone by the service worker", () => {
     await sw.push({ ...tableOrder, o: id(4) });
     const [late, ahead, none] = idb.rows();
     expect(late).toMatchObject({ receivedAt: sent });
+    // and when the push reached this phone, so a late push service shows (Dec 16)
+    expect(Number(late!.arrivedAt) - sent).toBeGreaterThanOrEqual(90_000);
     expect(Number(ahead!.receivedAt)).toBeLessThanOrEqual(Date.now());
     expect(Number(none!.receivedAt)).toBeGreaterThan(sent);
   });

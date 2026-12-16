@@ -21,6 +21,7 @@ export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x
 /** A priced order's totals in minor units, from the published menu (`pr` in the push): staff charge `total`. */
 export type PagerOrderPrices = { subtotal: number; service: number; tax: number; delivery: number; total: number; currency: string };
 export type PagerOrder = { table: string; name: string; items: PagerOrderItem[]; note: string; truncated: number; receivedAt: number;
+  /** When the push reached this phone (receivedAt is when the server sent it); older orders have none. */ arrivedAt?: number;
   /** Server id for Done / Ignore (orders sent before the order limits have none). */ id?: string;
   /** The guest's phone had an order ignored, or kept hitting the order limits, in the last day. */ flagged?: boolean;
   /** The server saw the same items from this table or phone number in the last 10 minutes. */ repeat?: boolean;
@@ -72,6 +73,11 @@ export function readPagerOrder(hash: string): PagerOrder | null {
   }
 }
 
+/** Seconds between the server sending the order and its push reaching this phone, when that is 30 seconds or more. */
+export function pushLate(order: Pick<PagerOrder, "receivedAt" | "arrivedAt">): number | null {
+  const seconds = order.arrivedAt ? Math.round((order.arrivedAt - order.receivedAt) / 1000) : 0;
+  return seconds >= 30 ? seconds : null;
+}
 /** An amount in minor units as a priced order carries it. */
 const minor = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) < 1e9;
 /** Keeps only the order fields this app knows, in their limits. Also used for orders kept on the phone (order-history/). */
@@ -93,6 +99,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const prices = priced && ["subtotal", "service", "tax", "delivery", "total"].every((key) => minor(priced[key])) && typeof priced.currency === "string" && /^[A-Z]{3}$/.test(priced.currency)
     ? { subtotal: priced.subtotal as number, service: priced.service as number, tax: priced.tax as number, delivery: priced.delivery as number, total: priced.total as number, currency: priced.currency } : null;
   const receivedAt = Number(raw.receivedAt);
+  const arrivedAt = Number(raw.arrivedAt);
   const id = typeof raw.id === "string" && /^[0-9a-f-]{36}$/.test(raw.id) ? raw.id : null;
   const mode = raw.mode === "delivery" || raw.mode === "pickup" ? raw.mode : null;
   const phone = typeof raw.phone === "string" && /^\d{7,15}$/.test(raw.phone) ? raw.phone : null;
@@ -100,7 +107,7 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
   const building = mode === "delivery" ? text(raw.building, 100) : "";
   const instructions = mode === "delivery" ? text(raw.instructions, 100) : "";
   return { table: text(raw.table, 12), name: text(raw.name, 40), items, note: text(raw.note, 100), truncated: Math.max(0, Math.min(40, Number(raw.truncated) || 0)), receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
-    ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
+    ...(Number.isFinite(arrivedAt) && arrivedAt > 0 ? { arrivedAt } : {}), ...(id ? { id } : {}), ...(raw.flagged === true ? { flagged: true } : {}), ...(raw.repeat === true ? { repeat: true } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}), ...(offers.length ? { offers } : {}),
     ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
@@ -214,6 +221,8 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
             {lateOrder && isLate(lateOrder, minutesOf(lateUrl)) && <LateBadge locale={locale} />}
           </h2>
           <p className="text-xs text-muted-foreground">{ar ? `وصل الساعة ${time}` : `Received at ${time}`}</p>
+          {/* A push that reached this phone 30 seconds or more after the server sent it says so, so staff know the order waited */}
+          {pushLate(order) !== null && <p className="text-xs font-medium text-amber-700">{ar ? `وصل لهذا الهاتف بعد إرساله بـ ${pushLate(order)} ثانية` : `Reached this phone ${pushLate(order)} s after it was sent`}</p>}
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={close}>{ar ? "إغلاق" : "Close"}</Button>
       </div>
