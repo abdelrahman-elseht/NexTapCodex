@@ -130,7 +130,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const transition = input.scheduledTransition;
   const effectRows = await env.DB.prepare(`SELECT id, schedule_kind, generation, published_json, timezone, ends_at_utc FROM page_schedules
     WHERE page_id = ? AND state = 'active' AND published_json IS NOT NULL AND (? IS NULL OR id != ?)
-    ORDER BY schedule_kind, id`)
+    ORDER BY schedule_kind, starts_at_utc, id`)
     .bind(page.id, transition?.transition === "end" ? transition.scheduleId : null,
       transition?.transition === "end" ? transition.scheduleId : null)
     .all<{ id: string; schedule_kind: ScheduleSnapshotEffect["kind"]; generation: number; published_json: string; timezone: string; ends_at_utc: string }>();

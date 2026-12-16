@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
+import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 
 describe("owner schedule wording", () => {
   it("names types and states in plain words in both languages", () => {
@@ -35,5 +35,23 @@ describe("owner schedule wording", () => {
       .toBe("Enter both a start and an end, or leave both empty.");
     expect(scheduleSaveProblem({ kind: "announcement", startsAtUtc: "", endsAtUtc: "", draft: { message: { en: "", ar: "مرحبا" } } }, "en")).toBe("");
     expect(scheduleSaveProblem({ kind: "weekly_hours", startsAtUtc: "", endsAtUtc: "", draft: [] }, "en")).toBe("");
+  });
+
+  it("warns when an announcement runs at the same time as another scheduled or live one (job 7)", () => {
+    const notice = (id: string, state: string, startsAtUtc: string | null, endsAtUtc: string | null, en = "Eid hours", ar = "مواعيد العيد") =>
+      ({ id, kind: "announcement" as const, state, startsAtUtc, endsAtUtc, draft: { message: { en, ar } } });
+    const items = [notice("eid", "scheduled", "2027-01-10T08:00:00Z", "2027-01-12T20:00:00Z"),
+      notice("old", "cancelled", "2027-01-01T00:00:00Z", "2027-02-01T00:00:00Z", "Cancelled one")];
+    expect(announcementOverlap(items, { startsAtUtc: "2027-01-11T00:00:00Z", endsAtUtc: "2027-01-13T00:00:00Z" }, "en"))
+      .toBe("This overlaps “Eid hours”. Your page shows one announcement, so while both run, guests see the one that starts later.");
+    expect(announcementOverlap(items, { startsAtUtc: "2027-01-11T00:00:00Z", endsAtUtc: "2027-01-13T00:00:00Z" }, "ar"))
+      .toBe("يتداخل هذا مع إعلان «مواعيد العيد». تعرض صفحتك إعلانًا واحدًا فقط، وأثناء عملهما معًا يظهر الذي يبدأ لاحقًا.");
+    // touching ends, the announcement itself and a cancelled one are not overlaps
+    expect(announcementOverlap(items, { startsAtUtc: "2027-01-12T20:00:00Z", endsAtUtc: "2027-01-14T00:00:00Z" }, "en")).toBe("");
+    expect(announcementOverlap(items, { id: "eid", startsAtUtc: "2027-01-11T00:00:00Z", endsAtUtc: "2027-01-13T00:00:00Z" }, "en")).toBe("");
+    // no dates runs the whole time, on either side
+    expect(announcementOverlap(items, { startsAtUtc: "", endsAtUtc: "" }, "en")).toContain("Eid hours");
+    expect(announcementOverlap([notice("always", "active", null, null, "A very long announcement that keeps going on and on and on")],
+      { startsAtUtc: "2030-01-01T00:00:00Z", endsAtUtc: "2030-01-02T00:00:00Z" }, "en")).toContain("“A very long announcement that keeps goi…”");
   });
 });

@@ -14,7 +14,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerScheduleDraftFields, ownerScheduleDraft, readOwnerScheduleFields, type OwnerScheduleKind } from "@/apps/owner/schedule-editor";
 import { ownerScheduleSaveEnvelope } from "@/apps/owner/schedule-envelope";
 import { validateOfferDraft } from "@/apps/shared/offer-fields";
-import { scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
+import { announcementOverlap, scheduleIsClosed, scheduleKindLabel, scheduleSaveProblem, scheduleStateLabel, scheduleWhenLabel } from "@/apps/owner/schedule-labels";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/apps/shared/components/ui/alert-dialog";
 
 export default function Schedules({ businessId, pageId, locale }: ContextProps) {
@@ -83,6 +83,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
   const startsAtUtc = localInputToUtc(startLocal, timezone);
   const endsAtUtc = localInputToUtc(endLocal, timezone);
   const saveProblem = scheduleSaveProblem({ kind, startsAtUtc, endsAtUtc, draft }, locale);
+  const overlapWarning = kind === "announcement" ? announcementOverlap(items, { ...(selected ? { id: selected.id } : {}), startsAtUtc, endsAtUtc }, locale) : "";
   async function save() {
     if (saveProblem) { setNotice(saveProblem); return; }
     if (kind === "offer" && validateOfferDraft(draft).length) { setNotice(locale === "en" ? "Fix the offer fields before saving." : "أصلح حقول العرض قبل الحفظ."); return; }
@@ -376,6 +377,9 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
           </p>
           {saveProblem && (
             <p className="text-sm text-muted-foreground" data-testid="schedule-save-problem">{saveProblem}</p>
+          )}
+          {overlapWarning && (
+            <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="schedule-overlap">{overlapWarning}</p>
           )}
           <div className="flex flex-wrap gap-2">
             <Button

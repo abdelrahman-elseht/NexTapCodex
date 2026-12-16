@@ -142,5 +142,20 @@ describe("schedule cancel and save rules", () => {
     expect(await ended.text()).toContain("schedule_already_ended");
     expect(await version()).toBe(beforeEnded);
     expect(await liveHtml()).not.toContain("Yesterday only");
+
+    // Two live announcements: the page shows the one that started later, whatever their ids (job 7: overlaps were
+    // accepted and the page showed whichever id sorted last). "zz-always" has no dates; "aa-dated" started an hour ago.
+    const always = await (await save("zz-always", "announcement", { message: { en: "Always notice", ar: "" } })).json() as { revision: number; generation: number };
+    expect((await publish("zz-always", always)).status).toBe(200);
+    const dated = await (await save("aa-dated", "announcement", { message: { en: "Dated notice", ar: "" } },
+      { startsAtUtc: new Date(Date.now() - 3_600_000).toISOString(), endsAtUtc: new Date(Date.now() + 3_600_000).toISOString() }))
+      .json() as { revision: number; generation: number };
+    const datedPublished = await publish("aa-dated", dated);
+    expect(datedPublished.status, await datedPublished.clone().text()).toBe(200);
+    expect((await datedPublished.json() as { state: string }).state).toBe("active");
+    expect((await request(`${root}/publish`, "POST", { expectedDraftRevision: 1, operationId: "two-notices", idempotencyKey: "two-notices" })).status).toBe(200);
+    const both = await liveHtml();
+    expect(both).toContain("Dated notice");
+    expect(both).not.toContain("Always notice");
   });
 });
