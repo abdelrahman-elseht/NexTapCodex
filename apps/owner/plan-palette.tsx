@@ -208,7 +208,8 @@ export function OwnerPlanPalette({ businessId, locale, variant = "card", onChose
   const active = options?.palettes.filter((palette) => palette.status === "active") ?? [];
   const canChoose = options?.canChoose === true && active.length > 0;
   const chosen = Boolean(options?.brand.ownerPaletteChosenAt);
-  const saved = savedNote && <p role="status" className="text-sm text-muted-foreground">{t.saved}</p>;
+  // Right after the pick the editor says what to do next and that the choice is final (the same lock line as Plan & usage).
+  const saved = savedNote && <p role="status" className="text-sm text-muted-foreground">{t.saved} {t.set}</p>;
 
   if (variant === "editor") {
     if (loadFailed || !options || (!canChoose && !savedNote)) return null;

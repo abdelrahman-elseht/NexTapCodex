@@ -48,14 +48,14 @@ describe("guest card sharing", () => {
   });
   it("writes the thank-you message in English and Arabic: who thanks them, which stamp, how many are left", () => {
     expect(countMessage({ ar: false, firstName: "Ali", stamps: 3, stampsNeeded: 8, rewardsReady: 0, place: "Cafe Nile", reward: "free latte", link: "https://x/b/c#card=t" }))
-      .toBe("Hi Ali, thank you from Cafe Nile!\nThis is your stamp 3 of 8. 5 more to your free latte.\nYour card: https://x/b/c#card=t");
+      .toBe("Hi Ali, thank you from Cafe Nile!\nThis is your stamp 3 of 8. 5 more to get: free latte.\nYour card: https://x/b/c#card=t");
     // No reward name or place (any kind of business): plain words.
-    expect(countMessage({ ar: false, stamps: 1, stampsNeeded: 5, rewardsReady: 0 })).toBe("Hi, thank you!\nThis is your stamp 1 of 5. 4 more to your reward.");
+    expect(countMessage({ ar: false, stamps: 1, stampsNeeded: 5, rewardsReady: 0 })).toBe("Hi, thank you!\nThis is your stamp 1 of 5. 4 more to get your reward.");
     expect(countMessage({ ar: false, firstName: "Ali", stamps: 0, stampsNeeded: 8, rewardsReady: 1, reward: "free latte" }))
       .toBe("Hi Ali, thank you!\nYour free latte is ready. Show this message on your next visit.");
     expect(countMessage({ ar: true, firstName: "سارة", stamps: 3, stampsNeeded: 8, rewardsReady: 0, place: "كافيه النيل", reward: "مشروب مجاني" }))
-      .toBe("أهلًا سارة، شكرًا لك من كافيه النيل!\nهذا ختمك رقم 3 من 8. باقي 5 أختام على مشروب مجاني.");
-    expect(countMessage({ ar: true, stamps: 7, stampsNeeded: 8, rewardsReady: 0 })).toBe("أهلًا، شكرًا لك!\nهذا ختمك رقم 7 من 8. باقي ختم واحد على هديتك.");
+      .toBe("أهلًا سارة، شكرًا لك من كافيه النيل!\nهذا ختمك رقم 3 من 8. باقي 5 أختام للحصول على مشروب مجاني.");
+    expect(countMessage({ ar: true, stamps: 7, stampsNeeded: 8, rewardsReady: 0 })).toBe("أهلًا، شكرًا لك!\nهذا ختمك رقم 7 من 8. باقي ختم واحد للحصول على هديتك.");
     expect(countMessage({ ar: true, stamps: 1, stampsNeeded: 3, rewardsReady: 0 })).toContain("باقي ختمان");
     expect(countMessage({ ar: true, stamps: 1, stampsNeeded: 13, rewardsReady: 0 })).toContain("باقي 12 ختمًا");
     expect(countMessage({ ar: true, stamps: 8, stampsNeeded: 8, rewardsReady: 1, reward: "مشروب مجاني" }))
@@ -79,7 +79,7 @@ describe("guest card sharing", () => {
     expect(html).toContain("Send on WhatsApp");
     expect(html).toMatch(/<span dir="ltr"[^>]*>01012345678<\/span>/);
     expect(html).toContain("https://wa.me/201012345678?text=");
-    expect(decodeURIComponent(html)).toContain("This is your stamp 3 of 8. 5 more to your free latte.");
+    expect(decodeURIComponent(html)).toContain("This is your stamp 3 of 8. 5 more to get: free latte.");
     expect(html).not.toMatch(/card=|<img|Share card/);
   });
 });

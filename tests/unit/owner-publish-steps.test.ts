@@ -12,6 +12,13 @@ import { PublishStepError, publishEverything, publishIssueFrom } from "@/apps/ow
 
 const BUSINESS = "business-1";
 const PAGE = "page-1";
+const READY_DRAFT = { sections: [{ kind: "profile-view", content: { businessName: "Cafe Nile", contact: { phone: "01012345678" } } }] };
+
+/** Answers the draft read (publish readiness) and the catalog read separately; catalog is a value or an error to throw. */
+function answerReads(catalog: unknown, draft: unknown = READY_DRAFT) {
+  mocks.ownerGet.mockImplementation((_business: string, _page: string, path: string) =>
+    path === "/draft" ? Promise.resolve(draft) : catalog instanceof Error ? Promise.reject(catalog) : Promise.resolve(catalog));
+}
 
 describe("publishEverything", () => {
   beforeEach(() => {
@@ -20,7 +27,7 @@ describe("publishEverything", () => {
   });
 
   it("stops before the page when the catalog step fails and says nothing was published", async () => {
-    mocks.ownerGet.mockResolvedValue({ revision: 4, publishedRevision: 3, products: [{}] });
+    answerReads({ revision: 4, publishedRevision: 3, products: [{}] });
     mocks.ownerPost.mockRejectedValueOnce(new Error("catalog exploded"));
 
     const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
@@ -34,7 +41,7 @@ describe("publishEverything", () => {
   });
 
   it("says the catalog was published when the page step fails after it", async () => {
-    mocks.ownerGet.mockResolvedValue({ revision: 4, publishedRevision: 3, products: [{}] });
+    answerReads({ revision: 4, publishedRevision: 3, products: [{}] });
     mocks.ownerPost.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("Page is not ready."));
 
     const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
@@ -46,7 +53,7 @@ describe("publishEverything", () => {
   });
 
   it("publishes only the page when the catalog draft is already published", async () => {
-    mocks.ownerGet.mockResolvedValue({ revision: 4, publishedRevision: 4, products: [{}] });
+    answerReads({ revision: 4, publishedRevision: 4, products: [{}] });
     mocks.ownerPost.mockResolvedValue({});
 
     await publishEverything(BUSINESS, PAGE, 7);
@@ -55,7 +62,7 @@ describe("publishEverything", () => {
   });
 
   it("skips the catalog for a plan without one and publishes the page", async () => {
-    mocks.ownerGet.mockRejectedValue(new ApiRequestError({ code: "catalog_not_entitled", message: "Not included." }, 403));
+    answerReads(new ApiRequestError({ code: "catalog_not_entitled", message: "Not included." }, 403));
     mocks.ownerPost.mockResolvedValue({});
 
     await publishEverything(BUSINESS, PAGE, 7);
@@ -63,11 +70,37 @@ describe("publishEverything", () => {
     expect(mocks.ownerPost.mock.calls.map((call) => call[2])).toEqual(["/publish"]);
   });
   it("skips an empty catalog and a translated entitlement denial", async () => {
-    mocks.ownerGet.mockResolvedValueOnce({ revision: 1, publishedRevision: 0, products: [] }).mockRejectedValueOnce(new OwnerAccessError(403, "Denied", "catalog_not_entitled"));
+    answerReads({ revision: 1, publishedRevision: 0, products: [] });
     mocks.ownerPost.mockResolvedValue({});
     await publishEverything(BUSINESS, PAGE, 7);
+    answerReads(new OwnerAccessError(403, "Denied", "catalog_not_entitled"));
     await publishEverything(BUSINESS, PAGE, 7);
     expect(mocks.ownerPost.mock.calls.map((call) => call[2])).toEqual(["/publish", "/publish"]);
+  });
+
+  it.each([
+    ["no phone or WhatsApp", { businessName: "Cafe Nile", contact: { phone: "", whatsapp: " " } }, ["contact-actions"]],
+    ["no business name", { businessName: " ", contact: { whatsapp: "01012345678" } }, ["profile-hero"]],
+  ])("publishes nothing when the page has %s, so the catalog is not published first", async (_label, content, sections) => {
+    answerReads({ revision: 4, publishedRevision: 3, products: [{}] }, { sections: [{ kind: "profile-view", content }] });
+
+    const error = await publishEverything(BUSINESS, PAGE, 7).catch((reason: unknown) => reason);
+
+    expect(mocks.ownerPost).not.toHaveBeenCalled();
+    const issue = publishIssueFrom(error, "en");
+    expect(issue.missingSections).toEqual(sections);
+    expect(issue.message).toBe("Your page is not ready to publish yet. Complete the sections listed below, then publish again.");
+    expect(publishIssueFrom(error, "ar").message).toBe("صفحتك ليست جاهزة للنشر بعد. أكمل الأقسام المذكورة أدناه ثم انشر مرة أخرى.");
+  });
+
+  it("leaves the check to the Worker when the draft cannot be read", async () => {
+    answerReads({ revision: 4, publishedRevision: 4, products: [{}] }, undefined);
+    mocks.ownerGet.mockImplementationOnce(() => Promise.reject(new Error("offline")));
+    mocks.ownerPost.mockResolvedValue({});
+
+    await publishEverything(BUSINESS, PAGE, 7);
+
+    expect(mocks.ownerPost.mock.calls.map((call) => call[2])).toEqual(["/publish"]);
   });
 
   it("maps profile validation section IDs to actionable sections", () => {
