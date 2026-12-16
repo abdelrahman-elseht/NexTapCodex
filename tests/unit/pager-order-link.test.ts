@@ -16,7 +16,7 @@ describe("pager order link", () => {
   });
   it("keeps odd values within bounds", () => {
     const order = readPagerOrder(encode({ table: 5, items: [{ n: "x".repeat(500), q: -3 }, "bad"], truncated: 999 }));
-    expect(order).toMatchObject({ table: "", items: [{ n: "x".repeat(120), q: 1 }], truncated: 40 });
+    expect(order).toMatchObject({ table: "", items: [{ n: "x".repeat(119) + "…", q: 1 }], truncated: 40 });
   });
 
   it("keeps a well-formed order id and the spam flag, and drops anything else", () => {
