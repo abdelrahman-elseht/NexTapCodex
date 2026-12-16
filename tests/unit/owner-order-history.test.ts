@@ -159,14 +159,14 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(bodies[2]).not.toContain("not shown");
   });
 
-  it("shows a priced order's item names, the lines the menu no longer offers and the total, and keeps its prices", async () => {
+  it("shows a priced order's total first (the lock screen cuts long bodies), then the item names and the lines the menu no longer offers, and keeps its prices", async () => {
     const idb = fakeIndexedDb();
     const bodies: string[] = [];
     const sw = loadWorker(idb, bodies);
     const priced = { ...tableOrder, o: id(8), items: [{ q: 2, n: "Mint tea", p: 6000 }, { q: 1, n: "Cake", x: "sold_out" }], of: ["Discount 10%"], om: [600],
       pr: { s: 6000, sv: 648, tx: 830, t: 6878, c: "EGP" } };
     await sw.push(priced);
-    expect(bodies[0]!.split("\n")).toEqual(["2 × Mint tea", "1 × Cake ⚠ Sold out", "Discount 10%", "Total: 68.78 EGP", "Note: No sugar"]);
+    expect(bodies[0]!.split("\n")).toEqual(["Total: 68.78 EGP", "2 × Mint tea", "1 × Cake ⚠ Sold out", "Discount 10%", "Note: No sugar"]);
     expect(idb.rows()[0]).toMatchObject({ items: [{ n: "Mint tea", p: 6000 }, { n: "Cake", x: "sold_out" }], offers: ["Discount 10%"], offerMinors: [600],
       prices: { subtotal: 6000, service: 648, tax: 830, delivery: 0, total: 6878, currency: "EGP" } });
     // totals that are not whole amounts, or offer amounts that do not match the offers, are dropped; the order still comes
@@ -185,8 +185,6 @@ describe("pager orders kept on the phone by the service worker", () => {
     await sw.push({ ...tableOrder, o: id(4) });
     const [late, ahead, none] = idb.rows();
     expect(late).toMatchObject({ receivedAt: sent });
-    // and when the push reached this phone, so a late push service shows (Dec 16)
-    expect(Number(late!.arrivedAt) - sent).toBeGreaterThanOrEqual(90_000);
     expect(Number(ahead!.receivedAt)).toBeLessThanOrEqual(Date.now());
     expect(Number(none!.receivedAt)).toBeGreaterThan(sent);
   });

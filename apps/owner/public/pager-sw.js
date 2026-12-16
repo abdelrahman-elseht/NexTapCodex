@@ -135,7 +135,7 @@ self.addEventListener("push", (event) => {
   // A delivery's address (street and area, then building / floor / apartment) or a pickup's time, so the lock screen shows where it goes.
   const place = mode ? [payload.ad, mode === "delivery" ? payload.bu : ""].filter((part) => typeof part === "string" && part).join(" · ").slice(0, 300) : "";
   const total = prices ? `${words.total}: ${(prices.total / 100).toFixed(2)} ${prices.currency}` : "";
-  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", place, summary, ...offers, total, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", place, total, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
   // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
   // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
   const quiet = !isTest && payload.q === 1;
@@ -145,9 +145,6 @@ self.addEventListener("push", (event) => {
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
   const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Math.min(Date.now(), Number(payload.at) || Date.now()),
-    // when the push reached this phone: with the server's send time above, it shows how long the push service took
-    // (Dec 16: an order reached a staff iPhone about 1.5 minutes after it was sent)
-    arrivedAt: Date.now(),
     ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}), ...(offers.length ? { offers } : {}),
     ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),

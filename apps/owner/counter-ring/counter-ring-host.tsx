@@ -114,9 +114,9 @@ const slideIn: RefCallback<HTMLElement> = (element) => {
   element.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
 };
 
-function OrderBody({ order, locale, large, max }: { order: CounterOrder; locale: "en" | "ar"; large?: boolean; max?: number }) {
+function OrderBody({ order, locale, large, max, onRed }: { order: CounterOrder; locale: "en" | "ar"; large?: boolean; max?: number; onRed?: boolean }) {
   const lines = linesOf(order);
-  if (lines) return <OrderLines order={lines} locale={locale} large={large === true} {...(max ? { max } : {})} />;
+  if (lines) return <OrderLines order={lines} locale={locale} large={large === true} onRed={onRed === true} {...(max ? { max } : {})} />;
   return order.body ? <p className={`whitespace-pre-line break-words ${large ? "text-xl" : "text-sm"}`}>{order.body}</p> : null;
 }
 
@@ -183,7 +183,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
         {single ? (
           <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain rounded-2xl bg-white/10 p-4" data-testid="counter-ring-lines">
             <Heading order={queue[0]!} size="text-2xl" locale={locale} late={lateOf(queue[0]!)} onRed />
-            <OrderBody order={queue[0]!} locale={locale} large />
+            <OrderBody order={queue[0]!} locale={locale} large onRed />
           </div>
         ) : (
           <ol className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain" data-testid="counter-ring-list">
@@ -196,7 +196,7 @@ export default function CounterRingHost({ locale }: { locale: "en" | "ar" }) {
                   </span>
                   <span className="shrink-0 text-sm opacity-80" dir="ltr">{time(order.at)}</span>
                 </span>
-                <OrderBody order={order} locale={locale} max={3} />
+                <OrderBody order={order} locale={locale} max={3} onRed />
               </li>
             ))}
           </ol>
