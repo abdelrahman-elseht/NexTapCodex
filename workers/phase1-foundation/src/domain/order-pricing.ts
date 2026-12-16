@@ -83,7 +83,8 @@ export function orderAmounts(lines: Array<Unit & { qty: number }>, source: Pick<
     const got = units(deal.freeIds || deal.productIds || []), paid = deal.freeIds ? units(deal.productIds || []) : got;
     const k = Math.floor(paid.length / (deal.freeIds ? buy : buy + get)), free = got.slice(0, buy ? k * get : get || got.length);
     for (const unit of [...free, ...paid.reverse().slice(0, k * buy)]) pool.splice(pool.indexOf(unit), 1);
-    take(deal, free.reduce((sum, unit) => sum + Math.round(unit.priceMinor * (deal.pct || 100) / 100), 0));
+    // rounded once over the free units' sum, as the cart does (per unit, 20 x 20.05 at 50% came to 200.60, not 200.50)
+    take(deal, Math.round(free.reduce((sum, unit) => sum + unit.priceMinor, 0) * (deal.pct || 100) / 100));
   }
   let best: [OrderDeal | undefined, number] = [undefined, 0];
   const base = gross - off;

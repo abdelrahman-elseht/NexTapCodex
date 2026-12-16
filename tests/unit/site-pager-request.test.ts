@@ -20,7 +20,7 @@ describe("public pager request builder", () => {
   });
 
   it("creates a schema-shaped body from the cart's lines and trims names and options to their limits", () => {
-    const long = "x".repeat(80);
+    const long = "x".repeat(90);
     expect(pagerRequest.body({
       tableNumber: " 12 ",
       customerName: `  Ahmed\n  ${long} `,
@@ -31,7 +31,8 @@ describe("public pager request builder", () => {
       tableNumber: "12",
       customerName: `Ahmed ${"x".repeat(34)}`,
       note: "",
-      items: [{ id: "latte", name: "x".repeat(60), quantity: 2, options: [`Size: ${"x".repeat(54)}`] }],
+      // the item's name at the server's 80 characters (Job 8 item 5: it was cut at 60, the options' limit), each choice at 60
+      items: [{ id: "latte", name: "x".repeat(80), quantity: 2, options: [`Size: ${"x".repeat(54)}`] }],
     });
     // a quantity the server would refuse is kept within 1 to 99
     const quantities = [0, 120, 2.7, Number.NaN].map((qty) => (pagerRequest.body({ tableNumber: "1", items: [{ productId: "a", name: "A", qty }] }) as { items: Array<{ quantity: number }> }).items[0]?.quantity);
@@ -45,14 +46,15 @@ describe("public pager request builder", () => {
     expect(pagerRequest.body({ tableNumber: "4", items: [], note: "   " })).toMatchObject({ note: "" });
   });
 
-  it("caps the item and option counts and preserves a caller key for retries", () => {
+  it("keeps every line (never a silent cut to 40), caps each line's choices and preserves a caller key for retries", () => {
     const items = Array.from({ length: 45 }, (_, index) => ({ productId: `p${index}`, name: ` Item ${index} `, qty: 1, options: Array(10).fill({ name: "Group", value: "option" }) }));
     const retryKey = "2f1a9be1-3344-4aec-a944-5a6ce991b12a";
     const result = pagerRequest.body({ idempotencyKey: retryKey, tableNumber: "4", items }) as {
       idempotencyKey: string; items: Array<{ name: string; options?: string[] }>;
     };
     expect(result.idempotencyKey).toBe(retryKey);
-    expect(result.items).toHaveLength(40);
+    // a 45-line cart is never cut to 40 here: cart.js refuses it before building a body, and the server refuses one (400)
+    expect(result.items).toHaveLength(45);
     expect(result.items[0]?.name).toBe("Item 0");
     expect(result.items[0]?.options).toHaveLength(8);
   });
@@ -110,5 +112,47 @@ describe("the network's order limit wait (rate_limited)", () => {
     expect(cart).toContain("confirm.disabled = off;");
     expect(cart).toContain("finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }");
     expect(cart).toContain("status.textContent = SiteCopy.t(reply.message || 'Please wait a moment and try again', reply);");
+  });
+});
+
+describe("the cart against the server's price (Job 8 items 1, 2 and 4)", () => {
+  const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
+  const send = cart.slice(cart.indexOf("summaryEl.addEventListener('click', async e => {"), cart.indexOf("const vaporizeRow"));
+
+  it("refuses a cart over 40 lines with its line before any body or request is built", () => {
+    const guard = send.indexOf("if (ITEMS.length > 40) {");
+    expect(guard).toBeGreaterThan(0);
+    expect(send.slice(guard, send.indexOf("\n", guard))).toContain("SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.'); status40.hidden = false; return; }");
+    expect(guard).toBeLessThan(send.indexOf("orderBody("));
+    expect(guard).toBeLessThan(send.indexOf("await fetch("));
+  });
+
+  it("sends the total the cart shows, or after a prices_changed answer the server's total the guest was shown", () => {
+    expect(send).toContain("body.expectTotalMinor = agreed ?? computed.totalMinor;");
+    expect(send.indexOf("body.expectTotalMinor")).toBeLessThan(send.indexOf("await fetch("));
+  });
+
+  it("on 409 takes a fresh id, re-prices each line, drops the lines the server can no longer take, and asks to confirm again", () => {
+    const conflict = send.slice(send.indexOf("if (response.status === 409) {"), send.indexOf("sent = response.status === 202;"));
+    expect(conflict).toContain("lost = {};");
+    expect(conflict).toContain("agreed = reply.totals?.totalMinor;");
+    expect(conflict).toContain("if (line?.problem) ITEMS.splice(i, 1);");
+    expect(conflict).toContain("else if (line) it.price = r2(line.lineMinor / line.quantity / 100 - optionDelta(it.options));");
+    expect(conflict).toContain("saveCart(); paintOrder();");
+    expect(conflict).toContain("SiteCopy.t('Prices or items changed. New total {t}. Check your order and tap Confirm again.', { t: money(agreed / 100) })");
+    // nothing was sent: no receipt, no saved order
+    expect(conflict).toMatch(/changed\.hidden = false;\s+return;\s+\}/);
+  });
+
+  it("shows the server's total on the receipt of a sent order", () => {
+    expect(send).toContain("paid = reply.totals?.totalMinor;");
+    expect(send).toContain("showConfirmReceipt(sent, paid);");
+    expect(cart).toContain("const total = (paid ?? computed.totalMinor) / 100;");
+  });
+
+  it("words the prices_changed line in English and Arabic", () => {
+    const line = "Prices or items changed. New total {t}. Check your order and tap Confirm again.";
+    expect(siteCopy("en")(line, { t: "96.00 EGP" })).toBe("Prices or items changed. New total 96.00 EGP. Check your order and tap Confirm again.");
+    expect(siteCopy("ar")(line, { t: "96.00 EGP" })).toBe("تغيّرت الأسعار أو الأصناف. الإجمالي الجديد 96.00 EGP. راجع طلبك ثم اضغط تأكيد مرة أخرى.");
   });
 });
