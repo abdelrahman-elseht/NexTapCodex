@@ -1,4 +1,4 @@
-// Owns bundle offers: title, description, products, one fixed bundle price, owner-entered original price, sticker kind and text, card photo, list, and end actions.
+// Owns bundle offers: title and description (with an optional Arabic copy of each), products, one fixed bundle price, owner-entered original price, sticker kind and text, card photo, list, and end actions.
 // Excludes per-product discounts (catalog-products-editor.tsx) and schedule persistence (offers-api.ts); a bundle without its own photo uses the first product's photo.
 // An offer's draft is replaced on every save, so the full product list is always sent. A product belongs to one offer at a time.
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
@@ -22,7 +22,7 @@ import { decimalText } from "@/apps/owner/number-text";
 
 type Props = { ctx: EditorContext; onSaved: () => void; onCancel: () => void };
 type Editing = {
-  offer: OfferSchedule | null; productIds: string[]; query: string; title: string; description: string; price: string;
+  offer: OfferSchedule | null; productIds: string[]; query: string; title: string; description: string; titleAr: string; descriptionAr: string; price: string;
   /** Original price as typed; empty means none, so no struck-through price or discount badge is shown. */
   priceBefore: string; badge: OfferBadge; stickerText: OfferStickerText; stickerAssetId: string | undefined; imageAssetId: string | undefined;
   /** Ids from OFFER_TAGS, picked as chips. */
@@ -42,7 +42,7 @@ export const OFFER_TAGS = [
 ] as const;
 export const READY_IN_LABEL = { en: "Ready in", ar: "جاهز خلال" } as const;
 
-export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "description" | "price"> & Partial<Pick<Editing, "badge" | "stickerAssetId" | "priceBefore" | "stickerText" | "imageAssetId" | "tags" | "readyMinutes" | "groups">>, locale: "en" | "ar", badge: OfferSchedule["draft"]["badge"] = value.badge ?? null): OfferSchedule["draft"] {
+export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "description" | "price"> & Partial<Pick<Editing, "titleAr" | "descriptionAr" | "badge" | "stickerAssetId" | "priceBefore" | "stickerText" | "imageAssetId" | "tags" | "readyMinutes" | "groups">>, locale: "en" | "ar", badge: OfferSchedule["draft"]["badge"] = value.badge ?? null): OfferSchedule["draft"] {
   const title = value.title.trim();
   const priceMinor = Math.round(Number(value.price) * 100);
   if (!title) throw new Error(pick(locale, "Enter an offer title.", "أدخل عنوان العرض."));
@@ -52,6 +52,12 @@ export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "d
   if (value.description.trim().length > descriptionMax) throw new Error(descriptionMax < TEXT_LIMITS.offerDescription.max
     ? pick(locale, `With a two-line title, keep the description to ${descriptionMax} characters, or shorten the title to 14.`, `مع عنوان من سطرين، اجعل الوصف ${descriptionMax} حرفًا، أو اختصر العنوان إلى 14.`)
     : pick(locale, `Use at most ${descriptionMax} characters for the description.`, `استخدم ${descriptionMax} حرفًا للوصف كحد أقصى.`));
+  // The Arabic copy is optional (empty: the Arabic page shows the title above) and follows the same limits.
+  const titleAr = (value.titleAr ?? "").trim();
+  const descriptionAr = (value.descriptionAr ?? "").trim();
+  if (titleAr.length > TEXT_LIMITS.offerTitle.max) throw new Error(pick(locale, `Use at most ${TEXT_LIMITS.offerTitle.max} characters for the Arabic title.`, `استخدم ${TEXT_LIMITS.offerTitle.max} حرفًا للعنوان العربي كحد أقصى.`));
+  const descriptionArMax = offerDescriptionMax(titleAr);
+  if (descriptionAr.length > descriptionArMax) throw new Error(pick(locale, `Use at most ${descriptionArMax} characters for the Arabic description.`, `استخدم ${descriptionArMax} حرفًا للوصف العربي كحد أقصى.`));
   if (value.productIds.length === 0 || value.productIds.length > 50 || !Number.isFinite(priceMinor) || priceMinor <= 0 || priceMinor > 100_000_000) throw new Error(pick(locale, "Choose products and enter a bundle price above 0.", "اختر المنتجات وأدخل سعر حزمة أكبر من 0."));
   const priceBefore = value.priceBefore?.trim() ? Math.round(Number(value.priceBefore) * 100) : undefined;
   if (priceBefore !== undefined && (!Number.isFinite(priceBefore) || priceBefore <= priceMinor || priceBefore > 100_000_000)) throw new Error(pick(locale, "The original price must be higher than the bundle price.", "يجب أن يكون السعر الأصلي أعلى من سعر الحزمة."));
@@ -74,6 +80,8 @@ export function bundleDraftFrom(value: Pick<Editing, "productIds" | "title" | "d
   return {
     productIds: value.productIds, discount: { type: "price", value: priceMinor }, badge, title,
     ...(value.description.trim() ? { description: value.description.trim() } : {}),
+    ...(titleAr ? { titleAr } : {}),
+    ...(descriptionAr ? { descriptionAr } : {}),
     ...(priceBefore !== undefined ? { priceMinorBefore: priceBefore } : {}),
     ...(stickerText ? { stickerText } : {}),
     ...(value.stickerAssetId && badge === "sticker" ? { stickerAssetId: value.stickerAssetId } : {}),
@@ -145,6 +153,7 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
     const badge = offer?.draft.badge ?? "discount";
     setEditing({
       offer, productIds, query: "", title: offer?.draft.title ?? "", description: offer?.draft.description ?? "",
+      titleAr: offer?.draft.titleAr ?? "", descriptionAr: offer?.draft.descriptionAr ?? "",
       price: offer?.draft.discount.type === "price" ? String(offer.draft.discount.value / 100) : "",
       priceBefore: offer?.draft.priceMinorBefore === undefined ? "" : String(offer.draft.priceMinorBefore / 100),
       badge, stickerText: offer?.draft.stickerText ?? defaultOfferStickerText(isOfferStickerKind(badge) ? badge : "discount"),
@@ -220,6 +229,8 @@ export function OffersEditor({ ctx, onSaved, onCancel }: Props) {
         <div className="min-h-0 flex-1 overflow-y-auto grid gap-4 px-4 py-4">
           <Field id="bundle-title" label={pick(locale, "Title", "العنوان")} counter={{ value: editing.title, max: TEXT_LIMITS.offerTitle.max }}><Input id="bundle-title" value={editing.title} maxLength={TEXT_LIMITS.offerTitle.max} onChange={(event) => setEditing({ ...editing, title: event.target.value })} className="min-h-11" /></Field>
           <Field id="bundle-description" label={pick(locale, "Description", "الوصف")} counter={{ value: editing.description, max: offerDescriptionMax(editing.title) }}><Input id="bundle-description" value={editing.description} maxLength={TEXT_LIMITS.offerDescription.max} onChange={(event) => setEditing({ ...editing, description: event.target.value })} className="min-h-11" /></Field>
+          <Field id="bundle-title-ar" label={pick(locale, "Title (Arabic, optional)", "العنوان (عربي، اختياري)")} counter={{ value: editing.titleAr, max: TEXT_LIMITS.offerTitle.max }}><Input id="bundle-title-ar" dir="rtl" value={editing.titleAr} maxLength={TEXT_LIMITS.offerTitle.max} onChange={(event) => setEditing({ ...editing, titleAr: event.target.value })} className="min-h-11" /></Field>
+          <Field id="bundle-description-ar" label={pick(locale, "Description (Arabic, optional)", "الوصف (عربي، اختياري)")} counter={{ value: editing.descriptionAr, max: offerDescriptionMax(editing.titleAr) }}><Input id="bundle-description-ar" dir="rtl" value={editing.descriptionAr} maxLength={TEXT_LIMITS.offerDescription.max} onChange={(event) => setEditing({ ...editing, descriptionAr: event.target.value })} className="min-h-11" /></Field>
           <Field id="offer-search" label={pick(locale, "Products", "المنتجات")} hint={pick(locale, "Tap to add or remove. Search by name.", "اضغط للإضافة أو الإزالة. ابحث بالاسم.")}>
             <Input id="offer-search" type="search" value={editing.query} onChange={(event) => setEditing({ ...editing, query: event.target.value })} className="min-h-11" />
           </Field>

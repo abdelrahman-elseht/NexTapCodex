@@ -101,6 +101,8 @@ function bundleOffer(bundle: BundleOffer, products: PublicCatalogProduct[]): Pub
     productIds: bundle.productIds,
     ...(bundle.title ? { title: bundle.title } : {}),
     ...(bundle.description ? { description: bundle.description } : {}),
+    ...(bundle.titleAr ? { titleAr: bundle.titleAr } : {}),
+    ...(bundle.descriptionAr ? { descriptionAr: bundle.descriptionAr } : {}),
     ...(bundle.imageAssetId ? { imageAssetId: bundle.imageAssetId } : {}),
     ...(bundle.stickerAssetId ? { stickerAssetId: bundle.stickerAssetId } : {}),
     priceMinor: bundle.discount.value,
@@ -168,7 +170,7 @@ function announcementUpdate(payload: unknown, language: BusinessProfileViewModel
   return { label: "UPDATE", age: "Scheduled", message };
 }
 
-type OfferPayload = { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; title?: string; description?: string; imageAssetId?: string; stickerAssetId?: string; priceMinorBefore?: number; stickerText?: OfferStickerText; details?: CatalogProductDetails; options?: unknown[] };
+type OfferPayload = { productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; title?: string; description?: string; titleAr?: string; descriptionAr?: string; imageAssetId?: string; stickerAssetId?: string; priceMinorBefore?: number; stickerText?: OfferStickerText; details?: CatalogProductDetails; options?: unknown[] };
 
 function readOffer(payload: unknown): OfferPayload {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("invalid_offer");
@@ -182,6 +184,8 @@ function readOffer(payload: unknown): OfferPayload {
       (value.type !== "price" || !Number.isInteger(value.value) || Number(value.value) <= 0)) throw new Error("invalid_offer");
   const title = typeof record.title === "string" && record.title.trim() ? record.title.trim() : undefined;
   const description = typeof record.description === "string" && record.description.trim() ? record.description.trim() : undefined;
+  const titleAr = typeof record.titleAr === "string" && record.titleAr.trim() ? record.titleAr.trim() : undefined;
+  const descriptionAr = typeof record.descriptionAr === "string" && record.descriptionAr.trim() ? record.descriptionAr.trim() : undefined;
   const badge = record.badge;
   if (badge !== undefined && badge !== null && !["hot", "new", "limited", "bestseller", "discount", "family", "combo", "sticker"].includes(String(badge))) throw new Error("invalid_offer");
   const imageAssetId = typeof record.imageAssetId === "string" && record.imageAssetId.trim() ? record.imageAssetId.trim() : undefined;
@@ -194,7 +198,7 @@ function readOffer(payload: unknown): OfferPayload {
   if (record.options !== undefined && !Array.isArray(record.options)) throw new Error("invalid_offer");
   const details = record.details === undefined ? undefined : record.details as CatalogProductDetails;
   const options = record.options === undefined ? undefined : record.options as unknown[];
-  return { productIds: productIds as string[], discount: { type: value.type as "percent" | "fixed" | "price", value: Number(value.value) }, badge: badge as "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | undefined ?? null, ...(title ? { title } : {}), ...(description ? { description } : {}), ...(imageAssetId ? { imageAssetId } : {}), ...(stickerAssetId ? { stickerAssetId } : {}), ...(priceMinorBefore !== undefined ? { priceMinorBefore: Number(priceMinorBefore) } : {}), ...(stickerText ? { stickerText } : {}), ...(details ? { details } : {}), ...(options ? { options } : {}) };
+  return { productIds: productIds as string[], discount: { type: value.type as "percent" | "fixed" | "price", value: Number(value.value) }, badge: badge as "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | undefined ?? null, ...(title ? { title } : {}), ...(description ? { description } : {}), ...(titleAr ? { titleAr } : {}), ...(descriptionAr ? { descriptionAr } : {}), ...(imageAssetId ? { imageAssetId } : {}), ...(stickerAssetId ? { stickerAssetId } : {}), ...(priceMinorBefore !== undefined ? { priceMinorBefore: Number(priceMinorBefore) } : {}), ...(stickerText ? { stickerText } : {}), ...(details ? { details } : {}), ...(options ? { options } : {}) };
 }
 
 /** Applies the effect for a claimed schedule transition.

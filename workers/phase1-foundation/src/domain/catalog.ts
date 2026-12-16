@@ -148,7 +148,10 @@ export async function getPublicCatalog(db: D1Database, scope: { businessId: stri
 
 /** A catalog-level offer: one fixed price over the listed products, with optional page-language copy. */
 export interface PublishedOffer {
-  productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string;
+  productIds: string[]; title?: string; description?: string; priceMinor: number;
+  /** Arabic copy of the title and description; the Arabic page shows it, and the page's own text shows when it is empty. */
+  titleAr?: string; descriptionAr?: string;
+  priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string;
   /** Published pages only: the file types of the offer's own photo and sticker (publication-media transformOfferMedia). */
   imageContentType?: "image/avif" | "image/webp"; stickerContentType?: "image/avif" | "image/webp";
   badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string;

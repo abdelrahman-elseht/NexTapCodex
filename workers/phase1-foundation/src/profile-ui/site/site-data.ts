@@ -145,7 +145,7 @@ export function renderSiteDataScript(data: SiteData): string {
 }
 
 /** Maps the publication catalog and its live schedule effects to the prototype data contract. */
-export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation" | "previews" | "previewFrame"> {
+export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media", language: "en" | "ar" = "en"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation" | "previews" | "previewFrame"> {
   const source: PublishedCatalog = catalog ?? { pageId: "", revision: 0, categories: [], products: [] };
   return {
     catalog: {
@@ -165,9 +165,9 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
         ...(product.offer ? { offer: product.offer } : {}),
         ...(product.soldOutUntilUtc ? { soldOutUntilUtc: product.soldOutUntilUtc } : {}),
       })),
-      ...(source.offers ? { offers: source.offers.map(siteBundleOffer) } : {}),
+      ...(source.offers ? { offers: source.offers.map((offer) => siteBundleOffer(offer, language)) } : {}),
     },
-    liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map(siteBundleOffer) } : null,
+    liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map((offer) => siteBundleOffer(offer, language)) } : null,
     media: { ...choicePhotoMedia(source.products, mediaBasePath), ...offerPhotoMedia([...(source.offers ?? []), ...(liveOffers?.offers ?? [])], mediaBasePath) },
     ...catalogPreviews(source.products),
     presentation: {},
@@ -210,10 +210,16 @@ function offerPhotoMedia(offers: ReadonlyArray<Pick<PublishedOffer, "imageAssetI
   return media;
 }
 
-/** A bundle offer as the page reads it: its saved option groups become site option groups. */
-function siteBundleOffer(offer: Omit<SiteBundleOffer, "options"> & { options?: PublishedOffer["options"] }): SiteBundleOffer {
-  const { options, ...rest } = offer;
-  return { ...rest, ...(options ? { options: optionGroups(options) } : {}) };
+/**
+ * A bundle offer as the page reads it: its saved option groups become site option groups, and an Arabic page shows the
+ * owner's Arabic title and description where there are some (the page's own text otherwise). The page's scripts only ever
+ * see the one text, so the guest page carries nothing extra.
+ */
+function siteBundleOffer(offer: Omit<SiteBundleOffer, "options"> & Pick<PublishedOffer, "titleAr" | "descriptionAr"> & { options?: PublishedOffer["options"] }, language: "en" | "ar"): SiteBundleOffer {
+  const { options, titleAr, descriptionAr, title, description, ...rest } = offer;
+  const shownTitle = language === "ar" ? titleAr?.trim() || title : title;
+  const shownDescription = language === "ar" ? descriptionAr?.trim() || description : description;
+  return { ...rest, ...(shownTitle ? { title: shownTitle } : {}), ...(shownDescription ? { description: shownDescription } : {}), ...(options ? { options: optionGroups(options) } : {}) };
 }
 
 /** The catalog's option groups as the guest page reads them (also the server's order pricing, domain/order-pricing.ts). */

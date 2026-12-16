@@ -1,4 +1,4 @@
-// Validates scheduled offer payloads (products, discount, badge, optional title, description, original price, sticker text, images, tags and facts, option groups) for schedules.ts; offer display math lives in schedule-effects.ts.
+// Validates scheduled offer payloads (products, discount, badge, optional title, description and their Arabic copy, original price, sticker text, images, tags and facts, option groups) for schedules.ts; offer display math lives in schedule-effects.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { validateDetails, validateOptions } from "./catalog-validation";
@@ -49,6 +49,9 @@ export function offerProductIds(draft: unknown): string[] {
   if (offer.stickerText !== undefined && !parseOfferStickerText(offer.stickerText)) throw new DomainError("invalid_offer", 400);
   if (offer.title !== undefined && (typeof offer.title !== "string" || !offer.title.trim() || offer.title.trim().length > 80)) throw new DomainError("invalid_offer", 400);
   if (offer.description !== undefined && (typeof offer.description !== "string" || offer.description.trim().length > 160)) throw new DomainError("invalid_offer", 400);
+  // The Arabic copy of a bundle's title and description (optional; the page's own text shows when empty), same limits.
+  if (offer.titleAr !== undefined && (typeof offer.titleAr !== "string" || !offer.titleAr.trim() || offer.titleAr.trim().length > 80)) throw new DomainError("invalid_offer", 400);
+  if (offer.descriptionAr !== undefined && (typeof offer.descriptionAr !== "string" || offer.descriptionAr.trim().length > 160)) throw new DomainError("invalid_offer", 400);
   // A price offer is one fixed price over one or more products; percent and amount-off offers apply to each product.
   if (!Array.isArray(productIds) || productIds.length === 0 || productIds.length > 50 ||
       productIds.some((id) => typeof id !== "string" || !id.trim()) || new Set(productIds).size !== productIds.length) {
