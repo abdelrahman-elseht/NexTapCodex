@@ -11,7 +11,11 @@
    id once). Hand-off to the cashier: the same code shown again as a QR (the cashier scans it on this page, or with the
    owner app's order scan), or the order as a WhatsApp message to the cashier's number, kept on this phone.
    The camera reader is the group cart's: BarcodeDetector, else the QR reader worker on a frame cut to 640 px.
-   With no camera, a pasted code or a photo of the code (read at up to 1600 px) goes through the same checks (Dec 15). */
+   With no camera, a pasted code or a photo of the code (read at up to 1600 px) goes through the same checks (Dec 15).
+   This page sends nothing to the server, so its totals come from the menu loaded with it and can be stale after a price
+   change or a sold-out mark (Job 8). The priced checkpoint is the cashier's scan of the code (routes/owner-counter.ts
+   POST counter/orders/scan): the server prices it from the published menu, shows the cashier its prices and flags before
+   Send, and staff get the server's total. A code over 40 lines is refused with its count, never cut (Job 8 item 4). */
 (() => {
   const ar = document.documentElement.lang === 'ar';
   const W = ar ? {
@@ -20,6 +24,7 @@
     ahead: 'وقت كود الطلب متقدم عن ساعة هذا الهاتف، فلم يُضف. راجع التاريخ والوقت على هاتف الضيف وعلى هذا الهاتف.',
     noTime: 'كود الطلب هذا لا يحمل وقتًا، فلم يُضف. اطلب من الضيف أن يعيد تحميل الصفحة ويطلب مرة أخرى.',
     notMenu: 'في هذا الطلب أصناف غير موجودة في المنيو، فلم يُضف.',
+    tooMany: 'في هذا الكود {n} صنفًا، ويمكن إرسال 40 فقط. اطلب من الضيف أن يرسل طلبًا ثانيًا.',
     notCode: 'هذا ليس كود طلب.', added: 'أُضيف الطلب.', already: 'هذا الطلب موجود في قائمتك.', close: 'إغلاق',
     table: 'طاولة {t}', done: 'تم', reopen: 'إعادة فتح', show: 'اعرضه على الكاشير', whatsapp: 'واتساب للكاشير',
     showText: 'دع الكاشير يمسح هذا الكود من نفس الصفحة.', missing: 'بعض الأصناف غير موجودة في المنيو الآن، فالإجمالي غير مكتمل.',
@@ -34,6 +39,7 @@
     ahead: "This order code's time is ahead of this phone's clock, so it was not added. Check the date and time on the guest's phone and on this one.",
     noTime: 'This order code has no time in it, so it was not added. Ask the guest to reload the page and order again.',
     notMenu: 'This order has items that are not on the menu, so it was not added.',
+    tooMany: 'This code has {n} items; only 40 can be sent. Ask the guest to send a second order.',
     notCode: 'This is not an order code.', added: 'Order added.', already: 'This order is already in your list.', close: 'Close',
     table: 'Table {t}', done: 'Done', reopen: 'Reopen', show: 'Show to cashier', whatsapp: 'WhatsApp cashier',
     showText: 'Let the cashier scan this code on this same page.', missing: 'Some items are not on the menu now, so the total is incomplete.',
@@ -86,7 +92,8 @@
         plain = packed[0] === 'z' ? await inflate(bytes) : bytes;
       }
       const value = JSON.parse(new TextDecoder().decode(plain));
-      const l = Array.isArray(value.l) ? value.l.slice(0, 40).map((line) => {
+      if (Array.isArray(value.l) && value.l.length > 40) return { refused: W.tooMany.replace('{n}', value.l.length) };
+      const l = Array.isArray(value.l) ? value.l.map((line) => {
         const [name, qty, options] = Array.isArray(line) ? line : [];
         return [str(name, 80), Number(qty), Array.isArray(options) ? options.slice(0, 8).map((o) => str(o, 60)).filter(Boolean) : []];
       }) : [];
@@ -113,13 +120,13 @@
         ...OFFERS.map((o) => ({ id: o.cartProductId, names: [o.title], price: o.priceMinor, options: o.options || [] }))]);
     } catch { return (menu = []); }
   };
-  // A name or option as the code carries it: the guest's cart cuts it to 60 characters (site/pager-request.js) and the
-  // decode above to 80 or 60 UTF-16 units, so a long menu name is matched cut the same way (job 7 item 8: a name past
-  // the cut never matched and the whole code was refused).
-  const asSent = (value, max) => str(Array.from(String(value ?? '').trim()).slice(0, 60).join(''), max);
+  // A name or option as the code carries it, cut by letters as the guest's cart cuts it (site/pager-request.js: names 80,
+  // options 60), so a long menu name is matched cut the same way (job 7 item 8: a name past the cut never matched and the
+  // whole code was refused). A guest page from before Job 8 item 5 cut names at 60, so a name also matches cut there.
+  const asSent = (value, max) => str(String(value ?? ''), max);
   // one line: the item by its name, each "Group: Choice" by its group and choice names (or their other-language names)
   const priceLine = ([name, qty, options]) => {
-    const item = catalog().find((m) => m.names.some((n) => asSent(n, 80) === name));
+    const item = catalog().find((m) => m.names.some((n) => asSent(n, 80) === name || asSent(n, 60) === name));
     if (!item) return { name, qty, options, missing: true };
     let price = item.price, out = item.soldOut;
     for (const option of options) {

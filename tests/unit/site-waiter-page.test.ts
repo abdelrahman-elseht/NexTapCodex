@@ -201,6 +201,24 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(view.open()).toContain("75.00 EGP");
   });
 
+  it("matches and shows a name up to 80 letters whole, as the guest's cart now sends it (Job 8 item 5)", async () => {
+    const long = "Iced Vanilla Oat Cloud Latte with Extra Caramel Drizzle and Toasted Coconut Foam";   // 80 characters
+    const data = { ...siteData, catalog: { ...siteData.catalog, products: [...siteData.catalog.products,
+      { id: "long", productCode: "long", title: { en: long }, position: 2, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 7000, options: [] }] } };
+    const view = page({}, data);
+    expect(await view.take(code({ i: ID, t: "5", l: [[long, 1, []]], a: now() }))).toBe("Order added.");
+    expect(view.open()).toContain(long);
+    expect(view.open()).toContain("70.00 EGP");
+  });
+
+  it("refuses a code over 40 lines with its count, never cutting it to 40 (Job 8 item 4)", async () => {
+    const view = page();
+    const lines = Array.from({ length: 45 }, () => ["Tea", 1, []]);
+    expect(await view.take(code({ i: ID, t: "5", l: lines, a: now() }))).toBe("This code has 45 items; only 40 can be sent. Ask the guest to send a second order.");
+    expect(view.stored()).toBeUndefined();
+    expect(await view.take(code({ i: ID, t: "5", l: lines.slice(0, 40), a: now() }))).toBe("Order added.");
+  });
+
   it("warns about an item sold out since the order and leaves it out of the total, without refusing the code (job 7 item 5)", async () => {
     const soldOutUntilUtc = new Date(Date.now() + 36e5).toISOString();
     const data = { ...siteData, settings: { ...siteData.settings, charges: { onsite: { servicePercent: 0, taxPercent: 0 }, deals: [] } },
