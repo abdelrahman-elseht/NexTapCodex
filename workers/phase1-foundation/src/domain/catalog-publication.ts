@@ -1,13 +1,18 @@
-// Owns content-addressed catalog publication, stable references, rollback, and reference repair.
+// Owns content-addressed catalog publication, stable references, rollback, and reference repair. The stable reference
+// `catalogs/<pageId>/current.json` is kept a day by the CDN, so every write of it purges its URL (repairCatalogReference);
+// a failed purge leaves the reconciliation row and the cron repairs it (scheduled-work.ts).
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { activateCatalogPublication, catalogImageIds, prepareCatalogPublication } from "./catalog";
 import { sha256Hex } from "./digests";
 import { DomainError } from "./errors";
 import { verifyR2Object } from "./operations";
 import { loadPublicationMedia, transformCatalogMedia } from "./publication-media";
+import { STATIC_PAGE_CACHE_CONTROL, purgePublicUrls, type StaticHostEnvironment } from "./public-static-host";
 import { publicDerivativeStatements, writePublicDerivatives } from "./publication-media/derivatives";
 
-export interface CatalogPublicationEnvironment { DB: D1Database; PUBLIC_OUTPUT: R2Bucket; PRIVATE_MEDIA: R2Bucket }
+export interface CatalogPublicationEnvironment extends Pick<StaticHostEnvironment, "PUBLIC_PROFILE_ORIGIN" | "CACHE_PURGE_ZONE_ID" | "CACHE_PURGE_API_TOKEN" | "fetchExternal"> {
+  DB: D1Database; PUBLIC_OUTPUT: R2Bucket; PRIVATE_MEDIA: R2Bucket;
+}
 export interface CatalogArtifactResult {
   pageId: string; revision: number; artifactKey: string; sha256: string; byteLength: number;
   referenceKey: string; referenceStatus: "active" | "pending";
@@ -111,13 +116,15 @@ export async function repairCatalogReference(
     const currentReference = await env.PUBLIC_OUTPUT.get(referenceKey);
     const referenceWrite = await env.PUBLIC_OUTPUT.put(referenceKey, bytes, {
       onlyIf: currentReference ? { etagMatches: currentReference.etag } : { etagDoesNotMatch: "*" },
-      httpMetadata: { contentType: "application/json", cacheControl: "public, max-age=60, s-maxage=60" },
+      httpMetadata: { contentType: "application/json", cacheControl: STATIC_PAGE_CACHE_CONTROL },
       customMetadata: { sha256: await sha256Hex(bytes), revision: String(pending.revision) },
     });
     if (!referenceWrite) throw new DomainError("catalog_reference_write_raced", 409);
     const refHash = await sha256Hex(bytes);
     const refChecked = await verifyR2Object(env.PUBLIC_OUTPUT, referenceKey, { sha256: refHash, byteLength: bytes.byteLength });
     if (!refChecked.matches) throw new DomainError("catalog_reference_integrity_failed", 502);
+    // The CDN keeps the reference a day, so its URL is purged before the repair row is cleared: a failed purge keeps the row.
+    await purgePublicUrls(env, [`/${referenceKey}`]);
     const removed = await env.DB.prepare(`DELETE FROM catalog_reference_reconciliation
       WHERE page_id=? AND revision=? AND artifact_key=?`).bind(pageId, pending.revision, pending.artifactKey).run();
     if (!removed.success) throw new DomainError("catalog_reference_reconcile_update_failed", 500);

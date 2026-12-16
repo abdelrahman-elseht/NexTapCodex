@@ -75,7 +75,7 @@ describe("waiter scan page on the static host", () => {
     // ... and the waiter page beside it carries the menu and the café's name, with the page policy in its metadata.
     const stored = await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter");
     expect(stored).not.toBeNull();
-    expect(stored!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
+    expect(stored!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=86400" });
     expect(stored!.customMetadata?.csp).toContain("script-src 'self'");
     const html = await stored!.text();
     expect(html).toContain("Waiter Cafe");

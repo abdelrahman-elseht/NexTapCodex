@@ -19,9 +19,12 @@ import { NOT_FOUND_HTML, NOT_FOUND_PAGE_KEY } from "../profile-ui/site/not-found
 import type { FreeItemPage } from "./loyalty-guest";
 import type { SiteAssetSource } from "./publication-site-assets";
 
-/** Same as the static export's page policy (scripts/public-cache-policy.mjs). Publish purges the edge copy, and the
- *  service worker always asks the network first, so a phone that was online sees the new version. */
-export const STATIC_PAGE_CACHE_CONTROL = "public, max-age=60, s-maxage=60";
+/** The browser asks the CDN after a minute; the CDN keeps the file a day (owner decision 2026-12-16: R2 is read about once per
+ *  page per day, $0 inside the free reads). That is safe only because every write of a file with this policy purges its URL
+ *  (refreshStaticPage, storeSharedStaticFiles, repairCatalogReference), and a failed purge is retried by the cron. The service
+ *  worker always asks the network first, so a phone that was online sees the new version. The static export's own policy
+ *  (scripts/public-cache-policy.mjs, a Pages deployment) stays at a minute. */
+export const STATIC_PAGE_CACHE_CONTROL = "public, max-age=60, s-maxage=86400";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const HTML = "text/html; charset=utf-8";
 
@@ -61,7 +64,9 @@ export async function putStatic(bucket: R2Bucket, key: string, bytes: Uint8Array
 /** Writes a content-addressed file unless R2 already holds it. */
 export async function putStaticOnce(bucket: R2Bucket, key: string, bytes: Uint8Array<ArrayBuffer>, sha256: string,
   contentType: string, cacheControl = IMMUTABLE): Promise<boolean> {
-  if (storedCopyMatches(await bucket.head(key), sha256, bytes.byteLength)) return false;
+  const current = await bucket.head(key);
+  // A copy written with an older cache policy is written again, so a changed policy reaches files that did not change.
+  if (storedCopyMatches(current, sha256, bytes.byteLength) && current?.httpMetadata?.cacheControl === cacheControl) return false;
   await putStatic(bucket, key, bytes, sha256, contentType, cacheControl);
   return true;
 }
@@ -77,6 +82,10 @@ export function queueBusinessStaticPagesStatement(db: D1Database, businessId: st
   return db.prepare(`INSERT INTO static_page_sync (page_id, queued_at) SELECT id, ? FROM business_pages WHERE business_id = ? AND true
     ON CONFLICT(page_id) DO UPDATE SET queued_at = excluded.queued_at`).bind(now, businessId);
 }
+
+/** True when a stored page file already carries the current cache policy; one written under an older policy is written again at its next sync. */
+const hasPagePolicy = (object: { httpMetadata?: { cacheControl?: string } } | null): boolean =>
+  object?.httpMetadata?.cacheControl === STATIC_PAGE_CACHE_CONTROL;
 
 interface PageState { slugs: string[]; live: { publicationId: string; htmlKey: string; sha256: string; bytes: number; languagePage: LanguagePage | null } | null }
 
@@ -121,7 +130,7 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
         if (current) await env.PUBLIC_OUTPUT.delete(key);
         continue;
       }
-      if (current?.customMetadata?.publicationId === state.live.publicationId) continue;
+      if (current?.customMetadata?.publicationId === state.live.publicationId && hasPagePolicy(current)) continue;
       const written = await env.PUBLIC_OUTPUT.put(key, await liveHtml(state.live), {
         onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256: state.live.sha256,
         httpMetadata: { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL },
@@ -174,7 +183,7 @@ async function syncFreePage(env: StaticHostEnvironment, slug: string, page: Free
   const { html, csp } = await renderFreeItemPage(page, { slug, pageUrl: profile ? `${profile}/free` : null });
   const bytes = new TextEncoder().encode(html) as Uint8Array<ArrayBuffer>;
   const sha256 = await sha256Hex(bytes);
-  if (current?.customMetadata?.sha256 === sha256) return true;
+  if (current?.customMetadata?.sha256 === sha256 && hasPagePolicy(current)) return true;
   return Boolean(await env.PUBLIC_OUTPUT.put(key, bytes, {
     onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256,
     // The policy is kept beside the copy so the Worker route (routes/loyalty-free.ts) can also send it as a header.
@@ -199,7 +208,7 @@ async function syncWaiterPage(env: StaticHostEnvironment, slug: string, page: Fr
   const { html, csp } = await renderWaiterPage(page, parts, { slug });
   const bytes = new TextEncoder().encode(html) as Uint8Array<ArrayBuffer>;
   const sha256 = await sha256Hex(bytes);
-  if (current?.customMetadata?.sha256 === sha256) return true;
+  if (current?.customMetadata?.sha256 === sha256 && hasPagePolicy(current)) return true;
   return Boolean(await env.PUBLIC_OUTPUT.put(key, bytes, {
     onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256,
     // The policy is kept beside the copy so the Worker route (routes/waiter-page.ts) can also send it as a header.
@@ -250,13 +259,16 @@ export async function refreshQueuedStaticPages(env: StaticHostEnvironment, limit
 export const SHARED_STATIC_FILES = [
   { path: "/sw.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },
   { path: "/profile-assets/profile-sw-routing.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },
-  { path: "/profile-assets/site/assets/vendor/gold-qr-swarm.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
-  { path: "/profile-assets/site/assets/vendor/qr-reader-worker.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
-  { path: "/profile-assets/waiter.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
+  { path: "/profile-assets/site/assets/vendor/gold-qr-swarm.js", contentType: "text/javascript; charset=utf-8", cacheControl: STATIC_PAGE_CACHE_CONTROL },
+  { path: "/profile-assets/site/assets/vendor/qr-reader-worker.js", contentType: "text/javascript; charset=utf-8", cacheControl: STATIC_PAGE_CACHE_CONTROL },
+  { path: "/profile-assets/waiter.js", contentType: "text/javascript; charset=utf-8", cacheControl: STATIC_PAGE_CACHE_CONTROL },
 ] as const;
 
 // Files this Worker instance already checked against R2, by path and content hash.
 const checkedShared = new Set<string>();
+// Paths written to R2 whose purge failed. They are purged again at the next call: R2 already holds the new copy then, so
+// without this the changed-file check would find nothing to purge.
+const unpurgedShared = new Set<string>();
 
 /** Copies each shared file to R2 when R2 lacks it or holds an older one, and purges the URLs that changed. */
 export async function storeSharedStaticFiles(env: StaticHostEnvironment, source: SiteAssetSource): Promise<string[]> {
@@ -277,7 +289,12 @@ export async function storeSharedStaticFiles(env: StaticHostEnvironment, source:
     if (await putStaticOnce(env.PUBLIC_OUTPUT, NOT_FOUND_PAGE_KEY, notFound, notFoundHash, HTML, STATIC_PAGE_CACHE_CONTROL)) changed.push(`/${NOT_FOUND_PAGE_KEY}`);
     checkedShared.add(`${NOT_FOUND_PAGE_KEY}:${notFoundHash}`);
   }
-  if (changed.length > 0) await purgePublicUrls(env, changed);
+  for (const path of changed) unpurgedShared.add(path);
+  if (unpurgedShared.size > 0) {
+    const paths = [...unpurgedShared];
+    await purgePublicUrls(env, paths);
+    for (const path of paths) unpurgedShared.delete(path);
+  }
   return changed;
 }
 

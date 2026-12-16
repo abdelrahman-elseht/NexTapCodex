@@ -183,7 +183,7 @@ describe("free-item code", () => {
       const response = await app.request(path, {}, env);
       expect(response.status).toBe(200);
       // A live page's free page holds business-level facts only, so it caches like /b/<slug>; the local view never caches.
-      expect(response.headers.get("cache-control")).toBe(path.startsWith("/b/") ? "public, max-age=60, s-maxage=60" : "private, no-store");
+      expect(response.headers.get("cache-control")).toBe(path.startsWith("/b/") ? "public, max-age=60, s-maxage=86400" : "private, no-store");
       expect(response.headers.get("x-robots-tag")).toMatch(/noindex/);
       expect(response.headers.get("content-security-policy")).toMatch(/default-src 'none'/);
       const html = await response.text();
@@ -226,7 +226,7 @@ describe("free-item code", () => {
     await DB.prepare("UPDATE page_publications SET html_sha256=?, html_bytes=? WHERE id='loyal-pub'").bind(pageSha, pageHtml.byteLength).run();
     expect(await refreshStaticPage(env, "loyal-branch")).toBe(true);
     const stored = await env.PUBLIC_OUTPUT.get("b/loyal-branch/free");
-    expect(stored?.httpMetadata?.cacheControl).toBe("public, max-age=60, s-maxage=60");
+    expect(stored?.httpMetadata?.cacheControl).toBe("public, max-age=60, s-maxage=86400");
     const csp = stored?.customMetadata?.csp ?? "";
     const html = await stored!.text();
     expect(html).toContain('<meta property="og:url" content="https://cafes.example/b/loyal-branch/free">');
