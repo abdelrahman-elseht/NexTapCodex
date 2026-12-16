@@ -77,7 +77,8 @@ export async function setPageArchived(db: D1Database, input: {
   const why = reason(input.reason);
   const row = await db.prepare(`SELECT p.page_kind AS pageKind,p.availability_state AS availabilityState,
       p.archived_availability_state AS archivedAvailabilityState,p.business_archive_availability_state AS businessArchiveAvailabilityState,
-      p.archived_at AS archivedAt,p.revision,b.status AS businessStatus
+      p.archived_at AS archivedAt,p.revision,
+      CASE WHEN b.archived_at IS NOT NULL THEN 'archived' ELSE b.status END AS businessStatus
     FROM business_pages p JOIN businesses b ON b.id=p.business_id
     WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`).bind(input.pageId, input.businessId)
     .first<{ pageKind: string; availabilityState: string; archivedAvailabilityState: string | null;
@@ -85,8 +86,7 @@ export async function setPageArchived(db: D1Database, input: {
   if (!row) throw new DomainError("page_not_found", 404);
   if (row.revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
   if (input.archive && row.pageKind === "main") {
-    const business = await db.prepare("SELECT status FROM businesses WHERE id=?").bind(input.businessId).first<{ status: string }>();
-    if (business?.status !== "archived") throw new DomainError("main_page_archive_requires_business_archive", 409);
+    if (row.businessStatus !== "archived") throw new DomainError("main_page_archive_requires_business_archive", 409);
   }
   if (input.archive === Boolean(row.archivedAt)) throw new DomainError("page_state_conflict", 409);
   const now = new Date().toISOString();

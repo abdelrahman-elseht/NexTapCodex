@@ -158,3 +158,6 @@ export function pageFacts(record: { title: string; slug: string; templateId: str
     [ar ? "الكتالوج" : "Catalog", record.catalogEnabled ? (ar ? "مفعّل" : "Enabled") : (ar ? "غير مفعّل" : "Disabled")],
   ];
 }
+
+/** Said after a palette or brand colour save: guests see the new colours only once the owner publishes again. */
+export const republishNote = (locale: StaffLocale) => locale === "ar" ? "يرى الزوار التغيير بعد النشر التالي من صاحب النشاط." : "Guests see the change after the owner's next publish.";

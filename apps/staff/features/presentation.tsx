@@ -26,6 +26,7 @@ export function PalettesScreen({ locale }: { locale: "en" | "ar" }) {
   const ar = locale === "ar";
   const palettes = useRequest((signal) => staffApi.palettes(signal), "palettes");
   const [editing, setEditing] = useState<StaffPalette | null>(null);
+  const [saved, setSaved] = useState("");
   return <div className="grid gap-6">
     <div className="grid gap-1"><h1 className="text-2xl font-semibold tracking-tight">{ar ? "لوحات الألوان" : "Color palettes"}</h1><p className="text-sm text-muted-foreground">{ar ? "قوالب الألوان التي يعيّنها فريق NexTap، ويختار منها صاحب النشاط مرة واحدة في أي خطة أثناء بناء صفحته؛ بعدها تغيّرها أنت من محرر العلامة. التصميم ثابت؛ يتغير اللونان الأساسي والثانوي فقط." : "Color templates NexTap staff assign and owners pick from once, on any tier, while building their page; after that you change it in the brand editor. The design stays fixed; only the primary and secondary colors change."}</p></div>
     <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
@@ -35,7 +36,8 @@ export function PalettesScreen({ locale }: { locale: "en" | "ar" }) {
         </Region>
       </CardContent></Card>
       <Card><CardHeader><CardTitle>{editing ? (ar ? "تعديل اللوحة" : "Edit palette") : (ar ? "لوحة جديدة" : "New palette")}</CardTitle><CardDescription>{ar ? "التغيير يظهر للعامة بعد إعادة نشر الصفحات." : "Changes appear publicly after affected pages are republished."}</CardDescription></CardHeader><CardContent>
-        <PaletteCreator key={editing?.id ?? "new"} palette={editing} locale={locale} onDone={() => { setEditing(null); palettes.reload(); }} onCancel={() => setEditing(null)} />
+        <PaletteCreator key={editing?.id ?? "new"} palette={editing} locale={locale} onDone={(message) => { setEditing(null); setSaved(message); palettes.reload(); }} onCancel={() => setEditing(null)} />
+        {saved && <p role="status" className="mt-3 text-sm text-muted-foreground">{saved}</p>}
       </CardContent></Card>
     </div>
   </div>;
@@ -53,7 +55,6 @@ function PaletteRow({ palette, locale, onEdit, onChanged }: { palette: StaffPale
     <div className="flex flex-wrap items-center gap-3">
       <div className="flex gap-1"><Swatch color={palette.primaryColor} label={ar ? "أساسي" : "Primary"} /><Swatch color={palette.secondaryColor} label={ar ? "ثانوي" : "Secondary"} /></div>
       <span className="font-medium">{name}</span>
-      <span className="text-xs text-muted-foreground">{palette.id}</span>
       {readable && <Badge variant="outline">{ar ? `تظهر للزوار ${readable.primary} / ${readable.accent} لتُقرأ` : `Guests see ${readable.primary} / ${readable.accent} so text reads`}</Badge>}
       {palette.status === "archived" && <Badge variant="outline">{ar ? "مؤرشفة" : "Archived"}</Badge>}
       <div className="ms-auto flex gap-1">

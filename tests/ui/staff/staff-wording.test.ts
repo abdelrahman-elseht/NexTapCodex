@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityLine, auditActionLabel, auditActorLabel, auditEntityLabel, mediaEmptyState, overviewFacts, photoChoiceLabel, planTierLabel, schedulesCountLabel } from "@/apps/staff/features/staff-wording";
+import { activityLine, auditActionLabel, auditActorLabel, auditEntityLabel, mediaEmptyState, overviewFacts, photoChoiceLabel, planTierLabel, republishNote, schedulesCountLabel } from "@/apps/staff/features/staff-wording";
 import { scheduleKindLabel, scheduleStateLabel, scheduleSummaryLines } from "@/apps/staff/features/screens/operations/schedule-summary";
 
 const record = { kind: "weekly_hours" as const, state: "active" as const, draft: null as unknown, startsAtUtc: null, endsAtUtc: null, cancelledAt: null };
@@ -72,5 +72,10 @@ describe("staff schedule summary", () => {
     expect(scheduleSummaryLines({ ...record, kind: "announcement", draft: null }, "en")).toEqual(["No details saved."]);
     expect(scheduleKindLabel("weekly_hours", "en")).toBe("Weekly hours");
     expect(scheduleStateLabel("active", "ar")).toBe("منشور");
+  });
+
+  it("tells staff, in both languages, that a colour change reaches guests after the owner's next publish", () => {
+    expect(republishNote("en")).toContain("next publish");
+    expect(republishNote("ar")).toContain("النشر التالي");
   });
 });
