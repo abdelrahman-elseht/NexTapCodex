@@ -314,15 +314,29 @@
   // keeps its key and is sent again by the next Get Wi-Fi; the same details sent again in a visit make no new lead (job 7:
   // each Get Wi-Fi made another).
   let key, keyFor, sent;
+  const post = (form, k, values) => fetch(`/api/wifi-forms/${encodeURIComponent(form)}/leads`, {
+    method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body: JSON.stringify({ idempotencyKey: k, values }),
+  });
   const submitLead = () => {
     const values = Object.fromEntries(WIFI_FIELDS.map((f) => [f.key, f.tidy(f.input.value)]));
     const v = JSON.stringify(values);
     if (v == sent) return;
     if (v != keyFor) { key = newKey(); keyFor = v; }
-    fetch(`/api/wifi-forms/${encodeURIComponent(WIFI.formId)}/leads`, {
-      method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body: JSON.stringify({ idempotencyKey: key, values }),
-    }).then((r) => { if (r.ok) sent = v; }, () => {});
+    post(WIFI.formId, key, values).then((r) => { if (r.ok) sent = v; }, () => {
+      try { localStorage.setItem(UNSENT, JSON.stringify([WIFI.formId, key, values])); } catch { /* storage is optional */ }
+    });
   };
+  // A lead the phone could not send (no connection) waits in this browser, with its key, and goes once the phone is
+  // online again, in this visit or the next one (job 7 product call 2). The Worker's answer ends the wait; a 5xx keeps it.
+  const UNSENT = "nextap-wifi-lead";
+  const resend = () => {
+    try {
+      const [form, k, values] = JSON.parse(localStorage.getItem(UNSENT));
+      post(form, k, values).then((r) => { if (r.status < 500) localStorage.removeItem(UNSENT); }, () => {});
+    } catch { /* nothing waits */ }
+  };
+  addEventListener("online", resend);
+  resend();
 
   // The window is as tall as the side it shows, between 280px and 600px (or the screen less 96px): a short form no
   // longer leaves an empty band under Get Wi-Fi, and a long one scrolls inside its side (owner, Dec 14). It takes its
