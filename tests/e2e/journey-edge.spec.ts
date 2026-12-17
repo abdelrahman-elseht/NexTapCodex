@@ -207,6 +207,8 @@ test("E6 staff session ends mid-form: the setup form keeps its values and says t
   await page.route("**/admin/businesses", (route) => (route.request().method() === "POST" ? route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "unauthorized" }) }) : route.fallback()));
   await page.getByRole("button", { name: "New business" }).click();
   await page.locator("#new-business-name").fill("Session staff cafe");
+  // the setup form needs a business type before it can be sent (apps/staff/features/business-directory.tsx)
+  await page.locator("#new-business-type").selectOption({ index: 1 });
   await page.locator("#new-main-page-title").fill("Main page");
   await page.locator("#new-main-page-slug").fill(`session-${uid("s")}`);
   await page.locator("#new-business-timezone").fill("Africa/Cairo");

@@ -25,12 +25,21 @@ test("J2 owner redeems the invitation, lands in the owner app, picks the busines
   await expect(page.getByRole("button", { name: "Redeem invitation" })).toBeVisible();
   await shot(page, SPEC, "01-invitation-screen");
   await page.getByRole("button", { name: "Redeem invitation" }).click();
-  await expect(page.getByTestId("owner-discovery")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Choose business" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(cafe.name) }).click();
-  await page.getByRole("button", { name: "Choose page" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(cafe.name) }).first().click();
-  await page.getByRole("button", { name: "Open workspace" }).click();
+  // An owner with one business and one page goes straight to the overview (apps/owner/screens/access.tsx); with more,
+  // they choose. The redirect follows the discovery answer within a render, so a chooser still shown after 3 s waits.
+  const chooseBusiness = page.getByRole("button", { name: "Choose business" });
+  const choosePage = page.getByRole("button", { name: "Choose page" });
+  const overview = page.locator('[data-testid="owner-main"][data-page="owner-overview"]');
+  await expect(chooseBusiness.or(choosePage).or(overview).first()).toBeVisible({ timeout: 20_000 });
+  if (!(await overview.waitFor({ timeout: 3_000 }).then(() => true, () => false))) {
+    if (await chooseBusiness.isVisible()) {
+      await chooseBusiness.click();
+      await page.getByRole("menuitem", { name: new RegExp(cafe.name) }).click();
+    }
+    await choosePage.click();
+    await page.getByRole("menuitem", { name: new RegExp(cafe.name) }).first().click();
+    await page.getByRole("button", { name: "Open workspace" }).click();
+  }
   await expect(page).toHaveURL(new RegExp(`/owner/businesses/${cafe.businessId}/pages/${cafe.pageId}/overview$`));
   await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-overview", { timeout: 20_000 });
   await shot(page, SPEC, "02-owner-home");

@@ -173,7 +173,19 @@ test("J5 Wi-Fi tile opens the network sheet with its name and a QR", async ({ pa
     const sheet = page.locator("#wifi-sheet");
     await expect(sheet).toBeVisible({ timeout: 10_000 });
     await expect(sheet).toContainText("Cafe-Guest");
-    await expect(sheet.locator("svg, canvas, img").first()).toBeVisible();
+    // The front of the card asks for the guest's details; Get Wi-Fi flips it to the QR and the network details, and the
+    // QR is drawn at the flip (windows.js showDetails), so it is looked for on the back.
+    const inputs = sheet.locator("#wifi-fields input");
+    for (let index = 0; index < await inputs.count(); index += 1) {
+      const input = inputs.nth(index);
+      const type = await input.getAttribute("type");
+      const decimal = (await input.getAttribute("inputmode")) === "decimal";
+      await input.fill(type === "tel" ? "01012345678" : type === "email" ? "guest@example.test" : type === "url" ? "@guest_e2e" : decimal ? "3" : "Guest");
+    }
+    await sheet.getByRole("button", { name: "Get Wi-Fi" }).click();
+    const qr = sheet.locator("#wifi-qr");
+    await expect(qr).toBeVisible({ timeout: 10_000 });
+    await expect(qr.locator("svg, canvas, img").first()).toBeVisible({ timeout: 10_000 });
     await shot(page, SPEC, "10-wifi-sheet");
   } finally {
     await sink.close();
