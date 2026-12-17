@@ -292,6 +292,28 @@ export async function ownerBusinessRequest<T>(
   });
 }
 
+/** The brand fields returned with /profile-palettes, including the owner's one time template decision. */
+export interface OwnerBusinessBrand {
+  paletteId: string;
+  revision: number;
+  siteTemplateId: string | null;
+  ownerTemplateChosenAt: string | null;
+}
+
+export interface OwnerProfilePalettes {
+  palettes: Array<{ id: string; nameEn: string; nameAr: string; primaryColor: string; secondaryColor: string; status: "active" | "archived" }>;
+  brand: OwnerBusinessBrand;
+  canChoose?: boolean;
+  canChooseTemplate: boolean;
+}
+
+export function chooseOwnerTemplate(businessId: string, siteTemplateId: string, expectedRevision: number) {
+  return ownerBusinessRequest<OwnerBusinessBrand>(businessId, "/site-template", {
+    method: "PUT",
+    body: JSON.stringify({ expectedRevision, siteTemplateId }),
+  });
+}
+
 export async function ownerRaw(
   businessId: string,
   pageId: string,

@@ -42,6 +42,11 @@ import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "
 import { withSoldOut } from "../domain/catalog-sold-out";
 import { languageSwitchOn, otherLanguage, translatedProfile, withoutTranslations } from "../domain/profile-translations";
 import { guestFirstProfile } from "../domain/publication-pages";
+import { siteTemplates } from "../domain/site-templates";
+import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
+import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
+import { renderSitePage } from "../profile-ui/site/render-site-page";
+import { assetsSource, inlineSiteStylesheet, readSiteStylesheet, SITE_RTL_SHEET } from "../domain/publication-site-assets";
 export { input, identifier, mediaAssetId, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
 type APIContext = Context<App>;
@@ -128,6 +133,22 @@ router.put("/owner/businesses/:businessId/site-template", async (context) => {
   // Once, like the palette pick: a second pick answers template_already_chosen (409); staff change it after that.
   const body = await input(context, z.object({ expectedRevision: revision, siteTemplateId: z.string().min(1).max(64) }).strict());
   return context.json(await chooseOwnerSiteTemplate(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
+});
+
+router.get("/owner/businesses/:businessId/site-template-preview/:templateId", async (context) => {
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, context.req.param("businessId")).first();
+  if (!membership) return context.json({ error: "forbidden" }, 403);
+  const templateId = context.req.param("templateId");
+  if (!siteTemplates.some((template) => template.id === templateId)) return context.json({ error: "not_found" }, 404);
+  const arabic = context.req.query("lang") === "ar";
+  let html = renderSitePage(arabic ? northsideDemoProfileAr : northsideDemoProfile, { siteTemplateId: templateId });
+  const source = assetsSource(context.env.ASSETS);
+  html = inlineSiteStylesheet(html, await readSiteStylesheet(source), await readSiteStylesheet(source, SITE_RTL_SHEET));
+  html = html.replace("</head>", "<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style></head>");
+  return context.html(html, 200, { "cache-control": "private, no-store" });
 });
 
 // Invitation redemption is the only pre-mapping path: authority comes from a verified Access assertion (or, in local test auth only, the local owner headers).

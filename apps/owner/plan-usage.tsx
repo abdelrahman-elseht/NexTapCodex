@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import type { ApiError } from "@/apps/shared";
 import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
-import { OwnerPlanPalette } from "@/apps/owner/plan-palette";
+import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { defaultFeatureTiers, featureName, type PlanFeature } from "@/apps/owner/plan-features";
 
 export interface PlanUsage {
@@ -142,7 +142,7 @@ export function PlanDetails({ plan, businessId, locale }: { plan: PlanUsage; bus
         </CardContent>
       </Card>
       <div className="md:col-span-2">
-        <OwnerPlanPalette key={businessId} businessId={businessId} locale={locale} />
+        <OwnerPlanTemplate key={businessId} businessId={businessId} locale={locale} />
       </div>
     </div>
   );

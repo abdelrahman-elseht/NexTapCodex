@@ -21,7 +21,7 @@ import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setS
 import { pageCurrency } from "./editors/currency";
 import { isMovableSection, type ProfileModel } from "./profile-model";
 import { SampleNote } from "./sample-note";
-import { OwnerPlanPalette, paintPreview, type Palette } from "@/apps/owner/plan-palette";
+import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { pick } from "./copy";
@@ -49,8 +49,6 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
   const customerRef = useRef<PreviewHandle>(null);
   const frameBoxRef = useRef<HTMLDivElement>(null);
   const backgroundReloadRef = useRef<number | null>(null);
-  /** The palette the owner is trying while picking their colours; every preview frame is painted in it, also after a reload. */
-  const tryingPaletteRef = useRef<Palette | null>(null);
   const [mode, setMode] = useState<PreviewMode>("edit");
   const [dialog, setDialog] = useState<DialogState | null>(null);
   /** Section ids that show example cards in Edit (from the Edit frame's ready message); Customer view hides them. */
@@ -74,12 +72,6 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
     shown.current?.reload();
     if (backgroundReloadRef.current !== null) window.clearTimeout(backgroundReloadRef.current);
     backgroundReloadRef.current = window.setTimeout(() => { backgroundReloadRef.current = null; other.current?.reload(); }, 800);
-  }
-
-  /** Paints both previews (the owner's own page) in the palette being tried, or back as they loaded with null. */
-  function paintPreviews(palette: Palette | null = tryingPaletteRef.current) {
-    tryingPaletteRef.current = palette;
-    frameBoxRef.current?.querySelectorAll("iframe").forEach((frame) => paintPreview(frame.contentDocument, palette));
   }
 
   function editFrame(): HTMLIFrameElement | null {
@@ -239,9 +231,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           </div>
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col md:w-[390px] md:flex-none">
-            {/* The owner's one-time colour pick while building the page; gone after the pick (staff change it later). */}
-            <OwnerPlanPalette key={businessId} businessId={businessId} locale={locale} variant="editor"
-              onPreview={(palette) => paintPreviews(palette)} onChosen={() => reloadPreviews()} />
+            <OwnerPlanTemplate key={businessId} businessId={businessId} locale={locale} />
             <SampleNote
               locale={locale}
               mode={mode}
@@ -268,7 +258,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                 src={ownerPath(businessId, pageId, `/preview?ui=${locale}`)}
                 title={pick(locale, "Your page, ready to edit", "صفحتك جاهزة للتعديل")}
                 hidden={mode !== "edit"}
-                onLoaded={() => { setEditLoaded(true); paintPreviews(); }}
+                onLoaded={() => setEditLoaded(true)}
                 onMessage={handleBridge}
               />
               {customerMounted && (
@@ -278,7 +268,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                   title={pick(locale, "Your page as customers will see it", "صفحتك كما سيراها العملاء")}
                   hidden={mode !== "customer"}
                   testId="live-editor-customer-preview"
-                  onLoaded={() => { setCustomerLoaded(true); paintPreviews(); }}
+                  onLoaded={() => setCustomerLoaded(true)}
                   onMessage={() => undefined}
                 />
               )}
