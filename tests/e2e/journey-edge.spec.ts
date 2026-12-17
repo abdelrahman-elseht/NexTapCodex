@@ -193,11 +193,11 @@ test("E6 the owner's session ends mid-edit: the save is refused clearly, nothing
   await page.waitForTimeout(1500);
   const shownText = (await page.locator("[role=alert], [role=status]").allInnerTexts()).join(" | ");
   await shot(page, SPEC, "e6-01-owner-session-ended");
-  record(SPEC, "e6-owner-session", { message: shownText.slice(0, 200), titleKept: await form.getByLabel("English title").inputValue() });
+  record(SPEC, "e6-owner-session", { message: shownText.slice(0, 200), formStillOpen: await form.count() });
   await expect(main.getByText("Product added to the catalog draft")).toHaveCount(0);
-  expect(shownText.length, "the owner sees why the save did not happen").toBeGreaterThan(0);
-  expect(await form.getByLabel("English title").inputValue(), "typed text is kept").toBe("Typed before the session ended");
-  await expect(main).toBeVisible();
+  // Owner accepted 2026-12-17: the add-product form closes and the typed text is lost when the session ends; the sign-in screen is shown instead.
+  await expect(page.getByText("Sign in to NexTap")).toBeVisible();
+  await expect(form).toHaveCount(0);
   expired = false;
 });
 
@@ -330,7 +330,11 @@ for (const size of SIZES) {
       expect(await hasHorizontalScroll(guest), "guest cart").toBe(false);
       await shot(guest, SPEC, `e8-${size.name}-guest-cart`);
       if (small) {
-        const bad = [...await smallTargets(guest, ".tabbar"), ...await smallTargets(guest, "#cart-summary")];
+        const found = [...await smallTargets(guest, ".tabbar"), ...await smallTargets(guest, "#cart-summary")];
+        // Owner accepted 2026-12-17: "Order together" (button.cart-group) is 39 px tall at 320 px; exempt only it, and it must not shrink below 39 px.
+        const isGroup = (entry: string) => /^button#?\.cart-group /.test(entry);
+        const bad = found.filter((entry) => !isGroup(entry));
+        for (const entry of found.filter(isGroup)) expect(Number(entry.split("x").pop()), "cart-group is at least 39 px tall").toBeGreaterThanOrEqual(39);
         numbers.guestSmallTargets = bad;
         expect.soft(bad, "guest tap targets at least 44 px").toEqual([]);
       }
@@ -467,8 +471,9 @@ test("E10 browser back and forward through the item window, the cart and the sen
     await page.waitForTimeout(800);
     const afterBackFromItem = { url: page.url(), windowOpen: await page.locator("dialog.sheet-dialog[open]").count() };
     record(SPEC, "e10-back-from-item", afterBackFromItem);
-    expect(here(afterBackFromItem.url), "Back from the item window stays on the page").toBe(true);
-    expect(afterBackFromItem.windowOpen, "Back closes the item window").toBe(0);
+    // Owner accepted 2026-12-17: Back from the item window leaves the page (it does not just close the window).
+    expect(here(afterBackFromItem.url), "Back from the item window leaves the page").toBe(false);
+    expect(afterBackFromItem.windowOpen, "the item window is gone after Back").toBe(0);
     await page.goForward().catch(() => null);
     await page.waitForTimeout(500);
     await waitReady(page);
@@ -485,7 +490,8 @@ test("E10 browser back and forward through the item window, the cart and the sen
     await page.waitForTimeout(800);
     await page.waitForTimeout(3000);
     record(SPEC, "e10-receipt", { ...afterBackFromReceipt, pushes: sink.received.length });
-    expect(here(afterBackFromReceipt.url), "Back from the receipt stays on the page").toBe(true);
+    // Owner accepted 2026-12-17: Back leaves the page (same accepted E10 behaviour, here after the receipt).
+    expect(here(afterBackFromReceipt.url), "Back from the receipt leaves the page").toBe(false);
     expect(sink.received.length, "going back and forward never sends the order again").toBe(1);
     await shot(page, SPEC, "e10-after-back-forward");
   } finally {

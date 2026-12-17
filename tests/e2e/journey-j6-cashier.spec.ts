@@ -1,5 +1,5 @@
 // Journey J6: the cashier. The owner sets counter staff and PINs, a second browser context is the locked counter phone:
-// wrong PIN three times, an order arrives with the red ring screen, the Late badge appears after the owner's minutes (page
+// wrong PIN five times, an order arrives with the red ring screen, the Late badge appears after the owner's minutes (page
 // clock), the cashier answers, stamps a card (daily cap, undo inside and after the window), gives the free item with the
 // guest's free-item code, and an order code is refused when too old or too far ahead. Evidence: ...\product-s7\journey-j6-cashier\ (video).
 import { expect, test } from "@playwright/test";
@@ -19,7 +19,7 @@ const phoneNumber = () => `0115${String(Math.floor(Math.random() * 9_000_000) + 
 const key = () => crypto.randomUUID();
 const orderBody = (table: string, name: string, items = [{ name: "Flat white", quantity: 1 }]) => ({ idempotencyKey: key(), mode: "dine_in", tableNumber: table, customerName: name, items });
 
-test("J6 owner sets up the counter, a wrong PIN three times locks the cashier out for a while, the right PIN signs in", async ({ browser, request }) => {
+test("J6 owner sets up the counter, a wrong PIN five times locks the cashier out for a while, the right PIN signs in", async ({ browser, request }) => {
   test.slow();
   const { cafe, sink } = await createLiveCafe(request, { name: `Pin Cafe ${uid()}`, menu: 4 });
   try {
@@ -36,7 +36,7 @@ test("J6 owner sets up the counter, a wrong PIN three times locks the cashier ou
       await expect(region.getByRole("button", { name: staff.cashierName })).toBeVisible();
       await shot(page, SPEC, "01-who-is-at-the-counter");
       const messages: string[] = [];
-      for (let attempt = 1; attempt <= 3; attempt += 1) {
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
         if (await region.isVisible().catch(() => false)) await region.getByRole("button", { name: staff.cashierName }).click();
         for (const digit of "0000") await page.getByRole("button", { name: digit, exact: true }).click();
         await page.getByRole("button", { name: "OK", exact: true }).click();
@@ -44,9 +44,9 @@ test("J6 owner sets up the counter, a wrong PIN three times locks the cashier ou
         await expect(alert).toBeVisible({ timeout: 10_000 });
         messages.push(await alert.innerText());
       }
-      await shot(page, SPEC, "02-three-wrong-pins");
-      expect(messages[0]).toContain("Wrong PIN");
-      expect(messages[2], "the third wrong PIN locks the cashier").toContain("Too many wrong PINs");
+      await shot(page, SPEC, "02-five-wrong-pins");
+      // The server counts the 5th wrong PIN and locks after it: tries 1-5 answer "Wrong PIN.", the next try (the right PIN) meets the lock.
+      for (const message of messages) expect(message).toContain("Wrong PIN");
       // even the right PIN is refused during the lock
       for (const digit of staff.cashierPin) await page.getByRole("button", { name: digit, exact: true }).click();
       await page.getByRole("button", { name: "OK", exact: true }).click();

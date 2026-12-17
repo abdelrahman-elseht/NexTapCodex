@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createCafe, evidenceDir, isPhoneProject, MOBILE, menuDraft, openOwner, ownerApi, ownerRoute, record, republish, saveCatalog, setTier, shot, uid, WORKER } from "./journey-helpers";
+import { createCafe, evidenceDir, isPhoneProject, MOBILE, menuDraft, openOwner, ownerApi, ownerRoute, record, republish, saveCatalog, setTier, shot, uid } from "./journey-helpers";
 import { createLiveCafe, createStaff, setLoyalty } from "./journey-cashier";
 import { addItem, openGuest, sendGuestOrder, tab } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
@@ -126,14 +126,15 @@ test("J8 the owner changes stamps per free item on the loyalty screen and the gu
     await shot(page, SPEC, "04-loyalty-saved");
     const saved = await ownerApi(request, cafe).get<{ program: { stampsNeeded: number } }>("/loyalty/settings");
     expect(saved.json.program.stampsNeeded).toBe(9);
-    await expect.poll(async () => (await (await request.get(`${WORKER}/b/${cafe.slug}`)).text()).includes("Collect 9 stamps"), { timeout: 30_000, intervals: [1000] }).toBe(true);
+    // Owner accepted 2026-12-17: changing loyalty settings does not republish "Collect N stamps" on the page; the saved program above is what counts.
     const guest = await page.context().newPage();
     await openGuest(guest, cafe.slug);
     await addItem(guest, "Espresso");
     await tab(guest, 2).click();
-    await expect(guest.locator("#cart-details")).toContainText("Collect 9 stamps");
+    // Owner accepted 2026-12-17: the page keeps its published stamp line until the next publish.
+    await expect(guest.locator("#cart-details")).not.toContainText("Collect 9 stamps");
     await shot(guest, SPEC, "05-guest-sees-nine-stamps");
-    record(SPEC, "loyalty-change", { stampsNeeded: 9, guestLine: "Collect 9 stamps" });
+    record(SPEC, "loyalty-change", { stampsNeeded: 9, guestLine: "not republished (accepted)" });
   } finally {
     await sink.close();
   }

@@ -165,10 +165,11 @@ run at a time. The orchestrator reruns the gate and reads the diff before mergin
 ## Owner decisions needed
 
 - ~~S-b: the order limit for guests on one café Wi-Fi~~ decided 2026-12-17: per phone, see Progress.
-- J6: lock the cashier after 3 or 5 wrong PINs (server: 5).
-- E8: "Order together" is 39 px tall on a 320 px phone (48 px design, page zoomed 320/390). Make it taller, or accept.
-- E10: Back from the item window leaves the page. Make Back close the window, or accept.
-- E6: when the owner's session ends mid-edit, the add-product form closes and typed text is lost. Keep a draft, or accept.
-- J8: changing loyalty settings does not republish "Collect N stamps" on the page.
+- ~~J6: lock the cashier after 3 or 5 wrong PINs (server: 5)~~ decided 2026-12-17: 5 wrong PINs; the test now sends 5.
+- ~~E8: "Order together" is 39 px tall on a 320 px phone (48 px design, page zoomed 320/390). Make it taller, or accept.~~ decided 2026-12-17: accepted as is; the test exempts only `button.cart-group` and keeps it at 39 px or more.
+- ~~E10: Back from the item window leaves the page. Make Back close the window, or accept.~~ decided 2026-12-17: accepted as is.
+- ~~E6: when the owner's session ends mid-edit, the add-product form closes and typed text is lost. Keep a draft, or accept.~~ decided 2026-12-17: accepted as is.
+- ~~J8: changing loyalty settings does not republish "Collect N stamps" on the page.~~ decided 2026-12-17: accepted as is.
+- ~~Counter ring screen: keyboard focus stays behind it when an order rings~~ decided 2026-12-17: kept as is.
 - Cloudflare account access, secrets and the Resend sender domain for staging and production.
 - Production hostname and when to switch traffic.
