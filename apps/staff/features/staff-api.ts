@@ -77,6 +77,8 @@ export interface StaffBrandSettings {
   logoAssetId: string | null;
   coverAssetId: string | null;
   updatedAt: string;
+  siteTemplateId: string | null;
+  ownerTemplateChosenAt: string | null;
 }
 
 export interface StaffPalette {
@@ -186,7 +188,7 @@ export const staffApi = {
   brand(businessId: string, signal?: AbortSignal) {
     return api.get<StaffBrandSettings>(`${businessPath(businessId)}/brand`, requestOptions(signal)).then(unwrap);
   },
-  saveBrand(businessId: string, input: { expectedRevision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null }) {
+  saveBrand(businessId: string, input: { expectedRevision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null; siteTemplateId?: string | null }) {
     return api.request<StaffBrandSettings>(`${businessPath(businessId)}/brand`, { method: "PUT", body: JSON.stringify(input) }).then(unwrap);
   },
   qr(businessId: string, signal?: AbortSignal) {

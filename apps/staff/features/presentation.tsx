@@ -68,14 +68,14 @@ function PaletteRow({ palette, locale, onEdit, onChanged }: { palette: StaffPale
 }
 
 /** Palette picker backed by the staff palette list; used by the business brand editor. */
-export function PalettePicker({ value, onChange, locale }: { value: string; onChange: (id: string) => void; locale: "en" | "ar" }) {
+export function PalettePicker({ value, onChange, locale, disabled = false }: { value: string; onChange: (id: string) => void; locale: "en" | "ar"; disabled?: boolean }) {
   const ar = locale === "ar";
   const palettes = useRequest((signal) => staffApi.palettes(signal), "palettes:picker");
   return <fieldset className="grid gap-2"><legend className="text-sm font-medium">{ar ? "لوحة الملف الشخصي" : "Profile palette"}</legend>
     <Region state={palettes.state} retry={palettes.reload} empty={<EmptyState title={ar ? "لا توجد لوحات" : "No palettes"} />}>
       {(data) => <div className="grid gap-2 sm:grid-cols-2">{data.palettes.filter((palette) => palette.status === "active" || palette.id === value).map((palette) =>
         <label key={palette.id} className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm has-[:checked]:border-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
-          <input type="radio" name="brand-palette" className="accent-primary" checked={value === palette.id} onChange={() => onChange(palette.id)} />
+          <input type="radio" name="brand-palette" className="accent-primary" checked={value === palette.id} disabled={disabled} onChange={() => onChange(palette.id)} />
           <span className="flex gap-1"><Swatch color={palette.primaryColor} label={ar ? "أساسي" : "Primary"} /><Swatch color={palette.secondaryColor} label={ar ? "ثانوي" : "Secondary"} /></span>
           <span>{ar ? palette.nameAr : palette.nameEn}</span>
         </label>)}</div>}
