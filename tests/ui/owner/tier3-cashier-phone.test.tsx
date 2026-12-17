@@ -41,8 +41,9 @@ describe("tier 3 cashier phone in the owner app", () => {
     expect(screen).toContain('cashierOnly ? Promise.resolve(null) : ownerGet<Summary>');
     for (const part of ['{!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Program"',
       '{!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Remove a guest"',
-      "{!cashierOnly && program.enabled && <section", "{extras && <Button type=\"button\" size=\"sm\" variant=\"outline\" onClick={() => setTablesFor",
-      "{extras && tablesFor?.id === cashier.id &&", '{extras && <label className={field}>{tr("Tables (waiter)"']) {
+      "{!cashierOnly && program.enabled && <section", "const waiterTables = extras && takesTableOrders === true;",
+      "{waiterTables && <Button type=\"button\" size=\"sm\" variant=\"outline\" onClick={() => setTablesFor",
+      "{waiterTables && tablesFor?.id === cashier.id &&", '{waiterTables && <label className={field}>{tr("Tables (waiter)"']) {
       expect(screen).toContain(part);
     }
   });
