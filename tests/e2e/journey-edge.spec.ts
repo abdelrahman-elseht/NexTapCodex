@@ -383,18 +383,21 @@ test("F1 Arabic guest page at 320 px: every price (service flip cards, menu, car
     const guest = await context.newPage();
     await openGuest(guest, cafe.slug, "ar");
     await expect(guest.locator("html")).toHaveAttribute("lang", "ar");
-    // the number of text lines a price takes: the distinct tops of its text rectangles
+    // the number of text lines a price takes: the distinct tops of its text rectangles. A services card tips about 30
+    // degrees every 2.5 s (the flip hint, services.js, owner Dec 11), and while it is tipped the perspective draws one
+    // line's text at different heights, so a price on a card that is moving reads "busy" and is measured again.
     const wrapped = (selector: string) => guest.evaluate((sel) => Array.from(document.querySelectorAll<HTMLElement>(sel)).filter((el) => el.getClientRects().length > 0).flatMap((el) => {
+      if (el.closest(".flip-card")?.getAnimations({ subtree: false }).some((a) => a.playState === "running")) return [`${sel}: busy`];
       const range = document.createRange();
       range.selectNodeContents(el);
       const tops = new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => Math.round(r.top / 4)));
       return tops.size > 1 ? [`${sel}: "${(el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}" is on ${tops.size} lines`] : [];
     }), selector);
     const numbers: Record<string, unknown> = {};
-    const home = await wrapped(".flip-price, .offer-price, .deal-price");
     numbers.flipCards = await guest.locator(".flip-price").count();
     expect(numbers.flipCards, "the cafe has two services with prices").toBeGreaterThan(0);
-    expect(home, "service prices on home").toEqual([]);
+    // a wrapped price is on 2 lines in every frame, so it never reads [] and still fails here
+    await expect.poll(() => wrapped(".flip-price, .offer-price, .deal-price"), { message: "service prices on home", timeout: 10_000 }).toEqual([]);
     await shot(guest, SPEC, "f1-ar-320-home");
     await tab(guest, 1).click();
     await expect(guest.locator(".product").first()).toBeVisible({ timeout: 15_000 });

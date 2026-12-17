@@ -28,8 +28,11 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await tab(page, 1).click();
     await expect.poll(() => page.locator(".product").count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(12);
     await expect.poll(() => page.locator(".product:visible").count(), { timeout: 15_000 }).toBe(8);
-    await page.locator("#search").fill("flat");
+    // the search forgives one typo (owner, Dec 11), so "flat" also finds "Iced caramel latte" (flat -> lat-te); the
+    // whole name finds only Flat white
+    await page.locator("#search").fill("flat white");
     await expect.poll(() => page.locator(".product:visible").count()).toBe(1);
+    await expect(page.locator(".product:visible").first()).toContainText("Flat white");
     await shot(page, SPEC, "02-search-flat");
     await page.locator("#search").fill("zzzz-no-such-item");
     await expect.poll(() => page.locator(".product:visible").count()).toBe(0);
