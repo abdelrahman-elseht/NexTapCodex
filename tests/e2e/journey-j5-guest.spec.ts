@@ -23,16 +23,18 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await openGuest(page, cafe.slug);
     await shot(page, SPEC, "01-home");
 
-    // browse: search and category pills with 12 items in 4 categories
+    // browse: search and category pills with 12 items in 4 categories. Each category shows its first 2 items until SEE
+    // MORE (catalog.js PREVIEW_COUNT), so 8 show and all 12 are on the page.
     await tab(page, 1).click();
-    await expect.poll(() => page.locator(".product:visible").count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(12);
+    await expect.poll(() => page.locator(".product").count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(12);
+    await expect.poll(() => page.locator(".product:visible").count(), { timeout: 15_000 }).toBe(8);
     await page.locator("#search").fill("flat");
     await expect.poll(() => page.locator(".product:visible").count()).toBe(1);
     await shot(page, SPEC, "02-search-flat");
     await page.locator("#search").fill("zzzz-no-such-item");
     await expect.poll(() => page.locator(".product:visible").count()).toBe(0);
     await page.locator("#search").fill("");
-    await expect.poll(() => page.locator(".product:visible").count()).toBeGreaterThanOrEqual(12);
+    await expect.poll(() => page.locator(".product:visible").count()).toBe(8);
     const chip = page.locator("#chips button").filter({ hasText: "Bakery" }).first();
     await chip.click();
     await expect.poll(() => page.locator(".product:visible").count()).toBe(3);
@@ -141,7 +143,9 @@ test("J5 language switch to Arabic gives a right to left page with the Arabic na
     await tab(page, 0).click();
     await page.locator("a#lang").click();
     await waitReady(page);
-    await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+    // the English page carries no dir attribute (left to right is the default), so the direction the page lays out in is read
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).direction)).toBe("ltr");
   } finally {
     await sink.close();
   }

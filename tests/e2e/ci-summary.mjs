@@ -23,7 +23,7 @@ function walk(suite, file, counts) {
       else {
         counts.failed += 1;
         const result = (test.results ?? []).find((item) => item.error) ?? {};
-        const message = strip(result.error?.message ?? result.error?.value ?? "").split("\n").slice(0, 8).join("\n").slice(0, 700);
+        const message = strip(result.error?.message ?? result.error?.value ?? "").split("\n").slice(0, 30).join("\n").slice(0, 2400); // enough for a received list in a deep-equality diff
         failures.push(`- ${file} › ${test.projectName} › ${spec.title}\n\n  \`\`\`\n  ${message.replace(/\n/g, "\n  ")}\n  \`\`\``);
       }
     }
