@@ -304,7 +304,9 @@ test.describe("picker browsing, desktop project", () => {
     const shellMs = Date.now() - tapped;
     const whileLoading = await page.evaluate(() => {
       const frame = document.querySelector<HTMLIFrameElement>("dialog[open] iframe");
-      return { iframeHasContent: Boolean(frame?.contentDocument?.body?.textContent?.trim()), loadingIndicator: Boolean(document.querySelector("dialog[open] [aria-busy='true'], dialog[open] [role='progressbar'], dialog[open] .animate-pulse, dialog[open] .animate-spin")) };
+      const spinner = document.querySelector<HTMLElement>("dialog[open] [aria-busy='true'] [role='status'][aria-label]");
+      const box = spinner?.getBoundingClientRect();
+      return { iframeHasContent: Boolean(frame?.contentDocument?.body?.textContent?.trim()), loadingIndicator: Boolean(box && box.width > 0 && box.height > 0 && getComputedStyle(spinner!).visibility === "visible"), spinnerLabel: spinner?.getAttribute("aria-label") ?? null };
     });
     await page.screenshot({ path: `${shots}/while-loading.png` });
     await waitPreviewLoaded(page, 120_000);
@@ -319,7 +321,11 @@ test.describe("picker browsing, desktop project", () => {
     expect(shellMs, "the dialog (counter, buttons) is on screen quickly even before the preview arrives").toBeLessThan(3000);
     expect(box.iframeHeight, "preview height after load").toBeGreaterThanOrEqual(box.bodyHeight * 0.9);
     expect(edge.white, "white pixels in the rightmost 4 px after load").toBe(0);
-    expect.soft(whileLoading.loadingIndicator, `the owner brief expects a loading state while the preview loads (preview page took ${previewMs} ms; the iframe was ${whileLoading.iframeHasContent ? "filled" : "blank"} meanwhile)`).toBe(true);
+    expect(whileLoading.iframeHasContent, "the preview had not arrived yet when the loading state was read (otherwise the check proves nothing)").toBe(false);
+    expect(whileLoading.loadingIndicator, `a visible loading state in the preview area while the preview loads (preview page took ${previewMs} ms)`).toBe(true);
+    expect(whileLoading.spinnerLabel, "the loading state is named for screen readers").toBe("Loading preview");
+    await expect(dialogOf(page).getByRole("status", { name: "Loading preview" }), "the loading state is gone once the preview has loaded").toHaveCount(0);
+    await expect(dialogOf(page).locator("[aria-busy='true']"), "the preview area is no longer busy").toHaveCount(0);
     expectNoFindings(findings);
   });
 
