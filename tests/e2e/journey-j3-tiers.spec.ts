@@ -2,7 +2,7 @@
 // (tier 2 and up), the cashier phone (tier 3 and up), loyalty (tier 4), and a downgrade with content over the lower tier's
 // limits: nothing is lost and the owner is told. Tier rules: workers/phase1-foundation/src/domain/entitlements.ts.
 // Evidence: ...\product-s7\journey-j3-tiers\ and results.jsonl.
-import { expect, test } from "@playwright/test";
+import { expect, request as playwrightRequest, test, type Page } from "@playwright/test";
 import {
   createCafe, distinctAvif, evidenceDir, isPhoneProject, MOBILE, openOwner, OWNER_APP, ownerApi, ownerRoute, record, republish, saveCatalog, setTier, shot, staffApi,
   uid, uploadPhoto, WORKER, menuDraft, type Json,
@@ -14,6 +14,18 @@ const SPEC = "journey-j3-tiers";
 test.use({ viewport: MOBILE, reducedMotion: "no-preference" });
 test.beforeEach(() => { test.skip(!isPhoneProject(test.info()), "Journeys run once on the 390x844 phone project."); });
 test.beforeAll(() => { evidenceDir(SPEC); });
+
+/**
+ * Tier 3 opens the Loyalty screen as its cashier part only (one cashier phone with cashier and manager PINs) and says
+ * stamps come with tier 4: owner decision 2026-12-16, docs/REBUILD_EXECUTION_PLAN.md tier plan, apps/owner/screens/loyalty.tsx.
+ */
+async function expectCashierOnlyScreen(page: Page): Promise<void> {
+  const main = page.getByTestId("owner-main");
+  await expect(main).toHaveAttribute("data-page", "owner-loyalty", { timeout: 20_000 });
+  await expect(main.getByRole("heading", { name: "Cashier phone" })).toBeVisible({ timeout: 20_000 });
+  await expect(main).toContainText("Loyalty stamps come with tier 4");
+  await expect(main.getByRole("region", { name: "Program" })).toHaveCount(0);
+}
 
 type PlanUsage = { tier: number; imageUsage: number; imageLimit: number | null; entitlements: { catalog: boolean; cart: boolean; features?: Record<string, boolean> } };
 const expectedLimit: Record<1 | 2 | 3 | 4, number | null> = { 1: 35, 2: 65, 3: 135, 4: null };
@@ -44,7 +56,10 @@ for (const tier of [1, 2, 3, 4] as const) {
 
     // cashier phone (tier 3) and loyalty (tier 4) at the API
     if (tier >= 3) await createStaff(request, cafe); // a counter phone needs a manager PIN first
-    const phone = await ownerApi(request, cafe).post("/loyalty/counter-phones", { label: `T${tier} phone` });
+    // a client of its own: the new phone's lock cookie must not reach the owner calls below (they would answer 423 counter_locked)
+    const phoneClient = await playwrightRequest.newContext();
+    const phone = await ownerApi(phoneClient, cafe).post("/loyalty/counter-phones", { label: `T${tier} phone` });
+    await phoneClient.dispose();
     expect(phone.status, `counter phone at tier ${tier}: ${phone.text}`).toBe(tier >= 3 ? 201 : 403);
     const loyalty = await ownerApi(request, cafe).put("/loyalty/settings", { enabled: true, stampsNeeded: 5, rewardEn: "Free coffee", rewardAr: "قهوة مجانية", cooldownMinutes: 0, cashierDailyCap: 50, lineMode: "default", lineEn: "", lineAr: "", groupStamps: "owner" });
     expect(loyalty.status, `loyalty at tier ${tier}: ${loyalty.text}`).toBe(tier >= 4 ? 200 : 403);
@@ -64,7 +79,11 @@ for (const tier of [1, 2, 3, 4] as const) {
       await expect(lock).toContainText("included from tier 2");
       await shot(page, SPEC, "tier-1-catalog-locked");
     }
-    if (tier <= 3) {
+    if (tier === 3) {
+      await page.goto(`${OWNER_APP}${ownerRoute(cafe, "loyalty")}`);
+      await expectCashierOnlyScreen(page);
+      await shot(page, SPEC, "tier-3-loyalty-cashier-only");
+    } else if (tier <= 2) {
       await page.goto(`${OWNER_APP}${ownerRoute(cafe, "loyalty")}`);
       const lock = page.getByTestId("owner-feature-locked");
       await expect(lock).toBeVisible({ timeout: 20_000 });
@@ -127,10 +146,11 @@ test("J3 downgrade 3 to 1 with 70 photos: nothing is lost, the owner is told, an
   expect(plan.json.imageLimit).toBe(35);
   expect(plan.json.imageUsage, "photos still counted").toBeGreaterThanOrEqual(70);
 
-  // nothing lost: every product and its photo is still in the saved menu (staff read; the owner catalog is locked below tier 2)
-  const after = await staffApi(request).get<{ products: Array<{ imageAssetId?: string | null }> }>(`/admin/businesses/${cafe.businessId}/pages/${cafe.pageId}/catalog`);
-  expect(after.json.products.length).toBe(beforeCount);
-  expect(after.json.products.filter((product) => product.imageAssetId).length).toBe(70);
+  // Below tier 2 the server refuses every menu read, staff included (domain/catalog.ts requireCatalog: "the server refuses
+  // what a tier lacks", docs/REBUILD_EXECUTION_PLAN.md tier plan). Nothing is deleted: the upgrade below reads it all back.
+  const after = await staffApi(request).get(`/admin/businesses/${cafe.businessId}/pages/${cafe.pageId}/catalog`);
+  expect(after.status, "the menu is locked at tier 1, not gone").toBe(403);
+  expect(after.text).toContain("catalog_not_entitled");
 
   // the owner is told: plan page says how many photos are over, and the menu screen says which tier brings it back
   await openOwner(page, ownerRoute(cafe, "usage"));
@@ -145,10 +165,11 @@ test("J3 downgrade 3 to 1 with 70 photos: nothing is lost, the owner is told, an
   // moving back up brings every product and photo back as it was
   const up = await setTier(request, cafe, 3, "E2E upgrade back");
   expect(up.status, up.text).toBeLessThan(300);
-  const again = await ownerApi(request, cafe).get<{ products: unknown[] }>("/catalog");
+  const again = await ownerApi(request, cafe).get<{ products: Array<{ imageAssetId?: string | null }> }>("/catalog");
   expect(again.status).toBe(200);
-  expect(again.json.products.length).toBe(70);
-  record(SPEC, "downgrade-3-to-1", { productsBefore: beforeCount, productsAfterDowngrade: after.json.products.length, productsAfterUpgrade: again.json.products.length, imageUsage: plan.json.imageUsage, imageLimit: plan.json.imageLimit });
+  expect(again.json.products.length, "every product is back").toBe(beforeCount);
+  expect(again.json.products.filter((product) => product.imageAssetId).length, "every photo is back").toBe(70);
+  record(SPEC, "downgrade-3-to-1", { productsBefore: beforeCount, menuReadAtTier1: after.status, productsAfterUpgrade: again.json.products.length, imageUsage: plan.json.imageUsage, imageLimit: plan.json.imageLimit });
 });
 
 test("J3 downgrade 4 to 3 keeps the loyalty program, cashiers and stamps settings and shows the lock", async ({ page, request }) => {
@@ -161,7 +182,7 @@ test("J3 downgrade 4 to 3 keeps the loyalty program, cashiers and stamps setting
   const locked = await ownerApi(request, cafe).put("/loyalty/settings", { enabled: true, stampsNeeded: 9, rewardEn: "Free coffee", rewardAr: "قهوة مجانية", cooldownMinutes: 0, cashierDailyCap: 50, lineMode: "default", lineEn: "", lineAr: "", groupStamps: "owner" });
   expect(locked.status, "changing loyalty is locked at tier 3").toBe(403);
   await openOwner(page, ownerRoute(cafe, "loyalty"));
-  await expect(page.getByTestId("owner-feature-locked")).toContainText("included from tier 4", { timeout: 20_000 });
+  await expectCashierOnlyScreen(page);
   await shot(page, SPEC, "downgrade-4-to-3-loyalty-locked");
   const up = await setTier(request, cafe, 4, "E2E upgrade back");
   expect(up.status, up.text).toBeLessThan(300);

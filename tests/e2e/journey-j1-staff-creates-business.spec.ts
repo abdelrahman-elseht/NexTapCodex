@@ -89,7 +89,8 @@ test("J1 staff creates a business in English, sets its plan, sends the invitatio
   expect(tier.status, tier.text).toBeLessThan(300);
   await republish(request, { businessId: business!.businessId, pageId }, { menu: false });
   await openGuest(page, slug);
-  await expect(page.locator(".site-hero-name")).toContainText(name);
+  // The hero sets each word group of the name on its own line (site-profile-top.ts heroName), so its raw text has no space; its heading name has.
+  await expect(page.locator(".site-hero-name")).toHaveAccessibleName(name);
   await shot(page, SPEC, "04-guest-page-after-publish");
   record(SPEC, "english-create", { businessId: business!.businessId, pageId, tier: 2 });
   await saveVideo(page, SPEC, "j1-staff-creates-business-en");

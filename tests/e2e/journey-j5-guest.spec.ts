@@ -130,7 +130,8 @@ test("J5 language switch to Arabic gives a right to left page with the Arabic na
     await waitReady(page);
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
-    await expect(page.locator(".site-hero-name")).toContainText(cafe.nameAr);
+    // two-line hero (site-profile-top.ts heroName): the heading name keeps the space the raw text drops
+    await expect(page.locator(".site-hero-name")).toHaveAccessibleName(cafe.nameAr);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), "no sideways scroll in Arabic").toBe(false);
     await shot(page, SPEC, "08-arabic-home");
     await tab(page, 1).click();

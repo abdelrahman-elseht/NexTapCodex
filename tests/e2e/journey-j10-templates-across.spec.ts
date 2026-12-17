@@ -1,11 +1,11 @@
 // Journey J10: the guest journey on every kind of page template: classic and one template from each group (calm: olive,
 // bold: neon, street: records, bright: sky). Per template: home, menu, cart, sent receipt with its order code, the waiter page and
 // the free-item page are on screen and readable (contrast numbers recorded, nothing hidden, no sideways scroll, tap targets).
-// Contrast is measured on text over flat colours only (not over photos). Evidence: ...\product-s7\journey-j10-templates-across\.
+// Contrast is measured on text over flat colours, and for the product card's text over its photo against the pixels behind it. Evidence: ...\product-s7\journey-j10-templates-across\.
 import { expect, test } from "@playwright/test";
 import { createLiveCafe } from "./journey-cashier";
 import { evidenceDir, hasHorizontalScroll, isPhoneProject, MOBILE, record, republish, setTemplate, shot, uid, WORKER } from "./journey-helpers";
-import { addItem, assertQuickRowBelowBands, contrastOf, openGuest, sendTableOrder, smallTargets, stampText, tab, templateMarker, topLayout } from "./journey-guest";
+import { addItem, assertQuickRowBelowBands, contrastOf, contrastOverPhoto, openGuest, sendTableOrder, smallTargets, stampText, tab, templateMarker, topLayout } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-j10-templates-across";
@@ -42,9 +42,10 @@ for (const template of TEMPLATES) {
       await expect(page.locator("section.quick .qa").first()).toBeVisible();
 
       await tab(page, 1).click();
-      await expect(page.locator(".product").first()).toBeVisible({ timeout: 15_000 });
-      numbers.productNameContrast = await contrastOf(page, ".product-name");
-      numbers.productPriceContrast = await contrastOf(page, ".product-price");
+      await expect(page.locator(".product").first()).toBeInViewport({ timeout: 15_000 });
+      // the card's name and price sit on its blurred photo, not on a flat colour: measured against the pixels behind them
+      numbers.productNameContrast = await contrastOverPhoto(page, ".product-name");
+      numbers.productPriceContrast = await contrastOverPhoto(page, ".product-price");
       numbers.tabContrast = await contrastOf(page, ".tabbar .tab");
       expect.soft(numbers.productNameContrast, "product name contrast").toBeGreaterThanOrEqual(4.5);
       expect.soft(numbers.productPriceContrast, "price contrast").toBeGreaterThanOrEqual(4.5);
