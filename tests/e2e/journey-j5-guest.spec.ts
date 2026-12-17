@@ -40,6 +40,9 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await expect.poll(() => page.locator(".product:visible").count()).toBe(8);
     const chip = page.locator("#chips button").filter({ hasText: "Bakery" }).first();
     await chip.click();
+    // Bakery has 3 items: 2 show, and SEE MORE shows the third
+    await expect.poll(() => page.locator(".product:visible").count()).toBe(2);
+    await page.locator('.see-more[aria-expanded="false"]:visible').first().click();
     await expect.poll(() => page.locator(".product:visible").count()).toBe(3);
     await shot(page, SPEC, "03-filter-bakery");
     await page.locator("#chips button").first().click();

@@ -383,15 +383,22 @@ test("F1 Arabic guest page at 320 px: every price (service flip cards, menu, car
     const guest = await context.newPage();
     await openGuest(guest, cafe.slug, "ar");
     await expect(guest.locator("html")).toHaveAttribute("lang", "ar");
-    // the number of text lines a price takes: the distinct tops of its text rectangles. A services card tips about 30
-    // degrees every 2.5 s (the flip hint, services.js, owner Dec 11), and while it is tipped the perspective draws one
-    // line's text at different heights, so a price on a card that is moving reads "busy" and is measured again.
+    // the number of text lines a price takes. Its text boxes are grouped into lines by height: two boxes are on one
+    // line when they share at least half the shorter one's height. Comparing tops alone counted "من" (an Arabic font)
+    // and "60.00 EGP" (Poppins) as two lines, because each font's box starts at its own height on the same line. A
+    // services card tips about 30 degrees every 2.5 s (the flip hint, services.js, owner Dec 11), and the perspective
+    // then draws one line's text at different heights, so a price on a card that is moving reads "busy" and is
+    // measured again.
     const wrapped = (selector: string) => guest.evaluate((sel) => Array.from(document.querySelectorAll<HTMLElement>(sel)).filter((el) => el.getClientRects().length > 0).flatMap((el) => {
       if (el.closest(".flip-card")?.getAnimations({ subtree: false }).some((a) => a.playState === "running")) return [`${sel}: busy`];
       const range = document.createRange();
       range.selectNodeContents(el);
-      const tops = new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => Math.round(r.top / 4)));
-      return tops.size > 1 ? [`${sel}: "${(el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}" is on ${tops.size} lines`] : [];
+      const lines: Array<{ top: number; bottom: number }> = [];
+      for (const r of Array.from(range.getClientRects()).filter((box) => box.width > 0 && box.height > 0)) {
+        const line = lines.find((l) => Math.min(l.bottom, r.bottom) - Math.max(l.top, r.top) >= Math.min(l.bottom - l.top, r.height) / 2);
+        if (line) { line.top = Math.min(line.top, r.top); line.bottom = Math.max(line.bottom, r.bottom); } else lines.push({ top: r.top, bottom: r.bottom });
+      }
+      return lines.length > 1 ? [`${sel}: "${(el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}" is on ${lines.length} lines (${lines.map((l) => `${Math.round(l.top)}-${Math.round(l.bottom)}`).join(", ")})`] : [];
     }), selector);
     const numbers: Record<string, unknown> = {};
     numbers.flipCards = await guest.locator(".flip-price").count();
