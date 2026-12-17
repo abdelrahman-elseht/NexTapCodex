@@ -8,6 +8,8 @@ It excludes product feature pages and Worker authorization rules. Server authori
 
 `qr/` draws NexTap's branded QR in the browser and turns it into files (see its [index](qr/INDEX.md)).
 
+`tailwind-sources.ts` is a build-only Vite plugin for both apps: it bundles the app's own code with esbuild (tree-shaken, minified, npm packages left out) into `node_modules/.cache/nextap-tailwind/<app>` and points `components/styles.css` at it with `source(none)`, so each app's stylesheet holds only the classes that app ships. Dev servers keep Tailwind's folder scan. `tests/unit/app-css-coverage.test.ts` checks the built CSS against the built JS.
+
 `dev-worker-proxy.ts` defines the loopback-only Vite proxy for Worker routes. Staff and owner development servers proxy `/admin`, `/owner`, `/api`, and `/local` to `NEXTAP_WORKER_ORIGIN`, defaulting to the normal local Worker at port 8787; production builds do not use this proxy. While the Worker is not answering (wrangler reloads it on each source change), a page load through the proxy gets a page in the site colour that reloads itself a second later (`workerRestartPage`), instead of Vite's empty 500 that a phone shows as a white screen.
 
 The shared Button primitive preserves its compact `default`, `lg`, and icon sizes. Use `size="touch"` for a 44px-high labeled touch target and `size="touch-icon"` for a 44×44 icon-only target; choose these only where touch affordance is needed.
