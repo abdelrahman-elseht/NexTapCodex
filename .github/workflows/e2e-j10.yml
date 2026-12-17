@@ -1,0 +1,88 @@
+# E2E specs on GitHub's machines for the j10 finish-plan branches (docs/runbooks/FINISH_PLAN.md). The owner chose this
+# on 2026-12-17 because the cloud orchestrator's machine has no browser. It runs only on a push to a j10-* branch whose
+# commit message holds [e2e] (every spec) or [e2e:<pattern>] (spec files whose path matches the pattern), runs one spec
+# file at a time, uses no secret, deploys nothing and touches no staging or Cloudflare resource. Results: a check run
+# named "E2E results" on the commit (readable through the GitHub API) and the e2e-results artifact (traces, screenshots).
+name: E2E (j10)
+
+on:
+  push:
+    branches: ["j10-*"]
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: e2e-j10-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: E2E specs
+    if: contains(github.event.head_commit.message, '[e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+      - name: Pick spec files
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          pattern="$(printf '%s' "$MESSAGE" | grep -o '\[e2e:[^]]*\]' | head -1 | sed 's/^\[e2e://; s/\]$//')"
+          ls tests/e2e/*.spec.ts | grep -E -- "${pattern:-.}" > specs.txt || true
+          echo "Spec files: $(wc -l < specs.txt)"; cat specs.txt
+      - name: Run one spec file at a time
+        run: |
+          mkdir -p e2e-out
+          failed=0
+          while read -r spec; do
+            name="$(basename "$spec" .spec.ts)"
+            echo "::group::$name"
+            PLAYWRIGHT_JSON_OUTPUT_NAME="e2e-out/$name.json" \
+              npx playwright test -c tests/e2e/playwright.config.ts "$spec" --workers=1 --reporter=list,json > "e2e-out/$name.log" 2>&1 || failed=1
+            tail -n 40 "e2e-out/$name.log"
+            if [ -d .playwright-mcp/phase2-results ]; then mv .playwright-mcp/phase2-results "e2e-out/$name-results"; fi
+            echo "::endgroup::"
+          done < specs.txt
+          echo "$failed" > e2e-out/failed.txt
+      - name: Summary
+        if: always()
+        run: |
+          node tests/e2e/ci-summary.mjs e2e-out
+          cat e2e-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Post the summary as a check run
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const text = fs.existsSync("e2e-out/summary.md") ? fs.readFileSync("e2e-out/summary.md", "utf8") : "No summary was written.";
+            const failed = fs.existsSync("e2e-out/failed.txt") && fs.readFileSync("e2e-out/failed.txt", "utf8").trim() === "1";
+            fetch(`https://api.github.com/repos/${process.env.REPO}/check-runs`, {
+              method: "POST",
+              headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
+              body: JSON.stringify({ name: "E2E results", head_sha: process.env.SHA, status: "completed",
+                conclusion: failed ? "failure" : "success",
+                output: { title: failed ? "Some E2E tests failed" : "All E2E tests passed", summary: text.slice(0, 65000) } }),
+            }).then(async (response) => { if (!response.ok) { console.error(response.status, await response.text()); process.exit(1); } });
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: e2e-out
+          retention-days: 14
+      - name: Fail when a spec failed
+        run: test "$(cat e2e-out/failed.txt)" = "0"
