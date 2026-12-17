@@ -80,10 +80,14 @@ describe("content-hashed site files on a published page", () => {
     const named = [...groups.matchAll(/scripts: \[([^\]]*)\]/g)].flatMap((list) => [...(list[1] ?? "").matchAll(/'([a-z-]+)'/g)])
       .map((match) => `/profile-assets/site/${match[1]}.js`);
     expect(groups).toContain("SHARED");
-    // phone.js is outside the groups: the loader loads it by name (window.SitePhone) only when cart.js asks, on delivery or pickup checkout.
+    // phone.js, sent-order.js and group-cart.js are outside the groups: the loader loads each by name only when cart.js asks
+    // (window.SitePhone, SiteSentOrder, SiteGroup, SiteWaiterCode). Every such name must be in the list, or a published page
+    // asks the static host for a plain name it does not have.
     // menu-refresh.js is outside it too: catalog-data.js loads it on the first tap of an item or the cart tab, from this same map.
     expect(loader).toContain("window.SitePhone = () => loadScript('phone')");
-    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual(["/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/phone.js", "/profile-assets/site/menu-refresh.js", ...named].sort());
+    const byName = [...new Set([...loader.matchAll(/loadScript\('([a-z-]+)'\)/g)].map((match) => `/profile-assets/site/${match[1]}.js`))];
+    expect(byName).toEqual(expect.arrayContaining(["/profile-assets/site/phone.js", "/profile-assets/site/sent-order.js", "/profile-assets/site/group-cart.js"]));
+    expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set(["/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", ...named, ...byName])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
     expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());
