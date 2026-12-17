@@ -42,6 +42,9 @@
     { "name": "PAGER_IP_LIMITER", "namespace_id": "1001", "simple": { "limit": 15, "period": 60 } },
     { "name": "PAGER_PAGE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
     { "name": "PAGER_DEDUPE_LIMITER", "namespace_id": "1003", "simple": { "limit": 1, "period": 60 } },
+    { "name": "PAGER_PHONE_LIMITER", "namespace_id": "1011", "simple": { "limit": 6, "period": 60 } },
+    { "name": "PAGER_ORDER_IP_LIMITER", "namespace_id": "1012", "simple": { "limit": 45, "period": 60 } },
+    { "name": "PAGER_ORDER_PAGE_LIMITER", "namespace_id": "1013", "simple": { "limit": 60, "period": 60 } },
   ],
   // The page order book (workers/phase1-foundation/src/order-book-object.ts): one Durable Object per page.
   "durable_objects": { "bindings": [{ "name": "ORDER_BOOK", "class_name": "OrderBookObject" }] },

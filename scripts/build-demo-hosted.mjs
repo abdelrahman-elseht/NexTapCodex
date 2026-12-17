@@ -84,6 +84,9 @@ export function demoWranglerConfig(app, { date, d1Id = "local-demo-only", kvId =
       { name: "PAGER_IP_LIMITER", namespace_id: "7101", simple: { limit: 15, period: 60 } },
       { name: "PAGER_PAGE_LIMITER", namespace_id: "7102", simple: { limit: 30, period: 60 } },
       { name: "PAGER_DEDUPE_LIMITER", namespace_id: "7103", simple: { limit: 1, period: 60 } },
+      { name: "PAGER_PHONE_LIMITER", namespace_id: "7111", simple: { limit: 6, period: 60 } },
+      { name: "PAGER_ORDER_IP_LIMITER", namespace_id: "7112", simple: { limit: 45, period: 60 } },
+      { name: "PAGER_ORDER_PAGE_LIMITER", namespace_id: "7113", simple: { limit: 60, period: 60 } },
     ],
     // The page order book (order-book-object.ts): the staff Worker owns the class, the owner Worker reaches the same
     // objects by the staff Worker's name, so the staff Worker is deployed first.

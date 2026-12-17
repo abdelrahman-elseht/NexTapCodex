@@ -54,6 +54,10 @@ describe("guest pager submission", () => {
       PAGER_IP_LIMITER: { limit: async () => ({ success: deniedLimiter !== "ip" }) },
       PAGER_PAGE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "page" }) },
       PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "dedupe" }) },
+      // The order route's own limits (owner decision 2026-12-17): per phone, a ceiling per guest address, and per page.
+      PAGER_PHONE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "phone" }) },
+      PAGER_ORDER_IP_LIMITER: { limit: async () => ({ success: deniedLimiter !== "ip" }) },
+      PAGER_ORDER_PAGE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "page" }) },
     };
     await DB.batch([
       DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('pager-business','Pager','T4','now','now')"),
@@ -133,7 +137,7 @@ describe("guest pager submission", () => {
     expect(await env.DB.prepare("SELECT id FROM pager_push_subscriptions WHERE id=?").bind(`dead-${status}`).first()).toBeNull();
   });
 
-  it.each(["ip", "page", "dedupe"] as const)("returns 429 for the %s limiter before any D1 read", async (limiter) => {
+  it.each(["phone", "ip", "page", "dedupe"] as const)("returns 429 for the %s limiter before any D1 read", async (limiter) => {
     deniedLimiter = limiter;
     const read = vi.spyOn(env.DB, "prepare");
     const response = await submit();
@@ -482,12 +486,13 @@ describe("guest pager submission", () => {
       expect(await settings()).toBe(true);
     });
 
-    it("sends ten orders that arrive together to every staff phone, and holds the 11th from the same Wi-Fi for a minute", async () => {
-      // Cloudflare's limits as set in wrangler.jsonc: 10 a minute per guest address and page, 30 a minute per page.
+    it("sends ten orders that arrive together to every staff phone, and lets an 11th guest on the same Wi-Fi order too", async () => {
+      // Cloudflare's order limits as set in wrangler.jsonc: 6 a minute per phone, 45 per guest address and page, 60 per page.
       const counts = new Map<string, number>();
       const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
-      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
-      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      env.PAGER_PHONE_LIMITER = counter(6) as unknown as NonNullable<Env["PAGER_PHONE_LIMITER"]>;
+      env.PAGER_ORDER_IP_LIMITER = counter(45) as unknown as NonNullable<Env["PAGER_ORDER_IP_LIMITER"]>;
+      env.PAGER_ORDER_PAGE_LIMITER = counter(60) as unknown as NonNullable<Env["PAGER_ORDER_PAGE_LIMITER"]>;
       await addSubscription("s1"); await addSubscription("s2"); await addSubscription("s3");
       const tables = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
       const replies = await Promise.all(tables.map((table) => submit({ ...goodBody, tableNumber: table, idempotencyKey: crypto.randomUUID() })));
@@ -500,8 +505,8 @@ describe("guest pager submission", () => {
       const orders = await sent();
       expect(new Set(orders.map((order) => order.orderId)).size).toBe(10);
       expect(orders.map((order) => order.tableNumber).sort()).toEqual([...tables].sort());
-      // an 11th guest on the same Wi-Fi in the same minute waits; a guest on mobile data does not
-      expect((await submit({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() })).status).toBe(429);
+      // an 11th guest on the same Wi-Fi in the same minute is another phone, so it goes through; so does a guest on mobile data
+      expect((await submit({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() })).status).toBe(202);
       const other = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.7", ...newPhone() },
         body: JSON.stringify({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() }) }, env);
       expect(other.status).toBe(202);
@@ -510,25 +515,27 @@ describe("guest pager submission", () => {
     it("stops a flood from one address at its own limit without using up the page's shared limit", async () => {
       const counts = new Map<string, number>();
       const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
-      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
-      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      env.PAGER_ORDER_IP_LIMITER = counter(45) as unknown as NonNullable<Env["PAGER_ORDER_IP_LIMITER"]>;
+      env.PAGER_ORDER_PAGE_LIMITER = counter(60) as unknown as NonNullable<Env["PAGER_ORDER_PAGE_LIMITER"]>;
       await addSubscription("s1");
-      const flood = await Promise.all(Array.from({ length: 50 }, (_, i) => app.request(submitUrl, { method: "POST",
+      // 60 cookie phones from one address, 3 to a table so the table limit never refuses one
+      const flood = await Promise.all(Array.from({ length: 60 }, (_, i) => app.request(submitUrl, { method: "POST",
         headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.66", ...newPhone() },
-        body: JSON.stringify({ ...goodBody, tableNumber: String((i % 9) + 1), idempotencyKey: crypto.randomUUID() }) }, env)));
-      expect(flood.filter((reply) => reply.status === 429).length).toBeGreaterThanOrEqual(40);
-      // only the 10 the address's own limit let through were counted against the page
-      expect(counts.get("30:pager-branch")).toBe(10);
+        body: JSON.stringify({ ...goodBody, tableNumber: String((i % 20) + 1), idempotencyKey: crypto.randomUUID() }) }, env)));
+      expect(flood.filter((reply) => reply.status === 429)).toHaveLength(15);
+      // only the 45 the address's own ceiling let through were counted against the page
+      expect(counts.get("60:pager-branch")).toBe(45);
       const guest = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.40", ...newPhone() },
         body: JSON.stringify({ ...goodBody, tableNumber: "12", idempotencyKey: crypto.randomUUID() }) }, env);
       expect(guest.status).toBe(202);
     });
 
-    it("sends fifteen orders that arrive together when guests are on different networks, and holds the 11th to 15th from one Wi-Fi", async () => {
+    it("sends fifteen orders that arrive together when guests are on different networks, and holds the 46th from one Wi-Fi", async () => {
       const counts = new Map<string, number>();
       const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
-      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
-      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      env.PAGER_PHONE_LIMITER = counter(6) as unknown as NonNullable<Env["PAGER_PHONE_LIMITER"]>;
+      env.PAGER_ORDER_IP_LIMITER = counter(45) as unknown as NonNullable<Env["PAGER_ORDER_IP_LIMITER"]>;
+      env.PAGER_ORDER_PAGE_LIMITER = counter(60) as unknown as NonNullable<Env["PAGER_ORDER_PAGE_LIMITER"]>;
       await addSubscription("s1"); await addSubscription("s2");
       const tables = Array.from({ length: 15 }, (_, i) => String(i + 1));
       const from = (table: string, ip: string) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip, ...newPhone() },
@@ -540,11 +547,11 @@ describe("guest pager submission", () => {
       expect(pushes.filter((id) => id === "s1")).toHaveLength(15);
       expect(pushes.filter((id) => id === "s2")).toHaveLength(15);
       expect(new Set((await sent()).map((order) => order.orderId)).size).toBe(15);
-      // 15 guests all on one Wi-Fi in the same minute (another page's counts): the first 10 go through, the rest are asked to wait
+      // 50 guests all on one Wi-Fi in the same minute (another page's counts): the first 45 go through, the rest are asked to wait
       counts.clear();
-      const sameWifi = await Promise.all(tables.map((table) => from(table, "203.0.113.5")));
+      const sameWifi = await Promise.all(Array.from({ length: 50 }, (_, i) => from(String(i + 1), "203.0.113.5")));
       const statuses = sameWifi.map((reply) => reply.status);
-      expect(statuses.filter((status) => status === 202)).toHaveLength(10);
+      expect(statuses.filter((status) => status === 202)).toHaveLength(45);
       expect(statuses.filter((status) => status === 429)).toHaveLength(5);
     });
 

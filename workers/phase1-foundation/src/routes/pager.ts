@@ -80,7 +80,7 @@ async function remoteKey(mode: "delivery" | "pickup", pageId: string, phone: str
 router.post("/api/pager/:slug", async (c) => {
   const slug = c.req.param("slug") ?? "";
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-  if (!c.env.PAGER_IP_LIMITER || !c.env.PAGER_PAGE_LIMITER || !c.env.PAGER_DEDUPE_LIMITER) return c.json({ error: "staff_unavailable" }, 503);
+  if (!c.env.PAGER_PHONE_LIMITER || !c.env.PAGER_ORDER_IP_LIMITER || !c.env.PAGER_ORDER_PAGE_LIMITER || !c.env.PAGER_DEDUPE_LIMITER) return c.json({ error: "staff_unavailable" }, 503);
   // Reject declared oversize bodies before reading them; the byte check below still covers chunked bodies.
   if (Number(c.req.header("Content-Length") ?? 0) > 8192) return c.json({ error: "invalid_request" }, 400);
   let body: unknown;
@@ -96,11 +96,16 @@ router.post("/api/pager/:slug", async (c) => {
   // Arabic digits and +20 / 0020 become one local form (loyalty-keys.ts). A table order's number is optional.
   const phone = order.phone ? normalizePhone(order.phone) : null;
   if (order.phone && !phone) return c.json({ error: "invalid_phone" }, 422);
-  // One limiter after another, each only after the one before let the order through: a phone flooding the page is stopped
-  // by its own IP limit and never uses up the page's shared limit, which would lock every real guest out.
-  const limited = !(await c.env.PAGER_IP_LIMITER.limit({ key: `${ip}:${slug}` })).success
+  // One limiter after another, each only after the one before let the order through, so a phone flooding the page is
+  // stopped by its own limit and never uses up the shared ones, which would lock every real guest out. Guests on one café
+  // Wi-Fi share one IP, so orders count per phone (its order cookie, 6 a minute), then per IP (a ceiling of 45 a minute for
+  // a full café on one network), then per page (60 a minute); owner, 2026-12-17. A phone's first order has no cookie yet
+  // and meets only the IP and page limits. The Wi-Fi form and loyalty card keep PAGER_IP_LIMITER and PAGER_PAGE_LIMITER.
+  const orderPhone = getCookie(c, deviceCookie) ?? "";
+  const limited = (/^[0-9a-f-]{36}$/.test(orderPhone) && !(await c.env.PAGER_PHONE_LIMITER.limit({ key: `${orderPhone}:${slug}` })).success)
+    || !(await c.env.PAGER_ORDER_IP_LIMITER.limit({ key: `${ip}:${slug}` })).success
     || !(await c.env.PAGER_DEDUPE_LIMITER.limit({ key: parsed.data.idempotencyKey })).success
-    || !(await c.env.PAGER_PAGE_LIMITER.limit({ key: slug })).success;
+    || !(await c.env.PAGER_ORDER_PAGE_LIMITER.limit({ key: slug })).success;
   if (limited) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   // The local and hosted demo's own page (APP_ENV local, LOCAL_DEMO_PAGE_SLUG) takes orders from /local/preview/site before
   // it is ever published, as that preview is its customer page; every other page must be published.
