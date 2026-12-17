@@ -30,10 +30,12 @@ test.beforeEach(async ({ page }) => {
   await page.route(/\/@(fs|vite|id)\//, (route) => route.continue());
   // The live editor's preview iframe loads an HTML document, which proxyLocalWorker leaves to Vite; Vite forwards it
   // without the owner identity, so the Worker answers unauthorized. Fetch the preview from the Worker with the identity.
-  await page.route(/\/owner\/businesses\/[^/]+\/pages\/[^/]+\/preview$/, async (route) => {
+  // The frame's address carries a query (?ui=en, ?view=customer), which the pattern and the forwarded URL keep.
+  await page.route(/\/owner\/businesses\/[^/]+\/pages\/[^/]+\/preview(\?[^/]*)?$/, async (route) => {
     try {
+      const source = new URL(route.request().url());
       const upstream = await route.fetch({
-        url: `${workerOrigin}${new URL(route.request().url()).pathname}`,
+        url: `${workerOrigin}${source.pathname}${source.search}`,
         headers: { ...route.request().headers(), ...ownerIdentity },
       });
       await route.fulfill({ response: upstream });
