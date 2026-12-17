@@ -263,6 +263,7 @@ test.describe("picker browsing, desktop project", () => {
       for (const group of GROUP_ORDER) {
         await cardTab(page, group).click();
         for (const size of await boxSizes(page.locator(`#picker-${group}-panel [data-template]`))) if (size.width < 44 || size.height < 44) small.push(`card ${size.id} ${size.width}x${size.height}`);
+        for (const size of await boxSizes(cardTab(page, group))) if (size.height < 44) small.push(`card tab ${size.id} ${size.width}x${size.height}`);
       }
       await page.screenshot({ path: `${shots}/card-${width}x${height}.png` });
       await openTemplate(page, "olive");
@@ -278,7 +279,7 @@ test.describe("picker browsing, desktop project", () => {
       saveJson("browse-responsive", `measures-${width}x${height}`, { dialogSizes, groupTabSizes: tabs, undersized: small, dialogOverflowPx: dialogOverflow });
       expect(small, `controls under 44x44 px at ${width}x${height}`).toEqual([]);
       expect(dialogOverflow, "dialog horizontal overflow (px)").toBeLessThanOrEqual(0);
-      expect.soft(tabs.filter((size) => size.height < 44).map((size) => `${size.id} ${size.width}x${size.height}`), "group tabs in the dialog under 44 px tall (the 44 px rule for tap targets)").toEqual([]);
+      expect(tabs.filter((size) => size.height < 44).map((size) => `${size.id} ${size.width}x${size.height}`), "group tabs in the dialog under 44 px tall (the 44 px rule for tap targets)").toEqual([]);
       await closeDialog(page);
       expectNoFindings(findings);
     });
