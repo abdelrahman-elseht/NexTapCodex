@@ -105,7 +105,10 @@ export async function openCounterPhone(browser: Browser, cafe: Cafe, token: stri
  */
 export async function signInCashier(page: Page, name: string, pin: string): Promise<void> {
   const list = page.getByRole("region", { name: "Who is at the counter?" });
-  await expect(list).toBeVisible();
+  // if the cashier list never shows, the error carries what the counter screen did show
+  await list.waitFor({ timeout: 30_000 }).catch(async () => {
+    throw new Error(`no cashier list on the counter screen; it shows:\n${(await page.locator("body").ariaSnapshot().catch(() => "")).slice(0, 2000)}`);
+  });
   if (await page.evaluate((key) => localStorage.getItem(key) === "1", "nextap.owner.counterRing")) {
     const gate = page.getByTestId("counter-tap-gate");
     await gate.click();

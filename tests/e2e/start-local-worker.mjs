@@ -84,6 +84,12 @@ const worker = spawn(
     `VAPID_PRIVATE_KEY:${vapid.privateKey}`,
     "--var",
     "VAPID_SUBJECT:mailto:e2e@example.test",
+    // Owner invitations are encrypted before they are queued (domain/invitation-delivery.ts); local-only values, as in
+    // scripts/dev-local-app.mjs. Without them an invitation answers 503 and nothing is stored.
+    "--var",
+    "OWNER_INVITATION_URL_TEMPLATE:https://owner.localhost/owner/invitations/{{token}}",
+    "--var",
+    "INVITATION_TOKEN_ENCRYPTION_KEY:local-only-invitation-key",
   ],
   { cwd: root, stdio: "inherit", windowsHide: true },
 );
