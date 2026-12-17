@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { searchQuality, sweepQuality, type QualityTrial } from "../../workers/phase1-foundation/src/browser-media/quality-search";
+import { searchQuality, searchRescueQuality, sweepQuality, type QualityTrial } from "../../workers/phase1-foundation/src/browser-media/quality-search";
 import { importConcurrency } from "../../apps/owner/screens/live-editor/editors/catalog-import-editor";
 import { prepareOwnerPhoto, PHOTO_SLOT_PIXELS } from "../../apps/owner/media-upload";
 
@@ -68,6 +68,72 @@ describe("early-stop quality search", () => {
       const { found, swept } = await both(rows, start, 8_000 + Math.round(random() * 20_000));
       expect(found).toEqual(swept);
     }
+  });
+});
+
+describe("rescue-size search", () => {
+  const RESCUE_CAP = 25_600;
+  type Curve = (q: number) => { bytes: number; ssim: number };
+  const run = async (curve: Curve, knownLevels = [45, 40], cap = RESCUE_CAP) => {
+    const asked: number[] = [];
+    const known = knownLevels.map((quality) => ({ quality, ...curve(quality), value: quality }));
+    const found = await searchRescueQuality<number>(known, cap, async (quality) => { asked.push(quality); return { quality, ...curve(quality), value: quality }; });
+    return { found, asked };
+  };
+  // The search it replaces: a binary search over every level, keeping the smallest passing file, else the highest fitting one.
+  const binary = (curve: Curve, cap = RESCUE_CAP) => {
+    let low = 0, high = 90, best: number | undefined, fit: number | undefined;
+    while (low <= high) {
+      const q = (low + high) >> 1; const { bytes, ssim } = curve(q);
+      if (bytes > cap) high = q - 1; else if (ssim >= 0.95) { best = q; high = q - 1; } else { fit = q; low = q + 1; }
+    }
+    const kept = best ?? fit;
+    return kept === undefined ? undefined : curve(kept);
+  };
+
+  it("finds the cap boundary of the measured cover croissant curve with two new encodes", async () => {
+    // Speed-6 sizes and SSIM of cart-butter-croissant.png in the cover slot (E:/nextap-evidence/photo-q/sweep-cover-cart-butter-croissant-s6.tsv).
+    const measured: Record<number, [number, number]> = { 40: [18756, 0.92713], 44: [23303, 0.94326], 45: [23303, 0.94326], 46: [25145, 0.94842], 47: [26756, 0.95221], 48: [26756, 0.95221] };
+    const { found, asked } = await run((q) => ({ bytes: measured[q]![0], ssim: measured[q]![1] }));
+    expect(found?.quality).toBe(46);
+    expect(asked).toEqual([47, 46]);
+  });
+
+  it("keeps the better file it finds where the size curve dips back under the cap, which the binary search skips", async () => {
+    // Not monotonic: 47 to 50 are over the cap and 51, the level the known sizes point to, fits again with a better SSIM.
+    const curve: Curve = (q) => ({ bytes: q <= 46 ? Math.round(19_524 + (q - 40) * 488.2) : q <= 50 ? 26_000 : q === 51 ? 25_000 : 27_000 + q, ssim: 0.9 + q * 0.0009 });
+    const { found, asked } = await run(curve);
+    expect(asked).toEqual([51, 52]);
+    expect(found?.quality).toBe(51);
+    expect(binary(curve)!.bytes).toBe(curve(46).bytes);
+    expect(found!.ssim).toBeGreaterThan(binary(curve)!.ssim);
+  });
+
+  it("matches the binary search on 2,000 random curves whose size and SSIM grow with quality, with no more encodes", async () => {
+    let seed = 7;
+    const random = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
+    let searchEncodes = 0, binaryEncodes = 0;
+    for (let index = 0; index < 2_000; index += 1) {
+      // Pairs of levels share one size, as libaom's quantizer steps do (q36 and q37 give the same file).
+      const rows: Array<{ bytes: number; ssim: number }> = [];
+      let bytes = 1_000 + random() * 6_000, ssim = 0.6 + random() * 0.2;
+      const growth = 1.02 + random() * 0.05, gain = 0.002 + random() * 0.008;
+      for (let q = 0; q <= 90; q += 1) { if (q % 2 === 0 || random() < 0.3) { bytes *= growth; ssim = Math.min(0.999, ssim + gain); } rows.push({ bytes: Math.round(bytes), ssim }); }
+      const curve: Curve = (q) => rows[q]!;
+      const { found, asked } = await run(curve);
+      const expected = binary(curve);
+      expect(found && { bytes: found.bytes, ssim: found.ssim }).toEqual(expected);
+      searchEncodes += asked.length;
+      // The old search encoded 45 again although the slot-cap search had made it.
+      let low = 0, high = 90; while (low <= high) { const q = (low + high) >> 1; binaryEncodes += 1; const r = curve(q); if (r.bytes > RESCUE_CAP || r.ssim >= 0.95) high = q - 1; else low = q + 1; }
+    }
+    expect(searchEncodes).toBeLessThan(binaryEncodes);
+  });
+
+  it("searches every level by halving when no file is known", async () => {
+    const { found, asked } = await run((q) => ({ bytes: 600 * q, ssim: 0.9 }), []);
+    expect(found?.quality).toBe(42);
+    expect(asked[0]).toBe(45);
   });
 });
 
