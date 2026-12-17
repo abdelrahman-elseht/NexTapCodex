@@ -306,7 +306,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           {isExternalSection(active.section) ? (
             <ExternalEditor
               section={active.section}
-              ctx={{ businessId, pageId, locale, currency: pageCurrency(model), ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}) }}
+              ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}) }}
               item={active.item}
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}
@@ -321,7 +321,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             )}
             {overview ? (
               <ListOverview
-                ctx={{ businessId, pageId, locale }}
+                ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
                 model={model}
                 section={active.section}
                 sample={samples.has(active.section)}
@@ -337,7 +337,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                 <SectionEditor
                   key={`${active.section}-${active.index ?? "section"}-${active.isNew ? "new" : "saved"}`}
                   section={active.section}
-                  ctx={{ businessId, pageId, locale }}
+                  ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
                   model={active.working}
                   index={active.index}
                   onChange={(working) => setDialog({ ...active, working, ...(contactWindow ? { validationVisible: true } : {}) })}

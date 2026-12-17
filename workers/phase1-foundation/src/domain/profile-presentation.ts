@@ -1,9 +1,11 @@
 // Owns the code-defined business-type registry and resolves page labels plus business palette colors.
+// The default page wording of each type (titles, buttons, search hint, Book now message) is in business-type-wording.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
+import { featureMinimumTier, type PlanTier } from "./entitlements";
 import { resolvePaletteColors } from "./palettes";
 
-export type BusinessTypePresetId = "general" | "restaurant" | "clothing" | "pharmacy" | "salon";
+export type BusinessTypePresetId = "general" | "restaurant" | "clothing" | "pharmacy" | "supermarket" | "salon" | "clinic" | "office";
 export interface SuggestedCatalogField {
   fieldKey: string; label: { en: string; ar: string }; valueType: "text" | "number" | "boolean"; optionGroupId: null; required: boolean;
 }
@@ -27,19 +29,38 @@ const presetRegistry: Readonly<Record<BusinessTypePresetId, BusinessTypePreset>>
       { fieldKey: "size", label: { en: "Size", ar: "المقاس" }, valueType: "text", optionGroupId: null, required: false },
       { fieldKey: "color", label: { en: "Color", ar: "اللون" }, valueType: "text", optionGroupId: null, required: false },
     ] },
+  // Pharmacies and supermarkets order by delivery only (owner, Dec 17 2026): no on-site or pickup choice at checkout.
   pharmacy: { id: "pharmacy", version: 1, vocabulary: { catalog: { en: "Products", ar: "المنتجات" }, item: { en: "Product", ar: "منتج" }, cart: { en: "Cart", ar: "السلة" } },
-    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: ["pickup", "delivery"], fieldSuggestions: [
+    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: ["delivery"], fieldSuggestions: [
       { fieldKey: "dosage", label: { en: "Dosage", ar: "الجرعة" }, valueType: "text", optionGroupId: null, required: false },
       { fieldKey: "prescription_required", label: { en: "Prescription required", ar: "يتطلب وصفة طبية" }, valueType: "boolean", optionGroupId: null, required: false },
+    ] },
+  supermarket: { id: "supermarket", version: 1, vocabulary: { catalog: { en: "Products", ar: "المنتجات" }, item: { en: "Product", ar: "منتج" }, cart: { en: "Cart", ar: "السلة" } },
+    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: ["delivery"], fieldSuggestions: [
+      { fieldKey: "unit", label: { en: "Unit (kg, piece, pack)", ar: "الوحدة (كجم، قطعة، عبوة)" }, valueType: "text", optionGroupId: null, required: false },
     ] },
   salon: { id: "salon", version: 1, vocabulary: { catalog: { en: "Services", ar: "الخدمات" }, item: { en: "Service", ar: "خدمة" }, cart: { en: "Booking inquiry", ar: "طلب حجز" } },
     sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: [], fieldSuggestions: [
       { fieldKey: "duration", label: { en: "Duration (minutes)", ar: "المدة (دقيقة)" }, valueType: "number", optionGroupId: null, required: false },
     ] },
+  // Profile-only types (no catalog, no cart): their page is the home page alone, so they start on tier 1.
+  clinic: { id: "clinic", version: 1, vocabulary: { catalog: { en: "Services", ar: "الخدمات" }, item: { en: "Service", ar: "خدمة" }, cart: { en: "Booking", ar: "الحجز" } },
+    sections: { profile: true, catalog: false, cart: false }, fulfilmentModes: [], fieldSuggestions: [] },
+  office: { id: "office", version: 1, vocabulary: { catalog: { en: "Services", ar: "الخدمات" }, item: { en: "Service", ar: "خدمة" }, cart: { en: "Inquiry", ar: "استفسار" } },
+    sections: { profile: true, catalog: false, cart: false }, fulfilmentModes: [], fieldSuggestions: [] },
 };
 
-export function listBusinessTypePresets(): BusinessTypePreset[] {
-  return Object.values(presetRegistry).map((preset) => structuredClone(preset));
+/**
+ * The tier a new business of this type starts on in the staff form: the lowest tier with everything its page shows
+ * (tier 1 for a type with no catalog and no cart, else the tier the catalog and cart come with). Staff can still pick another.
+ */
+export function suggestedPlanTier(preset: Pick<BusinessTypePreset, "sections">): PlanTier {
+  const tier = preset.sections.catalog || preset.sections.cart ? Math.max(featureMinimumTier("catalog"), featureMinimumTier("cart")) : 1;
+  return `T${tier}` as PlanTier;
+}
+
+export function listBusinessTypePresets(): Array<BusinessTypePreset & { suggestedPlanTier: PlanTier }> {
+  return Object.values(presetRegistry).map((preset) => ({ ...structuredClone(preset), suggestedPlanTier: suggestedPlanTier(preset) }));
 }
 
 /** A page with no business type (created before the type existed, or without one) offers every order type. */
@@ -120,10 +141,15 @@ export function validateOrderModes(value: unknown, preset: Pick<BusinessTypePres
   return allowed.filter((mode) => selected.has(mode));
 }
 
-/** Order modes a page offers: the stored selection intersected with the preset, or the full preset when none is stored. */
+/**
+ * Order modes a page offers: the stored selection intersected with the preset, or the full preset when none is stored.
+ * A selection left with nothing in common with its preset (the type changed, or a preset narrowed, such as pharmacy to
+ * delivery only) offers the full preset, so the cart never opens with no way to receive the order.
+ */
 export function effectiveOrderModes(preset: Pick<BusinessTypePreset, "fulfilmentModes">, stored: unknown): OrderModeId[] {
   const allowed = presetOrderModes(preset);
   if (!Array.isArray(stored)) return allowed;
-  return allowed.filter((mode) => stored.includes(mode));
+  const kept = allowed.filter((mode) => stored.includes(mode));
+  return kept.length ? kept : allowed;
 }
 

@@ -19,4 +19,6 @@ Important files: `palette-colors.ts` (palette colour maths, pure: WCAG contrast,
 
 Navigation: Parent [source index](../INDEX.md).
 
+`business-type-wording.ts` owns each business type's default guest-page wording (titles and buttons it renames within the `profile-labels.ts` limits, the catalog search hint, the Book now message); it fills only what the owner left unset, general and restaurant keep the built-in café words, and the owner editor shows it as placeholders. `profile-presentation.ts` also gives each type's `suggestedPlanTier` (tier 1 with no catalog and no cart) for the staff create form.
+
 `profile-labels.ts` owns the owner's own words for the guest page's titles and buttons (`labels`): which can be renamed, their limits, validation (422 `invalid_profile_labels`) and the copy overrides the page uses. `profile-cta.ts` owns where Book now sends the guest (`bookNow` and `services[].cta`: WhatsApp, call, SMS, email or a link), its validation (422 `invalid_profile_cta`), resolving a service's choice against the page default, and filling the message placeholders. `profile-language-bound.ts` keeps that text to the language it was written in: the other language's page shows the owner's translation or its built-in words.

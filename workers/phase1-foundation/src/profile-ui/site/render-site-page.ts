@@ -27,6 +27,7 @@ import { siteDataVersion } from "./site-version";
 import { siteFirstScreenPreloads, siteRevealPreloads } from "./site-reveal-preloads";
 import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
 import { labelCopy, type LabelGroup } from "../../domain/profile-labels";
+import { BUILT_IN_SEARCH_PLACEHOLDER, businessTypeSearch, withBusinessTypeWording } from "../../domain/business-type-wording";
 
 /** The renamed words the page's scripts and its static overlay screens use; titles and home buttons are in the server markup. */
 const SCRIPT_LABEL_GROUPS: readonly LabelGroup[] = ["menu", "cart"];
@@ -209,8 +210,11 @@ function editorOverlays(overlays: string): string {
 
 /** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
 export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean } = {}): string {
+  // The business type's wording (titles, buttons, Book now message) fills what the owner left unset (business-type-wording.ts).
+  const presetId = input.presentation?.preset.id;
+  const typed = withBusinessTypeWording(input, presetId);
   // The page's own address also fills the {link} placeholder of a Book now message (site-cta.ts).
-  const model = options.pageUrl && !input.pageUrl ? { ...input, pageUrl: options.pageUrl } : input;
+  const model = options.pageUrl && !typed.pageUrl ? { ...typed, pageUrl: options.pageUrl } : typed;
   const editor = options.editor === true;
   const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
@@ -223,7 +227,9 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
   const marks: EditorMarks = samples ? { on: true, samples: samples.sections, hidden: new Set() } : publicMarks;
   const sampleCatalog = editor && catalogEnabled && !(options.catalog?.products.length);
   const catalogLabel = language === "ar" ? `${model.businessName} ${copy("Catalog")}` : `${model.businessName} catalog`;
-  let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, labelCopy(model.labels, SCRIPT_LABEL_GROUPS)).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
+  const search = businessTypeSearch(presetId, language);
+  const overlayCopy = { ...(search ? { [BUILT_IN_SEARCH_PLACEHOLDER]: search } : {}), ...labelCopy(model.labels, SCRIPT_LABEL_GROUPS) };
+  let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, overlayCopy).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
   if (editor) overlays = editorOverlays(overlays);
   if (!catalogEnabled) overlays = overlays.replace('<div class="page" id="page-catalog">', '<div class="page" id="page-catalog" hidden>')
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');

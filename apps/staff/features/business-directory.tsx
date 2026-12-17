@@ -33,6 +33,17 @@ function CreateBusiness() {
   const [name, setName] = useState(restored.name ?? "");
   const [tier, setTier] = useState<"T1" | "T2" | "T3" | "T4">(restored.tier ?? "T1");
   const [presetId, setPresetId] = useState("");
+  // Picking a business type moves the tier to the type's suggestion until staff pick a tier themselves (owner, Dec 17 2026:
+  // a type with no catalog and no cart starts on tier 1).
+  const [tierTouched, setTierTouched] = useState(false);
+  const presets = useRequest((signal) => staffApi.businessTypePresets(signal), "business-type-presets");
+  const presetList = presets.state.status === "success" ? presets.state.data.presets : [];
+  const suggestedTier = presetList.find((preset) => preset.id === presetId)?.suggestedPlanTier;
+  function chooseType(next: string) {
+    setPresetId(next);
+    const suggestion = presetList.find((preset) => preset.id === next)?.suggestedPlanTier;
+    if (suggestion && !tierTouched && !businessId) setTier(suggestion);
+  }
   const [pageTitle, setPageTitle] = useState(restored.pageTitle ?? "");
   const [slug, setSlug] = useState(restored.slug ?? "");
   const [timezone, setTimezone] = useState(restored.timezone ?? "Africa/Cairo");
@@ -103,9 +114,13 @@ function CreateBusiness() {
   }
   return <form className="grid gap-4" onSubmit={submit}>
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-name">{locale === "ar" ? "اسم النشاط التجاري" : "Business name"}<Input id="new-business-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} autoComplete="organization" disabled={Boolean(businessId)} /></label>
-    {!businessId && <fieldset className="grid gap-2"><legend className="text-sm font-medium">{locale === "ar" ? "خطة الصور" : "Image plan"}</legend><div className="flex flex-wrap gap-2">{(["T1", "T2", "T3", "T4"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm focus-within:ring-2 focus-within:ring-ring ${tier === value ? "border-primary bg-muted" : "border-input"}`}><input type="radio" name="new-business-tier" value={value} checked={tier === value} onChange={() => setTier(value)} />{planTierLabel(value, locale)}</label>)}</div></fieldset>}
+    {!businessId && <fieldset className="grid gap-2"><legend className="text-sm font-medium">{locale === "ar" ? "خطة الصور" : "Image plan"}</legend><div className="flex flex-wrap gap-2">{(["T1", "T2", "T3", "T4"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm focus-within:ring-2 focus-within:ring-ring ${tier === value ? "border-primary bg-muted" : "border-input"}`}><input type="radio" name="new-business-tier" value={value} checked={tier === value} onChange={() => { setTier(value); setTierTouched(true); }} />{planTierLabel(value, locale)}</label>)}</div></fieldset>}
     <div className="grid gap-3 border-t pt-4"><h3 className="text-sm font-semibold">{locale === "ar" ? "الصفحة الرئيسية" : "Main page"}</h3>
-      <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-type">{locale === "ar" ? "نوع النشاط" : "Business type"}<select id="new-business-type" value={presetId} onChange={(event) => setPresetId(event.target.value)} required={!pageCreated} disabled={pageCreated} className="h-11 rounded-md border bg-background px-3 text-sm font-normal"><option value="">{locale === "ar" ? "اختر النوع" : "Choose a type"}</option>{Object.entries(presetNames).map(([id, name]) => <option key={id} value={id}>{locale === "ar" ? name.ar : name.en}</option>)}</select></label>
+      <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-type">{locale === "ar" ? "نوع النشاط" : "Business type"}<select id="new-business-type" value={presetId} onChange={(event) => chooseType(event.target.value)} required={!pageCreated} disabled={pageCreated} className="h-11 rounded-md border bg-background px-3 text-sm font-normal"><option value="">{locale === "ar" ? "اختر النوع" : "Choose a type"}</option>{Object.entries(presetNames).map(([id, name]) => <option key={id} value={id}>{locale === "ar" ? name.ar : name.en}</option>)}</select></label>
+      {!businessId && suggestedTier && <p className="text-xs text-muted-foreground" role="status">{suggestedTier === "T1"
+        ? (locale === "ar" ? "هذا النوع بلا قائمة منتجات ولا سلة، فيبدأ على الفئة 1." : "This type has no catalog and no cart, so it starts on Tier 1.")
+        : (locale === "ar" ? `قائمة المنتجات والسلة تبدآن من ${planTierLabel(suggestedTier, locale)}.` : `Its catalog and cart start at ${planTierLabel(suggestedTier, locale)}.`)}
+        {tier !== suggestedTier && (locale === "ar" ? ` الفئة المختارة: ${planTierLabel(tier, locale)}.` : ` Chosen: ${planTierLabel(tier, locale)}.`)}</p>}
       <label className="grid gap-2 text-sm font-medium" htmlFor="new-main-page-title">{locale === "ar" ? "اسم الصفحة" : "Page title"}<Input id="new-main-page-title" value={pageTitle} onChange={(event) => setPageTitle(event.target.value)} required maxLength={200} disabled={pageCreated} /></label>
       <label className="grid gap-2 text-sm font-medium" htmlFor="new-main-page-slug">{locale === "ar" ? "الرابط المختصر" : "Page slug"}<Input id="new-main-page-slug" value={slug} onChange={(event) => setSlug(event.target.value)} required maxLength={80} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" autoCapitalize="none" disabled={pageCreated} /><span className="text-xs text-muted-foreground">{locale === "ar" ? "أحرف لاتينية صغيرة وأرقام وواصلات فقط." : "Lowercase letters, numbers and hyphens."}</span></label>
       <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-timezone">{locale === "ar" ? "المنطقة الزمنية" : "Business timezone"}<Input id="new-business-timezone" value={timezone} onChange={(event) => setTimezone(event.target.value)} required placeholder="Africa/Cairo" disabled={pageCreated} /></label>

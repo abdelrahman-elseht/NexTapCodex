@@ -5,6 +5,7 @@
 import { Input } from "@/apps/shared/components/ui/input";
 import { MAX_VISITOR_MESSAGE_LENGTH, type VisitorMessageKey, type VisitorMessages } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
 import { SITE_MESSAGE_DEFAULTS } from "@/workers/phase1-foundation/src/profile-ui/site/site-messages";
+import { businessTypeBookNowMessage } from "@/workers/phase1-foundation/src/domain/business-type-wording";
 import { pick } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { AutoTextarea, Field } from "./controls";
@@ -67,7 +68,7 @@ export function VisitorMessagesEditor({ ctx, model, onChange }: EditorProps) {
         <CtaFields locale={locale} model={model} kind="page" idPrefix="book-now"
           cta={model.bookNow as ProfileCta | undefined} onCta={setBookNow}
           message={stored?.bookNow ?? ""} onMessage={(text) => set("bookNow", text)}
-          messageDefault={SITE_MESSAGE_DEFAULTS[language].bookNow} sample={model.services[0]} />
+          messageDefault={businessTypeBookNowMessage(ctx.presetId, language) ?? SITE_MESSAGE_DEFAULTS[language].bookNow} sample={model.services[0]} />
       </section>
       <section className="grid gap-4" aria-labelledby="visitor-messages-order">
         <h3 id="visitor-messages-order" className="text-sm font-semibold">{pick(locale, "WhatsApp order from the cart", "طلب واتساب من السلة")}</h3>

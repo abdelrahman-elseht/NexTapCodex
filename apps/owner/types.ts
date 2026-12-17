@@ -8,6 +8,8 @@ export type Section = {
 };
 export type Draft = {
   pageId: string;
+  /** The page's business type (profile-presentation.ts); absent on older responses. */
+  businessTypePresetId?: string | null;
   draftRevision: number;
   direction: "ltr" | "rtl";
   sections: Section[];
