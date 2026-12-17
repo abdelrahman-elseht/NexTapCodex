@@ -92,6 +92,8 @@ export interface StaffBusinessTypePreset {
   sections: { profile: boolean; catalog: boolean; cart: boolean };
   fulfilmentModes: Array<"dine_in" | "pickup" | "delivery">;
   fieldSuggestions: Array<{ fieldKey: string; label: { en: string; ar: string } }>;
+  /** The tier a new business of this type starts on in the create form (tier 1 with no catalog and no cart). */
+  suggestedPlanTier?: "T1" | "T2" | "T3" | "T4";
 }
 
 export interface StaffPlanTier {

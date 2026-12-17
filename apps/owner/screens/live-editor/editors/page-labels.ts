@@ -3,6 +3,7 @@
 // font warning on English pages. Excludes the server rules (workers/.../domain/profile-labels.ts, which this mirrors) and
 // the page's own copy (profile-ui/site/site-copy.ts; a unit test keeps the Arabic defaults here equal to it).
 import { PAGE_LABELS, isPlainLabel, type LabelGroup, type LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
+import { businessTypeLabels } from "@/workers/phase1-foundation/src/domain/business-type-wording";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
 
@@ -49,9 +50,9 @@ export const LABEL_NAMES: Record<LabelId, { en: string; ar: string; defaultAr: s
 export const labelsIn = (group: LabelGroup): LabelId[] =>
   (Object.keys(PAGE_LABELS) as LabelId[]).filter((id) => PAGE_LABELS[id].group === group);
 
-/** The text the page shows when the owner leaves the label empty. */
-export const labelDefault = (id: LabelId, language: "en" | "ar"): string =>
-  language === "ar" ? LABEL_NAMES[id].defaultAr : PAGE_LABELS[id].key;
+/** The text the page shows when the owner leaves the label empty: the business type's wording, else the built-in text. */
+export const labelDefault = (id: LabelId, language: "en" | "ar", presetId?: string | null): string =>
+  businessTypeLabels(presetId, language)[id] ?? (language === "ar" ? LABEL_NAMES[id].defaultAr : PAGE_LABELS[id].key);
 
 type LabelBag = Record<string, unknown>;
 

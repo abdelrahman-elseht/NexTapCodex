@@ -15,6 +15,8 @@ import { markFreshUpload, removeFreshUploads, startUpload } from "../fresh-uploa
 
 /** `currency` is the page currency for price labels (editors/currency.ts); absent means EGP. */
 export type EditorContext = { businessId: string; pageId: string; locale: Locale; currency?: PageCurrency;
+  /** The page's business type, for the type's default wording in placeholders (domain/business-type-wording.ts). */
+  presetId?: string | null;
   /** The draft's checkout offers, so deleting a product can say which offers name it. */
   orderDeals?: ReadonlyArray<{ productIds?: string[]; freeIds?: string[] }> };
 

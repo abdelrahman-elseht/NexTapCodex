@@ -24,7 +24,7 @@ export function PageLabelsEditor({ ctx, model, onChange }: EditorProps) {
         counter={{ value, max: PAGE_LABELS[id].max }}
         {...(warn ? { hint: pick(locale, "Letters outside A to Z may look different on your English page.", "الحروف غير الإنجليزية قد تظهر بشكل مختلف في صفحتك الإنجليزية.") } : {})}>
         <Input id={inputId} dir={dir} lang={language} autoComplete="off" className="h-11 text-base"
-          value={value} placeholder={labelDefault(id, language)}
+          value={value} placeholder={labelDefault(id, language, ctx.presetId)}
           onChange={(event) => onChange(withLabel(model, id, event.target.value))} />
       </Field>
     );
