@@ -146,7 +146,7 @@ test("J8 an edited price is on the guest page only after the menu is republished
   await openGuest(page, cafe.slug);
   await tab(page, 1).click();
   await expect(card()).toContainText("65.00", { timeout: 15_000 });
-  const menu = menuDraft(12, 4, cafe.photoIds);
+  const menu = menuDraft(12, 4, cafe.photoIds, "", cafe.pageId);
   const row = menu.products.find((product) => product.title.en === "Flat white")!;
   row.priceMinor = 7000;
   const saved = await saveCatalog(request, cafe, menu);

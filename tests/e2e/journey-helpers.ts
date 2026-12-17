@@ -201,19 +201,23 @@ export async function uploadPhoto(request: APIRequestContext, cafe: Pick<Cafe, "
 export type ProductDraft = { id: string; productCode: string; title: Record<string, string>; description?: Record<string, string>; options: unknown[];
   priceMinor: number | null; visible: boolean; priceVisible: boolean; imageAssetId?: string | null; categoryIds?: string[] };
 
-/** Menu rows for `count` items over `categories` categories. Names repeat with a number once the base list runs out. */
-export function menuDraft(count: number, categories: number, photoIds: string[], tag = ""): { categories: Array<{ id: string; title: Record<string, string> }>; products: ProductDraft[] } {
+/**
+ * Menu rows for `count` items over `categories` categories. Names repeat with a number once the base list runs out.
+ * Item and category ids are unique across the whole database (the owner app uses random UUIDs), so they start with
+ * `scope`: pass the café's pageId to keep the same ids when the same café saves its menu again.
+ */
+export function menuDraft(count: number, categories: number, photoIds: string[], tag = "", scope = uid("menu")): { categories: Array<{ id: string; title: Record<string, string> }>; products: ProductDraft[] } {
   const cats = Array.from({ length: categories }, (_, i) => {
     const [en, ar] = CATEGORY_NAMES[i % CATEGORY_NAMES.length]!;
     const suffix = i < CATEGORY_NAMES.length ? "" : ` ${i + 1}`;
-    return { id: `cat-${i + 1}`, title: { en: `${en}${suffix}`, ar: `${ar}${suffix}` } };
+    return { id: `${scope}-cat-${i + 1}`, title: { en: `${en}${suffix}`, ar: `${ar}${suffix}` } };
   });
   const products = Array.from({ length: count }, (_, i): ProductDraft => {
     const [en, ar, price] = ITEM_NAMES[i % ITEM_NAMES.length]!;
     const suffix = i < ITEM_NAMES.length ? "" : ` ${Math.floor(i / ITEM_NAMES.length) + 1}`;
     const photo = photoIds.length ? photoIds[i % photoIds.length] : null;
     return {
-      id: `item-${tag}${i + 1}`, productCode: `P${tag}${String(i + 1).padStart(3, "0")}`,
+      id: `${scope}-item-${tag}${i + 1}`, productCode: `P${tag}${String(i + 1).padStart(3, "0")}`,
       title: { en: `${en}${suffix}`, ar: `${ar}${suffix}` },
       description: { en: `${en}, made fresh to order.`, ar: `${ar}، يُحضّر طازجًا عند الطلب.` },
       options: [], priceMinor: price, visible: true, priceVisible: true, ...(photo ? { imageAssetId: photo } : {}),
@@ -302,7 +306,7 @@ export async function createCafe(request: APIRequestContext, options: CafeOption
   if (wantMenu && tier >= 2) {
     cafe.photoIds = [];
     for (const file of CARD_PHOTOS) cafe.photoIds.push(await uploadPhoto(request, cafe, file));
-    const menu = menuDraft(wantMenu, options.categories ?? 4, cafe.photoIds);
+    const menu = menuDraft(wantMenu, options.categories ?? 4, cafe.photoIds, "", pageId);
     const saved = await saveCatalog(request, cafe, menu);
     expect(saved.status, `catalog: ${saved.text}`).toBeLessThan(300);
     cafe.productIds = menu.products.map((product) => product.id);
