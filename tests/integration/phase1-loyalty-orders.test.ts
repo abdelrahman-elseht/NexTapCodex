@@ -71,7 +71,8 @@ describe("loyalty for guest orders and the guest's own card", () => {
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"],
       VAPID_PUBLIC_KEY: testVapidPublic, VAPID_PRIVATE_KEY: testVapidPrivate, VAPID_SUBJECT: "mailto:pager@example.test",
       PAGER_IP_LIMITER: { limit: async () => ({ success: true }) }, PAGER_PAGE_LIMITER: { limit: async () => ({ success: true }) },
-      PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: true }) } };
+      PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: true }) }, PAGER_PHONE_LIMITER: { limit: async () => ({ success: true }) },
+      PAGER_ORDER_IP_LIMITER: { limit: async () => ({ success: true }) }, PAGER_ORDER_PAGE_LIMITER: { limit: async () => ({ success: true }) } };
     await DB.batch([
       DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('loyal-business','Loyal','T4','now','now')"),
       DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('loyal-main','loyal-business','Main','loyal-main','main','now','now')"),
