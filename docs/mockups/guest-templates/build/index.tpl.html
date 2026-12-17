@@ -28,6 +28,8 @@ ul{margin:0;padding-left:18px}li{margin:2px 0}
 table{border-collapse:collapse;width:100%}td{padding:4px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .ok{color:var(--ok)}.bad{color:var(--bad);font-weight:600}
 .sw{display:flex;gap:8px;flex-wrap:wrap}.sw span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}.sw b{width:22px;height:22px;border-radius:6px;border:1px solid rgba(0,0,0,.15)}
+.types{display:flex;gap:8px;flex-wrap:wrap;padding:4px 20px 0;max-width:1180px;margin:auto}.types .chip{padding:7px 14px}.types .chip small{color:var(--mut)}
+.bt{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:14px}.bt h2{margin:0 0 6px;font-size:18px}.bt td:first-child{color:var(--mut);padding-right:12px}.bt td:last-child{text-align:start}
 .note{font-size:12px;color:var(--mut);margin-top:6px}
 section.json{max-width:1180px;margin:auto;padding:0 20px 40px}
 pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;max-height:420px;overflow:auto;font-size:12px}
@@ -37,7 +39,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:12px;paddi
 <body>
 <header>
 <h1>Guest page templates</h1>
-<p>Our real demo guest page, rendered from the repo code. Each template only changes design tokens: colours, the heading font and a few named finishing touches.</p>
+<p>Our real demo guest page, rendered from the repo code. Pick a business type to see its own order types, tabs, buttons and titles, then a template to see its colours. Templates only change design tokens: colours, the heading font and a few named finishing touches.</p>
 <p>Built from the latest demo code, commit /*COMMIT*/, with group order on. <a href="apps.html">Owner and staff app screens</a></p>
 <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--mut)">Fixed in this mockup, still open in the real page</summary><ul style="color:var(--mut)">
 <li>Arabic page waits for its Arabic stylesheet before showing anything. Fix: put site-rtl.css inside the page like site.css.</li>
@@ -46,6 +48,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:12px;paddi
 <li>"You save 2.75 EGP" could split across lines. Fix: keep the amount, currency and "You save" together.</li>
 <li>About highlight tint was fixed burgundy. Fix: take it from the main colour.</li></ul></details>
 </header>
+<nav class="types" id="types" aria-label="Business type"></nav>
 <nav class="picker" id="picker" aria-label="Templates"></nav>
 <main>
 <div class="stage">
@@ -53,24 +56,32 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:12px;paddi
 <div class="phonewrap"><div class="phone"><iframe id="frame" title="Guest page preview" loading="eager"></iframe></div></div>
 <button class="copy" id="replay">Replay the opening</button>
 </div>
-<div class="info" id="info"></div>
+<div><div class="bt" id="bt"></div><div class="info" id="info"></div></div>
 </main>
 <section class="json"><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)">Tokens for the palette creator</h3>
 <p><button class="copy" id="copy">Copy JSON for all 16</button> <span class="note" id="copied"></span></p><pre id="json"></pre></section>
 <script>
-const D=/*DATA*/;
-let cur=D[0].id,lang='en';
+const D=/*DATA*/,B=/*TYPES*/;
+let cur=D[0].id,lang='en',bt=B[0].id;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 $('picker').innerHTML=D.map(t=>`<button class="chip" data-id="${t.id}" aria-pressed="false"><span class="dots">${t.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</span>${esc(t.name)}</button>`).join('');
+$('types').innerHTML=B.map(b=>`<button class="chip" data-bt="${b.id}" aria-pressed="false">${esc(b.label.en)} <small>${esc(b.label.ar)}</small></button>`).join('');
+$('types').onclick=e=>{const b=e.target.closest('.chip');if(b){bt=b.dataset.bt;show()}};
 $('picker').onclick=e=>{const b=e.target.closest('.chip');if(b){cur=b.dataset.id;show()}};
 $('en').onclick=()=>{lang='en';show()};$('ar').onclick=()=>{lang='ar';show()};
 $('replay').onclick=()=>load();
-function load(){$('frame').src=`guest-${lang}.html?t=${cur}`}
+function load(){$('frame').src=`guest-${bt==='cafe'?'':bt+'-'}${lang}.html?t=${cur}`}
+const MODE={onsite:'Dine-in',pickup:'Pickup',delivery:'Delivery'};
+function showType(){const b=B.find(x=>x.id===bt);
+ document.querySelectorAll('#types .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.bt===bt));
+ const modes=b.cart?(b.modes.length?b.modes.map(m=>MODE[m]).join(', ')+(b.modes.length===1?' only':''):'None yet. The cart has no order type to send a booking with (open question, not new)'):'No cart';
+ const words=b.labels.length?b.labels.map(l=>`<li>${esc(l.en)} · ${esc(l.ar)}</li>`).join('')+(b.search?`<li>Search hint: ${esc(b.search.en)} · ${esc(b.search.ar)}</li>`:''):'<li>Same as today</li>';
+ $('bt').innerHTML=`<h2>${esc(b.label.en)} · ${esc(b.business.en)}</h2><table><tr><td>Order types</td><td>${modes}</td></tr><tr><td>Tabs</td><td>${b.catalog?'Home, catalog and cart':'Home only: no catalog and no cart'}</td></tr><tr><td>Suggested tier</td><td>Tier ${b.tier.slice(1)}</td></tr></table><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:12px 0 6px">Its own words</h3><ul>${words}</ul>${b.id==='cafe'?'':'<p class="note">Sample business, items and prices. The photos are simple placeholders.</p>'}`}
 function show(){
  document.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===cur));
  $('en').setAttribute('aria-pressed',lang==='en');$('ar').setAttribute('aria-pressed',lang==='ar');
- load();const t=D.find(x=>x.id===cur);
+ load();showType();const t=D.find(x=>x.id===cur);
  const names=['Main','Text on main','Page','Accent'];
  const c=Object.entries(t.contrast).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="${v>=4.5?'ok':'bad'}">${v.toFixed(2)}:1</td></tr>`).join('');
  const sp=t.speed?`<table><tr><td>First paint</td><td>${(t.speed.fcp/1000).toFixed(1)} s</td></tr><tr><td>Largest paint</td><td>${(t.speed.lcp/1000).toFixed(1)} s</td></tr><tr><td>Fonts ready</td><td>${(t.speed.fonts/1000).toFixed(1)} s</td></tr><tr><td>Font bytes downloaded</td><td>${t.speed.fontKb} KB</td></tr></table><p class="note">Slow 3G and 4x slower CPU, 390x844, cold cache, plain local server without compression. Compare with NexTap classic, not with the real site.</p>`:'<p class="note">Not measured.</p>';

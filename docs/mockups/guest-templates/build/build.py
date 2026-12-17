@@ -62,14 +62,16 @@ const s=document.createElement('style');s.id='tpl';s.textContent=c;h.firstChild?
 late="""<script>{if(window.__tplCss){const add=()=>{let s=document.getElementById('tpl');if(s)s.remove();s=document.createElement('style');s.id='tpl';s.textContent=window.__tplCss;document.body.appendChild(s)};add();document.addEventListener('DOMContentLoaded',add)}}</script>"""
 FIX='html[dir=rtl] .about-hl span{background-position:100% 0}.about-hl span{background-color:color-mix(in srgb,var(--primary) 22%,transparent)}html[dir=rtl] .cur{vertical-align:.32em}.deal-save{white-space:nowrap}'
 late=late.replace('<script>','<style id=fix>'+FIX+'</style><script>',1)
-for lang in ('en','ar'):
-    s=open(f'{WORK}/raw-{lang}.html').read()
+# raw-en/ar: the demo café; raw-<type>-<lang>: the business-type samples (render.ts, business-types.ts)
+for raw in sorted(f for f in os.listdir(WORK) if f.startswith('raw-') and f.endswith('.html')):
+    name=raw[4:-5]
+    s=open(f'{WORK}/{raw}').read()
     s=re.sub(r'<script src="/profile-assets/site/sw-register.js"[^>]*></script>','',s)
     s=re.sub(r'<link[^>]+sw-register.js[^>]*>','',s)
     s=s.replace('"/profile-assets/','"profile-assets/').replace("'/profile-assets/","'profile-assets/").replace('url(/profile-assets/','url(profile-assets/')
     s=s.replace('<head>','<head>'+injector,1)
     s=s.replace('</body>',late+'</body>',1)
-    open(f'{O}/guest-{lang}.html','w').write(s)
+    open(f'{O}/guest-{name}.html','w').write(s)
 p=f'{O}/profile-assets/site/lazy-loader.js'; x=open(p).read(); assert "name.startsWith('/')" in x; open(p,'w').write(x.replace("name.startsWith('/')","name.startsWith('profile-assets/')"))
 shutil.copy(f'{R}/northside-contact.vcf',f'{O}/profile-assets/')
 p=f'{O}/profile-assets/site/catalog-data.js'; x=open(p).read(); a="const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;"; assert a in x; open(p,'w').write(x.replace(a,a.replace('} ${currency}','}\\u00a0${currency}')))
