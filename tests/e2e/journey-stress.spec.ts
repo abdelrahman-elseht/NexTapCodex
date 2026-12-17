@@ -258,14 +258,17 @@ test("S-d odd input: long, mixed, emoji and RTL names and extreme prices either 
   await openGuest(page, cafe.slug);
   await tab(page, 1).click();
   await expect(page.locator(".product").first()).toBeVisible({ timeout: 15_000 });
+  // measured at rest: the menu page slides in from beside the screen for 900 ms (shell.js), and a card read mid-slide is still off screen
+  await expect(tab(page, 1)).toHaveAttribute("aria-current", "page");
+  await page.waitForFunction(() => !(window as Window & { __pageSlide?: boolean }).__pageSlide, undefined, { timeout: 10_000 });
   const fit = await page.evaluate(() => {
     const width = window.innerWidth;
-    const outside = [...document.querySelectorAll<HTMLElement>(".product")].filter((card) => { const box = card.getBoundingClientRect(); return box.right > width + 1 || box.left < -1; }).length;
-    return { outside, scrollWidth: document.documentElement.scrollWidth, width, cards: document.querySelectorAll(".product").length };
+    const out = [...document.querySelectorAll<HTMLElement>(".product")].map((card) => card.getBoundingClientRect()).filter((box) => box.right > width + 1 || box.left < -1);
+    return { outside: out.length, boxes: out.map((box) => `${Math.round(box.left)}..${Math.round(box.right)}`), scrollWidth: document.documentElement.scrollWidth, width, cards: document.querySelectorAll(".product").length };
   });
   await shot(page, SPEC, "s-d-01-odd-menu");
   record(SPEC, "s-d-guest-layout", fit);
-  expect(fit.outside, "no product card sticks out of the screen").toBe(0);
+  expect(fit.outside, `no product card sticks out of the screen (left..right px: ${fit.boxes.join(", ")})`).toBe(0);
   expect(fit.scrollWidth, "no sideways scroll").toBeLessThanOrEqual(fit.width + 1);
   const prices = await page.locator(".product-price").allInnerTexts();
   record(SPEC, "s-d-prices", { prices });

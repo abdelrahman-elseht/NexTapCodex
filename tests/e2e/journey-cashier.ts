@@ -84,8 +84,11 @@ export async function openCounterPhone(browser: Browser, cafe: Cafe, token: stri
     const source = new URL(request.url());
     if (!/\/(admin|owner|api|local)\//.test(source.pathname)) return route.continue();
     if (source.pathname.startsWith("/owner/") && request.headers().accept?.includes("text/html")) return route.continue();
+    // One origin in production; here the app (4194) and the Worker (8787) differ, and the browser's Origin would make every
+    // write (the PIN sign-in too) a cross-site write the Worker refuses (security/request-guards.ts), as local-worker.ts says.
+    const sameOrigin = { origin: WORKER, "sec-fetch-site": "same-origin" };
     try {
-      const upstream = await route.fetch({ url: `${WORKER}${source.pathname}${source.search}`, headers: { ...request.headers(), ...ownerIdentity, cookie: `nextap_counter=${token}` } });
+      const upstream = await route.fetch({ url: `${WORKER}${source.pathname}${source.search}`, headers: { ...request.headers(), ...sameOrigin, ...ownerIdentity, cookie: `nextap_counter=${token}` } });
       await route.fulfill({ response: upstream });
     } catch (error) {
       if (page.isClosed()) return;
