@@ -17,6 +17,11 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
+    // These scripts run in Node, but pass functions to page.evaluate() that execute in the browser, so both global sets apply.
+    files: ["tests/perf-3g/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     files: ["workers/phase1-foundation/src/**/*.ts"],
     languageOptions: { globals: { ...globals.worker } },
   },

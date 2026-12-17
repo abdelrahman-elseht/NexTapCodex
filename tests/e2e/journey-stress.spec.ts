@@ -7,7 +7,7 @@ import {
   CARD_PHOTOS, createCafe, evidenceDir, hasHorizontalScroll, isPhoneProject, MOBILE, menuDraft, openOwner, ownerApi, ownerRoute, record, republish, saveCatalog, shot, staffApi, uid, uploadPhoto, WORKER,
 } from "./journey-helpers";
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
-import { cartBadge, openGuest, sendGuestOrder, stampText, tab, waitReady } from "./journey-guest";
+import { cartBadge, openGuest, openItem, sendGuestOrder, stampText, tab, waitReady } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-stress";
@@ -95,6 +95,15 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   // search and filter over 100 products, then a cart of 50 lines
   await openGuest(page, cafe.slug);
   await tab(page, 1).click();
+  // each category shows its first 2 items until SEE MORE (catalog.js PREVIEW_COUNT): 12 categories show 24 of the 100,
+  // so the guest opens every category first (and the 9 espressos all sit in the first one)
+  await expect.poll(() => page.locator(".product").count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(100);
+  await expect.poll(() => page.locator(".product:visible").count(), { timeout: 30_000 }).toBe(24);
+  const seeMore = page.locator('.see-more[aria-expanded="false"]:visible');
+  for (let open = await seeMore.count(); open > 0; open = await seeMore.count()) {
+    await seeMore.first().click();
+    await expect.poll(() => seeMore.count()).toBe(open - 1);
+  }
   await expect.poll(() => page.locator(".product:visible").count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(100);
   const expected = menu.products.filter((product) => (product.title.en ?? "").toLowerCase().includes("espresso")).length;
   const searchStart = Date.now();
@@ -103,9 +112,17 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   const searchMs = Date.now() - searchStart;
   await page.locator("#search").fill("");
   await expect.poll(() => page.locator(".product:visible").count()).toBeGreaterThanOrEqual(100);
-  const adds = page.locator(".product-add:not(.product-sold)");
+  // a card's + opens the item window like the card itself (no quick add, also on base 25e413a): each line is the
+  // window's Add to cart, then the window is closed
+  const adds = page.locator(".product:visible:has(button.product-add)");
   const addable = await adds.count();
-  for (let index = 0; index < 50; index += 1) await adds.nth(index).click({ force: true });
+  for (let index = 0; index < 50; index += 1) {
+    await adds.nth(index).click();
+    await page.locator("dialog.sheet-dialog[open]").waitFor({ timeout: 10_000 });
+    await page.locator("#add-cart").click();
+    await page.locator("#sheet-close").click();
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 10_000 });
+  }
   await tab(page, 2).click();
   const lines = await page.locator("#cart-items .cart-item").count();
   const badge = await cartBadge(page);
@@ -180,9 +197,12 @@ test("S-c rapid taps: ten add taps are ten items, a double tap on Send is one or
     // ten add taps
     await openGuest(page, cafe.slug);
     await tab(page, 1).click();
-    const add = page.locator('.product[aria-label^="Espresso"] .product-add').first();
-    await add.scrollIntoViewIfNeeded();
-    for (let tap = 0; tap < 10; tap += 1) await add.click({ force: true, delay: 0 });
+    // a card's + opens the item window (no quick add, also on base 25e413a), and Add to cart rests for a moment after a
+    // tap on purpose (catalog.js), so the rapid taps are the quantity's +: 9 taps make 10, and Add puts 10 in the cart
+    await openItem(page, "Espresso");
+    for (let tap = 0; tap < 9; tap += 1) await page.locator("#qty-plus").click({ delay: 0 });
+    await page.locator("#add-cart").click();
+    await page.locator("#sheet-close").click();
     await expect.poll(() => cartBadge(page), { timeout: 10_000 }).toBe("10");
     // a double tap on Send
     await tab(page, 2).click();
@@ -318,7 +338,11 @@ test("S-e two owner tabs on one catalog: the second save is told the page change
     const first = await add(one, "TAB-ONE", "Added in tab one");
     expect(first).toBeLessThan(300);
     const second = await add(two, "TAB-TWO", "Added in tab two");
-    const message = (await mainTwo.getByRole("alert").first().innerText().catch(() => "")).trim() || (await mainTwo.getByRole("status").first().innerText().catch(() => "")).trim();
+    // The catalog screen answers a save in a status line (catalog/index.tsx); an alert would do too. Wait for whichever shows:
+    // innerText() on an alert that never comes waits for the whole test timeout.
+    const said = mainTwo.getByRole("alert").or(mainTwo.getByRole("status")).first();
+    await expect(said, "the second tab shows what became of its save").toBeVisible();
+    const message = (await said.innerText()).trim();
     await shot(two, SPEC, "s-e-01-second-tab-after-save");
     const catalog = await ownerApi(request, cafe).get<{ products: Array<{ productCode: string }> }>("/catalog");
     const codes = catalog.json.products.map((product) => product.productCode);

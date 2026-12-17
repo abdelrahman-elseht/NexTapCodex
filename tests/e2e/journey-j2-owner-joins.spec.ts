@@ -5,7 +5,7 @@
 // the local D1 file (journey-push.ts seedCollaborator). Evidence: ...\product-s7\journey-j2-owner-joins\.
 import { expect, test } from "@playwright/test";
 import {
-  createCafe, evidenceDir, isPhoneProject, MOBILE, openOwner, OWNER_APP, ownerApi, ownerRoute, record, shot, uid, WORKER,
+  createCafe, evidenceDir, isPhoneProject, MOBILE, openOwner, OWNER_APP, ownerApi, ownerHeaders, ownerRoute, record, shot, uid, WORKER,
 } from "./journey-helpers";
 import { seedCollaborator } from "./journey-push";
 
@@ -25,12 +25,21 @@ test("J2 owner redeems the invitation, lands in the owner app, picks the busines
   await expect(page.getByRole("button", { name: "Redeem invitation" })).toBeVisible();
   await shot(page, SPEC, "01-invitation-screen");
   await page.getByRole("button", { name: "Redeem invitation" }).click();
-  await expect(page.getByTestId("owner-discovery")).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Choose business" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(cafe.name) }).click();
-  await page.getByRole("button", { name: "Choose page" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(cafe.name) }).first().click();
-  await page.getByRole("button", { name: "Open workspace" }).click();
+  // An owner with one business and one page goes straight to the overview (apps/owner/screens/access.tsx); with more,
+  // they choose. The redirect follows the discovery answer within a render, so a chooser still shown after 3 s waits.
+  const chooseBusiness = page.getByRole("button", { name: "Choose business" });
+  const choosePage = page.getByRole("button", { name: "Choose page" });
+  const overview = page.locator('[data-testid="owner-main"][data-page="owner-overview"]');
+  await expect(chooseBusiness.or(choosePage).or(overview).first()).toBeVisible({ timeout: 20_000 });
+  if (!(await overview.waitFor({ timeout: 3_000 }).then(() => true, () => false))) {
+    if (await chooseBusiness.isVisible()) {
+      await chooseBusiness.click();
+      await page.getByRole("menuitem", { name: new RegExp(cafe.name) }).click();
+    }
+    await choosePage.click();
+    await page.getByRole("menuitem", { name: new RegExp(cafe.name) }).first().click();
+    await page.getByRole("button", { name: "Open workspace" }).click();
+  }
   await expect(page).toHaveURL(new RegExp(`/owner/businesses/${cafe.businessId}/pages/${cafe.pageId}/overview$`));
   await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-overview", { timeout: 20_000 });
   await shot(page, SPEC, "02-owner-home");
@@ -56,7 +65,10 @@ test("J2 a collaborator the owner invites has collaborator rights only", async (
   const invite = await owner.post(`/owner/businesses/${cafe.businessId}/collaborator-invitations`, { email }, { "idempotency-key": `inv-${uid()}`, "x-expected-grant-revision": "1" });
   record(SPEC, "collaborator-invitation", { status: invite.status });
   expect([200, 201, 202, 502, 503], `invite answered ${invite.status}: ${invite.text}`).toContain(invite.status);
-  const listed = await owner.get<{ invitations: Array<{ email?: string }> }>(`/owner/businesses/${cafe.businessId}/collaborators`);
+  // A recorded invitation moves the business's grant revision on (security/invitations.ts), and the answer carries the new
+  // one, as the owner app reads it; later owner calls send that revision instead of the starting 1.
+  const ownerNow = ownerApi(request, cafe, { ...ownerHeaders, "x-owner-grant-revision": invite.headers["x-owner-grant-revision"] ?? ownerHeaders["x-owner-grant-revision"] });
+  const listed = await ownerNow.get<{ invitations: Array<{ email?: string }> }>(`/owner/businesses/${cafe.businessId}/collaborators`);
   expect(listed.status).toBe(200);
   expect(JSON.stringify(listed.json.invitations)).toContain(email);
 
@@ -67,7 +79,7 @@ test("J2 a collaborator the owner invites has collaborator rights only", async (
   expect(palettes.status).toBe(200);
   expect(palettes.json.canChoose, "collaborator cannot make the one-time palette pick").toBe(false);
   expect(palettes.json.canChooseTemplate, "collaborator cannot make the one-time template pick").toBe(false);
-  const ownerPalettes = await owner.get<{ canChoose: boolean; canChooseTemplate: boolean }>(`/owner/businesses/${cafe.businessId}/profile-palettes`);
+  const ownerPalettes = await ownerNow.get<{ canChoose: boolean; canChooseTemplate: boolean }>(`/owner/businesses/${cafe.businessId}/profile-palettes`);
   expect(ownerPalettes.json.canChoose).toBe(true);
   expect(ownerPalettes.json.canChooseTemplate).toBe(true);
 

@@ -23,18 +23,26 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await openGuest(page, cafe.slug);
     await shot(page, SPEC, "01-home");
 
-    // browse: search and category pills with 12 items in 4 categories
+    // browse: search and category pills with 12 items in 4 categories. Each category shows its first 2 items until SEE
+    // MORE (catalog.js PREVIEW_COUNT), so 8 show and all 12 are on the page.
     await tab(page, 1).click();
-    await expect.poll(() => page.locator(".product:visible").count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(12);
-    await page.locator("#search").fill("flat");
+    await expect.poll(() => page.locator(".product").count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(12);
+    await expect.poll(() => page.locator(".product:visible").count(), { timeout: 15_000 }).toBe(8);
+    // the search forgives one typo (owner, Dec 11), so "flat" also finds "Iced caramel latte" (flat -> lat-te); the
+    // whole name finds only Flat white
+    await page.locator("#search").fill("flat white");
     await expect.poll(() => page.locator(".product:visible").count()).toBe(1);
+    await expect(page.locator(".product:visible").first()).toContainText("Flat white");
     await shot(page, SPEC, "02-search-flat");
     await page.locator("#search").fill("zzzz-no-such-item");
     await expect.poll(() => page.locator(".product:visible").count()).toBe(0);
     await page.locator("#search").fill("");
-    await expect.poll(() => page.locator(".product:visible").count()).toBeGreaterThanOrEqual(12);
+    await expect.poll(() => page.locator(".product:visible").count()).toBe(8);
     const chip = page.locator("#chips button").filter({ hasText: "Bakery" }).first();
     await chip.click();
+    // Bakery has 3 items: 2 show, and SEE MORE shows the third
+    await expect.poll(() => page.locator(".product:visible").count()).toBe(2);
+    await page.locator('.see-more[aria-expanded="false"]:visible').first().click();
     await expect.poll(() => page.locator(".product:visible").count()).toBe(3);
     await shot(page, SPEC, "03-filter-bakery");
     await page.locator("#chips button").first().click();
@@ -141,7 +149,9 @@ test("J5 language switch to Arabic gives a right to left page with the Arabic na
     await tab(page, 0).click();
     await page.locator("a#lang").click();
     await waitReady(page);
-    await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+    // the English page carries no dir attribute (left to right is the default), so the direction the page lays out in is read
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).direction)).toBe("ltr");
   } finally {
     await sink.close();
   }
@@ -173,7 +183,19 @@ test("J5 Wi-Fi tile opens the network sheet with its name and a QR", async ({ pa
     const sheet = page.locator("#wifi-sheet");
     await expect(sheet).toBeVisible({ timeout: 10_000 });
     await expect(sheet).toContainText("Cafe-Guest");
-    await expect(sheet.locator("svg, canvas, img").first()).toBeVisible();
+    // The front of the card asks for the guest's details; Get Wi-Fi flips it to the QR and the network details, and the
+    // QR is drawn at the flip (windows.js showDetails), so it is looked for on the back.
+    const inputs = sheet.locator("#wifi-fields input");
+    for (let index = 0; index < await inputs.count(); index += 1) {
+      const input = inputs.nth(index);
+      const type = await input.getAttribute("type");
+      const decimal = (await input.getAttribute("inputmode")) === "decimal";
+      await input.fill(type === "tel" ? "01012345678" : type === "email" ? "guest@example.test" : type === "url" ? "@guest_e2e" : decimal ? "3" : "Guest");
+    }
+    await sheet.getByRole("button", { name: "Get Wi-Fi" }).click();
+    const qr = sheet.locator("#wifi-qr");
+    await expect(qr).toBeVisible({ timeout: 10_000 });
+    await expect(qr.locator("svg, canvas, img").first()).toBeVisible({ timeout: 10_000 });
     await shot(page, SPEC, "10-wifi-sheet");
   } finally {
     await sink.close();
