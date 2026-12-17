@@ -23,7 +23,13 @@ function walk(suite, file, counts) {
       else {
         counts.failed += 1;
         const result = (test.results ?? []).find((item) => item.error) ?? {};
-        const message = strip(result.error?.message ?? result.error?.value ?? "").split("\n").slice(0, 30).join("\n").slice(0, 2400); // enough for a received list in a deep-equality diff
+        let message = strip(result.error?.message ?? result.error?.value ?? "").split("\n").slice(0, 30).join("\n").slice(0, 2400); // enough for a received list in a deep-equality diff
+        // a timeout's own message names no step: add the step it was waiting on (its other errors) and the spec line
+        if (/^Test timeout/.test(message)) {
+          const more = (result.errors ?? []).slice(1).map((error) => strip(error.message ?? "").split("\n").slice(0, 6).join("\n"));
+          const at = result.errors?.find((error) => error.location)?.location;
+          message = [message, ...more, at ? `at ${at.file.split("/").pop()}:${at.line}` : ""].filter(Boolean).join("\n").slice(0, 2400);
+        }
         failures.push(`- ${file} › ${test.projectName} › ${spec.title}\n\n  \`\`\`\n  ${message.replace(/\n/g, "\n  ")}\n  \`\`\``);
       }
     }
