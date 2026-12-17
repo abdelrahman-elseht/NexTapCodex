@@ -2,7 +2,7 @@ import type { CompressionResponse } from "./compress-for-upload.js";
 import type encodeAvif from "@jsquash/avif/encode.js";
 import { PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotByteCap, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots.js";
 import { structuralSimilarity } from "./compress-for-upload.js";
-import { SSIM_FLOOR, searchQuality } from "./quality-search.js";
+import { SSIM_FLOOR, searchQuality, searchRescueQuality, type QualityTrial } from "./quality-search.js";
 import { makeBlurPreview } from "./blur-preview.js";
 
 type Kind = "photo" | "logo";
@@ -12,6 +12,7 @@ type Rendition = { buffer: ArrayBuffer; width: number; height: number; quality: 
 // "photo": one slot file from the owner's crop. "single": the shared upload path (no crop, optional focus point).
 type Request = { type: "single" | "photo"; file: File; slot: PhotoSlot; kind?: Kind; focus?: Focus; crop?: CropRect };
 type Candidate = Rendition;
+type Trial = QualityTrial<ArrayBuffer>;
 let encoderPromise: Promise<typeof encodeAvif> | undefined;
 const worker = self as DedicatedWorkerGlobalScope;
 
@@ -27,11 +28,13 @@ worker.onmessage = async (event: MessageEvent<Request | File>) => {
       const kind = request.kind ?? policy.kind;
       const cap = photoSlotByteCap(request.slot);
       let selected: Candidate | undefined;
+      // The speed-6 files of the second search, kept so the rescue search does not encode them again.
+      const speed6: Trial[] = [];
       try { selected = await search(reference, kind, cap, 10, false, request.slot); } catch { /* Codec failure is eligible for WebP fallback. */ }
-      if (!selected) selected = await search(reference, kind, cap, 6, true, request.slot).catch(() => undefined);
+      if (!selected) selected = await search(reference, kind, cap, 6, true, request.slot, speed6).catch(() => undefined);
       if (!selected) selected = await searchWebp(reference, cap).catch(() => undefined);
       // An owner slot photo that cannot reach 0.95 within its cap may use up to the rescue cap instead of losing quality.
-      if (!selected && request.type === "photo") selected = await searchRescue(reference, kind, photoSlotRescueCap(request.slot)).catch(() => undefined);
+      if (!selected && request.type === "photo") selected = await searchRescue(reference, kind, photoSlotRescueCap(request.slot), speed6).catch(() => undefined);
       // Never block the owner on size: if nothing passed the SSIM gate, take the first AVIF under the cap.
       if (!selected) selected = await searchDegraded(reference, kind, cap).catch(() => undefined);
       const original = await keepOriginal(request.file, bitmap, reference, cap, selected, request.focus, request.crop);
@@ -49,44 +52,47 @@ worker.onmessage = async (event: MessageEvent<Request | File>) => {
   }
 };
 
-async function search(reference: ImageData, kind: Kind, cap: number, speed: number, rescue: boolean, slot: PhotoSlot): Promise<Candidate | undefined> {
+async function search(reference: ImageData, kind: Kind, cap: number, speed: number, rescue: boolean, slot: PhotoSlot, seen?: Trial[]): Promise<Candidate | undefined> {
   const logo = kind === "logo";
   const start = rescue ? logo ? 30 : 45 : logo ? 40 : slot === "cover" ? 45 : 50;
   const floor = rescue ? logo ? 20 : 30 : logo ? 20 : 35;
   const ceiling = rescue ? start : logo ? 70 : 70;
-  const encode = await getEncoder();
   const grid = Array.from({ length: Math.floor((ceiling - floor) / 5) + 1 }, (_, index) => floor + index * 5);
   // Encodes only the levels around the answer: the same file as encoding every level of the grid (see quality-search.ts).
   const found = await searchQuality(grid, start, cap, async (quality) => {
-    const buffer = await encode(reference, { quality, speed, qualityAlpha: -1, bitDepth: 8, subsample: logo ? 3 : 1, enableSharpYUV: true, tune: 2 });
-    const ssim = structuralSimilarity(reference, await decodePixels(buffer));
-    return { quality, bytes: buffer.byteLength, ssim, value: buffer };
+    const buffer = await encodeAt(reference, kind, quality, speed);
+    const result = { quality, bytes: buffer.byteLength, ssim: structuralSimilarity(reference, await decodePixels(buffer)), value: buffer };
+    seen?.push(result);
+    return result;
   });
   return found && { buffer: found.value, width: reference.width, height: reference.height, quality: found.quality, format: "image/avif", ssim: found.ssim };
 }
 
 // Only for a photo that cannot reach SSIM 0.95 within its slot's cap: the smallest AVIF that reaches 0.95 up to the
 // rescue cap (25 KB), or, when none does, the best AVIF that fits it. Every other photo never gets here.
-async function searchRescue(reference: ImageData, kind: Kind, cap: number): Promise<Candidate | undefined> {
-  const encode = await getEncoder();
-  let low = 0, high = 90, best: Candidate | undefined, fit: Candidate | undefined;
-  while (low <= high) {
-    const quality = (low + high) >> 1;
-    const buffer = await encode(reference, { quality, speed: 6, qualityAlpha: -1, bitDepth: 8, subsample: kind === "logo" ? 3 : 1, enableSharpYUV: true, tune: 2 });
-    if (buffer.byteLength > cap) { high = quality - 1; continue; }
-    const ssim = structuralSimilarity(reference, await decodePixels(buffer));
-    const attempt: Candidate = { buffer, width: reference.width, height: reference.height, quality, format: "image/avif", ssim };
-    if (ssim >= SSIM_FLOOR) { best = attempt; high = quality - 1; } else { if (!fit || quality > fit.quality) fit = attempt; low = quality + 1; }
+// `known`: the speed-6 files the slot-cap search already made (same settings), reused instead of encoded again.
+async function searchRescue(reference: ImageData, kind: Kind, cap: number, known: readonly Trial[]): Promise<Candidate | undefined> {
+  let found = await searchRescueQuality(known, cap, async (quality) => {
+    const buffer = await encodeAt(reference, kind, quality, 6);
+    // A file over the cap is never kept, so its SSIM is not measured.
+    return { quality, bytes: buffer.byteLength, ssim: buffer.byteLength > cap ? Number.NaN : structuralSimilarity(reference, await decodePixels(buffer)), value: buffer };
+  });
+  if (!found) return undefined;
+  // Below 0.95 at the largest level that fits: encode that level once more at speed 5, which keeps more detail for about
+  // the same size (+0.004 SSIM on the sample photos; tests/fixtures/photo-samples/measurements/knobs.tsv). Kept only if it fits and is better.
+  if (found.ssim < SSIM_FLOOR) {
+    const buffer = await encodeAt(reference, kind, found.quality, 5).catch(() => undefined);
+    const ssim = buffer && buffer.byteLength <= cap ? structuralSimilarity(reference, await decodePixels(buffer)) : 0;
+    if (buffer && ssim > found.ssim) found = { quality: found.quality, bytes: buffer.byteLength, ssim, value: buffer };
   }
-  return best ?? (fit && { ...fit, degraded: true });
+  return { buffer: found.value, width: reference.width, height: reference.height, quality: found.quality, format: "image/avif", ssim: found.ssim, ...(found.ssim < SSIM_FLOOR ? { degraded: true } : {}) };
 }
 
 // Last resort: ignores the SSIM gate and steps quality down from the floor until an AVIF fits the cap.
 async function searchDegraded(reference: ImageData, kind: Kind, cap: number): Promise<Candidate | undefined> {
-  const encode = await getEncoder();
   // Down to quality 0, so even a pure-noise photo at the largest slot (cover 780x378) fits its cap.
   for (const quality of [30, 25, 20, 15, 10, 5, 0]) {
-    const buffer = await encode(reference, { quality, speed: 6, qualityAlpha: -1, bitDepth: 8, subsample: kind === "logo" ? 3 : 1, enableSharpYUV: true, tune: 2 });
+    const buffer = await encodeAt(reference, kind, quality, 6);
     if (buffer.byteLength <= cap) {
       const ssim = structuralSimilarity(reference, await decodePixels(buffer));
       return { buffer, width: reference.width, height: reference.height, quality, format: "image/avif", ssim, degraded: true };
@@ -136,6 +142,11 @@ async function keepOriginal(file: File, bitmap: ImageBitmap, reference: ImageDat
 async function decodePixels(buffer: ArrayBuffer): Promise<ImageData> {
   const bitmap = await createImageBitmap(new Blob([buffer]));
   try { const canvas = new OffscreenCanvas(bitmap.width, bitmap.height); const context = canvasContext(canvas); context.drawImage(bitmap, 0, 0); return context.getImageData(0, 0, bitmap.width, bitmap.height); } finally { bitmap.close(); }
+}
+// One set of AVIF settings for every search, so a file encoded by one search can be reused by another at the same speed.
+async function encodeAt(reference: ImageData, kind: Kind, quality: number, speed: number): Promise<ArrayBuffer> {
+  const encode = await getEncoder();
+  return encode(reference, { quality, speed, qualityAlpha: -1, bitDepth: 8, subsample: kind === "logo" ? 3 : 1, enableSharpYUV: true, tune: 2 });
 }
 function getEncoder(): Promise<typeof encodeAvif> { encoderPromise ??= import("@jsquash/avif/encode.js").then(({ default: encode }) => encode); return encoderPromise; }
 function canvasContext(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {

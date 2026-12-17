@@ -1,8 +1,10 @@
 ﻿// Owner photo upload through the live editor: pick a file, adjust the crop, confirm, then check the request and the customer preview.
-// Uses synthetic local owner data only. The source JPEG is generated into E:/nextap-tmp before the run.
-import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+// Uses synthetic local owner data only. The 3000x2000 source JPEG is made at runtime from a sample PNG (canvas in the page).
+import { expect, test, type ConsoleMessage, type Locator, type Page, type Request, type Response } from "@playwright/test";
+import { mkdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { proxyLocalWorker } from "./local-worker";
+import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
 
 const ownerOrigin = "http://127.0.0.1:4194";
@@ -11,12 +13,12 @@ const liveEditorUrl = "http://127.0.0.1:4194/owner/businesses/biz-test-001/pages
 const customerPreviewUrl = `${workerOrigin}/local/preview/page-test-001`;
 const staffHeaders = { "x-local-test-staff": "test-admin" };
 const ownerIdentity = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test" };
-const sourceJpeg = "E:/nextap-tmp/owner-photo-ui/source-3000x2000.jpg";
-const sourcePng = "F:/projects/Components/receipt-printer/confirm-bottom-up/assets/cat-coffee.png";
-const evidenceDir = "E:/nextap-tmp/evidence/owner-photo-ui";
+const sourcePng = `${samplePhotoFolder}/cat-coffee.png`;
+const evidenceDir = `${evidenceRoot}/owner-photo-ui`;
 const forbiddenOwnerText = /\b(bytes?|KB|quality|AVIF|compress\w*)\b/i;
 
 type Part = { name: string | undefined; bytes: number };
+type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 
 test.use({ video: "on" });
 
@@ -29,10 +31,12 @@ test.beforeEach(async ({ page }) => {
   await page.route(/\/@(fs|vite|id)\//, (route) => route.continue());
   // The live editor's preview iframe loads an HTML document, which proxyLocalWorker leaves to Vite; Vite forwards it
   // without the owner identity, so the Worker answers unauthorized. Fetch the preview from the Worker with the identity.
-  await page.route(/\/owner\/businesses\/[^/]+\/pages\/[^/]+\/preview$/, async (route) => {
+  // The frame's address carries a query (?ui=en, ?view=customer), which the pattern and the forwarded URL keep.
+  await page.route(/\/owner\/businesses\/[^/]+\/pages\/[^/]+\/preview(\?[^/]*)?$/, async (route) => {
     try {
+      const source = new URL(route.request().url());
       const upstream = await route.fetch({
-        url: `${workerOrigin}${new URL(route.request().url()).pathname}`,
+        url: `${workerOrigin}${source.pathname}${source.search}`,
         headers: { ...route.request().headers(), ...ownerIdentity },
       });
       await route.fulfill({ response: upstream });
@@ -50,6 +54,7 @@ test.describe("owner cover photo crop and upload", () => {
     const posts: Request[] = [];
     page.on("request", (request) => { if (request.method() === "POST" && request.url().endsWith("/media")) posts.push(request); });
     const seenText: string[] = [];
+    const sourceJpeg = await makeSourceJpeg(page);
 
     await openLiveEditor(page);
     const frame = page.frameLocator('[data-testid="live-editor-preview"]');
@@ -115,9 +120,7 @@ test.describe("owner cover photo crop and upload", () => {
     await page.screenshot({ path: `${evidenceDir}/${info.project.name}-crop-after.png` });
     await collectText(page, seenText);
 
-    const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"));
-    await second.getByRole("button", { name: "Confirm" }).click();
-    const response = await uploaded;
+    const response = await uploadAfter(page, () => second.getByRole("button", { name: "Confirm" }).click());
     expect(response.status()).toBe(201);
     const asset = (await response.json()) as { id: string; companionAssetId?: string | null };
     expect(posts.length, "one POST per confirm").toBe(1);
@@ -177,9 +180,7 @@ test.describe("owner cover photo crop and upload", () => {
     await expect(windowCrop).toBeVisible();
     await expectCropFrame(windowCrop, "item-window", mobile);
     expect(posts.length, "no upload before the window crop is confirmed").toBe(0);
-    const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"));
-    await windowCrop.getByRole("button", { name: "Confirm" }).click();
-    expect((await uploaded).status()).toBe(201);
+    expect((await uploadAfter(page, () => windowCrop.getByRole("button", { name: "Confirm" }).click())).status()).toBe(201);
     expect(posts.length).toBe(1);
     const parts = multipartParts(posts[0]!);
     const photo = parts.find((part) => part.name === "photo");
@@ -195,12 +196,21 @@ test.describe("owner cover photo crop and upload", () => {
 // Same owner setup as owner-full-journey.spec.ts: discover the business and page, open the workspace, then the live editor.
 async function openLiveEditor(page: Page) {
   await page.goto(`${ownerOrigin}/`);
-  await expect(page.getByTestId("owner-discovery")).toBeVisible();
-  await page.getByRole("button", { name: "Choose business" }).click();
-  await page.getByRole("menuitem", { name: /Synthetic Local Business/ }).click();
-  await page.getByRole("button", { name: "Choose page" }).click();
-  await page.getByRole("menuitem", { name: /Synthetic Profile/ }).click();
-  await page.getByRole("button", { name: "Open workspace" }).click();
+  // An owner with one business and one page goes straight to the overview (fresh CI database); with more, they choose.
+  const chooseBusiness = page.getByRole("button", { name: "Choose business" });
+  const choosePage = page.getByRole("button", { name: "Choose page" });
+  const overview = page.locator('[data-testid="owner-main"][data-page="owner-overview"]');
+  await expect(chooseBusiness.or(choosePage).or(overview).first()).toBeVisible({ timeout: 20_000 });
+  // The redirect follows the discovery answer within a render; a chooser still shown after 3 s needs the owner's choice.
+  if (!(await overview.waitFor({ timeout: 3_000 }).then(() => true, () => false))) {
+    if (await chooseBusiness.isVisible()) {
+      await chooseBusiness.click();
+      await page.getByRole("menuitem", { name: /Synthetic Local Business/ }).click();
+    }
+    await choosePage.click();
+    await page.getByRole("menuitem", { name: /Synthetic Profile/ }).click();
+    await page.getByRole("button", { name: "Open workspace" }).click();
+  }
   await expect(page).toHaveURL(/\/owner\/businesses\/biz-test-001\/pages\/page-test-001\/overview$/);
   await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-overview", { timeout: 20_000 });
   await page.goto(liveEditorUrl);
@@ -211,7 +221,70 @@ async function openLiveEditor(page: Page) {
   await expect(page.frameLocator('[data-testid="live-editor-preview"]').locator(".nextap-editor-pill").first()).toBeAttached({ timeout: 20_000 });
 }
 
-async function chooseFile(page: Page, file: string): Promise<Locator> {
+// Runs the action that starts an upload and returns the media POST's response. When none comes (the photo is still
+// being prepared, or preparing failed), the error names what the owner sees and what the page logged, to read on CI.
+async function uploadAfter(page: Page, action: () => Promise<void>): Promise<Response> {
+  const logged: string[] = [];
+  const onConsole = (message: ConsoleMessage) => { if (message.type() === "error" || message.type() === "warning") logged.push(`${message.type()}: ${message.text()}`); };
+  const onError = (error: Error) => logged.push(`pageerror: ${error.message}`);
+  const onFailed = (request: Request) => logged.push(`requestfailed: ${request.method()} ${request.url().slice(0, 160)} ${request.failure()?.errorText ?? ""}`);
+  page.on("console", onConsole);
+  page.on("requestfailed", onFailed);
+  page.on("pageerror", onError);
+  const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"), { timeout: 40_000 });
+  try {
+    await action();
+    return await uploaded;
+  } catch (error) {
+    const shown = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(-300);
+    // The picker shows one text for any failure; prepare a small photo directly in the page to name the real error.
+    const modulePath = fileURLToPath(new URL("../../workers/phase1-foundation/src/browser-media/compress-for-upload.ts", import.meta.url));
+    const direct = await page.evaluate(async (path) => {
+      try {
+        const canvas = new OffscreenCanvas(900, 600);
+        const context = canvas.getContext("2d")!;
+        context.fillStyle = "#a0522d"; context.fillRect(0, 0, 900, 600); context.fillStyle = "#ffe4b5"; context.fillRect(100, 100, 400, 300);
+        const file = new File([await canvas.convertToBlob({ type: "image/png" })], "probe.png", { type: "image/png" });
+        const module = await import(/* @vite-ignore */ `/@fs${path.startsWith("/") ? "" : "/"}${path}`) as { preparePhoto: (file: File, slot: string) => Promise<{ photo: { blob: Blob } }> };
+        const prepared = await module.preparePhoto(file, "catalog");
+        return `prepared ${prepared.photo.blob.size} bytes`;
+      } catch (failure) {
+        const value = failure as { message?: string; code?: string; cause?: unknown };
+        return `prepare failed: ${value?.message ?? String(failure)} code=${value?.code ?? ""} cause=${String(value?.cause ?? "")}`;
+      }
+    }, modulePath).catch((failure: unknown) => `probe could not run: ${String(failure)}`);
+    throw new Error(`No media upload response. Page text: ${shown}\nDirect prepare: ${direct}\nPage log: ${logged.join(" | ").slice(0, 1200)}`, { cause: error });
+  } finally {
+    page.off("console", onConsole);
+    page.off("pageerror", onError);
+    page.off("requestfailed", onFailed);
+  }
+}
+
+// A large camera-like JPEG (3000x2000) drawn from a sample PNG on a canvas in the test page; no file outside the repo.
+async function makeSourceJpeg(page: Page): Promise<FilePayload> {
+  const png = readFileSync(`${samplePhotoFolder}/cover.png`).toString("base64");
+  const base64 = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 3000;
+    canvas.height = 2000;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("canvas unavailable");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, 3000, 2000);
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => (value ? resolve(value) : reject(new Error("JPEG encode failed"))), "image/jpeg", 0.9));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let text = "";
+    for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+    return btoa(text);
+  }, png);
+  return { name: "source-3000x2000.jpg", mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") };
+}
+
+async function chooseFile(page: Page, file: string | FilePayload): Promise<Locator> {
   await page.getByLabel("Upload a new photo").setInputFiles(file);
   const crop = page.getByRole("dialog", { name: "Crop photo" });
   await expect(crop).toBeVisible();
