@@ -9,7 +9,7 @@ import type { ProfileCta } from "../domain/profile-cta";
 
 export type ProfileLanguage = "en" | "ar";
 export type ProfilePaletteId = string;
-export type ProfilePresentation = { preset: { id:string; vocabulary:{catalog:Record<ProfileLanguage,string>;item:Record<ProfileLanguage,string>;cart:Record<ProfileLanguage,string>}; sections:{profile:boolean;catalog:boolean;cart:boolean}; components?:Partial<Record<"profile"|"catalog"|"cart",string[]>>; fulfilmentModes:Array<"dine_in"|"pickup"|"delivery"> }; palette:{primary:string;secondary:string} };
+export type ProfilePresentation = { preset: { id:string; vocabulary:{catalog:Record<ProfileLanguage,string>;item:Record<ProfileLanguage,string>;cart:Record<ProfileLanguage,string>}; sections:{profile:boolean;catalog:boolean;cart:boolean}; components?:Partial<Record<"profile"|"catalog"|"cart",string[]>>; fulfilmentModes:Array<"dine_in"|"pickup"|"delivery"> }; palette:{primary:string;secondary:string}; /** A non-classic guest page template id (domain/site-templates.ts); absent on the classic page. */ siteTemplate?:string };
 export interface ProfileImage {
   src: string;
   alt: string;

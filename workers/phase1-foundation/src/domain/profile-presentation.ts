@@ -2,6 +2,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { resolvePaletteColors } from "./palettes";
+import { siteTemplate } from "./site-templates";
 
 export type BusinessTypePresetId = "general" | "restaurant" | "clothing" | "pharmacy" | "salon";
 export interface SuggestedCatalogField {
@@ -55,12 +56,21 @@ export function parseBusinessTypePresetId(value: unknown): BusinessTypePresetId 
   return value;
 }
 
-export async function resolveProfilePresentation(db: D1Database, page: { businessTypePresetId?: string | null; orderModes?: unknown }, brand: { paletteId?: string | null }) {
-  const palette = await resolvePaletteColors(db, brand.paletteId);
+/**
+ * The page's business type and colours. On a non-classic guest page template (brand.siteTemplateId) the template's main and
+ * accent colours are the palette, so the loyalty card and the Wi-Fi QR follow it, and `siteTemplate` names it; the stored
+ * palette is not applied then. Classic (null) leaves the presentation exactly as before templates.
+ */
+export async function resolveProfilePresentation(db: D1Database, page: { businessTypePresetId?: string | null; orderModes?: unknown },
+  brand: { paletteId?: string | null; siteTemplateId?: string | null }) {
+  const template = siteTemplate(brand.siteTemplateId);
+  const palette = template.id !== "classic" ? { primary: template.colors.main, secondary: template.colors.accent }
+    : await resolvePaletteColors(db, brand.paletteId);
   const preset = getBusinessTypePreset(page.businessTypePresetId);
   const offered = effectiveOrderModes(preset, page.orderModes);
   return { preset: { ...preset, fulfilmentModes: preset.fulfilmentModes.filter((mode) => offered.includes(orderModeByFulfilment[mode])) },
-    palette: { primary: palette.primary, secondary: palette.secondary } };
+    palette: { primary: palette.primary, secondary: palette.secondary },
+    ...(template.id !== "classic" ? { siteTemplate: template.id } : {}) };
 }
 
 export async function assignPageBusinessTypePreset(db: D1Database, input: {

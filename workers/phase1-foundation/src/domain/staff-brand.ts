@@ -3,6 +3,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getProfilePalette } from "./palettes";
 import { isDefaultQrStyle, storedQrStyle, type QrStyle } from "./qr-style";
+import { storedSiteTemplateId } from "./site-template-choice";
 
 export type BusinessBrandPaletteId = string;
 
@@ -17,6 +18,10 @@ export interface BusinessBrandSettings {
   updatedAt: string;
   /** When the owner made their one palette pick (domain/palettes.ts chooseOwnerPalette); null until then. */
   ownerPaletteChosenAt: string | null;
+  /** The guest page template (domain/site-templates.ts); null is the classic page. A non-classic template's colours win over the palette. */
+  siteTemplateId: string | null;
+  /** When the owner made their one template pick (domain/site-template-choice.ts); null until then. Staff changes keep it. */
+  ownerTemplateChosenAt: string | null;
 }
 
 interface BusinessBrandSettingsRow {
@@ -28,13 +33,16 @@ interface BusinessBrandSettingsRow {
   qr_style_json: string | null;
   updated_at: string;
   owner_palette_chosen_at: string | null;
+  site_template_id: string | null;
+  owner_template_chosen_at: string | null;
 }
 
 export async function getBusinessBrandSettings(db: D1Database, businessId: string): Promise<BusinessBrandSettings> {
   assertBusinessId(businessId);
   await ensureBusinessBrandSettings(db, businessId);
   const row = await db.prepare(`SELECT business_id, revision, palette_id, logo_media_asset_id,
-      cover_media_asset_id, qr_style_json, updated_at, owner_palette_chosen_at FROM business_brand_settings WHERE business_id = ?`)
+      cover_media_asset_id, qr_style_json, updated_at, owner_palette_chosen_at, site_template_id, owner_template_chosen_at
+      FROM business_brand_settings WHERE business_id = ?`)
     .bind(businessId).first<BusinessBrandSettingsRow>();
   if (!row) throw new DomainError("business_not_found", 404);
   const storedPaletteId = row.palette_id;
@@ -48,6 +56,8 @@ export async function updateBusinessBrandSettings(db: D1Database, input: {
   paletteId: BusinessBrandPaletteId;
   logoAssetId: string | null;
   coverAssetId: string | null;
+  /** Omitted keeps the stored template; null goes back to the classic page. Never touches owner_template_chosen_at. */
+  siteTemplateId?: string | null | undefined;
   actorId: string;
 }): Promise<BusinessBrandSettings> {
   assertBusinessId(input.businessId);
@@ -59,19 +69,22 @@ export async function updateBusinessBrandSettings(db: D1Database, input: {
   if (!input.actorId.trim()) throw new DomainError("invalid_actor", 400);
   validateAssetId(input.logoAssetId);
   validateAssetId(input.coverAssetId);
+  const setTemplate = input.siteTemplateId !== undefined;
+  const siteTemplateId = setTemplate ? storedSiteTemplateId(input.siteTemplateId ?? null) : null;
 
   await ensureBusinessBrandSettings(db, input.businessId);
   const nextRevision = input.expectedRevision + 1;
   const updatedAt = new Date().toISOString();
   const writes = await db.batch([
     db.prepare(`UPDATE business_brand_settings SET palette_id = ?, logo_media_asset_id = ?, cover_media_asset_id = ?,
+        site_template_id = CASE WHEN ? = 1 THEN ? ELSE site_template_id END,
         revision = revision + 1, updated_at = ?
       WHERE business_id = ? AND revision = ?
         AND (? IS NULL OR EXISTS (SELECT 1 FROM media_assets WHERE id = ? AND business_id = ?
           AND privacy = 'private' AND media_role IN ('original','draft') AND deleted_at IS NULL))
         AND (? IS NULL OR EXISTS (SELECT 1 FROM media_assets WHERE id = ? AND business_id = ?
           AND privacy = 'private' AND media_role IN ('original','draft') AND deleted_at IS NULL))`)
-      .bind(input.paletteId, input.logoAssetId, input.coverAssetId, updatedAt,
+      .bind(input.paletteId, input.logoAssetId, input.coverAssetId, setTemplate ? 1 : 0, siteTemplateId, updatedAt,
         input.businessId, input.expectedRevision,
         input.logoAssetId, input.logoAssetId, input.businessId,
         input.coverAssetId, input.coverAssetId, input.businessId),
@@ -80,7 +93,7 @@ export async function updateBusinessBrandSettings(db: D1Database, input: {
       SELECT ?, ?, 'business.brand.update', ?, 'business_brand_settings', ?, 'succeeded', ?, ?
       WHERE changes() = 1`)
       .bind(crypto.randomUUID(), input.actorId, input.businessId, input.businessId,
-        JSON.stringify({ revision: nextRevision }), updatedAt),
+        JSON.stringify({ revision: nextRevision, ...(setTemplate ? { siteTemplateId: siteTemplateId ?? "classic" } : {}) }), updatedAt),
   ]);
   if (writes.some((write) => !write.success)) throw new DomainError("brand_settings_write_failed", 503);
   if (writes[0]?.meta.changes !== 1) {
@@ -165,5 +178,7 @@ function mapSettings(row: BusinessBrandSettingsRow, paletteId: string): Business
     qrStyle: storedQrStyle(row.qr_style_json),
     updatedAt: row.updated_at,
     ownerPaletteChosenAt: row.owner_palette_chosen_at ?? null,
+    siteTemplateId: row.site_template_id ?? null,
+    ownerTemplateChosenAt: row.owner_template_chosen_at ?? null,
   };
 }

@@ -208,6 +208,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
     brand: {
       businessId: brand.businessId, revision: brand.revision, paletteId: brand.paletteId,
       logoAssetId: brand.logoAssetId, coverAssetId: brand.coverAssetId, updatedAt: brand.updatedAt,
+      ...(brand.siteTemplateId ? { siteTemplateId: brand.siteTemplateId } : {}), // only when set: a classic snapshot is unchanged
     },
     presentation,
     profile: effective.profile,
@@ -225,6 +226,7 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
       pageUrl,
       // The page's menu version, for its `/v` file (public-static-version.ts): a guest with the page open sees menu changes without a reload.
       version: true,
+      siteTemplateId: presentation.siteTemplate ?? null, // the business's guest page template; absent is the classic page
     }),
   });
   const { files: siteFiles, bytes, sha256 } = primary;

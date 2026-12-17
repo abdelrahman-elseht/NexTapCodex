@@ -258,7 +258,7 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
     if (catalog) {
       model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
     }
-    return context.html(template.renderProfile(model, { catalog }));
+    return context.html(template.renderProfile(model, { catalog, siteTemplateId: presentation.siteTemplate ?? null }));
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }

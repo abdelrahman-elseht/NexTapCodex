@@ -27,6 +27,7 @@ import counterRoutes from "./owner-counter";
 import mediaRoutes from "./owner-media";
 import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
 import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
+import { chooseOwnerSiteTemplate } from "../domain/site-template-choice";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
 import { getBusinessBrandSettings } from "../domain/staff-brand";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows, offerMediaIds, previewCatalogMedia } from "../domain/publication-media";
@@ -88,7 +89,9 @@ router.get("/owner/businesses/:businessId/profile-palettes", async (context) => 
   const brand = await getBusinessBrandSettings(context.env.DB, businessId);
   // canChoose: the owner (not a collaborator) has not made their one pick yet; after it, only staff change the palette.
   return context.json({ palettes: await listProfilePalettes(context.env.DB, true), brand,
-    canChoose: membership.kind === "owner" && brand.ownerPaletteChosenAt === null });
+    canChoose: membership.kind === "owner" && brand.ownerPaletteChosenAt === null,
+    // the same for the guest page template (separate one-time pick; brand.siteTemplateId null is the classic page)
+    canChooseTemplate: membership.kind === "owner" && brand.ownerTemplateChosenAt === null });
 });
 
 router.get("/owner/businesses/:businessId/business-type-presets", async (context) => {
@@ -112,6 +115,19 @@ router.put("/owner/businesses/:businessId/palette", async (context) => {
   // Any tier, once (owner decision 2026-12-15): a second pick answers palette_already_chosen; staff change it after that.
   const body = await input(context, z.object({ expectedRevision: revision, paletteId: identifier }).strict());
   return context.json(await chooseOwnerPalette(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
+});
+
+router.put("/owner/businesses/:businessId/site-template", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  const businessId = context.req.param("businessId") ?? "";
+  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND membership_kind='owner' AND active=1`).bind(actor.identityId, businessId).first();
+  if (!membership) return context.json({ error: "forbidden" }, 403);
+  // Once, like the palette pick: a second pick answers template_already_chosen (409); staff change it after that.
+  const body = await input(context, z.object({ expectedRevision: revision, siteTemplateId: z.string().min(1).max(64) }).strict());
+  return context.json(await chooseOwnerSiteTemplate(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
 });
 
 // Invitation redemption is the only pre-mapping path: authority comes from a verified Access assertion (or, in local test auth only, the local owner headers).
@@ -255,7 +271,7 @@ router.get(owner + "/preview", async (context) => {
     const showSecond = second !== null && context.req.query("lang") === second;
     const shown = showSecond ? translatedProfile(guest, second) : withoutTranslations(guest);
     if (second) shown.languageSwitchHref = showSecond ? "?view=customer#lang" : `?view=customer&lang=${second}#lang`;
-    return context.html(template.renderProfile(shown, { editor: !customer, catalog }), 200, { "cache-control": "private, no-store" });
+    return context.html(template.renderProfile(shown, { editor: !customer, catalog, siteTemplateId: presentation.siteTemplate ?? null }), 200, { "cache-control": "private, no-store" });
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }
