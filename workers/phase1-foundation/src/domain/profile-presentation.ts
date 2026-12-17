@@ -41,7 +41,9 @@ const presetRegistry: Readonly<Record<BusinessTypePresetId, BusinessTypePreset>>
       { fieldKey: "unit", label: { en: "Unit (kg, piece, pack)", ar: "الوحدة (كجم، قطعة، عبوة)" }, valueType: "text", optionGroupId: null, required: false },
     ] },
   salon: { id: "salon", version: 1, vocabulary: { catalog: { en: "Services", ar: "الخدمات" }, item: { en: "Service", ar: "خدمة" }, cart: { en: "Booking inquiry", ar: "طلب حجز" } },
-    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: [], fieldSuggestions: [
+    // A salon books, it does not ship: its cart sends a booking request on WhatsApp through pickup, which reads as one
+    // there (business-type-wording.ts booking), and the salon replies with its free times (owner, Dec 17).
+    sections: { profile: true, catalog: true, cart: true }, fulfilmentModes: ["pickup"], fieldSuggestions: [
       { fieldKey: "duration", label: { en: "Duration (minutes)", ar: "المدة (دقيقة)" }, valueType: "number", optionGroupId: null, required: false },
     ] },
   // Profile-only types (no catalog, no cart): their page is the home page alone, so they start on tier 1.

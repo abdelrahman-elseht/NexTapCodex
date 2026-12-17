@@ -7,10 +7,11 @@ import type { PublishedCatalog } from "../../../../workers/phase1-foundation/src
 import { getBusinessTypePreset, type BusinessTypePresetId } from "../../../../workers/phase1-foundation/src/domain/profile-presentation";
 import { pageLoyalty } from "../../../../workers/phase1-foundation/src/domain/loyalty-page-line";
 import { defaultProgram } from "../../../../workers/phase1-foundation/src/domain/loyalty";
+import { SIZE_CHART_TEMPLATES } from "../../../../workers/phase1-foundation/src/domain/size-chart";
 
 type T = { en: string; ar: string };
 type Img = { name: string; emoji: string; w: number; h: number; bg: [string, string] };
-type Item = { id: string; cat: string; title: T; summary: T; price: number; emoji: string; options?: unknown[]; offer?: { pct: number; badge: string | null; sticker: T } };
+type Item = { id: string; cat: string; title: T; summary: T; price: number; emoji: string; options?: unknown[]; chart?: "tops" | "trousers" | "shoes" | "kids"; offer?: { pct: number; badge: string | null; sticker: T } };
 type Service = { id: string; title: T; description: T; points: T[]; price: number; emoji: string };
 interface Sample {
   id: BusinessTypePresetId; label: T; business: T; location: T; open: T; rating: string; bg: [string, string];
@@ -118,14 +119,14 @@ export const SAMPLES: Sample[] = [
     hours: days("11:00 AM — 11:00 PM", "11:00 ص – 11:00 م", "2:00 PM — 11:00 PM", "2:00 م – 11:00 م"), gallery: ["cover", "dress", "shirt"],
     categories: [{ id: "women", title: t("Women", "حريمي") }, { id: "men", title: t("Men", "رجالي") }, { id: "kids", title: t("Kids", "أطفال") }, { id: "acc", title: t("Accessories", "إكسسوارات") }],
     items: [
-      { id: "dress", cat: "women", title: t("Linen summer dress", "فستان كتان صيفي"), summary: t("Sand, olive", "رملي، زيتي"), price: 1450, emoji: "👗", options: [size([["S", "S", 0], ["M", "M", 0], ["L", "L", 0], ["XL", "XL", 50]]), choice("colour", t("Colour", "اللون"), [["Sand", "رملي"], ["Olive", "زيتي"]])], offer: { pct: 0, badge: "new", sticker: t("NEW", "جديد") } },
-      { id: "blouse", cat: "women", title: t("Cotton blouse", "بلوزة قطن"), summary: t("White, sky", "أبيض، لبني"), price: 690, emoji: "👚", options: [size([["S", "S", 0], ["M", "M", 0], ["L", "L", 0]])] },
-      { id: "shirt", cat: "men", title: t("Linen shirt", "قميص كتان"), summary: t("Five colours", "5 ألوان"), price: 950, emoji: "👔", options: [size([["M", "M", 0], ["L", "L", 0], ["XL", "XL", 0]]), choice("colour", t("Colour", "اللون"), [["White", "أبيض"], ["Navy", "كحلي"], ["Olive", "زيتي"]])], offer: { pct: 0, badge: "new", sticker: t("NEW", "جديد") } },
-      { id: "jeans", cat: "men", title: t("Straight jeans", "جينز مستقيم"), summary: t("Dark wash", "غامق"), price: 1100, emoji: "👖", options: [size([["30", "30", 0], ["32", "32", 0], ["34", "34", 0], ["36", "36", 0]])], offer: { pct: 20, badge: "discount", sticker: t("SALE", "تخفيض") } },
-      { id: "tee", cat: "men", title: t("Basic T-shirt", "تيشيرت بيسك"), summary: t("100% cotton", "قطن 100%"), price: 350, emoji: "👕", options: [size([["M", "M", 0], ["L", "L", 0], ["XL", "XL", 0]])] },
-      { id: "hoodie", cat: "kids", title: t("Kids hoodie", "هودي أطفال"), summary: t("Ages 4 to 12", "من 4 لـ 12 سنة"), price: 550, emoji: "🧥", options: [size([["4-6", "4-6", 0], ["7-9", "7-9", 0], ["10-12", "10-12", 0]], t("Age", "السن"))] },
+      { id: "dress", chart: "tops", cat: "women", title: t("Linen summer dress", "فستان كتان صيفي"), summary: t("Sand, olive", "رملي، زيتي"), price: 1450, emoji: "👗", options: [size([["S", "S", 0], ["M", "M", 0], ["L", "L", 0], ["XL", "XL", 50]]), choice("colour", t("Colour", "اللون"), [["Sand", "رملي"], ["Olive", "زيتي"]])], offer: { pct: 0, badge: "new", sticker: t("NEW", "جديد") } },
+      { id: "blouse", chart: "tops", cat: "women", title: t("Cotton blouse", "بلوزة قطن"), summary: t("White, sky", "أبيض، لبني"), price: 690, emoji: "👚", options: [size([["S", "S", 0], ["M", "M", 0], ["L", "L", 0]])] },
+      { id: "shirt", chart: "tops", cat: "men", title: t("Linen shirt", "قميص كتان"), summary: t("Five colours", "5 ألوان"), price: 950, emoji: "👔", options: [size([["M", "M", 0], ["L", "L", 0], ["XL", "XL", 0]]), choice("colour", t("Colour", "اللون"), [["White", "أبيض"], ["Navy", "كحلي"], ["Olive", "زيتي"]])], offer: { pct: 0, badge: "new", sticker: t("NEW", "جديد") } },
+      { id: "jeans", chart: "trousers", cat: "men", title: t("Straight jeans", "جينز مستقيم"), summary: t("Dark wash", "غامق"), price: 1100, emoji: "👖", options: [size([["30", "30", 0], ["32", "32", 0], ["34", "34", 0], ["36", "36", 0]])], offer: { pct: 20, badge: "discount", sticker: t("SALE", "تخفيض") } },
+      { id: "tee", chart: "tops", cat: "men", title: t("Basic T-shirt", "تيشيرت بيسك"), summary: t("100% cotton", "قطن 100%"), price: 350, emoji: "👕", options: [size([["M", "M", 0], ["L", "L", 0], ["XL", "XL", 0]])] },
+      { id: "hoodie", chart: "kids", cat: "kids", title: t("Kids hoodie", "هودي أطفال"), summary: t("Ages 4 to 12", "من 4 لـ 12 سنة"), price: 550, emoji: "🧥", options: [size([["4-6", "4-6", 0], ["7-9", "7-9", 0], ["10-12", "10-12", 0]], t("Age", "السن"))] },
       { id: "bag", cat: "acc", title: t("Leather tote bag", "شنطة جلد"), summary: t("Handmade", "شغل يدوي"), price: 1250, emoji: "👜", offer: { pct: 0, badge: "new", sticker: t("NEW", "جديد") } },
-      { id: "sneakers", cat: "acc", title: t("White sneakers", "سنيكرز أبيض"), summary: t("Sizes 37 to 45", "مقاسات من 37 لـ 45"), price: 1600, emoji: "👟", options: [size([["40", "40", 0], ["41", "41", 0], ["42", "42", 0], ["43", "43", 0]])] },
+      { id: "sneakers", chart: "shoes", cat: "acc", title: t("White sneakers", "سنيكرز أبيض"), summary: t("Sizes 37 to 45", "مقاسات من 37 لـ 45"), price: 1600, emoji: "👟", options: [size([["40", "40", 0], ["41", "41", 0], ["42", "42", 0], ["43", "43", 0]])] },
     ],
     reward: t("10% off your next piece", "خصم 10% على القطعة الجاية"),
   },
@@ -274,7 +275,7 @@ export function sampleCatalog(s: Sample): PublishedCatalog | null {
     categories: s.categories!.map((c, position) => ({ id: c.id, title: c.title, position })),
     products: s.items.map((i, position) => ({
       id: `${s.id}-${i.id}`, productCode: i.id, title: i.title, description: i.summary, position, statusLabels: {},
-      details: { tags: [], facts: [] }, options: i.options ?? [], imageAssetId: `${s.id}-${i.id}`, imageWindowAssetId: `${s.id}-${i.id}`,
+      details: { tags: [], facts: [], ...(i.chart ? { sizeChart: SIZE_CHART_TEMPLATES.find((t) => t.id === i.chart)!.chart } : {}) }, options: i.options ?? [], imageAssetId: `${s.id}-${i.id}`, imageWindowAssetId: `${s.id}-${i.id}`,
       categoryIds: [i.cat], priceMinor: i.price * 100,
     })) as unknown as PublishedCatalog["products"],
   };

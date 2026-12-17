@@ -1130,6 +1130,25 @@
     return line;
   };
 
+  // A clothing product's size chart (domain/size-chart.ts, owner Dec 17): a closed "Size chart" line that opens to the
+  // table, sizes down the side and the owner's measurements across, in cm or in. A native <details>, so it needs no script.
+  function sizeChartBlock(chart) {
+    const block = el('details', 'sheet-size');
+    block.append(el('summary', 'sheet-size-open', `${SiteCopy.t('Size chart')} (${chart.unit})`));
+    const table = el('table', 'sheet-size-table');
+    const head = el('tr');
+    head.append(el('th', '', SiteCopy.t('Size')), ...chart.columns.map((name) => Object.assign(el('th', '', name), { dir: 'auto' })));
+    table.append(head, ...chart.rows.map((row) => {
+      const line = el('tr');
+      line.append(el('th', '', row.size), ...row.values.map((value) => el('td', '', value)));
+      return line;
+    }));
+    const wrap = el('div', 'sheet-size-wrap');
+    wrap.append(table);
+    block.append(wrap);
+    return block;
+  }
+
   // One row of keywords separated by dots (owner): the facts ("Ready in 5 minutes", "Serves 2") then the tags;
   // then the items it includes, when there are any, as a "Label: value" line.
   const builtDetails = new WeakMap();
@@ -1146,8 +1165,9 @@
     const row = words.length ? [el('div', 'sheet-tags')] : [];
     row[0]?.append(...words);
     const includes = details?.includes?.length ? [factLine('sheet-includes', SiteCopy.t('Includes'), details.includes.join(SiteCopy.t(', ')))] : [];
-    sheetDetails.replaceChildren(...row, ...includes);
-    if (details) builtDetails.set(details, [...row, ...includes]);
+    const chart = details?.sizeChart ? [sizeChartBlock(details.sizeChart)] : [];
+    sheetDetails.replaceChildren(...row, ...includes, ...chart);
+    if (details) builtDetails.set(details, [...row, ...includes, ...chart]);
   }
 
   // The file the item's card (or offer card) already shows, so the window can show it at once while its own window file

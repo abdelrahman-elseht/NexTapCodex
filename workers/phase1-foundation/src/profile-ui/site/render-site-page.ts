@@ -238,6 +238,8 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')
     .replace('<button class="tab" type="button" data-index="2"', '<button class="tab" type="button" hidden data-index="2"');
+  // A one-page business (no catalog, so no cart either) has nothing to switch to, so the bottom navigation goes (owner, Dec 17).
+  if (!catalogEnabled) overlays = overlays.replace('<nav class="tabbar"', '<nav hidden class="tabbar"');
   const template = siteTemplateMarkup(options.siteTemplateId);
   const palette = template.id !== "classic"
     ? sitePalette({ primary: template.colors.main, secondary: template.colors.accent })

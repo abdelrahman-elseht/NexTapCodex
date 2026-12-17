@@ -6,7 +6,8 @@ import { renderSitePage } from "../../../../workers/phase1-foundation/src/profil
 import { northsideDemoProfile } from "../../../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../../../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import { listBusinessTypePresets, presetOrderModes } from "../../../../workers/phase1-foundation/src/domain/profile-presentation";
-import { BUSINESS_TYPE_WORDING } from "../../../../workers/phase1-foundation/src/domain/business-type-wording";
+import { BUSINESS_TYPE_WORDING, isBookingType } from "../../../../workers/phase1-foundation/src/domain/business-type-wording";
+import { defaultFooterWord } from "../../../../workers/phase1-foundation/src/domain/profile-labels";
 import { SAMPLES, sampleCatalog, sampleImages, sampleModel } from "./business-types";
 
 const work = process.env.GT_WORK ?? "/tmp/nextap-guest-templates-work";
@@ -25,6 +26,7 @@ const types = SAMPLES.map((sample) => {
   const wording = BUSINESS_TYPE_WORDING[sample.id];
   return { id: sample.id, label: sample.label, business: sample.business, tier: preset.suggestedPlanTier,
     catalog: preset.sections.catalog, cart: preset.sections.cart, modes: presetOrderModes(preset),
-    labels: Object.values(wording.labels ?? {}), search: wording.search ?? null };
+    labels: Object.values(wording.labels ?? {}), search: wording.search ?? null,
+    booking: isBookingType(sample.id), footerWord: defaultFooterWord(sample.business.en, "en"), sizeCharts: (sample.items ?? []).filter((i) => i.chart).length };
 });
 writeFileSync(`${work}/bt.json`, JSON.stringify({ types, images: sampleImages() }));

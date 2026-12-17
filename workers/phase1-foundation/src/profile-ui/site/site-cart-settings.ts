@@ -1,5 +1,6 @@
 // Maps a BusinessProfileViewModel to the cart settings embedded in the site data (order types, charges, WhatsApp destination, receipt shop).
 // Owns that mapping only. Excludes the cart and receipt behaviour (public/profile-assets/site/cart.js, cart-order.js) and catalog data.
+import { isBookingType } from "../../domain/business-type-wording";
 import { dealHasEnded, minAfterOffersLast } from "../../domain/order-deals";
 import type { BusinessProfileViewModel } from "../profile-view-model";
 import type { LocalizedText, SiteCartSettings, SiteOrderModeId } from "./site-data";
@@ -11,6 +12,8 @@ const ORDER_MODE_LABELS: Record<SiteOrderModeId, LocalizedText> = {
   delivery: { en: "Delivery", ar: "توصيل" },
   pickup: { en: "Pickup", ar: "استلام" },
 };
+// A booking type (salon, clinic) sends its cart as a booking request through pickup (business-type-wording.ts).
+const BOOKING_LABEL: LocalizedText = { en: "Booking request", ar: "طلب حجز" };
 
 export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSettings {
   // presentation.preset.fulfilmentModes is already the owner's selection intersected with the business-type preset
@@ -28,9 +31,11 @@ export function siteCartSettings(model: BusinessProfileViewModel): SiteCartSetti
   // cart's own "no WhatsApp number yet" line explains it. Same test as cart-order.js isHandoffDestination.
   const handoff = /^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(whatsapp);
   const modes = ORDER_MODE_ORDER.filter((id) => offered.includes(id));
+  const booking = isBookingType(model.presentation?.preset.id);
   const sendable = handoff ? modes : modes.filter((id) => id === "dine_in");
   return {
-    orderModes: (sendable.length ? sendable : modes).map((id) => ({ id, label: ORDER_MODE_LABELS[id] })),
+    orderModes: (sendable.length ? sendable : modes).map((id) => ({ id, label: booking && id === "pickup" ? BOOKING_LABEL : ORDER_MODE_LABELS[id] })),
+    ...(booking ? { booking: 1 as const } : {}),
     charges,
     whatsapp,
     // the receipt's area is the first branch's address (the view model has no page-level address)

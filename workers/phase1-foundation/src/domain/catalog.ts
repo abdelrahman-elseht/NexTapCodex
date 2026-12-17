@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import type { SizeChart } from "./size-chart";
 import { DomainError } from "./errors";
 import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
@@ -24,7 +25,7 @@ export interface CatalogProductInput {
 }
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
-export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[] }
+export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart }
 export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp" };
 /** Every photo a product uses: its own and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */
 export function productImageIds(product: { imageAssetId?: string | null; options?: unknown[] }): string[] {

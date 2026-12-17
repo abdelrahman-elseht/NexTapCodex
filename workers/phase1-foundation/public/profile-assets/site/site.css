@@ -385,6 +385,9 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .contacts-btn span { color: var(--white); font-size: var(--fs-title); font-weight: 600; line-height: normal; white-space: nowrap; }
   /* bottom navigation (Figma node 888:208, scaled from 430px to the 390px screen) */
   /* the pages scroll inside .page, so the body needs no bottom padding */
+  /* a one-page business (no catalog and no cart, render-site-page.ts) has no bottom navigation, so its pages need no room for it */
+  .tabbar[hidden] { display: none; }
+  :root:has(.tabbar[hidden]) { --navbar-space: 0px; }
   .tabbar {
     position: absolute;
     left: 0;
@@ -1376,6 +1379,18 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .sheet-tag { white-space: nowrap; }
   .sheet-tag + .sheet-tag::before { content: "\00B7"; margin-inline: var(--space-15); }
   .sheet-includes { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
+  /* a clothing product's size chart (catalog.js sizeChartBlock): one underlined line that opens to a small table */
+  .sheet-size { color: var(--small-txt); font: 400 var(--fs-caption)/normal 'Open Sans', sans-serif; }
+  .sheet-size-open { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; list-style: none; }
+  .sheet-size-open::-webkit-details-marker { display: none; }
+  .sheet-size-open::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s; }
+  .sheet-size[open] .sheet-size-open::after { transform: translateY(1px) rotate(-135deg); }
+  .sheet-size-wrap { margin-top: var(--space-2); overflow-x: auto; border: 1px solid var(--secondary); border-radius: var(--radius-inner, 8px); }
+  .sheet-size-table { width: 100%; border-collapse: collapse; text-align: center; color: var(--ink-dark, var(--black)); }
+  .sheet-size-table th, .sheet-size-table td { padding: 6px 8px; white-space: nowrap; }
+  .sheet-size-table tr:first-child th { background: var(--secondary); font-weight: 600; }
+  .sheet-size-table tr + tr { border-top: 1px solid var(--secondary); }
+  .sheet-size-table tr:not(:first-child) th { font-weight: 600; color: var(--primary); }
   .option-groups, .wifi-fields { display: flex; flex-direction: column; gap: var(--space-3); }
   /* the bottom bar: the stepper, price and Add to cart stay pinned to the window's bottom edge while the content scrolls */
   .sheet-foot { position: sticky; bottom: -16px; z-index: 1; flex: none; display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-2) -16px -16px; padding: var(--space-3) var(--space-4) var(--space-4); background: var(--white); border-top: 1px solid var(--secondary); }

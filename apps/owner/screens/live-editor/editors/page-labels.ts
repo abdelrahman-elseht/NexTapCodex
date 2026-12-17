@@ -2,7 +2,7 @@
 // names, each label's built-in text in both languages (shown in its empty box), writing one label, the Done check and the
 // font warning on English pages. Excludes the server rules (workers/.../domain/profile-labels.ts, which this mirrors) and
 // the page's own copy (profile-ui/site/site-copy.ts; a unit test keeps the Arabic defaults here equal to it).
-import { PAGE_LABELS, isPlainLabel, type LabelGroup, type LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
+import { PAGE_LABELS, defaultFooterWord, isPlainLabel, type LabelGroup, type LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
 import { businessTypeLabels } from "@/workers/phase1-foundation/src/domain/business-type-wording";
 import { pick, type Locale } from "../copy";
 import type { ProfileModel } from "../profile-model";
@@ -25,6 +25,8 @@ export const LABEL_NAMES: Record<LabelId, { en: string; ar: string; defaultAr: s
   locationsTitle: { en: "Branches", ar: "الفروع", defaultAr: "الفروع" },
   faqTitle: { en: "FAQs", ar: "الأسئلة الشائعة", defaultAr: "الأسئلة الشائعة" },
   paymentsTitle: { en: "Payment options", ar: "طرق الدفع", defaultAr: "طرق الدفع" },
+  // its built-in text is a word of the business name (footerWordDefault), so it has no fixed default
+  footerWord: { en: "Big word in the footer", ar: "الكلمة الكبيرة في آخر الصفحة", defaultAr: "" },
   addContact: { en: "Save contact button", ar: "زر حفظ جهة الاتصال", defaultAr: "إضافة إلى جهات الاتصال" },
   bookNow: { en: "Book now button on services", ar: "زر الحجز في الخدمات", defaultAr: "احجز الآن" },
   call: { en: "Call button", ar: "زر الاتصال", defaultAr: "اتصل" },
@@ -53,6 +55,10 @@ export const labelsIn = (group: LabelGroup): LabelId[] =>
 /** The text the page shows when the owner leaves the label empty: the business type's wording, else the built-in text. */
 export const labelDefault = (id: LabelId, language: "en" | "ar", presetId?: string | null): string =>
   businessTypeLabels(presetId, language)[id] ?? (language === "ar" ? LABEL_NAMES[id].defaultAr : PAGE_LABELS[id].key);
+
+/** The footer word the page shows when the owner leaves it empty: one word of the business name (the page's own rule). */
+export const footerWordDefault = (model: ProfileModel): string =>
+  defaultFooterWord(model.brandName || model.businessName, model.language);
 
 type LabelBag = Record<string, unknown>;
 

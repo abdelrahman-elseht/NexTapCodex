@@ -77,6 +77,8 @@
     tags: mapLocalizedList(details.tags),
     facts: (details.facts || []).map((fact) => ({ label: text(fact.label), value: text(fact.value) })),
     includes: mapLocalizedList(details.includes),
+    // a clothing product's size table (domain/size-chart.ts): the measurement names in the page's language
+    ...(details.sizeChart ? { sizeChart: { unit: details.sizeChart.unit, columns: details.sizeChart.columns.map((column) => text(column)), rows: details.sizeChart.rows } } : {}),
   } : undefined;
 
   // A live product offer: priceMinor is the before price, priceMinorAfter the offer price (the owner's schedule keeps both).

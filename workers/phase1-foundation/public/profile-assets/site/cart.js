@@ -15,6 +15,9 @@
     const ITEMS = [];
     const language = document.documentElement.lang === 'ar' ? 'ar' : 'en';
     const SEGMENTS = SiteCartOrder.segments(SITE_RAW.settings.orderModes, language);
+    // A booking type (salon, clinic; site-cart-settings.ts): pickup is a booking request. The time is only a preferred one
+    // and may be left empty, since the business replies on WhatsApp with the times it has free (owner, Dec 17).
+    const BOOKING = SITE_RAW.settings.booking === 1;
     const CHARGES = SITE_RAW.settings.charges;
     const STORAGE_KEY = `nextap:cart:${SITE_RAW.catalog.pageId}`;
     const money = n => `${n.toFixed(2)} ${CURRENCY}`;
@@ -58,7 +61,11 @@
         pickup: ['موعد الاستلام', 'اختر اليوم والوقت'], name: ['اسمك', 'الاسم على الطلب'],
       },
     };
-    const T = DETAIL_TEXT[language];
+    const BOOKING_TEXT = {
+      en: { pickupTitle: 'Booking details', receive: 'Your booking request', pickup: ['Preferred day & time (optional)', 'We reply with the free times'] },
+      ar: { pickupTitle: 'بيانات الحجز', receive: 'طلب الحجز', pickup: ['اليوم والوقت المفضل (اختياري)', 'هنرد عليك بالمواعيد المتاحة'] },
+    };
+    const T = BOOKING ? { ...DETAIL_TEXT[language], ...BOOKING_TEXT[language] } : DETAIL_TEXT[language];
     // the item window's total is "<amount> <currency>": its unit text is set here, since its markup is currency-free
     const sheetUnit = document.querySelector('.sheet-total-value');
     if (sheetUnit) sheetUnit.lastChild.textContent = ` ${CURRENCY}`;
@@ -153,7 +160,7 @@
 
     // inner content of the receive-order card
     const receiveHTML = mode => `
-        <p class="cart-card-title">${SiteCopy.t('How would you like to receive your order?')}</p>
+        <p class="cart-card-title">${BOOKING ? esc(T.receive) : SiteCopy.t('How would you like to receive your order?')}</p>
         <div class="cart-seg-row">
           ${SEGMENTS.map((s, i) => `<button class="cart-seg${i === mode ? ' active' : ''}" type="button" data-mode="${i}" aria-pressed="${i === mode}"><span class="slot"><svg class="ico ico-${s.icon}" aria-hidden="true"><use href="#site-icon-${s.icon}"/></svg></span>${esc(s.label)}</button>`).join('')}
         </div>`;
@@ -170,7 +177,7 @@
         { key: 'building', input: 'cart-building', ok: v => v.trim().length > 0, message: 'Enter your building, floor and apartment' },
       ],
       pickup: [
-        { key: 'pickupAt', input: 'cart-pickup', ok: v => v.length > 0 && !pickupPassed(v), message: 'Choose a pickup time',
+        { key: 'pickupAt', input: 'cart-pickup', ok: v => (BOOKING && !v) || (v.length > 0 && !pickupPassed(v)), message: 'Choose a pickup time',
           messageOf: v => (v.length > 0 ? 'That pickup time has passed. Choose a later time' : 'Choose a pickup time') },
         { key: 'name', input: 'cart-name', ok: v => v.trim().length > 0, message: 'Enter your name' },
       ],
@@ -231,7 +238,7 @@
       </section>`;
       return `
       <section class="cart-card">
-        <div class="cart-head"><span class="slot"><svg class="ico ico-bag" aria-hidden="true"><use href="#site-icon-bag"/></svg></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
+        <div class="cart-head"><span class="slot"><svg class="ico ico-${BOOKING ? 'calendar' : 'bag'}" aria-hidden="true"><use href="#site-icon-${BOOKING ? 'calendar' : 'bag'}"/></svg></span><p class="cart-card-title">${esc(T.pickupTitle)}</p></div>
         ${box('calendar', `<label class="cart-label" for="cart-pickup">${esc(T.pickup[0])}</label><span class="cart-value pickup-text${details.pickup ? '' : ' is-empty'}" aria-hidden="true">${esc(details.pickup || T.pickup[1])}</span>${errorLine('pickupAt')}`, `
           <svg class="ico ico-chevron pick-chev" aria-hidden="true"><use href="#site-icon-chevron"/></svg>
           <input class="pickup-input" id="cart-pickup" type="datetime-local" step="900" min="${esc(pickupMin())}" value="${esc(details.pickupAt)}">`)}
@@ -710,7 +717,7 @@
         let stopped = false;   // set by Cancel or Open WhatsApp: the countdown must not start (or continue) after that
         // A pickup time can pass while the receipt counts down: then nothing is sent, and the cart asks for a later time.
         const pickupGone = () => {
-          if (modeId !== 'pickup' || !pickupPassed(details.pickupAt)) return false;
+          if (modeId !== 'pickup' || (BOOKING && !details.pickupAt) || !pickupPassed(details.pickupAt)) return false;
           stopped = true;
           closeConfirmReceipt();
           const rule = rulesFor(mode).find(r => r.key === 'pickupAt');

@@ -1,10 +1,10 @@
 // Owns the catalog product editor in the live editor dialog: photo, name, price, categories, options, offer (with its dates),
-// visibility, Sold out today (sold-out-switch.tsx, saved at once), and delete.
+// visibility, a size chart for clothing (size-chart-editor.tsx), Sold out today (sold-out-switch.tsx, saved at once), and delete.
 // Excludes catalog persistence (catalog-api.ts) and offer schedules (offers-api.ts); calls onSaved so the screen reloads the preview.
 import { useEffect, useState } from "react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerConflictError } from "@/apps/owner/api";
-import { parseCatalogPriceMinor, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { parseCatalogPriceMinor, type CatalogDetails, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { asError } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import type { SelectContext } from "../bridge-messages";
@@ -19,6 +19,8 @@ import { suggestCatalogTranslation } from "./catalog-translation";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
 import { ProductTagsPicker } from "./product-tags-picker";
 import { SoldOutSwitch } from "./sold-out-switch";
+import { SizeChartEditor, sizeChartProblem } from "./size-chart-editor";
+import type { SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
 import { productTagsFrom, withProductTags, type ProductTag } from "./product-tags";
 import { decimalText } from "@/apps/owner/number-text";
 import { removeFreshUploads, unusedFreshUploads } from "../fresh-uploads";
@@ -72,6 +74,8 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [options, setOptions] = useState<OptionDraft[]>([]);
   const [tags, setTags] = useState<ProductTag[]>([]);
+  const [sizeChart, setSizeChart] = useState<SizeChart | null>(null);
+  const [chartShared, setChartShared] = useState(false);
   const [visible, setVisible] = useState(true);
   const [offer, setOffer] = useState<OfferChoice>(NO_OFFER);
   const [initialOffer, setInitialOffer] = useState<OfferChoice>(NO_OFFER);
@@ -96,6 +100,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         setCategoryIds(product.categoryIds ?? []);
         setOptions(optionDraftsFrom(product.options, locale));
         setTags(productTagsFrom(product.details));
+        setSizeChart(product.details?.sizeChart ?? null);
         setVisible(product.visible);
         setOffer(choice);
         setInitialOffer(choice);
@@ -121,6 +126,8 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     if (priceMinor === undefined) return setError(pick(locale, "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50."));
     const productOptions = optionsFrom(options, locale);
     if (!productOptions) return setError(pick(locale, "Each option needs a name and at least one choice.", "يحتاج كل خيار إلى اسم وخيار واحد على الأقل."));
+    const chartProblem = sizeChartProblem(sizeChart, locale);
+    if (chartProblem) return setError(chartProblem);
     let offerDraft;
     let offerWindow: Partial<OfferWindow> = {};
     try {
@@ -133,9 +140,14 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     const text = description.trim();
     const product: CatalogProduct = {
       ...base, title: { ...base.title, [locale]: name, [locale === "en" ? "ar" : "en"]: otherTitle.trim() }, description: { ...base.description, [locale]: text }, priceMinor, visible, categoryIds, options: productOptions, imageAssetId,
-      details: withProductTags(base.details, tags),
+      details: withSizeChart(withProductTags(base.details, tags), sizeChart),
     };
-    const products = isNew ? [...catalog.products, product] : catalog.products.map((entry) => (entry.id === productId ? product : entry));
+    const edited = isNew ? [...catalog.products, product] : catalog.products.map((entry) => (entry.id === productId ? product : entry));
+    // "Use this chart on all products in the same categories": every product sharing a category gets the same chart
+    const products = chartShared && sizeChart
+      ? edited.map((entry) => (entry.id !== productId && (entry.categoryIds ?? []).some((id) => categoryIds.includes(id))
+        ? { ...entry, details: withSizeChart(entry.details, sizeChart) } : entry))
+      : edited;
     setError(null);
     try {
       await saveCatalog(ctx, catalog, { categories: catalog.categories, products });
@@ -212,6 +224,9 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         />
         {categorySelectionError(categoryIds, locale) && <p role="status" className="text-sm text-destructive">{pick(locale, "Choose at least one category before saving.", "اختر فئة واحدة على الأقل قبل الحفظ.")}</p>}
         <ProductTagsPicker locale={locale} tags={tags} onChange={setTags} />
+        {(ctx.presetId === "clothing" || sizeChart) && (
+          <SizeChartEditor locale={locale} chart={sizeChart} onChange={setSizeChart} shared={chartShared} onShared={setChartShared} />
+        )}
         <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} items={catalog.products} excludeId={productId} photoCtx={ctx} />
         <OfferFields locale={locale} unit={unit} value={offer} onChange={setOffer} dates />
         <SwitchRow checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
@@ -230,4 +245,12 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
       />
     </>
   );
+}
+
+/** The product's details with its size chart set, or taken off (as withProductTags does for tags). */
+function withSizeChart(details: CatalogDetails | undefined, chart: SizeChart | null): CatalogDetails {
+  const next: CatalogDetails = { ...(details ?? {}) };
+  if (chart) next.sizeChart = chart;
+  else delete next.sizeChart;
+  return next;
 }

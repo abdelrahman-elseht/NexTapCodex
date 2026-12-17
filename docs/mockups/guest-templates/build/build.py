@@ -74,6 +74,8 @@ for raw in sorted(f for f in os.listdir(WORK) if f.startswith('raw-') and f.ends
     open(f'{O}/guest-{name}.html','w').write(s)
 p=f'{O}/profile-assets/site/lazy-loader.js'; x=open(p).read(); assert "name.startsWith('/')" in x; open(p,'w').write(x.replace("name.startsWith('/')","name.startsWith('profile-assets/')"))
 shutil.copy(f'{R}/northside-contact.vcf',f'{O}/profile-assets/')
+# mockup only: the template frames sit inside other frames, where IntersectionObserver never reports a number as seen, so every flow-number would stay at 0.00. Start them as visible (the live page keeps its observer).
+p=f'{O}/profile-assets/site/flow-number.js'; x=open(p).read(); a="this._vis = false;"; assert x.count(a)==1; open(p,'w').write(x.replace(a,"this._vis = true;   // mockup: nested frames never report visibility"))
 p=f'{O}/profile-assets/site/catalog-data.js'; x=open(p).read(); a="const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;"; assert a in x; open(p,'w').write(x.replace(a,a.replace('} ${currency}','}\\u00a0${currency}')))
 
 for fn in ('catalog.js','cart.js'):

@@ -1,4 +1,8 @@
 // Owns pure catalog draft types, normalization, ordering, duplication, and validation.
+import { validateSizeChart, type SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
+
+/** The server's own size chart check (domain/size-chart.ts), as a yes or no. */
+const sizeChartOk = (chart: unknown): boolean => { try { validateSizeChart(chart); return true; } catch { return false; } };
 export type Locale = "en" | "ar";
 export type Localized = { en: string; ar: string };
 /** imageAssetId: the guest menu chip's own photo (absent or null: none); imageContentType: its stored type, from the server, for the editor preview. */
@@ -15,7 +19,8 @@ export function isPricedChoice(choice: OptionChoice): choice is Extract<OptionCh
 }
 // Legacy string and localized choices stay valid alongside priced choices.
 export type CatalogOption = { id: string; title: Partial<Localized>; values: OptionChoice[]; defaultValue?: string | undefined; selection?: "single" | "multi"; max?: number | undefined; required?: boolean };
-export type CatalogDetails = { tags?: Partial<Localized>[]; facts?: Array<{ label: Partial<Localized>; value: Partial<Localized> }> | undefined; includes?: Partial<Localized>[] };
+/** sizeChart: a clothing product's size table (workers/.../domain/size-chart.ts), kept as the owner built it. */
+export type CatalogDetails = { tags?: Partial<Localized>[]; facts?: Array<{ label: Partial<Localized>; value: Partial<Localized> }> | undefined; includes?: Partial<Localized>[]; sizeChart?: SizeChart };
 export type CatalogProduct = {
   id: string;
   productCode: string;
@@ -107,7 +112,7 @@ export function toCatalogPayload(draft: CatalogDraft) {
     categories: draft.categories.map(({ id, title, imageAssetId }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}) })),
     products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
       id, productCode, title: filledText(title), ...(description ? { description: filledText(description) } : {}), options: options.map(storedOption), priceMinor, visible, priceVisible,
-      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}) } } : {}),
+      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}) } } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}),
@@ -185,7 +190,8 @@ function validDetails(value: unknown, locale: Locale): boolean {
   if (value === undefined) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const details = value as Record<string, unknown>;
-  return Object.keys(details).every((key) => ["tags", "facts", "includes"].includes(key)) &&
+  return Object.keys(details).every((key) => ["tags", "facts", "includes", "sizeChart"].includes(key)) &&
+    (details.sizeChart === undefined || sizeChartOk(details.sizeChart)) &&
     (details.tags === undefined || Array.isArray(details.tags) && details.tags.length <= 6 && details.tags.every((tag) => validLocalized(tag, locale, 40))) &&
     (details.facts === undefined || Array.isArray(details.facts) && details.facts.length <= 6 && details.facts.every((fact) => Boolean(fact && typeof fact === "object" && !Array.isArray(fact) && Object.keys(fact).every((key) => key === "label" || key === "value") && validLocalized((fact as {label?: unknown}).label, locale, 40) && validLocalized((fact as {value?: unknown}).value, locale, 40)))) &&
     (details.includes === undefined || Array.isArray(details.includes) && details.includes.length <= 12 && details.includes.every((line) => validLocalized(line, locale, 80))) && new TextEncoder().encode(JSON.stringify(value)).byteLength <= 16384;

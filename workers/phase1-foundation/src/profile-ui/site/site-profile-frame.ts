@@ -3,6 +3,7 @@
 // Excludes the page sections (site-profile-top.ts, site-profile-bands.ts) and the raw comparison page (site-body-profile-raw.ts).
 import { escapeHtml, safeHref, type BusinessProfileViewModel } from "../profile-view-model";
 import { socialPlatform } from "../../domain/profile-tracking";
+import { defaultFooterWord } from "../../domain/profile-labels";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { pageCopy } from "./site-copy";
 import { analyticsAttr, siteIconSrc } from "./site-profile-helpers";
@@ -40,14 +41,13 @@ function footerSocials(model: BusinessProfileViewModel, copy: (key: string) => s
 
 export function renderSiteFrame(model: BusinessProfileViewModel): string {
   const copy = pageCopy(model);
-  // The wordmark is the business name's first Latin word in capitals (NORTHSIDE for "Northside Coffee"), on Arabic pages too.
-  // A name with no Latin letters uses the Arabic rule: Arabic names put the category first ("مقهى نورثسايد"), so the last word is the wordmark,
-  // stretched rather than letter-spaced so the glyphs stay joined.
-  const names = model.brandName.trim().split(/\s+/);
-  const isArabic = model.language === "ar";
-  const latinWord = names.find((name) => /[A-Za-z]/.test(name));
-  const arabicWordmark = isArabic && latinWord === undefined;
-  const wordmark = escapeHtml((latinWord ?? (isArabic ? names[names.length - 1] : names[0]) ?? "").toUpperCase());
+  // The wordmark is the owner's footer word (labels.footerWord) when set, else one word of the business name
+  // (domain/profile-labels.ts defaultFooterWord). Arabic letters, or a word too long to letter-space, are stretched
+  // rather than letter-spaced so the glyphs stay joined and never overlap.
+  const own = typeof model.labels?.footerWord === "string" ? model.labels.footerWord.trim() : "";
+  const word = own ? own.toUpperCase() : defaultFooterWord(model.brandName, model.language);
+  const stretched = /[\u0600-\u06FF]/.test(word) || word.length > 9;
+  const wordmark = escapeHtml(word);
   const vcard = model.contact.vcard?.trim();
   return [
     '<!-- The gradient for the footer wordmark, written once (every footer copy points at it). -->',
@@ -72,7 +72,7 @@ export function renderSiteFrame(model: BusinessProfileViewModel): string {
     "    </div>",
     `    <p aria-hidden="true" class="footer-word" data-reveal>`,
     '      <svg viewBox="0 0 1000 152" focusable="false">',
-    `        <text transform="translate(0 150) scale(1 1.26)" textLength="1000" lengthAdjust="${arabicWordmark ? "spacingAndGlyphs" : "spacing"}">${wordmark}</text>`,
+    `        <text transform="translate(0 150) scale(1 1.26)" textLength="1000" lengthAdjust="${stretched ? "spacingAndGlyphs" : "spacing"}">${wordmark}</text>`,
     "      </svg>",
     "    </p>",
     '    <div class="footer-bottom" data-reveal>',

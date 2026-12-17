@@ -50,6 +50,8 @@ export const SITE_COPY_AR: Readonly<Record<string, string>> = {
   "Optional": "اختياري",
   "Sold out": "نفد",
   "Includes": "يشمل",
+  "Size chart": "جدول المقاسات",
+  "Size": "المقاس",
   "Add to cart": "أضف إلى السلة",
   "Pick your options": "اختر الخيارات",
   "Edit": "تعديل",

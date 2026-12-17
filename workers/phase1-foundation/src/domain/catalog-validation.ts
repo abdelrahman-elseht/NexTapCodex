@@ -1,6 +1,7 @@
 // Owns catalog input validation against a page's primary language; persistence stays in catalog.ts.
 import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
+import { validateSizeChart } from "./size-chart";
 import type { CatalogCategoryInput, CatalogProductInput } from "./catalog";
 
 /** A catalog holds at most 100 products. Routes call this on the raw body before their schema, so a 101st product answers
@@ -138,7 +139,8 @@ export function validateDetails(details: unknown, language: "en" | "ar"): void {
   if (details === undefined) return;
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_details", 400);
   const record = details as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !["tags", "facts", "includes"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  if (record.sizeChart !== undefined) validateSizeChart(record.sizeChart);
   const localized = (value: unknown, max: number): boolean => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false;
     const item = value as Record<string, unknown>;
