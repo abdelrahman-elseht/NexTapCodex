@@ -47,7 +47,7 @@ jobs:
           while read -r spec; do
             name="$(basename "$spec" .spec.ts)"
             echo "::group::$name"
-            PLAYWRIGHT_JSON_OUTPUT_NAME="e2e-out/$name.json" \
+            PLAYWRIGHT_JSON_OUTPUT_FILE="e2e-out/$name.json" \
               npx playwright test -c tests/e2e/playwright.config.ts "$spec" --workers=1 --reporter=list,json > "e2e-out/$name.log" 2>&1 || failed=1
             tail -n 40 "e2e-out/$name.log"
             if [ -d .playwright-mcp/phase2-results ]; then mv .playwright-mcp/phase2-results "e2e-out/$name-results"; fi
