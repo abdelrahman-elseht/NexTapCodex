@@ -101,9 +101,12 @@ test("J4 order types the owner turns off disappear from the guest cart", async (
   await openGuest(page, cafe.slug);
   await addItem(page, "Espresso");
   await tab(page, 2).click();
-  await expect(page.locator('.cart-seg[data-mode="2"], #cart-receive [data-mode="2"]').first()).toBeVisible();
-  await expect(page.locator('.cart-seg[data-mode="1"], #cart-receive [data-mode="1"]').first()).toBeVisible();
-  const onsite = await page.locator('.cart-seg[data-mode="0"], #cart-receive [data-mode="0"]').count();
+  // data-mode is the choice's place among the offered order types, not the type; each type is named by its icon (cart-order.js ICONS).
+  const choices = page.locator("#cart-receive .cart-seg");
+  await expect(choices).toHaveCount(2);
+  await expect(choices.locator(".ico-bag"), "pickup").toBeVisible();
+  await expect(choices.locator(".ico-moped"), "delivery").toBeVisible();
+  const onsite = await choices.locator(".ico-knife").count();
   record(SPEC, "order-modes-pickup-delivery", { onsiteSegments: onsite });
   expect(onsite, "on-site is off, so its choice is not drawn").toBe(0);
   await shot(page, SPEC, "05-cart-pickup-delivery-only");
