@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { businessTypeMessages, isBookingType, withBusinessTypeWording } from "../../workers/phase1-foundation/src/domain/business-type-wording";
 import { defaultFooterWord, validateProfileLabels } from "../../workers/phase1-foundation/src/domain/profile-labels";
+import type { VisitorMessages } from "../../workers/phase1-foundation/src/domain/profile-visitor-settings";
 import { getBusinessTypePreset } from "../../workers/phase1-foundation/src/domain/profile-presentation";
 import { SIZE_CHART_TEMPLATES, validateSizeChart } from "../../workers/phase1-foundation/src/domain/size-chart";
 import { siteCartSettings } from "../../workers/phase1-foundation/src/profile-ui/site/site-cart-settings";
@@ -58,7 +59,7 @@ describe("booking request types", () => {
 
   it("fill only the visitor messages the owner left blank", () => {
     expect(businessTypeMessages("salon", "ar").pickup).toBe("طلب حجز");
-    const model = withBusinessTypeWording({ language: "en", visitorMessages: { pickup: "My own" } }, "salon");
+    const model = withBusinessTypeWording({ language: "en", visitorMessages: { pickup: "My own" } as VisitorMessages }, "salon");
     expect(model.visitorMessages?.pickup).toBe("My own");
     expect(model.visitorMessages?.pickupLabel).toBe("Preferred time");
   });
@@ -70,9 +71,18 @@ describe("size chart", () => {
   });
 
   it("refuses a row with a missing value, markup or an unknown unit", () => {
-    const base = SIZE_CHART_TEMPLATES[0].chart;
+    const base = SIZE_CHART_TEMPLATES[0]!.chart;
     expect(() => validateSizeChart({ ...base, rows: [{ size: "S", values: ["92"] }] })).toThrow();
-    expect(() => validateSizeChart({ ...base, rows: [{ size: "<b>", values: base.rows[0].values }] })).toThrow();
+    expect(() => validateSizeChart({ ...base, rows: [{ size: "<b>", values: base.rows[0]?.values ?? [] }] })).toThrow();
     expect(() => validateSizeChart({ ...base, unit: "mm" })).toThrow();
+  });
+
+  it("refuses control characters, quotes and backslashes in a size or measurement name", () => {
+    const base = SIZE_CHART_TEMPLATES[0]!.chart;
+    const values = base.rows[0]?.values ?? [];
+    for (const bad of ["S\u0000", "S\u001f", "S\u007f", "S\n", "S\t", 'S"', "S`", "S\\"]) {
+      expect(() => validateSizeChart({ ...base, rows: [{ size: bad, values }] })).toThrow();
+    }
+    expect(() => validateSizeChart({ ...base, rows: [{ size: "XL", values }] })).not.toThrow();
   });
 });

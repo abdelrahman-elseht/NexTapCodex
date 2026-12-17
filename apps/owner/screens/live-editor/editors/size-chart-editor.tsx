@@ -95,7 +95,7 @@ export function SizeChartEditor({ locale, chart, onChange, shared, onShared }: P
             <Input aria-label={pick(locale, `Size ${rowIndex + 1}`, `المقاس ${rowIndex + 1}`)} value={row.size} maxLength={SIZE_CHART_LIMITS.size}
               placeholder="M" className={`${cell} font-semibold`} onChange={(event) => setSize(rowIndex, event.target.value)} />
             {row.values.map((value, columnIndex) => (
-              <Input key={columnIndex} inputMode="decimal" aria-label={`${row.size || pick(locale, "Size", "المقاس")} ${chart.columns[columnIndex][locale]}`}
+              <Input key={columnIndex} inputMode="decimal" aria-label={`${row.size || pick(locale, "Size", "المقاس")} ${chart.columns[columnIndex]?.[locale] ?? ""}`}
                 value={value} maxLength={SIZE_CHART_LIMITS.value} className={cell} onChange={(event) => setValue(rowIndex, columnIndex, event.target.value)} />
             ))}
             <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={removeLabel(row.size)} onClick={() => removeRow(rowIndex)}><X aria-hidden="true" /></Button>

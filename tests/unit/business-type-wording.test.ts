@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUSINESS_TYPE_WORDING, businessTypeLabels, withBusinessTypeWording } from "../../workers/phase1-foundation/src/domain/business-type-wording";
+import type { VisitorMessages } from "../../workers/phase1-foundation/src/domain/profile-visitor-settings";
 import { PAGE_LABELS, isPlainLabel, validateProfileLabels, type LabelId } from "../../workers/phase1-foundation/src/domain/profile-labels";
 import { effectiveOrderModes, getBusinessTypePreset, listBusinessTypePresets, presetOrderModes } from "../../workers/phase1-foundation/src/domain/profile-presentation";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
@@ -34,7 +35,7 @@ describe("business type presets", () => {
   });
 
   it("fills only what the owner left unset or blank, and leaves general pages as they were", () => {
-    const model = withBusinessTypeWording({ language: "ar", labels: { bookNow: " ", menuTitle: "كلامي" }, visitorMessages: {} }, "pharmacy");
+    const model = withBusinessTypeWording({ language: "ar", labels: { bookNow: " ", menuTitle: "كلامي" }, visitorMessages: {} as VisitorMessages }, "pharmacy");
     expect(model.labels?.bookNow).toBe("اطلب الآن");
     expect(model.labels?.menuTitle).toBe("كلامي");
     expect(model.visitorMessages?.bookNow).toContain("{service}");

@@ -20,8 +20,12 @@ export const SIZE_CHART_LIMITS = { columns: 5, rows: 12, columnName: 16, size: 8
 
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 // short plain text: no < > " ` or backslash, no control characters
+const unsafeChar = (char: string): boolean => {
+  const code = char.charCodeAt(0);
+  return code <= 0x1f || code === 0x7f || '<>"`\\'.includes(char);
+};
 const plain = (text: unknown, max: number): boolean =>
-  typeof text === "string" && text.trim().length > 0 && text.length <= max && !/[<>"`\\\u0000-\u001f\u007f]/.test(text);
+  typeof text === "string" && text.trim().length > 0 && text.length <= max && ![...text].some(unsafeChar);
 
 /** A chart within its limits, with every cell filled; 400 `invalid_catalog_details` otherwise. */
 export function validateSizeChart(value: unknown): void {
