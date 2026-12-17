@@ -89,7 +89,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .flip-list li { display: flex; align-items: center; gap: var(--space-2); }
   .flip-list svg { width: var(--icon-xs); height: var(--icon-xs); flex: none; fill: none; stroke: currentColor; }
   .flip-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-  .flip-price { font: 600 var(--fs-body)/normal 'Poppins', sans-serif; white-space: nowrap; }
+  .flip-price { min-width: max-content; font: 600 var(--fs-body)/normal 'Poppins', sans-serif; white-space: nowrap; }
   /* empty cart: a short note about the shop and a button to the menu */
   .cart-empty { align-items: stretch; animation: cart-empty-in 360ms ease-out 60ms both; }
   .cart-empty .cart-card-title { font-size: var(--fs-body-lg); }
@@ -1012,7 +1012,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   /* product card: new price sits top-right like the plain price, in gold; the old price is struck through under the name */
   .product-price.deal-now { color: var(--accent); font: 600 var(--fs-body)/1.2 'Poppins', sans-serif; }
   .deal-was { font: 400 var(--fs-caption)/1.2 'Open Sans', sans-serif; color: var(--on-dark-muted); text-decoration: line-through; text-decoration-thickness: 1px; white-space: nowrap; }
-  .deal-price { display: flex; align-items: baseline; gap: var(--space-15); font: 400 var(--fs-body)/1.2 'Open Sans', sans-serif; color: var(--white); white-space: nowrap; }
+  .deal-price { display: flex; align-items: baseline; gap: var(--space-15); min-width: max-content; font: 400 var(--fs-body)/1.2 'Open Sans', sans-serif; color: var(--white); white-space: nowrap; }
   .deal-price s { font-size: var(--fs-small); color: var(--on-dark-muted); text-decoration-thickness: 1.5px; }
   .deal-price b { font: 600 var(--fs-body-lg)/1.2 'Poppins', sans-serif; color: var(--accent); }
   .deal-save { font: 600 var(--fs-small)/1.2 'Open Sans', sans-serif; color: var(--accent); white-space: nowrap; }   /* "You save", amount and currency stay on one line */
@@ -2100,6 +2100,7 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
 
 .quick { position: relative; height: 71px; background: var(--secondary); }
 .qa-row { position: absolute; inset-inline-start: 16px; top: -23px; width: 358px; height: 78px; }
+.contacts-band + .quick .qa-row { top: 0; }
 .raw-abs .screen { height: 3153px; }
 .raw-abs .band { position: absolute; left: 0; margin: 0; }
 .raw-abs #payment-band { margin-top: 0; }
