@@ -2,6 +2,7 @@
 // Uses synthetic local owner data only. The 3000x2000 source JPEG is made at runtime from a sample PNG (canvas in the page).
 import { expect, test, type ConsoleMessage, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { proxyLocalWorker } from "./local-worker";
 import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
@@ -226,18 +227,37 @@ async function uploadAfter(page: Page, action: () => Promise<void>): Promise<Res
   const logged: string[] = [];
   const onConsole = (message: ConsoleMessage) => { if (message.type() === "error" || message.type() === "warning") logged.push(`${message.type()}: ${message.text()}`); };
   const onError = (error: Error) => logged.push(`pageerror: ${error.message}`);
+  const onFailed = (request: Request) => logged.push(`requestfailed: ${request.method()} ${request.url().slice(0, 160)} ${request.failure()?.errorText ?? ""}`);
   page.on("console", onConsole);
+  page.on("requestfailed", onFailed);
   page.on("pageerror", onError);
   const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"), { timeout: 40_000 });
   try {
     await action();
     return await uploaded;
   } catch (error) {
-    const shown = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 600);
-    throw new Error(`No media upload response. Page text: ${shown}\nPage log: ${logged.join(" | ").slice(0, 1500)}`, { cause: error });
+    const shown = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(-300);
+    // The picker shows one text for any failure; prepare a small photo directly in the page to name the real error.
+    const modulePath = fileURLToPath(new URL("../../workers/phase1-foundation/src/browser-media/compress-for-upload.ts", import.meta.url));
+    const direct = await page.evaluate(async (path) => {
+      try {
+        const canvas = new OffscreenCanvas(900, 600);
+        const context = canvas.getContext("2d")!;
+        context.fillStyle = "#a0522d"; context.fillRect(0, 0, 900, 600); context.fillStyle = "#ffe4b5"; context.fillRect(100, 100, 400, 300);
+        const file = new File([await canvas.convertToBlob({ type: "image/png" })], "probe.png", { type: "image/png" });
+        const module = await import(/* @vite-ignore */ `/@fs${path.startsWith("/") ? "" : "/"}${path}`) as { preparePhoto: (file: File, slot: string) => Promise<{ photo: { blob: Blob } }> };
+        const prepared = await module.preparePhoto(file, "catalog");
+        return `prepared ${prepared.photo.blob.size} bytes`;
+      } catch (failure) {
+        const value = failure as { message?: string; code?: string; cause?: unknown };
+        return `prepare failed: ${value?.message ?? String(failure)} code=${value?.code ?? ""} cause=${String(value?.cause ?? "")}`;
+      }
+    }, modulePath).catch((failure: unknown) => `probe could not run: ${String(failure)}`);
+    throw new Error(`No media upload response. Page text: ${shown}\nDirect prepare: ${direct}\nPage log: ${logged.join(" | ").slice(0, 1200)}`, { cause: error });
   } finally {
     page.off("console", onConsole);
     page.off("pageerror", onError);
+    page.off("requestfailed", onFailed);
   }
 }
 
