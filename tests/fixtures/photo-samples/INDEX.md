@@ -9,6 +9,6 @@ Important files:
 - `paths.ts`: `samplePhotoFolder` (this folder) and `evidenceRoot` (where tests write evidence: `NEXTAP_EVIDENCE_DIR`, else `E:/nextap-tmp/evidence` on Windows, else the OS temp folder).
 - `measurements/`: quality sweeps recorded on the owner's PC during the `j10-photo-q` work (size and SSIM per quality level and slot; `all-before.tsv` / `all-after.tsv` compare the whole set). Reference data for the quality-search fix, not read by tests.
 
-Used by: `tests/unit/owner-photo-slots.test.ts`, `tests/unit/owner-photo-pipeline.test.ts`, `tests/e2e/owner-photo-crop.spec.ts`. The E2E spec still expects a generated 3000x2000 JPEG at `E:/nextap-tmp/owner-photo-ui/source-3000x2000.jpg`.
+Used by: `tests/unit/owner-photo-slots.test.ts`, `tests/unit/owner-photo-pipeline.test.ts`, `tests/e2e/owner-photo-crop.spec.ts`. The E2E spec makes its 3000x2000 source JPEG at runtime from `cover.png` (canvas in the test page).
 
 Navigation: Parent [fixtures index](../INDEX.md).

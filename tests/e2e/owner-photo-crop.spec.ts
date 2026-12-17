@@ -1,7 +1,7 @@
 ﻿// Owner photo upload through the live editor: pick a file, adjust the crop, confirm, then check the request and the customer preview.
-// Uses synthetic local owner data only. The source JPEG is generated into E:/nextap-tmp before the run.
+// Uses synthetic local owner data only. The 3000x2000 source JPEG is made at runtime from a sample PNG (canvas in the page).
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { proxyLocalWorker } from "./local-worker";
 import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
@@ -12,12 +12,12 @@ const liveEditorUrl = "http://127.0.0.1:4194/owner/businesses/biz-test-001/pages
 const customerPreviewUrl = `${workerOrigin}/local/preview/page-test-001`;
 const staffHeaders = { "x-local-test-staff": "test-admin" };
 const ownerIdentity = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test" };
-const sourceJpeg = "E:/nextap-tmp/owner-photo-ui/source-3000x2000.jpg";
 const sourcePng = `${samplePhotoFolder}/cat-coffee.png`;
 const evidenceDir = `${evidenceRoot}/owner-photo-ui`;
 const forbiddenOwnerText = /\b(bytes?|KB|quality|AVIF|compress\w*)\b/i;
 
 type Part = { name: string | undefined; bytes: number };
+type FilePayload = { name: string; mimeType: string; buffer: Buffer };
 
 test.use({ video: "on" });
 
@@ -51,6 +51,7 @@ test.describe("owner cover photo crop and upload", () => {
     const posts: Request[] = [];
     page.on("request", (request) => { if (request.method() === "POST" && request.url().endsWith("/media")) posts.push(request); });
     const seenText: string[] = [];
+    const sourceJpeg = await makeSourceJpeg(page);
 
     await openLiveEditor(page);
     const frame = page.frameLocator('[data-testid="live-editor-preview"]');
@@ -212,7 +213,30 @@ async function openLiveEditor(page: Page) {
   await expect(page.frameLocator('[data-testid="live-editor-preview"]').locator(".nextap-editor-pill").first()).toBeAttached({ timeout: 20_000 });
 }
 
-async function chooseFile(page: Page, file: string): Promise<Locator> {
+// A large camera-like JPEG (3000x2000) drawn from a sample PNG on a canvas in the test page; no file outside the repo.
+async function makeSourceJpeg(page: Page): Promise<FilePayload> {
+  const png = readFileSync(`${samplePhotoFolder}/cover.png`).toString("base64");
+  const base64 = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 3000;
+    canvas.height = 2000;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("canvas unavailable");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, 3000, 2000);
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => (value ? resolve(value) : reject(new Error("JPEG encode failed"))), "image/jpeg", 0.9));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let text = "";
+    for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+    return btoa(text);
+  }, png);
+  return { name: "source-3000x2000.jpg", mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") };
+}
+
+async function chooseFile(page: Page, file: string | FilePayload): Promise<Locator> {
   await page.getByLabel("Upload a new photo").setInputFiles(file);
   const crop = page.getByRole("dialog", { name: "Crop photo" });
   await expect(crop).toBeVisible();

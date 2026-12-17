@@ -61,7 +61,7 @@ export async function sweepQuality<T>(grid: readonly number[], start: number, ca
 /**
  * The rescue-size search: the smallest file that reaches 0.95 within cap or, when no level does, the fitting file with the
  * best SSIM. Same answer as a binary search over every level from min to max (size and SSIM grow with the quality level;
- * measured on the sample photos, E:/nextap-evidence/photo-q/sweep-*.tsv), with fewer encodes: levels already encoded
+ * measured on the sample photos, tests/fixtures/photo-samples/measurements/sweep-*.tsv), with fewer encodes: levels already encoded
  * (`known`, from the slot-cap search at the same encoder settings) are reused and narrow the range, and the first new level
  * is the one whose size the two known files nearest the cap point to (sizes grow about 4 % per level). From there one step
  * finds the cap boundary of a photo that cannot reach 0.95; a photo that can goes on with a binary search for its smallest

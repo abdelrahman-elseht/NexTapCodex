@@ -388,7 +388,7 @@ describe("owner photo slot measurement through the real worker", () => {
     await writeFile(join(evidenceFolder, "quality.txt"), `${rows.join("\n")}\n`, "utf8");
     expect(violations).toEqual([]);
     // 6 of 140 on 2026-12-17 (11 before the speed-5 retry in searchRescue): cat-breakfast in cover, service, offer, branch,
-    // item-window and logo-view; it needs about 46 KB to reach 0.95 in the cover slot (E:/nextap-evidence/photo-q/sweep-*.tsv).
+    // item-window and logo-view; it needs about 46 KB to reach 0.95 in the cover slot (tests/fixtures/photo-samples/measurements/sweep-*.tsv).
     expect(degraded.length, degraded.join("\n")).toBeLessThanOrEqual(6);
     // Every slot runs once per photo.
     expect(total).toBe(photos.length * Object.keys(PHOTO_SLOT_POLICY).length);

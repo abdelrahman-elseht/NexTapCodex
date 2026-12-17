@@ -92,7 +92,7 @@ describe("rescue-size search", () => {
   };
 
   it("finds the cap boundary of the measured cover croissant curve with two new encodes", async () => {
-    // Speed-6 sizes and SSIM of cart-butter-croissant.png in the cover slot (E:/nextap-evidence/photo-q/sweep-cover-cart-butter-croissant-s6.tsv).
+    // Speed-6 sizes and SSIM of cart-butter-croissant.png in the cover slot (tests/fixtures/photo-samples/measurements/sweep-cover-cart-butter-croissant-s6.tsv).
     const measured: Record<number, [number, number]> = { 40: [18756, 0.92713], 44: [23303, 0.94326], 45: [23303, 0.94326], 46: [25145, 0.94842], 47: [26756, 0.95221], 48: [26756, 0.95221] };
     const { found, asked } = await run((q) => ({ bytes: measured[q]![0], ssim: measured[q]![1] }));
     expect(found?.quality).toBe(46);

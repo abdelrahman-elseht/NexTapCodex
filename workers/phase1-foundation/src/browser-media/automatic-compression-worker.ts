@@ -79,7 +79,7 @@ async function searchRescue(reference: ImageData, kind: Kind, cap: number, known
   });
   if (!found) return undefined;
   // Below 0.95 at the largest level that fits: encode that level once more at speed 5, which keeps more detail for about
-  // the same size (+0.004 SSIM on the sample photos; E:/nextap-evidence/photo-q/knobs.tsv). Kept only if it fits and is better.
+  // the same size (+0.004 SSIM on the sample photos; tests/fixtures/photo-samples/measurements/knobs.tsv). Kept only if it fits and is better.
   if (found.ssim < SSIM_FLOOR) {
     const buffer = await encodeAt(reference, kind, found.quality, 5).catch(() => undefined);
     const ssim = buffer && buffer.byteLength <= cap ? structuralSimilarity(reference, await decodePixels(buffer)) : 0;
