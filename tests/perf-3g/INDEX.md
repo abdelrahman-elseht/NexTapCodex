@@ -5,7 +5,7 @@ Purpose: Measures, and records on video, every tap, swipe, scroll, window and an
 only: nothing here changes or re-times the page.
 
 Boundary: Local Worker and synthetic data only (`tests/e2e/start-local-worker.mjs`). No staging, production or
-Cloudflare resource. Runs on GitHub's machines through `.github/workflows/perf-3g.yml` (push to `j10-perf-3g`).
+Cloudflare resource. Runs on GitHub's machines through `.github/workflows/perf-3g.yml` (push to `j10-perf-3g` with `[perf-smoke]` or `[perf-run]` in the commit message).
 
 Profiles (Chrome DevTools Protocol, exact values): `weak` = Slow 3G (2000 ms latency, 400 kbit/s down and up) + 6x CPU
 slowdown; `mid` = the same network + 4x CPU (loads only); `control` = no throttling. Phone: 390x844, device pixel ratio 2,
@@ -23,6 +23,7 @@ Files:
 - `customer-3g.spec.mjs`: cold and repeat loads, first taps right after the intro, the journey, a sweep that taps every
   control the journey missed, the language switch, the control inventory and the animation coverage.
 - `report.mjs`: `node tests/perf-3g/report.mjs perf-out` writes `summary.md` and `rows.tsv`, worst first.
+- `README.md`: how to run it (GitHub flags `[perf-smoke]` and `[perf-run]`, or locally) and what each test measures.
 
 How a row reads: response = the later of the tap's event duration (input to next paint) and the first visible change;
 felt = instant (100 ms or less), slight delay (to 300), noticeable delay (to 1 s), feels stuck (over 1 s); smooth = share

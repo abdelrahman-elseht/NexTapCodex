@@ -1,8 +1,9 @@
 # Review of the customer page on slow 3G and a weak CPU (tests/perf-3g/INDEX.md), run on GitHub's machines because the
-# cloud session has no browser (owner's choice for j10 branches, 2026-12-17). Runs only on a push to j10-perf-3g. Uses no
+# cloud session has no browser (owner's choice for j10 branches, 2026-12-17). Runs only on a push to j10-perf-3g whose
+# commit message holds [perf-run] (all profiles) or [perf-smoke] (control profile only); other pushes run nothing. Uses no
 # secret, deploys nothing, touches no staging or Cloudflare resource, changes no product code. One Playwright run at a
 # time: weak (Slow 3G + 6x CPU), control (no throttling), mid (Slow 3G + 4x CPU, loads only), then the weak journey again
-# with video. A commit message with [perf-smoke] runs the control profile only (checks the script quickly). Results: a check run named "3G review" on the commit and the artifacts perf-3g-results and perf-3g-videos.
+# with video. Results: a check run named "3G review" on the commit and the artifacts perf-3g-results and perf-3g-videos.
 name: Perf 3G review
 
 on:
@@ -20,7 +21,7 @@ concurrency:
 jobs:
   review:
     name: Customer page on slow 3G and a weak CPU
-    if: ${{ !contains(github.event.head_commit.message, '[skip perf]') }}
+    if: ${{ contains(github.event.head_commit.message, '[perf-run]') || contains(github.event.head_commit.message, '[perf-smoke]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
