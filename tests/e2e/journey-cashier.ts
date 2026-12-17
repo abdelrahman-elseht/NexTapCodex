@@ -101,7 +101,12 @@ export async function openCounterPhone(browser: Browser, cafe: Cafe, token: stri
 
 /** Taps the cashier's name, then the PIN pad digits and OK. */
 export async function signInCashier(page: Page, name: string, pin: string): Promise<void> {
-  await page.getByRole("region", { name: "Who is at the counter?" }).getByRole("button", { name }).click();
+  const picker = page.getByRole("region", { name: "Who is at the counter?" });
+  // if the cashier list never shows, the error carries what the counter screen did show
+  await picker.waitFor({ timeout: 30_000 }).catch(async () => {
+    throw new Error(`no cashier list on the counter screen; it shows:\n${(await page.locator("body").ariaSnapshot().catch(() => "")).slice(0, 2000)}`);
+  });
+  await picker.getByRole("button", { name }).click();
   for (const digit of pin) await page.getByRole("button", { name: digit, exact: true }).click();
   await page.getByRole("button", { name: "OK", exact: true }).click();
 }
