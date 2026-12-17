@@ -9,7 +9,7 @@ import type SharpType from "sharp";
 import type * as AvifEncodeModule from "@jsquash/avif/encode.js";
 import type * as WorkerModule from "../../workers/phase1-foundation/src/browser-media/automatic-compression-worker";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
+import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotRescueCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
 import { structuralSimilarity } from "../../workers/phase1-foundation/src/browser-media/compress-for-upload";
 
 type Raster = { width: number; height: number; data: Uint8ClampedArray };
@@ -338,6 +338,11 @@ describe("owner slot photo rescue size", () => {
 });
 
 describe("owner photo slot measurement through the real worker", () => {
+  // The owner's slot path ({ type: "photo" }, compress-for-upload.ts slotRendition). A photo that cannot reach SSIM 0.95
+  // within its slot cap may use the 25 KiB rescue size, and when even that cannot reach 0.95 the worker returns the best file
+  // within it marked degraded (commits 2241ab8 "never refused for size" and 3c48ec8; docs/DATA_MODEL.md, Media asset).
+  // So the 0.95 floor holds for every file not marked degraded; degraded files are listed in the evidence and capped in count
+  // at today's measurement, so a compression change that degrades more photos still fails here.
   it.skipIf(!hasSamplePhotos)("runs every slot and bundled PNG, and writes quality evidence", async () => {
     const pngNames = (await readdir(assetFolder)).filter((name) => name.endsWith(".png")).sort();
     expect(pngNames).toHaveLength(14);
@@ -346,14 +351,15 @@ describe("owner photo slot measurement through the real worker", () => {
     const rows: string[] = ["slot\tphoto\tbytes\ttier\tq\tSSIM\tms"];
     const totals = { low: 0, mid: 0, high: 0, noFit: 0 };
     const violations: string[] = [];
+    const degraded: string[] = [];
 
-    for (const [slot, policy] of Object.entries(PHOTO_SLOT_POLICY) as Array<[PhotoSlot, (typeof PHOTO_SLOT_POLICY)[PhotoSlot]]>) {
-      const cap = Math.min(OWNER_PHOTO_MAX_BYTES, policy.capKiB * 1024);
+    for (const slot of Object.keys(PHOTO_SLOT_POLICY) as PhotoSlot[]) {
+      const cap = photoSlotRescueCap(slot);
       const size = PHOTO_SLOT_PIXELS[slot];
       for (const photo of photos) {
         const file = asFile(photo.bytes, photo.name, "image/png");
         const started = performance.now();
-        const reply = await runWorker({ type: "single", file, slot });
+        const reply = await runWorker({ type: "photo", file, slot });
         const ms = Math.round(performance.now() - started);
 
         if (reply.type === "error") {
@@ -370,18 +376,21 @@ describe("owner photo slot measurement through the real worker", () => {
         const ssim = structuralSimilarity(reference as unknown as ImageData, decoded as unknown as ImageData);
         const tier = bytes <= 8192 ? "<=8" : bytes <= 16384 ? "8-16" : "16-25";
         if (tier === "<=8") totals.low += 1; else if (tier === "8-16") totals.mid += 1; else totals.high += 1;
-        rows.push(`${slot}\t${photo.name}\t${bytes}\t${tier}\t${reply.quality}\t${ssim.toFixed(5)}\t${ms}`);
+        rows.push(`${slot}\t${photo.name}\t${bytes}\t${tier}\t${reply.quality}\t${ssim.toFixed(5)}${reply.degraded ? " degraded" : ""}\t${ms}`);
         if (reply.width !== size.width || reply.height !== size.height) violations.push(`${slot} ${photo.name}: dimensions ${reply.width}x${reply.height}`);
         if (bytes > cap) violations.push(`${slot} ${photo.name}: ${bytes} bytes over cap ${cap}`);
-        if (ssim < 0.95) violations.push(`${slot} ${photo.name}: SSIM ${ssim.toFixed(5)} below 0.95`);
+        if (reply.degraded) degraded.push(`${slot} ${photo.name}: SSIM ${ssim.toFixed(5)}`);
+        else if (ssim < 0.95) violations.push(`${slot} ${photo.name}: SSIM ${ssim.toFixed(5)} below 0.95`);
       }
     }
 
     const total = totals.low + totals.mid + totals.high + totals.noFit;
-    rows.push(`counts\t<=8 ${totals.low}\t8-16 ${totals.mid}\t16-25 ${totals.high}\tno-fit ${totals.noFit}\ttotal ${total}`);
+    rows.push(`counts\t<=8 ${totals.low}\t8-16 ${totals.mid}\t16-25 ${totals.high}\tno-fit ${totals.noFit}\tdegraded ${degraded.length}\ttotal ${total}`);
     await mkdir(evidenceFolder, { recursive: true });
     await writeFile(join(evidenceFolder, "quality.txt"), `${rows.join("\n")}\n`, "utf8");
     expect(violations).toEqual([]);
+    // 11 of 140 on 2026-12-17: cat-breakfast in 6 slots, cart-butter-croissant and offer-2 in cover and offer, cover.png in cover.
+    expect(degraded.length, degraded.join("\n")).toBeLessThanOrEqual(11);
     // Every slot runs once per photo.
     expect(total).toBe(photos.length * Object.keys(PHOTO_SLOT_POLICY).length);
   }, 900_000);

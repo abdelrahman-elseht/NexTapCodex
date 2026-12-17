@@ -16,6 +16,14 @@
 - **Workaround:** Point temp at a fast disk for test runs, for example `$env:TEMP=$env:TMP='E:\nextap-tmp'; npx vitest run`, or move the user `TEMP`/`TMP` off the hard disk. On this host use `E:` (SSD); `C:` is the Windows drive and must stay free. Record the temp location with suite results.
 - **E2E state:** Playwright's local Worker persists D1/R2 under the repo `.wrangler/e2e` (same slow disk). Set `NEXTAP_E2E_STATE_DIR` to an SSD folder (for example `E:\nextap-tmp\e2e`) before `npm run test:e2e`; read by `tests/e2e/start-local-worker.mjs`.
 
+## Source-reading tests fail on a Windows checkout (CRLF line endings)
+
+- **Status:** Fixed 2026-12-17 (branch `j10-unit-green`); guarded by the root `.gitattributes`.
+- **Symptom:** On the local Windows checkout only, Vitest files that read guest-page sources as text failed while the same commit passed in the cloud: `site-tap-areas` (cart-qty-btn 36 px, sg-forget 42 px, filter pills 7 px), `site-safe-urls` (`cssUrl` "missing" from `cart.js`), `site-menu-refresh` (`SyntaxError` in the extracted script) and `phase1-query-indexes` (expected SQL text not found). The page itself was fine.
+- **Cause:** Git for Windows sets `core.autocrlf=true` in its system config, and the repository had no `.gitattributes`, so files were checked out with CRLF. These tests match sources with `\n`-based patterns, which stop matching on `\r\n`. The committed content was always LF.
+- **Fix:** Root `.gitattributes` with `* text=auto eol=lf`, so every checkout is LF whatever the machine's Git config. An existing checkout needs its files rewritten once: `git rm --cached -r -q . && git reset --hard` (only with a clean working tree).
+- **Regression guard:** `.gitattributes`; `git ls-files --eol` shows `w/lf` for text files.
+
 ## Mojibake in localized strings
 
 - **Status:** Repaired 2026-12-07; guarded by `npm run check:encoding`.

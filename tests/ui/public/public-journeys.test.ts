@@ -54,18 +54,26 @@ describe("prototype public order journey", () => {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it("adds an item, changes order type, and intercepts WhatsApp handoff", async () => {
-    await page.goto(origin);
+  // The item window opens with nothing picked; Add to cart waits for each required group (size and milk) to have a choice.
+  async function addCappuccino(): Promise<void> {
     await page.getByRole("button", { name: "Catalog" }).click();
     const product = page.locator('.product[aria-label^="House cappuccino"]');
     await product.waitFor({ state: "visible" });
     await product.click();
     await page.locator("#item-sheet").waitFor({ state: "visible" });
+    await expect.poll(() => page.locator("#add-cart").textContent()).toBe("Pick your options");
+    await page.locator("#option-groups").getByRole("radio", { name: "Small" }).click();
+    await page.locator("#option-groups").getByRole("radio", { name: "Full cream" }).click();
     await page.locator("#add-cart").click();
     await expect.poll(() => page.locator("#cart-badge flow-number").getAttribute("value")).toBe("1");
     // Add keeps the item window open; close it so the tab bar is clickable.
     await page.locator("#sheet-close").click();
     await expect.poll(() => page.locator("#item-sheet").getAttribute("open")).toBeNull();
+  }
+
+  it("adds an item, changes order type, and intercepts WhatsApp handoff", async () => {
+    await page.goto(origin);
+    await addCappuccino();
     await page.getByRole("button", { name: "Cart", exact: true }).click();
     await expect.poll(() => page.locator("#cart-items").innerText()).toContain("House cappuccino");
     // With details missing the button reads as disabled (aria-disabled) but a tap still shows what is missing, so the
@@ -78,6 +86,10 @@ describe("prototype public order journey", () => {
     await expect.poll(() => page.locator(".cf-stamp").textContent()).toBe("Sent");
     await expect.poll(() => pagerBody).toMatchObject({ tableNumber: "12", customerName: "Ahmed", items: [{ name: "House cappuccino", quantity: 1 }] });
     await page.locator(".cf-done").click();
+    // A sent order empties the cart (its card stays on the cart screen), so the delivery order starts from a new item.
+    await expect.poll(() => page.locator("#cart-items").innerText()).toContain("Your cart is empty");
+    await addCappuccino();
+    await page.getByRole("button", { name: "Cart", exact: true }).click();
     await page.locator("#cart-receive [data-mode='1']").click();
     await expect.poll(() => page.locator("#cart-details").innerText()).toContain("Delivery address");
     await page.locator("#cart-address").fill("12 Main Street");
