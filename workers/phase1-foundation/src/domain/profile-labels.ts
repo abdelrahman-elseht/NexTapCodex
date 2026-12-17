@@ -19,6 +19,8 @@ export const PAGE_LABELS = {
   locationsTitle: { key: "Locations", group: "titles", max: 28 },
   faqTitle: { key: "FAQs", group: "titles", max: 28 },
   paymentsTitle: { key: "Payment options", group: "titles", max: 28 },
+  // The big word across the footer. Its built-in text comes from the business name (defaultFooterWord), not the page copy.
+  footerWord: { key: "Footer word", group: "titles", max: 12 },
   addContact: { key: "Add to contacts", group: "home", max: 22 },
   bookNow: { key: "Book now", group: "home", max: 18 },
   call: { key: "CALL", group: "home", max: 10 },
@@ -94,4 +96,17 @@ export function labelCopy(labels: unknown, groups?: readonly LabelGroup[]): Reco
     if (!groups || groups.includes(PAGE_LABELS[id].group)) out[PAGE_LABELS[id].key] = text.trim();
   }
   return out;
+}
+
+/**
+ * The footer's big word when the owner sets none (footerWord): the business name's first Latin word in capitals
+ * (NORTHSIDE for "Northside Coffee"), on Arabic pages too, skipping a title or initials ("Dr.", "Mr", "&") so
+ * "Dr. Mona Hassan" gives MONA, not D R . A name with no Latin letters uses the Arabic rule: Arabic names put the
+ * category first ("مقهى نورثسايد"), so the last word is the word.
+ */
+export function defaultFooterWord(name: string, language: string): string {
+  const names = name.trim().split(/\s+/).filter(Boolean);
+  const latin = names.filter((word) => /[A-Za-z]/.test(word));
+  const word = latin.find((w) => !w.includes(".") && w.replace(/[^A-Za-z]/g, "").length >= 3) ?? latin[0];
+  return (word ?? (language === "ar" ? names[names.length - 1] : names[0]) ?? "").toUpperCase();
 }

@@ -6,7 +6,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { PAGE_LABELS, type LabelId } from "@/workers/phase1-foundation/src/domain/profile-labels";
 import { pick } from "../copy";
 import { Field } from "./controls";
-import { LABEL_GROUPS, LABEL_NAMES, labelDefault, labelsIn, mayLookDifferent, withLabel } from "./page-labels";
+import { LABEL_GROUPS, LABEL_NAMES, footerWordDefault, labelDefault, labelsIn, mayLookDifferent, withLabel } from "./page-labels";
 import type { EditorProps } from "./types";
 
 export function PageLabelsEditor({ ctx, model, onChange }: EditorProps) {
@@ -24,7 +24,7 @@ export function PageLabelsEditor({ ctx, model, onChange }: EditorProps) {
         counter={{ value, max: PAGE_LABELS[id].max }}
         {...(warn ? { hint: pick(locale, "Letters outside A to Z may look different on your English page.", "الحروف غير الإنجليزية قد تظهر بشكل مختلف في صفحتك الإنجليزية.") } : {})}>
         <Input id={inputId} dir={dir} lang={language} autoComplete="off" className="h-11 text-base"
-          value={value} placeholder={labelDefault(id, language)}
+          value={value} placeholder={id === "footerWord" ? footerWordDefault(model) : labelDefault(id, language, ctx.presetId)}
           onChange={(event) => onChange(withLabel(model, id, event.target.value))} />
       </Field>
     );

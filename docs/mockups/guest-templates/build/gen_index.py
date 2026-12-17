@@ -20,6 +20,10 @@ for t in p:
     rows.append(dict(id=t['id'],name=t['name'],ref=t['ref'],mood=t['mood'],sw=[t['main'],t['onMain'],t['page'],t['accent']],changes=ch,
       font=t['font'],ar=t['arFont'],kb=t.get('kb',0),arKb=t.get('arKb',0),contrast=t['contrast'],speed=sp.get(t['id']),
       json=dict(id=t['id'],name=t['name'],tokens=tok,touches=t['touch'],headingFont=None if t['id']=='classic' else dict(latin=t['font'],latinFile=t.get('fontFile'),latinKB=t.get('kb'),sizeAdjust=t.get('sizeAdjust'),arabic=t['arFont'],arabicFile=t.get('arFile'),arabicKB=t.get('arKb'),arabicSizeAdjust=t.get('arSizeAdjust')))))
-html=open(os.path.join(HERE,'index.tpl.html')).read().replace('/*DATA*/',json.dumps(rows)).replace('/*COMMIT*/',commit)
+# business types (render.ts writes them from the repo's own presets and wording); the demo café first, as it is today
+from paths import WORK
+bt=json.load(open(os.path.join(WORK,'bt.json')))['types']
+cafe=dict(id='cafe',label=dict(en='Café (today\'s demo)',ar='كافيه'),business=dict(en='Northside Coffee',ar='مقهى نورثسايد'),tier='T2',catalog=True,cart=True,modes=['onsite','pickup','delivery'],labels=[],search=None)
+html=open(os.path.join(HERE,'index.tpl.html')).read().replace('/*DATA*/',json.dumps(rows)).replace('/*TYPES*/',json.dumps([cafe]+bt)).replace('/*COMMIT*/',commit)
 open(os.path.join(OUT,'index.html'),'w').write(html)
 print(len(html))

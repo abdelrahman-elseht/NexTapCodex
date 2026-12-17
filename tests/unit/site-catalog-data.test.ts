@@ -268,7 +268,9 @@ describe("site catalog adapter", () => {
     expect(mapped.OFFERS).toEqual([]);
     // no presentation chips: All plus one chip per category, in position order
     expect(mapped.CHIPS.map((c) => [c.label, c.category])).toEqual([["All", null], ["Food", "food"], ["Hot", "hot"], ["Empty", "empty"]]);
-    expect(mapped.CHIPS[0]?.image).toBe("/media/img-1.avif");
+    // All skips img-1, which the Food chip already shows, and takes the next photo no chip uses
+    expect(mapped.CHIPS[1]?.image).toBe("/media/img-1.avif");
+    expect(mapped.CHIPS[0]?.image).toBe("/media/img-6.avif");
     expect(mapped.CHIPS[3]?.image).toBe("");
   });
 

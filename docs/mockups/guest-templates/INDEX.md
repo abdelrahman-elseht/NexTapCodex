@@ -12,7 +12,9 @@ A review mockup for the business templates step. It renders the real guest page 
 ## Files
 
 - `build/run.sh`: one command that builds everything into `GT_OUT` (default `/tmp/nextap-guest-templates`).
-- `build/render.ts`: calls `renderSitePage` from `workers/phase1-foundation/src/profile-ui/site/` for the EN and AR demo fixtures.
+- `build/render.ts`: calls `renderSitePage` from `workers/phase1-foundation/src/profile-ui/site/` for the EN and AR demo fixtures. It also renders one sample page per business type (EN and AR) and writes `bt.json` for the business-type switcher.
+- `build/business-types.ts`: the sample business of each type (pharmacy, supermarket, clothing, salon, clinic, office), on the type's preset from `domain/profile-presentation.ts`; wording, order types and tabs come from the repo code.
+- `build/bt_images.py`: flat placeholder photos (emoji on a soft background) for those samples, into `profile-assets/bt/` of the output.
 - `build/build.py`: copies the page assets from `workers/phase1-foundation/public/profile-assets/` into the output (nothing is copied into the repo), makes asset paths relative, injects the template switcher script and the mockup-only fixes listed below.
 - `build/gen_index.py` + `build/index.tpl.html`: the switcher page (`index.html`) with each template's tokens, fonts, sizes, contrast checks and JSON.
 - `build/gen_apps.py` + `build/apps.tpl.html`: the owner and staff screens page (`apps.html`).

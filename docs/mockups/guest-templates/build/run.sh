@@ -11,6 +11,7 @@ mkdir -p "$GT_OUT" "$GT_WORK"
 "$REPO/node_modules/.bin/esbuild" render.ts --bundle --platform=node --format=esm --outfile="$GT_WORK/render.mjs" --log-level=warning
 node "$GT_WORK/render.mjs"
 python3 build.py
+python3 bt_images.py
 python3 gen_index.py
 python3 gen_apps.py
 echo "Built: $GT_OUT/index.html (serve the folder, e.g. python3 -m http.server -d \"$GT_OUT\")"

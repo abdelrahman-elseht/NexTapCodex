@@ -13,6 +13,7 @@ import { AutoTextarea, Field } from "./controls";
 import { cardPrice, cardPriceAmount, pageCurrency } from "./currency";
 import { PhotoPicker } from "./photo-picker";
 import { SITE_MESSAGE_DEFAULTS } from "@/workers/phase1-foundation/src/profile-ui/site/site-messages";
+import { businessTypeBookNowMessage } from "@/workers/phase1-foundation/src/domain/business-type-wording";
 import { CtaFields } from "./cta-fields";
 import { MAX_CTA_LABEL_LENGTH, actionLabelProblem, withCtaPart, type ProfileCta } from "./cta";
 import { labelDefault } from "./page-labels";
@@ -42,8 +43,8 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
   };
   const language = model.language;
   const cta = service.cta as ProfileCta | undefined;
-  const pageMessage = (model.visitorMessages as { bookNow?: string } | undefined)?.bookNow?.trim() || SITE_MESSAGE_DEFAULTS[language].bookNow;
-  const pageButton = (model.labels as { bookNow?: string } | undefined)?.bookNow?.trim() || labelDefault("bookNow", language);
+  const pageMessage = (model.visitorMessages as { bookNow?: string } | undefined)?.bookNow?.trim() || businessTypeBookNowMessage(ctx.presetId, language) || SITE_MESSAGE_DEFAULTS[language].bookNow;
+  const pageButton = (model.labels as { bookNow?: string } | undefined)?.bookNow?.trim() || labelDefault("bookNow", language, ctx.presetId);
   const labelProblem = actionLabelProblem(service.actionLabel, locale);
 
   return (

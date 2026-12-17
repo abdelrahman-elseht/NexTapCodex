@@ -15,7 +15,9 @@ import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 const fulfilmentLabels = { dine_in: { en: "Dine-in", ar: "داخل المكان" }, pickup: { en: "Pickup", ar: "استلام" }, delivery: { en: "Delivery", ar: "توصيل" } } as const;
 export const presetNames: Record<string, { en: string; ar: string }> = {
   general: { en: "General business", ar: "نشاط عام" }, restaurant: { en: "Restaurant / café", ar: "مطعم / كافيه" },
-  clothing: { en: "Clothing shop", ar: "محل ملابس" }, pharmacy: { en: "Pharmacy", ar: "صيدلية" }, salon: { en: "Salon / services", ar: "صالون / خدمات" },
+  clothing: { en: "Clothing shop", ar: "محل ملابس" }, pharmacy: { en: "Pharmacy", ar: "صيدلية" },
+  supermarket: { en: "Supermarket / grocery", ar: "سوبر ماركت / بقالة" }, salon: { en: "Salon / services", ar: "صالون / خدمات" },
+  clinic: { en: "Clinic / doctor", ar: "عيادة / طبيب" }, office: { en: "Office / professional services", ar: "مكتب / خدمات مهنية" },
 };
 
 export function Swatch({ color, label }: { color: string; label: string }) {

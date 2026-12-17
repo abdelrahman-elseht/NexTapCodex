@@ -31,7 +31,8 @@ const props = (model: ProfileModel, index: number | null = null) =>
 
 describe("button and title text", () => {
   it("shows the guest page's own built-in words in each empty box, in both languages", () => {
-    for (const id of Object.keys(PAGE_LABELS) as LabelId[]) {
+    // the footer word's built-in text is a word of the business name, not page copy (footerWordDefault)
+    for (const id of (Object.keys(PAGE_LABELS) as LabelId[]).filter((id) => id !== "footerWord")) {
       expect(labelDefault(id, "en")).toBe(PAGE_LABELS[id].key);
       expect(LABEL_NAMES[id].defaultAr).toBe(SITE_COPY_AR[PAGE_LABELS[id].key]);
     }

@@ -28,6 +28,7 @@ import { siteDataVersion } from "./site-version";
 import { siteFirstScreenPreloads, siteRevealPreloads } from "./site-reveal-preloads";
 import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
 import { labelCopy, type LabelGroup } from "../../domain/profile-labels";
+import { BUILT_IN_SEARCH_PLACEHOLDER, businessTypeSearch, withBusinessTypeWording } from "../../domain/business-type-wording";
 
 /** The renamed words the page's scripts and its static overlay screens use; titles and home buttons are in the server markup. */
 const SCRIPT_LABEL_GROUPS: readonly LabelGroup[] = ["menu", "cart"];
@@ -196,9 +197,12 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const copy = Object.keys(ownCopy).length ? { ...(language === "ar" ? SITE_COPY_AR : {}), ...ownCopy } : language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
   const settings = siteCartSettings(model);
+  // The waiter page reads table orders only: a page without on-site orders (a shop, a salon) has none, and its pager
+  // is answered by the cashier alone (owner, Dec 17 2026). The group order already needs on-site (cart.js).
+  const takesTableOrders = settings.orderModes.some((mode) => mode.id === "dine_in");
   // The business's own currency (EGP when the owner has not chosen one), shown in the page language; never the demo's.
   const currencyCode = isPageCurrency(model.currency) ? model.currency : DEFAULT_PAGE_CURRENCY;
-  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}), ...(model.waiterScan ? { waiter: 1 as const } : {}) };
+  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}), ...(model.waiterScan && takesTableOrders ? { waiter: 1 as const } : {}) };
   if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug, ...owner };
   return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath, language), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug, ...owner };
 }
@@ -212,8 +216,11 @@ function editorOverlays(overlays: string): string {
 
 /** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
 export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null } = {}): string {
+  // The business type's wording (titles, buttons, Book now message) fills what the owner left unset (business-type-wording.ts).
+  const presetId = input.presentation?.preset.id;
+  const typed = withBusinessTypeWording(input, presetId);
   // The page's own address also fills the {link} placeholder of a Book now message (site-cta.ts).
-  const model = options.pageUrl && !input.pageUrl ? { ...input, pageUrl: options.pageUrl } : input;
+  const model = options.pageUrl && !typed.pageUrl ? { ...typed, pageUrl: options.pageUrl } : typed;
   const editor = options.editor === true;
   const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
@@ -226,12 +233,16 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
   const marks: EditorMarks = samples ? { on: true, samples: samples.sections, hidden: new Set() } : publicMarks;
   const sampleCatalog = editor && catalogEnabled && !(options.catalog?.products.length);
   const catalogLabel = language === "ar" ? `${model.businessName} ${copy("Catalog")}` : `${model.businessName} catalog`;
-  let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, labelCopy(model.labels, SCRIPT_LABEL_GROUPS)).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
+  const search = businessTypeSearch(presetId, language);
+  const overlayCopy = { ...(search ? { [BUILT_IN_SEARCH_PLACEHOLDER]: search } : {}), ...labelCopy(model.labels, SCRIPT_LABEL_GROUPS) };
+  let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, overlayCopy).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
   if (editor) overlays = editorOverlays(overlays);
   if (!catalogEnabled) overlays = overlays.replace('<div class="page" id="page-catalog">', '<div class="page" id="page-catalog" hidden>')
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')
     .replace('<button class="tab" type="button" data-index="2"', '<button class="tab" type="button" hidden data-index="2"');
+  // A one-page business (no catalog, so no cart either) has nothing to switch to, so the bottom navigation goes (owner, Dec 17).
+  if (!catalogEnabled) overlays = overlays.replace('<nav class="tabbar"', '<nav hidden class="tabbar"');
   const template = siteTemplateMarkup(options.siteTemplateId);
   const palette = template.id !== "classic"
     ? sitePalette({ primary: template.colors.main, secondary: template.colors.accent })
