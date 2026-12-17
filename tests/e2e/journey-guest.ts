@@ -5,6 +5,7 @@
 import { expect, request as playwrightRequest, type BrowserContext, type Page } from "@playwright/test";
 import { WORKER } from "./journey-helpers";
 import { siteTemplates } from "../../workers/phase1-foundation/src/domain/site-templates";
+import { decodePng } from "./png-pixels.mjs";
 
 export const guestUrl = (slug: string, language?: "en" | "ar") => `${WORKER}/b/${slug}${language ? `/${language}` : ""}`;
 
@@ -72,12 +73,17 @@ export async function sendTableOrder(page: Page, details: { table: string; name:
   await page.locator(".cf-overlay").waitFor({ timeout: 15_000 });
 }
 
-/** The receipt stamp text ("Sent" when the staff phone got the order). */
-export const stampText = (page: Page) => page.locator(".cf-stamp").first().innerText();
+/**
+ * The receipt stamp's text as cart.js writes it ("Sent" when the staff phone got the order). Read from the DOM, not
+ * innerText: site.css draws the stamp in capitals (text-transform: uppercase), so innerText would give "SENT".
+ */
+export const stampText = async (page: Page) => ((await page.locator(".cf-stamp").first().textContent()) ?? "").trim();
 
 /** Bounding boxes of the pieces of the profile top, in page pixels (null when the piece is not drawn). */
 export type TopLayout = {
   hero: DOMRectLike | null; cover: DOMRectLike | null; logo: DOMRectLike | null; band: DOMRectLike | null; update: DOMRectLike | null;
+  /** The update's visible message strip (.tape, the top 44 px of the 83 px update band). */
+  tape: DOMRectLike | null;
   quick: DOMRectLike | null; tiles: DOMRectLike[]; viewportWidth: number; scrollWidth: number;
 };
 export type DOMRectLike = { top: number; bottom: number; left: number; right: number; width: number; height: number };
@@ -97,15 +103,17 @@ export function topLayout(page: Page): Promise<TopLayout> {
       return { top: r.top + scroll, bottom: r.bottom + scroll, left: r.left, right: r.right, width: r.width, height: r.height };
     });
     return {
-      hero: box(".site-hero"), cover: box(".site-hero-cover"), logo: box(".site-hero-logo-btn"), band: box(".contacts-band"), update: box("section.update"),
+      hero: box(".site-hero"), cover: box(".site-hero-cover"), logo: box(".site-hero-logo-btn"), band: box(".contacts-band"), update: box("section.update"), tape: box("section.update .tape"),
       quick: box("section.quick"), tiles, viewportWidth: window.innerWidth, scrollWidth: document.documentElement.scrollWidth,
     };
   });
 }
 
 /**
- * The empty-field layout rule: the quick-action tiles start below the Add to contacts band and below the update band
- * (when drawn), and below the hero. Returns the numbers so the spec can record them.
+ * The empty-field layout rule: the quick-action tiles start below the Add to contacts band, below the update's message
+ * strip (when drawn), and below the hero. By design (live demo and staging, site.css .qa-row top:-23px) the tiles rise
+ * into the plain lower part of the 83 px update band, which has the quick row's own colour, so the band's box bottom is
+ * not a visible edge: the message strip (.tape) is. Returns the numbers so the spec can record them.
  */
 export function assertQuickRowBelowBands(layout: TopLayout): { gapToBand: number | null; gapToUpdate: number | null; gapToHero: number | null } {
   expect(layout.tiles.length, "quick action tiles drawn").toBeGreaterThan(0);
@@ -113,9 +121,10 @@ export function assertQuickRowBelowBands(layout: TopLayout): { gapToBand: number
   const quickTop = layout.quick?.top ?? tilesTop;
   const top = Math.min(tilesTop, quickTop);
   const gap = (above: DOMRectLike | null) => (above ? top - above.bottom : null);
-  const gaps = { gapToBand: gap(layout.band), gapToUpdate: gap(layout.update), gapToHero: gap(layout.hero) };
+  const gaps = { gapToBand: gap(layout.band), gapToUpdate: gap(layout.tape), gapToHero: gap(layout.hero) };
   if (layout.band) expect(top, "quick row top vs the Add to contacts band bottom").toBeGreaterThanOrEqual(layout.band.bottom - 0.5);
-  if (layout.update) expect(top, "quick row top vs the update band bottom").toBeGreaterThanOrEqual(layout.update.bottom - 0.5);
+  if (layout.update) expect(layout.tape, "the update band draws its message strip").not.toBeNull();
+  if (layout.tape) expect(top, "quick row top vs the update message strip bottom").toBeGreaterThanOrEqual(layout.tape.bottom - 0.5);
   if (layout.hero) expect(top, "quick row top vs the hero bottom").toBeGreaterThanOrEqual(layout.hero.bottom - 0.5);
   return gaps;
 }
@@ -152,6 +161,38 @@ export function contrastOf(page: Page, selector: string): Promise<number> {
     const [hi, lo] = fg > bg ? [fg, bg] : [bg, fg];
     return (hi + 0.05) / (lo + 0.05);
   }, selector);
+}
+
+/**
+ * Contrast of text drawn over a photo (the product card's name and price sit on a blurred photo, site.css .glass), where
+ * contrastOf's flat-colour walk would read the card's hidden stand-in colour. The text is made transparent for one
+ * element screenshot, and its colour is compared with the mean luminance of what is behind it, then put back.
+ */
+export async function contrastOverPhoto(page: Page, selector: string): Promise<number> {
+  const element = page.locator(selector).first();
+  const color = await element.evaluate((node: HTMLElement) => {
+    const text = getComputedStyle(node).color;
+    node.dataset.e2eColor = node.style.color;
+    node.style.setProperty("color", "transparent", "important");
+    node.style.setProperty("text-shadow", "none", "important");
+    return text;
+  });
+  const png = await element.screenshot({ animations: "disabled" });
+  await element.evaluate((node: HTMLElement) => {
+    node.style.removeProperty("text-shadow");
+    node.style.color = node.dataset.e2eColor ?? "";
+    delete node.dataset.e2eColor;
+  });
+  const linear = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lum = (r: number, g: number, b: number) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  const raster = decodePng(png);
+  let sum = 0;
+  for (let i = 0; i < raster.width * raster.height; i += 1) sum += lum(raster.data[i * 4] ?? 0, raster.data[i * 4 + 1] ?? 0, raster.data[i * 4 + 2] ?? 0);
+  const background = sum / Math.max(1, raster.width * raster.height);
+  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map(Number);
+  const text = lum(r, g, b);
+  const [hi, lo] = text > background ? [text, background] : [background, text];
+  return (hi + 0.05) / (lo + 0.05);
 }
 
 /** True when every interactive control inside `selector` is at least 44 by 44 CSS pixels (or reports which ones are not). */
