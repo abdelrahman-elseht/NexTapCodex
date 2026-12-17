@@ -220,13 +220,21 @@ const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).stri
  * A small JSON body with the order id (POST keeps it out of addresses and logs), under the IP limiter with its own key per
  * page: guests on one mobile network share an address, so a count across every café would hold their checks back.
  */
-async function guestOrderRequest(c: { req: { header(name: string): string | undefined; param(name: string): string | undefined; json(): Promise<unknown> }; env: Env }):
-  Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
+async function guestOrderRequest(c: Context<App>): Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
   if (Number(c.req.header("Content-Length") ?? 0) > 256) return "invalid";
   const parsed = orderRef.safeParse(await c.req.json().catch(() => null));
   const slug = c.req.param("slug") ?? "";
   if (!parsed.success || !slug || slug.length > 120) return "invalid";
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  // Status and cancel follow the order rule (owner, 2026-12-17): per phone (its order cookie, 6 a minute), then a ceiling
+  // per IP (45 a minute), so guests on one café Wi-Fi no longer share 15. Their own keys ("check:"), so checks never use
+  // up a phone's orders. Without the order limiters (an older config) the IP limit of 15 stays.
+  const phone = getCookie(c, deviceCookie) ?? "";
+  if (c.env.PAGER_PHONE_LIMITER && c.env.PAGER_ORDER_IP_LIMITER) {
+    const limited = (/^[0-9a-f-]{36}$/.test(phone) && !(await c.env.PAGER_PHONE_LIMITER.limit({ key: `check:${phone}:${slug}` })).success)
+      || !(await c.env.PAGER_ORDER_IP_LIMITER.limit({ key: `check:${ip}:${slug}` })).success;
+    return limited ? "limited" : { slug, orderId: parsed.data.orderId };
+  }
   if (c.env.PAGER_IP_LIMITER && !(await c.env.PAGER_IP_LIMITER.limit({ key: `order:${ip}:${slug}` })).success) return "limited";
   return { slug, orderId: parsed.data.orderId };
 }

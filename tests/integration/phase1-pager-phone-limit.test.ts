@@ -76,6 +76,14 @@ async function order(env: Env, lastRefuser: () => string, o: { ip: string; cooki
   return { status: response.status, code };
 }
 
+// The guest page's order status check and cancel (sent-order.js). An unknown order id answers 404 once past the limits.
+async function check(env: Env, lastRefuser: () => string, o: { ip: string; cookie?: string; path?: "status" | "cancel" }): Promise<Outcome> {
+  const headers: Record<string, string> = { "content-type": "application/json", "cf-connecting-ip": o.ip };
+  if (o.cookie) headers.cookie = `nx_pager=${o.cookie}`;
+  const response = await app.request(`/api/pager/cafe-main/${o.path ?? "status"}`, { method: "POST", headers, body: JSON.stringify({ orderId: crypto.randomUUID() }) }, env);
+  return { status: response.status, code: response.status === 429 ? `rate_limited:${lastRefuser()}` : "answered" };
+}
+
 afterEach(async () => { vi.unstubAllGlobals(); await miniflare?.dispose(); miniflare = undefined; });
 const accepted = (outcomes: Outcome[]) => outcomes.filter((outcome) => outcome.status === 202).length;
 
@@ -131,5 +139,41 @@ describe("guest order limits on one café Wi-Fi", () => {
       const ids = [...text.matchAll(/namespace_id: "(\d+)"/g)].map((match) => match[1]);
       expect(new Set(ids).size, `${file} namespace ids are unique`).toBe(ids.length);
     }
+  });
+});
+
+describe("guest order status and cancel on one café Wi-Fi", () => {
+  it("answers 30 guests on one IP, each with their own phone, checking their orders within the minute", async () => {
+    const { env, lastRefuser } = await setup();
+    const outcomes: Outcome[] = [];
+    for (let i = 1; i <= 30; i += 1) outcomes.push(await check(env, lastRefuser, { ip: "198.51.100.7", cookie: crypto.randomUUID(), path: i % 5 ? "status" : "cancel" }));
+    // Before 2026-12-17 status and cancel shared 15 a minute per IP, so the 16th guest here waited.
+    expect(outcomes.map((outcome) => outcome.code)).toEqual(Array(30).fill("answered"));
+  });
+
+  it("stops one phone checking over and over at its own limit, and other guests on the same IP are still answered", async () => {
+    const { env, lastRefuser } = await setup();
+    const phone = crypto.randomUUID();
+    const spam: Outcome[] = [];
+    for (let i = 1; i <= 13; i += 1) spam.push(await check(env, lastRefuser, { ip: "198.51.100.7", cookie: phone }));
+    expect(spam.map((outcome) => outcome.code)).toContain("rate_limited:PAGER_PHONE_LIMITER");
+    const others: Outcome[] = [];
+    for (let i = 1; i <= 10; i += 1) others.push(await check(env, lastRefuser, { ip: "198.51.100.7", cookie: crypto.randomUUID() }));
+    expect(others.map((outcome) => outcome.code)).toEqual(Array(10).fill("answered"));
+  });
+
+  it("holds checks with no phone cookie on one IP to the IP ceiling", async () => {
+    const { env, lastRefuser } = await setup();
+    const outcomes: Outcome[] = [];
+    for (let i = 1; i <= 100; i += 1) outcomes.push(await check(env, lastRefuser, { ip: "198.51.100.66" }));
+    expect(outcomes.map((outcome) => outcome.code)).toContain("rate_limited:PAGER_ORDER_IP_LIMITER");
+    expect(outcomes.filter((outcome) => outcome.code === "answered").length).toBeLessThanOrEqual(90);
+  });
+
+  it("counts checks apart from orders, so a phone that checked its last order can still order", async () => {
+    const { env, lastRefuser } = await setup();
+    const phone = crypto.randomUUID();
+    for (let i = 1; i <= 6; i += 1) await check(env, lastRefuser, { ip: "198.51.100.7", cookie: phone });
+    expect((await order(env, lastRefuser, { ip: "198.51.100.7", cookie: phone, table: "T1" })).code).toBe("accepted");
   });
 });

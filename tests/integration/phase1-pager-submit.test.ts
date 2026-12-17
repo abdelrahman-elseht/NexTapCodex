@@ -555,10 +555,20 @@ describe("guest pager submission", () => {
       expect(statuses.filter((status) => status === 429)).toHaveLength(5);
     });
 
-    it("counts a guest address's order checks per page, so one mobile network across many cafés is not held back", async () => {
+    it("counts a guest's order checks per phone and per address and page, so one mobile network across many cafés is not held back", async () => {
       const keys: string[] = [];
-      env.PAGER_IP_LIMITER = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true }; } } as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+      const record = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true }; } };
+      env.PAGER_PHONE_LIMITER = record as unknown as NonNullable<Env["PAGER_PHONE_LIMITER"]>;
+      env.PAGER_ORDER_IP_LIMITER = record as unknown as NonNullable<Env["PAGER_ORDER_IP_LIMITER"]>;
+      env.PAGER_IP_LIMITER = record as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
       const orderId = crypto.randomUUID();
+      const phone = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+      await app.request(`${submitUrl}/status`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9", cookie: `nx_pager=${phone}` },
+        body: JSON.stringify({ orderId }) }, env);
+      expect(keys).toEqual([`check:${phone}:pager-branch`, "check:203.0.113.9:pager-branch"]);
+      // a config without the order limiters keeps the address limit of 15 under its old key
+      keys.length = 0;
+      delete env.PAGER_PHONE_LIMITER; delete env.PAGER_ORDER_IP_LIMITER;
       await app.request(`${submitUrl}/status`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" },
         body: JSON.stringify({ orderId }) }, env);
       expect(keys).toEqual(["order:203.0.113.9:pager-branch"]);
