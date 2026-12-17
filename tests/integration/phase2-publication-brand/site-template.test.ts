@@ -145,16 +145,17 @@ describe("guest page template choice and publication", () => {
 
   it("serves the owner preview in both languages and keeps the route private", async () => {
     for (const lang of ["en", "ar"] as const) {
-      const response = await app.request(`/owner/businesses/tpl/site-template-preview/espresso?lang=${lang}`, { headers: ownerHeaders }, env);
+      const response = await app.request(`/owner/businesses/tpl/site-templates/espresso/preview?lang=${lang}`, { headers: ownerHeaders }, env);
       const html = await response.text();
       expect(response.status).toBe(200);
       expect(html).toContain(espresso.colors.main);
       expect(html).toContain("scrollbar-width:none");
       expect(response.headers.get("cache-control")).toBe("private, no-store");
     }
-    expect((await app.request("/owner/businesses/tpl/site-template-preview/missing", { headers: ownerHeaders }, env)).status).toBe(404);
-    expect((await app.request("/owner/businesses/tpl/site-template-preview/espresso", {}, env)).status).toBe(401);
-    expect((await app.request("/owner/businesses/other/site-template-preview/espresso", { headers: ownerHeaders }, env)).status).toBe(403);
+    expect((await app.request("/owner/businesses/tpl/site-templates/missing/preview", { headers: ownerHeaders }, env)).status).toBe(404);
+    expect((await app.request("/owner/businesses/tpl/site-templates/espresso/preview", {}, env)).status).toBe(401);
+    expect((await app.request("/owner/businesses/other/site-templates/espresso/preview", { headers: ownerHeaders }, env)).status).toBe(403);
+    expect((await app.request("/owner/businesses/tpl/site-template-preview/espresso", { headers: ownerHeaders }, env)).status).toBe(404);
   });
 
   it("publishes the template with its colours, and a classic page byte for byte as before", async () => {

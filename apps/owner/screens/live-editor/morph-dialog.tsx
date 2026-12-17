@@ -1,6 +1,6 @@
 // Owns the morph dialog: a native modal whose window flies from the tapped section's rect and back on close (port of the owner prototype's morphing dialog).
 // Excludes editor content and saving; the parent passes the body, the origin rect (viewport px), and close intent. Motion styles: morph-dialog.css.
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import type { PreviewRect } from "./bridge-messages";
@@ -15,6 +15,8 @@ type Props = {
   onRequestClose: () => void;
   onClosed: () => void;
   children: ReactNode;
+  surfaceStyle?: CSSProperties;
+  dialogStyle?: CSSProperties;
 };
 
 type Parts = { dialog: HTMLDialogElement; surface: HTMLElement; overlay: HTMLElement; content: HTMLElement };
@@ -59,7 +61,7 @@ function clearMotion(parts: Parts) {
   for (const name of ["--tx", "--ty", "--sx", "--sy"]) parts.surface.style.removeProperty(name);
 }
 
-export function MorphDialog({ open, origin, title, locale, onRequestClose, onClosed, children }: Props) {
+export function MorphDialog({ open, origin, title, locale, onRequestClose, onClosed, children, surfaceStyle, dialogStyle }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -149,13 +151,14 @@ export function MorphDialog({ open, origin, title, locale, onRequestClose, onClo
       ref={dialogRef}
       aria-labelledby={titleId}
       className="md-dialog"
+      style={dialogStyle}
       onPointerDown={(event) => { pressedOnBackdrop.current = event.target === event.currentTarget; }}
       onClick={(event) => {
         if (event.target === event.currentTarget && pressedOnBackdrop.current) onRequestClose();
       }}
     >
       <div ref={overlayRef} aria-hidden="true" className="md-overlay" />
-      <div ref={surfaceRef} data-part="surface" className="md-surface">
+      <div ref={surfaceRef} data-part="surface" className="md-surface" style={surfaceStyle}>
         <div ref={contentRef} className="md-content flex min-h-0 flex-1 flex-col">
           <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
             <h2 id={titleId} className="text-base font-semibold tracking-tight">{title}</h2>

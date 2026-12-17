@@ -135,7 +135,7 @@ router.put("/owner/businesses/:businessId/site-template", async (context) => {
   return context.json(await chooseOwnerSiteTemplate(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
 });
 
-router.get("/owner/businesses/:businessId/site-template-preview/:templateId", async (context) => {
+router.get("/owner/businesses/:businessId/site-templates/:templateId/preview", async (context) => {
   const actor = context.get("ownerActor");
   if (!actor) return context.json({ error: "unauthorized" }, 401);
   const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
