@@ -52,7 +52,7 @@ describe("waiter scan page on the static host", () => {
 
     expect((await request("/admin/businesses", "POST", { businessId: "waiter-business", name: "Waiter business", imagePlanTier: "T2" })).status).toBe(201);
     expect((await request("/admin/businesses/waiter-business/pages", "POST", {
-      pageId: "waiter-page", title: "Waiter page", slug: "waiter-cafe", language: "en", templateId: "profile-default", initialProfile: profile,
+      pageId: "waiter-page", title: "Waiter page", slug: "waiter-cafe", language: "en", templateId: "profile-default", initialProfile: profile, businessTypePresetId: "restaurant",
     })).status).toBe(201);
     const catalog = await request(`${base}/catalog`, "PUT", {
       expectedRevision: 1, categories: [{ id: "drinks", title: { en: "Drinks", ar: "مشروبات" } }],
@@ -135,6 +135,24 @@ describe("waiter scan page on the static host", () => {
     expect((await changeTier(2)).republished).toEqual([{ pageId: "waiter-page", republished: true }]);
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter"))!.text()).toBe(html);
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).toContain('"waiter":1');
+
+    // A type without on-site orders (pharmacy: delivery only) has tables nowhere, so tier 2 with a menu still gets no waiter page.
+    expect((await request("/admin/businesses", "POST", { businessId: "shop-business", name: "Shop business", imagePlanTier: "T2" })).status).toBe(201);
+    expect((await request("/admin/businesses/shop-business/pages", "POST", {
+      pageId: "shop-page", title: "Shop page", slug: "shop-pharmacy", language: "en", templateId: "profile-default", initialProfile: profile, businessTypePresetId: "pharmacy",
+    })).status).toBe(201);
+    const shopBase = "/admin/businesses/shop-business/pages/shop-page";
+    const shopCatalog = await request(`${shopBase}/catalog`, "PUT", {
+      expectedRevision: 1, categories: [{ id: "care", title: { en: "Care", ar: "عناية" } }],
+      products: [{ id: "balm", productCode: "balm", title: { en: "Balm", ar: "مرهم" }, options: [], priceMinor: 5000, visible: true, priceVisible: true, categoryIds: ["care"] }],
+    });
+    expect(shopCatalog.status, await shopCatalog.clone().text()).toBe(200);
+    const shopCatalogPublished = await request(`${shopBase}/catalog/publish`, "POST", { expectedRevision: 2 });
+    expect([200, 202], await shopCatalogPublished.clone().text()).toContain(shopCatalogPublished.status);
+    const shopPublished = await request(`${shopBase}/publish`, "POST", { expectedDraftRevision: 1, operationId: "shop-1", idempotencyKey: "shop-1" });
+    expect(shopPublished.status, await shopPublished.clone().text()).toBe(200);
+    expect(await (await PUBLIC_OUTPUT.get("b/shop-pharmacy"))!.text()).not.toContain('"waiter":1');
+    expect(await PUBLIC_OUTPUT.head("b/shop-pharmacy/waiter")).toBeNull();
 
     // The local demo's page (LOCAL_DEMO_PAGE_SLUG) has its waiter page even never published, as on the public demo.
     expect((await request("/admin/businesses", "POST", { businessId: "demo-business", name: "Demo business", imagePlanTier: "T4" })).status).toBe(201);
