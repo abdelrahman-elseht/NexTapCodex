@@ -224,7 +224,8 @@ test("E6 staff session ends mid-form: the setup form keeps its values and says t
 async function tabUntil(page: Page, matches: (label: string) => boolean, limit = 80): Promise<boolean> {
   for (let press = 0; press < limit; press += 1) {
     await page.keyboard.press("Tab");
-    const label = await page.evaluate(() => { const element = document.activeElement as HTMLElement | null; return element ? `${element.getAttribute("aria-label") ?? ""} ${element.textContent ?? ""}`.trim() : ""; });
+    // Past the last control focus leaves the page and rests on <body>, whose text is the whole screen: that is no match.
+    const label = await page.evaluate(() => { const element = document.activeElement as HTMLElement | null; return element && element !== document.body ? `${element.getAttribute("aria-label") ?? ""} ${element.textContent ?? ""}`.trim() : ""; });
     if (matches(label)) return true;
   }
   return false;
