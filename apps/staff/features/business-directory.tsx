@@ -27,7 +27,8 @@ function restoreNewBusinessSetup(): Partial<NewBusinessSetup> {
   } catch { return {}; }
 }
 
-function CreateBusiness() {
+/** `onChanged` runs after each submit that created or finished a business, so the directory above lists it without a reload. */
+function CreateBusiness({ onChanged }: { onChanged: () => void }) {
   const locale = useLocale();
   const [restored] = useState(restoreNewBusinessSetup);
   const [name, setName] = useState(restored.name ?? "");
@@ -58,8 +59,8 @@ function CreateBusiness() {
       return;
     }
     let mainPageReady = pageCreated;
+    let createdBusinessId = businessId;
     try {
-      let createdBusinessId = businessId;
       if (!createdBusinessId) {
         createdBusinessId = `biz-${crypto.randomUUID()}`;
         const result = await staffApi.createBusiness({ businessId: createdBusinessId, name: name.trim(), imagePlanTier: tier });
@@ -99,7 +100,7 @@ function CreateBusiness() {
         : businessId ? locale === "ar" ? "تم إنشاء النشاط، لكن تعذر إعداد الصفحة الرئيسية. أعد المحاولة للمتابعة." : "Business created, but its main page could not be set up. Retry to continue." : message
       );
     }
-    finally { setPending(false); }
+    finally { setPending(false); if (createdBusinessId) onChanged(); }
   }
   return <form className="grid gap-4" onSubmit={submit}>
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-name">{locale === "ar" ? "اسم النشاط التجاري" : "Business name"}<Input id="new-business-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} autoComplete="organization" disabled={Boolean(businessId)} /></label>
@@ -149,6 +150,6 @@ export function BusinessDirectory() {
         </>}
       </AsyncRegion>
     </CardContent></Card>
-    <Card id="new-business"><CardHeader><CardTitle>{ar ? "بدء نشاط تجاري" : "Start a business"}</CardTitle><CardDescription>{ar ? "إنشاء النشاط يتطلب صلاحية التعديل؛ إعداد الصفحة الأولى والقالب يأتيان بعد ذلك." : "Business creation requires edit access. First-page and template setup follow as separate steps."}</CardDescription></CardHeader><CardContent><CreateBusiness /></CardContent></Card>
+    <Card id="new-business"><CardHeader><CardTitle>{ar ? "بدء نشاط تجاري" : "Start a business"}</CardTitle><CardDescription>{ar ? "إنشاء النشاط يتطلب صلاحية التعديل؛ إعداد الصفحة الأولى والقالب يأتيان بعد ذلك." : "Business creation requires edit access. First-page and template setup follow as separate steps."}</CardDescription></CardHeader><CardContent><CreateBusiness onChanged={reload} /></CardContent></Card>
   </div>;
 }
