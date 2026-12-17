@@ -3,6 +3,7 @@
 // its error). The workflow posts that text as its own check run, so results can be read from the GitHub API alone.
 import console from "node:console";
 import process from "node:process";
+import { readFileSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -29,6 +30,11 @@ function walk(suite, file, counts) {
           const more = (result.errors ?? []).slice(1).map((error) => strip(error.message ?? "").split("\n").slice(0, 6).join("\n"));
           const at = result.errors?.find((error) => error.location)?.location;
           message = [message, ...more, at ? `at ${at.file.split("/").pop()}:${at.line}` : ""].filter(Boolean).join("\n").slice(0, 2400);
+          // and what the page showed when it stopped (Playwright's page snapshot), since artifacts cannot be downloaded here
+          const context = (result.attachments ?? []).find((item) => item.name === "error-context" && item.path);
+          let snapshot = "";
+          try { snapshot = context ? readFileSync(context.path, "utf8") : ""; } catch { snapshot = ""; }
+          if (snapshot) message += `\npage at the timeout:\n${snapshot.split("\n").slice(0, 45).join("\n").slice(0, 2400)}`;
         }
         failures.push(`- ${file} › ${test.projectName} › ${spec.title}\n\n  \`\`\`\n  ${message.replace(/\n/g, "\n  ")}\n  \`\`\``);
       }
