@@ -38,12 +38,13 @@ test("J5 guest browses, searches, filters, orders at a table and the staff phone
     await expect.poll(() => page.locator(".product:visible").count()).toBe(0);
     await page.locator("#search").fill("");
     await expect.poll(() => page.locator(".product:visible").count()).toBe(8);
+    // in "All" a category shows 2 items and a SEE MORE button until it is tapped
+    await expect.poll(() => page.locator('.see-more[aria-expanded="false"]:visible').count()).toBeGreaterThan(0);
     const chip = page.locator("#chips button").filter({ hasText: "Bakery" }).first();
     await chip.click();
-    // Bakery has 3 items: 2 show, and SEE MORE shows the third
-    await expect.poll(() => page.locator(".product:visible").count()).toBe(2);
-    await page.locator('.see-more[aria-expanded="false"]:visible').first().click();
+    // a chosen category shows all its items at once (Bakery has 3) and hides SEE MORE
     await expect.poll(() => page.locator(".product:visible").count()).toBe(3);
+    await expect(page.locator(".see-more:visible")).toHaveCount(0);
     await shot(page, SPEC, "03-filter-bakery");
     await page.locator("#chips button").first().click();
 
