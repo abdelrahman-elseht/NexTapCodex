@@ -34,7 +34,7 @@ async function saveBrand(page: Page) {
 async function republishUntil(page: Page, matches: (html: string) => boolean, why: string) {
   await page.goto(`${STAFF_ORIGIN}/business/${BIZ}/profile?pageId=${PAGE}`);
   await page.getByRole("button", { name: "Publish saved draft" }).click();
-  await expect(page.getByText("Request accepted")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Request accepted", { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => matches(await (await page.request.get(`${WORKER}/b/${SLUG}`)).text()), { timeout: 120_000, intervals: [2000], message: why }).toBe(true);
 }
 

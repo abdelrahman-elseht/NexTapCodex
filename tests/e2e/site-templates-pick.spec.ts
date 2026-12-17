@@ -42,9 +42,11 @@ test("1 owner picks espresso: failed save keeps the pick, a triple tap sends one
   await openEditor(page);
   await expectFreshBusiness(page);
 
-  const puts: Array<{ status: number | null }> = [];
-  page.on("request", (request) => { if (isPick(request)) puts.push({ status: null }); });
-  page.on("response", (response) => { if (isPick(response.request())) { const open = puts.find((entry) => entry.status === null); if (open) open.status = response.status(); } });
+  // Keyed by the request itself: the deliberately aborted first PUT never gets a response, so "the first entry still
+  // waiting" would wrongly take the triple tap's 200 and leave the triple tap's own entry at null.
+  const puts: Array<{ request: Request; status: number | null }> = [];
+  page.on("request", (request) => { if (isPick(request)) puts.push({ request, status: null }); });
+  page.on("response", (response) => { const entry = puts.find((item) => item.request === response.request()); if (entry) entry.status = response.status(); });
 
   await openTemplate(page, "espresso");
   await expect(counterOf(page)).toHaveText("2 of 16");
@@ -111,7 +113,7 @@ test("1 owner picks espresso: failed save keeps the pick, a triple tap sends one
   await expect(page.getByRole("status").filter({ hasText: CONTACT_NOTE }), "contact note after reload").toBeVisible();
   await expect(cardSwatch(page, "espresso"), "espresso still marked after reload").toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: `${shots}/06-after-reload.png` });
-  saveJson("pick-owner-flow", "measures", { errorTextAfterFailedSave: errorText, putsAfterTripleTap: triple, dialogOpenAfterSave: dialogStillOpen, stored });
+  saveJson("pick-owner-flow", "measures", { errorTextAfterFailedSave: errorText, putsAfterTripleTap: triple.map((entry) => entry.status), dialogOpenAfterSave: dialogStillOpen, stored });
   expectNoFindings(findings, [/requestfailed: PUT .*site-template/, /console: Failed to load resource/]);
   const video = page.video();
   await page.close();

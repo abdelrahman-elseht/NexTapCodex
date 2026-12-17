@@ -103,6 +103,7 @@ async function routeWrites(page: Page, identity: Record<string, string>) {
  * `delayMs` holds each preview back (slow-network tests); `counter.count` tells how many preview loads were requested.
  */
 export async function routePreview(page: Page, options: { delayMs?: number; counter?: { count: number; urls: string[] } } = {}) {
+  await routeEditorPreview(page);
   await page.route(/https?:\/\/127\.0\.0\.1:4194\/owner\/businesses\/[^/]+\/site-templates\/[^/]+\/preview/, async (route) => {
     const url = new URL(route.request().url());
     if (options.counter) { options.counter.count += 1; options.counter.urls.push(`${url.pathname}${url.search}`); }
@@ -112,6 +113,22 @@ export async function routePreview(page: Page, options: { delayMs?: number; coun
       await route.fulfill({ response: upstream });
     } catch {
       // The dialog moved on to another template (or closed) while this load was in flight: nothing is left to answer.
+    }
+  });
+}
+/**
+ * The live editor's own draft preview iframe (/owner/businesses/:id/pages/:pageId/preview?ui=..) has the same local-only gap:
+ * the dev server forwards the HTML request without the test identity. A real owner's browser sends its session with the
+ * iframe request (same origin), so this is a test-harness route, not an app change. Preview media stays with proxyLocalWorker.
+ */
+async function routeEditorPreview(page: Page) {
+  await page.route(/https?:\/\/127\.0\.0\.1:4194\/owner\/businesses\/[^/]+\/pages\/[^/]+\/preview(\?|$)/, async (route) => {
+    const url = new URL(route.request().url());
+    try {
+      const upstream = await route.fetch({ url: `${WORKER}${url.pathname}${url.search}`, headers: { ...route.request().headers(), ...ownerId } });
+      await route.fulfill({ response: upstream });
+    } catch {
+      // A reload still in flight when the editor replaces the frame or the test ends: nothing is left to answer.
     }
   });
 }
@@ -132,6 +149,8 @@ export async function openEditor(page: Page, options: Parameters<typeof routePre
   await page.goto(editorUrl);
   await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-pages", { timeout: 60_000 });
   await expect(page.locator("[data-template]").first()).toBeVisible({ timeout: 60_000 });
+  // The editor mounts its second (customer view) iframe once its own preview has loaded; iframe baselines are taken after that.
+  await expect(page.getByTestId("live-editor-customer-preview"), "the live editor finished loading its own previews").toHaveCount(1, { timeout: 60_000 });
 }
 export async function setOwnerLanguage(page: Page, lang: Lang) {
   if (await page.evaluate(() => document.documentElement.lang) === lang) return;
@@ -164,8 +183,13 @@ export async function closeDialog(page: Page) {
 /** Waits until the dialog's iframe holds a finished page with text, whatever template it shows. */
 export async function waitPreviewLoaded(page: Page, timeout = 30_000) {
   await expect.poll(() => page.evaluate(() => {
-    const doc = document.querySelector<HTMLIFrameElement>("dialog[open] iframe")?.contentDocument;
-    return Boolean(doc && doc.readyState === "complete" && doc.body && doc.body.textContent?.trim());
+    const frame = document.querySelector<HTMLIFrameElement>("dialog[open] iframe");
+    const doc = frame?.contentDocument;
+    // After Next/Previous the iframe keeps the previous template's finished document until the new one commits, so the
+    // document must be the one the src names (path and query), not just any finished page.
+    const wanted = frame?.getAttribute("src") ?? "";
+    const shown = doc ? `${doc.location.pathname}${doc.location.search}` : "";
+    return Boolean(doc && wanted && shown === wanted && doc.readyState === "complete" && doc.body && doc.body.textContent?.trim());
   }), { timeout, intervals: [100, 200, 400], message: "the preview page never finished loading" }).toBe(true);
 }
 export interface FrameFacts { src: string; primary: string; isWide: boolean; lang: string; dir: string; scrollWidth: number; clientWidth: number }
@@ -228,7 +252,10 @@ export async function boxSizes(locator: Locator) {
 /** One line-count check for price elements, run inside a page: lines = vertical clusters of the element's text rects. */
 export function priceLineReport(): Array<{ text: string; cls: string; lines: number }> {
   const result: Array<{ text: string; cls: string; lines: number }> = [];
-  const candidates = [...document.querySelectorAll<HTMLElement>('[class*="price"]')].filter((element) => /\d/.test(element.textContent ?? "") && element.getClientRects().length > 0);
+  // Leaf price elements only: a container such as .deal-prices stacks the deal price over the struck "was" price by design
+  // (flex column), so its own line count is 2 even when every price in it sits on one line. Its children are measured instead.
+  const selector = '[class*="price"], .deal-was';
+  const candidates = [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => /\d/.test(element.textContent ?? "") && element.getClientRects().length > 0 && !element.querySelector(selector));
   for (const element of candidates) {
     const range = document.createRange();
     range.selectNodeContents(element);
