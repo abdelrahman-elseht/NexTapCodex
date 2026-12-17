@@ -39,6 +39,7 @@ import { OrderLimitsChoice } from "../counter-ring/order-limits-choice";
 import { FeatureLock, lockedTier, usePlanFeatures } from "../plan-features";
 import { ringCopy } from "../counter-ring/copy";
 import { KeepWithinPlan } from "../keep-within-plan";
+import { useTakesTableOrders } from "../table-orders";
 
 type Notice = { text: string; error: boolean };
 type Busy = "connect" | "remove" | "test" | "tables" | "device" | null;
@@ -172,6 +173,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const staffLock = lockedTier(plan, "staffExtras");
   // Until the plan is read, the controls a plan may lock stay hidden (Dec 15: they flashed on a locked tier).
   const planLoading = plan === undefined;
+  // A page without on-site orders has no tables: no table count and no waiter sections (the cashier answers every order).
+  const tables = useTakesTableOrders(businessId, pageId);
 
   // Worker codes become readable sentences; anything else keeps its own message.
   function errorText(e: unknown) {
@@ -320,7 +323,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               >
                 <div className="grid min-w-0 flex-1 gap-1">
                   <DeviceSection locale={locale} device={device} index={index} tableCount={tableCount} busy={busy !== null}
-                    canEdit={!planLoading && ringLock === null} sections={staffLock === null}
+                    canEdit={!planLoading && ringLock === null} sections={staffLock === null && tables !== false}
                     onSave={(value) => changeDevice(device.id, value)} />
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{addedOn}</span>
@@ -342,7 +345,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             );
           })}
         </ul>
-        <SectionNote locale={locale} devices={devices} tableCount={tableCount} />
+        {tables !== false && <SectionNote locale={locale} devices={devices} tableCount={tableCount} />}
       </div>
     );
   }
@@ -398,10 +401,10 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             </>}
           </div>
         </Frame>}
-        <Frame title={sectionCopy(locale).tables}>
+        {tables === true && <Frame title={sectionCopy(locale).tables}>
           {planLoading ? null : staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
             : <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />}
-        </Frame>
+        </Frame>}
         <Frame
           title={t.devices}
           action={!planLoading && ringLock === null &&

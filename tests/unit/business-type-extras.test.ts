@@ -1,5 +1,5 @@
-// Covers the per-type extras added on Dec 17 2026: no bottom bar on one-page types, the footer word, the booking
-// request for salon and clinic, and the product size chart.
+// Covers the per-type extras added on Dec 17 2026: no bottom bar on one-page types, no waiter page without on-site
+// orders, the footer word, the booking request for salon and clinic, and the product size chart.
 import { describe, expect, it } from "vitest";
 import { businessTypeMessages, isBookingType, withBusinessTypeWording } from "../../workers/phase1-foundation/src/domain/business-type-wording";
 import { defaultFooterWord, validateProfileLabels } from "../../workers/phase1-foundation/src/domain/profile-labels";
@@ -10,12 +10,20 @@ import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/s
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 
 const palette = { primary: "#491024", secondary: "#D7AD58" };
-const withPreset = (id: "clinic" | "salon" | "restaurant") => ({ ...northsideDemoProfile, presentation: { preset: getBusinessTypePreset(id)!, palette } });
+const withPreset = (id: "clinic" | "salon" | "restaurant" | "pharmacy") => ({ ...northsideDemoProfile, presentation: { preset: getBusinessTypePreset(id)!, palette } });
 
 describe("one-page business types", () => {
   it("hide the bottom bar when there is no catalog and keep it otherwise", () => {
     expect(renderSitePage(withPreset("clinic"))).toContain('<nav hidden class="tabbar"');
     expect(renderSitePage(withPreset("restaurant"))).not.toContain('<nav hidden class="tabbar"');
+  });
+});
+
+describe("table-only features", () => {
+  it("leave the waiter page out of a page without on-site orders and keep it on a restaurant", () => {
+    expect(renderSitePage({ ...withPreset("pharmacy"), waiterScan: true })).not.toContain('"waiter":1');
+    expect(renderSitePage({ ...withPreset("salon"), waiterScan: true })).not.toContain('"waiter":1');
+    expect(renderSitePage({ ...withPreset("restaurant"), waiterScan: true })).toContain('"waiter":1');
   });
 });
 

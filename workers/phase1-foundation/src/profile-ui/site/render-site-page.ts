@@ -197,9 +197,12 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   const copy = Object.keys(ownCopy).length ? { ...(language === "ar" ? SITE_COPY_AR : {}), ...ownCopy } : language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
   const settings = siteCartSettings(model);
+  // The waiter page reads table orders only: a page without on-site orders (a shop, a salon) has none, and its pager
+  // is answered by the cashier alone (owner, Dec 17 2026). The group order already needs on-site (cart.js).
+  const takesTableOrders = settings.orderModes.some((mode) => mode.id === "dine_in");
   // The business's own currency (EGP when the owner has not chosen one), shown in the page language; never the demo's.
   const currencyCode = isPageCurrency(model.currency) ? model.currency : DEFAULT_PAGE_CURRENCY;
-  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}), ...(model.waiterScan ? { waiter: 1 as const } : {}) };
+  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}), ...(model.waiterScan && takesTableOrders ? { waiter: 1 as const } : {}) };
   if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug, ...owner };
   return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath, language), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug, ...owner };
 }
