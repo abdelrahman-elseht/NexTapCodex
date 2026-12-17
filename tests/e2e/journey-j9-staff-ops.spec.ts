@@ -113,7 +113,7 @@ test("J9 archive hides the guest page and the directory entry, restore brings bo
   expect(restored.status, restored.text).toBeLessThan(300);
   await expect.poll(async () => (await request.get(`${WORKER}/b/${cafe.slug}`)).status(), { timeout: 30_000, intervals: [1000] }).toBe(200);
   await openGuest(page, cafe.slug);
-  await expect(page.locator(".site-hero-name")).toContainText(cafe.name);
+  await expect(page.locator(".site-hero-name")).toHaveAccessibleName(cafe.name); // two-line hero: the heading name keeps the space
   await shot(page, SPEC, "07-restored-guest-page");
   const back = await staff.get<{ businesses: unknown[] }>(`/admin/businesses?search=${encodeURIComponent(cafe.name)}`);
   expect(back.json.businesses.length).toBe(1);
