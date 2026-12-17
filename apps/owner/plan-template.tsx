@@ -86,6 +86,8 @@ export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; 
     try {
       const brand = await chooseOwnerTemplate(businessId, selected.id, options.brand.revision);
       setOptions({ canChooseTemplate: false, brand: { ...options.brand, ...brand, ownerTemplateChosenAt: brand.ownerTemplateChosenAt ?? new Date().toISOString() } });
+      setGroup(selected.group);
+      setSelected(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t.saveFailed);
       if (failure instanceof OwnerConflictError) setAttempt((value) => value + 1);

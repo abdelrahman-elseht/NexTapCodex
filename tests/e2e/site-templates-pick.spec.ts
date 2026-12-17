@@ -81,13 +81,11 @@ test("1 owner picks espresso: failed save keeps the pick, a triple tap sends one
   const triple = puts.slice(putsBefore);
   expect(triple.map((entry) => entry.status), "PUT requests sent by the triple tap and their answers").toEqual([200]);
   await expect(dialogOf(page).getByRole("alert"), "no error shown after the successful save").toHaveCount(0);
+  // Owner brief A: a successful pick closes the dialog (with the morph close motion) and focus returns to the swatch that opened it.
+  await expect(dialogOf(page), "the dialog closes after a successful 'Use this template'").toHaveCount(0, { timeout: 10_000 });
   const dialogStillOpen = await dialogOf(page).count();
-  expect.soft(dialogStillOpen, "owner brief A: the dialog closes after 'Use this template' (apps/owner/plan-template.tsx choose() only updates the options)").toBe(0);
-  if (dialogStillOpen > 0) {
-    await expect(dialogOf(page).getByRole("status").filter({ hasText: CONTACT_NOTE }), "dialog shows the contact note in place of the button").toBeVisible();
-    await page.screenshot({ path: `${shots}/03-dialog-after-save.png` });
-    await closeDialog(page);
-  }
+  await expect(cardSwatch(page, "espresso"), "focus returns to the espresso swatch after the dialog closes").toBeFocused();
+  await page.screenshot({ path: `${shots}/03-card-right-after-save.png` });
 
   // Step: chosen state on the card, view-only browsing, API agrees.
   await expect(page.getByRole("status").filter({ hasText: CONTACT_NOTE }), "contact note on the card").toBeVisible();
