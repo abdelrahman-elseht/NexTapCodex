@@ -258,6 +258,9 @@ test("S-d odd input: long, mixed, emoji and RTL names and extreme prices either 
   await openGuest(page, cafe.slug);
   await tab(page, 1).click();
   await expect(page.locator(".product").first()).toBeVisible({ timeout: 15_000 });
+  // measured at rest: the menu page slides in from beside the screen for 900 ms (shell.js), and a card read mid-slide is still off screen
+  await expect(tab(page, 1)).toHaveAttribute("aria-current", "page");
+  await page.waitForFunction(() => !(window as Window & { __pageSlide?: boolean }).__pageSlide, undefined, { timeout: 10_000 });
   const fit = await page.evaluate(() => {
     const width = window.innerWidth;
     const out = [...document.querySelectorAll<HTMLElement>(".product")].map((card) => card.getBoundingClientRect()).filter((box) => box.right > width + 1 || box.left < -1);
