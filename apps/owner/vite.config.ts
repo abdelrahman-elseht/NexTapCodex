@@ -15,7 +15,15 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("../../", import.meta.url)) },
   },
-  server: { proxy: createLocalWorkerProxy() },
+  // The photo compressor's Web Worker (workers/phase1-foundation/src/browser-media) is started by URL, so the dev server
+  // serves it outside the import graph; apps/owner has its own package.json, so Vite's default allow list stops there.
+  // Listing the allow list replaces the default, so the app folder and the shared node_modules stay on it. Dev only: the
+  // build bundles the worker.
+  server: {
+    proxy: createLocalWorkerProxy(),
+    fs: { allow: [root, fileURLToPath(new URL("../../node_modules", import.meta.url)),
+      fileURLToPath(new URL("../../workers/phase1-foundation/src/browser-media", import.meta.url))] },
+  },
   // Pre-bundling moves @jsquash/avif away from its .wasm file, so the AVIF encoder would load HTML instead.
   optimizeDeps: { exclude: ["@jsquash/avif"] },
   worker: { format: "es" },
