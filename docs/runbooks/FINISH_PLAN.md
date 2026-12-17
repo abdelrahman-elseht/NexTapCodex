@@ -128,15 +128,47 @@ run at a time. The orchestrator reruns the gate and reads the diff before mergin
 - Gates at `j10-tpl-int` after these merges: types, lint, architecture, docs, file budget, encoding, stories, 10/10
   customer-view; Vitest 1852 passed, 2 skipped; the only failures on a machine without Chromium are the 3 browser files
   (`public-journeys`, `staff-locale`, `owner-photo-slots`), which run on GitHub (`[vitest:...]`).
-- Open in slice 2: J2 (E2E worker lacks the invitation key), J5, J8 republish of "Collect N stamps", E6 draft lost on
-  401, E7, E8, E10 back button, S-a 24 of 100 products visible, S-c, S-e; J6 expects a lock after 3 wrong PINs, the
-  server locks after 5 (`CASHIER_PIN_TRIES`). Dedupe limiter answers 429 to a retry of an order that went through.
+- Status and cancel checks follow the order rule (owner decision 2026-12-17): per phone 6 a minute (`check:` keys on
+  `PAGER_PHONE_LIMITER`), ceiling 45 a minute per guest address and page; older configs keep the IP limit of 15. Old
+  code fails 3 of the 4 new tests in `phase1-pager-phone-limit.test.ts`; Vitest 1857 passed (a5d4edc).
+- Journey spec fixes on `j10-journey-fix` (test-side only, evidence in the E2E results check run of each commit):
+  J2 2/2 (the E2E worker gets the invitation key; the spec sends the grant revision the invite answers with);
+  J5 8/8 (2 items per category show until SEE MORE, `catalog.js` PREVIEW_COUNT; the forgiving search finds "latte"
+  for "flat", so it searches "flat white"); F1 passes (a price's text boxes are grouped into lines by shared height:
+  the 0.8em currency starts lower on the same line); S-a opens every SEE MORE before counting 100 items; S-a and S-c
+  add through the item window (a card's + opens it, as on base 25e413a; Add to cart rests after a tap on purpose).
+- App items left for the owner (not regressions, all present on base 25e413a): E8 "Order together" (`.cart-group`,
+  48 px design) is 39 px at 320 px because the page is zoomed to the screen (320/390); E10 Back from the item window
+  leaves the page; E6 the owner app leaves the add-product form when the session ends, so typed text is lost;
+  J8 republish of "Collect N stamps"; J6 lock after 3 or 5 wrong PINs (server 5, `CASHIER_PIN_TRIES`).
+- Still open in slice 2: E7 and S-b time out in `signInCashier` (`tests/e2e/journey-cashier.ts`): the "Who is at the
+  counter?" list shows (d9ede3a proves it), but the click on the cashier's name never lands. Both send an order
+  before the counter phone opens; J6, which signs in first, passes. Find out whether the ring overlay or a stale cashier
+  list is in the way (`apps/owner/counter-ring/counter-ring-host.tsx`, `apps/owner/screens/counter/cashier-app.tsx`)
+  before deciding harness or app. S-e times out too (stress spec line ~331). Staff catalog route 101st product
+  (`invalid_request`); dedupe limiter answers 429 to a retry of an order that went through.
+
+## Branch state when the cloud run stopped (2026-12-17 22:50 Cairo)
+
+- `j10-tpl-int` (this commit): everything verified so far, incl. per-phone order and status limits and slice 4.
+- `j10-journey-fix` d9ede3a: spec and harness fixes only (J2, J5, F1, S-a, S-c, E2E summary shows timeouts and the
+  page snapshot). Verified on GitHub per commit; not merged yet. Merge it after E7/S-b are settled. If
+  `j10-business-presets` is merged first, J5's Bakery step changes: a chosen category then shows all 3 items at once.
+- `j10-business-presets` 44aae7f (owner-approved scope, 6 commits on b06a078): verify like any slice (Vitest, gates,
+  customer-view 10/10, browser files on GitHub) and merge.
+- `j10-perf-3g` b58bc14: 3G review workflow, 2 commits, not merged; review and merge if it still fits.
+- `j10-asset-map`, `j10-check-limit`, `j10-phone-limit`, `j10-photo-fix`, `j10-fix-api`, `j10-fix-pin`: merged.
+- Then slice 5 freeze (CSS option a2, see Slice 5 prep), slices 7-9, then ask the owner before staging.
 - Slice 5 prep: CSS budgets pass if each app scans only the files it ships (staff 16,457 of 16,613; owner 15,036 of
   20,806), no visual change; not yet built.
 
 ## Owner decisions needed
 
 - ~~S-b: the order limit for guests on one café Wi-Fi~~ decided 2026-12-17: per phone, see Progress.
-- J6: lock the cashier after 3 or 5 wrong PINs (server: 5). E6, E10 and J8 behaviour (see Progress).
+- J6: lock the cashier after 3 or 5 wrong PINs (server: 5).
+- E8: "Order together" is 39 px tall on a 320 px phone (48 px design, page zoomed 320/390). Make it taller, or accept.
+- E10: Back from the item window leaves the page. Make Back close the window, or accept.
+- E6: when the owner's session ends mid-edit, the add-product form closes and typed text is lost. Keep a draft, or accept.
+- J8: changing loyalty settings does not republish "Collect N stamps" on the page.
 - Cloudflare account access, secrets and the Resend sender domain for staging and production.
 - Production hostname and when to switch traffic.
