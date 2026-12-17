@@ -84,6 +84,34 @@ describe("owner catalog definitions and custom fields contract", () => {
     }
   });
 
+  it("answers 409 catalog_id_taken, not 500, when an item or category id is already used by another page's menu", async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO businesses(id,name,plan_tier,created_at,updated_at) VALUES('b2','Other','T2','now','now')"),
+      env.DB.prepare("INSERT INTO business_pages(id,business_id,title,slug,language,created_at,updated_at) VALUES('p2','b2','Other','other','en','now','now')"),
+      env.DB.prepare("INSERT INTO page_catalogs(page_id,revision,updated_at) VALUES('p2',1,'now')"),
+      env.DB.prepare(`INSERT INTO catalog_products(id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position)
+        VALUES('item-1','p2','P001','{"en":"Espresso"}','[]',4500,1,1,0)`),
+      env.DB.prepare(`INSERT INTO catalog_categories(id,page_id,title_json,position) VALUES('cat-1','p2','{"en":"Coffee"}',0)`),
+    ]);
+    const product = { id: "item-1", productCode: "P001", title: { en: "Espresso", ar: "إسبريسو" }, options: [], priceMinor: 4500,
+      visible: true, priceVisible: true };
+    const put = (body: unknown) => app.request("/owner/businesses/b/pages/p/catalog", { method: "PUT", headers, body: JSON.stringify(body) }, env);
+
+    const productTaken = await put({ expectedRevision: 1, products: [product] });
+    expect(productTaken.status).toBe(409);
+    expect(await productTaken.json()).toMatchObject({ error: "catalog_id_taken" });
+    const categoryTaken = await put({ expectedRevision: 1, categories: [{ id: "cat-1", title: { en: "Coffee", ar: "القهوة" } }],
+      products: [{ ...product, id: "own-item", categoryIds: ["cat-1"] }] });
+    expect(categoryTaken.status).toBe(409);
+    expect(await categoryTaken.json()).toMatchObject({ error: "catalog_id_taken" });
+    expect(await env.DB.prepare("SELECT revision FROM page_catalogs WHERE page_id='p'").first()).toMatchObject({ revision: 1 });
+
+    // The page's own ids are free to save again (the save replaces its own rows).
+    const own = await put({ expectedRevision: 1, products: [{ ...product, id: "own-item" }] });
+    expect(own.status).toBe(200);
+    expect((await put({ expectedRevision: 2, products: [{ ...product, id: "own-item" }] })).status).toBe(200);
+  });
+
   it("lets the owner pick an active palette once on any tier, then only staff change it", async () => {
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO profile_palettes

@@ -345,6 +345,7 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
   const entitlement = await requireCatalog(db, input.businessId);
   await validateCustomFieldValues(db, input.businessId, input.products);
   await validateImageOwnership(db, input.businessId, input.pageId, catalogImageIds(input), entitlement.maxPageImages);
+  await assertCatalogIdsFree(db, input);
   const catalog = await db.prepare(`SELECT pc.revision FROM page_catalogs pc
     JOIN business_pages bp ON bp.id = pc.page_id
     WHERE pc.page_id = ? AND bp.business_id = ? AND bp.deleted_at IS NULL`)
@@ -489,6 +490,16 @@ async function validateImageOwnership(
   const unique = new Set((existing.results ?? []).map((row) => row.media_asset_id));
   for (const id of ids) unique.add(id);
   await assertImageLimit(db, pageId, unique.size, maxPageImages);
+}
+
+/** Item and category ids are table-wide primary keys, so an id another page's menu holds would fail the save batch with a
+ *  constraint error (a 500). The owner app makes random UUIDs; any other client gets this 409 instead. */
+async function assertCatalogIdsFree(db: D1Database, input: CatalogInput): Promise<void> {
+  const taken = await db.prepare(`SELECT 1 FROM catalog_products WHERE page_id <> ? AND id IN (SELECT value FROM json_each(?))
+    UNION ALL SELECT 1 FROM catalog_categories WHERE page_id <> ? AND id IN (SELECT value FROM json_each(?)) LIMIT 1`)
+    .bind(input.pageId, JSON.stringify(input.products.map((product) => product.id)),
+      input.pageId, JSON.stringify((input.categories ?? []).map((category) => category.id))).first();
+  if (taken) throw new DomainError("catalog_id_taken", 409);
 }
 
 async function requireCatalog(db: D1Database, businessId: string) {
