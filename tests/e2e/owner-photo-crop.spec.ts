@@ -1,6 +1,6 @@
 ﻿// Owner photo upload through the live editor: pick a file, adjust the crop, confirm, then check the request and the customer preview.
 // Uses synthetic local owner data only. The 3000x2000 source JPEG is made at runtime from a sample PNG (canvas in the page).
-import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { expect, test, type ConsoleMessage, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { proxyLocalWorker } from "./local-worker";
 import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
@@ -119,9 +119,7 @@ test.describe("owner cover photo crop and upload", () => {
     await page.screenshot({ path: `${evidenceDir}/${info.project.name}-crop-after.png` });
     await collectText(page, seenText);
 
-    const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"));
-    await second.getByRole("button", { name: "Confirm" }).click();
-    const response = await uploaded;
+    const response = await uploadAfter(page, () => second.getByRole("button", { name: "Confirm" }).click());
     expect(response.status()).toBe(201);
     const asset = (await response.json()) as { id: string; companionAssetId?: string | null };
     expect(posts.length, "one POST per confirm").toBe(1);
@@ -181,9 +179,7 @@ test.describe("owner cover photo crop and upload", () => {
     await expect(windowCrop).toBeVisible();
     await expectCropFrame(windowCrop, "item-window", mobile);
     expect(posts.length, "no upload before the window crop is confirmed").toBe(0);
-    const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"));
-    await windowCrop.getByRole("button", { name: "Confirm" }).click();
-    expect((await uploaded).status()).toBe(201);
+    expect((await uploadAfter(page, () => windowCrop.getByRole("button", { name: "Confirm" }).click())).status()).toBe(201);
     expect(posts.length).toBe(1);
     const parts = multipartParts(posts[0]!);
     const photo = parts.find((part) => part.name === "photo");
@@ -222,6 +218,27 @@ async function openLiveEditor(page: Page) {
   await expect(page.getByText("Saved privately")).toBeVisible({ timeout: 20_000 });
   // The preview's editor bridge marks sections with "Edit" pills once it is running; clicks before that are not handled.
   await expect(page.frameLocator('[data-testid="live-editor-preview"]').locator(".nextap-editor-pill").first()).toBeAttached({ timeout: 20_000 });
+}
+
+// Runs the action that starts an upload and returns the media POST's response. When none comes (the photo is still
+// being prepared, or preparing failed), the error names what the owner sees and what the page logged, to read on CI.
+async function uploadAfter(page: Page, action: () => Promise<void>): Promise<Response> {
+  const logged: string[] = [];
+  const onConsole = (message: ConsoleMessage) => { if (message.type() === "error" || message.type() === "warning") logged.push(`${message.type()}: ${message.text()}`); };
+  const onError = (error: Error) => logged.push(`pageerror: ${error.message}`);
+  page.on("console", onConsole);
+  page.on("pageerror", onError);
+  const uploaded = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/media"), { timeout: 40_000 });
+  try {
+    await action();
+    return await uploaded;
+  } catch (error) {
+    const shown = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 600);
+    throw new Error(`No media upload response. Page text: ${shown}\nPage log: ${logged.join(" | ").slice(0, 1500)}`, { cause: error });
+  } finally {
+    page.off("console", onConsole);
+    page.off("pageerror", onError);
+  }
 }
 
 // A large camera-like JPEG (3000x2000) drawn from a sample PNG on a canvas in the test page; no file outside the repo.
