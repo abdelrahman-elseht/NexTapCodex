@@ -7,7 +7,7 @@ import {
   CARD_PHOTOS, createCafe, evidenceDir, hasHorizontalScroll, isPhoneProject, MOBILE, menuDraft, openOwner, ownerApi, ownerRoute, record, republish, saveCatalog, shot, staffApi, uid, uploadPhoto, WORKER,
 } from "./journey-helpers";
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
-import { cartBadge, openGuest, sendGuestOrder, stampText, tab, waitReady } from "./journey-guest";
+import { cartBadge, openGuest, openItem, sendGuestOrder, stampText, tab, waitReady } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
 
 const SPEC = "journey-stress";
@@ -112,9 +112,17 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   const searchMs = Date.now() - searchStart;
   await page.locator("#search").fill("");
   await expect.poll(() => page.locator(".product:visible").count()).toBeGreaterThanOrEqual(100);
-  const adds = page.locator(".product-add:not(.product-sold)");
+  // a card's + opens the item window like the card itself (no quick add, also on base 25e413a): each line is the
+  // window's Add to cart, then the window is closed
+  const adds = page.locator(".product:visible:has(button.product-add)");
   const addable = await adds.count();
-  for (let index = 0; index < 50; index += 1) await adds.nth(index).click({ force: true });
+  for (let index = 0; index < 50; index += 1) {
+    await adds.nth(index).click();
+    await page.locator("dialog.sheet-dialog[open]").waitFor({ timeout: 10_000 });
+    await page.locator("#add-cart").click();
+    await page.locator("#sheet-close").click();
+    await expect(page.locator("dialog.sheet-dialog[open]")).toHaveCount(0, { timeout: 10_000 });
+  }
   await tab(page, 2).click();
   const lines = await page.locator("#cart-items .cart-item").count();
   const badge = await cartBadge(page);
@@ -189,9 +197,12 @@ test("S-c rapid taps: ten add taps are ten items, a double tap on Send is one or
     // ten add taps
     await openGuest(page, cafe.slug);
     await tab(page, 1).click();
-    const add = page.locator('.product[aria-label^="Espresso"] .product-add').first();
-    await add.scrollIntoViewIfNeeded();
-    for (let tap = 0; tap < 10; tap += 1) await add.click({ force: true, delay: 0 });
+    // a card's + opens the item window (no quick add, also on base 25e413a), and Add to cart rests for a moment after a
+    // tap on purpose (catalog.js), so the rapid taps are the quantity's +: 9 taps make 10, and Add puts 10 in the cart
+    await openItem(page, "Espresso");
+    for (let tap = 0; tap < 9; tap += 1) await page.locator("#qty-plus").click({ delay: 0 });
+    await page.locator("#add-cart").click();
+    await page.locator("#sheet-close").click();
     await expect.poll(() => cartBadge(page), { timeout: 10_000 }).toBe("10");
     // a double tap on Send
     await tab(page, 2).click();
