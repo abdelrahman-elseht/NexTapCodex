@@ -197,12 +197,21 @@ test.describe("owner cover photo crop and upload", () => {
 // Same owner setup as owner-full-journey.spec.ts: discover the business and page, open the workspace, then the live editor.
 async function openLiveEditor(page: Page) {
   await page.goto(`${ownerOrigin}/`);
-  await expect(page.getByTestId("owner-discovery")).toBeVisible();
-  await page.getByRole("button", { name: "Choose business" }).click();
-  await page.getByRole("menuitem", { name: /Synthetic Local Business/ }).click();
-  await page.getByRole("button", { name: "Choose page" }).click();
-  await page.getByRole("menuitem", { name: /Synthetic Profile/ }).click();
-  await page.getByRole("button", { name: "Open workspace" }).click();
+  // An owner with one business and one page goes straight to the overview (fresh CI database); with more, they choose.
+  const chooseBusiness = page.getByRole("button", { name: "Choose business" });
+  const choosePage = page.getByRole("button", { name: "Choose page" });
+  const overview = page.locator('[data-testid="owner-main"][data-page="owner-overview"]');
+  await expect(chooseBusiness.or(choosePage).or(overview).first()).toBeVisible({ timeout: 20_000 });
+  // The redirect follows the discovery answer within a render; a chooser still shown after 3 s needs the owner's choice.
+  if (!(await overview.waitFor({ timeout: 3_000 }).then(() => true, () => false))) {
+    if (await chooseBusiness.isVisible()) {
+      await chooseBusiness.click();
+      await page.getByRole("menuitem", { name: /Synthetic Local Business/ }).click();
+    }
+    await choosePage.click();
+    await page.getByRole("menuitem", { name: /Synthetic Profile/ }).click();
+    await page.getByRole("button", { name: "Open workspace" }).click();
+  }
   await expect(page).toHaveURL(/\/owner\/businesses\/biz-test-001\/pages\/page-test-001\/overview$/);
   await expect(page.getByTestId("owner-main")).toHaveAttribute("data-page", "owner-overview", { timeout: 20_000 });
   await page.goto(liveEditorUrl);
