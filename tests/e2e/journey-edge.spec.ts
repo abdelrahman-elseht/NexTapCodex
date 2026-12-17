@@ -177,7 +177,7 @@ test("E5 an invalid or expired invitation link says so, can be retried, and neve
 });
 
 // ------------------------------------------------------------------ E6
-test("E6 the owner's session ends mid-edit: the save is refused clearly, nothing is lost from the form, the page stays usable", async ({ page, request }) => {
+test("E6 the owner's session ends mid-edit: the save is refused, the sign-in screen shows (the form closes and typed text is lost, as accepted), the page stays usable", async ({ page, request }) => {
   test.slow();
   const cafe = await createCafe(request, { tier: 2, menu: 3, name: `Session Owner ${uid()}` });
   await openOwner(page, ownerRoute(cafe, "catalog"));

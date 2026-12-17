@@ -71,6 +71,8 @@ test("J8 order history lists the received orders and the CSV file holds the same
     await expect(notice).toContainText(/Not downloaded on this/);
     await shot(page, SPEC, "01-order-history-and-notice");
 
+    // The app counts a download as "last downloaded" only when it holds every order since the previous one; the default "Today" range does not on a first download, so pick "All kept".
+    await page.getByRole("button", { name: "All kept" }).click();
     const downloading = page.waitForEvent("download");
     await page.locator('[data-quick-action="export-csv"]').click();
     const download = await downloading;
