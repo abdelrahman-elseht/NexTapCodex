@@ -108,8 +108,35 @@ run at a time. The orchestrator reruns the gate and reads the diff before mergin
 9. **Production release.** Done line: hostname, TLS, cache/purge and smoke checks pass before any traffic change.
    Owner authorizes DNS and timing.
 
+## Progress (2026-12-17, cloud orchestrator on `j10-tpl-int`)
+
+- Slice 1 done: E2E classified on base 25e413a and on the fix branch (78 harness, 1 environment, 6 app, 0 regressions).
+  The E2E summary now finds its JSON reports (`PLAYWRIGHT_JSON_OUTPUT_FILE` in `e2e-j10.yml`).
+- Slice 2 in part: S-a 101st product answers `catalog_product_limit` on the owner route (staff route still
+  `invalid_request`); J9/E4 read the business revision from the overview; J6 counter proxy sends the Worker's origin;
+  S-d measures after the tab slide. Missing guest scripts `sent-order.js` and `group-cart.js` added to the published
+  asset map (unit test derives the list from `lazy-loader.js`; before 1 failed, after 34/34).
+- S-b done (owner decision 2026-12-17, option 1): orders are limited per phone ID (`nx_pager` cookie) 6 a minute, with a
+  ceiling of 45 a minute per guest address and page and 60 a minute per page (`PAGER_PHONE_LIMITER`,
+  `PAGER_ORDER_IP_LIMITER`, `PAGER_ORDER_PAGE_LIMITER`). Wi-Fi form, order status/cancel and loyalty card keep 15/30.
+  Evidence: `tests/integration/phase1-pager-phone-limit.test.ts` (30 guests on one address: 15 before, 30 after).
+  A production config needs the same three bindings.
+- Slice 4 done: sweep `tests/fixtures/photo-samples/measurements/all-{before,after}-slice4.tsv` (141 rows): SSIM 0.95
+  on 134 (was 129), degraded 6 (was 11), 0 files bigger, 0 over 25 KB, median 276 to 198 ms, p95 3477 to 2000 ms.
+  The owner dev server now serves the compressor's Web Worker (`apps/owner/vite.config.ts` fs.allow, dev only);
+  crop spec 4/4 on GitHub, photo Vitest browser files 47/47. Compression stays in the owner's browser.
+- Gates at `j10-tpl-int` after these merges: types, lint, architecture, docs, file budget, encoding, stories, 10/10
+  customer-view; Vitest 1852 passed, 2 skipped; the only failures on a machine without Chromium are the 3 browser files
+  (`public-journeys`, `staff-locale`, `owner-photo-slots`), which run on GitHub (`[vitest:...]`).
+- Open in slice 2: J2 (E2E worker lacks the invitation key), J5, J8 republish of "Collect N stamps", E6 draft lost on
+  401, E7, E8, E10 back button, S-a 24 of 100 products visible, S-c, S-e; J6 expects a lock after 3 wrong PINs, the
+  server locks after 5 (`CASHIER_PIN_TRIES`). Dedupe limiter answers 429 to a retry of an order that went through.
+- Slice 5 prep: CSS budgets pass if each app scans only the files it ships (staff 16,457 of 16,613; owner 15,036 of
+  20,806), no visual change; not yet built.
+
 ## Owner decisions needed
 
-- S-b: the order limit for guests on one café Wi-Fi, after slice 2 shows the measured numbers and options.
+- ~~S-b: the order limit for guests on one café Wi-Fi~~ decided 2026-12-17: per phone, see Progress.
+- J6: lock the cashier after 3 or 5 wrong PINs (server: 5). E6, E10 and J8 behaviour (see Progress).
 - Cloudflare account access, secrets and the Resend sender domain for staging and production.
 - Production hostname and when to switch traffic.

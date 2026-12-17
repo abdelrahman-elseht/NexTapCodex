@@ -20,6 +20,9 @@ IN FLIGHT WHEN HANDED OVER (local agents on the owner's PC; their commits may ha
 If a branch is not on the remote, that work did not reach you: redo it from these notes.
 Branch tips on GitHub at handover: j10-tpl-fix c0cfd06 (4 commits: J3 checks, staff directory lists a new business without reload, J1/J5/J9 hero-name checks, guest checks follow the design). j10-photo-q 4921cb7 (2f72b2b is the unreviewed WIP quality-search change; 4921cb7 adds the 14 sample PNGs and the recorded sweeps in tests/fixtures/photo-samples so the photo tests run on Linux; the owner-photo-crop E2E spec still expects a generated JPEG at an E: path).
 
+STATE AFTER THE CLOUD RUN (2026-12-17): `j10-tpl-int` has the API, PIN, asset-map, photo (slice 4) and per-phone
+order limit (S-b) fixes merged and verified; see FINISH_PLAN.md "Progress" for numbers and what is still open.
+
 NEXT
 1. Merge the finished branches into j10-tpl-int after verifying (tests + diff).
 2. Haiku runs every journey and template spec once (one at a time) and reports; fix what remains in small slices.
