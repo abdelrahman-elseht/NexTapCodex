@@ -1,6 +1,6 @@
 <!-- Paste-ready brief for a cloud orchestrator with GitHub access only (2026-12-17). Current state lives in CLAUDE_ORCHESTRATOR_HANDOFF.md. -->
 
-Continue the NexTap Cloudflare rebuild as orchestrator, working on your own cloud machine (Linux). Repo: github.com/abdelrahman-elseht/NexTapCodex. Start from branch `j10-tpl-int` @1db301c (pushed from the owner's PC; it has everything on `claude/project-thread-yl8kz5` plus the work below). Read docs/runbooks/FINISH_PLAN.md first (agreed audit, regressions, Phase 3 status and the ordered slices to production; it supersedes the NEXT list below where they differ), then docs/runbooks/CLAUDE_ORCHESTRATOR_HANDOFF.md section 3 (lanes) and AGENTS.md; do not re-derive what is below.
+Continue the NexTap Cloudflare rebuild as orchestrator, working on your own cloud machine (Linux). Repo: github.com/abdelrahman-elseht/NexTapCodex. Start from branch `j10-tpl-int` (first pushed from the owner's PC at 1db301c; it has everything on `claude/project-thread-yl8kz5` plus the work below). Read docs/runbooks/FINISH_PLAN.md first (agreed audit, regressions, Phase 3 status and the ordered slices to production; it supersedes the NEXT list below where they differ), then docs/runbooks/CLAUDE_ORCHESTRATOR_HANDOFF.md section 3 (lanes) and AGENTS.md; do not re-derive what is below.
 
 OWNER PRIORITIES (2026-12-17)
 - No regressions and no needless bugs; stay on track, no new scope. Things worked on cloud/staging; most failures this week came from the owner's local Windows setup (CRLF line endings, a damaged node_modules package, a test proxy that sent the browser's origin) or from the new specs themselves. For every failure, decide with evidence: spec/test harness, environment, or app. Fix it there; never weaken a check.
@@ -8,7 +8,7 @@ OWNER PRIORITIES (2026-12-17)
 - Testing rule: Sonnet (high) WRITES E2E specs; Haiku (high) only RUNS them and reports with evidence; fixes go to Opus (medium) or Sonnet. One Playwright run at a time (ports 4193/4194/8787). Verify every agent's work yourself before merging (rerun the tests, read the diff); never trust a self-report.
 - Ask the owner before pushing to `claude/project-thread-yl8kz5` (staging builds from it) or anything outward-facing.
 
-STATE OF j10-tpl-int (tip 1db301c, plus whatever was pushed after it)
+STATE OF j10-tpl-int AT THE FIRST HANDOVER (tip 1db301c; history, superseded by the state section below)
 - Guest page templates done and verified: 16-template catalog + renderer (S1), migration 0049 + owner one-time pick + staff select (S2/S4/S5), price/tint fixes (S3), F1 quick actions below the gold band with no update text, R1 picker (group tabs, one morph dialog for all 16, "N of 16", pinned Use button). Template fixes: dialog closes after "Use this template", loading skeleton while the preview loads, 44 px tabs and Use button, staff Open preview link console error fixed. All 27 template E2E tests pass; classic page vs base 25e413a: only F1's intended quick-row move differs; slow-3G first paint +1.4 % EN / -0.1 % AR.
 - E2E specs: tests/e2e/journey-*.spec.ts (J1-J10, edge E1-E10, stress S-a..S-e; 6 fixme stubs need camera/audio/analytics) and tests/e2e/site-templates-*.spec.ts.
 - Fixed: catalog save 500 when an item/category id is used by another page (now 409 catalog_id_taken; helper uses per-café ids); E2E proxy sends same-origin headers (was 403 on every owner/staff save); .gitattributes `* text=auto eol=lf`; Vitest suite fully green (260/260 files, 1845 tests).
@@ -20,14 +20,12 @@ IN FLIGHT WHEN HANDED OVER (local agents on the owner's PC; their commits may ha
 If a branch is not on the remote, that work did not reach you: redo it from these notes.
 Branch tips on GitHub at handover: j10-tpl-fix c0cfd06 (4 commits: J3 checks, staff directory lists a new business without reload, J1/J5/J9 hero-name checks, guest checks follow the design). j10-photo-q 4921cb7 (2f72b2b is the unreviewed WIP quality-search change; 4921cb7 adds the 14 sample PNGs and the recorded sweeps in tests/fixtures/photo-samples so the photo tests run on Linux; the owner-photo-crop E2E spec still expects a generated JPEG at an E: path).
 
-STATE AFTER THE CLOUD RUN (2026-12-17, stopped 22:50 Cairo): `j10-tpl-int` has the API, PIN, asset-map, photo
-(slice 4), per-phone order limit and per-phone status/cancel limit merged and verified. Unmerged branches and what to do
-with each are in FINISH_PLAN.md "Branch state when the cloud run stopped"; open owner questions are under "Owner
-decisions needed". No cloud session pushes to any branch after this commit.
+STATE AFTER THE SECOND CLOUD RUN (2026-12-17): this run worked in the cloud. `j10-tpl-int` (tip = latest commit; start from it, not from 1db301c) has everything merged and verified: API, PIN, asset-map, photo (slice 4), per-phone order/status limits, cashier sign-in, journey fixes, 3G review, business presets (with the waiter-tables regression fixed, e892a2b) and slice 5 CSS option a2 (each app's Tailwind scans only the code it ships). Gates at 4c69261: tsc, eslint, architecture, docs, budgets, encoding, stories, customer-view 10/10, bundle budget pass; Vitest 262/265 files (only the 3 browser files fail to launch Chromium locally). Owner decisions of Dec 17 are applied (5 PINs; E6, E8, E10, J8 and the counter ring screen accepted as is). Details: FINISH_PLAN.md "Progress, second cloud run" and "Branch state after the second cloud run". Pushes of j10-* branches need the owner's OK.
 
 NEXT
-1. Merge the finished branches into j10-tpl-int after verifying (tests + diff).
-2. Haiku runs every journey and template spec once (one at a time) and reports; fix what remains in small slices.
-3. Full gate: `npm run check:all`, Vitest, tsc, eslint, check:encoding, customer-view 10/10, CSS/JS size.
-4. Ask the owner, then push j10-tpl-int to `claude/project-thread-yl8kz5`. Update the handoff doc (templates state, testing rule, CRLF/.gitattributes note, local-tooling lessons). Remind the owner: the staging PR waiting for them; the café-missing-from-directory fix; the photo compressor result.
+1. Check the GitHub E2E and Vitest browser results (`public-journeys`, `staff-locale`, `owner-photo-slots`) for the pushed tip; fix what they show, with evidence (spec, environment or app).
+2. Ask the owner about owner-app tap targets at 320x568 (catalog "Move up" 41x44; loyalty checkbox and radios 22x22); fix or accept, then align E8.
+3. Slices 7-9 need the owner's OK first: Cloudflare access, secrets, Resend sender domain. Push to `claude/project-thread-yl8kz5` (staging) only with the owner's yes.
+4. Update the handoff doc (templates state, testing rule, CRLF/.gitattributes note, local-tooling lessons). Remind the owner: the staging PR waiting for them; the cafe-missing-from-directory fix; the photo compressor result.
+Local-machine lessons: never symlink node_modules in a committed worktree; set NEXTAP_EVIDENCE_DIR; restore tests/e2e/.playwright-mcp after Playwright runs.
 Design reference for the guest page: the live demo (`claude/project-thread-yl8kz5`, workers/phase1-foundation/public/profile-assets/site/) and https://nextap-staging-staff.elsehtabdelrahman.workers.dev/b/test-cafe at 390x844 (read-only; wait ~8 s for the opening animation; never log in or change anything). Never drop or re-time an animation.

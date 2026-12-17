@@ -137,30 +137,64 @@ run at a time. The orchestrator reruns the gate and reads the diff before mergin
   for "flat", so it searches "flat white"); F1 passes (a price's text boxes are grouped into lines by shared height:
   the 0.8em currency starts lower on the same line); S-a opens every SEE MORE before counting 100 items; S-a and S-c
   add through the item window (a card's + opens it, as on base 25e413a; Add to cart rests after a tap on purpose).
-- App items left for the owner (not regressions, all present on base 25e413a): E8 "Order together" (`.cart-group`,
-  48 px design) is 39 px at 320 px because the page is zoomed to the screen (320/390); E10 Back from the item window
-  leaves the page; E6 the owner app leaves the add-product form when the session ends, so typed text is lost;
-  J8 republish of "Collect N stamps"; J6 lock after 3 or 5 wrong PINs (server 5, `CASHIER_PIN_TRIES`).
-- Still open in slice 2: E7 and S-b time out in `signInCashier` (`tests/e2e/journey-cashier.ts`): the "Who is at the
-  counter?" list shows (d9ede3a proves it), but the click on the cashier's name never lands. Both send an order
-  before the counter phone opens; J6, which signs in first, passes. Find out whether the ring overlay or a stale cashier
-  list is in the way (`apps/owner/counter-ring/counter-ring-host.tsx`, `apps/owner/screens/counter/cashier-app.tsx`)
-  before deciding harness or app. S-e times out too (stress spec line ~331). Staff catalog route 101st product
-  (`invalid_request`); dedupe limiter answers 429 to a retry of an order that went through.
+- App items left for the owner: decided 2026-12-17 (see "Owner decisions needed"): E6, E8 (39 px cart group), E10 and
+  J8 accepted as is; J6 lock after 5 wrong PINs. Specs aligned in 230ec18. J8 keep notice was harness (default range
+  "Today" never marks a download; the spec picks "All kept"); E6 retitled (77e294d).
 
-## Branch state when the cloud run stopped (2026-12-17 22:50 Cairo)
+## Progress, second cloud run (2026-12-17, orchestrator on `j10-tpl-int`)
 
-- `j10-tpl-int` (this commit): everything verified so far, incl. per-phone order and status limits and slice 4.
-- `j10-journey-fix` d9ede3a: spec and harness fixes only (J2, J5, F1, S-a, S-c, E2E summary shows timeouts and the
-  page snapshot). Verified on GitHub per commit; not merged yet. Merge it after E7/S-b are settled. If
-  `j10-business-presets` is merged first, J5's Bakery step changes: a chosen category then shows all 3 items at once.
-- `j10-business-presets` 44aae7f (owner-approved scope, 6 commits on b06a078): verify like any slice (Vitest, gates,
-  customer-view 10/10, browser files on GitHub) and merge.
-- `j10-perf-3g` b58bc14: 3G review workflow, 2 commits, not merged; review and merge if it still fits.
-- `j10-asset-map`, `j10-check-limit`, `j10-phone-limit`, `j10-photo-fix`, `j10-fix-api`, `j10-fix-pin`: merged.
-- Then slice 5 freeze (CSS option a2, see Slice 5 prep), slices 7-9, then ask the owner before staging.
-- Slice 5 prep: CSS budgets pass if each app scans only the files it ships (staff 16,457 of 16,613; owner 15,036 of
-  20,806), no visual change; not yet built.
+This run worked in the cloud; `j10-tpl-int` is pushed only with the owner's OK.
+
+- E7/S-b/S-e were harness, not app. The counter's full-screen "Tap anywhere to turn the ring on" gate
+  (`counter-ring-host.tsx`, owner decision Dec 14) covered the cashier list: `signInCashier` now taps it first when the
+  ring is on (590ae6f). E7 Tab search no longer matches focus resting on `<body>` (7828819). S-e: the 409 message is a
+  `role=status` line and the spec waited for an alert (5442e52). Each 2/2 locally.
+- Merged into `j10-tpl-int`: `j10-cashier-signin`; `j10-journey-fix` (d9ede3a; conflict in `signInCashier` resolved
+  keeping both); `j10-perf-3g` (b58bc14) with lint fix 7b26f9f (Node and browser globals for `tests/perf-3g`);
+  `j10-business-presets` (44aae7f) through `j10-presets-int` with fixes: tsc/eslint (8546074), waiter tests (aa603ec,
+  df8d743), shorter catalog data (0f439fb).
+- REGRESSION FOUND AND FIXED (e892a2b): every existing page is stored as "general" (migration 0012 default) and general
+  has no on-site orders, so the presets branch removed the waiter page and the owner waiter tables from every existing
+  cafe. `takesTableOrders` now keeps them for general (base behaviour); other types only with on-site orders;
+  `GET /order-modes` returns `tableOrders`.
+- Guest budgets raised with the owner's OK (9b0f152), minified Brotli: cart.js 11778, catalog-data.js 2399,
+  catalog.js 13271, site.css 15385. J5 Bakery: a chosen category shows all 3 items and SEE MORE is hidden (55a880c).
+- Slice 5 CSS option a2 done (664bcb1, merged 7abd38f): each app's Tailwind CSS scans only the code it ships
+  (`apps/shared/tailwind-sources.ts`, build only; dev unchanged). Initial CSS gzip staff 18727 to 15761 (limit 16613),
+  owner 21074 to 13961 (limit 20806); `check:bundle-budget` passes. `tests/unit/app-css-coverage.test.ts` checks that
+  every class in built JS has a rule (805 staff, 767 owner); it skips without a build, and CI runs `npm test` before the
+  build. Built-app before/after screenshots: no visual change (every differing pair also differed between two runs of
+  the same tree); staff coverage is thin (13 staff screens REVIEW-MISS on both trees).
+- Repo hygiene: 8546074 committed a `node_modules` symlink by mistake (`.gitignore` had `node_modules/`, which does not
+  match a link); untracked and the ignore rule fixed in 4c69261. Never symlink `node_modules` inside a worktree that
+  gets committed.
+- Gates at 4c69261 (orchestrator run): tsc, eslint, architecture, docs, file budget, encoding, stories pass;
+  customer-view 10/10; `build:apps`; bundle budget pass; Vitest 262/265 files (1881 passed, 2 skipped); only the 3
+  browser files fail to launch Chromium here (`public-journeys`, `staff-locale`, `owner-photo-slots`).
+- Full local E2E at 4c69261 (mobile; templates also desktop): journey-j10 5/0, j2 2/0, j3 7/0, j7 3/0 (1 fixme), j9 5/0,
+  stress 5/0, templates all pass. Failures only `video.saveAs` ENOENT on that machine (ffmpeg build mismatch, after the
+  assertions: j1 x2, j4, j5, j6 x3, template pick/staff desktop), plus the owner items since aligned in 230ec18/77e294d.
+- Local machine notes: the pinned Playwright wants browser build 1255 and the machine has 1243; use
+  `PLAYWRIGHT_BROWSERS_PATH` pointing at a folder with 1255 to 1243 symlinks. Set `NEXTAP_EVIDENCE_DIR` or evidence goes
+  to a literal `E:\` folder in the repo. Playwright runs rewrite tracked `tests/e2e/.playwright-mcp` files: restore them
+  before committing.
+- Open: owner app at 320x568 has tap targets under 44 px (also on base, not a j10 regression): catalog "Move up" buttons
+  41x44 (`categories-panel.tsx:41`, `product-card.tsx:99`); loyalty checkbox "Stamps are on" and 5 radios 22x22
+  (`loyalty.tsx:207, 242, 262`). E8 owner checks fail on these. Harness false positive: `smallTargets`
+  (`tests/e2e/journey-guest.ts`) counts aria-hidden clipped base-ui inputs.
+- Still open: S-a staff catalog route 101st product (`invalid_request`); dedupe limiter answers 429 to a retry of an
+  order that went through.
+
+## Branch state after the second cloud run (2026-12-17)
+
+- `j10-tpl-int` = the commit that adds this section: everything above merged and verified. Not pushed yet; pushes of
+  `j10-*` branches need the owner's OK.
+- `j10-presets-int`, `j10-css-scan`, `j10-cashier-signin`: local only, merged into `j10-tpl-int`.
+- `j10-journey-fix`, `j10-perf-3g`, `j10-business-presets`, `j10-asset-map`, `j10-check-limit`, `j10-phone-limit`,
+  `j10-photo-fix`, `j10-fix-api`, `j10-fix-pin`: merged.
+- Next: GitHub E2E and Vitest browser results for the pushed tip; the owner question on owner-app tap targets; then
+  slices 7-9, which need the owner's OK (Cloudflare access, secrets, Resend domain). Staging push to
+  `claude/project-thread-yl8kz5` only with the owner's yes.
 
 ## Owner decisions needed
 
@@ -171,5 +205,7 @@ run at a time. The orchestrator reruns the gate and reads the diff before mergin
 - ~~E6: when the owner's session ends mid-edit, the add-product form closes and typed text is lost. Keep a draft, or accept.~~ decided 2026-12-17: accepted as is.
 - ~~J8: changing loyalty settings does not republish "Collect N stamps" on the page.~~ decided 2026-12-17: accepted as is.
 - ~~Counter ring screen: keyboard focus stays behind it when an order rings~~ decided 2026-12-17: kept as is.
+- Owner app tap targets at 320x568 (see Progress, second cloud run): make the "Move up" buttons and the loyalty checkbox
+  and radios at least 44 px, or accept.
 - Cloudflare account access, secrets and the Resend sender domain for staging and production.
 - Production hostname and when to switch traffic.
