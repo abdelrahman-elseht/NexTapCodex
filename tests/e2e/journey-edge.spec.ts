@@ -147,9 +147,10 @@ test("E4 an unknown address and an archived business show the 404 page in Englis
 
   const cafe = await createCafe(request, { tier: 1, menu: false, name: `Archived ${uid()}` });
   const staff = staffApi(request);
-  const list = await staff.get<{ businesses: Array<{ id?: string; businessId?: string; revision: number }> }>(`/admin/businesses?search=${encodeURIComponent(cafe.name)}`);
-  const row = list.json.businesses.find((entry) => (entry.id ?? entry.businessId) === cafe.businessId)!;
-  const archived = await staff.post(`/admin/businesses/${cafe.businessId}/archive`, { expectedRevision: row.revision, reason: "E2E edge archive" });
+  // The directory row carries no revision; the business overview does (the staff lifecycle screen reads it there too).
+  const overview = await staff.get<{ business: { revision: number } }>(`/admin/businesses/${cafe.businessId}/overview`);
+  expect(overview.status, `business overview: ${overview.text.slice(0, 200)}`).toBe(200);
+  const archived = await staff.post(`/admin/businesses/${cafe.businessId}/archive`, { expectedRevision: overview.json.business.revision, reason: "E2E edge archive" });
   expect(archived.status, archived.text).toBeLessThan(300);
   await expect.poll(async () => (await request.get(`${WORKER}/b/${cafe.slug}`)).status(), { timeout: 30_000, intervals: [1000] }).toBe(404);
   await page.goto(`${WORKER}/b/${cafe.slug}`);

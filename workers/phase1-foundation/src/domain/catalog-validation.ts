@@ -3,12 +3,18 @@ import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
 import type { CatalogCategoryInput, CatalogProductInput } from "./catalog";
 
+/** A catalog holds at most 100 products. Routes call this on the raw body before their schema, so a 101st product answers
+ *  catalog_product_limit (which the owner editor explains) and not the schema's generic invalid_request. */
+export function assertCatalogProductCount(count: number): void {
+  if (count > 100) throw new DomainError("catalog_product_limit", 400);
+}
+
 export function validateCatalogInputForLanguage(
   input: { products: CatalogProductInput[]; categories?: CatalogCategoryInput[] }, language: "en" | "ar",
 ): void {
   const products = input.products;
   const categories = input.categories ?? [];
-  if (products.length > 100) throw new DomainError("catalog_product_limit", 400);
+  assertCatalogProductCount(products.length);
   const ids = new Set<string>();
   const codes = new Set<string>();
   const categoryIds = new Set<string>();

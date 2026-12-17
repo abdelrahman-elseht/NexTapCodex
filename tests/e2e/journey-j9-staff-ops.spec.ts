@@ -85,11 +85,14 @@ test("J9 archive hides the guest page and the directory entry, restore brings bo
   test.setTimeout(180_000);
   const cafe = await createCafe(request, { tier: 2, menu: 4, name: `Archive Cafe ${uid()}` });
   const staff = staffApi(request);
+  // The directory row carries no revision; the business overview does (the staff lifecycle screen reads it there too).
   const revisionOf = async () => {
-    const list = await staff.get<{ businesses: Array<{ id?: string; businessId?: string; revision: number; status?: string }> }>(`/admin/businesses?search=${encodeURIComponent(cafe.name)}&showArchived=true`);
+    const list = await staff.get<{ businesses: Array<{ id?: string; businessId?: string; status?: string }> }>(`/admin/businesses?search=${encodeURIComponent(cafe.name)}&showArchived=true`);
     const row = list.json.businesses.find((entry) => (entry.id ?? entry.businessId) === cafe.businessId);
     expect(row, `business in the directory: ${list.text.slice(0, 200)}`).toBeTruthy();
-    return row!.revision;
+    const overview = await staff.get<{ business: { revision: number } }>(`/admin/businesses/${cafe.businessId}/overview?showArchived=true`);
+    expect(overview.status, `business overview: ${overview.text.slice(0, 200)}`).toBe(200);
+    return overview.json.business.revision;
   };
   const live = await request.get(`${WORKER}/b/${cafe.slug}`);
   expect(live.status()).toBe(200);

@@ -48,6 +48,19 @@ describe("owner catalog definitions and custom fields contract", () => {
 
   afterEach(async () => miniflare?.dispose());
 
+  it("refuses a 101st product with catalog_product_limit and keeps the saved 100", async () => {
+    const path = "/owner/businesses/b/pages/p/catalog";
+    const products = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `item-${index + 1}`,
+      productCode: `P${index + 1}`, title: { en: `Item ${index + 1}` }, options: [], priceMinor: 100, visible: true, priceVisible: true }));
+    const hundred = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 1, products: products(100) }) }, env);
+    expect(hundred.status).toBe(200);
+    const tooMany = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 2, products: products(101) }) }, env);
+    expect(tooMany.status).toBe(400);
+    expect(await tooMany.json()).toEqual({ error: "catalog_product_limit" });
+    expect(await (await app.request(path, { headers }, env)).json()).toMatchObject({ revision: 2, products: expect.any(Array) });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM catalog_products WHERE page_id='p'").first()).toMatchObject({ count: 100 });
+  });
+
   it("accepts option-backed typed product fields, returns definitions and rejects invalid or missing required values atomically", async () => {
     const base = "/owner/businesses/b/pages/p";
     const group = await app.request(`${base}/catalog/option-groups/size-options`, { method: "PUT", headers,

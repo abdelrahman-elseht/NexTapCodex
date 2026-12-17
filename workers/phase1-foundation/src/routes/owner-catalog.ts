@@ -7,6 +7,7 @@ import { mediaContentTypes } from "../domain/publication-media";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
 import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
 import { getBusinessEntitlements } from "../domain/entitlements";
+import { assertCatalogProductCount } from "../domain/catalog-validation";
 import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../domain/catalog-sold-out";
 import { republishLivePage } from "../domain/schedule-republish";
@@ -156,6 +157,9 @@ router.put(owner + "/catalog", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
   await requireCatalogEntitlement(context);
+  const raw: unknown = await context.req.json(); // Hono keeps the body, so input() below reads it again
+  const rawProducts = raw && typeof raw === "object" ? (raw as { products?: unknown }).products : undefined;
+  if (Array.isArray(rawProducts)) assertCatalogProductCount(rawProducts.length);
   const body = await input(context, z.object({ expectedRevision: revision,
     categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)), imageAssetId: mediaAssetId.nullable().optional() })).max(100).optional(),
     products: z.array(z.object({ id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
