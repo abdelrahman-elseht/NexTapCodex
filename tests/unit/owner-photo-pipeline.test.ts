@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 // Drives the real owner photo worker (automatic-compression-worker.ts) in Node by polyfilling the browser image APIs it calls.
 // Only the browser plumbing is replaced (createImageBitmap, OffscreenCanvas, ImageData, self); the crop, AVIF search, WebP fallback and keep-original code runs unmodified.
 // Sharp (transitive dependency, used for PNG/AVIF/WebP codecs) backs the polyfill; the canvas resampler is a box filter, so pixel values differ slightly from Chromium.
@@ -10,6 +9,7 @@ import type * as AvifEncodeModule from "@jsquash/avif/encode.js";
 import type * as WorkerModule from "../../workers/phase1-foundation/src/browser-media/automatic-compression-worker";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotRescueCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
+import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { structuralSimilarity } from "../../workers/phase1-foundation/src/browser-media/compress-for-upload";
 
 type Raster = { width: number; height: number; data: Uint8ClampedArray };
@@ -34,10 +34,8 @@ vi.mock("@jsquash/avif/encode.js", async (importOriginal) => {
 });
 
 const require = createRequire(import.meta.url);
-const assetFolder = "F:/projects/Components/receipt-printer/confirm-bottom-up/assets";
-// The sample photos live on the owner's computer only; elsewhere (CI, other machines) these measurements are skipped.
-const hasSamplePhotos = existsSync(assetFolder);
-const evidenceFolder = "E:/nextap-tmp/evidence/photo-pipeline-5";
+const assetFolder = samplePhotoFolder;
+const evidenceFolder = `${evidenceRoot}/photo-pipeline-5`;
 
 const globalsToRestore = ["self", "createImageBitmap", "OffscreenCanvas", "ImageData"] as const;
 const previousGlobals = new Map<string, unknown>();
@@ -229,7 +227,7 @@ describe("owner photo pipeline through the real worker", () => {
     expect(alphaAt(80, 112)).toBeGreaterThan(223);
   });
 
-  it.skipIf(!hasSamplePhotos)("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
+  it("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
     const photo = new Uint8Array(await readFile(join(assetFolder, "coffee.png")));
     const file = asFile(photo, "coffee.png", "image/png");
     hooks.failEncode = true;
@@ -343,7 +341,7 @@ describe("owner photo slot measurement through the real worker", () => {
   // within it marked degraded (commits 2241ab8 "never refused for size" and 3c48ec8; docs/DATA_MODEL.md, Media asset).
   // So the 0.95 floor holds for every file not marked degraded; degraded files are listed in the evidence and capped in count
   // at today's measurement, so a compression change that degrades more photos still fails here.
-  it.skipIf(!hasSamplePhotos)("runs every slot and bundled PNG, and writes quality evidence", async () => {
+  it("runs every slot and bundled PNG, and writes quality evidence", async () => {
     const pngNames = (await readdir(assetFolder)).filter((name) => name.endsWith(".png")).sort();
     expect(pngNames).toHaveLength(14);
     const photos = await Promise.all(pngNames.map(async (name) => ({ name, bytes: new Uint8Array(await readFile(join(assetFolder, name))) })));

@@ -3,6 +3,7 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { proxyLocalWorker } from "./local-worker";
+import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { PHOTO_SLOT_PIXELS, photoSlotByteCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
 
 const ownerOrigin = "http://127.0.0.1:4194";
@@ -12,8 +13,8 @@ const customerPreviewUrl = `${workerOrigin}/local/preview/page-test-001`;
 const staffHeaders = { "x-local-test-staff": "test-admin" };
 const ownerIdentity = { "x-local-test-owner": "phase2-owner", "x-local-test-owner-email": "owner@example.test" };
 const sourceJpeg = "E:/nextap-tmp/owner-photo-ui/source-3000x2000.jpg";
-const sourcePng = "F:/projects/Components/receipt-printer/confirm-bottom-up/assets/cat-coffee.png";
-const evidenceDir = "E:/nextap-tmp/evidence/owner-photo-ui";
+const sourcePng = `${samplePhotoFolder}/cat-coffee.png`;
+const evidenceDir = `${evidenceRoot}/owner-photo-ui`;
 const forbiddenOwnerText = /\b(bytes?|KB|quality|AVIF|compress\w*)\b/i;
 
 type Part = { name: string | undefined; bytes: number };
