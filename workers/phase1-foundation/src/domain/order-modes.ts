@@ -4,10 +4,10 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { getEntitlements } from "./entitlements";
 import { updateSection } from "./drafts";
-import { effectiveOrderModes, getBusinessTypePreset, presetOrderModes, validateOrderModes, type OrderModeId } from "./profile-presentation";
+import { effectiveOrderModes, getBusinessTypePreset, presetOrderModes, takesTableOrders, validateOrderModes, type OrderModeId } from "./profile-presentation";
 
 export async function getOwnerOrderModes(db: D1Database, input: { businessId: string; pageId: string }): Promise<{
-  draftRevision: number; presetOrderModes: OrderModeId[]; orderModes: OrderModeId[];
+  draftRevision: number; presetOrderModes: OrderModeId[]; orderModes: OrderModeId[]; tableOrders: boolean;
 }> {
   const row = await db.prepare(`SELECT p.draft_revision AS draftRevision, p.business_type_preset_id AS presetId, s.content_json AS content
     FROM business_pages p JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
@@ -16,8 +16,10 @@ export async function getOwnerOrderModes(db: D1Database, input: { businessId: st
   if (!row) throw new DomainError("page_not_found", 404);
   const preset = getBusinessTypePreset(row.presetId);
   const profile = JSON.parse(row.content) as { orderModes?: unknown };
-  return { draftRevision: row.draftRevision, presetOrderModes: presetOrderModes(preset),
-    orderModes: effectiveOrderModes(preset, profile.orderModes) };
+  const orderModes = effectiveOrderModes(preset, profile.orderModes);
+  // tableOrders: the owner app shows the table count and waiter tables only then (same rule as the guest waiter page).
+  return { draftRevision: row.draftRevision, presetOrderModes: presetOrderModes(preset), orderModes,
+    tableOrders: takesTableOrders(preset.id, orderModes.includes("onsite")) };
 }
 
 export async function saveOwnerOrderModes(db: D1Database, input: {

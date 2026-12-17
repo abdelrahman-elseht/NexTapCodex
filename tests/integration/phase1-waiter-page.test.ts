@@ -52,7 +52,7 @@ describe("waiter scan page on the static host", () => {
 
     expect((await request("/admin/businesses", "POST", { businessId: "waiter-business", name: "Waiter business", imagePlanTier: "T2" })).status).toBe(201);
     expect((await request("/admin/businesses/waiter-business/pages", "POST", {
-      pageId: "waiter-page", title: "Waiter page", slug: "waiter-cafe", language: "en", templateId: "profile-default", initialProfile: profile, businessTypePresetId: "restaurant",
+      pageId: "waiter-page", title: "Waiter page", slug: "waiter-cafe", language: "en", templateId: "profile-default", initialProfile: profile,
     })).status).toBe(201);
     const catalog = await request(`${base}/catalog`, "PUT", {
       expectedRevision: 1, categories: [{ id: "drinks", title: { en: "Drinks", ar: "مشروبات" } }],
@@ -153,6 +153,27 @@ describe("waiter scan page on the static host", () => {
     expect(shopPublished.status, await shopPublished.clone().text()).toBe(200);
     expect(await (await PUBLIC_OUTPUT.get("b/shop-pharmacy"))!.text()).not.toContain('"waiter":1');
     expect(await PUBLIC_OUTPUT.head("b/shop-pharmacy/waiter")).toBeNull();
+
+    // A restaurant that switched on-site off (pickup and delivery only) has no tables either.
+    expect((await request("/admin/businesses", "POST", { businessId: "togo-business", name: "To-go business", imagePlanTier: "T2" })).status).toBe(201);
+    expect((await request("/admin/businesses/togo-business/pages", "POST", {
+      pageId: "togo-page", title: "To-go page", slug: "togo-cafe", language: "en", templateId: "profile-default",
+      initialProfile: { ...profile, orderModes: ["pickup", "delivery"] }, businessTypePresetId: "restaurant",
+    })).status).toBe(201);
+    const togoBase = "/admin/businesses/togo-business/pages/togo-page";
+    const togoCatalog = await request(`${togoBase}/catalog`, "PUT", {
+      expectedRevision: 1, categories: [{ id: "togo-drinks", title: { en: "Drinks", ar: "مشروبات" } }],
+      products: [{ id: "togo-coffee", productCode: "togo-coffee", title: { en: "Coffee", ar: "قهوة" }, options: [], priceMinor: 5000, visible: true, priceVisible: true, categoryIds: ["togo-drinks"] }],
+    });
+    expect(togoCatalog.status, await togoCatalog.clone().text()).toBe(200);
+    const togoCatalogPublished = await request(`${togoBase}/catalog/publish`, "POST", { expectedRevision: 2 });
+    expect([200, 202], await togoCatalogPublished.clone().text()).toContain(togoCatalogPublished.status);
+    const togoPublished = await request(`${togoBase}/publish`, "POST", { expectedDraftRevision: 1, operationId: "togo-1", idempotencyKey: "togo-1" });
+    expect(togoPublished.status, await togoPublished.clone().text()).toBe(200);
+    const togoPage = await (await PUBLIC_OUTPUT.get("b/togo-cafe"))!.text();
+    expect(togoPage).not.toContain('"id":"dine_in"');
+    expect(togoPage).not.toContain('"waiter":1');
+    expect(await PUBLIC_OUTPUT.head("b/togo-cafe/waiter")).toBeNull();
 
     // The local demo's page (LOCAL_DEMO_PAGE_SLUG) has its waiter page even never published, as on the public demo.
     expect((await request("/admin/businesses", "POST", { businessId: "demo-business", name: "Demo business", imagePlanTier: "T4" })).status).toBe(201);

@@ -72,6 +72,16 @@ export function getBusinessTypePreset(id: string | null | undefined): BusinessTy
   return structuredClone(presetRegistry[isPresetId(id) ? id : "general"]);
 }
 
+/**
+ * Whether a page takes table orders (the waiter scan page, waiter tables, waiter sections, the table count). A "general"
+ * page (every page made before business types, and any made without one) keeps them as it always had, whatever its order
+ * types; any other type has them only while on-site is one of its order types, so a pharmacy, supermarket, clothing shop,
+ * salon or a restaurant that switched on-site off has none (owner, Dec 17 2026). No type (the demo fixture) keeps them.
+ */
+export function takesTableOrders(presetId: string | null | undefined, offersOnsite: boolean): boolean {
+  return presetId === null || presetId === undefined || presetId === "general" || offersOnsite;
+}
+
 /** Validates a business type chosen at page creation; null or undefined stays unset (all order types). */
 export function parseBusinessTypePresetId(value: unknown): BusinessTypePresetId | null {
   if (value === undefined || value === null) return null;

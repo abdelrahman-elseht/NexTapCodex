@@ -4,14 +4,14 @@ import { describe, expect, it } from "vitest";
 import { businessTypeMessages, isBookingType, withBusinessTypeWording } from "../../workers/phase1-foundation/src/domain/business-type-wording";
 import { defaultFooterWord, validateProfileLabels } from "../../workers/phase1-foundation/src/domain/profile-labels";
 import type { VisitorMessages } from "../../workers/phase1-foundation/src/domain/profile-visitor-settings";
-import { getBusinessTypePreset } from "../../workers/phase1-foundation/src/domain/profile-presentation";
+import { getBusinessTypePreset, takesTableOrders } from "../../workers/phase1-foundation/src/domain/profile-presentation";
 import { SIZE_CHART_TEMPLATES, validateSizeChart } from "../../workers/phase1-foundation/src/domain/size-chart";
 import { siteCartSettings } from "../../workers/phase1-foundation/src/profile-ui/site/site-cart-settings";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 
 const palette = { primary: "#491024", secondary: "#D7AD58" };
-const withPreset = (id: "clinic" | "salon" | "restaurant" | "pharmacy") => ({ ...northsideDemoProfile, presentation: { preset: getBusinessTypePreset(id)!, palette } });
+const withPreset = (id: "clinic" | "salon" | "restaurant" | "pharmacy" | "general") => ({ ...northsideDemoProfile, presentation: { preset: getBusinessTypePreset(id)!, palette } });
 
 describe("one-page business types", () => {
   it("hide the bottom bar when there is no catalog and keep it otherwise", () => {
@@ -25,6 +25,26 @@ describe("table-only features", () => {
     expect(renderSitePage({ ...withPreset("pharmacy"), waiterScan: true })).not.toContain('"waiter":1');
     expect(renderSitePage({ ...withPreset("salon"), waiterScan: true })).not.toContain('"waiter":1');
     expect(renderSitePage({ ...withPreset("restaurant"), waiterScan: true })).toContain('"waiter":1');
+  });
+
+  it("keep the waiter page on a general page (every page made before types) although its checkout has no on-site", () => {
+    const general = renderSitePage({ ...withPreset("general"), waiterScan: true });
+    expect(general).toContain('"waiter":1');
+    expect(general).not.toContain('"id":"dine_in"');
+    expect(renderSitePage({ ...northsideDemoProfile, waiterScan: true })).toContain('"waiter":1');
+  });
+
+  it("leave it out of a restaurant that switched on-site off", () => {
+    const restaurant = getBusinessTypePreset("restaurant");
+    const noOnsite = { ...restaurant, fulfilmentModes: restaurant.fulfilmentModes.filter((mode) => mode !== "dine_in") };
+    expect(renderSitePage({ ...northsideDemoProfile, presentation: { preset: noOnsite, palette }, waiterScan: true })).not.toContain('"waiter":1');
+  });
+
+  it("follow one rule for the guest page and the owner app", () => {
+    expect(takesTableOrders("general", false)).toBe(true);
+    expect(takesTableOrders(undefined, false)).toBe(true);
+    expect(takesTableOrders("restaurant", true)).toBe(true);
+    for (const type of ["restaurant", "pharmacy", "supermarket", "clothing", "salon"]) expect(takesTableOrders(type, false)).toBe(false);
   });
 });
 
