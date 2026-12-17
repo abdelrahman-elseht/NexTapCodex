@@ -1,17 +1,17 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import process from "node:process";
+import { pagerKeyPair } from "../../scripts/local-pager-keys.mjs";
 
 const root = resolve(fileURLToPath(new URL("../../", import.meta.url)));
 const wrangler = resolve(root, "node_modules/wrangler/bin/wrangler.js");
 // NEXTAP_E2E_STATE_DIR lets machines whose repo sits on a slow disk keep local D1/R2 state on an SSD
 // (see docs/known-issues/local-tooling.md).
-const persistTo = resolve(
-  process.env.NEXTAP_E2E_STATE_DIR ?? resolve(root, ".wrangler/e2e"),
-  process.env.PLAYWRIGHT_RUN_ID ?? randomUUID(),
-);
+const stateRoot = resolve(process.env.NEXTAP_E2E_STATE_DIR ?? resolve(root, ".wrangler/e2e"));
+const persistTo = resolve(stateRoot, process.env.PLAYWRIGHT_RUN_ID ?? randomUUID());
 const workerOrigin = "http://127.0.0.1:8787";
 
 function run(args) {
@@ -54,6 +54,12 @@ run([
   "tests/fixtures/phase2/seed.sql",
 ]);
 
+// The journey specs (journey-push.ts) seed a pager phone straight into the local D1 file, so they need its folder, and the
+// Worker needs push keys to sign the pager's Web Push calls (the launcher otherwise has none: guest orders answer 503).
+mkdirSync(stateRoot, { recursive: true });
+writeFileSync(resolve(stateRoot, "current-persist-dir.txt"), persistTo);
+const vapid = await pagerKeyPair();
+
 const worker = spawn(
   process.execPath,
   [
@@ -72,6 +78,12 @@ const worker = spawn(
     "OWNER_ACCESS_ISSUER:https://nextap.cloudflareaccess.com",
     "--var",
     "OWNER_ACCESS_AUD:phase2-local-test",
+    "--var",
+    `VAPID_PUBLIC_KEY:${vapid.publicKey}`,
+    "--var",
+    `VAPID_PRIVATE_KEY:${vapid.privateKey}`,
+    "--var",
+    "VAPID_SUBJECT:mailto:e2e@example.test",
   ],
   { cwd: root, stdio: "inherit", windowsHide: true },
 );
