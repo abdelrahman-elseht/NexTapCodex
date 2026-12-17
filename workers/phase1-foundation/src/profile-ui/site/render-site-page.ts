@@ -8,6 +8,7 @@ import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
 import { sitePalette, type SitePalette } from "./site-palette";
+import { siteTemplateMarkup } from "./site-template";
 import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
 import { tapBeaconScript } from "./site-tap-beacon";
 import type { BusinessProfileViewModel } from "../profile-view-model";
@@ -140,16 +141,18 @@ interface ShellOptions {
   head?: string[];
   /** The café's colours (site-palette.ts); the template's own when absent. */
   palette?: SitePalette;
+  templateVars?: string;
+  templateStyle?: string;
 }
 
-function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts, palette = sitePalette(null) }: ShellOptions): string {
+function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts, palette = sitePalette(null), templateVars = "", templateStyle = "" }: ShellOptions): string {
   const rtl = language === "ar";
   // The page scripts sit at the end of the body, after the embedded site data (about 100 KB in), so the browser met them only
   // when the whole page had arrived; a preload in the head starts them with the first bytes (they still run in order, after parsing).
   const firstViewPreloads = deferScripts ? scripts.map((name) => `<link rel="preload" href="${scriptHref(name)}" as="script" fetchpriority="high">`) : [];
   return [
     "<!DOCTYPE html>",
-    `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${palette.pageColor}${palette.vars ? ";" + palette.vars : ""}">`,
+    `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${palette.pageColor}${palette.vars ? ";" + palette.vars : ""}${templateVars ? ";" + templateVars : ""}">`,
     "<head>",
     '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">',
@@ -173,7 +176,7 @@ function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontL
     ...head.map(deferScripts ? deferScriptTag : scriptTag),
     "</head>",
     `<body${bodyClass}>`,
-    body.replace('<!-- site stylesheet -->', `${fontSheetInBody ? selfHostedFontSheet : ""}<link rel="stylesheet" href="${siteAssetBase}/site.css">`),
+    body.replace('<!-- site stylesheet -->', `${fontSheetInBody ? selfHostedFontSheet : ""}<link rel="stylesheet" href="${siteAssetBase}/site.css">${templateStyle}`),
     renderSiteDataScript(siteData),
     ...scripts.map(deferScripts ? deferScriptTag : scriptTag),
     "</body>",
@@ -208,7 +211,7 @@ function editorOverlays(overlays: string): string {
 }
 
 /** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
-export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean } = {}): string {
+export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null } = {}): string {
   // The page's own address also fills the {link} placeholder of a Book now message (site-cta.ts).
   const model = options.pageUrl && !input.pageUrl ? { ...input, pageUrl: options.pageUrl } : input;
   const editor = options.editor === true;
@@ -229,7 +232,10 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')
     .replace('<button class="tab" type="button" data-index="2"', '<button class="tab" type="button" hidden data-index="2"');
-  const palette = sitePalette(model.presentation?.palette);
+  const template = siteTemplateMarkup(options.siteTemplateId);
+  const palette = template.id !== "classic"
+    ? sitePalette({ primary: template.colors.main, secondary: template.colors.accent })
+    : sitePalette(model.presentation?.palette);
   const builtData = options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
   // A café on its own palette (owner, Dec 15): the Wi-Fi QR is drawn in its colours, N mark included (data-qr, read by
   // gold-qr-swarm.js), so the page leaves out the stored SVG, which the owner app draws in NexTap's gold.
@@ -252,7 +258,7 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
       + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
     // A published page carries its menu version, the token of its `/v` file (site-version.ts); previews and demos do not.
     siteData: options.version && !editor ? { ...siteData, v: siteDataVersion(JSON.stringify(siteData)) } : siteData,
-    fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
+    fontLinks: language === "ar" ? [...arabicFontLinks, ...template.preloads] : editor ? selfHostedFontLinks : selfHostedFontPreloads.map((link) => template.replacePoppinsPreload ? link.replace(`${siteAssetBase}/fonts/poppins-basic-600.woff2`, `/profile-assets/fonts/templates/${template.replacePoppinsPreload}`) : link),
     ...(editor ? {} : { firstScreenPreload: siteFirstScreenPreloads(pageModel) }),
     ...(editor || !catalogEnabled ? {} : { revealPreloads: siteRevealPreloads(siteData) }),
     scripts: editor ? editorScripts : bundle ? [FIRST_VIEW_BUNDLE] : customerFirstViewScripts,
@@ -263,6 +269,8 @@ export function renderSitePage(input: BusinessProfileViewModel, options: { edito
     editor,
     htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
     palette,
+    templateVars: template.vars,
+    templateStyle: template.style,
   });
 }
 
