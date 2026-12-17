@@ -318,7 +318,11 @@ test("S-e two owner tabs on one catalog: the second save is told the page change
     const first = await add(one, "TAB-ONE", "Added in tab one");
     expect(first).toBeLessThan(300);
     const second = await add(two, "TAB-TWO", "Added in tab two");
-    const message = (await mainTwo.getByRole("alert").first().innerText().catch(() => "")).trim() || (await mainTwo.getByRole("status").first().innerText().catch(() => "")).trim();
+    // The catalog screen answers a save in a status line (catalog/index.tsx); an alert would do too. Wait for whichever shows:
+    // innerText() on an alert that never comes waits for the whole test timeout.
+    const said = mainTwo.getByRole("alert").or(mainTwo.getByRole("status")).first();
+    await expect(said, "the second tab shows what became of its save").toBeVisible();
+    const message = (await said.innerText()).trim();
     await shot(two, SPEC, "s-e-01-second-tab-after-save");
     const catalog = await ownerApi(request, cafe).get<{ products: Array<{ productCode: string }> }>("/catalog");
     const codes = catalog.json.products.map((product) => product.productCode);
