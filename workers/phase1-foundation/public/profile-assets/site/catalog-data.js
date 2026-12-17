@@ -78,7 +78,7 @@
     facts: (details.facts || []).map((fact) => ({ label: text(fact.label), value: text(fact.value) })),
     includes: mapLocalizedList(details.includes),
     // a clothing product's size table (domain/size-chart.ts): the measurement names in the page's language
-    ...(details.sizeChart ? { sizeChart: { unit: details.sizeChart.unit, columns: details.sizeChart.columns.map((column) => text(column)), rows: details.sizeChart.rows } } : {}),
+    ...(details.sizeChart && { sizeChart: { ...details.sizeChart, columns: details.sizeChart.columns.map((column) => text(column)) } }),
   } : undefined;
 
   // A live product offer: priceMinor is the before price, priceMinorAfter the offer price (the owner's schedule keeps both).
@@ -196,19 +196,19 @@
 
     // the chip bar: the page's presentation list when given, else All plus one chip per category. A chip's photo: the
     // category's own, else the first photo of any of its products (shown or not), else none (catalog.js letters the chip)
-    const firstPhoto = (members) => photoUrl(members.find((p) => p.imageAssetId)?.imageAssetId, media);
-    const categoryChips = categories.map((category) => ({
-      label: text(category.title),
-      image: photoUrl(category.imageAssetId, media) || firstPhoto(allProducts.filter((p) => (p.categoryIds || []).includes(category.id))),
-      size: CHIP_SIZE,
-      category: category.id,
-    }));
+    const photoOf = (item) => photoUrl(item?.imageAssetId, media);
+    const firstPhoto = (members) => photoOf(members.find((p) => p.imageAssetId));
+    const chip = (label, image, category) => ({ label, image, size: CHIP_SIZE, category });
+    const categoryChips = categories.map((category) => chip(
+      text(category.title),
+      photoOf(category) || firstPhoto(allProducts.filter((p) => (p.categoryIds || []).includes(category.id))),
+      category.id,
+    ));
     // All takes the first photo no category chip already shows, so the first two chips don't repeat one picture (owner, Dec 17)
-    const chipPhotos = new Set(categoryChips.map((chip) => chip.image).filter(Boolean));
-    const allPhoto = allProducts.map((p) => photoUrl(p.imageAssetId, media)).find((url) => url && !chipPhotos.has(url)) || firstPhoto(allProducts);
+    const chipPhotos = new Set(categoryChips.map((c) => c.image));
     const chips = data.presentation?.chips
-      ? data.presentation.chips.map((chip) => ({ label: chip.label, image: photoUrl(chip.imageAssetId, media), size: CHIP_SIZE, category: chip.category }))
-      : [{ label: SiteCopy.t('All'), image: allPhoto, size: CHIP_SIZE, category: null }, ...categoryChips];
+      ? data.presentation.chips.map((c) => chip(c.label, photoOf(c), c.category))
+      : [chip(SiteCopy.t('All'), allProducts.map(photoOf).find((url) => url && !chipPhotos.has(url)) || firstPhoto(allProducts), null), ...categoryChips];
 
     return { CURRENCY: currency, PRODUCTS: products, SECTIONS: sections, OFFERS: offers, CHIPS: chips };
   }
