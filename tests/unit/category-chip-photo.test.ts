@@ -35,6 +35,12 @@ describe("a category chip's photo", () => {
     expect(result[0]).toMatchObject({ category: null, image: "/media/smoothie-photo.avif" });
   });
 
+  it("gives All a photo no category chip shows, when there is one", () => {
+    const result = chips([{ id: "fresh", title: { en: "Fresh" }, position: 0 }, { id: "pantry", title: { en: "Pantry" }, position: 1 }],
+      [product("bananas", ["fresh"], "bananas"), product("rice", ["pantry"], "rice"), product("apples", ["fresh"], "apples")]);
+    expect(result.map((chip) => chip.image)).toEqual(["/media/apples.avif", "/media/bananas.avif", "/media/rice.avif"]);
+  });
+
   it("is empty, for the lettered chip, when neither the category nor its products have one", () => {
     const result = chips([{ id: "sweets", title: { ar: "حلويات" }, position: 0 }], [product("cake", ["sweets"], null)]);
     expect(result.find((chip) => chip.category === "sweets")).toMatchObject({ label: "حلويات", image: "" });

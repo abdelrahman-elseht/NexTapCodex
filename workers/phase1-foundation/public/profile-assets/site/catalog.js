@@ -4,7 +4,7 @@
      ========================================================= */
   const SITE_DATA = window.SiteCatalogData.embedded();
   const CURRENCY = SITE_DATA.CURRENCY;
-  const PREVIEW_COUNT = 2;   // items shown per category before "SEE MORE"
+  const PREVIEW_COUNT = 2;   // items shown per category in All before "SEE MORE" (a chosen category shows all of them)
   const PRODUCTS = SITE_DATA.PRODUCTS;
   const SECTIONS = SITE_DATA.SECTIONS;   // categories with products, each with its recommendation title
   const OFFERS = SITE_DATA.OFFERS;
@@ -261,7 +261,8 @@
     const label = v.seeMore.querySelector('.see-more-label'), text = SiteCopy.t(isOpen ? 'SEE LESS' : 'SEE MORE');
     if (label.textContent !== text) label.textContent = text;
     if (v.seeMore.getAttribute('aria-expanded') !== String(isOpen)) v.seeMore.setAttribute('aria-expanded', String(isOpen));
-    setHidden(v.seeMore, count <= PREVIEW_COUNT);   // nothing more to reveal
+    // nothing more to reveal, or the visitor chose this category: there every item shows (owner, Dec 17)
+    setHidden(v.seeMore, count <= PREVIEW_COUNT || state.category === v.id);
   }
 
   // Card, chip and offer photos carry their file in data-src and start here (startPhoto), in the order the visitor will see
@@ -327,7 +328,8 @@
     views.forEach((v) => {
       const inCategory = state.category === null || state.category === v.id;
       const visible = v.products.filter(matches);
-      const isOpen = !!state.expanded[v.id];
+      // A chosen category shows all its items at once, so none is missed; SEE MORE stays in All only (owner, Dec 17).
+      const isOpen = state.category === v.id || !!state.expanded[v.id];
       const willShow = inCategory && visible.length > 0;
       if (willShow) shown += 1;
       settle(v.el);
@@ -384,7 +386,8 @@
     chip.addEventListener('click', () => chooseChip(i));
     // a finger on the chip starts that category's photos before the tap lands
     const warmCategory = () => views.forEach((v) => {
-      if (c.category === null || c.category === v.id) v.products.slice(0, PREVIEW_COUNT).forEach(warmPhoto);
+      if (c.category === null) v.products.slice(0, PREVIEW_COUNT).forEach(warmPhoto);
+      else if (c.category === v.id) v.products.forEach(warmPhoto);   // a chosen category shows every item
     });
     chip.addEventListener('pointerdown', warmCategory, { passive: true });
     chip.addEventListener('focus', warmCategory);
