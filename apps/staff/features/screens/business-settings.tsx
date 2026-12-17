@@ -10,6 +10,7 @@ import { PalettePicker } from "../presentation";
 import { BusinessLifecycle } from "./business-lifecycle";
 import { formatStaffDate, staffLabels } from "../staff-labels";
 import { photoChoiceLabel, republishNote } from "../staff-wording";
+import { siteTemplates, type SiteTemplateGroup } from "@/workers/phase1-foundation/src/domain/site-templates";
 import type { StaffBusinessMediaAsset } from "../staff-api";
 
 // The QR drawing code loads only when Settings opens, never with the staff app's first screen.
@@ -28,16 +29,26 @@ export function BusinessSettings({ businessId, locale, overviewState, reloadOver
       <Region state={overviewState} retry={reloadOverview} empty={null}>{(data) => <BusinessLifecycle business={data.business} businessId={businessId} locale={locale} onSaved={reloadOverview} />}</Region>
   </>;
 }
-export function BrandSettingsEditor({ value, businessId, locale, onStatus, onSaved }: { value: { revision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null }; businessId: string; locale: "en" | "ar"; onStatus: (message: string) => void; onSaved: () => void }) {
-  const [revision, setRevision] = useState(value.revision); const [paletteId, setPaletteId] = useState<string>(value.paletteId); const [logoAssetId, setLogoAssetId] = useState(value.logoAssetId ?? ""); const [coverAssetId, setCoverAssetId] = useState(value.coverAssetId ?? ""); const [status, setStatus] = useState(""); const [pending, setPending] = useState(false); const ar = locale === "ar";
+export function BrandSettingsEditor({ value, businessId, locale, onStatus, onSaved }: { value: { revision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null; siteTemplateId?: string | null; ownerTemplateChosenAt?: string | null }; businessId: string; locale: "en" | "ar"; onStatus: (message: string) => void; onSaved: () => void }) {
+  const [revision, setRevision] = useState(value.revision); const [paletteId, setPaletteId] = useState<string>(value.paletteId); const [siteTemplateId, setSiteTemplateId] = useState<string | null>(value.siteTemplateId ?? null); const [logoAssetId, setLogoAssetId] = useState(value.logoAssetId ?? ""); const [coverAssetId, setCoverAssetId] = useState(value.coverAssetId ?? ""); const [status, setStatus] = useState(""); const [pending, setPending] = useState(false); const ar = locale === "ar";
   // Photos already uploaded to this business's pages: the logo and cover are picked from them, by page, size and date.
   const media = useRequest((signal) => staffApi.businessMedia(businessId, "", signal), `brand-photos:${businessId}`);
   const photos = media.state.status === "success" ? media.state.data.assets : [];
-  async function save(event: FormEvent) { event.preventDefault(); setPending(true); setStatus(""); onStatus(""); try { const saved = await staffApi.saveBrand(businessId, { expectedRevision: revision, paletteId, logoAssetId: logoAssetId.trim() || null, coverAssetId: coverAssetId.trim() || null }); setRevision(saved.data.revision); const message = `${ar ? "تم حفظ العلامة." : "Brand saved."} ${republishNote(locale)}`; setStatus(message); onStatus(message); onSaved(); } catch (error) { setStatus(failed(error).message); } finally { setPending(false); } }
-  return <form className="grid gap-4" onSubmit={save}><PalettePicker value={paletteId} onChange={setPaletteId} locale={locale} />
+  async function save(event: FormEvent) { event.preventDefault(); setPending(true); setStatus(""); onStatus(""); try { const saved = await staffApi.saveBrand(businessId, { expectedRevision: revision, paletteId, logoAssetId: logoAssetId.trim() || null, coverAssetId: coverAssetId.trim() || null, siteTemplateId }); setRevision(saved.data.revision); const message = `${ar ? "تم حفظ العلامة." : "Brand saved."} ${republishNote(locale)}`; setStatus(message); onStatus(message); onSaved(); } catch (error) { setStatus(failed(error).message); } finally { setPending(false); } }
+  const groupNames: Record<SiteTemplateGroup, { en: string; ar: string }> = { calm: { en: "Calm & classic", ar: "هادئ وكلاسيكي" }, bold: { en: "Playful & bold", ar: "مرح وجريء" }, street: { en: "Street & poster", ar: "شارع وملصق" }, bright: { en: "Bright & blue", ar: "مشرق وأزرق" } };
+  const templatesByGroup = (Object.keys(groupNames) as SiteTemplateGroup[]).map((group) => [group, siteTemplates.filter((template) => template.group === group && template.id !== "classic")] as const);
+  return <form className="grid gap-4" onSubmit={save}><label className="grid gap-1.5 text-sm font-medium" htmlFor="business-site-template">{ar ? "قالب الصفحة" : "Page template"}
+    <select id="business-site-template" className="h-11 rounded-md border bg-background px-3 text-sm font-normal" value={siteTemplateId ?? "classic"} onChange={(event) => setSiteTemplateId(event.target.value === "classic" ? null : event.target.value)} disabled={pending}>
+      <option value="classic">{ar ? "كلاسيكي" : "Classic"}</option>
+      {templatesByGroup.map(([group, templates]) => <optgroup key={group} label={groupNames[group][locale]}>{templates.map((template) => <option key={template.id} value={template.id}>{ar ? template.nameAr : template.nameEn}</option>)}</optgroup>)}
+    </select>
+  </label>
+  {value.ownerTemplateChosenAt && <p className="text-xs text-muted-foreground">{ar ? `اختار المالك في ${formatStaffDate(value.ownerTemplateChosenAt, locale)}` : `Owner picked on ${formatStaffDate(value.ownerTemplateChosenAt, locale)}`}</p>}
+  <PalettePicker value={paletteId} onChange={setPaletteId} locale={locale} disabled={siteTemplateId !== null} />
+  {siteTemplateId !== null && <p className="text-xs text-muted-foreground">{ar ? "تُستخدم ألوان القالب" : "The template's colours are used"}</p>}
     <PhotoChoice id="business-logo-asset" label={ar ? "الشعار" : "Logo"} value={logoAssetId} onChange={setLogoAssetId} photos={photos} locale={locale} />
     <PhotoChoice id="business-cover-asset" label={ar ? "صورة الغلاف" : "Cover photo"} value={coverAssetId} onChange={setCoverAssetId} photos={photos} locale={locale} />
-    <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending || (paletteId === value.paletteId && logoAssetId === (value.logoAssetId ?? "") && coverAssetId === (value.coverAssetId ?? ""))}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ العلامة" : "Save brand settings"}</Button>{status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}</div>
+    <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending || (paletteId === value.paletteId && siteTemplateId === (value.siteTemplateId ?? null) && logoAssetId === (value.logoAssetId ?? "") && coverAssetId === (value.coverAssetId ?? ""))}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : ar ? "حفظ العلامة" : "Save brand settings"}</Button>{status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}</div>
   </form>;
 }
 
