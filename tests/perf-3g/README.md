@@ -34,6 +34,21 @@ Only one Playwright run at a time on one machine (ports 8787 and 8790). Options:
 `PERF_RECORD=1` (video, no screenshots), `PERF_LOAD_ONLY=1` (loads only), `PERF_COLD_RUNS` (default 3),
 `PERF_OUT` (default `perf-out`).
 
+## Repeat visits and WebP (added 2026-12-18)
+
+- Each load records `savedCopy` (`<html data-saved-copy>`, set by `sw.js` when it answers the page from its saved copy) and
+  `swControlled` (`navigator.serviceWorker.controller`). The summary counts them per pass for cold and repeat visits. A repeat
+  visit is a plain `page.goto` of the same URL in the same context (no route interception, no forced reload); a cold visit is
+  a new context with no service worker and empty caches.
+- `PERF_TWINS=1` publishes the demo photos like the real page does: `prod-like-proxy.mjs` rewrites the demo's
+  `/profile-assets/site/assets/<name>.avif` to `/media/perf-<name>.avif` and serves `/media/perf-<name>.webp` as the twin
+  (made with sharp). `PERF_NO_AVIF=1` (implies twins) also tells the browser it cannot show AVIF (CDP
+  `Emulation.setDisabledImageTypes`), so the page's own `SitePhoto` picks the twins. Results go to
+  `perf-out/<profile>-twins` and `perf-out/<profile>-noavif`; the summary lists `.avif` and `.webp` request counts and bytes
+  per visit and for the whole journey. Limit: the demo markup has no `<picture>` (its photos carry no media id), so only
+  the photos the page scripts build (catalog, item windows, cards) switch to WebP; hero, logo and service photos stay AVIF.
+  The no-AVIF browser is faked, not a real iOS 15.
+
 ## What it measures
 
 | Test | What it gives |

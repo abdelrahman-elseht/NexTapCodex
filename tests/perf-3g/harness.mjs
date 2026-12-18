@@ -170,6 +170,8 @@ export function loadMetrics() {
     tbt: Math.round(tbt), tbtWindowEnd: Math.round(quietAt), longTasks: P.lt.length, longestTask: Math.round(Math.max(0, ...P.lt.map((l) => l.d))),
     loafTop: P.loaf.slice().sort((a, b) => b.d - a.d).slice(0, 5).map((l) => ({ at: Math.round(l.s), d: Math.round(l.d), scripts: l.scripts })),
     intro: P.intro.map((i) => ({ v: i.v, t: Math.round(i.t) })), ready: Object.fromEntries(Object.entries(P.ready).map(([k, v]) => [k, Math.round(v)])),
+    // Repeat-visit proof: sw.js marks a page it answered from its saved copy, and navigator.serviceWorker.controller is set when the worker controls this page.
+    savedCopy: document.documentElement.hasAttribute("data-saved-copy"), swControlled: Boolean(navigator.serviceWorker?.controller),
     lazyLog: (window.__lazyLog || []).slice(0, 20), resourcesSeen: res.length,
     transferFromTiming: res.reduce((s, r) => s + (r.transferSize || 0), 0) + (nav.transferSize || 0),
   };

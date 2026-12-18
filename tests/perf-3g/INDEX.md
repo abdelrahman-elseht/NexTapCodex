@@ -22,6 +22,7 @@ Files:
 - `journey.mjs`: the scripted guest journey (Home, Catalog, Cart).
 - `customer-3g.spec.mjs`: cold and repeat loads, first taps right after the intro, the journey, a sweep that taps every
   control the journey missed, the language switch, the control inventory and the animation coverage.
+- `PERF_TWINS=1` / `PERF_NO_AVIF=1`: WebP-twin fixture and a browser that cannot show AVIF (see README).
 - `report.mjs`: `node tests/perf-3g/report.mjs perf-out` writes `summary.md` and `rows.tsv`, worst first.
 - `README.md`: how to run it (GitHub flags `[perf-smoke]` and `[perf-run]`, or locally) and what each test measures.
 

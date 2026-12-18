@@ -134,8 +134,34 @@ export async function catalogJourney(page, a) {
   }
 }
 
+// The catalog part leaves the cart empty when the items it opens have required options ("Pick your options" stays disabled), so
+// the Cart rows would all be "not found". This puts one item in the cart first: open items until one can be added, choosing the
+// first enabled choice in every option group (set-up taps, not measured; the Add tap is a measured row).
+async function ensureCartItem(page, a) {
+  await a.closeAll();
+  await a.goTab(1);
+  await page.evaluate(() => scrollTo(0, 0));
+  const photos = page.locator("#page-catalog .product-photo");
+  const total = Math.min(await photos.count(), 8);
+  for (let i = 0; i < total; i += 1) {
+    await photos.nth(i).tap({ timeout: 8000 }).catch(() => {});
+    if (!(await page.locator("#item-sheet[open]").count())) continue;
+    const groups = await page.locator("#item-sheet .sel-row[role=radio]").evaluateAll((rows) => [...new Set(rows.map((r) => r.parentElement))].map((p) => [...rows].indexOf([...p.children].find((c) => c.getAttribute("role") === "radio" && c.getAttribute("aria-disabled") !== "true") || null)));
+    const rows = page.locator("#item-sheet .sel-row[role=radio]");
+    for (const at of groups) if (at >= 0) await rows.nth(at).tap({ timeout: 5000 }).catch(() => {});
+    if (await page.locator("#add-cart:not([disabled])").count()) {
+      await a.tap("Cart set-up: Add to cart (item with its options chosen)", "Catalog", page.locator("#add-cart"), { maxMs: 10_000 });
+      await page.waitForTimeout(1500);
+      await a.closeAll();
+      return;
+    }
+    await a.closeAll();
+  }
+}
+
 export async function cartJourney(page, a) {
   const K = "Cart";
+  await ensureCartItem(page, a);
   await a.tap("Tab: Catalog to Cart", "Tabs", page.locator('.tabbar .tab[data-index="2"]'), { maxMs: 12_000 });
   await a.tap("Cart: quantity +", K, page.locator('.cart-qty-btn[data-step="1"]'));
   await a.tap("Cart: quantity -", K, page.locator('.cart-qty-btn[data-step="-1"]:not([disabled])'));

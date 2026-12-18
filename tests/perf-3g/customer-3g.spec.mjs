@@ -23,7 +23,13 @@ const profile = PROFILES[profileName];
 const record = process.env.PERF_RECORD === "1";
 const loadOnly = process.env.PERF_LOAD_ONLY === "1";
 const coldRuns = Number(process.env.PERF_COLD_RUNS || 3);
-const OUT = resolve(process.env.PERF_OUT || "perf-out", `${profileName}${record ? "-rec" : ""}`);
+// PERF_NO_AVIF=1: a browser that cannot show AVIF (CDP Emulation.setDisabledImageTypes, the DevTools "disable AVIF" switch, which
+// the browser's own <picture> choice and the page's SitePhoto probe both see). It needs the WebP twins, so the proxy publishes the
+// demo photos with twins (PERF_TWINS=1, set by playwright.config.mjs). PERF_TWINS=1 alone is the same page in a browser that shows AVIF.
+const noAvif = process.env.PERF_NO_AVIF === "1";
+const twins = noAvif || process.env.PERF_TWINS === "1";
+const passSuffix = `${noAvif ? "-noavif" : twins ? "-twins" : ""}${record ? "-rec" : ""}`;
+const OUT = resolve(process.env.PERF_OUT || "perf-out", `${profileName}${passSuffix}`);
 const SITE = "http://127.0.0.1:8790/local/preview/site";
 mkdirSync(OUT, { recursive: true });
 const log = (line) => console.log(`[${profileName}] ${line}`);
@@ -51,6 +57,7 @@ async function openPage(browser) {
     let path = r.url; try { path = new URL(r.url).pathname; } catch { /* data: */ }
     network.finished.push({ path, type: r.type, status: r.status, cache: r.cache, enc: r.enc, encoded: Math.round(e.encodedDataLength), at: Date.now() });
   });
+  if (noAvif) await cdp.send("Emulation.setDisabledImageTypes", { imageTypes: ["avif"] });
   if (profile.net) await cdp.send("Network.emulateNetworkConditions", { offline: false, ...profile.net, connectionType: "cellular3g" });
   if (profile.cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpu });
   return { context, page, cdp, network, videoStart: Date.now() };
@@ -71,7 +78,15 @@ function bytesSummary(finished) {
     byType[k] = byType[k] || { count: 0, bytes: 0 };
     byType[k].count += 1; byType[k].bytes += r.encoded;
   }
-  return { total: finished.reduce((s, r) => s + r.encoded, 0), count: finished.length, byType, largest: finished.slice().sort((a, b) => b.encoded - a.encoded).slice(0, 12).map((r) => ({ path: r.path, type: r.type, bytes: r.encoded, br: r.enc === "br", cache: r.cache })) };
+  // Photos by file type: what a browser with and without AVIF asked for (report.mjs prints it per pass).
+  const images = {};
+  for (const r of finished) {
+    const ext = /\.(avif|webp|jpe?g|png|svg|gif)$/i.exec(r.path)?.[1]?.toLowerCase();
+    if (!ext || (r.type !== "Image" && ext !== "avif" && ext !== "webp")) continue;
+    images[ext] = images[ext] || { count: 0, bytes: 0 };
+    images[ext].count += 1; images[ext].bytes += r.encoded;
+  }
+  return { total: finished.reduce((s, r) => s + r.encoded, 0), count: finished.length, byType, images, largest: finished.slice().sort((a, b) => b.encoded - a.encoded).slice(0, 12).map((r) => ({ path: r.path, type: r.type, bytes: r.encoded, br: r.enc === "br", cache: r.cache })) };
 }
 
 async function measureLoad(page, network, label, started) {
@@ -115,7 +130,7 @@ test("loads: cold first visit and repeat visit", async ({ browser }) => {
     loads.push({ label: "cold visit, tapping at once", introDoneWallMs: introDone, firstTaps: rows });
     await context.close();
   }
-  writeFileSync(resolve(OUT, "loads.json"), JSON.stringify({ profile: profileName, label: profile.label, loads }, null, 1));
+  writeFileSync(resolve(OUT, "loads.json"), JSON.stringify({ profile: profileName, pass: passSuffix || "plain", label: profile.label + (noAvif ? ", AVIF disabled (WebP twins)" : twins ? ", WebP twins published" : ""), loads }, null, 1));
 });
 
 test("journey: every tap, swipe and animation, then the sweep", async ({ browser }) => {

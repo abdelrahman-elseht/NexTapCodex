@@ -6,6 +6,8 @@
 import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 
+// A browser without AVIF needs the demo photos published with WebP twins (prod-like-proxy.mjs, PERF_TWINS).
+if (process.env.PERF_NO_AVIF === "1") process.env.PERF_TWINS = "1";
 const record = process.env.PERF_RECORD === "1";
 const outDir = resolve(process.env.PERF_OUT || "perf-out");
 
