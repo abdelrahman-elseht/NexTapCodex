@@ -45,9 +45,15 @@ Only one Playwright run at a time on one machine (ports 8787 and 8790). Options:
   (made with sharp). `PERF_NO_AVIF=1` (implies twins) also tells the browser it cannot show AVIF (CDP
   `Emulation.setDisabledImageTypes`), so the page's own `SitePhoto` picks the twins. Results go to
   `perf-out/<profile>-twins` and `perf-out/<profile>-noavif`; the summary lists `.avif` and `.webp` request counts and bytes
-  per visit and for the whole journey. Limit: the demo markup has no `<picture>` (its photos carry no media id), so only
-  the photos the page scripts build (catalog, item windows, cards) switch to WebP; hero, logo and service photos stay AVIF.
+  per visit and for the whole journey.
   The no-AVIF browser is faked, not a real iOS 15.
+- With twins, the proxy also puts the demo's markup photos in `<picture>` (AVIF `<source>`, WebP img), the shape a
+  published page has (`sitePicture`); the gallery extras stay plain in their `<template>`, as on a published page. It logs
+  every response it sends (`GET /__perf/wire`), so each visit counts what crossed the wire for the page and its service
+  worker alike, plus 20 s after each repeat visit (the service worker saves menu photos 8 s after its warm-up).
+- GitHub flags besides `[perf-run]` and `[perf-smoke]` (push to `j10-perf-3g` or any `j10-perf-*` branch): `[perf-weak]`
+  runs the weak profile only; `[perf-noavif]` runs loads only, unthrottled, once in a browser without AVIF and once with
+  it (both with twins), for the photo counts.
 
 ## What it measures
 

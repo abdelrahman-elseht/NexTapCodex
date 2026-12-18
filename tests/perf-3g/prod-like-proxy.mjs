@@ -12,7 +12,7 @@
 // plain imgs, so the HTML's demo imgs are rewritten to that same shape (not the gallery extras in their <template>, which a
 // published page also keeps plain; services.js gives them the twin). Without this a browser without AVIF downloaded the
 // AVIF of every markup photo, which no published page asks it to (the 766 vs 521 kB of the first no-AVIF pass).
-// GET /__perf/wire: what crossed the wire (path, bytes) since the last read, page and service worker alike; the spec
+// GET /__perf/wire: what crossed the wire (path, bytes, time, sec-fetch-dest: "empty" for the service worker's fetch()) since the last read, page and service worker alike; the spec
 // reads it per visit, so a photo the service worker saves counts too (a CDP page session does not see those).
 import http from "node:http";
 import { brotliCompressSync, constants } from "node:zlib";
@@ -43,7 +43,7 @@ async function serveTwin(match, request, response) {
       if (!webpCache.has(name)) webpCache.set(name, await sharp(body).webp({ quality: 75, effort: 4 }).toBuffer());
       body = webpCache.get(name);
     }
-    if (request.method !== "HEAD") wire.push({ path: `/media/perf-${name}.${extension}`, bytes: body.length });
+    if (request.method !== "HEAD") wire.push({ path: `/media/perf-${name}.${extension}`, bytes: body.length, at: Date.now(), dest: request.headers["sec-fetch-dest"] || "" });
     response.writeHead(200, { "content-type": `image/${extension}`, "content-length": String(body.length), "cache-control": "public, max-age=31536000, immutable" });
     response.end(request.method === "HEAD" ? undefined : body);
   } catch (error) { response.writeHead(502); response.end(String(error)); }
@@ -99,7 +99,7 @@ http.createServer((request, response) => {
         }
         delete outHeaders["transfer-encoding"];
         outHeaders["content-length"] = String(body.length);
-        if (request.method !== "HEAD") wire.push({ path, bytes: body.length });
+        if (request.method !== "HEAD") wire.push({ path, bytes: body.length, at: Date.now(), dest: request.headers["sec-fetch-dest"] || "" });
         response.writeHead(reply.statusCode || 502, outHeaders);
         response.end(request.method === "HEAD" ? undefined : body);
       });

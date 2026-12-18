@@ -44,7 +44,7 @@ for (const name of passes) {
   out(`Saved copy (data-saved-copy) / service worker controlling the page: cold ${count(cold, "savedCopy")} / ${count(cold, "swControlled")}, repeat ${count(repeat, "savedCopy")} / ${count(repeat, "swControlled")}.`);
   const photoLine = (l) => ["avif", "webp"].map((e) => `${e} ${l.bytes.images?.[e]?.count ?? 0} files ${kb(l.bytes.images?.[e]?.bytes ?? 0)}`).join(", ");
   for (const l of loads.loads.filter((x) => x.bytes && /^(cold|repeat) visit \d/.test(x.label))) out(`- Photos requested, ${l.label}: ${photoLine(l)}.`);
-  const wireLine = (w) => `avif ${w.avif.count} files ${kb(w.avif.bytes)}, webp ${w.webp.count} files ${kb(w.webp.bytes)}, all ${kb(w.total)}${w.avif.paths.length ? ` (avif: ${[...new Set(w.avif.paths)].slice(0, 8).join(", ")})` : ""}`;
+  const wireLine = (w) => `avif ${w.avif.count} files ${kb(w.avif.bytes)}, webp ${w.webp.count} files ${kb(w.webp.bytes)}, all ${kb(w.total)}${w.swPhotos?.count ? `; service worker saved ${w.swPhotos.count} photos ${kb(w.swPhotos.bytes)} from ${ms(w.swPhotos.firstAtMs)} to ${ms(w.swPhotos.lastAtMs)} ms` : ""}${w.avif.paths.length ? ` (avif: ${[...new Set(w.avif.paths)].slice(0, 8).join(", ")})` : ""}`;
   for (const l of loads.loads.filter((x) => x.wire)) out(`- On the wire (page and service worker), ${l.label}: ${wireLine(l.wire)}.`);
   const journeyNet = read(`${name}/network.json`);
   if (journeyNet?.images) out(`- Photos requested, whole journey: ${photoLine({ bytes: journeyNet })}.`);
@@ -55,9 +55,16 @@ for (const name of passes) {
     out(`- Largest files (cold 1): ${c1.bytes.largest.slice(0, 8).map((f) => `${f.path.split("/").pop()} ${kb(f.bytes)}${f.br ? " br" : ""}`).join(", ")}`);
     out(`- Longest frames (cold 1): ${(c1.loafTop || []).map((f) => `${f.d} ms at ${f.at} (${f.scripts.map((s) => `${s.src}:${s.fn || s.inv}`).join(", ")})`).join("; ")}`);
     out(`- LCP element: ${c1.lcpElement}; intro states ${JSON.stringify(c1.intro)}`);
+    if (c1.photoTimeline) out(`- Photo order (cold 1; LCP ${ms(c1.lcp)}, intro done ${ms(c1.introDoneWallMs)}, catalog ready ${ms(c1.ready?.catalogCards)}): ${c1.photoTimeline.map(([f, b, at]) => `${f} ${kb(b)} @${(at / 1000).toFixed(1)}s`).join(", ")}`);
   }
   out();
 }
+
+const notReady = weak.filter((r) => r.photosNotReady);
+out("## Photos still loading while on the screen (weak profile; owner rule: none when a category or item window opens)");
+out();
+out(notReady.length ? notReady.map((r) => `- ${r.n} ${r.name}: ${r.photosNotReady} photo(s), up to ${r.photosNotReadyMs} ms (${(r.photosNotReadyFiles || []).join(", ")})`).join("\n") : "- None.");
+out();
 
 out("## Every interaction, worst first (weak profile; control = same step without throttling)");
 out();

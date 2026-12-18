@@ -97,9 +97,26 @@ export async function settle({ quietMs = 500, maxMs = 8000, minMs = 300 }) {
     });
     return running ? performance.now() : last;
   };
+  // Photos on the screen that are not drawn yet (no file, or still loading), sampled every 100 ms while the step runs: the
+  // owner's rule is that a category or an item window never opens on a photo still loading.
+  const unready = new Map();
+  const samplePhotos = () => {
+    for (const img of document.images) {
+      if (img.complete && img.naturalWidth) continue;
+      if (!img.getAttribute("src") && !img.dataset.src) continue;
+      const r = img.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+      if (img.checkVisibility && !img.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const key = (img.dataset.src || img.getAttribute("src")).split("/").pop();
+      const seen = unready.get(key) || { first: performance.now(), last: 0 };
+      seen.last = performance.now();
+      unready.set(key, seen);
+    }
+  };
   let settled = false;
   for (;;) {
     await new Promise((r) => setTimeout(r, 100));
+    samplePhotos();
     const now = performance.now();
     if (now - t0 >= minMs && now - lastActivity() >= quietMs) { settled = true; break; }
     if (now - t0 >= maxMs) break;
@@ -130,6 +147,8 @@ export async function settle({ quietMs = 500, maxMs = 8000, minMs = 300 }) {
   const anims = {};
   P.anim.filter((a) => a.t >= tIn && a.t <= winEnd + 50 && /start|run/.test(a.k)).forEach((a) => { const k = `${a.name} @ ${a.el}`; anims[k] = (anims[k] || 0) + 1; });
   return {
+    photosNotReady: unready.size, photosNotReadyMs: Math.round(Math.max(0, ...[...unready.values()].map((u) => u.last - u.first + 100))),
+    photosNotReadyFiles: [...unready.keys()].slice(0, 4),
     settled, inputLagMs: firstInput ? Math.round(firstInput.ps - firstInput.s) : null,
     eventMs: eventMs === null ? null : Math.round(eventMs), worstEvent: worstEvent ? `${worstEvent.n} on ${worstEvent.t}` : null,
     visualMs: visualMs === null ? null : Math.round(visualMs), settleMs: Math.round(end - tIn),

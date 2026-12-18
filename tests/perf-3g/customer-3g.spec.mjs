@@ -91,11 +91,19 @@ function bytesSummary(finished) {
 
 // What crossed the wire since the last read (prod-like-proxy.mjs /__perf/wire): the page's and the service worker's
 // requests alike, by photo type. A photo the browser took from its own cache never reaches the proxy.
-async function wireSince() {
+// A photo fetched with sec-fetch-dest "empty" is the service worker saving it (a page's <img> sends "image"): counted
+// apart with the time of its first one, since on a real phone those downloads share the line with the page's.
+async function wireSince(started) {
   const rows = await (await fetch(new URL("/__perf/wire", SITE))).json();
-  const out = { total: 0, count: rows.length, avif: { count: 0, bytes: 0, paths: [] }, webp: { count: 0, bytes: 0 } };
+  const out = { total: 0, count: rows.length, avif: { count: 0, bytes: 0, paths: [] }, webp: { count: 0, bytes: 0 }, swPhotos: { count: 0, bytes: 0, firstAtMs: null, lastAtMs: null } };
   for (const r of rows) {
     out.total += r.bytes;
+    if (started && r.dest === "empty" && /\.(avif|webp)$/.test(r.path)) {
+      const sw = out.swPhotos, at = r.at - started;
+      sw.count += 1; sw.bytes += r.bytes;
+      sw.firstAtMs = sw.firstAtMs === null ? at : Math.min(sw.firstAtMs, at);
+      sw.lastAtMs = Math.max(sw.lastAtMs ?? at, at);
+    }
     const ext = /\.(avif|webp)$/.exec(r.path)?.[1];
     if (ext) { out[ext].count += 1; out[ext].bytes += r.bytes; }
     if (ext === "avif") out.avif.paths.push(r.path);
@@ -112,7 +120,9 @@ async function measureLoad(page, network, label, started) {
   await page.waitForFunction(() => window.__perf && window.__perf.ready.catalogCards, undefined, { timeout: 90_000, polling: 500 }).catch(() => {});
   await page.waitForTimeout(6000);
   const metrics = await page.evaluate(loadMetrics);
-  const result = { label, loadWallMs: loadWall, introDoneWallMs: introDoneWall, ...metrics, bytes: bytesSummary(network.finished), wire: await wireSince() };
+  const result = { label, loadWallMs: loadWall, introDoneWallMs: introDoneWall, ...metrics, bytes: bytesSummary(network.finished), wire: await wireSince(started),
+    // every photo in the order it finished arriving, with its time from the start of the visit (the photo order report)
+    photoTimeline: network.finished.filter((r) => r.type === "Image" || /\.(avif|webp)$/.test(r.path)).map((r) => [r.path.split("/").pop(), r.encoded, r.at - started]) };
   log(`${label}: LCP ${metrics.lcp} FCP ${metrics.fcp} CLS ${metrics.cls} TBT ${metrics.tbt} bytes ${result.bytes.total} intro-done ${introDoneWall}ms`);
   return result;
 }

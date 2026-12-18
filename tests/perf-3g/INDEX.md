@@ -5,7 +5,9 @@ Purpose: Measures, and records on video, every tap, swipe, scroll, window and an
 only: nothing here changes or re-times the page.
 
 Boundary: Local Worker and synthetic data only (`tests/e2e/start-local-worker.mjs`). No staging, production or
-Cloudflare resource. Runs on GitHub's machines through `.github/workflows/perf-3g.yml` (push to `j10-perf-3g` with `[perf-smoke]` or `[perf-run]` in the commit message).
+Cloudflare resource. Runs on GitHub's machines through `.github/workflows/perf-3g.yml` (push to `j10-perf-3g` or a
+`j10-perf-*` branch with `[perf-smoke]`, `[perf-run]`, `[perf-weak]` (weak profile only) or `[perf-noavif]` (control
+loads, with and without AVIF) in the commit message).
 
 Profiles (Chrome DevTools Protocol, exact values): `weak` = Slow 3G (2000 ms latency, 400 kbit/s down and up) + 6x CPU
 slowdown; `mid` = the same network + 4x CPU (loads only); `control` = no throttling. Phone: 390x844, device pixel ratio 2,
@@ -14,7 +16,9 @@ Android Chrome user agent, touch, motion on.
 Files:
 - `playwright.config.mjs`: one Chromium, one worker; starts the local Worker and the proxy.
 - `prod-like-proxy.mjs`: 127.0.0.1:8790 in front of the Worker; minifies the site JS/CSS like the real build and
-  Brotli-compresses text, as production sends it (wrangler dev sends neither).
+  Brotli-compresses text, as production sends it (wrangler dev sends neither). With `PERF_TWINS`, it also wraps the demo
+  photos in `<picture>` as a published page sends them, and logs every response it serves (`GET /__perf/wire`), so a
+  load row shows what the page and the service worker really downloaded, AVIF and WebP counted apart.
 - `harness.mjs`: in-page recorders (long tasks, long animation frames with script names, layout shifts, event timing,
   LCP/FCP, every frame, DOM changes, CSS animation events) and the per-interaction `begin`/`settle` numbers. Test-only
   stubs: links that leave the page and `window.open` are recorded, not followed.
