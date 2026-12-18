@@ -182,8 +182,12 @@ This run worked in the cloud; `j10-tpl-int` is pushed only with the owner's OK.
   41x44 (`categories-panel.tsx:41`, `product-card.tsx:99`); loyalty checkbox "Stamps are on" and 5 radios 22x22
   (`loyalty.tsx:207, 242, 262`). E8 owner checks fail on these. Harness false positive: `smallTargets`
   (`tests/e2e/journey-guest.ts`) counts aria-hidden clipped base-ui inputs.
-- Still open: S-a staff catalog route 101st product (`invalid_request`); dedupe limiter answers 429 to a retry of an
-  order that went through.
+- Still open: S-a staff catalog route 101st product (`invalid_request`).
+- Done (2026-12-18, `j10-dedupe-retry`): a retry of an order that went through (same idempotency key within the dedupe
+  minute, from the same phone cookie, or the same address when the phone has no cookie) answers 202 with its order id,
+  uses none of the order limits and rings no one (`routes/pager.ts` orderRetry, `OrderBook.sentBy`); another phone's copy
+  of the key still answers 429. Evidence: `phase1-pager-phone-limit.test.ts` "a retry of an order that went through"
+  (2 of 3 failed before, 3/3 after).
 
 ## Branch state after the second cloud run (2026-12-17)
 

@@ -101,10 +101,13 @@ router.post("/api/pager/:slug", async (c) => {
   // Wi-Fi share one IP, so orders count per phone (its order cookie, 6 a minute), then per IP (a ceiling of 45 a minute for
   // a full café on one network), then per page (60 a minute); owner, 2026-12-17. A phone's first order has no cookie yet
   // and meets only the IP and page limits. The Wi-Fi form and loyalty card keep PAGER_IP_LIMITER and PAGER_PAGE_LIMITER.
+  // The dedupe limit comes first: an order id seen this minute is a retry (a phone whose answer was lost on weak Wi-Fi sends
+  // the same id again, cart.js), answered by orderRetry below without using this phone's, address's or page's orders.
   const orderPhone = getCookie(c, deviceCookie) ?? "";
-  const limited = (/^[0-9a-f-]{36}$/.test(orderPhone) && !(await c.env.PAGER_PHONE_LIMITER.limit({ key: `${orderPhone}:${slug}` })).success)
+  const hasPhone = /^[0-9a-f-]{36}$/.test(orderPhone);
+  if (!(await c.env.PAGER_DEDUPE_LIMITER.limit({ key: order.idempotencyKey })).success) return orderRetry(c, { slug, ip, orderId: order.idempotencyKey.toLowerCase(), phone: hasPhone ? orderPhone : null });
+  const limited = (hasPhone && !(await c.env.PAGER_PHONE_LIMITER.limit({ key: `${orderPhone}:${slug}` })).success)
     || !(await c.env.PAGER_ORDER_IP_LIMITER.limit({ key: `${ip}:${slug}` })).success
-    || !(await c.env.PAGER_DEDUPE_LIMITER.limit({ key: parsed.data.idempotencyKey })).success
     || !(await c.env.PAGER_ORDER_PAGE_LIMITER.limit({ key: slug })).success;
   if (limited) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   // The local and hosted demo's own page (APP_ENV local, LOCAL_DEMO_PAGE_SLUG) takes orders from /local/preview/site before
@@ -214,6 +217,23 @@ router.post("/api/pager/:slug", async (c) => {
   await orders.release(guard.orderId);
   return c.json({ error: "staff_unavailable" }, 503);
 });
+
+/**
+ * The same order id again within the dedupe limit's minute. When the page's order book took that order from this phone (its
+ * cookie) or, for a phone with no cookie (the first answer and its cookie were lost), from this address, the phone gets the
+ * order's answer again: 202 with its id, as the order book answers a later copy ("known"). Nothing is written and no one
+ * rings. Anyone else's copy of the id, an order still on its way, or one that never went through answers 429 as before.
+ * Retries count only on their own key ("replay:", 6 a minute per order id), so a flood of one id stays a few reads.
+ */
+async function orderRetry(c: Context<App>, input: { slug: string; ip: string; orderId: string; phone: string | null }): Promise<Response> {
+  const refused = () => c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
+  if (!(await c.env.PAGER_PHONE_LIMITER!.limit({ key: `replay:${input.orderId}` })).success) return refused();
+  const pageId = await pageOfSlug(c.env.DB, input.slug);
+  if (!pageId) return refused();
+  const by = input.phone ? { device: await deviceKey(pageId, input.phone, input.ip) } : { address: await addressKey(pageId, input.ip) };
+  if (!(await orderBook(c.env, pageId).sentBy(input.orderId, by))) return refused();
+  return c.json({ accepted: true, orderId: input.orderId, already: true }, 202);
+}
 
 const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).strict();
 /**

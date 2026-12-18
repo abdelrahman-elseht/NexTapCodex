@@ -80,6 +80,7 @@ export interface OrderBookApi {
   guard(input: GuardInput): Promise<GuardResult>;
   takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null }): Promise<"taken" | "already" | "cancelled">;
   release(orderId: string): Promise<void>;
+  sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean>;
   mark(orderId: string, action: "done" | "ignore", by?: string, now?: number): Promise<MarkResult>;
   state(orderId: string): Promise<GuestOrderState | null>;
   cancel(orderId: string, now?: number): Promise<CancelResult>;
@@ -190,6 +191,13 @@ export class OrderBook implements OrderBookApi {
   /** The ring reached no phone: the order never happened (its claims go with its row). */
   async release(orderId: string): Promise<void> {
     await this.sql.run("DELETE FROM order_book WHERE id=? AND page_id=? AND state='waiting' AND claim_stamped_at IS NULL", orderId, this.pageId);
+  }
+
+  /** Whether this order was taken from this phone (its device key) or, for a phone whose cookie never arrived, from this
+   * address: a retry of it gets the order's answer again (routes/pager.ts), and anyone else's copy of the id gets nothing. */
+  async sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean> {
+    const [column, key] = "device" in by ? ["device_key", by.device] : ["ip_key", by.address];
+    return (await this.sql.all(`SELECT 1 AS x FROM order_book WHERE id=? AND page_id=? AND state<>'blocked' AND ${column}=?`, orderId, this.pageId, key)).length > 0;
   }
 
   /** Confirm ('done', the first wins) or mark fake ('ignore'), as domain/pager-order-guard.ts describes. */
