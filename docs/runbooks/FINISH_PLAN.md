@@ -12,7 +12,7 @@ stays in the owner's browser.
 
 Branches (GitHub): `j10-tpl-int` (integration), `j10-tpl-fix` (= tpl-int + 4 fix commits, c0cfd06), `j10-photo-q`
 (4921cb7: unreviewed quality-search WIP 2f72b2b + sample photos in `tests/fixtures/photo-samples`). Base for regression
-comparison: `25e413a`. Staging builds from `claude/project-thread-yl8kz5`; ask the owner before pushing there.
+comparison: `25e413a`. `claude/project-thread-yl8kz5` is the public demo branch (it deploys only the demo); staging deploys only from `release/staging`. Pushes to the demo branch need the owner's yes.
 
 Verified findings:
 - `npm run check:file-budget` fails. `workers/phase1-foundation/src/domain/catalog.ts` is 509 lines (498 on base): a new
@@ -96,7 +96,7 @@ run at a time. The orchestrator reruns the gate and reads the diff before mergin
 5. **Local freeze.** Done line: a named commit with all of these green and recorded: `npm run check:all`,
    `check:customer-view` 10/10, `check:bundle-budget`, `check:encoding`, tsc, eslint, Vitest, every journey and
    template spec; lockfile, build version and checksum recorded. Then ask the owner and merge into
-   `claude/project-thread-yl8kz5`.
+   `claude/project-thread-yl8kz5` (demo branch), then PR into `release/staging`.
 6. **Staging foundation (read-only, in parallel with 1-5).** Done line: inventory of account, resources, bindings,
    Access (staff only), Resend sender domain (SPF, DKIM, DMARC) and secrets, with what is missing. Lane: Opus. No
    writes until the owner approves.
@@ -197,8 +197,8 @@ This run worked in the cloud; `j10-tpl-int` is pushed only with the owner's OK.
 - `j10-journey-fix`, `j10-perf-3g`, `j10-business-presets`, `j10-asset-map`, `j10-check-limit`, `j10-phone-limit`,
   `j10-photo-fix`, `j10-fix-api`, `j10-fix-pin`: merged.
 - Next: GitHub E2E and Vitest browser results for the pushed tip; the owner question on owner-app tap targets; then
-  slices 7-9, which need the owner's OK (Cloudflare access, secrets, Resend domain). Staging push to
-  `claude/project-thread-yl8kz5` only with the owner's yes.
+  slices 7-9, which need the owner's OK (Cloudflare access, secrets, Resend domain). Staging release path (push to
+  the demo branch, PR into `release/staging`) approved by the owner on 2026-12-18.
 
 ## Owner decisions needed
 
@@ -213,3 +213,43 @@ This run worked in the cloud; `j10-tpl-int` is pushed only with the owner's OK.
   and radios at least 44 px, or accept.
 - Cloudflare account access, secrets and the Resend sender domain for staging and production.
 - Production hostname and when to switch traffic.
+
+## Slice 5 freeze (2026-12-18)
+
+Frozen code commit: `651d4328cc47241c14a5f43dc78f08152e275592` (branch `j10-tpl-int`). Recorded by the cloud orchestrator.
+The repository defines no build version or checksum script (none under `scripts/`, `.github/` or `RELEASE.md`), so the
+digests below were computed by hand with the commands shown.
+
+Environment and inputs:
+- Node v22.23.5, npm 10.9.9.
+- `package-lock.json` sha256: `1a3f85e92c794467e963c9cf39841a72672058b8e03ecb37ad9e461156386c92`.
+- Build checksum (`npm run build:apps`, then `find dist/apps -type f | LC_ALL=C sort | xargs sha256sum | sha256sum`, 246 files):
+  `3bac54c8f4846d579be4a73d4faf5f43ce7eed6a4db9ed08df567bb990526b01`.
+- Guest site assets (`git ls-files workers/phase1-foundation/public/profile-assets/site | LC_ALL=C sort | xargs sha256sum | sha256sum`,
+  142 tracked files): `0b2e5afb9449140807fde17f087e10accec047b0245687368229d22a8639957c`.
+
+Gate results at 651d432 (orchestrator-run):
+- tsc 0, eslint 0; `check:architecture`, `check:docs`, `check:file-budget`, `check:encoding`, `check:stories` pass;
+  `check:customer-view` 10/10; `build:apps` ok.
+- `check:bundle-budget` pass (gzip bytes, re-read after the build): staff JS 119863, staff CSS 15761, owner JS 141463,
+  owner CSS 13961; synthetic cover 6068 of 35000.
+- Vitest: 262/265 files, 1885 passed, 2 skipped. The 3 browser files (`public-journeys`, `staff-locale`,
+  `owner-photo-slots`) cannot launch Chromium on the cloud machine; they passed on GitHub ("Vitest browser results" on 1793aed).
+- E2E on GitHub at 1793aed: 17 journey/template spec files, 1 failure: E8 owner tap targets (catalog "Move up" 40-41x44,
+  loyalty inputs 22x22; present on the base; open owner question).
+- E2E local at 651d432 (order specs after the retry fix): stress 5/0, J5 7/1 (environment: video), J6 2/3 (environment:
+  video), J7 3/0, edge 22/1 (E8 owner question), J8 6/0.
+
+Changes since 1793aed:
+- c9dee9a: staff route answers `catalog_product_limit` (test fails before, passes after).
+- 5ee96bf + 73303fc (pager): a retry of an order that went through gets its original 202 and order code, uses no
+  limiter budget, and rings staff once (tests fail before, pass after; 12/12 phone-limit tests; pager/order/loyalty 426/426).
+
+Staging facts (read-only check, 2026-12-18):
+- Staging deploys only from `release/staging` (`staging.yml`); last deploy b1fef57 on 12-15 05:07 UTC. Merging
+  `release/staging` into `j10-tpl-int` gives a tree identical to `j10-tpl-int`: nothing on staging is missing.
+- `claude/project-thread-yl8kz5` deploys only the public demo.
+- Release path per `infra/cloudflare/RELEASE.md`: push to the demo branch, PR into `release/staging`, the Tests check
+  runs, merge deploys staging. The owner approved this path on 2026-12-18.
+- Flag for the owner: run 49296023291 (12-14) uploaded a staging D1 export as an artifact on a public repository (the
+  artifact is now gone). The demo `/health` reports environment "local".

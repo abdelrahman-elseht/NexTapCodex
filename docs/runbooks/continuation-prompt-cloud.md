@@ -6,7 +6,7 @@ OWNER PRIORITIES (2026-12-17)
 - No regressions and no needless bugs; stay on track, no new scope. Things worked on cloud/staging; most failures this week came from the owner's local Windows setup (CRLF line endings, a damaged node_modules package, a test proxy that sent the browser's origin) or from the new specs themselves. For every failure, decide with evidence: spec/test harness, environment, or app. Fix it there; never weaken a check.
 - Owner photo uploads must never feel slow; compression runs in the owner's browser (Web Worker), never on the server.
 - Testing rule: Sonnet (high) WRITES E2E specs; Haiku (high) only RUNS them and reports with evidence; fixes go to Opus (medium) or Sonnet. One Playwright run at a time (ports 4193/4194/8787). Verify every agent's work yourself before merging (rerun the tests, read the diff); never trust a self-report.
-- Ask the owner before pushing to `claude/project-thread-yl8kz5` (staging builds from it) or anything outward-facing.
+- Ask the owner before pushing to `claude/project-thread-yl8kz5` (the public demo branch; staging deploys only from `release/staging`) or anything outward-facing.
 
 STATE OF j10-tpl-int AT THE FIRST HANDOVER (tip 1db301c; history, superseded by the state section below)
 - Guest page templates done and verified: 16-template catalog + renderer (S1), migration 0049 + owner one-time pick + staff select (S2/S4/S5), price/tint fixes (S3), F1 quick actions below the gold band with no update text, R1 picker (group tabs, one morph dialog for all 16, "N of 16", pinned Use button). Template fixes: dialog closes after "Use this template", loading skeleton while the preview loads, 44 px tabs and Use button, staff Open preview link console error fixed. All 27 template E2E tests pass; classic page vs base 25e413a: only F1's intended quick-row move differs; slow-3G first paint +1.4 % EN / -0.1 % AR.
@@ -25,7 +25,7 @@ STATE AFTER THE SECOND CLOUD RUN (2026-12-17): this run worked in the cloud. `j1
 NEXT
 1. Check the GitHub E2E and Vitest browser results (`public-journeys`, `staff-locale`, `owner-photo-slots`) for the pushed tip; fix what they show, with evidence (spec, environment or app).
 2. Ask the owner about owner-app tap targets at 320x568 (catalog "Move up" 41x44; loyalty checkbox and radios 22x22); fix or accept, then align E8.
-3. Slices 7-9 need the owner's OK first: Cloudflare access, secrets, Resend sender domain. Push to `claude/project-thread-yl8kz5` (staging) only with the owner's yes.
+3. Slices 7-9 need the owner's OK first: Cloudflare access, secrets, Resend sender domain. Push to `claude/project-thread-yl8kz5` (demo branch; staging is `release/staging`) only with the owner's yes.
 4. Update the handoff doc (templates state, testing rule, CRLF/.gitattributes note, local-tooling lessons). Remind the owner: the staging PR waiting for them; the cafe-missing-from-directory fix; the photo compressor result.
 Local-machine lessons: never symlink node_modules in a committed worktree; set NEXTAP_EVIDENCE_DIR; restore tests/e2e/.playwright-mcp after Playwright runs.
 Design reference for the guest page: the live demo (`claude/project-thread-yl8kz5`, workers/phase1-foundation/public/profile-assets/site/) and https://nextap-staging-staff.elsehtabdelrahman.workers.dev/b/test-cafe at 390x844 (read-only; wait ~8 s for the opening animation; never log in or change anything). Never drop or re-time an animation.
