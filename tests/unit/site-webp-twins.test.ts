@@ -107,7 +107,9 @@ function sitePhoto(probe: { currentSrc: string }, pageImg?: { currentSrc: string
   const source = readFileSync(new URL("services.js", site), "utf8");
   const extra = { src: "/media/extra.avif", getAttribute: () => extra.src, setAttribute: (_: string, value: string) => { extra.src = value; } };
   const logo = { dataset: { mdSrc: "/media/logo-view.avif" } };
+  const posted: unknown[] = [];   // what the page tells the service worker (sw.js "photos-webp")
   const context = createContext({
+    navigator: { serviceWorker: { ready: Promise.resolve({ active: { postMessage: (message: unknown) => posted.push(message) } }) } },
     document: {
       createElement: () => ({ set innerHTML(_: string) {}, lastChild: { ...probe, src: "data:,b" } }),
       querySelector: (selector: string) => (selector === "picture > img" ? pageImg ?? null : null),
@@ -116,19 +118,21 @@ function sitePhoto(probe: { currentSrc: string }, pageImg?: { currentSrc: string
   });
   context.globalThis = context;
   runInContext(source.slice(source.indexOf("(() => {\n  const probe")), context);
-  return Object.assign((context as unknown as { SitePhoto: (url: unknown) => unknown }).SitePhoto, { extra, logo });
+  return Object.assign((context as unknown as { SitePhoto: (url: unknown) => unknown }).SitePhoto, { extra, logo, posted });
 }
 
 describe("SitePhoto: the scripts' photo address", () => {
-  it("keeps the AVIF on a phone that shows AVIF, and while the choice is not known yet", () => {
+  it("keeps the AVIF on a phone that shows AVIF, and while the choice is not known yet", async () => {
     for (const probe of [{ currentSrc: "data:,a" }, { currentSrc: "" }]) {
       const pick = sitePhoto(probe);
       expect(pick("/media/x.avif")).toBe("/media/x.avif");
       expect([pick.extra.src, pick.logo.dataset.mdSrc]).toEqual(["/media/extra.avif", "/media/logo-view.avif"]);
+      await Promise.resolve();
+      expect(pick.posted).toEqual([]);   // the service worker keeps saving the AVIF files
     }
   });
 
-  it("gives a published AVIF photo's WebP twin on a phone that cannot show AVIF, and leaves every other address", () => {
+  it("gives a published AVIF photo's WebP twin on a phone that cannot show AVIF, and leaves every other address", async () => {
     const pick = sitePhoto({ currentSrc: "data:,b" });
     expect(pick("/media/media_x_1.avif")).toBe("/media/media_x_1.webp");
     expect(pick("/media/x.webp")).toBe("/media/x.webp");
@@ -137,6 +141,9 @@ describe("SitePhoto: the scripts' photo address", () => {
     expect(pick(undefined)).toBeUndefined();
     // and gives the twin to the gallery extras waiting in their templates and to the larger logo, before they load
     expect([pick.extra.src, pick.logo.dataset.mdSrc]).toEqual(["/media/extra.webp", "/media/logo-view.webp"]);
+    // and tells the service worker to save the twins, not the AVIF files, for offline
+    await Promise.resolve();
+    expect(pick.posted).toEqual([{ type: "photos-webp" }]);
   });
 
   it("follows the browser's choice for a page photo first", () => {

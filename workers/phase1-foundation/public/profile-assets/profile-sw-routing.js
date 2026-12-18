@@ -1,9 +1,26 @@
 /* global URL */
 // Pure public service-worker path, freshness, and takedown decisions shared with unit tests.
 globalThis.profileSwRouting = Object.freeze({
+  // srcset: a photo's AVIF <source> in <picture> (one address, no size), so photoFormat sees both names of a twinned photo.
   catalogWarmupPaths(html, pageUrl) {
-    return [...html.matchAll(/(?:src|href)=["'](\/(?:profile-assets|media|catalogs)\/[^"']+)["']/g)]
+    return [...html.matchAll(/(?:src|srcset|href)=["'](\/(?:profile-assets|media|catalogs)\/[^"']+)["']/g)]
       .map((match) => new URL(match[1], pageUrl).href);
+  },
+  // The published photos this phone shows, of the addresses the page lists (owner, 2026-12-18: AVIF with a WebP twin at the
+  // same /media/ address with .webp). A twinned photo is listed under both names (<picture>'s AVIF source, its WebP img);
+  // only the one this phone loads is saved. webp (the page said this phone cannot show AVIF: services.js "photos-webp"):
+  // every /media/ AVIF becomes its twin's name, as SitePhoto does on the page (a photo with no twin then answers 404 and
+  // is not saved; that phone cannot show its AVIF anyway). Otherwise a WebP is dropped when its AVIF is listed too.
+  photoFormat(urls, webp) {
+    const out = [];
+    for (const url of urls) {
+      const match = /^(.*\/media\/[^/?#]+)\.(avif|webp)$/.exec(url);
+      const keep = !match ? url
+        : webp ? `${match[1]}.webp`
+          : match[2] === "webp" && urls.includes(`${match[1]}.avif`) ? null : url;
+      if (keep && !out.includes(keep)) out.push(keep);
+    }
+    return out;
   },
   classify(method, pathname) {
     if (method !== "GET") return "pass";

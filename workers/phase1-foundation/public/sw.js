@@ -5,7 +5,7 @@ importScripts("/profile-assets/profile-sw-routing.js");
 // The content hash of this file and its routing script (scripts/stamp-sw-version.mjs; a unit test keeps it current). A
 // deploy that changes either changes these bytes, so a phone's installed worker sees a new sw.js at its next update check
 // and runs the new routing. The saved copies keep their cache: a new worker drops only what its routing no longer keeps.
-self.nextapSwVersion = "30b4d71fd9ba29e2";
+self.nextapSwVersion = "8e4ec21954d1ed7d";
 const cacheName = "nextap-public-v1";
 const cachePrefix = "nextap-public-";
 
@@ -95,8 +95,8 @@ async function cacheSharedResource(cache, url) {
   }
 }
 
-async function cacheProfileResources(cache, html, pageUrl) {
-  const paths = profileSwRouting.catalogWarmupPaths(html, pageUrl)
+async function cacheProfileResources(cache, html, pageUrl, webp) {
+  const paths = profileSwRouting.photoFormat(profileSwRouting.catalogWarmupPaths(html, pageUrl), webp)
     .filter((url) => !new URL(url).pathname.endsWith("/current.json"));
   await Promise.all(paths.map((url) => cacheSharedResource(cache, url)));
 }
@@ -118,8 +118,8 @@ const PHOTO_LIMIT = 200;       // a very large menu stops here; photos the visit
 
 // The Wi-Fi QR is saved at once (one small file and its script). Menu and item-window photos the visitor has not opened
 // follow later, two at a time, and not at all when the visitor asked the browser to save data.
-async function cacheOfflineExtras(cache, html, pageUrl) {
-  const { qr, photos } = profileSwRouting.offlineExtras(html, pageUrl);
+async function cacheOfflineExtras(cache, html, pageUrl, webp) {
+  const extras = profileSwRouting.offlineExtras(html, pageUrl), qr = extras.qr, photos = profileSwRouting.photoFormat(extras.photos, webp);
   await Promise.all(qr.map((url) => cacheIfMissing(cache, url).catch(() => {})));
   if (photos.length === 0 || self.navigator.connection?.saveData) return;
   await new Promise((resolve) => setTimeout(resolve, PHOTO_DELAY_MS));
@@ -235,8 +235,14 @@ self.addEventListener("fetch", (event) => {
   })());
 });
 
+// Pages (client ids) whose phone cannot show AVIF: services.js says so ("photos-webp") before sw-register.js asks for the
+// warm-up, so this worker saves the WebP twins that page loads, not AVIF files the phone would download and never show.
+const webpClients = new Set();
+
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "photos-webp" && event.source?.id) webpClients.add(event.source.id);
   if (event.data?.type !== "cache-current-profile" || !event.source?.url) return;
+  const webp = webpClients.delete(event.source.id);
   const request = new Request(event.source.url);
   const pathname = new URL(request.url).pathname;
   if (profileSwRouting.classify("GET", pathname) !== "profile") return;
@@ -248,12 +254,12 @@ self.addEventListener("message", (event) => {
     if (!html) html = await (await storedProfile(cache, request))?.text();
     if (!html) html = await keepPage(cache, request, await fetch(new Request(request, { cache: "default" })));
     if (!html) return;
-    await cacheProfileResources(cache, html, request.url);
+    await cacheProfileResources(cache, html, request.url, webp);
     // The waiter page needs only itself and the scripts it lists (saved above): no menu photos, no guest-page files.
     const waiter = pathname.endsWith("/waiter");
     // The demo preview has no asset map: its later-loaded code (lazy-loader.js groups) goes by plain names the page markup
     // never lists, so they are saved here, or the catalog and cart would not open offline.
     if (!waiter && !html.includes('id="nextap-asset-map"')) await Promise.all(DEMO_LAZY_FILES.map((path) => cacheSharedResource(cache, new URL(path, request.url).href).catch(() => {})));
-    if (!waiter) await cacheOfflineExtras(cache, html, request.url);
+    if (!waiter) await cacheOfflineExtras(cache, html, request.url, webp);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
 });

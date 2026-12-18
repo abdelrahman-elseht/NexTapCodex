@@ -48,13 +48,15 @@
    SitePhoto(url), which follows the browser's own <picture> choice (a page photo's, else a probe's; unknown: the AVIF).
    Lives here, a small first-view script, so every later script has it. On such a phone it also gives the twin to the
    photos the markup holds for later: the gallery extras in their inert templates (carousel.js) and the larger logo
-   (data-md-src, morph-dialog.js). Nothing changes on a phone that shows AVIF. */
+   (data-md-src, morph-dialog.js), and tells the service worker to save the twins, not the AVIF files, for offline
+   (sw.js "photos-webp", sent before sw-register.js's warm-up message). Nothing changes on a phone that shows AVIF. */
 (() => {
   const probe = document.createElement("picture");
   probe.innerHTML = '<source type="image/avif" srcset="data:,a"><img alt="" src="data:,b">';
   const noAvif = () => { for (const img of [document.querySelector("picture > img"), probe.lastChild]) if (img?.currentSrc) return img.currentSrc === img.src; return false; };
   const pick = (globalThis.SitePhoto = (url) => (typeof url === "string" && /^\/media\/[^?#]+\.avif$/.test(url) && noAvif() ? url.slice(0, -4) + "webp" : url));
   if (!noAvif()) return;
+  navigator.serviceWorker?.ready.then((registration) => registration.active?.postMessage({ type: "photos-webp" }));
   for (const img of document.querySelectorAll(".gallery-card template")) img.content.querySelectorAll("img").forEach((extra) => extra.setAttribute("src", pick(extra.getAttribute("src"))));
   for (const img of document.querySelectorAll("img[data-md-src]")) img.dataset.mdSrc = pick(img.dataset.mdSrc);
 })();
