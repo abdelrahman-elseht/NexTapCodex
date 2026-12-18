@@ -108,17 +108,20 @@ function sitePhoto(probe: { currentSrc: string }, pageImg?: { currentSrc: string
   const extra = { src: "/media/extra.avif", getAttribute: () => extra.src, setAttribute: (_: string, value: string) => { extra.src = value; } };
   const logo = { dataset: { mdSrc: "/media/logo-view.avif" } };
   const posted: unknown[] = [];   // what the page tells the service worker (sw.js "photos-webp")
+  const probeImg = { ...probe, src: "data:,b" };
+  const waits: unknown[] = [];   // a later look while the browser has not chosen yet (setTimeout stand-in, never run)
   const context = createContext({
+    queueMicrotask, setTimeout: (...args: unknown[]) => waits.push(args),
     navigator: { serviceWorker: { ready: Promise.resolve({ active: { postMessage: (message: unknown) => posted.push(message) } }) } },
     document: {
-      createElement: () => ({ set innerHTML(_: string) {}, lastChild: { ...probe, src: "data:,b" } }),
+      createElement: () => ({ set innerHTML(_: string) {}, lastChild: probeImg }),
       querySelector: (selector: string) => (selector === "picture > img" ? pageImg ?? null : null),
       querySelectorAll: (selector: string) => (selector === ".gallery-card template" ? [{ content: { querySelectorAll: () => [extra] } }] : selector === "img[data-md-src]" ? [logo] : []),
     },
   });
   context.globalThis = context;
   runInContext(source.slice(source.indexOf("(() => {\n  const probe")), context);
-  return Object.assign((context as unknown as { SitePhoto: (url: unknown) => unknown }).SitePhoto, { extra, logo, posted });
+  return Object.assign((context as unknown as { SitePhoto: (url: unknown) => unknown }).SitePhoto, { extra, logo, posted, probeImg, waits });
 }
 
 describe("SitePhoto: the scripts' photo address", () => {
@@ -126,10 +129,19 @@ describe("SitePhoto: the scripts' photo address", () => {
     for (const probe of [{ currentSrc: "data:,a" }, { currentSrc: "" }]) {
       const pick = sitePhoto(probe);
       expect(pick("/media/x.avif")).toBe("/media/x.avif");
+      await new Promise((go) => setTimeout(go, 0));
       expect([pick.extra.src, pick.logo.dataset.mdSrc]).toEqual(["/media/extra.avif", "/media/logo-view.avif"]);
-      await Promise.resolve();
       expect(pick.posted).toEqual([]);   // the service worker keeps saving the AVIF files
+      expect(pick.waits.length).toBe(probe.currentSrc ? 0 : 1);   // not known yet: it looks again a moment later
     }
+  });
+
+  it("waits for the browser's choice, made just after the script runs, before giving the twins (first visit, Dec 18)", async () => {
+    const pick = sitePhoto({ currentSrc: "" });
+    pick.probeImg.currentSrc = "data:,b";   // the browser picks the probe's file in a microtask after the script
+    await new Promise((go) => setTimeout(go, 0));
+    expect([pick.extra.src, pick.logo.dataset.mdSrc]).toEqual(["/media/extra.webp", "/media/logo-view.webp"]);
+    expect(pick.posted).toEqual([{ type: "photos-webp" }]);
   });
 
   it("gives a published AVIF photo's WebP twin on a phone that cannot show AVIF, and leaves every other address", async () => {
@@ -140,9 +152,9 @@ describe("SitePhoto: the scripts' photo address", () => {
     expect(pick("/owner/preview/media/x.avif")).toBe("/owner/preview/media/x.avif");
     expect(pick(undefined)).toBeUndefined();
     // and gives the twin to the gallery extras waiting in their templates and to the larger logo, before they load
+    await new Promise((go) => setTimeout(go, 0));
     expect([pick.extra.src, pick.logo.dataset.mdSrc]).toEqual(["/media/extra.webp", "/media/logo-view.webp"]);
     // and tells the service worker to save the twins, not the AVIF files, for offline
-    await Promise.resolve();
     expect(pick.posted).toEqual([{ type: "photos-webp" }]);
   });
 

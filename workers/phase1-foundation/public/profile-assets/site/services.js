@@ -53,10 +53,18 @@
 (() => {
   const probe = document.createElement("picture");
   probe.innerHTML = '<source type="image/avif" srcset="data:,a"><img alt="" src="data:,b">';
-  const noAvif = () => { for (const img of [document.querySelector("picture > img"), probe.lastChild]) if (img?.currentSrc) return img.currentSrc === img.src; return false; };
+  const chosen = () => [document.querySelector("picture > img"), probe.lastChild].find((img) => img?.currentSrc);
+  const noAvif = (img = chosen()) => !!img && img.currentSrc === img.src;
   const pick = (globalThis.SitePhoto = (url) => (typeof url === "string" && /^\/media\/[^?#]+\.avif$/.test(url) && noAvif() ? url.slice(0, -4) + "webp" : url));
-  if (!noAvif()) return;
-  navigator.serviceWorker?.ready.then((registration) => registration.active?.postMessage({ type: "photos-webp" }));
-  for (const img of document.querySelectorAll(".gallery-card template")) img.content.querySelectorAll("img").forEach((extra) => extra.setAttribute("src", pick(extra.getAttribute("src"))));
-  for (const img of document.querySelectorAll("img[data-md-src]")) img.dataset.mdSrc = pick(img.dataset.mdSrc);
+  // The browser picks a <picture>'s file just after this script runs (the probe's, in a microtask): read before that, the
+  // choice was still unknown, so on a first visit the twins and the worker's message were skipped (3G review, Dec 18).
+  // The microtask still runs before sw-register.js.
+  const twins = (tries) => {
+    if (!chosen() && tries) return setTimeout(twins, 25, tries - 1);
+    if (!noAvif()) return;
+    navigator.serviceWorker?.ready.then((registration) => registration.active?.postMessage({ type: "photos-webp" }));
+    for (const img of document.querySelectorAll(".gallery-card template")) img.content.querySelectorAll("img").forEach((extra) => extra.setAttribute("src", pick(extra.getAttribute("src"))));
+    for (const img of document.querySelectorAll("img[data-md-src]")) img.dataset.mdSrc = pick(img.dataset.mdSrc);
+  };
+  queueMicrotask(() => twins(40));
 })();
