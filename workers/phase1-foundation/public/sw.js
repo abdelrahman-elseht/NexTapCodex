@@ -5,7 +5,7 @@ importScripts("/profile-assets/profile-sw-routing.js");
 // The content hash of this file and its routing script (scripts/stamp-sw-version.mjs; a unit test keeps it current). A
 // deploy that changes either changes these bytes, so a phone's installed worker sees a new sw.js at its next update check
 // and runs the new routing. The saved copies keep their cache: a new worker drops only what its routing no longer keeps.
-self.nextapSwVersion = "dc5c0c69f2e319df";
+self.nextapSwVersion = "30b4d71fd9ba29e2";
 const cacheName = "nextap-public-v1";
 const cachePrefix = "nextap-public-";
 

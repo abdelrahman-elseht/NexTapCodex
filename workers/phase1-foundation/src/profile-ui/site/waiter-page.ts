@@ -13,6 +13,7 @@ import type { FreeItemPage } from "../../domain/loyalty-guest";
 import { siteImageSrc } from "./site-profile-helpers";
 import { sitePageColor } from "./site-page-color";
 import { qrStops, readablePair } from "../../domain/palette-colors";
+import { pageAssetMap } from "../../domain/publication-site-assets";
 
 const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 export const WAITER_SCRIPT = "/profile-assets/waiter.js";
@@ -79,6 +80,11 @@ export type WaiterPageParts = {
   siteData: string;
   /** The cart scripts at the live page's hashed names (plain names when the page has no asset map, as locally). */
   scripts: string[];
+  /** The QR drawing script and waiter.js, also at the live page's hashed names (plain when its map lacks them: locally, or
+   *  a page published before they were hashed). The hashed waiter.js names the hashed QR reader worker inside it
+   *  (publication-site-assets.ts), so the page needs no map of its own. */
+  qrScript: string;
+  waiterScript: string;
   /** The live page's data says tier 2 and up (`waiter: 1`). */
   waiter: boolean;
 };
@@ -94,18 +100,18 @@ export function waiterPageParts(liveHtml: string): WaiterPageParts | null {
   try { data = JSON.parse(raw) as Record<string, unknown>; } catch { return null; }
   const catalog = data.catalog as { products?: unknown[] } | undefined;
   if (!catalog || !Array.isArray(catalog.products) || catalog.products.length === 0 || !data.settings) return null;
-  let map: Record<string, unknown> = {};
-  const mapText = block(liveHtml, "nextap-asset-map");
-  if (mapText) { try { map = JSON.parse(mapText) as Record<string, unknown>; } catch { map = {}; } }
-  const scripts = CART_SCRIPTS.map((path) => {
+  const map = pageAssetMap(liveHtml);
+  const named = (path: string) => {
     const hashed = map[path];
-    return typeof hashed === "string" && scriptPath.test(hashed) ? hashed : path;
-  });
+    return hashed && scriptPath.test(hashed) ? hashed : path;
+  };
+  const scripts = CART_SCRIPTS.map(named);
   const swRegister = SW_REGISTER.exec(liveHtml)?.[1];
   if (swRegister) scripts.push(swRegister);
   const trimmed = { language: data.language, copy: data.copy, currency: data.currency, currencyCode: data.currencyCode,
     catalog: data.catalog, liveOffers: data.liveOffers ?? null, media: {}, presentation: {}, settings: data.settings };
-  return { siteData: JSON.stringify(trimmed).replace(/</g, "\\u003c"), scripts, waiter: data.waiter === 1 };
+  return { siteData: JSON.stringify(trimmed).replace(/</g, "\\u003c"), scripts, waiter: data.waiter === 1,
+    qrScript: named(QR_SCRIPT), waiterScript: named(WAITER_SCRIPT) };
 }
 
 const cspHash = async (text: string) => `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))))}'`;
@@ -131,7 +137,7 @@ export async function renderWaiterPage(page: FreeItemPage, parts: WaiterPagePart
   // frame-ancestors has no effect in a <meta>; the Worker route also sends this policy as a header, where it does.
   const csp = `default-src 'none'; script-src 'self'; style-src ${await cspHash(style)}; img-src 'self' https: data: blob:; `
     + "connect-src 'self'; worker-src 'self'; media-src 'self' blob: mediastream:; font-src 'self'; base-uri 'none'; form-action 'none'";
-  const scripts = [...parts.scripts, QR_SCRIPT, WAITER_SCRIPT].map((src) => `<script src="${escapeHtml(src)}" defer></script>`).join("\n");
+  const scripts = [...parts.scripts, parts.qrScript, parts.waiterScript].map((src) => `<script src="${escapeHtml(src)}" defer></script>`).join("\n");
   return { csp: `${csp}; frame-ancestors 'none'`, html: `<!doctype html>
 <html lang="${ar ? "ar" : "en"}" dir="${ar ? "rtl" : "ltr"}">
 <head>

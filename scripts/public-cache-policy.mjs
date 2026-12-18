@@ -5,7 +5,7 @@ const SHORT = "public, max-age=60, s-maxage=60";
 export function cacheControlForPath(pathname) {
   if (pathname === "/sw.js") return "no-cache";
   if (/^\/catalogs\/[^/]+\/[a-f0-9]{64}\.json$/.test(pathname)) return IMMUTABLE;
-  if (/^\/profile-assets\/profile-cart-routing\.[a-f0-9]{16}\.js$/.test(pathname)) return IMMUTABLE;
+  if (/^\/profile-assets\/(?:profile-cart-routing|waiter)\.[a-f0-9]{16}\.js$/.test(pathname)) return IMMUTABLE;
   if (/^\/profile-assets\/bundles\/[a-f0-9]{16}\.(?:css|js)$/.test(pathname)) return IMMUTABLE;
   if (/^\/profile-assets\/fonts\/(?:templates\/)?[A-Za-z0-9-]+\.[a-f0-9]{16}\.woff2$/.test(pathname)) return IMMUTABLE;
   if (/^\/profile-assets\/site\/(?:[A-Za-z0-9._/-]+)\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(pathname)) return IMMUTABLE;

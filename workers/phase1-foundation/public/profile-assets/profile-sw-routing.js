@@ -13,14 +13,16 @@ globalThis.profileSwRouting = Object.freeze({
     if (/^\/b\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:index\.html|catalog\.json|waiter|free|en|ar)?)?$/.test(pathname)) return "profile";
     // The hosted demo's customer page (APP_ENV=local only; production answers 404 here) is saved like a published page.
     if (pathname === "/local/preview/site") return "profile";
-    if (/^\/profile-assets\/profile-cart-routing\.[a-f0-9]{16}\.js$/.test(pathname)) return "immutable";
+    // The cart script shared with the older page and the waiter page's script, named by content (publication-site-assets.ts).
+    if (/^\/profile-assets\/(?:profile-cart-routing|waiter)\.[a-f0-9]{16}\.js$/.test(pathname)) return "immutable";
     if (/^\/profile-assets\/bundles\/[a-f0-9]{16}\.(?:css|js)$/.test(pathname)) return "immutable";
     // The shared fonts and each template's heading fonts (fonts/templates/), all named by their content hash.
     if (/^\/profile-assets\/fonts\/(?:templates\/)?[A-Za-z0-9-]+\.[a-f0-9]{16}\.woff2$/.test(pathname)) return "immutable";
+    // Site files named by content, the QR drawing script and QR reader worker (site/assets/vendor/) among them.
     if (/^\/profile-assets\/site\/(?:[A-Za-z0-9._/-]+)\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(pathname)) return "immutable";
     // The owner's Wi-Fi QR file is named by its content hash, so it never changes.
     if (/^\/publications\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/v\d+\/wifi-qr\/[a-f0-9]{64}\.svg$/.test(pathname)) return "immutable";
-    // windows.js loads the QR drawing script by its plain name, so it is kept network-first.
+    // The QR drawing script by its plain name: a page published before it was hashed loads it so, network-first.
     if (pathname === "/profile-assets/site/assets/vendor/gold-qr-swarm.js") return "stable";
     if (/^\/catalogs\/[^/]+\/[a-f0-9]{64}\.json$/.test(pathname)) return "immutable";
     if (/^\/media\/[A-Za-z0-9_%.-]+\.(?:avif|webp)$/.test(pathname)) return "stable";
@@ -28,6 +30,7 @@ globalThis.profileSwRouting = Object.freeze({
     // Plain-named site files: only the demo preview uses them (a published page links hashed copies through its asset map).
     // Network-first, so an online visit always gets the deployed file; the saved copy answers only offline (owner, Dec 13).
     if (/^\/profile-assets\/site\/[A-Za-z0-9._/-]+\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(pathname) && !pathname.includes("..")) return "stable";
+    // Plain names a page published before these were hashed still loads (network-first).
     if (pathname === "/profile-assets/profile-cart-routing.js" || pathname === "/profile-assets/waiter.js") return "stable";
     return "pass";
   },
@@ -40,7 +43,11 @@ globalThis.profileSwRouting = Object.freeze({
       const url = new URL(path, pageUrl).href;
       if (!qr.includes(url) && !photos.includes(url)) list.push(url);
     };
-    if (/\bid=["']wifi-qr["']/.test(html)) add(qr, "/profile-assets/site/assets/vendor/gold-qr-swarm.js");
+    // the QR drawing script by the name windows.js asks for: its hashed one (listed in the page's asset map), else the plain one
+    let map = {};
+    try { map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script>/.exec(html)?.[1] || "{}") || {}; } catch { map = {}; }
+    const swarm = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
+    if (/\bid=["']wifi-qr["']/.test(html)) add(qr, typeof map[swarm] === "string" ? map[swarm] : swarm);
     const block = /<script type="application\/json" id="nextap-site-data">([\s\S]*?)<\/script>/.exec(html);
     let data = null;
     try { data = block ? JSON.parse(block[1]) : null; } catch { data = null; }

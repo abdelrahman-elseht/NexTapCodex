@@ -14,7 +14,7 @@ import { siteImageSrc } from "./site-profile-helpers";
 import { sitePageColor } from "./site-page-color";
 import { hexOf, isHexColor, lighten, qrStops, readablePair, rgbOf } from "../../domain/palette-colors";
 
-const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
+export const FREE_PAGE_QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 const FALLBACK_SECONDARY = "#c9a34e";
 const CONFETTI_GOLD = "#f6c945";
 /** The template's gold accents: a café on them keeps the confetti's own gold; any other accent gets a light shade of itself. */
@@ -130,7 +130,8 @@ const GIFT_SVG = `<svg class="gift" viewBox="0 0 64 64" aria-hidden="true"><rect
 <rect x="4" y="18" width="56" height="12" rx="3" fill="var(--primary)"/><rect x="28" y="18" width="8" height="40" fill="var(--secondary)"/>
 <path d="M32 18c-6-12-20-10-16-2 2 4 10 3 16 2zm0 0c6-12 20-10 16-2-2 4-10 3-16 2z" fill="none" stroke="var(--secondary)" stroke-width="4" stroke-linejoin="round"/></svg>`;
 
-export type FreeItemPageOptions = { slug: string; pageUrl: string | null };
+/** qrScript: the QR drawing script's hashed name from the live page's asset map (public-static-host.ts); plain otherwise. */
+export type FreeItemPageOptions = { slug: string; pageUrl: string | null; qrScript?: string };
 
 const cspHash = async (text: string) => `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))))}'`;
 
@@ -182,7 +183,7 @@ ${share.join("\n")}
 <p class="state calm" id="none" role="status" hidden>${escapeHtml(copy.none)}</p>
 <p class="state calm" id="offline" role="alert" hidden>${escapeHtml(copy.offline)}</p>
 </main>
-<script src="${QR_SCRIPT}" defer></script>
+<script src="${escapeHtml(options.qrScript ?? FREE_PAGE_QR_SCRIPT)}" defer></script>
 <script>${SCRIPT}</script>
 </body>
 </html>` };

@@ -50,6 +50,14 @@ describe("public service-worker routing", () => {
     expect(routing.classify("GET", "/profile-assets/waiter.js")).toBe("stable");
     expect(routing.classify("GET", "/b/cafe/waiter/x")).toBe("pass");
     expect(routing.classify("GET", "/b/cafe/waiters")).toBe("pass");
+    // the shared scripts' hashed names a page published since cache audit M4 loads: kept cache-first, never refetched
+    for (const path of ["/profile-assets/waiter.0123456789abcdef.js", "/profile-assets/site/assets/vendor/gold-qr-swarm.0123456789abcdef.js",
+      "/profile-assets/site/assets/vendor/qr-reader-worker.0123456789abcdef.js"]) {
+      expect(routing.classify("GET", path), path).toBe("immutable");
+      expect(routing.decision({ method: "GET", pathname: path, online: true, fetchTime: Number.NaN, now: Date.now() }).strategy, path).toBe("cache-first");
+    }
+    expect(routing.classify("GET", "/profile-assets/site/assets/vendor/qr-reader-worker.js")).toBe("stable");
+    expect(routing.classify("GET", "/profile-assets/waiter.0123456789abcdeX.js")).toBe("pass");
     // the free-item page (its card token is in the fragment, never in the path) and the templates' hashed heading fonts
     expect(routing.classify("GET", "/b/cafe/free")).toBe("profile");
     expect(routing.classify("GET", "/b/cafe/free/x")).toBe("pass");
@@ -90,6 +98,10 @@ describe("public service-worker routing", () => {
       ],
     });
     expect(routing.offlineExtras("<p>no data</p>", `${origin}/b/cafe/`)).toEqual({ qr: [], photos: [] });
+    // a page with the QR script in its asset map saves the hashed copy windows.js loads (cache audit M4)
+    const hashedQr = "/profile-assets/site/assets/vendor/gold-qr-swarm.0123456789abcdef.js";
+    const mapped = `${html}<script type="application/json" id="nextap-asset-map">${JSON.stringify({ "/profile-assets/site/assets/vendor/gold-qr-swarm.js": hashedQr })}</script>`;
+    expect(routing.offlineExtras(mapped, `${origin}/b/cafe/`).qr).toEqual([`${origin}${hashedQr}`, `${origin}${qrPath}`]);
   });
 
   it("expires cached pages after seven days and purges on takedown", () => {

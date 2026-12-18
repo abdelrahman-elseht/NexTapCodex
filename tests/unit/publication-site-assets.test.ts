@@ -6,7 +6,7 @@ import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profil
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import {
-  LAZY_SITE_ASSET_PATHS, SITE_RTL_SHEET, fingerprintSitePage, hashedSiteAsset, inlineSiteStylesheet, plainSiteAssetHtml, readSiteStylesheet,
+  LAZY_SITE_ASSET_PATHS, SHARED_SCRIPT_ASSET_PATHS, SITE_RTL_SHEET, fingerprintSitePage, hashedSiteAsset, inlineSiteStylesheet, plainSiteAssetHtml, readSiteStylesheet,
   storeSiteAssets, type SiteAssetSource,
 } from "../../workers/phase1-foundation/src/domain/publication-site-assets";
 
@@ -90,7 +90,8 @@ describe("content-hashed site files on a published page", () => {
     expect([...LAZY_SITE_ASSET_PATHS].sort()).toEqual([...new Set(["/profile-assets/site/site-overlay.css", "/profile-assets/profile-cart-routing.js", "/profile-assets/site/menu-refresh.js", ...named, ...byName])].sort());
     const { html } = await fingerprintSitePage(renderSitePage(northsideDemoProfileAr), fromPublicFolder);
     const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script><\/body>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
-    expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS].sort());
+    // with the QR drawing script and waiter.js, which the free-item and waiter pages take from it (cache audit M4)
+    expect(Object.keys(map).sort()).toEqual([...LAZY_SITE_ASSET_PATHS, "/profile-assets/site/assets/vendor/gold-qr-swarm.js", "/profile-assets/waiter.js"].sort());
     for (const path of Object.values(map)) expect(routing.classify("GET", path), path).toBe("immutable");
     // Arabic: its own sheet is written into the head where its <link> was (owner 2026-12-15, Arabic first paint), and the
     // already-hashed Tajawal fonts keep their names
@@ -101,6 +102,31 @@ describe("content-hashed site files on a published page", () => {
     expect(rtl).toContain('url("/profile-assets/fonts/tajawal-400-500.65d457016b34bfa0.woff2")');
     expect(html).toContain('href="/profile-assets/fonts/tajawal-400-500.65d457016b34bfa0.woff2"');
     expect(plainSiteAssetHtml(html)).toBe(renderSitePage(northsideDemoProfileAr));
+  });
+
+  it("gives the shared QR scripts and waiter.js hashed names, written into the scripts that load them (cache audit M4)", async () => {
+    const { html, files } = await fingerprintSitePage(renderSitePage(northsideDemoProfile), fromPublicFolder);
+    const map = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script>/.exec(html)?.[1] ?? "{}") as Record<string, string>;
+    const file = (plain: string) => files.find((entry) => entry.path === map[plain])!;
+    const text = (plain: string) => new TextDecoder().decode(file(plain).bytes);
+    const hashedOf = (plain: string) => files.find((entry) => entry.path.replace(/\.[a-f0-9]{16}\.js$/, ".js") === plain)!.path;
+    const qr = hashedOf("/profile-assets/site/assets/vendor/gold-qr-swarm.js");
+    const reader = hashedOf("/profile-assets/site/assets/vendor/qr-reader-worker.js");
+    expect(map["/profile-assets/site/assets/vendor/gold-qr-swarm.js"]).toBe(qr);
+    for (const path of [...SHARED_SCRIPT_ASSET_PATHS].map(hashedOf)) {
+      expect(path).toMatch(hashedSiteAsset);
+      expect(routing.classify("GET", path), path).toBe("immutable");
+    }
+    // windows.js (Wi-Fi QR), group-cart.js (order code and Scan) and waiter.js (Scan) ask for the hashed copies only
+    expect(text("/profile-assets/site/windows.js")).toContain(`"${qr}"`);
+    expect(text("/profile-assets/site/group-cart.js")).toContain(`'${qr}'`);
+    expect(text("/profile-assets/site/group-cart.js")).toContain(`'${reader}'`);
+    expect(text("/profile-assets/waiter.js")).toContain(`'${reader}'`);
+    for (const plain of ["/profile-assets/site/windows.js", "/profile-assets/site/group-cart.js", "/profile-assets/waiter.js"]) {
+      expect(text(plain), plain).not.toMatch(/["']\/profile-assets\/site\/assets\/vendor\/[a-z-]+\.js["']/);
+    }
+    // a script that names none keeps its exact bytes
+    expect(text("/profile-assets/site/cart.js")).toBe(readFileSync(new URL("profile-assets/site/cart.js", `${publicRoot.href}/`), "utf8"));
   });
 
   it("keeps the old name for an unchanged file and gives a changed file a new one", async () => {

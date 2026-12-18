@@ -13,11 +13,11 @@ import { languagePageOf, syncLanguagePages, type LanguagePage } from "./public-s
 import { syncVersionFile } from "./public-static-version";
 import { freeItemPage } from "./loyalty-guest";
 import { publicProfileUrlForSlug } from "./public-page-url";
-import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
+import { FREE_PAGE_QR_SCRIPT, renderFreeItemPage } from "../profile-ui/site/free-item-page";
 import { renderWaiterPage, waiterPageParts } from "../profile-ui/site/waiter-page";
 import { NOT_FOUND_HTML, NOT_FOUND_PAGE_KEY } from "../profile-ui/site/not-found-page";
 import type { FreeItemPage } from "./loyalty-guest";
-import type { SiteAssetSource } from "./publication-site-assets";
+import { pageAssetMap, type SiteAssetSource } from "./publication-site-assets";
 
 /** The browser asks the CDN after a minute; the CDN keeps the file a day (owner decision 2026-12-16: R2 is read about once per
  *  page per day, $0 inside the free reads). That is safe only because every write of a file with this policy purges its URL
@@ -156,8 +156,9 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
     const live = state.live;
     for (const slug of state.slugs) {
       const page = live ? await freeItemPage(env.DB, slug) : null;
-      if (!await syncFreePage(env, slug, page)) raced = true;
-      if (!await syncWaiterPage(env, slug, page, live && (async () => new TextDecoder().decode(await liveHtml(live))))) raced = true;
+      const liveText = live && (async () => new TextDecoder().decode(await liveHtml(live)));
+      if (!await syncFreePage(env, slug, page, liveText)) raced = true;
+      if (!await syncWaiterPage(env, slug, page, liveText)) raced = true;
     }
     const after = await readPageState(env.DB, pageId);
     if (!raced && after.live?.publicationId === state.live?.publicationId && after.slugs.join() === state.slugs.join()) {
@@ -173,7 +174,8 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
  * removed when the page is not public. It is compared by the rendered bytes' SHA-256, so a deploy that changes the page
  * is picked up at the next sync of each page. False when another write replaced the copy first.
  */
-async function syncFreePage(env: StaticHostEnvironment, slug: string, page: FreeItemPage | null): Promise<boolean> {
+async function syncFreePage(env: StaticHostEnvironment, slug: string, page: FreeItemPage | null,
+  liveHtml: (() => Promise<string>) | null): Promise<boolean> {
   const key = staticFreePageKey(slug);
   const current = await env.PUBLIC_OUTPUT.head(key);
   if (!page) {
@@ -181,7 +183,9 @@ async function syncFreePage(env: StaticHostEnvironment, slug: string, page: Free
     return true;
   }
   const profile = publicProfileUrlForSlug(env, slug);
-  const { html, csp } = await renderFreeItemPage(page, { slug, pageUrl: profile ? `${profile}/free` : null });
+  // The QR drawing script at the live page's hashed name, so the guest's phone keeps it (plain name for an older page).
+  const qrScript = liveHtml ? pageAssetMap(await liveHtml())[FREE_PAGE_QR_SCRIPT] : undefined;
+  const { html, csp } = await renderFreeItemPage(page, { slug, pageUrl: profile ? `${profile}/free` : null, ...(qrScript ? { qrScript } : {}) });
   const bytes = new TextEncoder().encode(html) as Uint8Array<ArrayBuffer>;
   const sha256 = await sha256Hex(bytes);
   if (current?.customMetadata?.sha256 === sha256 && hasPagePolicy(current)) return true;
@@ -254,8 +258,9 @@ export async function refreshQueuedStaticPages(env: StaticHostEnvironment, limit
 }
 
 /** Plain-named files a published page needs from the same host: the service worker (it must sit at the root to cover
- *  /b/), its routing script, the QR drawing script windows.js loads by name, the QR reader worker the group cart's
- *  Scan button starts on browsers without BarcodeDetector, and the waiter scan page's own script (`b/<slug>/waiter`).
+ *  /b/) and its routing script. The QR drawing script, the QR reader worker and the waiter page's script follow: pages
+ *  published since they were hashed load hashed copies (publication-site-assets.ts SHARED_SCRIPT_ASSET_PATHS, immutable),
+ *  and these plain names, with a short cache, stay for pages published before and still saved on phones.
  *  They change only with a deploy. */
 export const SHARED_STATIC_FILES = [
   { path: "/sw.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },

@@ -273,6 +273,17 @@ describe("waiter scan page: rendered from the live page", () => {
     expect(waiterPageParts(odd)!.scripts).toHaveLength(3);
   });
 
+  it("loads the QR script and its own script at the live page's hashed names, plain on an older page (cache audit M4)", async () => {
+    const hashed = {
+      "/profile-assets/site/assets/vendor/gold-qr-swarm.js": "/profile-assets/site/assets/vendor/gold-qr-swarm.0123456789abcdef.js",
+      "/profile-assets/waiter.js": "/profile-assets/waiter.0123456789abcdef.js",
+    };
+    const { html } = await renderWaiterPage(facts, waiterPageParts(live(siteData, hashed))!, { slug: "cafe" });
+    expect(html).toContain('<script src="/profile-assets/site/assets/vendor/gold-qr-swarm.0123456789abcdef.js" defer></script>\n<script src="/profile-assets/waiter.0123456789abcdef.js" defer></script>');
+    const older = await renderWaiterPage(facts, waiterPageParts(live(siteData))!, { slug: "cafe" });
+    expect(older.html).toContain('<script src="/profile-assets/site/assets/vendor/gold-qr-swarm.js" defer></script>\n<script src="/profile-assets/waiter.js" defer></script>');
+  });
+
   it("has no page without a menu, and reports a page below tier 2", () => {
     expect(waiterPageParts(live({ ...siteData, catalog: { ...siteData.catalog, products: [] } }))).toBeNull();
     expect(waiterPageParts("<html></html>")).toBeNull();

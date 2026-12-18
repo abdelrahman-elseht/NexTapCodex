@@ -81,14 +81,31 @@ describe("waiter scan page on the static host", () => {
     expect(html).toContain("Waiter Cafe");
     expect(html).toContain("Table orders");
     expect(html).toContain('"Coffee"');
-    expect(html).toContain("/profile-assets/waiter.js");
+    // ... and loads its own script and the QR drawing script at the guest page's hashed, immutable names, and its script
+    // starts the QR reader worker by its hashed name (cache audit M4), each stored in R2 at publish.
+    const guestMap = JSON.parse(/<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script>/.exec(guestPage)![1]!) as Record<string, string>;
+    const hashedWaiter = guestMap["/profile-assets/waiter.js"]!;
+    const hashedQr = guestMap["/profile-assets/site/assets/vendor/gold-qr-swarm.js"]!;
+    expect(hashedWaiter).toMatch(/^\/profile-assets\/waiter\.[a-f0-9]{16}\.js$/);
+    expect(html).toContain(`<script src="${hashedQr}" defer></script>\n<script src="${hashedWaiter}" defer></script>`);
+    const waiterScript = await (await PUBLIC_OUTPUT.get(hashedWaiter.slice(1)))!.text();
+    const hashedWorker = /'(\/profile-assets\/site\/assets\/vendor\/qr-reader-worker\.[a-f0-9]{16}\.js)'/.exec(waiterScript)?.[1];
+    expect(hashedWorker).toBeDefined();
+    for (const path of [hashedWaiter, hashedQr, hashedWorker!]) {
+      expect((await PUBLIC_OUTPUT.head(path.slice(1)))?.httpMetadata?.cacheControl, path).toBe("public, max-age=31536000, immutable");
+      const file = await request(path);
+      expect(file.status, path).toBe(200);
+      expect(file.headers.get("cache-control"), path).toBe("public, max-age=31536000, immutable");
+    }
+    // ... and the free-item page beside it draws its code with the same hashed QR script.
+    expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe/free"))!.text()).toContain(`<script src="${hashedQr}" defer></script>`);
     // ... and signs up for offline use with the same service worker script the guest page loads, at its stored name (job 7 call 9).
     const swRegister = /<script src="(\/profile-assets\/site\/sw-register[^"]*)"/.exec(guestPage)?.[1];
     expect(swRegister).toBeTruthy();
     expect(html).toContain(`<script src="${swRegister}" defer></script>`);
     expect(await PUBLIC_OUTPUT.head(swRegister!.slice(1))).not.toBeNull();
     expect(html).not.toContain("+15551234567");
-    // The script the page loads is stored with the other shared files.
+    // Its plain name stays stored with the other shared files, for waiter pages written before it was hashed.
     expect(await PUBLIC_OUTPUT.head("profile-assets/waiter.js")).not.toBeNull();
 
     // The app's own route serves the stored copy with the policy and answers a repeat with 304.
@@ -185,7 +202,7 @@ describe("waiter scan page on the static host", () => {
     for (const path of ["/b/demo-cafe/waiter", "/local/live/b/demo-cafe/waiter"]) {
       const demo = await app.request(path, { headers }, demoEnv);
       expect(demo.status, path).toBe(200);
-      expect(await demo.text()).toContain("/profile-assets/waiter.js");
+      expect(await demo.text()).toMatch(/\/profile-assets\/waiter(?:\.[a-f0-9]{16})?\.js/);
     }
   });
 });

@@ -3,20 +3,20 @@
 // worker can keep it (it saves only hashed names) and an old page keeps the exact files it was published with.
 // Excludes rendering (render-site-page.ts), the page's other artifacts (publication.ts) and serving (index.ts).
 //
-// Map: siteAssetContentType, LAZY_SITE_ASSET_PATHS, fingerprintSitePage, inlineSiteStylesheet, readSiteStylesheet,
-// plainSiteAssetHtml, storeSiteAssets, assetsSource.
+// Map: siteAssetContentType, LAZY_SITE_ASSET_PATHS, SHARED_SCRIPT_ASSET_PATHS, pageAssetMap, fingerprintSitePage,
+// inlineSiteStylesheet, readSiteStylesheet, plainSiteAssetHtml, storeSiteAssets, assetsSource.
 import type { Fetcher, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
 import { DERIVATIVE_COPY_CONCURRENCY, forEachLimited, writeAndVerify } from "./publication-media/derivatives";
 
 const extensions = /\.(css|js|woff2|png|jpe?g|webp|avif|svg)$/;
-// A path this module may rename: a file of the site folder, or the cart script shared with the older public page.
-// Vendor files are loaded by plain name from JS (windows.js), so they keep their name.
+// A path this module may rename: a file of the site folder, the cart script shared with the older public page, or one of
+// the shared scripts below. Other vendor files keep their name.
 const renamable = (path: string) => extensions.test(path) && !hashedSiteAsset.test(path)
-  && (path === "/profile-assets/profile-cart-routing.js"
+  && (path === "/profile-assets/profile-cart-routing.js" || (SHARED_SCRIPT_ASSET_PATHS as readonly string[]).includes(path)
     || (/^\/profile-assets\/site\/[A-Za-z0-9._/-]+$/.test(path) && !path.startsWith("/profile-assets/site/assets/vendor/") && !path.includes("..")));
 /** A content-hashed site file. Same rule as the service worker's "immutable" class (profile-sw-routing.js). */
-export const hashedSiteAsset = /^\/profile-assets\/(?:site\/[A-Za-z0-9._/-]+|profile-cart-routing)\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/;
+export const hashedSiteAsset = /^\/profile-assets\/(?:site\/[A-Za-z0-9._/-]+|profile-cart-routing|waiter)\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/;
 
 const contentTypes: Record<string, string> = {
   css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", woff2: "font/woff2", png: "image/png",
@@ -39,6 +39,31 @@ export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/phone.js", "/profile-assets/site/sent-order.js", "/profile-assets/site/group-cart.js",
   "/profile-assets/site/menu-refresh.js",
 ] as const;
+
+/** Shared scripts that site code loads by a quoted plain name (windows.js and group-cart.js load the QR drawing script,
+ *  group-cart.js and waiter.js start the QR reader worker), plus waiter.js itself. Each is content-hashed like a site file,
+ *  and a hashed script that names one gets the hashed name written into its text before its own hash is taken (as a
+ *  stylesheet's url()s are), so the page's code asks for the long-cached copy with no extra code. Their plain names stay
+ *  served with a short cache (public-static-host.ts SHARED_STATIC_FILES) for pages published before (cache audit M4). */
+export const SHARED_SCRIPT_ASSET_PATHS = [
+  "/profile-assets/site/assets/vendor/gold-qr-swarm.js", "/profile-assets/site/assets/vendor/qr-reader-worker.js",
+  "/profile-assets/waiter.js",
+] as const;
+/** The shared scripts pages built elsewhere take from the live page's #nextap-asset-map: the QR drawing script (free-item
+ *  and waiter pages, and the service worker's offline copy of the Wi-Fi QR) and waiter.js (the waiter page). */
+const MAPPED_SHARED_SCRIPTS = ["/profile-assets/site/assets/vendor/gold-qr-swarm.js", "/profile-assets/waiter.js"] as const;
+const sharedScriptName = /(["'])(\/profile-assets\/(?:site\/assets\/vendor\/(?:gold-qr-swarm|qr-reader-worker)|waiter)\.js)\1/g;
+
+/** A page's #nextap-asset-map (plain path -> hashed path), keeping only same-folder script and style names; {} without one. */
+export function pageAssetMap(html: string): Record<string, string> {
+  const text = /<script type="application\/json" id="nextap-asset-map">([^<]*)<\/script>/.exec(html)?.[1];
+  if (!text) return {};
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return {}; }
+  if (!parsed || typeof parsed !== "object") return {};
+  return Object.fromEntries(Object.entries(parsed as Record<string, unknown>)
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string" && /^\/profile-assets\/[A-Za-z0-9._/-]+\.(?:css|js)$/.test(entry[1]) && !entry[1].includes("..")));
+}
 
 export interface SiteAssetFile {
   /** Path the page loads, with the hash: /profile-assets/site/site.<hash>.css */
@@ -118,7 +143,7 @@ export async function readSiteStylesheet(source: SiteAssetSource, sheetPath = SI
 
 /**
  * Gives the site CSS, JS, fonts and icons the page loads a content-hashed name. A stylesheet's own url() references are renamed first (and
- * made absolute), so its hash covers the names it points to. A file the source does not have keeps its plain name.
+ * made absolute), so its hash covers the names it points to; so are a script's quoted shared script names (SHARED_SCRIPT_ASSET_PATHS). A file the source does not have keeps its plain name.
  * Returns the page with the new names, site.css written into it (inlineSiteStylesheet) and, before </body>, the lazy
  * loader's list of hashed names.
  */
@@ -140,6 +165,17 @@ export async function fingerprintSitePage(html: string, source: SiteAssetSource)
             const file = files[index++];
             return file ? `url(${quote}${file.path}${quote})` : whole;
           }));
+        } else if (path.endsWith(".js")) {
+          // A script left without a shared name keeps its exact bytes (and so its hash).
+          const js = new TextDecoder().decode(bytes);
+          const names = [...new Set([...js.matchAll(sharedScriptName)].map((match) => match[2] ?? ""))].filter((name) => name !== path);
+          if (names.length > 0) {
+            const files = new Map(await Promise.all(names.map(async (name) => [name, await nameFor(name)] as const)));
+            bytes = new TextEncoder().encode(js.replace(sharedScriptName, (whole, quote: string, name: string) => {
+              const file = files.get(name);
+              return file ? `${quote}${file.path}${quote}` : whole;
+            }));
+          }
         }
         const sha256 = await sha256Hex(bytes);
         const hashed = path.replace(extensions, `.${sha256.slice(0, 16)}.$1`);
@@ -152,7 +188,7 @@ export async function fingerprintSitePage(html: string, source: SiteAssetSource)
   const referenced = [...new Set([...html.matchAll(attributeReference)].map((match) => match[2] ?? "")
     .filter((path) => renamable(path) && pageFile.test(path)))];
   const pageFiles = new Map(await Promise.all(referenced.map(async (path) => [path, await nameFor(path)] as const)));
-  const lazyFiles = await Promise.all(LAZY_SITE_ASSET_PATHS.map(async (path) => [path, await nameFor(path)] as const));
+  const lazyFiles = await Promise.all([...LAZY_SITE_ASSET_PATHS, ...MAPPED_SHARED_SCRIPTS].map(async (path) => [path, await nameFor(path)] as const));
   let result = html.replace(attributeReference, (whole, attribute: string, path: string) => {
     const file = pageFiles.get(path);
     return file ? `${attribute}="${file.path}"` : whole;

@@ -14,7 +14,15 @@ const waiterHtml = `<!doctype html><html lang="en"><body><h1>Table orders</h1>
 <script src="/profile-assets/site/assets/vendor/gold-qr-swarm.js" defer></script>
 <script src="/profile-assets/waiter.js" defer></script></body></html>`;
 
-function worker() {
+// The same page as written since cache audit M4: its shared scripts at their hashed names (the hashed waiter.js names the
+// hashed QR reader worker it starts).
+const hashedWaiterHtml = `<!doctype html><html lang="en"><body><h1>Table orders</h1>
+<script type="application/json" id="nextap-site-data">{"catalog":{"products":[{"imageAssetId":"latte"}]}}</script>
+<script src="/profile-assets/site/catalog-data.0123456789abcdef.js" defer></script>
+<script src="/profile-assets/site/assets/vendor/gold-qr-swarm.0123456789abcdef.js" defer></script>
+<script src="/profile-assets/waiter.0123456789abcdef.js" defer></script></body></html>`;
+
+function worker(page = waiterHtml) {
   const fetched: string[] = [];
   const stored = new Map<string, Response>();
   const handlers: Record<string, (event: unknown) => void> = {};
@@ -23,7 +31,7 @@ function worker() {
     const path = new URL(input.url).pathname;
     if (offline) throw new TypeError("offline");
     fetched.push(path);
-    return new Response(path.endsWith("/waiter") ? waiterHtml : "x", { status: 200, headers: { "content-type": "text/html" } });
+    return new Response(path.endsWith("/waiter") ? page : "x", { status: 200, headers: { "content-type": "text/html" } });
   };
   const cache = {
     match: async (request: Request) => stored.get(request.url)?.clone(),
@@ -79,5 +87,20 @@ describe("waiter page offline", () => {
     const sw = worker();
     await sw.keep("/b/demo");
     expect(sw.fetched).toContain("/profile-assets/site/cart.js");
+  });
+
+  it("a repeat visit fetches none of the hashed shared scripts, the QR reader worker included (cache audit M4)", async () => {
+    const sw = worker(hashedWaiterHtml);
+    const scripts = ["/profile-assets/site/assets/vendor/gold-qr-swarm.0123456789abcdef.js", "/profile-assets/waiter.0123456789abcdef.js"];
+    const readerWorker = "/profile-assets/site/assets/vendor/qr-reader-worker.0123456789abcdef.js";
+    // first visit: the page's warm-up saves its scripts; the first Scan starts the reader worker
+    await sw.keep("/b/demo/waiter");
+    await sw.open(readerWorker);
+    expect(sw.fetched).toEqual(expect.arrayContaining([...scripts, readerWorker]));
+    // repeat visit: the page loads its scripts, Scan starts the worker, the warm-up runs again; none reaches the network
+    sw.fetched.length = 0;
+    for (const path of [...scripts, readerWorker]) expect(await (await sw.open(path)).text(), path).toBe("x");
+    await sw.keep("/b/demo/waiter");
+    expect(sw.fetched.filter((path) => path.startsWith("/profile-assets/"))).toEqual([]);
   });
 });
