@@ -207,8 +207,8 @@ export async function uploadOwnerPhoto(
 type UploadFile = { bytes: Uint8Array; contentType: string };
 
 /** Checks a WebP twin before anything is stored: a still WebP of exactly its slot's size, at most the slot's cap (not the
- *  rescue size), sent only next to an AVIF file. undefined when none was sent. */
-async function validateWebpTwin(file: UploadFile | undefined, main: VerifiedImage | undefined, slot: PhotoSlot | undefined): Promise<VerifiedImage | undefined> {
+ *  rescue size), only for an AVIF file (sent with it, or later through attachWebpTwin). undefined when none was sent. */
+async function validateWebpTwin(file: UploadFile | undefined, main: Pick<VerifiedImage, "contentType" | "width" | "height"> | undefined, slot: PhotoSlot | undefined): Promise<VerifiedImage | undefined> {
   if (!file) return undefined;
   if (!main || !slot || main.contentType !== "image/avif") throw new DomainError("unexpected_media_fallback", 400);
   if (file.contentType !== "image/webp") throw new DomainError("unsupported_or_mismatched_media_type", 415);
@@ -232,6 +232,26 @@ async function storeWebpTwin(env: MediaEnvironment, scope: MediaScope, main: Med
     ORDER BY created_at, id LIMIT 1`).bind(main.id, scope.businessId).first<MediaRow>();
   if (kept) return toAsset(kept);
   return storePrivateMedia(env, scope, image, await sha256Hex(new TextEncoder().encode(`webp:${main.id}`)), null, main.id);
+}
+
+/**
+ * Stores the WebP twin of an owner photo or companion that is already stored as AVIF (owner decision 2026-12-18: the owner's
+ * browser makes it once the AVIF upload has started, so the owner never waits for it). Checked exactly as a twin sent with
+ * its AVIF (validateWebpTwin): the slot must be a photo slot of the AVIF's size, and the file a still WebP of that size within
+ * the slot's cap. The AVIF must be this page's live private photo, not itself a twin. The first twin of a file is kept.
+ */
+export async function attachWebpTwin(env: MediaEnvironment, scope: MediaScope, input: { assetId: string; slot: string; webp: UploadFile }): Promise<MediaAsset> {
+  assertScope(scope);
+  if (!isPhotoSlot(input.slot)) throw new DomainError("unsupported_media_slot", 400);
+  const row = await env.DB.prepare(`SELECT id, business_id, page_id, privacy, media_role, object_key, content_type, byte_length, sha256,
+      width, height, deleted_at FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ? AND privacy = 'private'
+      AND deleted_at IS NULL AND source_asset_id IS NULL`).bind(input.assetId, scope.businessId, scope.pageId).first<MediaRow>();
+  if (!row) throw new DomainError("media_not_found", 404);
+  const main = toAsset(row);
+  const size = PHOTO_SLOT_PIXELS[input.slot];
+  if (main.width !== size.width || main.height !== size.height) throw new DomainError("media_dimensions_mismatch", 400);
+  const image = await validateWebpTwin(input.webp, main, input.slot);
+  return storeWebpTwin(env, scope, main, image!);
 }
 
 /** Soft-deletes a private companion or share file that nothing links any more, and removes its stored bytes. */

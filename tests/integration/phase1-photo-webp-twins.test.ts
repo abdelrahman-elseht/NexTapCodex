@@ -1,5 +1,5 @@
-// A photo's WebP twin (owner decision 2026-12-18) through the real Worker app with Miniflare D1/R2: the owner upload stores
-// it as a private row whose source_asset_id is its AVIF file (checked against the slot's size and cap, first twin kept),
+// A photo's WebP twin (owner decision 2026-12-18) through the real Worker app with Miniflare D1/R2: the owner upload (or a
+// later POST /media/:assetId/webp) stores it as a private row whose source_asset_id is its AVIF file (checked against the slot's size and cap, first twin kept),
 // the library hides it, publication copies it next to the AVIF as /media/<the AVIF's public id>.webp with the same
 // immutable cache policy, the page offers it in <picture>, a photo without a twin keeps its plain AVIF img, and a deleted
 // photo takes its twins with it. Excludes the browser encoder (tests/unit/owner-photo-pipeline.test.ts) and the scripts'
@@ -115,6 +115,52 @@ describe("WebP twins of owner photos", () => {
       companion: blob(window, "image/avif") });
     expect((await again.json() as { id: string }).id).toBe(id);
     expect((await twinOf(id)).map((row) => row.id)).toEqual([photoTwin!.id]);
+  });
+
+  // Owner decision 2026-12-18: the browser makes the twins after the AVIF upload has been sent, so they arrive in their own
+  // requests (POST /media/:assetId/webp, raw image/webp, ?slot=) and must pass the same checks as a twin sent with its AVIF.
+  it("stores a twin sent after its AVIF, with the same checks, and keeps the first one", async () => {
+    const response = await post({ slot: "catalog", photo: blob(await solidAvif(350, 440), "image/avif"), companion: blob(await solidAvif(604, 302), "image/avif") });
+    expect(response.status).toBe(201);
+    const { id, companionAssetId } = await response.json() as { id: string; companionAssetId: string };
+    expect(await twinOf(id)).toEqual([]);
+    const later = (assetId: string, slot: string, bytes: Uint8Array, type = "image/webp") => app.request(
+      `/owner/businesses/nb/pages/np/media/${encodeURIComponent(assetId)}/webp?slot=${slot}`,
+      { method: "POST", headers: { ...owner, "content-type": type }, body: bytes as BodyInit }, env);
+    const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS count FROM media_assets WHERE page_id='np'").first<{ count: number }>())?.count;
+    const before = await count();
+    const refusals: Array<[Response | Promise<Response>, number, string]> = [
+      [later(id, "catalog", await solidWebp(350, 400)), 400, "media_dimensions_mismatch"],
+      [later(id, "gallery", await solidWebp(460, 264)), 400, "media_dimensions_mismatch"],
+      [later(id, "catalog", await solidWebp(350, 440, 100, true)), 413, "invalid_media_size"],
+      [later(id, "catalog", await solidAvif(350, 440), "image/avif"), 415, "unsupported_or_mismatched_media_type"],
+      [later(id, "poster", await solidWebp(350, 440)), 400, "unsupported_media_slot"],
+      [later("original_nb_np_missing", "catalog", await solidWebp(350, 440)), 404, "media_not_found"],
+    ];
+    for (const [sent, status, error] of refusals) {
+      const refused = await sent;
+      expect([refused.status, await refused.json()]).toEqual([status, { error }]);
+    }
+    expect(await count()).toBe(before);
+
+    const photoTwin = await later(id, "catalog", await solidWebp(350, 440));
+    expect(photoTwin.status).toBe(201);
+    const stored = await photoTwin.json() as { id: string; contentType: string };
+    expect(stored.contentType).toBe("image/webp");
+    expect((await later(companionAssetId, "item-window", await solidWebp(604, 302))).status).toBe(201);
+    expect(await twinOf(id)).toEqual([expect.objectContaining({ id: stored.id, content_type: "image/webp", width: 350, height: 440, deleted_at: null })]);
+    expect(await twinOf(companionAssetId)).toEqual([expect.objectContaining({ width: 604, height: 302 })]);
+    // A second browser's twin of the same file: the first is kept. A twin is never the main file of another twin.
+    expect((await (await later(id, "catalog", await solidWebp(350, 440, 70))).json() as { id: string }).id).toBe(stored.id);
+    expect((await later(stored.id, "catalog", await solidWebp(350, 440))).status).toBe(404);
+    // A WebP slot file has no twin.
+    const webpPhoto = await post({ slot: "gallery", photo: blob(await solidWebp(gallery.width, gallery.height), "image/webp") });
+    const refused = await later((await webpPhoto.json() as { id: string }).id, "gallery", await solidWebp(gallery.width, gallery.height));
+    expect([refused.status, await refused.json()]).toEqual([400, { error: "unexpected_media_fallback" }]);
+    const listed = await app.request("/owner/businesses/nb/pages/np/media", { headers: owner }, env);
+    expect((await listed.json() as { assets: Array<{ id: string }> }).assets.map((asset) => asset.id)).toContain(id);
+    expect((await (await app.request("/owner/businesses/nb/pages/np/media", { headers: owner }, env)).json() as { assets: Array<{ id: string }> }).assets
+      .map((asset) => asset.id)).not.toContain(stored.id);
   });
 
   it("refuses a twin off its slot's size, over the slot's cap, of another type, or next to a WebP file, before storing anything", async () => {

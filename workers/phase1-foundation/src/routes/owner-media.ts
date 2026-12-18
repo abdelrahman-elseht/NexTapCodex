@@ -1,10 +1,11 @@
-// Owns the owner's private photo routes for one page: list assets, upload (multipart photo + companion + their WebP twins + share + preview, or raw bytes) and delete.
+// Owns the owner's private photo routes for one page: list assets, upload (multipart photo + companion + their WebP twins + share + preview, or raw bytes),
+// a WebP twin sent after its AVIF (POST /media/:assetId/webp) and delete.
 // Excludes storage rules and slot limits (domain/media.ts, domain/media-slots.ts), authorization helpers (owner-route-helpers.ts) and
 // the draft/preview media read (owner.ts). Mounted from owner.ts under its /owner/businesses/:businessId auth middleware.
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { DomainError } from "../domain/errors";
-import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
+import { attachWebpTwin, deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
 import { OWNER_PHOTO_MAX_BYTES, SHARE_IMAGE_MAX_BYTES } from "../domain/media-slots";
 import { authorizeOwnerRoute } from "./owner-route-helpers";
 
@@ -95,6 +96,20 @@ export async function readBodyWithLimit(request: Request, maxBytes: number): Pro
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
 }
+
+// The WebP twin of a stored AVIF photo or companion, sent by the owner's browser after that upload (raw image/webp body,
+// ?slot= the file's slot). Same checks as a twin sent with its AVIF (domain/media.ts attachWebpTwin).
+router.post(owner + "/media/:assetId/webp", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "media:upload");
+  if (denied) return denied;
+  const bytes = await readBodyWithLimit(context.req.raw, OWNER_PHOTO_MAX_BYTES);
+  const twin = await attachWebpTwin(context.env, { actorId: context.get("ownerActor")!.identityId,
+    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, {
+    assetId: context.req.param("assetId") ?? "", slot: context.req.query("slot") ?? "",
+    webp: { bytes, contentType: (context.req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase() },
+  });
+  return context.json({ id: twin.id, contentType: twin.contentType, byteLength: twin.byteLength }, 201);
+});
 
 router.delete(owner + "/media/:assetId", async (context) => {
   const denied = await authorizeOwnerRoute(context, "media:upload");
