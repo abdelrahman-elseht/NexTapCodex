@@ -22,7 +22,8 @@ import type { SiteAssetSource } from "./publication-site-assets";
 /** The browser asks the CDN after a minute; the CDN keeps the file a day (owner decision 2026-12-16: R2 is read about once per
  *  page per day, $0 inside the free reads). That is safe only because every write of a file with this policy purges its URL
  *  (refreshStaticPage, storeSharedStaticFiles, repairCatalogReference), and a failed purge is retried by the cron. The service
- *  worker always asks the network first, so a phone that was online sees the new version. The static export's own policy
+ *  worker shows a saved page at once and asks the network in the background (docs/ARCHITECTURE.md, owner decision
+ *  2026-12-18), so a phone sees the new version on its next visit, and new prices at once (menu-refresh.js). The static export's own policy
  *  (scripts/public-cache-policy.mjs, a Pages deployment) stays at a minute. */
 export const STATIC_PAGE_CACHE_CONTROL = "public, max-age=60, s-maxage=86400";
 const IMMUTABLE = "public, max-age=31536000, immutable";
