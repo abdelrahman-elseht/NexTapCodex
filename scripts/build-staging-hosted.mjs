@@ -10,10 +10,14 @@
 //   node scripts/build-staging-hosted.mjs --migrate (--local|--remote)   applies the D1 migrations (no seed data)
 //   node scripts/build-staging-hosted.mjs --resources
 //     finds staging's D1, KV and R2 by name on the Cloudflare account, creates any that is missing, and prints
-//     STAGING_D1_ID=..., STAGING_KV_ID=... and STAGING_WORKERS_SUBDOMAIN=... lines for the deploy workflow's environment.
+//     STAGING_D1_ID=..., STAGING_KV_ID=... and STAGING_WORKERS_SUBDOMAIN=... lines for the deploy workflow's environment,
+//     plus STAGING_PUBLIC_HOST=... and STAGING_CACHE_ZONE_ID=... once staging.nextap.services is the public bucket's
+//     custom domain (scripts/ops/staging-hostname.mjs).
 //     Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it only ever names nextap-staging-* resources.
 // Settings it reads (none is a secret): STAGING_D1_ID, STAGING_KV_ID, STAGING_WORKERS_SUBDOMAIN, STAGING_ACCESS_ISSUER
-// (https://<team>.cloudflareaccess.com), STAGING_STAFF_ACCESS_AUD, STAGING_RESEND_FROM.
+// (https://<team>.cloudflareaccess.com), STAGING_STAFF_ACCESS_AUD, STAGING_RESEND_FROM, STAGING_PUBLIC_HOST and
+// STAGING_CACHE_ZONE_ID (the guest page's public host and its zone, for links and cache purge; without them the staff
+// Worker's workers.dev address is the public origin and nothing is purged).
 // Secrets (pager keys, invitation and loyalty keys, mail key) are Worker secrets only: scripts/staging-secrets.mjs.
 // Excludes production and the public demo: every name is nextap-staging-*, and the build stops on any other, on a demo
 // or local test setting, or on a secret written into the config.
@@ -23,6 +27,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDemoPublic } from "./build-demo-public.mjs";
 import { APP_ASSET_HEADERS, DEMO_PREFIX, WORKER_FIRST, compatibilityDate, copyNoClash } from "./build-demo-hosted.mjs";
+import { STAGING_HOST, publicHostFromBucket } from "./ops/staging-hostname.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outRoot = join(root, ".wrangler/staging-hosted");
@@ -54,7 +59,11 @@ export function stagingSettings(env = process.env, { requireAccess = false } = {
     issuer: value("STAGING_ACCESS_ISSUER").replace(/\/$/, ""),
     staffAud: value("STAGING_STAFF_ACCESS_AUD"),
     resendFrom: value("STAGING_RESEND_FROM"),
+    publicHost: value("STAGING_PUBLIC_HOST"),
+    cacheZoneId: value("STAGING_CACHE_ZONE_ID"),
   };
+  if (settings.publicHost && settings.publicHost !== STAGING_HOST) throw new Error(`build-staging-hosted: STAGING_PUBLIC_HOST must be ${STAGING_HOST}`);
+  if (settings.cacheZoneId && !/^[a-f0-9]{32}$/.test(settings.cacheZoneId)) throw new Error("build-staging-hosted: STAGING_CACHE_ZONE_ID is not a zone id");
   if (settings.subdomain && !/^[a-z0-9-]+$/.test(settings.subdomain)) throw new Error("build-staging-hosted: STAGING_WORKERS_SUBDOMAIN is not a workers.dev subdomain");
   if (settings.issuer && !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(settings.issuer)) {
     throw new Error("build-staging-hosted: STAGING_ACCESS_ISSUER must be https://<team>.cloudflareaccess.com");
@@ -81,7 +90,8 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
   const rel = (path) => relative(configDir, join(root, path)).split("\\").join("/");
   const vars = {
     HOSTED_APP: app,
-    // Staging has no hostname in front of R2 yet, so the staff Worker stands in for the static host (app-host.ts).
+    // The staff Worker also stands in for the static host on its workers.dev address (app-host.ts); the guest page's own
+    // address is staging.nextap.services (R2 custom domain) once STAGING_PUBLIC_HOST is set.
     ...(app === "staff" ? { PUBLIC_HOST_FROM_R2: "true" } : {}),
     // The tap counter's dataset (domain/taps.ts), named for the nightly rollup's query; production uses its own.
     ...(app === "staff" ? { TAPS_DATASET: STAGING_TAPS_DATASET } : {}),
@@ -98,6 +108,10 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
       PUBLIC_PROFILE_ORIGIN: origin("staff", settings.subdomain),
       OWNER_INVITATION_URL_TEMPLATE: `${origin("owner", settings.subdomain)}/owner/invitations/{{token}}`,
     } : {}),
+    // Links, QR codes and cache purge use the public host; purge also needs the secret CACHE_PURGE_API_TOKEN, which
+    // scripts/ops/staging-hostname.mjs stores on both Workers (domain/public-static-host.ts).
+    ...(settings.publicHost ? { PUBLIC_PROFILE_ORIGIN: `https://${settings.publicHost}` } : {}),
+    ...(settings.publicHost && settings.cacheZoneId ? { CACHE_PURGE_ZONE_ID: settings.cacheZoneId } : {}),
     ...(settings.resendFrom ? { RESEND_FROM: settings.resendFrom } : {}),
   };
   const config = {
@@ -162,6 +176,10 @@ export function assertStagingOnly(config) {
     if (key in config.vars) throw new Error(`build-staging-hosted: staging must not set ${key} in its config`);
   }
   if (config.services) throw new Error("build-staging-hosted: staging has no service bindings");
+  const publicOrigin = config.vars.PUBLIC_PROFILE_ORIGIN;
+  if (publicOrigin && publicOrigin !== `https://${STAGING_HOST}` && !/^https:\/\/nextap-staging-staff\.[a-z0-9-]+\.workers\.dev$/.test(publicOrigin)) {
+    throw new Error(`build-staging-hosted: staging's public origin must be https://${STAGING_HOST} or its staff workers.dev address`);
+  }
   for (const dataset of config.analytics_engine_datasets ?? []) {
     if (dataset.dataset !== STAGING_TAPS_DATASET || dataset.dataset !== config.vars.TAPS_DATASET) {
       throw new Error(`build-staging-hosted: staging writes taps only to ${STAGING_TAPS_DATASET}`);
@@ -224,6 +242,9 @@ export async function stagingResourcesOnAccount(env = process.env) {
   const dbId = db?.uuid ?? db?.id;
   if (!dbId || !kv?.id) throw new Error("build-staging-hosted: the staging database or cache was not found after creating it");
   console.log(`STAGING_D1_ID=${dbId}\nSTAGING_KV_ID=${kv.id}\nSTAGING_WORKERS_SUBDOMAIN=${await workersSubdomain(env)}`);
+  const publicHost = await publicHostFromBucket(fetch, { token: env.CLOUDFLARE_API_TOKEN ?? "", account: env.CLOUDFLARE_ACCOUNT_ID ?? "" });
+  if (publicHost) console.log(`STAGING_PUBLIC_HOST=${publicHost.host}\nSTAGING_CACHE_ZONE_ID=${publicHost.zoneId}`);
+  else console.error(`${STAGING_HOST} is not the public bucket's custom domain yet; the public origin stays on workers.dev`);
 }
 
 /** The account's workers.dev subdomain, read with the deploy token. */

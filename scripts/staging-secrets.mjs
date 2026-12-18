@@ -4,7 +4,8 @@
 //   INVITATION_TOKEN_ENCRYPTION_KEY, so queued owner invitations stay readable;
 //   LOYALTY_PHONE_KEY, which must never change (guests' cards are found by it, domain/loyalty-keys.ts).
 // RESEND_API_KEY is set only when the STAGING_RESEND_API_KEY secret is given; without it invitations are recorded but no
-// email goes out. Values given as STAGING_* secrets replace a group. If only one Worker holds a group, it stops rather than
+// email goes out. CACHE_PURGE_API_TOKEN is set here only from STAGING_CACHE_PURGE_API_TOKEN; otherwise the staging hostname script
+// stores it (scripts/ops/staging-hostname.mjs) and later deploys keep it. Values given as STAGING_* secrets replace a group. If only one Worker holds a group, it stops rather than
 // replace a key it cannot read back. Never prints a value: values go from memory to a private temp file that
 // `wrangler secret bulk` reads, then it is deleted.
 // Excludes production and the public demo: it only names the configs in .wrangler/staging-hosted (nextap-staging-*).
@@ -87,6 +88,8 @@ export async function ensureStagingSecrets(env = process.env) {
     if (group === "loyalty") values.LOYALTY_PHONE_KEY = randomKey();
   }
   if (env.STAGING_RESEND_API_KEY) values.RESEND_API_KEY = env.STAGING_RESEND_API_KEY;
+  // The cache purge token is made and stored by scripts/ops/staging-hostname.mjs; a STAGING_CACHE_PURGE_API_TOKEN secret replaces it.
+  if (env.STAGING_CACHE_PURGE_API_TOKEN) values.CACHE_PURGE_API_TOKEN = env.STAGING_CACHE_PURGE_API_TOKEN;
   await putSecrets(values);
   return Object.entries(plan).map(([group, step]) => `${group} ${step}`).join(", ") + (env.STAGING_RESEND_API_KEY ? ", mail key set" : ", no mail key");
 }
