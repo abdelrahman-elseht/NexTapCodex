@@ -27,6 +27,11 @@ const lines = [];
 const out = (s = "") => lines.push(s);
 out("# Customer page on slow 3G and a weak CPU: results");
 out();
+// One line for every measured step of the weak journey, first, so a cut summary still carries it
+const feltCount = (rows) => ["instant", "slight delay", "noticeable delay", "feels stuck"].map((f) => `${f} ${rows.filter((r) => r.felt === f).length}`).join(", ");
+const timed = weak.filter((r) => typeof r.responseMs === "number").map((r) => r.responseMs).sort((a, b) => a - b);
+if (weak.length) out(`Weak steps (${weak.length}): ${feltCount(weak)}; taps only: ${feltCount(weak.filter((r) => r.kind === "tap"))}; median response ${timed.length ? timed[Math.floor(timed.length / 2)] : "n/a"} ms.`);
+out();
 const passes = ["weak", "mid", "control"].flatMap((n) => [n, `${n}-twins`, `${n}-noavif`]);
 for (const name of passes) {
   const loads = read(`${name}/loads.json`);
