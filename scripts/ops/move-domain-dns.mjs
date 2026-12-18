@@ -8,13 +8,14 @@ const WANT = [
   ["A", "nextap.services", "64.29.17.1", 14400],
   ["CNAME", "www.nextap.services", "nextap.services", 300],
   ["CNAME", "admin.nextap.services", "2d714148d09163d5.vercel-dns-017.com", 14400],
-  ["CNAME", "staging.nextap.services", "2d714148d09163d5.vercel-dns-017.com", 14400],
   ["CNAME", "phase0.nextap.services", "nextap-phase0-proof-20261113.pages.dev", 300],
   ["TXT", "resend._domainkey.notify.nextap.services", "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDF8LdlLBa5dp/4gFlWsziCRCpgTakxUBUR2ZKg9xSqqnH9Ez5OJujcg8fKmTdVOuux5RsWMe/H+bJiaA6+iTIWT9HRzs3ZwLEPp0Fm7ha4repq334XgRnrq/m3ic9YENkPQnBj/tarwscNrwOWwa5LC/lGfedf1TLgBzHgf9RsmwIDAQAB", 3600],
   ["CNAME", "rsend.notify.nextap.services", "rsend-euw1.forge.rmta.net", 3600],
   ["CNAME", "send.notify.nextap.services", "send.forge.rmta.net", 3600],
   ["TXT", "_dmarc.notify.nextap.services", "v=DMARC1; p=none;", 3600],
 ];
+// staging.nextap.services left this list on 2026-12-18: it is staging's own host now (staging-hostname.mjs owns it).
+const OWNED_ELSEWHERE = ["staging.nextap.services"];
 const WANT_GROUPS = ["Zone Write", "Zone Read", "DNS Write", "DNS Read", "Zone Settings Write", "Zone Settings Read", "Zone WAF Write", "Cache Settings Write", "Cache Purge", "Workers Routes Write", "SSL and Certificates Write"];
 const baseToken = process.env.CLOUDFLARE_API_TOKEN, account = process.env.CLOUDFLARE_ACCOUNT_ID, mode = process.env.MODE || "status";
 if (!baseToken || !account) { console.log("::error::token or account missing"); process.exit(1); }
@@ -67,7 +68,7 @@ async function work() {
       if (w && (r.proxied !== false || r.ttl !== w[3])) {
         const u = await cf("PATCH", `/zones/${z.id}/dns_records/${r.id}`, { proxied: false, ttl: w[3] });
         console.log(`FIX ${r.type} ${r.name} -> ${u.ok ? "ok" : `FAILED ${u.status} ${u.errors}`}`);
-      } else if (!w && z.status !== "active") {
+      } else if (!w && z.status !== "active" && !OWNED_ELSEWHERE.includes(r.name)) {
         const d = await cf("DELETE", `/zones/${z.id}/dns_records/${r.id}`);
         console.log(`REMOVE scanned ${r.type} ${r.name} -> ${d.ok ? "ok" : `FAILED ${d.status} ${d.errors}`}`);
       }
@@ -81,7 +82,7 @@ async function work() {
     if (!okRow) bad++;
     console.log(`${okRow ? "MATCH" : "MISMATCH"} ${w[0]} ${w[1]} ttl=${m?.ttl} proxied=${m?.proxied}`);
   }
-  for (const r of have) if (!WANT.some((w) => same(r, w))) { bad++; console.log(`EXTRA ${r.type} ${r.name} ${r.content}`); }
+  for (const r of have) if (!WANT.some((w) => same(r, w)) && !OWNED_ELSEWHERE.includes(r.name)) { bad++; console.log(`EXTRA ${r.type} ${r.name} ${r.content}`); }
   const ds = await cf("GET", `/zones/${z.id}/dnssec`);
   console.log(`CF_DNSSEC ${ds.result?.status ?? ds.errors}`);
   if (mode === "check" && z.status !== "active") {

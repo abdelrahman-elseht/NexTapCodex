@@ -1,0 +1,34 @@
+# Staging's public hostname staging.nextap.services (Phase 3 task 6, owner OK 2026-12-18): R2 custom domain on staging's
+# public bucket, Worker route for /api/*, cache rule for /b/*, WAF rule for the guest paths and the purge token
+# (scripts/ops/staging-hostname.mjs; guide and rollback: infra/cloudflare/STAGING.md, "Staging hostname").
+# Runs by hand (mode input), or on a push to the demo branch whose message has [staging-host-status] (read only) or
+# [staging-host-add] (create only what is missing). The next staging deploy picks the hostname up.
+name: Staging hostname
+on:
+  push:
+    branches: [claude/project-thread-yl8kz5]
+  workflow_dispatch:
+    inputs:
+      mode: { description: status (read only) or add (create what is missing), type: choice, options: [status, add], default: status }
+permissions:
+  contents: read
+concurrency:
+  group: staging-hostname
+  cancel-in-progress: false
+jobs:
+  host:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[staging-host-add]') || contains(github.event.head_commit.message, '[staging-host-status]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN || secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STAGING_CLOUDFLARE_ACCOUNT_ID || secrets.DEMO_CLOUDFLARE_ACCOUNT_ID }}
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (contains(github.event.head_commit.message, '[staging-host-add]') && 'add' || 'status') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Staging hostname (${{ env.MODE }})
+        shell: bash
+        run: node scripts/ops/staging-hostname.mjs | tee -a "$GITHUB_STEP_SUMMARY"

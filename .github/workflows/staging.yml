@@ -114,14 +114,20 @@ jobs:
           STAGING_INVITATION_TOKEN_ENCRYPTION_KEY: ${{ secrets.STAGING_INVITATION_TOKEN_ENCRYPTION_KEY }}
           STAGING_LOYALTY_PHONE_KEY: ${{ secrets.STAGING_LOYALTY_PHONE_KEY }}
           STAGING_RESEND_API_KEY: ${{ secrets.STAGING_RESEND_API_KEY }}
+          STAGING_CACHE_PURGE_API_TOKEN: ${{ secrets.STAGING_CACHE_PURGE_API_TOKEN }}
         run: node scripts/staging-secrets.mjs
       - name: Check staging answers
         run: |
           base="https://nextap-staging-staff.${STAGING_WORKERS_SUBDOMAIN}.workers.dev"
           health=$(curl -fsS --retry 5 --retry-delay 3 "$base/health")
           echo "$health" | grep -q '"environment":"staging"' || { echo "::error::staff /health did not answer as staging"; exit 1; }
-          # Plan task 6: /health names the public origin, zone and purge token; staging lacks them until its hostname exists.
-          echo "$health" | grep -q '"publicDelivery":{"publicOrigin":"ok","cacheZone":"ok","purgeToken":"ok"}' || echo "::warning::staging /health reports missing public delivery settings (public origin, zone or purge token), so publishes do not purge the cache (plan task 6)."
+          # Plan task 6: /health names the public origin, zone and purge token; they are set once staging.nextap.services
+          # exists (.github/workflows/staging-hostname.yml, then this deploy reads it from the bucket's custom domain).
+          echo "$health" | grep -q '"publicDelivery":{"publicOrigin":"ok","cacheZone":"ok","purgeToken":"ok"}' || echo "::warning::staging /health reports missing public delivery settings (public origin, zone or purge token), so publishes do not purge the cache (infra/cloudflare/STAGING.md, Staging hostname)."
+          if [ -n "$STAGING_PUBLIC_HOST" ]; then
+            sw=$(curl -s -o /dev/null -w '%{http_code}' "https://$STAGING_PUBLIC_HOST/sw.js")
+            [ "$sw" = 200 ] || echo "::warning::https://$STAGING_PUBLIC_HOST/sw.js answered $sw"
+          fi
           # Asks as a browser would: the owner Worker serves the app page only to an HTML request (demo-host.ts isOwnerAppPage).
           owner=$(curl -s -o /dev/null -w '%{http_code}' -H 'accept: text/html' "https://nextap-staging-owner.${STAGING_WORKERS_SUBDOMAIN}.workers.dev/owner/")
           case "$owner" in 2*|3*|401|403) ;; *) echo "::error::owner app answered $owner"; exit 1 ;; esac
