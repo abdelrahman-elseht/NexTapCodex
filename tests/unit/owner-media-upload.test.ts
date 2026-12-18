@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { prepareOwnerMediaUpload } from "../../apps/owner/media-upload";
 import type { OwnerMediaUploadError } from "../../apps/owner/media-upload";
-import { prepareOwnerPhoto, PHOTO_SLOT_PIXELS } from "../../apps/owner/media-upload";
+import { photoUploadForm, prepareOwnerPhoto, PHOTO_SLOT_PIXELS } from "../../apps/owner/media-upload";
 import decodeAvif, { init as initDecodeAvif } from "@jsquash/avif/decode.js";
 import encodeAvif, { init as initEncodeAvif } from "@jsquash/avif/encode.js";
 import { validateCompressedImage } from "../../workers/phase1-foundation/src/domain/image-processing";
@@ -136,6 +136,48 @@ describe("owner media upload preprocessing", () => {
       expect(prepared.photo).toMatchObject({ width: 460, height: 264 });
       expect(prepared).not.toHaveProperty("companion");
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  // Owner decision 2026-12-18: each AVIF slot file comes with a WebP twin of the same pixels (automatic-compression-worker.ts).
+  function twinWorker(twinBytes: (slot: string) => number | undefined, format = "image/avif") {
+    return class TwinWorker {
+      onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+      onmessageerror: (() => void) | null = null;
+      postMessage(value: { slot: keyof typeof PHOTO_SLOT_PIXELS }) {
+        const size = PHOTO_SLOT_PIXELS[value.slot];
+        const twin = twinBytes(value.slot);
+        queueMicrotask(() => this.onmessage?.({ data: { type: "complete", buffer: new Uint8Array(9_000).buffer, width: size.width, height: size.height, quality: 60, format,
+          ...(twin === undefined ? {} : { fallback: { buffer: new Uint8Array(twin).buffer, quality: 55, ssim: 0.96 } }) } } as MessageEvent<unknown>));
+      }
+      terminate() {}
+    };
+  }
+
+  it("keeps the WebP twin of an AVIF slot file and its companion, and sends both in the upload form", async () => {
+    vi.stubGlobal("Worker", twinWorker(() => 11_000));
+    try {
+      const prepared = await prepareOwnerPhoto(new File([new Uint8Array([1, 2, 3])], "latte.jpeg", { type: "image/jpeg" }), "catalog");
+      expect(prepared.photo.fallback).toMatchObject({ fileName: "latte-catalog.webp", quality: 55 });
+      expect(prepared.photo.fallback?.blob).toMatchObject({ size: 11_000, type: "image/webp" });
+      expect(prepared.companion?.fallback).toMatchObject({ fileName: "latte-item-window.webp" });
+      const form = photoUploadForm(prepared);
+      expect([...form.keys()]).toEqual(["slot", "photo", "photoWebp", "companion", "companionWebp"]);
+      expect((form.get("photoWebp") as File).type).toBe("image/webp");
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("leaves the twin out when it is over the slot's cap, missing, or next to a file that is not AVIF", async () => {
+    vi.stubGlobal("Worker", twinWorker((slot) => slot === "catalog" ? photoSlotByteCap("catalog") + 1 : undefined));
+    try {
+      const prepared = await prepareOwnerPhoto(jpeg(), "catalog");
+      expect(prepared.photo).not.toHaveProperty("fallback");
+      expect(prepared.companion).not.toHaveProperty("fallback");
+      expect([...photoUploadForm(prepared).keys()]).toEqual(["slot", "photo", "companion"]);
+    } finally { vi.unstubAllGlobals(); }
+    vi.stubGlobal("Worker", twinWorker(() => 5_000, "image/webp"));
+    try { expect((await prepareOwnerPhoto(jpeg(), "gallery")).photo).not.toHaveProperty("fallback"); }
+    finally { vi.unstubAllGlobals(); }
   });
 
   it("rejects a prepared file over its slot's rescue size or off the slot size", async () => {

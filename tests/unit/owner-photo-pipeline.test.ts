@@ -13,7 +13,7 @@ import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths
 import { structuralSimilarity } from "../../workers/phase1-foundation/src/browser-media/compress-for-upload";
 
 type Raster = { width: number; height: number; data: Uint8ClampedArray };
-type WorkerReply = { type: string; buffer?: ArrayBuffer; width?: number; height?: number; quality?: number; format?: string; degraded?: boolean; code?: string; message?: string; renditions?: Array<{ buffer: ArrayBuffer; width: number; height: number; format: string }> };
+type WorkerReply = { type: string; buffer?: ArrayBuffer; width?: number; height?: number; quality?: number; format?: string; degraded?: boolean; code?: string; message?: string; fallback?: { buffer: ArrayBuffer; quality: number; ssim: number }; renditions?: Array<{ buffer: ArrayBuffer; width: number; height: number; format: string }> };
 
 const hooks = vi.hoisted(() => ({
   failEncode: false,
@@ -225,6 +225,29 @@ describe("owner photo pipeline through the real worker", () => {
     };
     expect(alphaAt(0, 32)).toBeLessThan(32);
     expect(alphaAt(80, 112)).toBeGreaterThan(223);
+  });
+
+  it("sends an owner slot photo's WebP twin with its AVIF: same size, within the slot's cap (owner decision 2026-12-18)", async () => {
+    const file = asFile(new Uint8Array(await readFile(join(assetFolder, "coffee.png"))), "coffee.png", "image/png");
+    const reply = await runWorker({ type: "photo", file, slot: "catalog" });
+
+    expect(reply.format).toBe("image/avif");
+    expect(reply.fallback).toBeDefined();
+    const twin = await sharp(Buffer.from(reply.fallback!.buffer)).metadata();
+    expect(twin).toMatchObject({ format: "webp", width: PHOTO_SLOT_PIXELS.catalog.width, height: PHOTO_SLOT_PIXELS.catalog.height });
+    expect(reply.fallback!.buffer.byteLength).toBeLessThanOrEqual(PHOTO_SLOT_POLICY.catalog.capKiB * 1024);
+    expect(reply.fallback!.quality % 5).toBe(0);
+    expect(reply.fallback!.ssim).toBeGreaterThan(0.9);
+  });
+
+  it("sends no twin when the slot file itself is the WebP fallback, nor for the shared single-file path", async () => {
+    const file = asFile(new Uint8Array(await readFile(join(assetFolder, "coffee.png"))), "coffee.png", "image/png");
+    hooks.failEncode = true;
+    const fallback = await runWorker({ type: "photo", file, slot: "gallery" });
+    expect(fallback.format).toBe("image/webp");
+    expect(fallback).not.toHaveProperty("fallback");
+    hooks.failEncode = false;
+    expect(await runWorker({ type: "single", file, slot: "gallery" })).not.toHaveProperty("fallback");
   });
 
   it("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {

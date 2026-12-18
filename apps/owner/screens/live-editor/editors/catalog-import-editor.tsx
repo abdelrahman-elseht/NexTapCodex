@@ -5,7 +5,7 @@ import { Download, Upload } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { ownerPath, ownerRequest } from "@/apps/owner/api";
-import { prepareOwnerPhoto } from "@/apps/owner/media-upload";
+import { photoUploadForm, prepareOwnerPhoto } from "@/apps/owner/media-upload";
 import {
   assignPhoto, attachPhotoAssets, categoriesWithImported, matchPhotos, parseCsvCells, previewImport, rowsFromCells, saveImportBatches, searchProducts,
   templateCsv, templateRows, type ImportPreviewRow, type PhotoPick,
@@ -150,11 +150,7 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel }: Props) {
   async function uploadProductPhoto(file: File): Promise<string> {
     // Imported photos get no crop step: the card and the item window are cut around the centre of each photo.
     const prepared = await prepareOwnerPhoto(file, "catalog");
-    const body = new FormData();
-    body.set("slot", prepared.slot);
-    body.set("photo", prepared.photo.blob, prepared.photo.fileName);
-    if (prepared.photo.preview) body.set("preview", prepared.photo.preview);
-    if (prepared.companion) body.set("companion", prepared.companion.blob, prepared.companion.fileName);
+    const body = photoUploadForm(prepared);
     const asset = await ownerRequest<{ id: string }>(ownerPath(ctx.businessId, ctx.pageId, "/media"), { method: "POST", body });
     return asset.id;
   }

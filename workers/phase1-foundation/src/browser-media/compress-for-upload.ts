@@ -8,15 +8,18 @@ type CompressedImage = {
 };
 
 export type CompressionResponse =
-  | { type: "complete"; buffer: ArrayBuffer; width: number; height: number; quality: number; format?: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim?: number; preview?: string }
+  | { type: "complete"; buffer: ArrayBuffer; width: number; height: number; quality: number; format?: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim?: number; preview?: string; fallback?: { buffer: ArrayBuffer; quality: number; ssim: number } }
   | { type: "error"; message: string; code?: "no_fit" };
 
-import { PHOTO_SLOT_PIXELS, companionSlotOf, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots";
+import { PHOTO_SLOT_PIXELS, companionSlotOf, photoSlotByteCap, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots";
 import { makeShareImage, type ShareImage } from "./share-image";
 export { COMPANION_SLOTS, PHOTO_SLOT_PIXELS, type PhotoSlot } from "../domain/media-slots";
 
 type Crop = { x: number; y: number; w: number; h: number };
-export type PhotoRendition = { blob: Blob; fileName: string; width: number; height: number; quality: number; contentType: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; /** Blurred preview data URI (blur-preview.ts); absent when the browser made none. */ preview?: string };
+export type PhotoRendition = { blob: Blob; fileName: string; width: number; height: number; quality: number; contentType: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; /** Blurred preview data URI (blur-preview.ts); absent when the browser made none. */ preview?: string;
+  /** The WebP twin of an AVIF file (same pixels, at most the slot's cap) for guests whose phones cannot show AVIF; absent when
+   *  the file is not AVIF or the browser made none (automatic-compression-worker.ts searchWebpTwin). */
+  fallback?: { blob: Blob; fileName: string; quality: number } };
 // companion is the second file cut from the same source: a product photo's item-window file (slot "catalog") and a logo's
 // larger logo-view file (slot "logo"). Other slots have none. share is the JPEG copy of a cover or logo for link previews
 // (share-image.ts); absent for other slots or when the browser could not make it (the photo uploads without it).
@@ -42,6 +45,20 @@ export async function preparePhoto(file: File, slot: PhotoSlot, crop?: Crop, win
     sharing,
   ]);
   return { photo, companion, ...(share ? { share } : {}), slot };
+}
+
+/** The upload form of a prepared photo (routes/owner-media.ts): the slot file, its companion and their WebP twins, the
+ *  blurred preview and the cover's or logo's JPEG share copy (WhatsApp shows no AVIF or WebP). Absent parts are left out. */
+export function photoUploadForm(prepared: PreparedPhoto): FormData {
+  const form = new FormData();
+  form.set("slot", prepared.slot);
+  form.set("photo", prepared.photo.blob, prepared.photo.fileName);
+  if (prepared.photo.preview) form.set("preview", prepared.photo.preview);
+  if (prepared.photo.fallback) form.set("photoWebp", prepared.photo.fallback.blob, prepared.photo.fallback.fileName);
+  if (prepared.companion) form.set("companion", prepared.companion.blob, prepared.companion.fileName);
+  if (prepared.companion?.fallback) form.set("companionWebp", prepared.companion.fallback.blob, prepared.companion.fallback.fileName);
+  if (prepared.share) form.set("share", prepared.share.blob, prepared.share.fileName);
+  return form;
 }
 
 // A worker that finished a slot file waits here for the next one, so the encoder loads once per session instead of once per
@@ -93,6 +110,11 @@ async function slotRendition(file: File, slot: PhotoSlot, crop?: Crop, focus?: {
       width: value.width, height: value.height, quality: value.quality, contentType: format,
       ...(value.preview ? { preview: value.preview } : {}),
     };
+    const twin = value.fallback;
+    // A twin that is not what the worker promises is left out: the photo still uploads, guests on old phones just miss it.
+    if (format === "image/avif" && twin?.buffer instanceof ArrayBuffer && twin.buffer.byteLength > 0 && twin.buffer.byteLength <= photoSlotByteCap(slot)) {
+      rendition.fallback = { blob: new Blob([twin.buffer], { type: "image/webp" }), fileName: rendition.fileName.replace(/\.avif$/, ".webp"), quality: twin.quality };
+    }
     // Up to the rescue size: only a photo that cannot reach the quality floor within the slot's cap goes above the cap.
     if (rendition.blob.size === 0 || rendition.blob.size > photoSlotRescueCap(slot) || rendition.width !== size.width || rendition.height !== size.height) {
       throw new Error("Photo rendition failed its size or dimensions check.");

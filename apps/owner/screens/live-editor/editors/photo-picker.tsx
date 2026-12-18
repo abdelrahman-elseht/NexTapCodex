@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "@/apps/owner/api";
-import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
+import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, photoUploadForm, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
@@ -161,13 +161,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
     try {
       const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
       setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
-      const payload = new FormData();
-      payload.set("slot", prepared.slot);
-      payload.set("photo", prepared.photo.blob, prepared.photo.fileName);
-      if (prepared.photo.preview) payload.set("preview", prepared.photo.preview);
-      if (prepared.companion) payload.set("companion", prepared.companion.blob, prepared.companion.fileName);
-      // The cover's or logo's JPEG copy for link previews (WhatsApp shows no AVIF or WebP); absent when the browser made none.
-      if (prepared.share) payload.set("share", prepared.share.blob, prepared.share.fileName);
+      const payload = photoUploadForm(prepared);
       const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
         method: "POST",
         body: payload,
