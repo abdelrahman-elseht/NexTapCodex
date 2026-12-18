@@ -255,3 +255,4 @@ Staging facts (read-only check, 2026-12-18):
   artifact is now gone). The demo `/health` reports environment "local".
 
 - 2026-12-18: staging hostname `staging.nextap.services` (owner approved): script `scripts/ops/staging-hostname.mjs`, workflow `staging-hostname.yml`. First run is `status` (read-only apart from a 1-hour temporary token it deletes).
+- 2026-12-18: owner approved `add` (incl. removing the old Vercel CNAME); run from the demo branch.
