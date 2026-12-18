@@ -3,16 +3,13 @@
    SECTIONS, OFFERS, CHIPS). Owns the mapping and the SiteEscape helper; the engine code stays in catalog.js and cart.js.
    Excludes rendering, the demo content (site-data-fixture.ts) and fetching. Runs as a plain script before catalog.js. */
 (() => {
-  const CHIP_SIZE = 44;
-  const OFFER_VARIANT = 'glass';
   // fixed UI copy: the prototype text as written; on an Arabic page the site data's copy map gives the Arabic (site-copy.ts)
   // The embedded block is parsed once per page: every script that reads it (this file, cart.js, windows.js and the
   // others) shares globalThis.__nextapSiteData. Nothing changes the parsed object.
   const SITE_BLOCK = typeof document !== 'undefined' ? document.getElementById('nextap-site-data') : null;
   const siteRaw = () => (globalThis.__nextapSiteData ??= JSON.parse(SITE_BLOCK.textContent));
   const SITE_COPY = SITE_BLOCK ? siteRaw().copy || {} : {};
-  const fillCopy = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => (values && values[name] != null ? values[name] : ''));
-  globalThis.SiteCopy = { t: (key, values) => fillCopy(SITE_COPY[key] || key, values) };
+  globalThis.SiteCopy = { t: (key, values) => (SITE_COPY[key] || key).replace(/\{(\w+)\}/g, (_, name) => values?.[name] ?? '') };
   // SiteEscape.html: escapes page values for innerHTML text and quoted attributes
   globalThis.SiteEscape = { html: (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) };
 
@@ -25,7 +22,7 @@
     return value?.[order[0]]?.trim() || value?.[order[1]]?.trim() || '';
   };
   // a published photo's AVIF, or its WebP twin on a phone that cannot show AVIF (SitePhoto, services.js; absent in previews)
-  const pick = (url) => (globalThis.SitePhoto ? SitePhoto(url) : url);
+  const pick = (url) => globalThis.SitePhoto?.(url) ?? url;
   const photoUrl = (assetId, media) => (assetId ? pick(media[assetId] ?? `/media/${encodeURIComponent(assetId)}.avif`) : '');
   const isLive = (endsAtUtc, now) => Date.parse(endsAtUtc) > now;
   // "Sold out today": the owner's switch, off by itself at soldOutUntilUtc (04:00 the next business day); clock is the page's now
@@ -90,7 +87,7 @@
   // above its binary float and rounds up (cart lines, toFixed on the card); a whole price stays as it is.
   // domain/order-pricing.ts exactPriceOf is the server's copy of this rule.
   function mapProduct(product, sectionId, media, live) {
-    const options = (product.options || []).map(mapGroup);
+    const options = (product.options || []).map(mapGroup), win = pick(product.imageWindowSrc);
     const after = live && Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : product.priceMinor;
     const before = live && Number.isSafeInteger(live.priceMinorBefore) ? live.priceMinorBefore : null;
     const exact = before * (100 - live?.discount?.value) / 100;
@@ -103,8 +100,8 @@
       desc: product.summary || text(product.description),
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
-      windowPhoto: pick(product.imageWindowSrc),
-      morePhotos: [...new Set([...morePhotos(product.photos), ...options.flatMap((group) => group.choices.map((choice) => choice.view).filter((view) => view && view !== pick(product.imageWindowSrc)))])],
+      windowPhoto: win,
+      morePhotos: [...new Set([...morePhotos(product.photos), ...options.flatMap((group) => group.choices.map((choice) => choice.view).filter((view) => view && view !== win))])],
       options,
       details: mapDetails(product.details),
       enhanced: product.details !== undefined || options.some((group) => group.rich),
@@ -162,7 +159,7 @@
       }
     }
 
-    const offer = (fields) => ({ variant: OFFER_VARIANT, cta: SiteCopy.t('GET OFFER'), ...fields });
+    const offer = (fields) => ({ variant: 'glass', cta: SiteCopy.t('GET OFFER'), ...fields });
     const offers = [];
     // Product offers are deals on their product cards (mapProduct); the offers row lists bundle offers only, as final-next does.
     // a bundle offer is one fixed price over its products; use its saved image when set, else its first product's photo
@@ -200,7 +197,7 @@
     // category's own, else the first photo of any of its products (shown or not), else none (catalog.js letters the chip)
     const photoOf = (item) => photoUrl(item?.imageAssetId, media);
     const firstPhoto = (members) => photoOf(members.find((p) => p.imageAssetId));
-    const chip = (label, image, category) => ({ label, image, size: CHIP_SIZE, category });
+    const chip = (label, image, category) => ({ label, image, size: 44, category });
     const categoryChips = categories.map((category) => chip(
       text(category.title),
       photoOf(category) || firstPhoto(allProducts.filter((p) => (p.categoryIds || []).includes(category.id))),
@@ -228,13 +225,13 @@
   // A page the service worker answered from its saved copy (sw.js marks <html data-saved-copy>) loads it at once, after
   // catalog.js (async false keeps the order), so an older saved menu catches up with no tap.
   if (SITE_BLOCK && siteRaw().v) {
-    let file = '/profile-assets/site/menu-refresh.js';   // emptied once loaded
+    let file = '/profile-assets/site/menu-refresh.js';   // zeroed once loaded
     const tap = (event) => {
       if (!file || event && !event.target.closest?.('[data-md-trigger], .tab[data-index="2"]')) return;
       document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[file] || file, async: false }));
-      file = '';
+      file = 0;
     };
     document.addEventListener('click', tap);
-    if (document.documentElement.hasAttribute('data-saved-copy')) tap();
+    document.documentElement.hasAttribute('data-saved-copy') && tap();
   }
 })();
