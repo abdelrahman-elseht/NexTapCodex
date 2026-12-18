@@ -25,17 +25,19 @@ async function readLimits(file = "wrangler.jsonc"): Promise<Record<string, { lim
   return out;
 }
 
-type Outcome = { status: number; code: string };
+type Outcome = { status: number; code: string; orderId?: string };
 let miniflare: Miniflare | undefined;
 
-async function setup(): Promise<{ env: Env; lastRefuser: () => string }> {
+async function setup(): Promise<{ env: Env; lastRefuser: () => string; calls: string[] }> {
   const limits = await readLimits();
   miniflare = new Miniflare(convertV4MiniflareOptions({ script: "", modules: true, compatibilityDate: "2026-11-27",
     d1Databases: { DB: `phone-limit-${crypto.randomUUID()}` }, r2Buckets: ["PUBLIC_OUTPUT", "PRIVATE_MEDIA"], kvNamespaces: ["LOOKUP_CACHE"], cache: false,
     ratelimits: Object.fromEntries(names.map((name, i) => [name, { namespace_id: String(1001 + i), simple: limits[name]! }])) } as never));
   const bindings = await miniflare.getBindings<Record<string, { limit(o: { key: string }): Promise<{ success: boolean }> }>>();
   let refuser = "";
+  const calls: string[] = [];   // every limiter asked, as "NAME key"
   const wrap = (name: string) => ({ limit: async (options: { key: string }) => {
+    calls.push(`${name} ${options.key}`);
     const result = await bindings[name]!.limit(options); if (!result.success) refuser = name; return result; } });
   const DB = await miniflare.getD1Database("DB") as unknown as Env["DB"];
   for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
@@ -63,7 +65,7 @@ async function setup(): Promise<{ env: Env; lastRefuser: () => string }> {
     VAPID_PRIVATE_KEY: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", VAPID_SUBJECT: "mailto:pager@example.test",
     ...Object.fromEntries(names.map((name) => [name, wrap(name)])),
   } as unknown as Env;
-  return { env, lastRefuser: () => refuser };
+  return { env, lastRefuser: () => refuser, calls };
 }
 
 async function order(env: Env, lastRefuser: () => string, o: { ip: string; cookie?: string; table: string; key?: string }): Promise<Outcome> {
@@ -71,9 +73,9 @@ async function order(env: Env, lastRefuser: () => string, o: { ip: string; cooki
   if (o.cookie) headers.cookie = `nx_pager=${o.cookie}`;
   const body = { idempotencyKey: o.key ?? crypto.randomUUID(), tableNumber: o.table, customerName: "Guest", items: [{ name: "Tea", quantity: 1 }] };
   const response = await app.request("/api/pager/cafe-main", { method: "POST", headers, body: JSON.stringify(body) }, env);
-  const json = await response.json() as { error?: string; reason?: string };
+  const json = await response.json() as { error?: string; reason?: string; orderId?: string };
   const code = response.status === 202 ? "accepted" : json.error === "rate_limited" ? `rate_limited:${lastRefuser()}` : `${json.error}${json.reason ? `:${json.reason}` : ""}`;
-  return { status: response.status, code };
+  return { status: response.status, code, ...(json.orderId ? { orderId: json.orderId } : {}) };
 }
 
 // The guest page's order status check and cancel (sent-order.js). An unknown order id answers 404 once past the limits.
@@ -175,5 +177,47 @@ describe("guest order status and cancel on one café Wi-Fi", () => {
     const phone = crypto.randomUUID();
     for (let i = 1; i <= 6; i += 1) await check(env, lastRefuser, { ip: "198.51.100.7", cookie: phone });
     expect((await order(env, lastRefuser, { ip: "198.51.100.7", cookie: phone, table: "T1" })).code).toBe("accepted");
+  });
+});
+
+// A phone on weak Wi-Fi sends its order again with the same idempotency key when the answer never came (cart.js keeps the
+// key for the same cart). The order went through the first time: the retry gets the same answer, uses none of the order
+// limits and rings no one again. Only the same phone (its cookie, or its address when the cookie never arrived) gets it.
+describe("a retry of an order that went through", () => {
+  const pushes = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([url]) => String(url).startsWith("https://push.example.test/")).length;
+  const orderLimits = (calls: string[]) => calls.filter((call) => /^PAGER_ORDER_(IP|PAGE)_LIMITER /.test(call) || /^PAGER_PHONE_LIMITER (?!replay:)/.test(call));
+
+  it("answers the same phone 202 with the same order id, rings staff once and counts no order limit", async () => {
+    const { env, lastRefuser, calls } = await setup();
+    const phone = crypto.randomUUID(), key = crypto.randomUUID();
+    const first = await order(env, lastRefuser, { ip: "198.51.100.7", cookie: phone, table: "T1", key });
+    expect(first).toEqual({ status: 202, code: "accepted", orderId: key });
+    const countedBefore = orderLimits(calls).length;
+    const retries: Outcome[] = [];
+    for (let i = 1; i <= 3; i += 1) retries.push(await order(env, lastRefuser, { ip: "198.51.100.7", cookie: phone, table: "T1", key }));
+    expect(retries).toEqual(Array(3).fill({ status: 202, code: "accepted", orderId: key }));
+    expect(orderLimits(calls).length).toBe(countedBefore);
+    expect(pushes()).toBe(1);
+  });
+
+  it("answers a phone whose first answer (and its cookie) was lost by its address", async () => {
+    const { env, lastRefuser } = await setup();
+    const key = crypto.randomUUID();
+    expect((await order(env, lastRefuser, { ip: "198.51.100.8", table: "T2", key })).code).toBe("accepted");
+    expect(await order(env, lastRefuser, { ip: "198.51.100.8", table: "T2", key })).toEqual({ status: 202, code: "accepted", orderId: key });
+    expect(pushes()).toBe(1);
+  });
+
+  it("does not answer another phone that sends the same order id", async () => {
+    const { env, lastRefuser } = await setup();
+    const key = crypto.randomUUID();
+    expect((await order(env, lastRefuser, { ip: "198.51.100.9", cookie: crypto.randomUUID(), table: "T3", key })).code).toBe("accepted");
+    // another phone on the same Wi-Fi, a phone without a cookie elsewhere, and another phone elsewhere
+    for (const other of [{ ip: "198.51.100.9", cookie: crypto.randomUUID() }, { ip: "203.0.113.4" }, { ip: "203.0.113.5", cookie: crypto.randomUUID() }]) {
+      const outcome = await order(env, lastRefuser, { ...other, table: "T3", key });
+      expect(outcome.status).toBe(429);
+      expect(outcome.orderId).toBeUndefined();
+    }
+    expect(pushes()).toBe(1);
   });
 });

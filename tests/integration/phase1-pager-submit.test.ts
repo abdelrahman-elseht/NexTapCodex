@@ -137,7 +137,21 @@ describe("guest pager submission", () => {
     expect(await env.DB.prepare("SELECT id FROM pager_push_subscriptions WHERE id=?").bind(`dead-${status}`).first()).toBeNull();
   });
 
-  it.each(["phone", "ip", "page", "dedupe"] as const)("returns 429 for the %s limiter before any D1 read", async (limiter) => {
+  // A refused dedupe is a retry of an order id seen this minute: it reads the slug's page and that page's order book
+  // (phase1-pager-phone-limit.test.ts answers the phone that sent it); an id no order took answers 429 as before.
+  it("returns 429 to a repeated order id that no order took, with one read of the slug", async () => {
+    deniedLimiter = "dedupe";
+    const queries: string[] = [], DB = env.DB;
+    env = { ...env, DB: new Proxy(DB, { get: (target, name) => name === "prepare"
+      ? (query: string) => { queries.push(query); return target.prepare(query); }
+      : (Reflect.get(target, name) as unknown) }) };
+    const response = await submit();
+    expect(response.status).toBe(429); expect(response.headers.get("Retry-After")).toBe("60");
+    expect(queries.filter((query) => !/order_book/.test(query))).toEqual(["SELECT page_id AS pageId FROM slug_registry WHERE slug=?"]);
+    expect(queries.some((query) => /FROM order_book WHERE id=/.test(query))).toBe(true);
+  });
+
+  it.each(["phone", "ip", "page"] as const)("returns 429 for the %s limiter before any D1 read", async (limiter) => {
     deniedLimiter = limiter;
     const read = vi.spyOn(env.DB, "prepare");
     const response = await submit();
