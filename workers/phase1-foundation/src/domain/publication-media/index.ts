@@ -4,6 +4,9 @@ import type { BusinessProfileViewModel } from "../../profile-ui/profile-view-mod
 import type { getCatalogSnapshotByRevision, PublishedCatalog } from "../catalog";
 import type { BusinessBrandSettings } from "../staff-brand";
 import { DomainError } from "../errors";
+import { publicIdOf, withWebpTwins } from "./webp-twins";
+
+export { publicStaticId, withWebpTwins } from "./webp-twins";
 
 export interface PublicationMediaRow {
   id: string;
@@ -23,6 +26,10 @@ export interface PublicationMediaRow {
   preview?: string | null;
   /** The JPEG share copy of a cover or logo (media_asset_share_images), for the page's link preview; null when none. */
   shareAssetId?: string | null;
+  /** An AVIF file with a WebP twin (domain/media.ts storeWebpTwin): the twin is published as /media/<publicId>.webp. */
+  webpTwin?: true;
+  /** A WebP twin: the public id of its AVIF file, whose name the twin is published under (publicStaticId). */
+  twinOf?: string;
 }
 
 export async function loadPublicationMedia(
@@ -63,10 +70,7 @@ export async function loadPublicationMedia(
   if (brandAssetIds.some((id) => !(result.results ?? []).some((asset) => asset.id === id))) {
     throw new DomainError("publication_media_reference_missing", 409);
   }
-  return (result.results ?? []).map((asset) => ({
-    ...asset,
-    publicId: `media_${encodeURIComponent(asset.id)}_${asset.sha256}`,
-  }));
+  return withWebpTwins(db, businessId, (result.results ?? []).map((asset) => ({ ...asset, publicId: publicIdOf(asset) })));
 }
 
 /** A live bundle offer's own photo and custom sticker (bundleOffer in schedule-effects.ts). They are stored on the offer
@@ -92,7 +96,7 @@ export async function loadOfferPublicationMedia(db: D1Database, pageId: string, 
     WHERE id IN (${ids.map(() => "?").join(",")}) AND business_id = ? AND page_id = ? AND privacy = 'private'
       AND media_role IN ('original','draft') AND deleted_at IS NULL ORDER BY id`)
     .bind(...ids, businessId, pageId).all<Omit<PublicationMediaRow, "publicId">>();
-  return (result.results ?? []).map((asset) => ({ ...asset, publicId: `media_${encodeURIComponent(asset.id)}_${asset.sha256}` }));
+  return withWebpTwins(db, businessId, (result.results ?? []).map((asset) => ({ ...asset, publicId: publicIdOf(asset) })));
 }
 
 /** Adds the live offers' photo and sticker files that the page's own media does not already hold (publishPage). */
@@ -149,8 +153,9 @@ export function transformProfileMedia(
       const large = asset.companionAssetId ? assets.get(asset.companionAssetId) : undefined;
       const share = asset.shareAssetId ? assets.get(asset.shareAssetId) : undefined;
       return { ...(Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]))), mediaAssetId: asset.publicId, mediaContentType: asset.content_type,
+        ...(asset.webpTwin ? { mediaWebp: 1 } : {}),
         ...(asset.preview ? { preview: asset.preview } : {}),
-        ...(large ? { mediaLargeAssetId: large.publicId, mediaLargeContentType: large.content_type } : {}),
+        ...(large ? { mediaLargeAssetId: large.publicId, mediaLargeContentType: large.content_type, ...(large.webpTwin ? { mediaLargeWebp: 1 } : {}) } : {}),
         ...(share ? { mediaShareAssetId: share.publicId } : {}) };
     }
     return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));

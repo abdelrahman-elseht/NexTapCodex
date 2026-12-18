@@ -23,7 +23,7 @@ import { guestFirstProfile, languagePageManifest, renderPublicationPages, storeL
 import { mediaFileExtension, queueStaticPageStatement, refreshStaticPage, storeSharedStaticFiles, type StaticHostEnvironment } from "./public-static-host";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import {
-  addOfferPublicationMedia, applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, transformCatalogMedia,
+  addOfferPublicationMedia, applyBusinessBrandSettings, collectMediaIds, loadPublicationMedia, publicStaticId, transformCatalogMedia,
   transformOfferMedia, transformProfileMedia,
   type PublicationMediaRow,
 } from "./publication-media";
@@ -228,7 +228,8 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   const mediaEntries = media.map((asset) => ({
     id: asset.publicId,
     key: derivativeObjectKey(asset),
-    publicKey: `${asset.publicId}.${mediaFileExtension(asset.content_type)}`,
+    publicKey: `${publicStaticId(asset)}.${mediaFileExtension(asset.content_type)}`,
+    ...(asset.twinOf ? { twinOf: asset.twinOf } : {}),
     contentType: asset.content_type, byteLength: asset.byte_length, sha256: asset.sha256,
   }));
   const manifest = {

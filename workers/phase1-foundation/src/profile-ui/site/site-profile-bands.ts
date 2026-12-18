@@ -5,7 +5,7 @@
 import { branchHref, escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel, ProfileImage, ProfileService } from "../profile-view-model";
 import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
-import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, sitePreviewClass, sitePreviewStyle, starCount } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, siteImageSrc, sitePicture, sitePreviewClass, sitePreviewStyle, starCount } from "./site-profile-helpers";
 import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { pageCopy } from "./site-copy";
 import { groupOpeningHours } from "./opening-hours-groups";
@@ -18,7 +18,7 @@ const arrow = siteGlyph("arrow");
 // An image with no file draws nothing: an empty src shows a broken-image mark on iOS Safari.
 const hasImage = (image: ProfileImage | undefined) => Boolean(image && (image.src || image.mediaAssetId));
 const photo = (image: ProfileImage, model: Model) => !hasImage(image) ? "" :
-  `<img class="photo"${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}" loading="lazy" decoding="async">`;
+  sitePicture(model.mediaBasePath, image, `<img class="photo"${siteImageSources(model.mediaBasePath, image)} alt="${escapeHtml(image.alt)}" loading="lazy" decoding="async">`);
 
 // The price reads "60.00 EGP" in the owner's data; the back face sets the currency smaller, as the prototype does.
 function priceHtml(price: string, copy: (key: string, values?: Record<string, string | number>) => string): string {
@@ -51,7 +51,7 @@ function serviceCard(service: ProfileService, index: number, model: Model, ed: E
     `<a class="flip-cta"${bookHref}${bookTab} style="--i:${points.length + 2}"${analyticsAttr(model.analyticsActions, book.action)}><span>${bookLabel}</span></a>`,
     '<div class="flip-card">',
     '<div class="flip-face flip-front">',
-    hasImage(service.image) ? `<img class="flip-img${sitePreviewClass(service.image)}"${siteImageSources(model.mediaBasePath, service.image)}${sitePreviewStyle(service.image)} alt="${escapeHtml(service.image.alt)}"${index < 2 ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">` : "",
+    hasImage(service.image) ? sitePicture(model.mediaBasePath, service.image, `<img class="flip-img${sitePreviewClass(service.image)}"${siteImageSources(model.mediaBasePath, service.image)}${sitePreviewStyle(service.image)} alt="${escapeHtml(service.image.alt)}"${index < 2 ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">`) : "",
     '<div class="tint"></div>',
     `<div class="flip-ptxt"><p dir="auto" class="os-sb body-lg text-1">${title}</p>${description}</div>`,
     "</div>",
@@ -124,9 +124,11 @@ function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
   if (!model.gallery.length && !ed.on) return "";
   const cards = model.gallery.map((image, index) => {
-    const picture = `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`;
+    const picture = sitePicture(model.mediaBasePath, image, `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`);
     if (ed.on) return `<div class="gallery-card"${itemAttr(ed, index)}>${picture}</div>`;
-    const extras = (image.extras ?? []).slice(0, 14).map((extra) => `<img class="gallery-extra${sitePreviewClass(extra)}"${siteImageSources(model.mediaBasePath, extra)}${sitePreviewStyle(extra)} alt="${escapeHtml(extra.alt)}" width="460" height="264" decoding="async">`).join("");
+    // The extras stay plain imgs with their AVIF address (they sit in an inert template): services.js gives them the WebP
+    // twin (SitePhoto) before they load on a phone that cannot show AVIF.
+    const extras = (image.extras ?? []).slice(0, 14).map((extra) => `<img class="gallery-extra${sitePreviewClass(extra)}" src="${escapeHtml(siteImageSrc(model.mediaBasePath, extra))}"${sitePreviewStyle(extra)} alt="${escapeHtml(extra.alt)}" width="460" height="264" decoding="async">`).join("");
     return `<button class="gallery-card" type="button" data-md-trigger aria-controls="gallery-view" aria-haspopup="dialog">${picture}<template>${extras}</template></button>`;
   }).join("");
   const view = ed.on ? "" : `<dialog class="md-dialog sheet-dialog" id="gallery-view" aria-label="${copy("Gallery")}"><div class="md-overlay"></div><div class="md-surface sheet gallery-view" data-part="surface"><button class="sheet-close" type="button" aria-label="${copy("Close")}" data-md-close data-md-lift><span class="close-mark" aria-hidden="true"></span></button><img class="gallery-main" data-part="image" alt=""><div class="gallery-grid"></div></div></dialog>`;

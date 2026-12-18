@@ -13,10 +13,12 @@ import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths
 import { structuralSimilarity } from "../../workers/phase1-foundation/src/browser-media/compress-for-upload";
 
 type Raster = { width: number; height: number; data: Uint8ClampedArray };
-type WorkerReply = { type: string; buffer?: ArrayBuffer; width?: number; height?: number; quality?: number; format?: string; degraded?: boolean; code?: string; message?: string; renditions?: Array<{ buffer: ArrayBuffer; width: number; height: number; format: string }> };
+type WorkerReply = { type: string; buffer?: ArrayBuffer; width?: number; height?: number; quality?: number; format?: string; degraded?: boolean; code?: string; message?: string; ssim?: number; renditions?: Array<{ buffer: ArrayBuffer; width: number; height: number; format: string }> };
 
 const hooks = vi.hoisted(() => ({
   failEncode: false,
+  // The browser cannot encode WebP: the canvas answers PNG, as an old browser does (the twin search then gives up at once).
+  noWebp: false,
   encodeOptions: [] as Array<Record<string, unknown>>,
 }));
 
@@ -82,6 +84,7 @@ class PolyfillCanvas {
   }
   getContext(): PolyfillContext { return new PolyfillContext(this); }
   async convertToBlob(options: { type?: string; quality?: number }): Promise<Blob> {
+    if (hooks.noWebp) return new Blob([new Uint8Array(8)], { type: "image/png" });
     const encoded = await sharp(Buffer.from(this.store.data.buffer), { raw: { width: this.width, height: this.height, channels: 4 } })
       .webp({ quality: Math.round((options.quality ?? 0.8) * 100) }).toBuffer();
     return new Blob([new Uint8Array(encoded)], { type: "image/webp" });
@@ -146,6 +149,7 @@ afterAll(() => {
 
 beforeEach(() => {
   hooks.failEncode = false;
+  hooks.noWebp = false;
   hooks.encodeOptions.length = 0;
 });
 
@@ -225,6 +229,27 @@ describe("owner photo pipeline through the real worker", () => {
     };
     expect(alphaAt(0, 32)).toBeLessThan(32);
     expect(alphaAt(80, 112)).toBeGreaterThan(223);
+  });
+
+  it("makes an owner slot photo's WebP twin on its own request: same size, within the slot's cap (owner decision 2026-12-18)", async () => {
+    const file = asFile(new Uint8Array(await readFile(join(assetFolder, "coffee.png"))), "coffee.png", "image/png");
+    const reply = await runWorker({ type: "photo", file, slot: "catalog" });
+    expect(reply.format).toBe("image/avif");
+    // The slot file comes alone: the owner never waits for its twin (compress-for-upload.ts sendWebpTwinsAfter).
+    expect(reply).not.toHaveProperty("fallback");
+    const twin = await runWorker({ type: "webp-twin", file, slot: "catalog" });
+    expect(twin.type).toBe("twin");
+    const meta = await sharp(Buffer.from(twin.buffer!)).metadata();
+    expect(meta).toMatchObject({ format: "webp", width: PHOTO_SLOT_PIXELS.catalog.width, height: PHOTO_SLOT_PIXELS.catalog.height });
+    expect(twin.buffer!.byteLength).toBeLessThanOrEqual(PHOTO_SLOT_POLICY.catalog.capKiB * 1024);
+    expect(twin.quality! % 5).toBe(0);
+    expect(twin.ssim).toBeGreaterThan(0.9);
+  });
+
+  it("answers a twin request with no file when the browser cannot encode WebP", async () => {
+    const file = asFile(new Uint8Array(await readFile(join(assetFolder, "coffee.png"))), "coffee.png", "image/png");
+    hooks.noWebp = true;
+    expect(await runWorker({ type: "webp-twin", file, slot: "gallery" })).toEqual({ type: "twin" });
   });
 
   it("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {

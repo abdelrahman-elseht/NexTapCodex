@@ -171,7 +171,7 @@ Additional field measures: p75 FCP/LCP/INP/CLS, image bytes before LCP, Worker i
 
 **P0** Uploads are validated from file bytes and bounded by file size, dimensions, pixel count, and supported format. Public derivatives are optimized for mobile display; private originals and draft uploads remain private.
 
-**P0** WebP is the default compatible output. AVIF is retained only where browser coverage, content type, fallback, and real-device decode tests demonstrate value. Existing AVIF publication gaps are corrected.
+**P0** Every guest photo is AVIF first with a WebP fallback (owner decision 2026-12-18, superseding "WebP is the default compatible output"). The owner's browser encodes both files from the same crop and size under the slot's byte cap; nothing is encoded on the server. The WebP is made after the AVIF upload has started, so the owner waits no longer than for the AVIF alone; if it cannot be made or sent, the photo stays AVIF-only. A phone that can show AVIF downloads only the AVIF; one that cannot (iOS 15 and older, old Android browsers) downloads only the WebP. Photos published before this decision stay AVIF only. Existing AVIF publication gaps are corrected.
 
 **P0** Replacing an image in a saved draft does not delete the published image. After the replacement publication is written, verified, and active, delete the old image and derivatives when no active publication references them; cleanup is idempotent and verifies removal. Replaced image bytes are not retained for backup or rollback. If rollback selects a snapshot whose image was deleted, omit that image, preserve the remaining content/actions, and prompt the admin to request a replacement.
 

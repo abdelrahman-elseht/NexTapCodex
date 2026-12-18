@@ -42,3 +42,19 @@
   document.addEventListener("scroll", busy, { capture: true, passive: true });
   document.addEventListener("visibilitychange", schedule);
 })();
+
+/* Photos (owner, 2026-12-18): a published photo is AVIF with a WebP twin at the same address with .webp. A phone that cannot
+   show AVIF (iOS 15 and older) gets the twin: the markup's photos through <picture>, and the scripts' photos through
+   SitePhoto(url), which follows the browser's own <picture> choice (a page photo's, else a probe's; unknown: the AVIF).
+   Lives here, a small first-view script, so every later script has it. On such a phone it also gives the twin to the
+   photos the markup holds for later: the gallery extras in their inert templates (carousel.js) and the larger logo
+   (data-md-src, morph-dialog.js). Nothing changes on a phone that shows AVIF. */
+(() => {
+  const probe = document.createElement("picture");
+  probe.innerHTML = '<source type="image/avif" srcset="data:,a"><img alt="" src="data:,b">';
+  const noAvif = () => { for (const img of [document.querySelector("picture > img"), probe.lastChild]) if (img?.currentSrc) return img.currentSrc === img.src; return false; };
+  const pick = (globalThis.SitePhoto = (url) => (typeof url === "string" && /^\/media\/[^?#]+\.avif$/.test(url) && noAvif() ? url.slice(0, -4) + "webp" : url));
+  if (!noAvif()) return;
+  for (const img of document.querySelectorAll(".gallery-card template")) img.content.querySelectorAll("img").forEach((extra) => extra.setAttribute("src", pick(extra.getAttribute("src"))));
+  for (const img of document.querySelectorAll("img[data-md-src]")) img.dataset.mdSrc = pick(img.dataset.mdSrc);
+})();

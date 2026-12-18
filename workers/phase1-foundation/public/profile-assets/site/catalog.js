@@ -35,7 +35,7 @@
   // builds it) shows it as its background until the file paints over it (.pv in site.css). previewFrame is the gallery's
   // soft look (photo-preview-svg.ts previewBackground) split around the preview, so the page carries one copy of it.
   const RAW = globalThis.__nextapSiteData, PREVIEWS = {};
-  for (const id in RAW.previews) PREVIEWS[RAW.media?.[id] ?? `/media/${encodeURIComponent(id)}.avif`] = RAW.previews[id];
+  for (const id in RAW.previews) PREVIEWS[(globalThis.SitePhoto || String)(RAW.media?.[id] ?? `/media/${encodeURIComponent(id)}.avif`)] = RAW.previews[id];
   function blur(img) {
     const uri = img && PREVIEWS[img.dataset.src || img.getAttribute('src')];
     if (uri && RAW.previewFrame) { img.classList.add('pv'); img.style.backgroundImage = RAW.previewFrame.join(uri); }

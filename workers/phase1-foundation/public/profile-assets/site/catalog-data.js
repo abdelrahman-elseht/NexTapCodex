@@ -24,13 +24,15 @@
     const order = (lang === 'ar') === !other ? ['ar', 'en'] : ['en', 'ar'];
     return value?.[order[0]]?.trim() || value?.[order[1]]?.trim() || '';
   };
-  const photoUrl = (assetId, media) => (assetId ? media[assetId] ?? `/media/${encodeURIComponent(assetId)}.avif` : '');
+  // a published photo's AVIF, or its WebP twin on a phone that cannot show AVIF (SitePhoto, services.js; absent in previews)
+  const pick = (url) => (globalThis.SitePhoto ? SitePhoto(url) : url);
+  const photoUrl = (assetId, media) => (assetId ? pick(media[assetId] ?? `/media/${encodeURIComponent(assetId)}.avif`) : '');
   const isLive = (endsAtUtc, now) => Date.parse(endsAtUtc) > now;
   // "Sold out today": the owner's switch, off by itself at soldOutUntilUtc (04:00 the next business day); clock is the page's now
   let clock = 0;
   const soldOut = (product) => typeof product.soldOutUntilUtc === 'string' && Date.parse(product.soldOutUntilUtc) > clock;
   // The item window's photos after its own one: an item's photos list starts with its own photo, and absent means that one photo.
-  const morePhotos = (photos) => (Array.isArray(photos) ? photos.slice(1).filter((url) => typeof url === 'string' && url) : []);
+  const morePhotos = (photos) => (Array.isArray(photos) ? photos.slice(1).filter((url) => typeof url === 'string' && url).map(pick) : []);
 
   // A choice with productId is another item of the catalog (an add-on, or a pick inside a combo): mapSiteData sets this to
   // find it. The choice shows that item's current name and photo, its price unless the choice sets one (0: included), and
@@ -101,8 +103,8 @@
       desc: product.summary || text(product.description),
       longDesc: text(product.description),
       photo: photoUrl(product.imageAssetId, media),
-      windowPhoto: product.imageWindowSrc,
-      morePhotos: [...new Set([...morePhotos(product.photos), ...options.flatMap((group) => group.choices.map((choice) => choice.view).filter((view) => view && view !== product.imageWindowSrc))])],
+      windowPhoto: pick(product.imageWindowSrc),
+      morePhotos: [...new Set([...morePhotos(product.photos), ...options.flatMap((group) => group.choices.map((choice) => choice.view).filter((view) => view && view !== pick(product.imageWindowSrc)))])],
       options,
       details: mapDetails(product.details),
       enhanced: product.details !== undefined || options.some((group) => group.rich),

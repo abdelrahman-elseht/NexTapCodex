@@ -15,12 +15,17 @@ export interface ProfileImage {
   alt: string;
   mediaAssetId?: string;
   mediaContentType?: "image/avif" | "image/webp";
+  /** 1: the AVIF file has a WebP twin at the same address with .webp (publication-media withWebpTwins); the page then offers
+   *  both in a <picture>. Absent on photos published before twins existed. */
+  mediaWebp?: 1;
   /** Blurred preview data URI the owner's browser made at upload (domain/media-preview.ts); shown under gallery and service photos while they load. */
   preview?: string;
   /** The logo's larger file for the tap-to-enlarge view: srcLarge for a bundled asset, or the private companion media file. */
   srcLarge?: string;
   mediaLargeAssetId?: string;
   mediaLargeContentType?: "image/avif" | "image/webp";
+  /** 1: the larger file has a WebP twin (as mediaWebp). */
+  mediaLargeWebp?: 1;
   /** Published cover or logo only: its JPEG share copy (/media/<id>.jpg, size in SHARE_IMAGE_PIXELS) for the link preview. */
   mediaShareAssetId?: string;
 }

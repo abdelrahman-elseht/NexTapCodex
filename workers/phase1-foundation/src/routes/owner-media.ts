@@ -1,10 +1,11 @@
-// Owns the owner's private photo routes for one page: list assets, upload (multipart photo + companion + share + preview, or raw bytes) and delete.
+// Owns the owner's private photo routes for one page: list assets, upload (multipart photo + companion + their WebP twins + share + preview, or raw bytes),
+// a WebP twin sent after its AVIF (POST /media/:assetId/webp) and delete.
 // Excludes storage rules and slot limits (domain/media.ts, domain/media-slots.ts), authorization helpers (owner-route-helpers.ts) and
 // the draft/preview media read (owner.ts). Mounted from owner.ts under its /owner/businesses/:businessId auth middleware.
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { DomainError } from "../domain/errors";
-import { deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
+import { attachWebpTwin, deletePrivateMedia, uploadOwnerPhoto, uploadPrivateMedia } from "../domain/media";
 import { OWNER_PHOTO_MAX_BYTES, SHARE_IMAGE_MAX_BYTES } from "../domain/media-slots";
 import { authorizeOwnerRoute } from "./owner-route-helpers";
 
@@ -20,7 +21,7 @@ router.get(owner + "/media", async (context) => {
     m.width,m.height,m.created_at AS createdAt,(SELECT COUNT(*) FROM page_media_references r WHERE r.media_asset_id=m.id)+(SELECT COUNT(*) FROM business_brand_settings b WHERE b.business_id=m.business_id AND (b.logo_media_asset_id=m.id OR b.cover_media_asset_id=m.id)) AS referencesCount
     FROM media_assets m WHERE m.business_id=? AND m.page_id=? AND m.privacy='private' AND m.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM media_asset_renditions r WHERE r.rendition_asset_id=m.id)
-      AND NOT EXISTS (SELECT 1 FROM media_asset_share_images s WHERE s.share_asset_id=m.id) ORDER BY m.created_at DESC LIMIT 500`)
+      AND NOT EXISTS (SELECT 1 FROM media_asset_share_images s WHERE s.share_asset_id=m.id) AND m.source_asset_id IS NULL ORDER BY m.created_at DESC LIMIT 500`)
     .bind(context.req.param("businessId"), context.req.param("pageId")).all();
   return context.json({ assets: rows.results ?? [] });
 });
@@ -30,8 +31,8 @@ router.post(owner + "/media", async (context) => {
   if (denied) return denied;
   const contentType = context.req.header("content-type") ?? "";
   if (contentType.toLowerCase().startsWith("multipart/form-data")) {
-    // photo + companion + the cover's or logo's JPEG share copy + form overhead
-    const maxBodyBytes = OWNER_PHOTO_MAX_BYTES * 2 + SHARE_IMAGE_MAX_BYTES + 8_192;
+    // photo + companion + their WebP twins + the cover's or logo's JPEG share copy + form overhead
+    const maxBodyBytes = OWNER_PHOTO_MAX_BYTES * 4 + SHARE_IMAGE_MAX_BYTES + 8_192;
     const declaredLength = Number(context.req.header("content-length"));
     if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes) throw new DomainError("invalid_media_size", 413);
     const body = await readBodyWithLimit(context.req.raw, maxBodyBytes);
@@ -42,18 +43,23 @@ router.post(owner + "/media", async (context) => {
     const photo = form.get("photo");
     const companion = form.get("companion");
     const share = form.get("share");
+    const photoWebp = form.get("photoWebp");
+    const companionWebp = form.get("companionWebp");
     const slot = form.get("slot");
-    if (!(photo instanceof File) || typeof slot !== "string" || (companion !== null && !(companion instanceof File)) || (share !== null && !(share instanceof File))) {
+    if (!(photo instanceof File) || typeof slot !== "string" || [companion, share, photoWebp, companionWebp].some((part) => part !== null && !(part instanceof File))) {
       throw new DomainError("media_photo_required", 400);
     }
-    if (photo.size > OWNER_PHOTO_MAX_BYTES || (companion instanceof File && companion.size > OWNER_PHOTO_MAX_BYTES)
+    if ([photo, companion, photoWebp, companionWebp].some((part) => part instanceof File && part.size > OWNER_PHOTO_MAX_BYTES)
       || (share instanceof File && share.size > SHARE_IMAGE_MAX_BYTES)) throw new DomainError("invalid_media_size", 413);
+    const file = async (part: File) => ({ bytes: new Uint8Array(await part.arrayBuffer()), contentType: part.type });
     const stored = await uploadOwnerPhoto(context.env, { actorId: context.get("ownerActor")!.identityId,
       businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, {
       slot, preview: form.get("preview"),
-      photo: { bytes: new Uint8Array(await photo.arrayBuffer()), contentType: photo.type },
-      ...(companion instanceof File ? { companion: { bytes: new Uint8Array(await companion.arrayBuffer()), contentType: companion.type } } : {}),
-      ...(share instanceof File ? { share: { bytes: new Uint8Array(await share.arrayBuffer()), contentType: share.type } } : {}),
+      photo: await file(photo),
+      ...(companion instanceof File ? { companion: await file(companion) } : {}),
+      ...(share instanceof File ? { share: await file(share) } : {}),
+      ...(photoWebp instanceof File ? { photoWebp: await file(photoWebp) } : {}),
+      ...(companionWebp instanceof File ? { companionWebp: await file(companionWebp) } : {}),
     });
     return context.json({ id: stored.photo.id, companionAssetId: stored.companion?.id ?? null, shareAssetId: stored.share?.id ?? null, contentType: stored.photo.contentType,
       byteLength: stored.photo.byteLength, sha256: stored.photo.sha256, width: stored.photo.width, height: stored.photo.height }, 201);
@@ -90,6 +96,20 @@ export async function readBodyWithLimit(request: Request, maxBytes: number): Pro
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
 }
+
+// The WebP twin of a stored AVIF photo or companion, sent by the owner's browser after that upload (raw image/webp body,
+// ?slot= the file's slot). Same checks as a twin sent with its AVIF (domain/media.ts attachWebpTwin).
+router.post(owner + "/media/:assetId/webp", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "media:upload");
+  if (denied) return denied;
+  const bytes = await readBodyWithLimit(context.req.raw, OWNER_PHOTO_MAX_BYTES);
+  const twin = await attachWebpTwin(context.env, { actorId: context.get("ownerActor")!.identityId,
+    businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, {
+    assetId: context.req.param("assetId") ?? "", slot: context.req.query("slot") ?? "",
+    webp: { bytes, contentType: (context.req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase() },
+  });
+  return context.json({ id: twin.id, contentType: twin.contentType, byteLength: twin.byteLength }, 201);
+});
 
 router.delete(owner + "/media/:assetId", async (context) => {
   const denied = await authorizeOwnerRoute(context, "media:upload");

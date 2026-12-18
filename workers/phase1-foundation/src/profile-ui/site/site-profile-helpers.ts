@@ -35,9 +35,23 @@ export function siteImageSrc(mediaBasePath: string | undefined, image: ProfileIm
   return `${mediaBasePath ?? "/media"}/${encodeURIComponent(image.mediaAssetId)}.${extension}`;
 }
 
-/** The src attribute of a page photo: one stored file per slot (sized for phone screens; desktops scale it down). */
+/** True for an AVIF photo with a WebP twin at the same address (ProfileImage.mediaWebp, owner decision 2026-12-18). */
+const hasWebpTwin = (image: ProfileImage) => Boolean(image.mediaAssetId && image.mediaWebp === 1 && image.mediaContentType !== "image/webp");
+
+/** The src attribute of a page photo: one stored file per slot (sized for phone screens; desktops scale it down). A photo
+ *  with a WebP twin takes the twin here and its AVIF in sitePicture's <source>, so every caller wraps the img in sitePicture. */
 export function siteImageSources(mediaBasePath: string | undefined, image: ProfileImage): string {
-  return ` src="${escapeHtml(siteImageSrc(mediaBasePath, image))}"`;
+  const src = siteImageSrc(mediaBasePath, image);
+  return ` src="${escapeHtml(hasWebpTwin(image) ? src.replace(/\.avif$/, ".webp") : src)}"`;
+}
+
+/** A page photo's img (made with siteImageSources) inside <picture> when it has a WebP twin: the phone downloads the AVIF,
+ *  or the WebP when it cannot show AVIF (iOS 15 and older), never both. site.css shows the picture as its img alone
+ *  (display: contents), so the layout is the img's. Photos without a twin (published before 2026-12-18) keep the plain img.
+ *  className: a picture that must keep a box (the logo window's, site.css). */
+export function sitePicture(mediaBasePath: string | undefined, image: ProfileImage, img: string, className?: string): string {
+  if (!hasWebpTwin(image)) return img;
+  return `<picture${className ? ` class="${className}"` : ""}><source type="image/avif" srcset="${escapeHtml(siteImageSrc(mediaBasePath, image))}">${img}</picture>`;
 }
 
 /** The class of a photo that has a blurred preview: " pv" (site.css sets how the background fits), or nothing. Joined to the img's own class. */
