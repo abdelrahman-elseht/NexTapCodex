@@ -2085,6 +2085,10 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
    small logo (already on the page) sits under the large file, which shows once it has loaded and decoded. */
 .md-surface.logo-view { position: relative; width: 302px; height: 302px; border-radius: 28px; background: var(--primary); }
 .logo-view-small, .logo-view-large { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* a photo with a WebP twin is an img in <picture> (site-profile-helpers.ts sitePicture): laid out as the img alone; the logo
+   window's keeps the box its img had, so the window's opening fade still reaches it */
+picture { display: contents; }
+.logo-view-pic { position: absolute; inset: 0; }
 .logo-view-large { transition: opacity 0.2s ease-out; }
 .logo-view-large:not(.is-ready) { opacity: 0; }
 .md-dialog:is(.md-flying, .md-opening, .md-closing) [data-md-picture] { background: transparent; }

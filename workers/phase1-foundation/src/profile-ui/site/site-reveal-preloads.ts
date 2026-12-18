@@ -31,7 +31,9 @@ export function firstOfferPhoto(data: SiteData, now = Date.now()): string | null
 
 const attribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 
-const imageLink = (href: string) => `<link rel="preload" href="${attribute(href)}" as="image" fetchpriority="high">`;
+/** An AVIF photo's preload names its type: a phone that cannot show AVIF skips it (it shows the WebP twin, or nothing for a
+ *  photo without one) instead of downloading a file it cannot draw. */
+const imageLink = (href: string) => `<link rel="preload" href="${attribute(href)}" as="image"${/\.avif$/.test(href) ? ' type="image/avif"' : ""} fetchpriority="high">`;
 const photoSrc = (model: BusinessProfileViewModel, image: ProfileImage) => (image.src || image.mediaAssetId ? [siteImageSrc(model.mediaBasePath, image)] : []);
 
 /**
@@ -50,5 +52,5 @@ export function siteRevealPreloads(data: SiteData): string[] {
     ? `<link rel="preload" href="${base}/${file}" as="style" fetchpriority="high">`
     : `<link rel="preload" href="${base}/${file}" as="script" fetchpriority="high">`);
   const photo = firstOfferPhoto(data);
-  return [...files, ...(photo ? [`<link rel="preload" href="${attribute(photo)}" as="image" fetchpriority="high">`] : [])];
+  return [...files, ...(photo ? [imageLink(photo)] : [])];
 }
