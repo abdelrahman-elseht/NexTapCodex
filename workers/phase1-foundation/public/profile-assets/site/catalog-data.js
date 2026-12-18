@@ -223,10 +223,16 @@
 
   // A published page carries its menu version (v): the first tap on an item or the cart tab loads menu-refresh.js, which keeps
   // the open page's prices and sold-out marks current. It is no part of the first load; a preview or demo page has no v.
-  if (SITE_BLOCK) document.addEventListener('click', function tap(event) {
-    if (!siteRaw().v || !event.target.closest?.('[data-md-trigger], .tab[data-index="2"]')) return;
-    document.removeEventListener('click', tap);
-    const file = '/profile-assets/site/menu-refresh.js';
-    document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[file] || file }));
-  });
+  // A page the service worker answered from its saved copy (sw.js marks <html data-saved-copy>) loads it at once, after
+  // catalog.js (async false keeps the order), so an older saved menu catches up with no tap.
+  if (SITE_BLOCK && siteRaw().v) {
+    let file = '/profile-assets/site/menu-refresh.js';   // emptied once loaded
+    const tap = (event) => {
+      if (!file || event && !event.target.closest?.('[data-md-trigger], .tab[data-index="2"]')) return;
+      document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[file] || file, async: false }));
+      file = '';
+    };
+    document.addEventListener('click', tap);
+    if (document.documentElement.hasAttribute('data-saved-copy')) tap();
+  }
 })();

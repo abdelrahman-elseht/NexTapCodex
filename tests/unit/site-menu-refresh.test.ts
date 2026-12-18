@@ -22,11 +22,11 @@ const dataFor = (v: string, opts: { latte?: number; soldOut?: boolean; choiceSol
 const pageHtml = (data: unknown) => `<html><body><script type="application/json" id="nextap-site-data">${JSON.stringify(data)}</script></body></html>`;
 
 type Listener = (event: unknown) => void;
-function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string; data: ReturnType<typeof dataFor> } = { version: "aaaaaaaaaaaaaa", data: initial }) {
+function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string; data: ReturnType<typeof dataFor> } = { version: "aaaaaaaaaaaaaa", data: initial }, savedCopy = false) {
   const clock = { now: Date.parse("2026-12-16T10:00:00Z") };
   const listeners: Record<string, Listener[]> = { click: [], visibilitychange: [] };
   const calls: string[] = [];
-  const appended: Array<{ src?: string }> = [];
+  const appended: Array<{ src?: string; async?: boolean }> = [];
   const noted: Array<{ textContent: string; before: string }> = [];
   const removedNotes: unknown[] = [];
   const fetched: string[] = [];
@@ -43,7 +43,8 @@ function openPage(initial = dataFor("aaaaaaaaaaaaaa"), served: { version: string
   const element = () => ({ attrs: {} as Record<string, string>, className: "", textContent: "", setAttribute(k: string, v: string) { this.attrs[k] = v; },
     remove() { removedNotes.push(this); } });
   const document = {
-    hidden: false, documentElement: { dataset: {} },
+    // savedCopy: the service worker answered the page from its saved copy (sw.js marks <html data-saved-copy>)
+    hidden: false, documentElement: { dataset: {}, hasAttribute: (name: string) => savedCopy && name === "data-saved-copy" },
     addEventListener: (type: string, handler: Listener) => { (listeners[type] ??= []).push(handler); },
     removeEventListener: (type: string, handler: Listener) => { listeners[type] = (listeners[type] ?? []).filter((item) => item !== handler); },
     getElementById: (id: string) => elements[id] ?? null,
@@ -255,6 +256,18 @@ describe("the loader hook at the end of catalog-data.js", () => {
     const page = openPage(dataFor(undefined as unknown as string));
     page.tap("[data-md-trigger]");
     expect(page.appended).toEqual([]);
+  });
+
+  it("loads menu-refresh.js at once, with no tap, after catalog.js on a page answered from the saved copy", () => {
+    const page = openPage(dataFor("aaaaaaaaaaaaaa"), undefined, true);
+    expect(page.appended).toEqual([expect.objectContaining({ src: "/profile-assets/site/menu-refresh.0123456789abcdef.js", async: false })]);
+    page.tap("[data-md-trigger]");
+    expect(page.appended).toHaveLength(1);
+  });
+
+  it("loads nothing before a tap on a page from the network (a first visit), nor on a saved preview without a version", () => {
+    expect(openPage().appended).toEqual([]);
+    expect(openPage(dataFor(undefined as unknown as string), undefined, true).appended).toEqual([]);
   });
 
   it("ignores taps that are not on an item or the cart tab", () => {
