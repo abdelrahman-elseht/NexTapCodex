@@ -46,6 +46,7 @@ function worker() {
     Request, Response, Headers, URL, setTimeout: (done: () => void) => done(), console,
     fetch: async (input: Request) => {
       const path = new URL(input.url).pathname;
+      if (input.cache === "only-if-cached") return new Response("", { status: 504 });   // the page has loaded none of them here
       sent.push(path);
       if (path.startsWith("/b/")) return new Response(pageHtml, { headers: { "content-type": "text/html" } });
       // a photo published before twins has no WebP file

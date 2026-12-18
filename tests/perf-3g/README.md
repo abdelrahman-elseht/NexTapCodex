@@ -50,7 +50,7 @@ Only one Playwright run at a time on one machine (ports 8787 and 8790). Options:
 - With twins, the proxy also puts the demo's markup photos in `<picture>` (AVIF `<source>`, WebP img), the shape a
   published page has (`sitePicture`); the gallery extras stay plain in their `<template>`, as on a published page. It logs
   every response it sends (`GET /__perf/wire`), so each visit counts what crossed the wire for the page and its service
-  worker alike, plus 20 s after each repeat visit (the service worker saves menu photos 8 s after its warm-up).
+  worker alike, plus 20 s after each repeat visit (the service worker saves the menu photos once catalog.js says the page's own photos are in, at most 60 s).
 - GitHub flags besides `[perf-run]` and `[perf-smoke]` (push to `j10-perf-3g` or any `j10-perf-*` branch): `[perf-weak]`
   runs the weak profile only; `[perf-noavif]` runs loads only, unthrottled, once in a browser without AVIF and once with
   it (both with twins), for the photo counts.

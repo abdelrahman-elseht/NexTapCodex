@@ -5,7 +5,7 @@ importScripts("/profile-assets/profile-sw-routing.js");
 // The content hash of this file and its routing script (scripts/stamp-sw-version.mjs; a unit test keeps it current). A
 // deploy that changes either changes these bytes, so a phone's installed worker sees a new sw.js at its next update check
 // and runs the new routing. The saved copies keep their cache: a new worker drops only what its routing no longer keeps.
-self.nextapSwVersion = "8e4ec21954d1ed7d";
+self.nextapSwVersion = "da0bae8995f17492";
 const cacheName = "nextap-public-v1";
 const cachePrefix = "nextap-public-";
 
@@ -95,10 +95,28 @@ async function cacheSharedResource(cache, url) {
   }
 }
 
+// A photo the page has already loaded is saved from the browser's own cache, with no download ("only-if-cached"); the
+// others (gallery extras, the larger logo, photos further down) are returned, to be saved with the menu photos once the
+// page's own photos are in (cacheOfflineExtras), so they never share a slow line with the photos the visitor needs first.
+const isPhoto = (url) => /^\/media\/|\.(avif|webp)$/.test(new URL(url).pathname);
+async function cacheFromBrowser(cache, url) {
+  const request = new Request(url);
+  if (await cache.match(request)) return true;
+  const response = await fetch(new Request(request, { cache: "only-if-cached", mode: "same-origin" })).catch(() => null);
+  if (!response?.ok) return false;
+  await cache.put(request, response);
+  return true;
+}
+
 async function cacheProfileResources(cache, html, pageUrl, webp) {
   const paths = profileSwRouting.photoFormat(profileSwRouting.catalogWarmupPaths(html, pageUrl), webp)
     .filter((url) => !new URL(url).pathname.endsWith("/current.json"));
-  await Promise.all(paths.map((url) => cacheSharedResource(cache, url)));
+  const later = [];
+  await Promise.all(paths.map(async (url) => {
+    if (!isPhoto(url)) return cacheSharedResource(cache, url);
+    if (!await cacheFromBrowser(cache, url)) later.push(url);
+  }));
+  return later;
 }
 
 // A file already saved is not fetched again; a new one may come from the browser's own cache, so no data is spent twice.
@@ -113,16 +131,31 @@ async function cacheIfMissing(cache, url) {
 const DEMO_LAZY_FILES = ["site-overlay.css", "catalog-data.js", "select-pill.js", "morph-dialog.js", "catalog.js", "windows.js",
   "cart-order.js", "pager-request.js", "cart.js", "phone.js", "sent-order.js", "group-cart.js", "fonts/fonts.css"].map((name) => `/profile-assets/site/${name}`)
   .concat("/profile-assets/profile-cart-routing.js");
-const PHOTO_DELAY_MS = 8000;   // after the intro and first-view loading, so the saved photos never slow the first screen
+const PHOTO_DELAY_MS = 8000;   // a page without a menu: after the first-view loading, so the saved photos never slow the first screen
+const PAGE_PHOTOS_WAIT_MS = 60000;   // a page with a menu: at most this long for its "page-photos-done" (catalog.js)
 const PHOTO_LIMIT = 200;       // a very large menu stops here; photos the visitor opens are still saved as they load
 
-// The Wi-Fi QR is saved at once (one small file and its script). Menu and item-window photos the visitor has not opened
-// follow later, two at a time, and not at all when the visitor asked the browser to save data.
-async function cacheOfflineExtras(cache, html, pageUrl, webp) {
-  const extras = profileSwRouting.offlineExtras(html, pageUrl), qr = extras.qr, photos = profileSwRouting.photoFormat(extras.photos, webp);
+// catalog.js says when the page's own photos are in (its load queue and the item windows' photos). On a 3G line that is
+// well after 8 s (Dec 18 review: the worker's saving began at 19 s, beside the catalog's photos, and ran to 29 s; the
+// intro ended at 25 s). A page that said it before the worker asked is remembered.
+const pagePhotosDone = new Map();
+function waitForPagePhotos(clientId) {
+  if (pagePhotosDone.get(clientId) === true) return Promise.resolve(pagePhotosDone.delete(clientId));
+  return new Promise((resolve) => {
+    pagePhotosDone.set(clientId, resolve);
+    setTimeout(resolve, PAGE_PHOTOS_WAIT_MS);
+  }).then(() => pagePhotosDone.delete(clientId));
+}
+
+// The Wi-Fi QR is saved at once (one small file and its script). The photos the page has not loaded yet (warm-up leftovers,
+// then menu and item-window photos) follow once the page's own photos are in, two at a time, and not at all when the visitor
+// asked the browser to save data.
+async function cacheOfflineExtras(cache, html, pageUrl, webp, clientId, leftovers) {
+  const extras = profileSwRouting.offlineExtras(html, pageUrl), qr = extras.qr, menu = profileSwRouting.photoFormat(extras.photos, webp);
+  const photos = [...new Set([...leftovers, ...menu])];
   await Promise.all(qr.map((url) => cacheIfMissing(cache, url).catch(() => {})));
   if (photos.length === 0 || self.navigator.connection?.saveData) return;
-  await new Promise((resolve) => setTimeout(resolve, PHOTO_DELAY_MS));
+  await (menu.length ? waitForPagePhotos(clientId) : new Promise((resolve) => setTimeout(resolve, PHOTO_DELAY_MS)));
   const queue = photos.slice(0, PHOTO_LIMIT);
   const next = async () => {
     for (let url = queue.shift(); url; url = queue.shift()) await cacheIfMissing(cache, url).catch(() => {});
@@ -241,6 +274,10 @@ const webpClients = new Set();
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === "photos-webp" && event.source?.id) webpClients.add(event.source.id);
+  if (event.data?.type === "page-photos-done" && event.source?.id) {
+    const waiting = pagePhotosDone.get(event.source.id);
+    if (typeof waiting === "function") waiting(); else pagePhotosDone.set(event.source.id, true);
+  }
   if (event.data?.type !== "cache-current-profile" || !event.source?.url) return;
   const webp = webpClients.delete(event.source.id);
   const request = new Request(event.source.url);
@@ -254,12 +291,12 @@ self.addEventListener("message", (event) => {
     if (!html) html = await (await storedProfile(cache, request))?.text();
     if (!html) html = await keepPage(cache, request, await fetch(new Request(request, { cache: "default" })));
     if (!html) return;
-    await cacheProfileResources(cache, html, request.url, webp);
+    const leftovers = await cacheProfileResources(cache, html, request.url, webp);
     // The waiter page needs only itself and the scripts it lists (saved above): no menu photos, no guest-page files.
     const waiter = pathname.endsWith("/waiter");
     // The demo preview has no asset map: its later-loaded code (lazy-loader.js groups) goes by plain names the page markup
     // never lists, so they are saved here, or the catalog and cart would not open offline.
     if (!waiter && !html.includes('id="nextap-asset-map"')) await Promise.all(DEMO_LAZY_FILES.map((path) => cacheSharedResource(cache, new URL(path, request.url).href).catch(() => {})));
-    if (!waiter) await cacheOfflineExtras(cache, html, request.url, webp);
+    if (!waiter) await cacheOfflineExtras(cache, html, request.url, webp, event.source.id, leftovers);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
 });

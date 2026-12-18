@@ -956,6 +956,10 @@
       await within(batch, 1500);
     }
     productOf.forEach(warmWindow);
+    // Then the service worker may save the menu photos for offline (sw.js "page-photos-done"): saving them sooner shared
+    // the slow line with the photos above, which the visitor needs first (3G review, Dec 18).
+    await within([...windowImages.values()], 3000);
+    navigator.serviceWorker?.ready.then((registration) => registration.active?.postMessage({ type: 'page-photos-done' }));
   }
   if (introOver()) loadInOrder(); else addEventListener('nextap:intro', () => introOver() && loadInOrder());
   document.addEventListener('pointerdown', (e) => {

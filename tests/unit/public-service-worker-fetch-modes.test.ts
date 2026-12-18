@@ -49,8 +49,10 @@ describe("public service worker HTTP cache use", () => {
     // (public-service-worker-saved-first.test.ts)
     expect(modes.get("/b/demo")).toBe("default");
     expect(modes.get("/profile-assets/site/site.0123456789abcdef.css")).toBe("default");
+    // a photo the page has shown is saved from the browser's own copy only, never downloaded again (the others wait for the
+    // page's own photos: public-service-worker-photo-wait.test.ts)
     for (const [path, mode] of modes) {
-      if (path.startsWith("/media/")) expect(mode).toBe("default");
+      if (path.startsWith("/media/")) expect(mode).toBe("only-if-cached");
       if (path.endsWith("/current.json")) expect(mode).toBe("no-store");
     }
   });
