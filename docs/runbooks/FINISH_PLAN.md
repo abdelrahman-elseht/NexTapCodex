@@ -112,8 +112,8 @@ run at a time. The orchestrator reruns the gate and reads the diff before mergin
 
 - Slice 1 done: E2E classified on base 25e413a and on the fix branch (78 harness, 1 environment, 6 app, 0 regressions).
   The E2E summary now finds its JSON reports (`PLAYWRIGHT_JSON_OUTPUT_FILE` in `e2e-j10.yml`).
-- Slice 2 in part: S-a 101st product answers `catalog_product_limit` on the owner route (staff route still
-  `invalid_request`); J9/E4 read the business revision from the overview; J6 counter proxy sends the Worker's origin;
+- Slice 2 in part: S-a 101st product answers `catalog_product_limit` on the owner route and on the staff route (shared check in
+  `assertCatalogProductCount`, staff app shows the message); J9/E4 read the business revision from the overview; J6 counter proxy sends the Worker's origin;
   S-d measures after the tab slide. Missing guest scripts `sent-order.js` and `group-cart.js` added to the published
   asset map (unit test derives the list from `lazy-loader.js`; before 1 failed, after 34/34).
 - S-b done (owner decision 2026-12-17, option 1): orders are limited per phone ID (`nx_pager` cookie) 6 a minute, with a

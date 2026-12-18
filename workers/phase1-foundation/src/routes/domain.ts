@@ -6,6 +6,7 @@ import type { AppVariables, Env } from "../env";
 import { assignCard, changeCardState, resolveCard } from "../domain/cards";
 import { configureBranchCatalog } from "../domain/branch-catalogs";
 import { getCatalog, getPublishedCatalog, saveCatalog, type CatalogProductInput } from "../domain/catalog";
+import { assertCatalogProductCount } from "../domain/catalog-validation";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
 import {
   cancelSchedule, createScheduleJob, listSchedules, publishSchedule, saveScheduleDraft,
@@ -128,6 +129,9 @@ app.get(page + "/catalog", async (context) => {
 app.put(page + "/catalog", async (context) => {
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
+  const raw: unknown = await context.req.json(); // Hono keeps the body, so input() below reads it again
+  const rawProducts = raw && typeof raw === "object" ? (raw as { products?: unknown }).products : undefined;
+  if (Array.isArray(rawProducts)) assertCatalogProductCount(rawProducts.length);
   const body = await input(context, z.object({
     expectedRevision: revision,
     categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)) })).max(100).optional(),
