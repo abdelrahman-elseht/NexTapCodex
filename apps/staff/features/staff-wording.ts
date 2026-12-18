@@ -29,6 +29,7 @@ const ACTIONS: Record<string, Pair> = {
   "owner.section.reorder": ["Sections reordered", "إعادة ترتيب الأقسام"],
   "owner.section.visibility": ["Section shown or hidden", "إظهار أو إخفاء قسم"],
   "publication.activate": ["Page published", "نشر الصفحة"],
+  "publication.plan_tier_republish": ["Page republished for the plan change", "أُعيد نشر الصفحة بسبب تغيير الخطة"],
   "publication.rollback": ["Page rolled back", "إرجاع الصفحة لنسخة سابقة"],
   "catalog.rollback": ["Catalog rolled back", "إرجاع الكتالوج لنسخة سابقة"],
   "catalog.branch.link": ["Catalog linked to branch", "ربط الكتالوج بالفرع"],
@@ -92,6 +93,15 @@ export const businessStatusLabel = (status: string, locale: StaffLocale) => pick
 const PAGE_AVAILABILITY: Record<string, Pair> = { available: ["Visible", "ظاهرة"], unavailable: ["Hidden", "مخفية"], takedown: ["Taken down", "موقوفة"] };
 export const pageAvailabilityLabel = (state: string, locale: StaffLocale) => pick(PAGE_AVAILABILITY[state], locale) ?? humanizeCode(state);
 
+const CARD_STATE: Record<string, Pair> = { inactive: ["Not in use", "غير مستخدمة"], active: ["Active", "نشطة"], disabled: ["Deactivated", "معطّلة"], retired: ["Retired", "مسحوبة"] };
+/** A card's state as a word, for the card list, its filter and the batch counts. */
+export const cardStateLabel = (state: string, locale: StaffLocale) => pick(CARD_STATE[state], locale) ?? fallback(state, locale, "حالة أخرى");
+
+/** The message after a card batch is made: "B-12 created with 25 cards." */
+export function batchCreatedLabel(batchCode: string, quantity: number, locale: StaffLocale): string {
+  return locale === "ar" ? `تم إنشاء الدفعة ${batchCode} وفيها ${quantity} بطاقة.` : `${batchCode} created with ${quantity} cards.`;
+}
+
 const PAGE_KIND: Record<string, Pair> = { main: ["Main page", "الصفحة الرئيسية"], branch: ["Branch", "فرع"] };
 export const pageKindLabel = (kind: string, locale: StaffLocale) => pick(PAGE_KIND[kind], locale) ?? humanizeCode(kind);
 
@@ -117,6 +127,9 @@ export function activityLine(item: { operation: string; entityType: string; outc
   return { action: auditActionLabel(item.operation, locale), detail: `${auditEntityLabel(item.entityType, locale)} · ${auditOutcomeLabel(item.outcome, locale)}` };
 }
 
+/** Shown on a page whose draft is ahead of the published page (the owner saved edits and has not published them). */
+export const unpublishedChangesLabel = (locale: StaffLocale) => locale === "ar" ? "تغييرات غير منشورة" : "Unpublished changes";
+
 /** Media list with nothing to show: "no matches" only once something was searched for. */
 export function mediaEmptyState(search: string, locale: StaffLocale): { title: string; description: string } {
   const ar = locale === "ar";
@@ -133,3 +146,22 @@ export function photoChoiceLabel(asset: { pageTitle: string; width: number | nul
   const size = asset.width && asset.height ? `${asset.width}×${asset.height}` : (locale === "ar" ? "مقاس غير معروف" : "size unknown");
   return `${asset.pageTitle} · ${size} · ${formatDate(asset.createdAt, locale)}`;
 }
+
+/** The Profile factory page record as labelled facts. Codes (slug, template) stay as they are; states and the language read as words. */
+export function pageFacts(record: { title: string; slug: string; templateId: string; language: string; draftRevision: number; publicationVersion: number | null; availabilityState: string; catalogEnabled: boolean }, locale: StaffLocale): Array<[string, string]> {
+  const ar = locale === "ar";
+  const language = record.language === "ar" ? (ar ? "العربية" : "Arabic") : record.language === "en" ? (ar ? "الإنجليزية" : "English") : record.language;
+  return [
+    [ar ? "الاسم" : "Name", record.title],
+    [ar ? "الرابط" : "Slug", record.slug],
+    [ar ? "القالب" : "Template", record.templateId],
+    [ar ? "اللغة" : "Language", language],
+    [ar ? "إصدار المسودة" : "Draft revision", String(record.draftRevision)],
+    [ar ? "إصدار النشر" : "Publication version", record.publicationVersion == null ? "—" : String(record.publicationVersion)],
+    [ar ? "الإتاحة" : "Availability", pageAvailabilityLabel(record.availabilityState, locale)],
+    [ar ? "الكتالوج" : "Catalog", record.catalogEnabled ? (ar ? "مفعّل" : "Enabled") : (ar ? "غير مفعّل" : "Disabled")],
+  ];
+}
+
+/** Said after a palette or brand colour save: guests see the new colours only once the owner publishes again. */
+export const republishNote = (locale: StaffLocale) => locale === "ar" ? "يرى الزوار التغيير بعد النشر التالي من صاحب النشاط." : "Guests see the change after the owner's next publish.";

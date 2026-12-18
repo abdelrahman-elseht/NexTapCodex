@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/apps/shared/data-state";
 import { labels } from "@/apps/owner/ui";
 import type { ContextProps } from "@/apps/owner/types";
 import type { BridgeMessage, PreviewRect, SelectContext } from "./bridge-messages";
+import type { EditorContext } from "./editors/photo-picker";
 import { ExternalEditor, isExternalSection } from "./editors/external-editor";
 import { EditorFooter } from "./editors/editor-footer";
 import { ListOverview } from "./editors/list-overview";
@@ -20,6 +21,7 @@ import { appendBlankItem, isListSection, moveItem, moveSection, removeItem, setS
 import { pageCurrency } from "./editors/currency";
 import { isMovableSection, type ProfileModel } from "./profile-model";
 import { SampleNote } from "./sample-note";
+import { OwnerPlanTemplate } from "@/apps/owner/plan-template";
 import { TopBar, type PreviewMode } from "./top-bar";
 import { useProfileDraft } from "./use-profile-draft";
 import { pick } from "./copy";
@@ -204,9 +206,16 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                 {pick(locale, "Open the live page", "افتح الصفحة المنشورة")}
               </a>
             )}
-            <Button type="button" variant="ghost" size="sm" onClick={draft.dismissNotice}>
-              {pick(locale, "Close", "إغلاق")}
-            </Button>
+            {draft.conflict ? (
+              <>
+                <Button type="button" size="sm" onClick={() => void draft.keepMine()}>{pick(locale, "Keep my change", "احتفظ بتعديلي")}</Button>
+                <Button type="button" variant="outline" size="sm" onClick={draft.takeLatest}>{pick(locale, "Use the other version", "استخدم النسخة الأخرى")}</Button>
+              </>
+            ) : (
+              <Button type="button" variant="ghost" size="sm" onClick={draft.dismissNotice}>
+                {pick(locale, "Close", "إغلاق")}
+              </Button>
+            )}
           </div>
         )}
         {draft.loadError ? (
@@ -222,19 +231,31 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           </div>
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col md:w-[390px] md:flex-none">
+            <OwnerPlanTemplate key={businessId} businessId={businessId} locale={locale} />
             <SampleNote
               locale={locale}
               mode={mode}
               samples={samples}
               onAdd={(section) => openSectionFromIssue(section)}
             />
+            {mode === "edit" && (
+              // Page-wide words that no single section owns: renamed titles and buttons, and where Book now sends guests.
+              <div className="flex shrink-0 flex-wrap gap-2 px-3 pb-2 md:px-1" data-testid="live-editor-page-words">
+                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openSectionFromIssue("page-labels")}>
+                  {sectionTitle("page-labels", locale, false)}
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openSectionFromIssue("visitor-messages")}>
+                  {sectionTitle("visitor-messages", locale, false)}
+                </Button>
+              </div>
+            )}
             <div
               ref={frameBoxRef}
               className="relative min-h-0 flex-1 overflow-hidden bg-background md:max-h-[844px] md:rounded-[2.5rem] md:border md:shadow-xl"
             >
               <PreviewFrame
                 ref={editRef}
-                src={ownerPath(businessId, pageId, "/preview")}
+                src={ownerPath(businessId, pageId, `/preview?ui=${locale}`)}
                 title={pick(locale, "Your page, ready to edit", "صفحتك جاهزة للتعديل")}
                 hidden={mode !== "edit"}
                 onLoaded={() => setEditLoaded(true)}
@@ -275,7 +296,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
           {isExternalSection(active.section) ? (
             <ExternalEditor
               section={active.section}
-              ctx={{ businessId, pageId, locale, currency: pageCurrency(model) }}
+              ctx={{ businessId, pageId, locale, currency: pageCurrency(model), presetId: draft.draft?.businessTypePresetId ?? null, ...(model.orderDeals ? { orderDeals: model.orderDeals as NonNullable<EditorContext["orderDeals"]> } : {}) }}
               item={active.item}
               context={active.context}
               onDraftRevision={draft.adoptDraftRevision}
@@ -290,7 +311,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
             )}
             {overview ? (
               <ListOverview
-                ctx={{ businessId, pageId, locale }}
+                ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
                 model={model}
                 section={active.section}
                 sample={samples.has(active.section)}
@@ -306,7 +327,7 @@ export default function LiveEditor({ businessId, pageId, locale, onToggleLocale 
                 <SectionEditor
                   key={`${active.section}-${active.index ?? "section"}-${active.isNew ? "new" : "saved"}`}
                   section={active.section}
-                  ctx={{ businessId, pageId, locale }}
+                  ctx={{ businessId, pageId, locale, presetId: draft.draft?.businessTypePresetId ?? null }}
                   model={active.working}
                   index={active.index}
                   onChange={(working) => setDialog({ ...active, working, ...(contactWindow ? { validationVisible: true } : {}) })}

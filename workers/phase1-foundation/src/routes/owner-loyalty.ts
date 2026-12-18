@@ -1,20 +1,21 @@
 // Owns the owner's loyalty and cashier-mode settings routes: the program, cashiers and their PINs, phones in cashier mode
-// (turning this phone on, turning another off), the daily view, removing a guest's card on request, and the owner app's
-// one-tap order stamp and private card link. A phone in
+// (turning this phone on, turning another off), choosing what to keep after a move below tier 4 (keep-staff), the daily
+// view, removing a guest's card on request, and the owner app's one-tap order stamp and private card link. A phone in
 // cashier mode cannot reach these (routes/owner-counter.ts gate). Rules live in domain/loyalty.ts and domain/counter.ts.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { createCashier, createLock, listCashiers, listLocks, revokeLock, updateCashier } from "../domain/counter";
-import { capProgressAfterLowering, keepRewardsAfterRaising, getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
+import { keepWithinPlan, staffOverPlan } from "../domain/staff-plan-keep";
+import { getProgram, lookupCard, loyaltySummary, removeCard, saveProgram, setStampCount } from "../domain/loyalty";
 import { cardRound } from "../domain/loyalty-history";
 import { claimOrderByPhone, createCardLink, MAX_GROUP_MEMBERS, stampOrder } from "../domain/loyalty-guest";
 import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
-import { authorizeBranch } from "./owner-pager";
-import type { PlanFeature } from "../domain/entitlements";
+import { authorizeBranch, branchAccess } from "./owner-pager";
+import { tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { formatTableList, parseTableList } from "../domain/pager-tables";
 import { pagerTableCount } from "../domain/pager-subscriptions";
 import { input, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
@@ -43,9 +44,17 @@ async function staffTables(context: OwnerContext, raw: string | null | undefined
 const businessOf = (context: { req: { param(name: string): string | undefined } }) => context.req.param("businessId") ?? "";
 /** The program, cashier PINs, other phones' cashier mode and guests' counts are the owner's alone; a collaborator with page
  * access can still read the settings, stamp orders and send card links. */
-// Loyalty is tier 4 (domain/entitlements.ts); cashiers with PINs and cashier-mode phones are tier 4 staff extras.
+// Loyalty is tier 4 (domain/entitlements.ts). One cashier PIN phone comes with tier 3; more staff, tables and phones are tier 4.
 const requireOwnerOnlyAnyTier = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
 const authorizeOwnerOnly = async (context: OwnerContext, feature: PlanFeature = "loyalty") => (await authorizeBranch(context, feature)) ?? requireBusinessOwner(context);
+/** Cashier PINs and the counter phone start at tier 3 (cashierRing): one cashier, one manager and one phone, no waiter tables;
+ *  tier 4 staff extras lift those limits (domain/counter.ts BASIC_STAFF). `basic` is true below tier 4. */
+async function staffAccess(context: OwnerContext, ownerOnly: boolean): Promise<{ denied: Response } | { basic: boolean }> {
+  const access = await branchAccess(context, "cashierRing");
+  if ("denied" in access) return access;
+  const denied = ownerOnly ? await requireBusinessOwner(context) : null;
+  return denied ? { denied } : { basic: !tierHasFeature(access.planTier, "staffExtras") };
+}
 
 router.get(owner + "/settings", async (context) => {
   const denied = await authorizeBranch(context);
@@ -65,48 +74,45 @@ router.put(owner + "/settings", async (context) => {
     lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
     // a group order (guests' items sent by QR to one phone): stamp only the guest who placed it, or each guest who added a number too
     groupStamps: z.enum(["owner", "members"]).default("owner"),
-    // Fewer stamps needed: cards already past the new count get their free item now ("reward", the default), or stop one short ("cap").
+    // older owner apps send how lowering treats cards; ignored since Dec 15 (see below)
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- sent by older owner apps, ignored (see below)
   const { existingCards, undoMinutes, ...rest } = body;
   const before = await getProgram(context.env.DB, businessOf(context));
   // an older owner app sends no undoMinutes: the saved value stays
   const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes };
   await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString());
-  if (existingCards === "cap" && program.stampsNeeded < before.stampsNeeded) {
-    await capProgressAfterLowering(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
-  }
-  // More stamps needed: free items already earned are kept (owner, Dec 13).
-  if (program.stampsNeeded > before.stampsNeeded) {
-    await keepRewardsAfterRaising(context.env.DB, businessOf(context), before.stampsNeeded, program.stampsNeeded, new Date().toISOString());
-  }
+  // A change of the stamps needed rewrites no card: each card moves to the new number at its next real stamp, keeping its
+  // free items and carrying its progress, so a guest past a lowered number gets the free item with that stamp (owner,
+  // Dec 15, job 7 item 12; domain/loyalty-target.ts). existingCards is still accepted from older owner apps and ignored.
   return context.json({ program });
 });
 
 router.post(owner + "/cashiers", async (context) => {
-  const denied = await authorizeOwnerOnly(context, "staffExtras");
-  if (denied) return denied;
+  const access = await staffAccess(context, true);
+  if ("denied" in access) return access.denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40), role, pin: pinInput, tables: tablesInput }).strict());
-  const id = await createCashier(context.env.DB, businessOf(context), { ...body, tables: (await staffTables(context, tables)) ?? null }, new Date().toISOString());
+  const id = await createCashier(context.env.DB, businessOf(context), { ...body, tables: (await staffTables(context, tables)) ?? null }, new Date().toISOString(), access.basic);
   return context.json({ id }, 201);
 });
 
 router.patch(owner + "/cashiers/:cashierId", async (context) => {
-  const denied = await authorizeOwnerOnly(context, "staffExtras");
-  if (denied) return denied;
+  const access = await staffAccess(context, true);
+  if ("denied" in access) return access.denied;
   const { tables, ...body } = await input(context, z.object({ name: oneLine(40).optional(), role: role.optional(), pin: pinInput.optional(), active: z.boolean().optional(), tables: tablesInput }).strict());
   const typed = await staffTables(context, tables);
-  await updateCashier(context.env.DB, businessOf(context), context.req.param("cashierId") ?? "", { ...body, ...(typed === undefined ? {} : { tables: typed }) }, new Date().toISOString());
+  await updateCashier(context.env.DB, businessOf(context), context.req.param("cashierId") ?? "", { ...body, ...(typed === undefined ? {} : { tables: typed }) }, new Date().toISOString(), access.basic);
   return context.json({ updated: true });
 });
 
 // Puts the phone making this request into cashier mode for this page.
 router.post(owner + "/counter-phones", async (context) => {
-  const denied = await authorizeBranch(context, "staffExtras");
-  if (denied) return denied;
+  const access = await staffAccess(context, false);
+  if ("denied" in access) return access.denied;
   const body = await input(context, z.object({ label: oneLine(40).nullable() }).strict());
   const lock = await createLock(context.env.DB, { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "",
-    identityId: context.get("ownerActor")!.identityId, label: body.label }, new Date().toISOString());
+    identityId: context.get("ownerActor")!.identityId, label: body.label }, new Date().toISOString(), access.basic);
   setCounterCookie(context, lock.token);
   return context.json({ id: lock.id }, 201);
 });
@@ -117,6 +123,31 @@ router.delete(owner + "/counter-phones/:lockId", async (context) => {
   if (denied) return denied;
   if (!await revokeLock(context.env.DB, businessOf(context), context.req.param("lockId") ?? "", new Date().toISOString())) return context.notFound();
   return context.body(null, 204);
+});
+
+/** Choosing what to keep after a move below tier 4 is the owner's, on any tier (it only removes), like turning a phone off. */
+async function keepAccess(context: OwnerContext): Promise<{ denied: Response } | { basic: boolean }> {
+  const access = await branchAccess(context);
+  if ("denied" in access) return access;
+  const denied = await requireBusinessOwner(context);
+  return denied ? { denied } : { basic: !tierHasFeature(access.planTier, "staffExtras") };
+}
+
+// The counter phones, cashiers, managers and this page's connected phones, and whether the business is over its plan's
+// staff limits (the owner app's "Choose what to keep" card; domain/staff-plan-keep.ts).
+router.get(owner + "/keep-staff", async (context) => {
+  const access = await keepAccess(context);
+  if ("denied" in access) return access.denied;
+  return context.json(await staffOverPlan(context.env.DB, businessOf(context), context.req.param("pageId") ?? "", access.basic));
+});
+
+// Keeps the chosen ids and removes the rest of each list over the plan, in one batch.
+router.post(owner + "/keep-staff", async (context) => {
+  const access = await keepAccess(context);
+  if ("denied" in access) return access.denied;
+  const ids = z.array(z.string().min(1).max(64)).max(100);
+  const body = await input(context, z.object({ counterPhones: ids, staff: ids, devices: ids }).strict());
+  return context.json(await keepWithinPlan(context.env.DB, { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "" }, body, new Date().toISOString(), access.basic));
 });
 
 router.get(owner + "/summary", async (context) => {

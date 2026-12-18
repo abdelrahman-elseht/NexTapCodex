@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { dealIsLive, validateOrderDeals, validateOrderDealsBestOnly, verifiedOfferLines, type OrderDeal } from "../../workers/phase1-foundation/src/domain/order-deals";
+import { dealIsLive, minAfterOffersLast, validateOrderDeals, validateOrderDealsBestOnly, verifiedOfferLines, type OrderDeal } from "../../workers/phase1-foundation/src/domain/order-deals";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { siteCartSettings } from "../../workers/phase1-foundation/src/profile-ui/site/site-cart-settings";
 
@@ -52,6 +52,15 @@ describe("order deals validation", () => {
     [{ ...freeOver, minSubtotalMinor: 0 }],
     [{ ...freeOver, extra: 1 }],
   ])("refuses %j", (deal) => expect(() => validateOrderDeals([deal])).toThrow());
+  it("takes the after-other-discounts box only as true, on an item offer with a minimum", () => {
+    const gift = { ...bogo, id: "g", buy: 0, get: 1, minSubtotalMinor: 60_000 };
+    expect(() => validateOrderDeals([{ ...gift, minAfterOffers: true }])).not.toThrow();
+    expect(() => validateOrderDeals([{ ...gift, minAfterOffers: false }])).toThrow();
+    expect(() => validateOrderDeals([{ ...gift, minSubtotalMinor: undefined, minAfterOffers: true }])).toThrow();
+    expect(() => validateOrderDeals([{ ...freeOver, minAfterOffers: true }])).toThrow();
+    expect(() => validateOrderDeals([{ id: "o", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 100, minAfterOffers: true }])).toThrow();
+  });
+
   it("refuses duplicate ids and more than twenty offers", () => {
     expect(() => validateOrderDeals([freeOver, freeOver])).toThrow();
     expect(() => validateOrderDeals(Array.from({ length: 20 }, (_, i) => ({ ...freeOver, id: `d${i}` })))).not.toThrow();
@@ -77,9 +86,18 @@ describe("site settings carry switched-on offers", () => {
   it("carries the owner's best-only choice, and accepts only a yes or no for it", () => {
     expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver], orderDealsBestOnly: true }).charges).toMatchObject({ best: 1 });
     expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver] }).charges).not.toHaveProperty("best");
+    // the café's time zone rides with the deals, so the phone checks their days and hours on the café's clock (job 7 item 6)
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [freeOver], pageTimeZone: "Africa/Cairo" }).charges).toMatchObject({ tz: "Africa/Cairo" });
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [], pageTimeZone: "Africa/Cairo" }).charges).not.toHaveProperty("tz");
     expect(() => validateOrderDealsBestOnly(undefined)).not.toThrow();
     expect(() => validateOrderDealsBestOnly(false)).not.toThrow();
     expect(() => validateOrderDealsBestOnly("yes")).toThrow();
+  });
+
+  it("lists item offers counted after other discounts last, the rest in the owner's order", () => {
+    const late: OrderDeal = { ...bogo, id: "late", buy: 0, get: 1, minSubtotalMinor: 60_000, minAfterOffers: true };
+    expect(minAfterOffersLast([late, freeOver, bogo]).map((deal) => deal.id)).toEqual(["fd", "bogo", "late"]);
+    expect(siteCartSettings({ ...northsideDemoProfile, orderDeals: [late, bogo] }).charges?.deals?.map((deal) => deal.id)).toEqual(["bogo", "late"]);
   });
 
   it("adds live deals beside the charges and leaves off ones out", () => {
@@ -127,6 +145,21 @@ describe("cart applies the offers", () => {
     const gift = { id: "g", kind: "buy_get", on: true, productIds: ["latte"], buy: 0, get: 1, minSubtotalMinor: 10_000 };
     expect(cart.amounts([latte(2)], { pickup: {}, deals: [gift] }, "pickup", friday).deals[0]!.minor).toBe(5_000);
     expect(cart.amounts([latte(1)], { pickup: {}, deals: [gift] }, "pickup", friday).deals).toEqual([]);
+  });
+
+  it("checks an item offer's minimum before other item offers, or after them when the owner ticked the box", () => {
+    // free bun over 600 with lattes at half price: 8 lattes = 800 gross, 600 after the half-price offer (job 7 item 11)
+    const half = { id: "h", kind: "buy_get", on: true, productIds: ["latte"], buy: 0, get: 0, pct: 25 };
+    const gift = { id: "g", kind: "buy_get", on: true, productIds: ["bun"], buy: 0, get: 1, minSubtotalMinor: 60_000 };
+    const bun = { productId: "bun", priceMinor: 2_000, qty: 1 };
+    const ids = (lines: unknown[], deals: unknown[]) => cart.amounts(lines, { pickup: {}, deals }, "pickup", friday).deals.map((deal) => [deal.id, deal.minor]);
+    // 7 lattes (700) + bun (20) = 720 gross; after 25% off the lattes (175) it is 545
+    expect(ids([latte(7, 10_000), bun], [half, gift])).toEqual([["h", 17_500], ["g", 2_000]]);
+    expect(ids([latte(7, 10_000), bun], [half, { ...gift, minAfterOffers: true }])).toEqual([["h", 17_500]]);
+    // 9 lattes (900) + bun = 920 gross, 695 after the lattes' offer: both apply either way
+    expect(ids([latte(9, 10_000), bun], [half, { ...gift, minAfterOffers: true }])).toEqual([["h", 22_500], ["g", 2_000]]);
+    // its own discount does not count against it: 600 exactly after the other offer still gets the bun
+    expect(ids([latte(5, 10_000), { ...bun, priceMinor: 22_500 }], [half, { ...gift, minAfterOffers: true }])).toEqual([["h", 12_500], ["g", 22_500]]);
   });
 
   it("takes a percent or an amount off the order after item offers, only for its order types and hours", () => {

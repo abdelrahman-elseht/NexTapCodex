@@ -112,6 +112,23 @@ describe("staff lifecycle contracts", () => {
       .toEqual({ state: "unavailable", archivedAt: null });
   });
 
+  it("archives a main page only after its business is archived", async () => {
+    await env.DB.prepare(`INSERT INTO businesses(id,name,status,image_plan_tier,plan_tier,created_at,updated_at)
+      VALUES ('life-main-guard','Main page guard','active','T1','T1','2026-12-07','2026-12-07')`).run();
+    await env.DB.prepare(`INSERT INTO staff_business_grants(subject,business_id,granted_by,created_at) VALUES ('life-admin','life-main-guard','life-admin','2026-12-07')`).run();
+    await env.DB.prepare(`INSERT INTO business_pages(id,business_id,parent_page_id,page_kind,title,slug,language,template_id,availability_state,created_at,updated_at)
+      VALUES ('life-guard-main','life-main-guard',NULL,'main','Guard main','life-guard-main','en','profile-default','available','2026-12-07','2026-12-07')`).run();
+    const pagePath = "/admin/businesses/life-main-guard/pages/life-guard-main/archive";
+    const pageRevision = async () => (await env.DB.prepare("SELECT revision FROM business_pages WHERE id='life-guard-main'").first<{ revision: number }>())!.revision;
+    const blocked = await app.request(pagePath, { method: "POST", headers: admin, body: JSON.stringify(payload(await pageRevision())) }, env);
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ error: "main_page_archive_requires_business_archive" });
+    expect((await app.request("/admin/businesses/life-main-guard/archive", { method: "POST", headers: admin, body: JSON.stringify(payload(1)) }, env)).status).toBe(200);
+    const allowed = await app.request(pagePath, { method: "POST", headers: admin, body: JSON.stringify(payload(await pageRevision())) }, env);
+    expect(allowed.status).toBe(200);
+    expect(await env.DB.prepare("SELECT archived_at IS NOT NULL AS archived FROM business_pages WHERE id='life-guard-main'").first()).toEqual({ archived: 1 });
+  });
+
   it("rolls back a page archive when its atomic audit insert fails", async () => {
     const branchRevision = (await env.DB.prepare("SELECT revision FROM business_pages WHERE id='life-branch'").first<{ revision: number }>())!.revision;
     await env.DB.prepare(`CREATE TRIGGER fail_lifecycle_audit BEFORE INSERT ON audit_events

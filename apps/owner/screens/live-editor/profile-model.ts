@@ -2,6 +2,8 @@
 // Excludes Worker rendering, validation rules (those live in profile-section-editor.tsx), and API transport.
 // Mirrors workers/phase1-foundation/src/profile-ui/profile-view-model.ts BusinessProfileViewModel; keep field names in sync.
 import type { OrderDeal } from "@/workers/phase1-foundation/src/domain/order-deals";
+import type { ProfileCta } from "@/workers/phase1-foundation/src/domain/profile-cta";
+import type { ProfileLabels } from "@/workers/phase1-foundation/src/domain/profile-labels";
 
 export type ProfileImage = {
   src: string;
@@ -22,7 +24,10 @@ export type ProfileService = {
   image: ProfileImage;
   /** Back of the card title (Worker: shown instead of description when set). */
   detail?: string;
-  actionLabel?: string;
+  /** The card's own Book now text (max 18); unset: the page's Book now label. */
+  actionLabel?: string | undefined;
+  /** Where this card's Book now sends the guest; unset parts follow the page's `bookNow` (editors/cta.ts). */
+  cta?: ProfileCta | undefined;
   /** Site page: the price shown on the card back as "From <price>", e.g. "60.00 EGP". */
   price?: string;
   /** Site page: up to three short lines on the card back. */
@@ -85,6 +90,16 @@ export type ProfileModel = {
   orderDeals?: OrderDeal[] | undefined;
   /** True when the owner unticked "whole-order discounts add up": only the biggest one applies. */
   orderDealsBestOnly?: boolean | undefined;
+  /** Shows the Arabic/English button on the page (off when unset). The other language's text sits beside each field as
+   * `i18n: { en?: {...}, ar?: {...} }` (translations/translation-fields.ts; Worker: domain/profile-translations.ts). */
+  languageSwitch?: boolean | undefined;
+  /** The language guests see (first, with the button on), when the owner chose the one the page is not written in.
+   * Unset: the page's own language (Worker: domain/profile-translations.ts guestLanguageOf). */
+  guestLanguage?: "en" | "ar" | undefined;
+  /** The owner's own titles and button words (editors/page-labels.ts); unset ones use the page's built-in text. */
+  labels?: (ProfileLabels & { i18n?: Partial<Record<"en" | "ar", ProfileLabels>> }) | undefined;
+  /** Where every service's Book now sends the guest by default; its message is `visitorMessages.bookNow`. */
+  bookNow?: ProfileCta | undefined;
   [extra: string]: unknown;
 };
 

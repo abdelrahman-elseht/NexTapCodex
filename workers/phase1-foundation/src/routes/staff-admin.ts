@@ -135,7 +135,9 @@ router.put(business + "/brand", async (context) => {
   if (denied) return denied;
   const body = await input(context, z.object({ expectedRevision: revision,
     paletteId: identifier,
-    logoAssetId: mediaAssetId.nullable(), coverAssetId: mediaAssetId.nullable() }).strict());
+    logoAssetId: mediaAssetId.nullable(), coverAssetId: mediaAssetId.nullable(),
+    // the guest page template: an id from domain/site-templates.ts, null for classic, omitted to keep it
+    siteTemplateId: z.string().min(1).max(64).nullable().optional() }).strict());
   const settings = await updateBusinessBrandSettings(context.env.DB, {
     businessId: context.req.param("businessId") ?? "", actorId: context.get("actor").subject, ...body,
   });

@@ -12,12 +12,17 @@ import { escapeHtml } from "../profile-view-model";
 import type { FreeItemPage } from "../../domain/loyalty-guest";
 import { siteImageSrc } from "./site-profile-helpers";
 import { sitePageColor } from "./site-page-color";
+import { qrStops, readablePair } from "../../domain/palette-colors";
 
 const QR_SCRIPT = "/profile-assets/site/assets/vendor/gold-qr-swarm.js";
 export const WAITER_SCRIPT = "/profile-assets/waiter.js";
 const FALLBACK_SECONDARY = "#c9a34e";
 /** The cart scripts the page needs, by their plain names (the live page's asset map gives their hashed names). */
 const CART_SCRIPTS = ["/profile-assets/profile-cart-routing.js", "/profile-assets/site/catalog-data.js", "/profile-assets/site/cart-order.js"] as const;
+/** The guest page's service worker sign-up, at the name the live page itself loads it by (published pages only hold the
+ *  hashed copy), so the waiter page and its scripts open offline too (job 7 product call 9; public/sw.js keeps the page
+ *  as it keeps the café's own page, without the menu photos). */
+const SW_REGISTER = /<script src="(\/profile-assets\/site\/sw-register(?:\.[a-f0-9]{16})?\.js)"/;
 const scriptPath = /^\/profile-assets\/[A-Za-z0-9._/-]+\.js$/;
 
 const COPY = {
@@ -49,6 +54,7 @@ h2{font-size:15px;margin:20px 4px 8px;color:#5b5552}
 .lines{margin:8px 0;padding:0;list-style:none}
 .lines li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid #eee}
 .lines small{display:block;color:#6b6562}
+.lines li>span:first-child{min-width:0;overflow-wrap:break-word}
 .sum{display:flex;justify-content:space-between;font-size:14px;color:#5b5552}
 .total{display:flex;justify-content:space-between;font-weight:700;margin-top:4px}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
@@ -61,7 +67,9 @@ dialog button{margin-top:10px}
 .qr{display:grid;place-items:center;margin:10px auto;padding:12px;background:#fff;border-radius:16px;border:2px solid var(--secondary);width:fit-content}
 .qr canvas{display:block}
 label{display:block;text-align:start;font-size:14px;margin-top:10px}
-input{display:block;width:100%;margin-top:4px;padding:12px;border:1px solid #ccc;border-radius:12px;font:inherit}
+input,textarea{display:block;width:100%;margin-top:4px;padding:12px;border:1px solid #ccc;border-radius:12px;font:inherit}
+textarea{resize:vertical}
+label.btn{margin-top:10px;text-align:center;font-size:15px}
 [hidden]{display:none!important}
 .gap{margin-top:24px}
 `;
@@ -93,6 +101,8 @@ export function waiterPageParts(liveHtml: string): WaiterPageParts | null {
     const hashed = map[path];
     return typeof hashed === "string" && scriptPath.test(hashed) ? hashed : path;
   });
+  const swRegister = SW_REGISTER.exec(liveHtml)?.[1];
+  if (swRegister) scripts.push(swRegister);
   const trimmed = { language: data.language, copy: data.copy, currency: data.currency, currencyCode: data.currencyCode,
     catalog: data.catalog, liveOffers: data.liveOffers ?? null, media: {}, presentation: {}, settings: data.settings };
   return { siteData: JSON.stringify(trimmed).replace(/</g, "\\u003c"), scripts, waiter: data.waiter === 1 };
@@ -106,8 +116,12 @@ export type WaiterPageOptions = { slug: string };
 export async function renderWaiterPage(page: FreeItemPage, parts: WaiterPageParts, options: WaiterPageOptions): Promise<{ html: string; csp: string }> {
   const ar = page.language === "ar";
   const copy = ar ? COPY.ar : COPY.en;
-  const primary = page.primary ?? sitePageColor;
-  const secondary = page.secondary ?? FALLBACK_SECONDARY;
+  // a stored palette that misses a contrast pair shows as its readable version (domain/palette-colors.ts)
+  const colours = readablePair(page.primary ?? sitePageColor, page.secondary ?? FALLBACK_SECONDARY);
+  const primary = colours.primary;
+  const secondary = colours.accent;
+  // the order code in the café's colours (waiter.js); the template's own colours keep NexTap's gold
+  const qr = qrStops(primary, secondary, "white");
   const name = page.businessName;
   const logoSrc = page.logo && (page.logo.mediaAssetId || page.logo.src) ? siteImageSrc(page.mediaBasePath, page.logo) : "";
   const logo = logoSrc ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="" width="40" height="40">`
@@ -130,7 +144,7 @@ export async function renderWaiterPage(page: FreeItemPage, parts: WaiterPagePart
 <title>${escapeHtml(`${name} · ${copy.title}`)}</title>
 <style>${style}</style>
 </head>
-<body data-slug="${escapeHtml(options.slug)}">
+<body data-slug="${escapeHtml(options.slug)}"${qr ? ` data-qr="${qr.join(",")}"` : ""}>
 <header>
 <div class="brand">${logo}<span class="name">${escapeHtml(name)}</span></div>
 <h1>${escapeHtml(copy.title)}</h1>

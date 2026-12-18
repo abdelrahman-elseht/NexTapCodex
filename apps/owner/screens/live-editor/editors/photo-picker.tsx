@@ -2,7 +2,7 @@
 // Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
-import { ownerGet, ownerPath, ownerRequest } from "@/apps/owner/api";
+import { ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "@/apps/owner/api";
 import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -11,9 +11,14 @@ import { PhotoCropScreen, type CropRect } from "./photo-crop-screen";
 import { pick, type Locale } from "../copy";
 import type { ProfileImage } from "../profile-model";
 import type { PageCurrency } from "@/workers/phase1-foundation/src/domain/profile-visitor-settings";
+import { markFreshUpload, removeFreshUploads, startUpload } from "../fresh-uploads";
 
 /** `currency` is the page currency for price labels (editors/currency.ts); absent means EGP. */
-export type EditorContext = { businessId: string; pageId: string; locale: Locale; currency?: PageCurrency };
+export type EditorContext = { businessId: string; pageId: string; locale: Locale; currency?: PageCurrency;
+  /** The page's business type, for the type's default wording in placeholders (domain/business-type-wording.ts). */
+  presetId?: string | null;
+  /** The draft's checkout offers, so deleting a product can say which offers name it. */
+  orderDeals?: ReadonlyArray<{ productIds?: string[]; freeIds?: string[] }> };
 
 /** A library photo. Each upload is made for one spot, so the library shows only photos of the spot's exact size. */
 type LibraryAsset = { id: string; contentType: string; companionAssetId?: string | null; width?: number | null; height?: number | null };
@@ -47,6 +52,23 @@ async function cropPreview(file: File, crop: CropRect): Promise<string> {
   } finally { bitmap.close(); }
 }
 
+/** Why a photo didn't upload, in words the owner can act on (job 7: every refusal said "Try a smaller photo", and over the
+ * plan's photo limit the editor then showed only "Choose a photo for the gallery."). */
+export function uploadFailureText(error: unknown, locale: Locale): string {
+  if (error instanceof OwnerMediaUploadError) {
+    return error.reason === "unsupported" ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
+      : error.reason === "too_large" ? pick(locale, "This photo is too large to prepare. Try a smaller photo.", "هذه الصورة أكبر من أن تُجهّز. جرّب صورة أصغر.")
+      : pick(locale, "This photo couldn't be prepared. Try another photo.", "تعذّر تجهيز هذه الصورة. جرّب صورة أخرى.");
+  }
+  const code = ownerRequestErrorCode(error);
+  if (code === "image_count_limit_exceeded") return pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.",
+    "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر.");
+  if (code === "offline") return pick(locale, "The photo did not upload because the connection dropped. Try again.", "لم تُرفع الصورة لأن الاتصال انقطع. حاول مرة أخرى.");
+  if (code === "unsupported_or_mismatched_media_type") return pick(locale, "This file type isn't supported. Use a JPEG, PNG or WebP photo.", "نوع الملف غير مدعوم. استخدم صورة JPEG أو PNG أو WebP.");
+  if (code === "feature_not_entitled" || code === "forbidden") return pick(locale, "You can't add photos here. Ask the business owner.", "لا يمكنك إضافة صور هنا. اسأل مالك النشاط.");
+  return pick(locale, "The photo did not upload. Try again, or try a smaller photo.", "لم تُرفع الصورة. حاول مرة أخرى أو جرّب صورة أصغر.");
+}
+
 function isAllowedType(value: string): value is "image/avif" | "image/webp" {
   return (ALLOWED_TYPES as readonly string[]).includes(value);
 }
@@ -63,13 +85,17 @@ export function imageUrl(ctx: EditorContext, image: ProfileImage | null): string
   return `/profile-assets/${image.src.replace(/^\/+/, "").replace(/^profile-assets\//, "")}`;
 }
 
-export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
+/** libraryLabel: a heading over the library photos (absent: none). windowCrop false: a catalog-slot photo skips the second,
+ * item-window crop (its window file is centred on the card crop), for a photo no item window shows, such as a category's. */
+export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLabel, windowCrop = true }: {
   ctx: EditorContext;
   label: string;
   image: ProfileImage | null;
   alt: string;
   slot: PhotoSlot;
   onChange: (next: ProfileImage) => void;
+  libraryLabel?: string;
+  windowCrop?: boolean;
 }) {
   const { locale } = ctx;
   const [open, setOpen] = useState(false);
@@ -80,6 +106,8 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
   // The owner's crop, shown in the thumbnail while the photo is prepared and uploaded in the background.
   const [pendingUrl, setPendingUrl] = useState("");
   const uploadRun = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => () => { if (pendingUrl) URL.revokeObjectURL(pendingUrl); }, [pendingUrl]);
   const cropFile = cropStep?.file ?? null;
   const chooseButton = useRef<HTMLButtonElement>(null);
@@ -129,6 +157,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       if (uploadRun.current !== run) { URL.revokeObjectURL(preview); return; }
       setPendingUrl(preview); setOpen(false);
     }).catch(() => undefined);
+    const uploaded = startUpload();
     try {
       const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
       setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
@@ -143,13 +172,15 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
         method: "POST",
         body: payload,
       });
+      markFreshUpload(created.id);
+      // The editor was closed while this uploaded: nothing will use the photo, so don't keep it.
+      if (!mounted.current) { void removeFreshUploads(ctx.businessId, ctx.pageId, [created.id]); return; }
       setAssets(null);
       choose(created);
     } catch (error) {
-      setMessage(error instanceof OwnerMediaUploadError && error.reason === "unsupported"
-        ? pick(locale, "This browser cannot prepare the photo. Try another photo.", "لا يستطيع هذا المتصفح تجهيز الصورة. جرّب صورة أخرى.")
-        : pick(locale, "The photo did not upload. Try a smaller photo.", "لم تُرفع الصورة. جرّب صورة أصغر."));
+      setMessage(uploadFailureText(error, locale));
     } finally {
+      uploaded();
       if (uploadRun.current === run) uploadRun.current += 1;
       setBusy(false);
       setPendingUrl("");
@@ -179,6 +210,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
             }} />
           </label>
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+          {libraryLabel && <span className="text-sm">{libraryLabel}</span>}
           {(() => {
             const fitting = assets?.filter((asset) => fitsSlot(asset, slot)) ?? null;
             return fitting === null ? (
@@ -214,7 +246,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange }: {
       )}
       {!open && message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
       {cropStep && !cropStep.card && <PhotoCropScreen key="card" file={cropStep.file} slot={slot} locale={locale} onCancel={() => setCropStep(null)} onConfirm={(crop) => {
-        if (slot === "catalog") { setCropStep({ file: cropStep.file, card: crop }); return; }
+        if (slot === "catalog" && windowCrop) { setCropStep({ file: cropStep.file, card: crop }); return; }
         setCropStep(null);
         void upload(cropStep.file, crop);
       }} />}

@@ -17,6 +17,12 @@ function ownerSources(dir = "apps/owner"): string {
   }).join("\n");
 }
 
+describe("floating quick actions button", () => {
+  it("is not mounted on Wi-Fi setup, where it would cover the pinned Cancel and Done footer", () => {
+    expect(readFileSync("apps/owner/workspace.tsx", "utf8")).toContain('{!liveEditorRoute && screenKey !== "wifi" && <QuickActions');
+  });
+});
+
 describe("quick actions per screen", () => {
   it("reads the screen from the owner path", () => {
     expect(screenFromPath("/owner/businesses/b/pages/p/order-history")).toBe("order-history");

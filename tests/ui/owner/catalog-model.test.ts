@@ -30,6 +30,11 @@ describe("catalog editor model", () => {
     expect(validateCatalogDraft({ categories: [], products: [product] }, "ar")).toEqual({});
   });
 
+  it("asks for a missing Arabic title instead of throwing (items made in the page editor keep one language)", () => {
+    const oneLanguage = { ...product, title: { en: "Flat white" } as unknown as CatalogProduct["title"] };
+    expect(validateCatalogDraft({ categories: [], products: [oneLanguage] }, "en")).toEqual({ "p1:title.ar": "Arabic title is required." });
+  });
+
   it("round trips new option and detail fields while preserving legacy choices unchanged", () => {
     const legacy = { id: "size", title: { en: "Size", ar: "المقاس" }, values: ["S", { en: "M", ar: "متوسط" }] };
     const extended = { id: "extras", title: { en: "Extras", ar: "إضافات" }, selection: "multi" as const, max: 2, required: true, values: [{ label: { en: "Oat", ar: "شوفان" }, priceMinorDelta: 125, soldOut: true }] };

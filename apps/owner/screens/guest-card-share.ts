@@ -91,7 +91,7 @@ export function countMessage(input: CountMessage): string {
     return [
       `${name ? `أهلًا ${name}` : "أهلًا"}، شكرًا لك${place ? ` من ${place}` : ""}!`,
       input.rewardsReady > 0 ? `هديتك جاهزة${reward ? `: ${reward}` : ""}. اعرض هذه الرسالة في زيارتك القادمة.`
-        : `هذا ختمك رقم ${input.stamps} من ${input.stampsNeeded}. باقي ${arabicStamps(left)} على ${reward ? reward : "هديتك"}.`,
+        : `هذا ختمك رقم ${input.stamps} من ${input.stampsNeeded}. باقي ${arabicStamps(left)} للحصول على ${reward ? reward : "هديتك"}.`,
       input.rewardsReady > 0 && input.freeLink ? `كود هديتك للكاشير: ${input.freeLink}` : "",
       input.link ? `بطاقتك: ${input.link}` : "",
     ].filter(Boolean).join("\n");
@@ -99,7 +99,7 @@ export function countMessage(input: CountMessage): string {
   return [
     `${name ? `Hi ${name}` : "Hi"}, thank you${place ? ` from ${place}` : ""}!`,
     input.rewardsReady > 0 ? `Your ${reward || "reward"} is ready. Show this message on your next visit.`
-      : `This is your stamp ${input.stamps} of ${input.stampsNeeded}. ${left} more to your ${reward || "reward"}.`,
+      : `This is your stamp ${input.stamps} of ${input.stampsNeeded}. ${left} more to get${reward ? `: ${reward}` : " your reward"}.`,
     input.rewardsReady > 0 && input.freeLink ? `Your free item code for the cashier: ${input.freeLink}` : "",
     input.link ? `Your card: ${input.link}` : "",
   ].filter(Boolean).join("\n");

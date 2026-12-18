@@ -41,8 +41,18 @@ describe("staff profile palettes and business-type presets", () => {
     const invalid = await app.request("/admin/profile-palettes", { method: "POST", headers,
       body: JSON.stringify({ nameEn: "Bad", nameAr: "سيء", primaryColor: "red", secondaryColor: "#ffffff" }) }, env);
     expect(invalid.status).toBe(400);
-    const created = await app.request("/admin/profile-palettes", { method: "POST", headers,
+    // Colours whose text would not read (WCAG AA) are refused; the staff creator offers the readable ones (#920e1d here).
+    const unreadable = await app.request("/admin/profile-palettes", { method: "POST", headers,
       body: JSON.stringify({ nameEn: "Rose", nameAr: "وردي", primaryColor: "#aa1122", secondaryColor: "#bbccdd" }) }, env);
+    expect(unreadable.status).toBe(400);
+    expect(await unreadable.json()).toMatchObject({ error: "palette_contrast_failed" });
+    // A seeded palette from before the check (Terracotta) is cloned as its readable version.
+    const terracottaClone = await app.request("/admin/profile-palettes/terracotta/clone", { method: "POST", headers,
+      body: JSON.stringify({ nameEn: "Terracotta copy", nameAr: "نسخة طوبي" }) }, env);
+    expect(terracottaClone.status).toBe(201);
+    expect(await terracottaClone.json()).toMatchObject({ primaryColor: "#793B23", secondaryColor: "#E8C198" });
+    const created = await app.request("/admin/profile-palettes", { method: "POST", headers,
+      body: JSON.stringify({ nameEn: "Rose", nameAr: "وردي", primaryColor: "#920e1d", secondaryColor: "#bbccdd" }) }, env);
     expect(created.status).toBe(201);
     const palette = await created.json() as { id: string; revision: number };
     const auditorRead = await app.request("/admin/profile-palettes", { headers: { ...headers, "x-local-test-staff": "staff-auditor" } }, env);
@@ -53,13 +63,13 @@ describe("staff profile palettes and business-type presets", () => {
     const clone = await app.request(`/admin/profile-palettes/${palette.id}/clone`, { method: "POST", headers,
       body: JSON.stringify({ nameEn: "Rose Clone", nameAr: "نسخة وردية" }) }, env);
     expect(clone.status).toBe(201);
-    expect(await clone.json()).toMatchObject({ primaryColor: "#AA1122", secondaryColor: "#BBCCDD" });
+    expect(await clone.json()).toMatchObject({ primaryColor: "#920E1D", secondaryColor: "#BBCCDD" });
 
     const updated = await app.request(`/admin/profile-palettes/${palette.id}`, { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 1, nameEn: "Rose Red", nameAr: "أحمر وردي", primaryColor: "#aa1122", secondaryColor: "#bbccdd" }) }, env);
+      body: JSON.stringify({ expectedRevision: 1, nameEn: "Rose Red", nameAr: "أحمر وردي", primaryColor: "#920e1d", secondaryColor: "#bbccdd" }) }, env);
     expect(updated.status).toBe(200);
     const stale = await app.request(`/admin/profile-palettes/${palette.id}`, { method: "PUT", headers,
-      body: JSON.stringify({ expectedRevision: 1, nameEn: "Old", nameAr: "قديم", primaryColor: "#aa1122", secondaryColor: "#bbccdd" }) }, env);
+      body: JSON.stringify({ expectedRevision: 1, nameEn: "Old", nameAr: "قديم", primaryColor: "#920e1d", secondaryColor: "#bbccdd" }) }, env);
     expect(stale.status).toBe(409);
 
     const brand = await app.request("/admin/businesses/biz/brand", { headers }, env);
@@ -84,7 +94,7 @@ describe("staff profile palettes and business-type presets", () => {
       env.DB.prepare("INSERT INTO staff_business_grants(subject,business_id,granted_by,created_at) VALUES('staff-editor','biz','staff-admin','now')"),
     ]);
     const editor = { ...headers, "x-local-test-staff": "staff-editor" };
-    const body = JSON.stringify({ nameEn: "Mint", nameAr: "نعناع", primaryColor: "#118855", secondaryColor: "#ddeeff" });
+    const body = JSON.stringify({ nameEn: "Mint", nameAr: "نعناع", primaryColor: "#0a5a39", secondaryColor: "#ddeeff" });
     const editorCreate = await app.request("/admin/profile-palettes", { method: "POST", headers: editor, body }, env);
     expect(editorCreate.status).toBe(403);
     await expect(env.DB.prepare("SELECT COUNT(*) AS count FROM profile_palettes WHERE name_en='Mint'").first()).resolves.toEqual({ count: 0 });
@@ -93,7 +103,7 @@ describe("staff profile palettes and business-type presets", () => {
     const palette = await adminCreate.json() as { id: string };
     for (const [method, path, payload] of [
       ["POST", `/admin/profile-palettes/${palette.id}/clone`, { nameEn: "Mint Clone", nameAr: "نسخة" }],
-      ["PUT", `/admin/profile-palettes/${palette.id}`, { expectedRevision: 1, nameEn: "Mint 2", nameAr: "نعناع", primaryColor: "#118855", secondaryColor: "#ddeeff" }],
+      ["PUT", `/admin/profile-palettes/${palette.id}`, { expectedRevision: 1, nameEn: "Mint 2", nameAr: "نعناع", primaryColor: "#0a5a39", secondaryColor: "#ddeeff" }],
       ["POST", `/admin/profile-palettes/${palette.id}/archive`, { expectedRevision: 1 }],
     ] as const) {
       const refused = await app.request(path, { method, headers: editor, body: JSON.stringify(payload) }, env);

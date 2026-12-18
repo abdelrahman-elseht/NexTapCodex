@@ -4,7 +4,7 @@
      ========================================================= */
   const SITE_DATA = window.SiteCatalogData.embedded();
   const CURRENCY = SITE_DATA.CURRENCY;
-  const PREVIEW_COUNT = 2;   // items shown per category before "SEE MORE"
+  const PREVIEW_COUNT = 2;   // items shown per category in All before "SEE MORE" (a chosen category shows all of them)
   const PRODUCTS = SITE_DATA.PRODUCTS;
   const SECTIONS = SITE_DATA.SECTIONS;   // categories with products, each with its recommendation title
   const OFFERS = SITE_DATA.OFFERS;
@@ -261,7 +261,8 @@
     const label = v.seeMore.querySelector('.see-more-label'), text = SiteCopy.t(isOpen ? 'SEE LESS' : 'SEE MORE');
     if (label.textContent !== text) label.textContent = text;
     if (v.seeMore.getAttribute('aria-expanded') !== String(isOpen)) v.seeMore.setAttribute('aria-expanded', String(isOpen));
-    setHidden(v.seeMore, count <= PREVIEW_COUNT);   // nothing more to reveal
+    // nothing more to reveal, or the visitor chose this category: there every item shows (owner, Dec 17)
+    setHidden(v.seeMore, count <= PREVIEW_COUNT || state.category === v.id);
   }
 
   // Card, chip and offer photos carry their file in data-src and start here (startPhoto), in the order the visitor will see
@@ -327,7 +328,8 @@
     views.forEach((v) => {
       const inCategory = state.category === null || state.category === v.id;
       const visible = v.products.filter(matches);
-      const isOpen = !!state.expanded[v.id];
+      // A chosen category shows all its items at once, so none is missed; SEE MORE stays in All only (owner, Dec 17).
+      const isOpen = state.category === v.id || !!state.expanded[v.id];
       const willShow = inCategory && visible.length > 0;
       if (willShow) shown += 1;
       settle(v.el);
@@ -384,7 +386,8 @@
     chip.addEventListener('click', () => chooseChip(i));
     // a finger on the chip starts that category's photos before the tap lands
     const warmCategory = () => views.forEach((v) => {
-      if (c.category === null || c.category === v.id) v.products.slice(0, PREVIEW_COUNT).forEach(warmPhoto);
+      if (c.category === null) v.products.slice(0, PREVIEW_COUNT).forEach(warmPhoto);
+      else if (c.category === v.id) v.products.forEach(warmPhoto);   // a chosen category shows every item
     });
     chip.addEventListener('pointerdown', warmCategory, { passive: true });
     chip.addEventListener('focus', warmCategory);
@@ -1019,6 +1022,8 @@
       });
     });
     addCartBtn.disabled = current.soldOut || missingChoice();
+    // the label follows the required picks until an add (the Added / Add another labels, timer set) takes it over
+    if (!addLabelTimer) addCartBtn.textContent = SiteCopy.t(current.soldOut ? 'Sold out' : addCartBtn.disabled ? 'Pick your options' : editing ? 'Update item' : 'Add to cart');
   }
 
   function renderChoice(choice, group, row) {
@@ -1128,6 +1133,25 @@
     return line;
   };
 
+  // A clothing product's size chart (domain/size-chart.ts, owner Dec 17): a closed "Size chart" line that opens to the
+  // table, sizes down the side and the owner's measurements across, in cm or in. A native <details>, so it needs no script.
+  function sizeChartBlock(chart) {
+    const block = el('details', 'sheet-size');
+    block.append(el('summary', 'sheet-size-open', `${SiteCopy.t('Size chart')} (${chart.unit})`));
+    const table = el('table', 'sheet-size-table');
+    const head = el('tr');
+    head.append(el('th', '', SiteCopy.t('Size')), ...chart.columns.map((name) => Object.assign(el('th', '', name), { dir: 'auto' })));
+    table.append(head, ...chart.rows.map((row) => {
+      const line = el('tr');
+      line.append(el('th', '', row.size), ...row.values.map((value) => el('td', '', value)));
+      return line;
+    }));
+    const wrap = el('div', 'sheet-size-wrap');
+    wrap.append(table);
+    block.append(wrap);
+    return block;
+  }
+
   // One row of keywords separated by dots (owner): the facts ("Ready in 5 minutes", "Serves 2") then the tags;
   // then the items it includes, when there are any, as a "Label: value" line.
   const builtDetails = new WeakMap();
@@ -1144,8 +1168,9 @@
     const row = words.length ? [el('div', 'sheet-tags')] : [];
     row[0]?.append(...words);
     const includes = details?.includes?.length ? [factLine('sheet-includes', SiteCopy.t('Includes'), details.includes.join(SiteCopy.t(', ')))] : [];
-    sheetDetails.replaceChildren(...row, ...includes);
-    if (details) builtDetails.set(details, [...row, ...includes]);
+    const chart = details?.sizeChart ? [sizeChartBlock(details.sizeChart)] : [];
+    sheetDetails.replaceChildren(...row, ...includes, ...chart);
+    if (details) builtDetails.set(details, [...row, ...includes, ...chart]);
   }
 
   // The file the item's card (or offer card) already shows, so the window can show it at once while its own window file
@@ -1229,15 +1254,10 @@
     current = p;
     editing = edit;
     cartPhotoWarm.style.backgroundImage = p.photo ? `url("${p.photo}")` : '';
-    sheetState = { qty: edit ? edit.item.qty : 1, choices: Object.fromEntries(p.options.map((group) => {
-      const limit = group.selection === 'multi' ? group.max : 1;
-      const ids = edit
+    sheetState = { qty: edit ? edit.item.qty : 1, choices: Object.fromEntries(p.options.map((group) => [group.id, edit
         ? group.choices.filter((choice) => edit.item.options.some((option) => option.name === group.label && option.value === choice.label)).map((choice) => choice.id)
-        : group.defaultIds || (group.defaultId ? [group.defaultId] : []);
-      return [group.id, ids.slice(0, limit)];
-    })) };
-    clearTimeout(addLabelTimer);
-    addCartBtn.textContent = SiteCopy.t(p.soldOut ? 'Sold out' : edit ? 'Update item' : 'Add to cart');
+        : []])) };
+    addLabelTimer = clearTimeout(addLabelTimer);   // undefined: no add is in flight, so syncOptionGroups (from renderGroups below) sets the label
     addNote.hidden = true;
 
     // The slides are rebuilt only for a different photo: reopening the same item keeps its decoded photos instead of
@@ -1482,6 +1502,6 @@
     flyToCart(photoUrl, () => {
       window.siteTap();
       window.Cart.add(line, qty);
-      addCartBtn.disabled = current.soldOut || missingChoice();   // the window may show another item by now, with a required choice still open
+      syncOptionGroups();   // the window may show another item by now, with a required choice still open
     });
   });

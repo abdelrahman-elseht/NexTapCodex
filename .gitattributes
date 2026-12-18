@@ -1,0 +1,3 @@
+# Keep every text file LF in the working tree on all machines (Windows Git defaults to core.autocrlf=true).
+# Tests and scripts read sources with "\n"-based patterns, and the repository content is LF.
+* text=auto eol=lf

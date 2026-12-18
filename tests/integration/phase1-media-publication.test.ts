@@ -103,5 +103,39 @@ describe("private upload to immutable public publication", () => {
       .bind(avif.id).first()).toEqual({ privacy: "public", media_role: "derivative" });
     expect(await DB.prepare("SELECT privacy, media_role FROM media_assets WHERE id = ?")
       .bind(uploaded.id).first()).toEqual({ privacy: "private", media_role: "original" });
+
+    // Job 7 item 1: publishing failed above about 70 photos because D1's publish row (64 KB cap) listed every photo. 150
+    // more gallery photos (copies of the WebP under new ids) now publish; D1 keeps a slim manifest and R2 the full one.
+    await DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='media-business'").run();
+    const webpRow = await DB.prepare("SELECT object_key, byte_length, sha256, created_at FROM media_assets WHERE id = ?").bind(webp.id)
+      .first<{ object_key: string; byte_length: number; sha256: string; created_at: string }>();
+    const copies = Array.from({ length: 150 }, (_, index) => `many-${String(index).padStart(3, "0")}`);
+    for (const id of copies) {
+      const key = `private/media-business/media-page/${id}-${webpRow!.sha256}.webp`;
+      await env.PRIVATE_MEDIA.put(key, stillWebp);
+      await DB.batch([
+        DB.prepare(`INSERT INTO media_assets (id,business_id,page_id,privacy,media_role,object_key,content_type,byte_length,sha256,created_at)
+          VALUES (?,'media-business','media-page','private','original',?,'image/webp',?,?,?)`).bind(id, key, webpRow!.byte_length, webpRow!.sha256, webpRow!.created_at),
+        DB.prepare("INSERT INTO page_media_references (page_id,media_asset_id,reference_key,created_at) VALUES ('media-page',?,?,'now')").bind(id, `gallery:${id}`),
+      ]);
+    }
+    const many = await request("/admin/businesses/media-business/pages/media-page/publish", "POST", {
+      expectedDraftRevision: 2, operationId: "publish-many", idempotencyKey: "publish-many",
+    });
+    expect(many.status).toBe(200);
+    const manyResult = await many.json() as { publicationId: string; manifestKey: string; version: number };
+    const fullMany = JSON.parse(await (await env.PUBLIC_OUTPUT.get(manyResult.manifestKey))!.text()) as { media: unknown[]; artifacts: unknown[] };
+    expect(fullMany.media).toHaveLength(152);
+    const row = await DB.prepare("SELECT length(CAST(manifest_json AS BLOB)) AS bytes, manifest_json FROM page_publications WHERE id = ?")
+      .bind(manyResult.publicationId).first<{ bytes: number; manifest_json: string }>();
+    expect(row!.bytes).toBeLessThan(4096);
+    expect(JSON.parse(row!.manifest_json)).toMatchObject({ mediaCount: 152, artifactCount: fullMany.artifacts.length, fullManifestInR2: true });
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM publication_media WHERE publication_id = ?").bind(manyResult.publicationId).first("n")).toBe(152);
+    // Rolling back to the first publication reads its full manifest from R2 and checks every file in it.
+    const first = await DB.prepare("SELECT id FROM page_publications WHERE id != ? ORDER BY version LIMIT 1").bind(manyResult.publicationId).first<{ id: string }>();
+    const rollback = await request("/admin/businesses/media-business/pages/media-page/rollback", "POST", {
+      publicationId: first!.id, expectedVersion: manyResult.version, operationId: "rollback-many", idempotencyKey: "rollback-many",
+    });
+    expect(rollback.status).toBe(200);
   });
 });

@@ -140,6 +140,7 @@ async function runScheduleTransitions(run: Run, now: string): Promise<boolean> {
           expectedDraftRevision: target.draft_revision, operationId: `schedule:${item.operationId}`,
           idempotencyKey: item.operationId,
           scheduledTransition: { workId: item.id, scheduleId: item.scheduleId, generation: item.generation, transition: item.transition },
+          source: "live",   // the live content with the schedule's change, not the owner's unpublished draft (job 7 item 2)
         });
       });
     } catch (error) {

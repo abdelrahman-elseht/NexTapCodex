@@ -1,7 +1,7 @@
-// Covers the bundle offer form conversion: the owner-entered original price, sticker kind text in both languages, and the card photo.
+// Covers the bundle offer form conversion: the owner-entered original price, sticker kind text in both languages, and the card photo. Also the refusal of a bundle that shares a product with another running offer.
 // Excludes saving (offers-api.ts), server validation (schedule-offer-bundles.test.ts) and the editor screen (tests/ui).
 import { describe, expect, it } from "vitest";
-import { bundleDraftFrom } from "@/apps/owner/screens/live-editor/editors/offers-editor";
+import { bundleDraftFrom, offerConflict } from "@/apps/owner/screens/live-editor/editors/offers-editor";
 import { defaultOfferStickerText } from "@/workers/phase1-foundation/src/domain/offer-stickers";
 
 const base = { productIds: ["latte", "croissant"], title: "Morning", description: "", price: "8" };
@@ -58,5 +58,23 @@ describe("bundle offer card photo", () => {
   it("stores the chosen offer photo and leaves it out when none is chosen", () => {
     expect(bundleDraftFrom({ ...base, imageAssetId: "offer-photo-1" }, "en").imageAssetId).toBe("offer-photo-1");
     expect(bundleDraftFrom(base, "en")).not.toHaveProperty("imageAssetId");
+  });
+});
+
+describe("bundle offer sharing a product with another offer", () => {
+  const name = (id: string) => ({ latte: "Latte", croissant: "Croissant", bun: "Bun" })[id] ?? id;
+  const now = { startsAtUtc: "2026-12-15T10:00:00Z", endsAtUtc: "2026-12-22T10:00:00Z" };
+  const other = { id: "o1", startsAtUtc: "2026-12-14T10:00:00Z", endsAtUtc: "2026-12-21T10:00:00Z",
+    draft: bundleDraftFrom({ productIds: ["croissant", "bun"], title: "Coffee and pastry", description: "", price: "9" }, "en") };
+
+  it("refuses the save and names the other offer, instead of silently changing that offer's items", () => {
+    expect(offerConflict(["latte", "croissant"], now, [other], null, name, "en"))
+      .toBe('Croissant is already in the offer "Coffee and pastry". Remove it there or end that offer first, so its text and price still match.');
+  });
+
+  it("allows the save when nothing is shared, when the shared offer is the one being edited, or when the times do not overlap", () => {
+    expect(offerConflict(["latte"], now, [other], null, name, "en")).toBeNull();
+    expect(offerConflict(["croissant"], now, [other], "o1", name, "en")).toBeNull();
+    expect(offerConflict(["croissant"], { startsAtUtc: "2026-12-21T10:00:00Z", endsAtUtc: "2026-12-28T10:00:00Z" }, [other], null, name, "en")).toBeNull();
   });
 });

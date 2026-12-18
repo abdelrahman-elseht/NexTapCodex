@@ -8,7 +8,7 @@ import { renderSiteFrame, siteFooterHost } from "./site-profile-frame";
 import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { renderSiteBands } from "./site-profile-bands";
 import { renderSiteTop } from "./site-profile-top";
-import { siteCopy } from "./site-copy";
+import { pageCopy } from "./site-copy";
 import { siteImageSrc } from "./site-profile-helpers";
 
 // Sizes the 390px app to the screen as soon as it opens, before the first paint, and leaves the same fit as self.nxFit
@@ -25,7 +25,7 @@ export const appFitScript = "<script>(() => { const a = document.currentScript.p
 
 // Pull-to-refresh sign (shell.js): sits in the gap that opens above the page as it is pulled down, under the page layer.
 // Its wording follows the pull: pull down, release to refresh, release to cancel (pulled back up), refreshing.
-function pullToRefreshMarkup(copy: ReturnType<typeof siteCopy>): string {
+function pullToRefreshMarkup(copy: ReturnType<typeof pageCopy>): string {
   const word = (key: string) => escapeHtml(copy(key));
   return `<div class="ptr" aria-hidden="true" data-pull="${word("Pull down to refresh")}" data-release="${word("Release to refresh")}"`
     + ` data-cancel="${word("Release to cancel")}" data-busy="${word("Refreshing…")}">`
@@ -45,7 +45,7 @@ export function firstScreenLook(model: BusinessProfileViewModel): string {
 
 export function renderSiteProfileBody(model: BusinessProfileViewModel, options: { preloader?: boolean; marks?: EditorMarks } = {}): string {
   const marks = options.marks ?? publicMarks;
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   const analyticsPage = model.analyticsPageId ? ` data-analytics-page-id="${escapeHtml(model.analyticsPageId)}"` : "";
   return [
     options.preloader === false ? "" : sitePreloaderGatedMarkup.replace('<div id="preloader" hidden', `<div id="preloader" hidden data-look="${firstScreenLook(model)}"`),

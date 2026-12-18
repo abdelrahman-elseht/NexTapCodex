@@ -27,12 +27,24 @@ function restoreNewBusinessSetup(): Partial<NewBusinessSetup> {
   } catch { return {}; }
 }
 
-function CreateBusiness() {
+/** `onChanged` runs after each submit that created or finished a business, so the directory above lists it without a reload. */
+function CreateBusiness({ onChanged }: { onChanged: () => void }) {
   const locale = useLocale();
   const [restored] = useState(restoreNewBusinessSetup);
   const [name, setName] = useState(restored.name ?? "");
   const [tier, setTier] = useState<"T1" | "T2" | "T3" | "T4">(restored.tier ?? "T1");
   const [presetId, setPresetId] = useState("");
+  // Picking a business type moves the tier to the type's suggestion until staff pick a tier themselves (owner, Dec 17 2026:
+  // a type with no catalog and no cart starts on tier 1).
+  const [tierTouched, setTierTouched] = useState(false);
+  const presets = useRequest((signal) => staffApi.businessTypePresets(signal), "business-type-presets");
+  const presetList = presets.state.status === "success" ? presets.state.data.presets : [];
+  const suggestedTier = presetList.find((preset) => preset.id === presetId)?.suggestedPlanTier;
+  function chooseType(next: string) {
+    setPresetId(next);
+    const suggestion = presetList.find((preset) => preset.id === next)?.suggestedPlanTier;
+    if (suggestion && !tierTouched && !businessId) setTier(suggestion);
+  }
   const [pageTitle, setPageTitle] = useState(restored.pageTitle ?? "");
   const [slug, setSlug] = useState(restored.slug ?? "");
   const [timezone, setTimezone] = useState(restored.timezone ?? "Africa/Cairo");
@@ -58,8 +70,8 @@ function CreateBusiness() {
       return;
     }
     let mainPageReady = pageCreated;
+    let createdBusinessId = businessId;
     try {
-      let createdBusinessId = businessId;
       if (!createdBusinessId) {
         createdBusinessId = `biz-${crypto.randomUUID()}`;
         const result = await staffApi.createBusiness({ businessId: createdBusinessId, name: name.trim(), imagePlanTier: tier });
@@ -81,7 +93,7 @@ function CreateBusiness() {
         // so a delivery failure can safely replay the existing invitation operation.
         const invitation = await staffApi.issueOwnerInvitation(createdBusinessId, { email, expectedGrantRevision: 1, idempotencyKey: key });
         if (invitation.data.deliveryStatus !== "sent") {
-          setStatus(locale === "ar" ? "Invitation email delivery is unconfirmed. Retry to send it." : "Business and page created; the invitation is recorded, but email delivery is unconfirmed. Retry to send it.");
+          setStatus(locale === "ar" ? "تم إعداد النشاط والصفحة وتسجيل الدعوة، لكن لم يتأكد وصول البريد. أعد المحاولة لإرسالها." : "Business and page created; the invitation is recorded, but email delivery is unconfirmed. Retry to send it.");
           return;
         }
         setInvitationCreated(true);
@@ -99,13 +111,17 @@ function CreateBusiness() {
         : businessId ? locale === "ar" ? "تم إنشاء النشاط، لكن تعذر إعداد الصفحة الرئيسية. أعد المحاولة للمتابعة." : "Business created, but its main page could not be set up. Retry to continue." : message
       );
     }
-    finally { setPending(false); }
+    finally { setPending(false); if (createdBusinessId) onChanged(); }
   }
   return <form className="grid gap-4" onSubmit={submit}>
     <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-name">{locale === "ar" ? "اسم النشاط التجاري" : "Business name"}<Input id="new-business-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} autoComplete="organization" disabled={Boolean(businessId)} /></label>
-    {!businessId && <fieldset className="grid gap-2"><legend className="text-sm font-medium">{locale === "ar" ? "خطة الصور" : "Image plan"}</legend><div className="flex flex-wrap gap-2">{(["T1", "T2", "T3", "T4"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm focus-within:ring-2 focus-within:ring-ring ${tier === value ? "border-primary bg-muted" : "border-input"}`}><input type="radio" name="new-business-tier" value={value} checked={tier === value} onChange={() => setTier(value)} />{planTierLabel(value, locale)}</label>)}</div></fieldset>}
+    {!businessId && <fieldset className="grid gap-2"><legend className="text-sm font-medium">{locale === "ar" ? "خطة الصور" : "Image plan"}</legend><div className="flex flex-wrap gap-2">{(["T1", "T2", "T3", "T4"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm focus-within:ring-2 focus-within:ring-ring ${tier === value ? "border-primary bg-muted" : "border-input"}`}><input type="radio" name="new-business-tier" value={value} checked={tier === value} onChange={() => { setTier(value); setTierTouched(true); }} />{planTierLabel(value, locale)}</label>)}</div></fieldset>}
     <div className="grid gap-3 border-t pt-4"><h3 className="text-sm font-semibold">{locale === "ar" ? "الصفحة الرئيسية" : "Main page"}</h3>
-      <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-type">{locale === "ar" ? "نوع النشاط" : "Business type"}<select id="new-business-type" value={presetId} onChange={(event) => setPresetId(event.target.value)} required={!pageCreated} disabled={pageCreated} className="h-11 rounded-md border bg-background px-3 text-sm font-normal"><option value="">{locale === "ar" ? "اختر النوع" : "Choose a type"}</option>{Object.entries(presetNames).map(([id, name]) => <option key={id} value={id}>{locale === "ar" ? name.ar : name.en}</option>)}</select></label>
+      <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-type">{locale === "ar" ? "نوع النشاط" : "Business type"}<select id="new-business-type" value={presetId} onChange={(event) => chooseType(event.target.value)} required={!pageCreated} disabled={pageCreated} className="h-11 rounded-md border bg-background px-3 text-sm font-normal"><option value="">{locale === "ar" ? "اختر النوع" : "Choose a type"}</option>{Object.entries(presetNames).map(([id, name]) => <option key={id} value={id}>{locale === "ar" ? name.ar : name.en}</option>)}</select></label>
+      {!businessId && suggestedTier && <p className="text-xs text-muted-foreground" role="status">{suggestedTier === "T1"
+        ? (locale === "ar" ? "هذا النوع بلا قائمة منتجات ولا سلة، فيبدأ على الفئة 1." : "This type has no catalog and no cart, so it starts on Tier 1.")
+        : (locale === "ar" ? `قائمة المنتجات والسلة تبدآن من ${planTierLabel(suggestedTier, locale)}.` : `Its catalog and cart start at ${planTierLabel(suggestedTier, locale)}.`)}
+        {tier !== suggestedTier && (locale === "ar" ? ` الفئة المختارة: ${planTierLabel(tier, locale)}.` : ` Chosen: ${planTierLabel(tier, locale)}.`)}</p>}
       <label className="grid gap-2 text-sm font-medium" htmlFor="new-main-page-title">{locale === "ar" ? "اسم الصفحة" : "Page title"}<Input id="new-main-page-title" value={pageTitle} onChange={(event) => setPageTitle(event.target.value)} required maxLength={200} disabled={pageCreated} /></label>
       <label className="grid gap-2 text-sm font-medium" htmlFor="new-main-page-slug">{locale === "ar" ? "الرابط المختصر" : "Page slug"}<Input id="new-main-page-slug" value={slug} onChange={(event) => setSlug(event.target.value)} required maxLength={80} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" autoCapitalize="none" disabled={pageCreated} /><span className="text-xs text-muted-foreground">{locale === "ar" ? "أحرف لاتينية صغيرة وأرقام وواصلات فقط." : "Lowercase letters, numbers and hyphens."}</span></label>
       <label className="grid gap-2 text-sm font-medium" htmlFor="new-business-timezone">{locale === "ar" ? "المنطقة الزمنية" : "Business timezone"}<Input id="new-business-timezone" value={timezone} onChange={(event) => setTimezone(event.target.value)} required placeholder="Africa/Cairo" disabled={pageCreated} /></label>
@@ -128,7 +144,7 @@ export function BusinessDirectory() {
   const { state, reload } = useRequest((signal) => staffApi.listBusinesses(search, signal, showArchived), `directory:${search}:${showArchived}`);
   const records = state.status === "success" ? state.data.businesses : [];
   const columns = useMemo<ColumnDef<DataGridFeatures, StaffBusiness>[]>(() => [
-    { id: "business", accessorFn: (business) => business.name, header: labels.business, cell: ({ row }) => <div className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Building2 aria-hidden="true" className="size-4" /></span><div className="min-w-0"><Link className="block truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/business/${encodeURIComponent(row.original.businessId)}`} aria-label={`${ar ? "فتح" : "Open"} ${row.original.name}`}>{row.original.name}</Link><span className="block truncate text-xs text-muted-foreground">{row.original.ownerEmail ?? row.original.businessId}</span></div></div> },
+    { id: "business", accessorFn: (business) => business.name, header: labels.business, cell: ({ row }) => <div className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Building2 aria-hidden="true" className="size-4" /></span><div className="min-w-0"><Link dir="auto" className="block truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/business/${encodeURIComponent(row.original.businessId)}`} aria-label={`${ar ? "فتح" : "Open"} ${row.original.name}`}>{row.original.name}</Link><span className="block truncate text-xs text-muted-foreground">{row.original.ownerEmail ?? row.original.businessId}</span></div></div> },
     { id: "status", accessorFn: (business) => business.status ?? "unavailable", header: labels.status, cell: ({ row }) => <Badge variant={row.original.status === "active" ? "default" : "outline"}>{row.original.status ? businessStatusLabel(row.original.status, locale) : (ar ? "غير معروف" : "Status unavailable")}</Badge> },
     { id: "branches", accessorFn: (business) => business.branchCount ?? 0, header: labels.branches, cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.branchCount ?? "—"}</span> },
     { id: "updated", accessorFn: (business) => business.updatedAt ?? "", header: labels.updated, cell: ({ row }) => <span className="text-sm text-muted-foreground">{formatStaffDate(row.original.updatedAt, locale)}</span> },
@@ -144,11 +160,11 @@ export function BusinessDirectory() {
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />{ar ? "عرض الأنشطة المؤرشفة" : "Show archived businesses"}</label>
       <AsyncRegion state={state} onRetry={reload} empty={directoryEmpty}>
         {() => records.length === 0 ? directoryEmpty : <>
-          <ul className="grid gap-2 md:hidden" aria-label={ar ? "نتائج الأعمال" : "Business results"}>{records.map((business) => <li key={business.businessId} className="flex min-h-11 items-center justify-between gap-3 border-b py-3 last:border-0"><div className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Building2 aria-hidden="true" className="size-4" /></span><div className="min-w-0"><Link to={`/business/${encodeURIComponent(business.businessId)}`} className="block truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{business.name}</Link><p className="truncate text-xs text-muted-foreground">{business.ownerEmail ?? business.businessId}</p></div></div><div className="grid shrink-0 justify-items-end gap-1"><Badge variant={business.status === "active" ? "default" : "outline"}>{business.status ?? (ar ? "غير معروف" : "Status unavailable")}</Badge><span className="text-xs text-muted-foreground">{business.branchCount ?? "—"} {ar ? "فروع" : "branches"}</span></div></li>)}</ul>
+          <ul className="grid gap-2 md:hidden" aria-label={ar ? "نتائج الأعمال" : "Business results"}>{records.map((business) => <li key={business.businessId} className="flex min-h-11 items-center justify-between gap-3 border-b py-3 last:border-0"><div className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><Building2 aria-hidden="true" className="size-4" /></span><div className="min-w-0"><Link dir="auto" to={`/business/${encodeURIComponent(business.businessId)}`} className="block truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{business.name}</Link><p className="truncate text-xs text-muted-foreground">{business.ownerEmail ?? business.businessId}</p></div></div><div className="grid shrink-0 justify-items-end gap-1"><Badge variant={business.status === "active" ? "default" : "outline"}>{businessStatusLabel(business.status ?? "unknown", locale)}</Badge><span className="text-xs text-muted-foreground">{business.branchCount ?? "—"} {ar ? "فروع" : "branches"}</span></div></li>)}</ul>
           <div className="hidden min-w-0 overflow-x-auto md:block" role="region" aria-label={ar ? "نتائج الأعمال" : "Business results"} tabIndex={0}><DataGrid table={table} recordCount={records.length} tableLayout={{ dense: true, headerBackground: true }} tableClassNames={{ base: "min-w-[720px]" }}><DataGridContainer><DataGridTable /></DataGridContainer><DataGridPagination rowsPerPageLabel={ar ? "صفوف لكل صفحة" : "Rows per page"} previousPageLabel={ar ? "الصفحة السابقة" : "Previous page"} nextPageLabel={ar ? "الصفحة التالية" : "Next page"} info={ar ? "{from}–{to} من {count}" : "{from}–{to} of {count}"} /></DataGrid></div>
         </>}
       </AsyncRegion>
     </CardContent></Card>
-    <Card id="new-business"><CardHeader><CardTitle>{ar ? "بدء نشاط تجاري" : "Start a business"}</CardTitle><CardDescription>{ar ? "إنشاء النشاط يتطلب صلاحية التعديل؛ إعداد الصفحة الأولى والقالب يأتيان بعد ذلك." : "Business creation requires edit access. First-page and template setup follow as separate steps."}</CardDescription></CardHeader><CardContent><CreateBusiness /></CardContent></Card>
+    <Card id="new-business"><CardHeader><CardTitle>{ar ? "بدء نشاط تجاري" : "Start a business"}</CardTitle><CardDescription>{ar ? "إنشاء النشاط يتطلب صلاحية التعديل؛ إعداد الصفحة الأولى والقالب يأتيان بعد ذلك." : "Business creation requires edit access. First-page and template setup follow as separate steps."}</CardDescription></CardHeader><CardContent><CreateBusiness onChanged={reload} /></CardContent></Card>
   </div>;
 }

@@ -88,7 +88,7 @@ export const sitePreloaderStyle = "<style>" + String.raw`
 /* The four panels (final-next): they hold the page colour until 4.48 s, then each slides out of the screen for 1.04 s (final-next's timeline x 0.8). */
 #preloader .pl-shade {
     position: absolute;
-    background-color: ${sitePageColor}; /* the page colour (site-page-color.ts matches it) */
+    background-color: var(--primary, ${sitePageColor}); /* the page colour (site-page-color.ts matches it; a café palette sets --primary on the html tag) */
     animation-duration: 1.04s;
     animation-timing-function: cubic-bezier(.65,.05,0,1);
     animation-delay: 4.48s;

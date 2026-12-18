@@ -1,6 +1,7 @@
 // Owns the static public host's files in PUBLIC_OUTPUT, whose R2 keys are the public URL paths: `b/<slug>` (the live page of
-// every slug a page has) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `b/<slug>/waiter` (its waiter scan page on tier 2 and up, profile-ui/site/waiter-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
-// (`sw.js` and its routing script, the QR drawing script). Also purges a page's own URLs from the edge cache by URL.
+// every slug a page has), `b/<slug>/en` or `b/<slug>/ar` (the same page in its second language when the owner turned the
+// language switch on; public-static-language.ts), each page's `/v` version file (public-static-version.ts) and `b/<slug>/free` (its free-item page, profile-ui/site/free-item-page.ts), `b/<slug>/waiter` (its waiter scan page on tier 2 and up, profile-ui/site/waiter-page.ts), `media/<publicId>.<ext>` (a published photo), and the plain offline files the page loads by name
+// (`sw.js` and its routing script, the QR drawing script) and `b/404.html`, the not-available page for the host's 404 response (profile-ui/site/not-found-page.ts). Also purges a page's own URLs from the edge cache by URL.
 // Excludes rendering, publication activation (publication.ts), hashed site files (publication-site-assets.ts) and the
 // private-to-public photo copy (publication-media/derivatives.ts).
 //
@@ -8,16 +9,22 @@
 // queueBusinessStaticPagesStatement, refreshStaticPage, refreshBusinessStaticPages, refreshQueuedStaticPages, storeSharedStaticFiles, purgePublicUrls.
 import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
+import { languagePageOf, syncLanguagePages, type LanguagePage } from "./public-static-language";
+import { syncVersionFile } from "./public-static-version";
 import { freeItemPage } from "./loyalty-guest";
 import { publicProfileUrlForSlug } from "./public-page-url";
 import { renderFreeItemPage } from "../profile-ui/site/free-item-page";
 import { renderWaiterPage, waiterPageParts } from "../profile-ui/site/waiter-page";
+import { NOT_FOUND_HTML, NOT_FOUND_PAGE_KEY } from "../profile-ui/site/not-found-page";
 import type { FreeItemPage } from "./loyalty-guest";
 import type { SiteAssetSource } from "./publication-site-assets";
 
-/** Same as the static export's page policy (scripts/public-cache-policy.mjs). Publish purges the edge copy, and the
- *  service worker always asks the network first, so a phone that was online sees the new version. */
-export const STATIC_PAGE_CACHE_CONTROL = "public, max-age=60, s-maxage=60";
+/** The browser asks the CDN after a minute; the CDN keeps the file a day (owner decision 2026-12-16: R2 is read about once per
+ *  page per day, $0 inside the free reads). That is safe only because every write of a file with this policy purges its URL
+ *  (refreshStaticPage, storeSharedStaticFiles, repairCatalogReference), and a failed purge is retried by the cron. The service
+ *  worker always asks the network first, so a phone that was online sees the new version. The static export's own policy
+ *  (scripts/public-cache-policy.mjs, a Pages deployment) stays at a minute. */
+export const STATIC_PAGE_CACHE_CONTROL = "public, max-age=60, s-maxage=86400";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const HTML = "text/html; charset=utf-8";
 
@@ -57,7 +64,9 @@ export async function putStatic(bucket: R2Bucket, key: string, bytes: Uint8Array
 /** Writes a content-addressed file unless R2 already holds it. */
 export async function putStaticOnce(bucket: R2Bucket, key: string, bytes: Uint8Array<ArrayBuffer>, sha256: string,
   contentType: string, cacheControl = IMMUTABLE): Promise<boolean> {
-  if (storedCopyMatches(await bucket.head(key), sha256, bytes.byteLength)) return false;
+  const current = await bucket.head(key);
+  // A copy written with an older cache policy is written again, so a changed policy reaches files that did not change.
+  if (storedCopyMatches(current, sha256, bytes.byteLength) && current?.httpMetadata?.cacheControl === cacheControl) return false;
   await putStatic(bucket, key, bytes, sha256, contentType, cacheControl);
   return true;
 }
@@ -74,16 +83,22 @@ export function queueBusinessStaticPagesStatement(db: D1Database, businessId: st
     ON CONFLICT(page_id) DO UPDATE SET queued_at = excluded.queued_at`).bind(now, businessId);
 }
 
-interface PageState { slugs: string[]; live: { publicationId: string; htmlKey: string; sha256: string; bytes: number } | null }
+/** True when a stored page file already carries the current cache policy; one written under an older policy is written again at its next sync. */
+const hasPagePolicy = (object: { httpMetadata?: { cacheControl?: string } } | null): boolean =>
+  object?.httpMetadata?.cacheControl === STATIC_PAGE_CACHE_CONTROL;
+
+interface PageState { slugs: string[]; live: { publicationId: string; htmlKey: string; sha256: string; bytes: number; languagePage: LanguagePage | null } | null }
 
 async function readPageState(db: D1Database, pageId: string): Promise<PageState> {
   const slugs = await db.prepare("SELECT slug FROM slug_registry WHERE page_id = ? ORDER BY slug").bind(pageId).all<{ slug: string }>();
   // Same rule as the page route: an active business, an available page that is not deleted, and a live publication.
-  const live = await db.prepare(`SELECT pub.id AS publicationId, pub.html_key AS htmlKey, pub.html_sha256 AS sha256, pub.html_bytes AS bytes
+  const live = await db.prepare(`SELECT pub.id AS publicationId, pub.html_key AS htmlKey, pub.html_sha256 AS sha256, pub.html_bytes AS bytes,
+    pub.manifest_json AS manifestJson
     FROM business_pages p JOIN businesses b ON b.id = p.business_id JOIN page_publications pub ON pub.id = p.published_publication_id
     WHERE p.id = ? AND b.status = 'active' AND p.availability_state = 'available' AND p.deleted_at IS NULL`)
-    .bind(pageId).first<{ publicationId: string; htmlKey: string; sha256: string; bytes: number }>();
-  return { slugs: (slugs.results ?? []).map((row) => row.slug), live: live ?? null };
+    .bind(pageId).first<{ publicationId: string; htmlKey: string; sha256: string; bytes: number; manifestJson: string | null }>();
+  return { slugs: (slugs.results ?? []).map((row) => row.slug), live: live ? { publicationId: live.publicationId, htmlKey: live.htmlKey,
+    sha256: live.sha256, bytes: live.bytes, languagePage: languagePageOf(live.manifestJson) } : null };
 }
 
 /**
@@ -115,13 +130,27 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
         if (current) await env.PUBLIC_OUTPUT.delete(key);
         continue;
       }
-      if (current?.customMetadata?.publicationId === state.live.publicationId) continue;
+      if (current?.customMetadata?.publicationId === state.live.publicationId && hasPagePolicy(current)) continue;
       const written = await env.PUBLIC_OUTPUT.put(key, await liveHtml(state.live), {
         onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256: state.live.sha256,
         httpMetadata: { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL },
         customMetadata: { publicationId: state.live.publicationId, sha256: state.live.sha256 },
       });
       if (!written) raced = true;
+    }
+    // Each slug's version file follows its page (written after it), and is purged with it: the guest's cheap "did the menu change" check.
+    const versionPaths: string[] = [];
+    for (const slug of state.slugs) {
+      const synced = await syncVersionFile(env.PUBLIC_OUTPUT, staticPageKey(slug), state.live, async () => await liveHtml(state.live!));
+      if (!synced.ok) raced = true;
+      if (synced.path) versionPaths.push(synced.path);
+    }
+    // Only the second-language addresses that exist now, or existed until this sync, are purged.
+    const languagePaths: string[] = [];
+    for (const slug of state.slugs) {
+      const synced = await syncLanguagePages(env.PUBLIC_OUTPUT, slug, state.live, { contentType: HTML, cacheControl: STATIC_PAGE_CACHE_CONTROL });
+      if (!synced.ok) raced = true;
+      languagePaths.push(...synced.paths);
     }
     const live = state.live;
     for (const slug of state.slugs) {
@@ -131,7 +160,8 @@ async function syncStaticPage(env: StaticHostEnvironment, pageId: string, knownH
     }
     const after = await readPageState(env.DB, pageId);
     if (!raced && after.live?.publicationId === state.live?.publicationId && after.slugs.join() === state.slugs.join()) {
-      return state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`, `/${staticWaiterPageKey(slug)}`]);
+      return [...state.slugs.flatMap((slug) => [`/${staticPageKey(slug)}`, `/${staticFreePageKey(slug)}`, `/${staticWaiterPageKey(slug)}`]),
+        ...versionPaths, ...languagePaths];
     }
   }
   throw new Error("static_page_sync_raced");
@@ -153,7 +183,7 @@ async function syncFreePage(env: StaticHostEnvironment, slug: string, page: Free
   const { html, csp } = await renderFreeItemPage(page, { slug, pageUrl: profile ? `${profile}/free` : null });
   const bytes = new TextEncoder().encode(html) as Uint8Array<ArrayBuffer>;
   const sha256 = await sha256Hex(bytes);
-  if (current?.customMetadata?.sha256 === sha256) return true;
+  if (current?.customMetadata?.sha256 === sha256 && hasPagePolicy(current)) return true;
   return Boolean(await env.PUBLIC_OUTPUT.put(key, bytes, {
     onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256,
     // The policy is kept beside the copy so the Worker route (routes/loyalty-free.ts) can also send it as a header.
@@ -178,7 +208,7 @@ async function syncWaiterPage(env: StaticHostEnvironment, slug: string, page: Fr
   const { html, csp } = await renderWaiterPage(page, parts, { slug });
   const bytes = new TextEncoder().encode(html) as Uint8Array<ArrayBuffer>;
   const sha256 = await sha256Hex(bytes);
-  if (current?.customMetadata?.sha256 === sha256) return true;
+  if (current?.customMetadata?.sha256 === sha256 && hasPagePolicy(current)) return true;
   return Boolean(await env.PUBLIC_OUTPUT.put(key, bytes, {
     onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" }, sha256,
     // The policy is kept beside the copy so the Worker route (routes/waiter-page.ts) can also send it as a header.
@@ -229,13 +259,16 @@ export async function refreshQueuedStaticPages(env: StaticHostEnvironment, limit
 export const SHARED_STATIC_FILES = [
   { path: "/sw.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },
   { path: "/profile-assets/profile-sw-routing.js", contentType: "text/javascript; charset=utf-8", cacheControl: "no-cache" },
-  { path: "/profile-assets/site/assets/vendor/gold-qr-swarm.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
-  { path: "/profile-assets/site/assets/vendor/qr-reader-worker.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
-  { path: "/profile-assets/waiter.js", contentType: "text/javascript; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" },
+  { path: "/profile-assets/site/assets/vendor/gold-qr-swarm.js", contentType: "text/javascript; charset=utf-8", cacheControl: STATIC_PAGE_CACHE_CONTROL },
+  { path: "/profile-assets/site/assets/vendor/qr-reader-worker.js", contentType: "text/javascript; charset=utf-8", cacheControl: STATIC_PAGE_CACHE_CONTROL },
+  { path: "/profile-assets/waiter.js", contentType: "text/javascript; charset=utf-8", cacheControl: STATIC_PAGE_CACHE_CONTROL },
 ] as const;
 
 // Files this Worker instance already checked against R2, by path and content hash.
 const checkedShared = new Set<string>();
+// Paths written to R2 whose purge failed. They are purged again at the next call: R2 already holds the new copy then, so
+// without this the changed-file check would find nothing to purge.
+const unpurgedShared = new Set<string>();
 
 /** Copies each shared file to R2 when R2 lacks it or holds an older one, and purges the URLs that changed. */
 export async function storeSharedStaticFiles(env: StaticHostEnvironment, source: SiteAssetSource): Promise<string[]> {
@@ -249,7 +282,19 @@ export async function storeSharedStaticFiles(env: StaticHostEnvironment, source:
     if (await putStaticOnce(env.PUBLIC_OUTPUT, file.path.slice(1), bytes, sha256, file.contentType, file.cacheControl)) changed.push(file.path);
     checkedShared.add(`${file.path}:${sha256}`);
   }));
-  if (changed.length > 0) await purgePublicUrls(env, changed);
+  // The not-available page for the host's custom 404 response (infra/cloudflare/README.md); generated, so it is not read from ASSETS.
+  const notFound = new TextEncoder().encode(NOT_FOUND_HTML) as Uint8Array<ArrayBuffer>;
+  const notFoundHash = await sha256Hex(notFound);
+  if (!checkedShared.has(`${NOT_FOUND_PAGE_KEY}:${notFoundHash}`)) {
+    if (await putStaticOnce(env.PUBLIC_OUTPUT, NOT_FOUND_PAGE_KEY, notFound, notFoundHash, HTML, STATIC_PAGE_CACHE_CONTROL)) changed.push(`/${NOT_FOUND_PAGE_KEY}`);
+    checkedShared.add(`${NOT_FOUND_PAGE_KEY}:${notFoundHash}`);
+  }
+  for (const path of changed) unpurgedShared.add(path);
+  if (unpurgedShared.size > 0) {
+    const paths = [...unpurgedShared];
+    await purgePublicUrls(env, paths);
+    for (const path of paths) unpurgedShared.delete(path);
+  }
   return changed;
 }
 

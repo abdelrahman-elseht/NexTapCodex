@@ -44,7 +44,7 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
   }
   return <details role="group" aria-label={product.productCode} className="rounded-md border" data-testid={`product-${product.productCode}`}>
     <summary className="flex cursor-pointer flex-wrap items-center gap-2 p-3">
-      <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+      <span className="w-full min-w-0 flex-1 break-words font-medium">{title}</span>
       <span className="text-xs text-muted-foreground">{product.productCode}</span>
       <Badge variant="secondary">{product.priceMinor == null ? text(locale, "No price", "بلا سعر") : (product.priceMinor / 100).toFixed(2)}</Badge>
       {!product.categoryIds?.length && <Badge variant="destructive">{text(locale, "Not shown: no category", "لا يظهر: بلا فئة")}</Badge>}
@@ -53,11 +53,11 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
     </summary>
     <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
       <label className="grid gap-1 text-sm">{text(locale, "English title", "العنوان بالإنجليزية")}
-        <Input value={product.title.en} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.en`])} aria-describedby={errors[`${product.id}:title.en`] ? `${product.id}-title-en-error` : undefined} onChange={(event) => set({ title: { ...product.title, en: event.target.value } })} />
+        <Input value={product.title.en ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.en`])} aria-describedby={errors[`${product.id}:title.en`] ? `${product.id}-title-en-error` : undefined} onChange={(event) => set({ title: { ...product.title, en: event.target.value } })} />
         {errors[`${product.id}:title.en`] && <span id={`${product.id}-title-en-error`} className="text-destructive">{errors[`${product.id}:title.en`]}</span>}
       </label>
       <label className="grid gap-1 text-sm">{text(locale, "Arabic title", "العنوان بالعربية")}
-        <Input dir="rtl" value={product.title.ar} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.ar`])} aria-describedby={errors[`${product.id}:title.ar`] ? `${product.id}-title-ar-error` : undefined} onChange={(event) => set({ title: { ...product.title, ar: event.target.value } })} />
+        <Input dir="rtl" value={product.title.ar ?? ""} maxLength={200} aria-invalid={Boolean(errors[`${product.id}:title.ar`])} aria-describedby={errors[`${product.id}:title.ar`] ? `${product.id}-title-ar-error` : undefined} onChange={(event) => set({ title: { ...product.title, ar: event.target.value } })} />
         {errors[`${product.id}:title.ar`] && <span id={`${product.id}-title-ar-error`} className="text-destructive">{errors[`${product.id}:title.ar`]}</span>}
       </label>
       <label className="grid gap-1 text-sm">{text(locale, "English description", "الوصف بالإنجليزية")}
@@ -96,8 +96,8 @@ export function ProductCard({ businessId, pageId, product, index, count, categor
         <Button type="button" disabled={saving || Boolean(titleError || priceError)} onClick={onSave}>{text(locale, "Save changes", "حفظ التغييرات")}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onDuplicate}>{text(locale, "Duplicate", "تكرار")}</Button>
         <Button type="button" variant="destructive" aria-haspopup="dialog" disabled={saving} onClick={() => setConfirmDelete(true)}>{text(locale, "Delete", "حذف")}</Button>
-        <Button type="button" variant="outline" aria-label="Move up" disabled={index === 0 || saving} onClick={() => onMove(-1)}>{text(locale, "Up", "لأعلى")}</Button>
-        <Button type="button" variant="outline" aria-label="Move down" disabled={index === count - 1 || saving} onClick={() => onMove(1)}>{text(locale, "Down", "لأسفل")}</Button>
+        <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأعلى" : "Move up"} disabled={index === 0 || saving} onClick={() => onMove(-1)}>{text(locale, "Up", "لأعلى")}</Button>
+        <Button type="button" variant="outline" aria-label={locale === "ar" ? "تحريك لأسفل" : "Move down"} disabled={index === count - 1 || saving} onClick={() => onMove(1)}>{text(locale, "Down", "لأسفل")}</Button>
       </div>
     </div>
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>

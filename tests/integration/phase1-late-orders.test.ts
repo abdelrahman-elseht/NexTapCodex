@@ -94,7 +94,7 @@ describe("owner late-order setting", () => {
     expect((await app.request(base, { headers: collaborator }, env)).status).toBe(403);
     expect((await save(2, collaborator)).status).toBe(403);
     expect((await app.request(route("other-business", "other-branch"), { headers: ownerHeaders }, env)).status).toBe(403);
-    expect((await app.request(route("late-business", "late-main"), { headers: ownerHeaders }, env)).status).toBe(404);
+    expect((await app.request(route("late-business", "late-main"), { headers: ownerHeaders }, env)).status).toBe(200);
   });
 
   const saveLimits = (body: unknown, headers: Record<string, string> = ownerHeaders) => app.request(limitsBase, { method: "PUT", headers, body: JSON.stringify(body) }, env);

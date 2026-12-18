@@ -26,8 +26,8 @@ import loyaltyRoutes from "./owner-loyalty";
 import counterRoutes from "./owner-counter";
 import mediaRoutes from "./owner-media";
 import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
-import { getBusinessEntitlements } from "../domain/entitlements";
-import { assignBusinessPalette, listProfilePalettes } from "../domain/palettes";
+import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
+import { chooseOwnerSiteTemplate } from "../domain/site-template-choice";
 import { listBusinessTypePresets } from "../domain/profile-presentation";
 import { getBusinessBrandSettings } from "../domain/staff-brand";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows, offerMediaIds, previewCatalogMedia } from "../domain/publication-media";
@@ -37,9 +37,16 @@ import { analyticsActionsFor } from "../domain/profile-tracking";
 import { getProfileTemplate } from "../profile-templates";
 import type { BusinessProfileViewModel } from "../profile-ui/profile-view-model";
 import { withProfileDraftDefaults } from "../profile-ui/profile-draft-defaults";
-import { getDraftCatalogPreview, productImageIds, publishedShapeOfPreview } from "../domain/catalog";
+import { catalogImageIds, getDraftCatalogPreview, publishedShapeOfPreview } from "../domain/catalog";
 import { applyOfferEffectsToCatalog, liveOffersOf, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { withSoldOut } from "../domain/catalog-sold-out";
+import { languageSwitchOn, otherLanguage, translatedProfile, withoutTranslations } from "../domain/profile-translations";
+import { guestFirstProfile } from "../domain/publication-pages";
+import { siteTemplates } from "../domain/site-templates";
+import { northsideDemoProfile } from "../profile-ui/demo-fixtures";
+import { northsideDemoProfileAr } from "../profile-ui/site/site-demo-ar";
+import { renderSitePage } from "../profile-ui/site/render-site-page";
+import { assetsSource, inlineSiteStylesheet, readSiteStylesheet, SITE_RTL_SHEET } from "../domain/publication-site-assets";
 export { input, identifier, mediaAssetId, revision, authorizeOwnerRoute } from "./owner-route-helpers";
 type App = { Bindings: Env; Variables: AppVariables };
 type APIContext = Context<App>;
@@ -81,11 +88,15 @@ router.get("/owner/businesses/:businessId/profile-palettes", async (context) => 
   const actor = context.get("ownerActor");
   if (!actor) return context.json({ error: "unauthorized" }, 401);
   const businessId = context.req.param("businessId") ?? "";
-  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
-    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, businessId).first<{ allowed: number }>();
+  const membership = await context.env.DB.prepare(`SELECT membership_kind AS kind FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, businessId).first<{ kind: string }>();
   if (!membership) return context.json({ error: "forbidden" }, 403);
-  return context.json({ palettes: await listProfilePalettes(context.env.DB, true),
-    brand: await getBusinessBrandSettings(context.env.DB, businessId) });
+  const brand = await getBusinessBrandSettings(context.env.DB, businessId);
+  // canChoose: the owner (not a collaborator) has not made their one pick yet; after it, only staff change the palette.
+  return context.json({ palettes: await listProfilePalettes(context.env.DB, true), brand,
+    canChoose: membership.kind === "owner" && brand.ownerPaletteChosenAt === null,
+    // the same for the guest page template (separate one-time pick; brand.siteTemplateId null is the classic page)
+    canChooseTemplate: membership.kind === "owner" && brand.ownerTemplateChosenAt === null });
 });
 
 router.get("/owner/businesses/:businessId/business-type-presets", async (context) => {
@@ -106,10 +117,38 @@ router.put("/owner/businesses/:businessId/palette", async (context) => {
   const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
     WHERE identity_id=? AND business_id=? AND membership_kind='owner' AND active=1`).bind(actor.identityId, businessId).first();
   if (!membership) return context.json({ error: "forbidden" }, 403);
-  const entitlements = await getBusinessEntitlements(context.env.DB, businessId);
-  if (!entitlements.canChoosePalette) return context.json({ error: "forbidden" }, 403);
+  // Any tier, once (owner decision 2026-12-15): a second pick answers palette_already_chosen; staff change it after that.
   const body = await input(context, z.object({ expectedRevision: revision, paletteId: identifier }).strict());
-  return context.json(await assignBusinessPalette(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
+  return context.json(await chooseOwnerPalette(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
+});
+
+router.put("/owner/businesses/:businessId/site-template", async (context) => {
+  context.header("cache-control", "private, no-store");
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  const businessId = context.req.param("businessId") ?? "";
+  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND membership_kind='owner' AND active=1`).bind(actor.identityId, businessId).first();
+  if (!membership) return context.json({ error: "forbidden" }, 403);
+  // Once, like the palette pick: a second pick answers template_already_chosen (409); staff change it after that.
+  const body = await input(context, z.object({ expectedRevision: revision, siteTemplateId: z.string().min(1).max(64) }).strict());
+  return context.json(await chooseOwnerSiteTemplate(context.env.DB, { businessId, ...body, actorId: actor.identityId }));
+});
+
+router.get("/owner/businesses/:businessId/site-templates/:templateId/preview", async (context) => {
+  const actor = context.get("ownerActor");
+  if (!actor) return context.json({ error: "unauthorized" }, 401);
+  const membership = await context.env.DB.prepare(`SELECT 1 AS allowed FROM owner_memberships
+    WHERE identity_id=? AND business_id=? AND active=1`).bind(actor.identityId, context.req.param("businessId")).first();
+  if (!membership) return context.json({ error: "forbidden" }, 403);
+  const templateId = context.req.param("templateId");
+  if (!siteTemplates.some((template) => template.id === templateId)) return context.json({ error: "not_found" }, 404);
+  const arabic = context.req.query("lang") === "ar";
+  let html = renderSitePage(arabic ? northsideDemoProfileAr : northsideDemoProfile, { siteTemplateId: templateId });
+  const source = assetsSource(context.env.ASSETS);
+  html = inlineSiteStylesheet(html, await readSiteStylesheet(source), await readSiteStylesheet(source, SITE_RTL_SHEET));
+  html = html.replace("</head>", "<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style></head>");
+  return context.html(html, 200, { "cache-control": "private, no-store" });
 });
 
 // Invitation redemption is the only pre-mapping path: authority comes from a verified Access assertion (or, in local test auth only, the local owner headers).
@@ -140,9 +179,13 @@ router.get("/owner/discovery", authenticateOwner, async (context) => {
     return context.json({ isLocalDemoOwner: true, businesses: [{ businessId: localOwnerDemo.businessId, name: row.name,
       membershipKind: "owner", pages: [{ pageId: localOwnerDemo.pageId, pageKind: row.pageKind, title: row.title, slug: row.slug, operatesInStore: row.operates === 1 }] }] });
   }
-  const businesses = await listOwnerBusinessPages(context.env.DB, {
+  const listed = await listOwnerBusinessPages(context.env.DB, {
     identityId: actor.identityId, issuer: actor.issuer, subject: actor.subject,
   });
+  // A phone locked in cashier mode sees only its own business and page, never the owner's other businesses (Job 7).
+  const lock = context.get("counterLock");
+  const businesses = lock ? listed.filter((business) => business.businessId === lock.businessId)
+    .map((business) => ({ ...business, pages: business.pages.filter((page) => page.pageId === lock.pageId) })) : listed;
   return context.json({ isLocalDemoOwner: false, businesses });
 });
 
@@ -238,11 +281,18 @@ router.get(owner + "/preview", async (context) => {
     const catalog = previewCatalog ? await withSoldOut(db, pageId, customer ? publishedShapeOfPreview(previewCatalog) : previewCatalog) : null;
     if (catalog) {
       model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, unwrap(offerEffectsRead)));
-      // the draft's product photos and the live offers' own photos and stickers, from /preview/media like every draft photo
+      // the draft's product and category photos and the live offers' own photos and stickers, from /preview/media like every draft photo
       model.catalogMedia = await previewCatalogMedia(db, businessId,
-        [...catalog.products.flatMap(productImageIds), ...offerMediaIds(unwrap(offerEffectsRead))], model.mediaBasePath);
+        [...catalogImageIds(catalog), ...offerMediaIds(unwrap(offerEffectsRead))], model.mediaBasePath);
     }
-    return context.html(template.renderProfile(model, { editor: !customer, catalog }), 200, { "cache-control": "private, no-store" });
+    // Customer view shows the page in the language guests see first (the owner's choice); with the switch on it shows the
+    // switch, and ?lang=<other> shows the other language, exactly as publishing does (domain/publication-pages.ts).
+    const guest = customer ? guestFirstProfile(model) : model;
+    const second = customer && languageSwitchOn(guest) ? otherLanguage(guest.language) : null;
+    const showSecond = second !== null && context.req.query("lang") === second;
+    const shown = showSecond ? translatedProfile(guest, second) : withoutTranslations(guest);
+    if (second) shown.languageSwitchHref = showSecond ? "?view=customer#lang" : `?view=customer&lang=${second}#lang`;
+    return context.html(template.renderProfile(shown, { editor: !customer, catalog, siteTemplateId: presentation.siteTemplate ?? null }), 200, { "cache-control": "private, no-store" });
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }
@@ -326,9 +376,10 @@ router.get(owner + "/tracking", async (context) => {
 router.get(owner + "/tracking/report", async (context) => {
   const denied = await authorizeOwnerRoute(context, "tracking:manage");
   if (denied) return denied;
-  const range = z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() }).parse(context.req.query());
-  const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "",
-    pageId: context.req.param("pageId") ?? "", fromDay: range.fromUtcDay, throughDay: range.throughUtcDay });
+  // lastDays: the last N days on the café's own calendar (the owner app's "Last 30 days"); or an explicit day range
+  const range = z.union([z.object({ lastDays: z.coerce.number().int().min(1).max(366) }), z.object({ fromUtcDay: z.string(), throughUtcDay: z.string() })]).parse(context.req.query());
+  const report = await pageTapReport(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
+    ...("lastDays" in range ? { lastDays: range.lastDays } : { fromDay: range.fromUtcDay, throughDay: range.throughUtcDay }) });
   return report ? context.json(report) : context.notFound();
 });
 

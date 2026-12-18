@@ -4,10 +4,12 @@ import type { OrderDeal } from "../domain/order-deals";
 import type { PageLoyalty } from "../domain/loyalty-page-line";
 import type { CatalogProductDetails } from "../domain/catalog";
 import type { PageCurrency, VisitorMessages } from "../domain/profile-visitor-settings";
+import type { ProfileLabels } from "../domain/profile-labels";
+import type { ProfileCta } from "../domain/profile-cta";
 
 export type ProfileLanguage = "en" | "ar";
 export type ProfilePaletteId = string;
-export type ProfilePresentation = { preset: { id:string; vocabulary:{catalog:Record<ProfileLanguage,string>;item:Record<ProfileLanguage,string>;cart:Record<ProfileLanguage,string>}; sections:{profile:boolean;catalog:boolean;cart:boolean}; components?:Partial<Record<"profile"|"catalog"|"cart",string[]>>; fulfilmentModes:Array<"dine_in"|"pickup"|"delivery"> }; palette:{primary:string;secondary:string} };
+export type ProfilePresentation = { preset: { id:string; vocabulary:{catalog:Record<ProfileLanguage,string>;item:Record<ProfileLanguage,string>;cart:Record<ProfileLanguage,string>}; sections:{profile:boolean;catalog:boolean;cart:boolean}; components?:Partial<Record<"profile"|"catalog"|"cart",string[]>>; fulfilmentModes:Array<"dine_in"|"pickup"|"delivery"> }; palette:{primary:string;secondary:string}; /** A non-classic guest page template id (domain/site-templates.ts); absent on the classic page. */ siteTemplate?:string };
 export interface ProfileImage {
   src: string;
   alt: string;
@@ -48,7 +50,10 @@ export interface ProfileService {
   description: string;
   image: ProfileImage;
   detail?: string;
+  /** The owner's own text for this card's Book now button; unset uses the page's (labels.bookNow, else "Book now"). */
   actionLabel?: string;
+  /** Where this card's Book now sends the guest; unset parts follow the page default (`bookNow`, domain/profile-cta.ts). */
+  cta?: ProfileCta;
   /** Site page: the price shown on the card back as "From <price>", e.g. "60.00 EGP". */
   price?: string;
   /** Site page: up to three short lines on the card back. */
@@ -98,7 +103,7 @@ export interface WifiVisitorViewModel {
 /** Live offers of the published page, embedded so the public catalog shows them; the catalog artifact itself has no schedules. */
 export interface LiveOffers {
   products: Record<string, ProfileOffer>;
-  offers: Array<{ productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp"; stickerContentType?: "image/avif" | "image/webp"; stickerAssetId?: string; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: { en: string; ar: string }; endsAtUtc: string; details?: CatalogProductDetails; options?: unknown[] }>;
+  offers: Array<{ productIds: string[]; title?: string; description?: string; titleAr?: string; descriptionAr?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp"; stickerContentType?: "image/avif" | "image/webp"; stickerAssetId?: string; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: { en: string; ar: string }; endsAtUtc: string; details?: CatalogProductDetails; options?: unknown[] }>;
 }
 
 export interface BusinessProfileViewModel {
@@ -115,6 +120,8 @@ export interface BusinessProfileViewModel {
   orderDealsBestOnly?: boolean;
   /** Stable published page identifier used only for tap summaries. */
   analyticsPageId?: string;
+  /** The page's IANA time zone (business_pages.timezone); checkout offers run on this clock. Set at publish. */
+  pageTimeZone?: string;
   /** Action keys marked for the tap counter: every button on a T3/T4 page (analytics pack), none otherwise. */
   analyticsActions?: string[];
   /** True on a T3/T4 page (analytics pack): the tap counter loads and counts buttons and menu items. */
@@ -163,6 +170,12 @@ export interface BusinessProfileViewModel {
   currency?: PageCurrency;
   /** The owner's own wording of the messages visitors send (Book now, the WhatsApp order); unset parts use the defaults. */
   visitorMessages?: VisitorMessages;
+  /** Where Book now sends the guest by default (WhatsApp, call, SMS, email or a link); its message is visitorMessages.bookNow. */
+  bookNow?: ProfileCta;
+  /** The owner's own text for the page's fixed titles and buttons (domain/profile-labels.ts); unset ones use the built-in text. */
+  labels?: ProfileLabels;
+  /** Set by whoever renders the public page: its own absolute address, for the {link} placeholder of a Book now message. */
+  pageUrl?: string;
   paymentDetailsNote?: string;
   footerLogo: ProfileImage;
   navigation?: ProfileNavigation;
@@ -173,6 +186,12 @@ export interface BusinessProfileViewModel {
   /** Published Wi-Fi details and form only; omission means the feature is unavailable. */
   wifi?: WifiVisitorViewModel;
   quickActionsPerRow?: number;
+  /** The owner's language-switch setting as saved in the draft (domain/profile-translations.ts languageSwitchOn). */
+  languageSwitch?: boolean;
+  /** The language guests see (first, with the switch on), when the owner chose the other one from `language`. */
+  guestLanguage?: "en" | "ar";
+  /** Set by whoever renders a page with the switch on: the address of the same page in the other language (site-language-switch.ts). */
+  languageSwitchHref?: string;
 }
 
 export function escapeHtml(value: string): string {
@@ -189,7 +208,7 @@ export function escapeHtml(value: string): string {
 }
 
 export function safeHref(href: string): string {
-  const allowedScheme = /^(https?:\/\/|tel:|mailto:|#|\/(?![\\/]))/i.test(href);
+  const allowedScheme = /^(https?:\/\/|tel:|sms:|mailto:|#|\/(?![\\/]))/i.test(href);
   const hasControlCharacter = Array.from(href).some((character) => {
     const codePoint = character.charCodeAt(0);
     return codePoint < 32 || codePoint === 127;

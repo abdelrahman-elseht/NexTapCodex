@@ -49,7 +49,9 @@ for (const path of reportOnlyFiles) {
   if (lineCount > reviewLimit) reportOnlyLargeFiles.push({ path: relative(process.cwd(), path), lineCount });
 }
 
+// A review entry may give the path with either separator, so the check reads the same on Windows and on Linux CI.
+const reviewedPaths = traceability.replaceAll("\\", "/");
 for (const { path } of largeFiles) {
-  if (!traceability.includes(path)) throw new Error(`Large-file review entry missing for ${path}`);
+  if (!reviewedPaths.includes(path.replaceAll("\\", "/"))) throw new Error(`Large-file review entry missing for ${path}`);
 }
 console.log(JSON.stringify({ reviewedFilesOver300Lines: [...largeFiles, ...reportOnlyLargeFiles] }, null, 2));

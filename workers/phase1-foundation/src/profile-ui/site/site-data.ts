@@ -76,7 +76,8 @@ export interface SiteCatalogProduct {
 /** The published catalog artifact shape (catalog-publication.ts), plus the optional presentation fields noted above. */
 export interface SiteCatalog {
   pageId: string;
-  categories: Array<{ id: string; title: LocalizedText; position: number }>;
+  /** imageAssetId: the category chip's own photo (its URL is in SiteData.media); absent when the owner set none. */
+  categories: Array<{ id: string; title: LocalizedText; position: number; imageAssetId?: string }>;
   products: SiteCatalogProduct[];
   offers?: SiteBundleOffer[];
 }
@@ -119,10 +120,12 @@ export interface SiteData {
   settings: SiteCartSettings;
   /** Present when loyalty stamps are on: on-site checkout offers the optional WhatsApp number; line is the text under it (null: none). */
   loyalty?: { line: LocalizedText | null; group?: true };
-  /** 1 on tier 2 and up (waiterScan): a table order shows the guest an order code, which the waiter scan page reads, also with no pager. */
+  /** 1 on tier 2 and up (waiterScan) when the page takes on-site orders: a table order shows the guest an order code, which the waiter scan page reads, also with no pager. */
   waiter?: 1;
-  /** Business values for the Book now links and the Vodafone and Wi-Fi windows (site-page-data.ts); absent in the demo fixture. */
+  /** Business values for the Vodafone and Wi-Fi windows and the empty cart (site-page-data.ts); absent in the demo fixture. */
   page?: SitePageData;
+  /** Menu version of a published page (site-version.ts): the token its `/v` file holds, so menu-refresh.js can tell the menu changed. Absent on previews and demos. */
+  v?: string;
 }
 
 /** Profile-view order type ids (dine_in is the on-site type; its charge key is onsite, see domain/order-charges.ts). */
@@ -132,8 +135,10 @@ export type SiteOrderModeId = "dine_in" | "delivery" | "pickup";
 export interface SiteCartSettings {
   /** Enabled order types in cart order; labels are localized, icons are picked by id in cart-order.js. */
   orderModes: Array<{ id: SiteOrderModeId; label: LocalizedText }>;
-  /** Charges by order type, plus `deals`: the owner's switched-on checkout offers (cart-order.js applies them). */
-  charges: (OrderCharges & { deals?: OrderDeal[]; best?: 1 }) | null;
+  /** 1 for a booking type (salon, clinic): the cart's pickup is a booking request with an optional preferred time (cart.js). */
+  booking?: 1;
+  /** Charges by order type, plus `deals`: the owner's switched-on checkout offers (cart-order.js applies them), and `tz`: the café's time zone they run in. */
+  charges: (OrderCharges & { deals?: OrderDeal[]; best?: 1; tz?: string }) | null;
   /** WhatsApp destination for the order message (wa.me or api.whatsapp.com https URL); empty when the page has none. */
   whatsapp: string;
   /** Shop name and area printed on the receipt. */
@@ -145,12 +150,12 @@ export function renderSiteDataScript(data: SiteData): string {
 }
 
 /** Maps the publication catalog and its live schedule effects to the prototype data contract. */
-export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation" | "previews" | "previewFrame"> {
+export function siteCatalogData(catalog: PublishedCatalog | null | undefined, liveOffers: LiveOffers | undefined, mediaBasePath = "/media", language: "en" | "ar" = "en"): Pick<SiteData, "catalog" | "liveOffers" | "media" | "presentation" | "previews" | "previewFrame"> {
   const source: PublishedCatalog = catalog ?? { pageId: "", revision: 0, categories: [], products: [] };
   return {
     catalog: {
       pageId: source.pageId,
-      categories: source.categories,
+      categories: source.categories.map(({ id, title, position, imageAssetId }) => ({ id, title, position, ...(imageAssetId ? { imageAssetId } : {}) })),
       products: source.products.map((product) => ({
         id: product.id, productCode: product.productCode, title: product.title,
         ...(product.description ? { description: product.description } : {}),
@@ -165,10 +170,10 @@ export function siteCatalogData(catalog: PublishedCatalog | null | undefined, li
         ...(product.offer ? { offer: product.offer } : {}),
         ...(product.soldOutUntilUtc ? { soldOutUntilUtc: product.soldOutUntilUtc } : {}),
       })),
-      ...(source.offers ? { offers: source.offers.map(siteBundleOffer) } : {}),
+      ...(source.offers ? { offers: source.offers.map((offer) => siteBundleOffer(offer, language)) } : {}),
     },
-    liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map(siteBundleOffer) } : null,
-    media: { ...choicePhotoMedia(source.products, mediaBasePath), ...offerPhotoMedia([...(source.offers ?? []), ...(liveOffers?.offers ?? [])], mediaBasePath) },
+    liveOffers: liveOffers ? { products: liveOffers.products, offers: liveOffers.offers.map((offer) => siteBundleOffer(offer, language)) } : null,
+    media: { ...choicePhotoMedia(source.products, mediaBasePath), ...categoryPhotoMedia(source.categories, mediaBasePath), ...offerPhotoMedia([...(source.offers ?? []), ...(liveOffers?.offers ?? [])], mediaBasePath) },
     ...catalogPreviews(source.products),
     presentation: {},
   };
@@ -199,6 +204,15 @@ function choicePhotoMedia(products: PublishedCatalog["products"], mediaBasePath:
   return media;
 }
 
+/** A category chip's own photo by public id, with its file type (publication-media transformCatalogMedia). */
+function categoryPhotoMedia(categories: PublishedCatalog["categories"], mediaBasePath: string): Record<string, string> {
+  const media: Record<string, string> = {};
+  for (const { imageAssetId: id, imageContentType: type } of categories) {
+    if (id && type) media[id] = `${mediaBasePath}/${encodeURIComponent(id)}.${type === "image/webp" ? "webp" : "avif"}`;
+  }
+  return media;
+}
+
 /** A live bundle offer's own photo and sticker by public id, with its file type (publication-media transformOfferMedia). */
 function offerPhotoMedia(offers: ReadonlyArray<Pick<PublishedOffer, "imageAssetId" | "imageContentType" | "stickerAssetId" | "stickerContentType">>, mediaBasePath: string): Record<string, string> {
   const media: Record<string, string> = {};
@@ -210,13 +224,20 @@ function offerPhotoMedia(offers: ReadonlyArray<Pick<PublishedOffer, "imageAssetI
   return media;
 }
 
-/** A bundle offer as the page reads it: its saved option groups become site option groups. */
-function siteBundleOffer(offer: Omit<SiteBundleOffer, "options"> & { options?: PublishedOffer["options"] }): SiteBundleOffer {
-  const { options, ...rest } = offer;
-  return { ...rest, ...(options ? { options: optionGroups(options) } : {}) };
+/**
+ * A bundle offer as the page reads it: its saved option groups become site option groups, and an Arabic page shows the
+ * owner's Arabic title and description where there are some (the page's own text otherwise). The page's scripts only ever
+ * see the one text, so the guest page carries nothing extra.
+ */
+function siteBundleOffer(offer: Omit<SiteBundleOffer, "options"> & Pick<PublishedOffer, "titleAr" | "descriptionAr"> & { options?: PublishedOffer["options"] }, language: "en" | "ar"): SiteBundleOffer {
+  const { options, titleAr, descriptionAr, title, description, ...rest } = offer;
+  const shownTitle = language === "ar" ? titleAr?.trim() || title : title;
+  const shownDescription = language === "ar" ? descriptionAr?.trim() || description : description;
+  return { ...rest, ...(shownTitle ? { title: shownTitle } : {}), ...(shownDescription ? { description: shownDescription } : {}), ...(options ? { options: optionGroups(options) } : {}) };
 }
 
-function optionGroups(options: unknown): SiteOptionGroup[] {
+/** The catalog's option groups as the guest page reads them (also the server's order pricing, domain/order-pricing.ts). */
+export function optionGroups(options: unknown): SiteOptionGroup[] {
   if (!Array.isArray(options)) return [];
   return options.flatMap((item, index) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];

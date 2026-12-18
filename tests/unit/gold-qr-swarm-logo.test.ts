@@ -1,0 +1,69 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+/**
+ * The N mark in the swarm QR (vendor gold-qr-swarm.js) keeps its gold unless a caller passes inkLogo, which paints it in
+ * the code's own gradient (owner, Dec 15: a café's own palette, readable on the paper like the code itself).
+ */
+const SOURCE = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/assets/vendor/gold-qr-swarm.js", import.meta.url), "utf8");
+const LOGO_GOLD = "#76551D";
+
+function load() {
+  const gradients: Array<{ at: number[]; stops: Array<[number, string]> }> = [];
+  const context = () => new Proxy({}, {
+    get: (_target, key) => key === "createLinearGradient"
+      ? (...at: number[]) => { const gradient = { at, stops: [] as Array<[number, string]>, addColorStop: (o: number, c: string) => gradient.stops.push([o, c]) }; gradients.push(gradient); return gradient; }
+      : key === "getImageData" ? () => ({ data: new Uint8ClampedArray(4) }) : () => undefined,
+    set: () => true,
+  });
+  const canvas = (qr?: string) => ({ getContext: context, closest: (sel: string) => (sel === "[data-qr]" && qr ? { dataset: { qr } } : null), style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, removeAttribute() {}, width: 0, height: 0 });
+  const sandbox: Record<string, unknown> = {
+    document: { createElement: canvas }, Path2D: class { addPath() {} roundRect() {} rect() {} moveTo() {} lineTo() {} arc() {} closePath() {} }, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
+    window: { matchMedia: () => ({ matches: false }), devicePixelRatio: 1 }, DOMMatrix: class {}, TextEncoder, Math, Uint8Array, Float64Array, Int32Array, Uint8ClampedArray,
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(SOURCE, sandbox);
+  const swarm = sandbox.GoldQrSwarm as { mountGoldQrSwarm: (canvas: unknown, options: object) => { update: (o: object) => void } };
+  return { gradients, mount: (options: object, qr?: string) => swarm.mountGoldQrSwarm(canvas(qr), { value: "https://nextap.services/b/cafe", size: 240, shown: true, ...options }) };
+}
+
+/** The logo's own gradients are drawn in its 413 x 322 box (x1 113.9 or -7). */
+const logoStops = (gradients: ReturnType<typeof load>["gradients"]) => gradients.filter((g) => g.at[0] === 113.9 || g.at[0] === -7).map((g) => g.stops);
+
+describe("swarm QR logo colours", () => {
+  const ink = { angle: Math.PI / 4, stops: [[0, "#123456"], [0.5, "#0b2035"], [1, "#123456"]] };
+
+  it("keeps the gold N mark by default, also with a gradient for the modules", () => {
+    const { gradients, mount } = load();
+    mount({ gradient: ink });
+    const logo = logoStops(gradients);
+    expect(logo.length).toBeGreaterThan(0);
+    for (const stops of logo) expect(stops[0]).toEqual([0, LOGO_GOLD]);
+  });
+
+  it("paints the N mark in the code's own gradient with inkLogo, and goes back to gold without it", () => {
+    const { gradients, mount } = load();
+    const qr = mount({ gradient: ink, inkLogo: true });
+    const logo = logoStops(gradients);
+    expect(logo.length).toBeGreaterThan(0);
+    for (const stops of logo) expect(stops).toEqual(ink.stops);
+    gradients.length = 0;
+    qr.update({ inkLogo: false, value: "https://nextap.services/b/cafe-2" });
+    const again = logoStops(gradients);
+    expect(again.length).toBeGreaterThan(0);
+    for (const stops of again) expect(stops[0]).toEqual([0, LOGO_GOLD]);
+  });
+
+  it("takes its colours, N mark included, from the nearest data-qr box when the caller gives no gradient (the guest page's Wi-Fi card)", () => {
+    const { gradients, mount } = load();
+    mount({}, "#f2b33d,#f8f4ec,#f2b33d");
+    const logo = logoStops(gradients);
+    expect(logo.length).toBeGreaterThan(0);
+    for (const stops of logo) expect(stops).toEqual([[0, "#f2b33d"], [0.5, "#f8f4ec"], [1, "#f2b33d"]]);
+    // a caller's own gradient wins over the box
+    const other = load();
+    other.mount({ gradient: ink }, "#f2b33d,#f8f4ec,#f2b33d");
+    for (const stops of logoStops(other.gradients)) expect(stops[0]).toEqual([0, LOGO_GOLD]);
+  });
+});

@@ -1,0 +1,102 @@
+# Review of the customer page on slow 3G and a weak CPU (tests/perf-3g/INDEX.md), run on GitHub's machines because the
+# cloud session has no browser (owner's choice for j10 branches, 2026-12-17). Runs only on a push to j10-perf-3g whose
+# commit message holds [perf-run] (all profiles) or [perf-smoke] (control profile only); other pushes run nothing. Uses no
+# secret, deploys nothing, touches no staging or Cloudflare resource, changes no product code. One Playwright run at a
+# time: weak (Slow 3G + 6x CPU), control (no throttling), mid (Slow 3G + 4x CPU, loads only), then the weak journey again
+# with video. Results: a check run named "3G review" on the commit and the artifacts perf-3g-results and perf-3g-videos.
+name: Perf 3G review
+
+on:
+  push:
+    branches: ["j10-perf-3g"]
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: perf-3g-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Customer page on slow 3G and a weak CPU
+    if: ${{ contains(github.event.head_commit.message, '[perf-run]') || contains(github.event.head_commit.message, '[perf-smoke]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+      - name: Machine
+        run: |
+          nproc; lscpu | grep -E 'Model name|^CPU\(s\)' || true; free -m
+          npx playwright --version
+      - name: Weak (Slow 3G + 6x CPU)
+        if: ${{ !contains(github.event.head_commit.message, '[perf-smoke]') }}
+        continue-on-error: true
+        timeout-minutes: 120
+        env: { PERF_PROFILE: weak, PERF_OUT: perf-out }
+        run: npx playwright test -c tests/perf-3g/playwright.config.mjs 2>&1 | tee perf-out-weak.log
+      - name: Control (no throttling)
+        continue-on-error: true
+        timeout-minutes: 60
+        env: { PERF_PROFILE: control, PERF_OUT: perf-out }
+        run: npx playwright test -c tests/perf-3g/playwright.config.mjs 2>&1 | tee perf-out-control.log
+      - name: Mid (Slow 3G + 4x CPU, loads only)
+        if: ${{ !contains(github.event.head_commit.message, '[perf-smoke]') }}
+        continue-on-error: true
+        timeout-minutes: 40
+        env: { PERF_PROFILE: mid, PERF_LOAD_ONLY: "1", PERF_OUT: perf-out }
+        run: npx playwright test -c tests/perf-3g/playwright.config.mjs 2>&1 | tee perf-out-mid.log
+      - name: Weak journey with video
+        if: ${{ !contains(github.event.head_commit.message, '[perf-smoke]') }}
+        continue-on-error: true
+        timeout-minutes: 90
+        env: { PERF_PROFILE: weak, PERF_RECORD: "1", PERF_OUT: perf-out }
+        run: npx playwright test -c tests/perf-3g/playwright.config.mjs 2>&1 | tee perf-out-rec.log
+      - name: Report
+        if: always()
+        run: |
+          mkdir -p perf-out; mv perf-out-*.log perf-out/ 2>/dev/null || true
+          node tests/perf-3g/report.mjs perf-out > /dev/null || echo "report failed"
+          [ -f perf-out/summary.md ] && head -c 60000 perf-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Post the summary as a check run
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const text = fs.existsSync("perf-out/summary.md") ? fs.readFileSync("perf-out/summary.md", "utf8") : "No summary was written.";
+            const logs = ["weak", "control", "mid", "rec"].map((n) => `perf-out/perf-out-${n}.log`).filter((f) => fs.existsSync(f)).map((f) => `## ${f}\n\`\`\`\n${fs.readFileSync(f, "utf8").split("\n").slice(-40).join("\n")}\n\`\`\``).join("\n");
+            fetch(`https://api.github.com/repos/${process.env.REPO}/check-runs`, {
+              method: "POST",
+              headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
+              body: JSON.stringify({ name: "3G review", head_sha: process.env.SHA, status: "completed", conclusion: "neutral",
+                output: { title: "Customer page on slow 3G and a weak CPU", summary: text.slice(0, 50000), text: logs.slice(0, 60000) } }),
+            }).then(async (response) => { if (!response.ok) { console.error(response.status, await response.text()); process.exit(1); } });
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-3g-results
+          path: |
+            perf-out
+            !perf-out/**/videos/**
+            !perf-out/**/pw-output/**
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-3g-videos
+          path: perf-out/**/videos/**
+          retention-days: 30

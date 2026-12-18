@@ -1,4 +1,5 @@
-// Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches): connect this browser, list, remove, and test ring.
+// Owner route screen for the pager devices of a page that runs in-store (a branch, or the main page with no branches): connect this browser, list, remove, and test ring;
+// below tier 4, when over the plan, it also shows the "Choose what to keep" card (../keep-within-plan.tsx).
 // Owns the pager device screen state and copy only; browser support checks and device API calls live in ../pager-devices.ts.
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/apps/shared/components/ui/badge";
@@ -37,6 +38,8 @@ import { LateMinutesChoice } from "../counter-ring/late-minutes-choice";
 import { OrderLimitsChoice } from "../counter-ring/order-limits-choice";
 import { FeatureLock, lockedTier, usePlanFeatures } from "../plan-features";
 import { ringCopy } from "../counter-ring/copy";
+import { KeepWithinPlan } from "../keep-within-plan";
+import { useTakesTableOrders } from "../table-orders";
 
 type Notice = { text: string; error: boolean };
 type Busy = "connect" | "remove" | "test" | "tables" | "device" | null;
@@ -78,6 +81,12 @@ const en = {
   ringFailed:
     "The test ring did not reach any connected device. Open the app on that phone, allow notifications, and connect it again.",
   ringUnavailable: "The test ring could not be sent. Try again in a moment.",
+  branchPages: "This business has branches, so the pager runs on each branch page. Open a branch to connect devices.",
+  editAccess: "You need edit access to this page.",
+  workerFailed: "The pager could not start on this phone. Reload the page and try again.",
+  subscriptionIncomplete: "This browser did not finish setting up alerts. Reload the page and try again.",
+  permissionDenied: "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
+  pushUnavailable: "This browser cannot receive pager alerts. Use a current Chrome, Edge, Firefox or Safari.",
 };
 
 const copy: Record<"en" | "ar", typeof en> = {
@@ -119,6 +128,12 @@ const copy: Record<"en" | "ar", typeof en> = {
     ringFailed:
       "لم يصل الجرس التجريبي إلى أي جهاز مرتبط. افتح التطبيق على الهاتف واسمح بالإشعارات ثم اربطه مرة أخرى.",
     ringUnavailable: "تعذر إرسال الجرس التجريبي. حاول مرة أخرى بعد قليل.",
+    branchPages: "لهذا النشاط فروع، لذلك يعمل الاستدعاء على صفحة كل فرع. افتح فرعًا لربط الأجهزة.",
+    editAccess: "تحتاج إلى صلاحية التعديل على هذه الصفحة.",
+    workerFailed: "تعذر تشغيل الاستدعاء على هذا الهاتف. أعد تحميل الصفحة وحاول مرة أخرى.",
+    subscriptionIncomplete: "لم يكمل المتصفح إعداد التنبيهات. أعد تحميل الصفحة وحاول مرة أخرى.",
+    permissionDenied: "الإشعارات محظورة لهذا الموقع. اسمح بها من إعدادات المتصفح ثم حاول مرة أخرى.",
+    pushUnavailable: "لا يستطيع هذا المتصفح استقبال تنبيهات الاستدعاء. استخدم إصدارًا حديثًا من Chrome أو Edge أو Firefox أو Safari.",
   },
 };
 
@@ -158,6 +173,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
   const staffLock = lockedTier(plan, "staffExtras");
   // Until the plan is read, the controls a plan may lock stay hidden (Dec 15: they flashed on a locked tier).
   const planLoading = plan === undefined;
+  // A page without on-site orders has no tables: no table count and no waiter sections (the cashier answers every order).
+  const tables = useTakesTableOrders(businessId, pageId);
 
   // Worker codes become readable sentences; anything else keeps its own message.
   function errorText(e: unknown) {
@@ -167,6 +184,8 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     if (code === "staff_unavailable") return t.ringUnavailable;
     if (code === "tables_out_of_range") return sectionCopy(locale).tablesOutOfRange(tableCount);
     if (code === "tables_invalid") return sectionCopy(locale).tablesInvalid;
+    const known: Record<string, string> = { pager_branch_pages: t.branchPages, pager_edit_access: t.editAccess, pager_worker_failed: t.workerFailed, pager_subscription_incomplete: t.subscriptionIncomplete, pager_permission_denied: t.permissionDenied, pager_push_unavailable: t.pushUnavailable };
+    if (code && known[code]) return known[code];
     return asError(e).message;
   }
   async function fetchDevices() {
@@ -279,7 +298,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
     if (devices === null) {
       return loadError ? (
         <ErrorState
-          error={{ code: "pager_devices_unavailable", message: loadError.message || t.loadFailed }}
+          error={{ code: "pager_devices_unavailable", message: errorText(loadError) || t.loadFailed }}
           onRetry={() => void reload()}
         />
       ) : null;
@@ -291,7 +310,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
       <div className="grid gap-2">
         {loadError && (
           <p role="alert" className="text-sm text-destructive">
-            {loadError.message}
+            {errorText(loadError)}
           </p>
         )}
         <ul className="grid">
@@ -304,7 +323,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
               >
                 <div className="grid min-w-0 flex-1 gap-1">
                   <DeviceSection locale={locale} device={device} index={index} tableCount={tableCount} busy={busy !== null}
-                    canEdit={!planLoading && ringLock === null} sections={staffLock === null}
+                    canEdit={!planLoading && ringLock === null} sections={staffLock === null && tables !== false}
                     onSave={(value) => changeDevice(device.id, value)} />
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{addedOn}</span>
@@ -326,7 +345,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             );
           })}
         </ul>
-        <SectionNote locale={locale} devices={devices} tableCount={tableCount} />
+        {tables !== false && <SectionNote locale={locale} devices={devices} tableCount={tableCount} />}
       </div>
     );
   }
@@ -345,6 +364,7 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
         </p>
       )}
       <div className="grid gap-4">
+        {!planLoading && staffLock !== null && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void fetchDevices()} />}
         <Frame title={t.thisBrowser}>
           <div className="grid justify-items-start gap-3">
             {support && supportText[support] && (
@@ -381,10 +401,10 @@ export default function PagerDevices({ businessId, pageId, locale }: ContextProp
             </>}
           </div>
         </Frame>}
-        <Frame title={sectionCopy(locale).tables}>
+        {tables === true && <Frame title={sectionCopy(locale).tables}>
           {planLoading ? null : staffLock !== null ? <FeatureLock feature="staffExtras" tier={staffLock} locale={locale} />
             : <TableCountForm locale={locale} tableCount={tableCount} busy={busy === "tables"} onSave={changeTableCount} />}
-        </Frame>
+        </Frame>}
         <Frame
           title={t.devices}
           action={!planLoading && ringLock === null &&

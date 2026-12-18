@@ -6,8 +6,8 @@
     const key = `nextap:cart:${data.catalog.pageId}`;
     const product = window.SiteCatalogData.embedded().PRODUCTS[0];
     if (!product || localStorage.getItem(key)) return;
-    const options = product.options.map((group) => ({ name: group.label, value: group.defaultId }));
-    const line = { productId: product.id, name: product.name, quantity: 1, options, priceMinor: Math.round(product.price * 100) };
+    // a pick for each required group, so the sample line is a valid one
+    const line = { productId: product.id, name: product.name, quantity: 1, options: product.options.filter((group) => group.required).map((group) => ({ name: group.label, value: group.choices[0].id })), priceMinor: Math.round(product.price * 100) };
     localStorage.setItem(key, JSON.stringify({ updatedAt: Date.now(), lines: [line] }));
     addEventListener('pagehide', () => localStorage.removeItem(key));
   })();

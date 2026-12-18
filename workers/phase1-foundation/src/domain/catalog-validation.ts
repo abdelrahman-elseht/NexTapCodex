@@ -1,20 +1,31 @@
 // Owns catalog input validation against a page's primary language; persistence stays in catalog.ts.
 import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
+import { validateSizeChart } from "./size-chart";
 import type { CatalogCategoryInput, CatalogProductInput } from "./catalog";
+
+/** A catalog holds at most 100 products. Routes call this on the raw body before their schema, so a 101st product answers
+ *  catalog_product_limit (which the owner editor explains) and not the schema's generic invalid_request. */
+export function assertCatalogProductCount(count: number): void {
+  if (count > 100) throw new DomainError("catalog_product_limit", 400);
+}
 
 export function validateCatalogInputForLanguage(
   input: { products: CatalogProductInput[]; categories?: CatalogCategoryInput[] }, language: "en" | "ar",
 ): void {
   const products = input.products;
   const categories = input.categories ?? [];
-  if (products.length > 100) throw new DomainError("catalog_product_limit", 400);
+  assertCatalogProductCount(products.length);
   const ids = new Set<string>();
   const codes = new Set<string>();
   const categoryIds = new Set<string>();
   for (const category of categories) {
     if (!category.id.trim() || categoryIds.has(category.id)) throw new DomainError("invalid_catalog_category", 400);
     validateLocalized(category.title, language, "invalid_catalog_localized_text", 200);
+    if (category.imageAssetId !== undefined && category.imageAssetId !== null &&
+      (typeof category.imageAssetId !== "string" || !category.imageAssetId.trim() || category.imageAssetId.length > MEDIA_ASSET_ID_MAX_LENGTH)) {
+      throw new DomainError("invalid_catalog_media", 400);
+    }
     categoryIds.add(category.id);
   }
   for (const product of products) {
@@ -128,7 +139,8 @@ export function validateDetails(details: unknown, language: "en" | "ar"): void {
   if (details === undefined) return;
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_details", 400);
   const record = details as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !["tags", "facts", "includes"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  if (record.sizeChart !== undefined) validateSizeChart(record.sizeChart);
   const localized = (value: unknown, max: number): boolean => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false;
     const item = value as Record<string, unknown>;

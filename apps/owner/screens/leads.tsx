@@ -164,7 +164,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           </DropdownMenu>
         </div>
         <label className="grid gap-1 text-sm">
-          {locale === "en" ? "From (UTC)" : "من (UTC)"}
+          {locale === "en" ? "From (UTC)" : "من (التوقيت العالمي UTC)"}
           <Input
             type="date"
             aria-label={
@@ -178,7 +178,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
           />
         </label>
         <label className="grid gap-1 text-sm">
-          {locale === "en" ? "Through (UTC)" : "إلى (UTC)"}
+          {locale === "en" ? "Through (UTC)" : "إلى (التوقيت العالمي UTC)"}
           <Input
             type="date"
             aria-label={
@@ -212,7 +212,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
         <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-5">
           {locale === "en"
             ? "Pick up to seven days (dates are in UTC). Only visitors of this page are listed."
-            : "اختر حتى سبعة أيام (التواريخ بتوقيت UTC). تظهر هنا زيارات هذه الصفحة فقط."}
+            : "اختر حتى سبعة أيام (التواريخ بالتوقيت العالمي UTC). تظهر هنا زيارات هذه الصفحة فقط."}
         </p>
       </div>
       {notice && (
@@ -222,7 +222,7 @@ export default function Leads({ businessId, pageId, locale }: ContextProps) {
       )}
       <Frame title={locale === "en" ? "Recent leads" : "العملاء الأحدث"}>
         {loading ? (
-          <LoadingState label="Loading leads" />
+          <LoadingState label={locale === "ar" ? "جارٍ تحميل العملاء المحتملين" : "Loading leads"} />
         ) : error ? (
           <ErrorState
             error={{ code: "leads_load_failed", message: error.message }}

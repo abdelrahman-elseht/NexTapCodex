@@ -46,10 +46,13 @@
   // live offers, all before service and tax: buy X get Y gives the cheapest units of the same items (or of freeIds) free or pct
   // off (buy 0: up to get units, every unit when get is 0); then order_off takes pct or amountMinor off what is left once the cart after item
   // offers reaches its minimum (each in turn, or only the biggest when charges.best); free delivery drops the delivery fee once the subtotal after offers reaches its minimum. deals lists
-  // what applied (the deal with its minor); hint is what is left to add for free delivery.
+  // what applied (the deal with its minor); hint is what is left to add for free delivery. An item offer's minimum counts the cart
+  // before item offers, or after the item offers before it when the owner ticked minAfterOffers (the page data lists those last,
+  // domain/order-deals.ts minAfterOffersLast, so every other item offer counts first). A line's priceMinor may be a fraction
+  // (a percentage offer's line total, rounded once, over its qty: cart.js minorOf); a line's total is rounded back to whole minor.
   const amounts = (lines, charges, modeId, now = new Date()) => {
     const live = liveDeals(charges?.deals, now, modeId), deals = [];
-    const gross = lines.reduce((sum, line) => sum + line.priceMinor * line.qty, 0);
+    const gross = lines.reduce((sum, line) => sum + Math.round(line.priceMinor * line.qty), 0);
     let off = 0, hint = 0;
     // one entry per unit (its line), cheapest first; a deal takes out only the units it uses: the ones it makes free and
     // the dearest ones that paid for them, so what is left still counts for the next deal
@@ -57,12 +60,13 @@
     const units = (ids) => pool.filter((unit) => ids.includes(unit.productId));
     const take = (deal, minor) => { if (minor > 0) { off += minor; deals.push({ ...deal, minor }); } };
     for (const deal of live) {
-      const { kind, buy, get, freeIds, pct } = deal, min = deal.minSubtotalMinor || 0;
-      if (kind === 'buy_get' && gross >= min) {
+      const { buy, get, freeIds, pct } = deal;
+      if (deal.kind === 'buy_get' && gross - (deal.minAfterOffers ? off : 0) >= (deal.minSubtotalMinor || 0)) {
         const got = units(freeIds || deal.productIds), paid = freeIds ? units(deal.productIds) : got;
         const k = Math.floor(paid.length / (freeIds ? buy : buy + get)), free = got.slice(0, buy ? k * get : get || got.length);
         [...free, ...paid.reverse().slice(0, k * buy)].map((unit) => pool.splice(pool.indexOf(unit), 1));
-        take(deal, free.reduce((sum, unit) => sum + Math.round(unit.priceMinor * (pct || 100) / 100), 0));
+        // the percentage is rounded once over the free units' sum, not per unit (20 x 20.05 at 50% is 200.50, not 200.60)
+        take(deal, Math.round(free.reduce((sum, unit) => sum + unit.priceMinor, 0) * (pct || 100) / 100));
       }
     }
     // every whole-order minimum is checked against the cart after item offers (what the guest sees), not after earlier discounts
@@ -73,7 +77,7 @@
     }
     take(...best);
     const computed = profileCartRouting.calculateOrderCharges(
-      [...lines.map((line) => ({ amountMinor: line.priceMinor, quantity: line.qty })), ...(off ? [{ amountMinor: -off }] : [])],
+      [...lines.map((line) => ({ amountMinor: Math.round(line.priceMinor * line.qty) })), ...(off ? [{ amountMinor: -off }] : [])],
       chargeSettings(charges, modeId),
     );
     const fee = modeId === 'delivery' ? computed.deliveryFeeMinor : 0;

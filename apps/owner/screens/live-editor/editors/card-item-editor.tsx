@@ -1,4 +1,5 @@
-// Owns the card editor for service items: photo, name, price, optional description, and the back of the card (title and bullet points).
+// Owns the card editor for service items: photo, name, price, optional description, the back of the card (title and bullet
+// points) and the card's own Book now button (its text and where it sends the guest, cta-fields.tsx).
 // Excludes add and delete (the dialog footer owns them) and the field rules (validation.ts). Top picks are the catalog offers (offers-editor.tsx).
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -11,6 +12,11 @@ import { TEXT_LIMITS, MAX_SERVICE_BULLETS } from "../text-limits";
 import { AutoTextarea, Field } from "./controls";
 import { cardPrice, cardPriceAmount, pageCurrency } from "./currency";
 import { PhotoPicker } from "./photo-picker";
+import { SITE_MESSAGE_DEFAULTS } from "@/workers/phase1-foundation/src/profile-ui/site/site-messages";
+import { businessTypeBookNowMessage } from "@/workers/phase1-foundation/src/domain/business-type-wording";
+import { CtaFields } from "./cta-fields";
+import { MAX_CTA_LABEL_LENGTH, actionLabelProblem, withCtaPart, type ProfileCta } from "./cta";
+import { labelDefault } from "./page-labels";
 import type { EditorProps } from "./types";
 
 
@@ -21,6 +27,7 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
   const currency = pageCurrency(model);
   const [showDescription, setShowDescription] = useState(() => Boolean(item?.description));
   const [showBack, setShowBack] = useState(() => Boolean(item?.detail || item?.points?.length));
+  const [showButton, setShowButton] = useState(() => Boolean(item?.actionLabel || item?.cta));
   if (index === null || !item) return null;
 
   const service = item;
@@ -34,6 +41,11 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
     while (next.length && !next[next.length - 1]) next.pop();
     patch({ points: next });
   };
+  const language = model.language;
+  const cta = service.cta as ProfileCta | undefined;
+  const pageMessage = (model.visitorMessages as { bookNow?: string } | undefined)?.bookNow?.trim() || businessTypeBookNowMessage(ctx.presetId, language) || SITE_MESSAGE_DEFAULTS[language].bookNow;
+  const pageButton = (model.labels as { bookNow?: string } | undefined)?.bookNow?.trim() || labelDefault("bookNow", language, ctx.presetId);
+  const labelProblem = actionLabelProblem(service.actionLabel, locale);
 
   return (
     <div className="grid gap-5">
@@ -135,6 +147,38 @@ export function CardItemEditor({ section, ctx, model, index, onChange }: EditorP
                 />
               </Field>
             ))}
+          </div>
+        )}
+      </div>
+      <div className="grid gap-2">
+        <button
+          type="button"
+          aria-expanded={showButton}
+          onClick={() => setShowButton((value) => !value)}
+          className="flex min-h-11 items-center justify-between rounded-lg text-start text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {pick(locale, "Book now button (optional)", "زر الحجز (اختياري)")}
+          <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", showButton && "rotate-180")} />
+        </button>
+        {showButton && (
+          <div className="grid gap-5">
+            <Field id="card-service-button" label={pick(locale, "Button text", "نص الزر")}
+              counter={{ value: service.actionLabel ?? "", max: MAX_CTA_LABEL_LENGTH }} {...(labelProblem ? { error: labelProblem } : {})}>
+              <Input
+                id="card-service-button"
+                dir={language === "ar" ? "rtl" : "ltr"}
+                lang={language}
+                className="h-11 text-base"
+                autoComplete="off"
+                value={service.actionLabel ?? ""}
+                placeholder={pageButton}
+                onChange={(event) => patch({ actionLabel: event.target.value || undefined })}
+              />
+            </Field>
+            <CtaFields locale={locale} model={model} kind="service" idPrefix="card-service-cta"
+              cta={cta} onCta={(next) => patch({ cta: next })}
+              message={cta?.message ?? ""} onMessage={(text) => patch({ cta: withCtaPart(cta, "message", text) })}
+              messageDefault={pageMessage} sample={service} />
           </div>
         )}
       </div>

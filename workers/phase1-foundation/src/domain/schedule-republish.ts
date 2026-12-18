@@ -13,7 +13,7 @@ export async function isScheduleLive(db: PublicationEnv["DB"], scope: { pageId: 
 }
 
 /** Republishes the page without the cancelled schedule. Like a timed schedule start or end, it publishes the page's
- *  current content. A page that was never published has nothing live to change, so it is left alone. */
+ *  live content, never the owner's unpublished draft (job 7 item 2). A page that was never published is left alone. */
 export async function republishAfterScheduleCancel(env: PublicationEnv, input: {
   businessId: string; pageId: string; actorId: string; idempotencyKey: string;
 }): Promise<PublicationResult | null> {
@@ -24,7 +24,7 @@ export async function republishAfterScheduleCancel(env: PublicationEnv, input: {
  *  at once. Null for a page that was never published. `step` keeps each caller's idempotency keys apart. */
 export async function republishLivePage(env: PublicationEnv, input: {
   businessId: string; pageId: string; actorId: string; idempotencyKey: string;
-}, step: string): Promise<PublicationResult | null> {
+}, step: string, auditOperation?: "publication.activate" | "publication.plan_tier_republish"): Promise<PublicationResult | null> {
   const page = await env.DB.prepare(`SELECT draft_revision, publication_version FROM business_pages
     WHERE id = ? AND business_id = ? AND deleted_at IS NULL`)
     .bind(input.pageId, input.businessId).first<{ draft_revision: number; publication_version: number }>();
@@ -32,5 +32,5 @@ export async function republishLivePage(env: PublicationEnv, input: {
   if (page.publication_version < 1) return null;
   const key = `${input.idempotencyKey}:${step}`;
   return publishPage(env, { businessId: input.businessId, pageId: input.pageId, actorId: input.actorId,
-    expectedDraftRevision: page.draft_revision, operationId: key, idempotencyKey: key });
+    expectedDraftRevision: page.draft_revision, operationId: key, idempotencyKey: key, source: "live", ...(auditOperation ? { auditOperation } : {}) });
 }

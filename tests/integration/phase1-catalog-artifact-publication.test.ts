@@ -124,7 +124,7 @@ describe("selective catalog artifact publication", () => {
     expect((await env.PUBLIC_OUTPUT.list({ prefix: "catalogs/catalog-page/" })).objects.map((object) => object.key))
       .toContain(second.artifactKey);
     const stableRef = await env.PUBLIC_OUTPUT.get("catalogs/catalog-page/current.json");
-    expect(stableRef?.httpMetadata?.cacheControl).toBe("public, max-age=60, s-maxage=60");
+    expect(stableRef?.httpMetadata?.cacheControl).toBe("public, max-age=60, s-maxage=86400");
     expect(JSON.parse(await stableRef!.text())).toMatchObject({ revision: 3, artifactKey: second.artifactKey, sha256: second.sha256 });
 
     const rollback = await app.request("/admin/businesses/catalog-business/pages/catalog-page/catalog/rollback", { method: "POST", headers,

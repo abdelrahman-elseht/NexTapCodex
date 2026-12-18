@@ -1,7 +1,7 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
 import { sha256Hex } from "./digests";
-import { getEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, getEntitlements } from "./entitlements";
 import { validateCompressedImage, validateShareJpeg, type VerifiedImage } from "./image-processing";
 import { validMediaPreview } from "./media-preview";
 import { verifyR2Object } from "./operations";
@@ -220,7 +220,7 @@ export async function addPageMediaReference(
       SELECT 1 FROM businesses b WHERE b.id = ? AND b.plan_tier = ?
     ) AND (
       EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ? AND reference_key = ?)
-      OR ? IS NULL OR (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) < ?
+      OR ? IS NULL OR (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL}) < ?
     ) ON CONFLICT DO NOTHING`)
     .bind(scope.pageId, assetId, referenceKey, now, scope.businessId, business?.plan_tier,
       scope.pageId, assetId, referenceKey, imageLimit, scope.pageId, imageLimit).run();
@@ -245,7 +245,7 @@ export async function removePageMediaReference(
 }
 
 export async function countDistinctPageImages(db: D1Database, pageId: string): Promise<number> {
-  const result = await db.prepare("SELECT COUNT(DISTINCT media_asset_id) AS count FROM page_media_references WHERE page_id = ?")
+  const result = await db.prepare(`SELECT COUNT(DISTINCT media_asset_id) AS count FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL}`)
     .bind(pageId).first<{ count: number }>();
   return result?.count ?? 0;
 }

@@ -7,6 +7,8 @@ import { siteBodyOverlaysMarkup } from "./site-body-overlays";
 import { siteBodyProfileRawMarkup } from "./site-body-profile-raw";
 import { sitePreloaderMarkup } from "./site-body-preloader";
 import { sitePageColor } from "./site-page-color";
+import { sitePalette, type SitePalette } from "./site-palette";
+import { siteTemplateMarkup } from "./site-template";
 import { appFitScript, renderSiteProfileBody } from "./site-body-profile";
 import { tapBeaconScript } from "./site-tap-beacon";
 import type { BusinessProfileViewModel } from "../profile-view-model";
@@ -22,8 +24,15 @@ import { publicMarks, type EditorMarks } from "./site-editor-marks";
 import { SITE_COPY_AR, localizeStaticMarkup, siteCopy, type SiteCopyLanguage } from "./site-copy";
 import { siteMessages } from "./site-messages";
 import { siteShareMetaTags } from "./site-share-meta";
+import { siteDataVersion } from "./site-version";
 import { siteFirstScreenPreloads, siteRevealPreloads } from "./site-reveal-preloads";
 import { DEFAULT_PAGE_CURRENCY, PAGE_CURRENCIES, isPageCurrency } from "../../domain/profile-visitor-settings";
+import { labelCopy, type LabelGroup } from "../../domain/profile-labels";
+import { takesTableOrders } from "../../domain/profile-presentation";
+import { BUILT_IN_SEARCH_PLACEHOLDER, businessTypeSearch, withBusinessTypeWording } from "../../domain/business-type-wording";
+
+/** The renamed words the page's scripts and its static overlay screens use; titles and home buttons are in the server markup. */
+const SCRIPT_LABEL_GROUPS: readonly LabelGroup[] = ["menu", "cart"];
 
 const siteAssetBase = "/profile-assets/site";
 
@@ -64,8 +73,8 @@ const siteDataFixtureEn: SiteData = {
 // (site-preloader-style.ts), so its letters play from the first paint; only the panels' opening waits for site.css (the gate).
 // The page colour (site-page-color.ts) is on the html tag itself, in the first bytes, and again in this style, so a reload in
 // any browser shows that colour, never white, from its first paint until the page is styled (site.css sets the same).
-const firstPaintGate = '<style>html { background: ' + sitePageColor + '; } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
-  + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: ' + sitePageColor + '; }'
+const firstPaintGate = '<style>html { background: var(--primary, ' + sitePageColor + '); } :where(body > :not(#preloader)) { visibility: var(--app-css, hidden); }'
+  + '#preloader { position: fixed; inset: 0; z-index: 1000; background-color: var(--primary, ' + sitePageColor + '); }'
   + 'html[data-loading] body > :not(#preloader) { opacity: 0 !important; }'
   + '#preloader[hidden] { display: none; }</style>';
 
@@ -96,7 +105,7 @@ const selfHostedFontPreloads = preloadedFonts.map((href) => `<link rel="preload"
 const selfHostedFontLinks = [...selfHostedFontPreloads, `<link rel="stylesheet" href="${selfHostedFontsCss}">`];
 const selfHostedFontSheet = `<link rel="stylesheet" href="${selfHostedFontsCss}">`;
 // Arabic pages use Tajawal (the repo's profile font, with Arabic and Latin ranges) for all text, so only its two faces load.
-const arabicFontLinks = ["/profile-assets/fonts/tajawal-400-500.454b613ecb352497.woff2", "/profile-assets/fonts/tajawal-600-700.af75b068ceb5b62b.woff2"]
+const arabicFontLinks = ["/profile-assets/fonts/tajawal-400-500.65d457016b34bfa0.woff2", "/profile-assets/fonts/tajawal-600-700.dc3ac11aa47eef22.woff2"]
   .map((href) => `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`);
 const arabicStylesheet = `${siteAssetBase}/site-rtl.css`;
 
@@ -132,24 +141,29 @@ interface ShellOptions {
   fontSheetInBody?: boolean;
   /** Head scripts; the bundled demo page passes none (flow-number is the first part of its bundle). */
   head?: string[];
+  /** The café's colours (site-palette.ts); the template's own when absent. */
+  palette?: SitePalette;
+  templateVars?: string;
+  templateStyle?: string;
 }
 
-function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts }: ShellOptions): string {
+function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontLinks, revealPreloads = [], firstScreenPreload = [], scripts, language = "en", editor = false, htmlAttrs = "", deferScripts = false, fontSheetInBody = false, head = headScripts, palette = sitePalette(null), templateVars = "", templateStyle = "" }: ShellOptions): string {
   const rtl = language === "ar";
   // The page scripts sit at the end of the body, after the embedded site data (about 100 KB in), so the browser met them only
   // when the whole page had arrived; a preload in the head starts them with the first bytes (they still run in order, after parsing).
   const firstViewPreloads = deferScripts ? scripts.map((name) => `<link rel="preload" href="${scriptHref(name)}" as="script" fetchpriority="high">`) : [];
   return [
     "<!DOCTYPE html>",
-    `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${sitePageColor}">`,
+    `<html lang="${language}"${rtl ? ' dir="rtl"' : ""}${editor ? ' data-nextap-editor="true"' : ""}${htmlAttrs} style="background-color:${palette.pageColor}${palette.vars ? ";" + palette.vars : ""}${templateVars ? ";" + templateVars : ""}">`,
     "<head>",
     '<meta charset="UTF-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">',
     // Browser bars in the page colour (--primary in site.css): Chrome on Android and Safari before iOS 26 read this.
-    `<meta name="theme-color" content="${sitePageColor}">`,
+    `<meta name="theme-color" content="${palette.pageColor}">`,
     `<title>${title}</title>`,
     ...shareMeta,
     firstPaintGate,
+    ...(palette.css ? [palette.css] : []),
     // The two stylesheets sit in the body (about 16 KB in) and block the first paint, so they are asked for before the fonts and photos: on a
     // 3G line six requests run at a time, and the stylesheet found later waited a round trip (2 s) behind the preloads.
     ...(fontSheetInBody ? [`<link rel="preload" href="${selfHostedFontsCss}" as="style">`] : []),
@@ -164,7 +178,7 @@ function documentShell({ title, shareMeta = [], bodyClass, body, siteData, fontL
     ...head.map(deferScripts ? deferScriptTag : scriptTag),
     "</head>",
     `<body${bodyClass}>`,
-    body.replace('<!-- site stylesheet -->', `${fontSheetInBody ? selfHostedFontSheet : ""}<link rel="stylesheet" href="${siteAssetBase}/site.css">`),
+    body.replace('<!-- site stylesheet -->', `${fontSheetInBody ? selfHostedFontSheet : ""}<link rel="stylesheet" href="${siteAssetBase}/site.css">${templateStyle}`),
     renderSiteDataScript(siteData),
     ...scripts.map(deferScripts ? deferScriptTag : scriptTag),
     "</body>",
@@ -179,14 +193,19 @@ export function siteDataForProfile(model: BusinessProfileViewModel, catalog?: Pu
   // The demo catalog carries both languages on both pages, as a published catalog does, so a cart saved on one page
   // still counts on the other (the cart matches a saved option by the other language's label).
   const base = language === "ar" ? siteDataFixtureAr : siteDataFixtureEn;
-  const copy = language === "ar" ? SITE_COPY_AR : {};
+  // The page's scripts look up the menu and cart words here; the owner's renamed ones win (domain/profile-labels.ts).
+  const ownCopy = labelCopy(model.labels, SCRIPT_LABEL_GROUPS);
+  const copy = Object.keys(ownCopy).length ? { ...(language === "ar" ? SITE_COPY_AR : {}), ...ownCopy } : language === "ar" ? SITE_COPY_AR : {};
   const page = sitePageData(model);
   const settings = siteCartSettings(model);
+  // The waiter page reads table orders only: a page without them (a shop, a salon, on-site switched off) has none, and
+  // its pager is answered by the cashier alone; a "general" page keeps it as before types (takesTableOrders).
+  const tableOrders = takesTableOrders(model.presentation?.preset.id, settings.orderModes.some((mode) => mode.id === "dine_in"));
   // The business's own currency (EGP when the owner has not chosen one), shown in the page language; never the demo's.
   const currencyCode = isPageCurrency(model.currency) ? model.currency : DEFAULT_PAGE_CURRENCY;
-  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}), ...(model.waiterScan ? { waiter: 1 as const } : {}) };
+  const owner = { currency: PAGE_CURRENCIES[currencyCode][language], currencyCode, messages: siteMessages(language, model.visitorMessages), ...(model.loyalty ? { loyalty: model.loyalty } : {}), ...(model.waiterScan && tableOrders ? { waiter: 1 as const } : {}) };
   if (catalog === undefined) return { ...base, language, copy, settings, page, publicPageSlug, ...owner };
-  return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug, ...owner };
+  return { ...base, ...siteCatalogData(catalog, model.liveOffers, model.mediaBasePath, language), ...(model.catalogMedia ? { media: model.catalogMedia } : {}), language, copy, settings, page, publicPageSlug, ...owner };
 }
 
 /** Editor markers on the static cart screens (their contents are rendered by cart.js). */
@@ -197,7 +216,12 @@ function editorOverlays(overlays: string): string {
 }
 
 /** pageUrl: the page's own absolute https address (its /b/<slug> URL), used for the link preview's og:url and absolute og:image. */
-export function renderSitePage(model: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null } = {}): string {
+export function renderSitePage(input: BusinessProfileViewModel, options: { editor?: boolean; siteData?: SiteData; catalog?: PublishedCatalog | null; publicPageSlug?: string | null; scriptBundle?: boolean; pageUrl?: string | null; version?: boolean; siteTemplateId?: string | null } = {}): string {
+  // The business type's wording (titles, buttons, Book now message) fills what the owner left unset (business-type-wording.ts).
+  const presetId = input.presentation?.preset.id;
+  const typed = withBusinessTypeWording(input, presetId);
+  // The page's own address also fills the {link} placeholder of a Book now message (site-cta.ts).
+  const model = options.pageUrl && !typed.pageUrl ? { ...typed, pageUrl: options.pageUrl } : typed;
   const editor = options.editor === true;
   const bundle = options.scriptBundle === true && !editor;
   const language: SiteCopyLanguage = model.language === "ar" ? "ar" : "en";
@@ -210,13 +234,33 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
   const marks: EditorMarks = samples ? { on: true, samples: samples.sections, hidden: new Set() } : publicMarks;
   const sampleCatalog = editor && catalogEnabled && !(options.catalog?.products.length);
   const catalogLabel = language === "ar" ? `${model.businessName} ${copy("Catalog")}` : `${model.businessName} catalog`;
-  let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
+  const search = businessTypeSearch(presetId, language);
+  const overlayCopy = { ...(search ? { [BUILT_IN_SEARCH_PLACEHOLDER]: search } : {}), ...labelCopy(model.labels, SCRIPT_LABEL_GROUPS) };
+  let overlays = localizeStaticMarkup(siteBodyOverlaysMarkup, language, overlayCopy).replace('aria-label="Northside Coffee catalog"', `aria-label="${escapeHtml(catalogLabel)}"`);
   if (editor) overlays = editorOverlays(overlays);
   if (!catalogEnabled) overlays = overlays.replace('<div class="page" id="page-catalog">', '<div class="page" id="page-catalog" hidden>')
     .replace('<button class="tab" type="button" data-index="1"', '<button class="tab" type="button" hidden data-index="1"');
   if (!cartEnabled) overlays = overlays.replace('<div class="page" id="page-cart">', '<div class="page" id="page-cart" hidden>')
     .replace('<button class="tab" type="button" data-index="2"', '<button class="tab" type="button" hidden data-index="2"');
-  const siteData = options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
+  // A one-page business (no catalog, so no cart either) has nothing to switch to, so the bottom navigation goes (owner, Dec 17).
+  if (!catalogEnabled) overlays = overlays.replace('<nav class="tabbar"', '<nav hidden class="tabbar"');
+  const template = siteTemplateMarkup(options.siteTemplateId);
+  const palette = template.id !== "classic"
+    ? sitePalette({ primary: template.colors.main, secondary: template.colors.accent })
+    : sitePalette(model.presentation?.palette);
+  const builtData = options.siteData ?? (sampleCatalog ? siteDataForProfile(pageModel, undefined, options.publicPageSlug ?? null) : siteDataForProfile(pageModel, options.catalog, options.publicPageSlug ?? null));
+  // A café on its own palette (owner, Dec 15): the Wi-Fi QR is drawn in its colours, N mark included (data-qr, read by
+  // gold-qr-swarm.js), so the page leaves out the stored SVG, which the owner app draws in NexTap's gold.
+  let siteData = builtData;
+  if (palette.wifiQr) {
+    overlays = overlays.replace('id="wifi-qr"', `id="wifi-qr" data-qr="${palette.wifiQr}"`);
+    const wifi = builtData.page?.wifi;
+    if (builtData.page && wifi?.qrSvgPath !== undefined) {
+      const drawn = { ...wifi };
+      delete drawn.qrSvgPath;
+      siteData = { ...builtData, page: { ...builtData.page, wifi: drawn } };
+    }
+  }
   const profileTitle = language === "ar" ? copy("Profile") : "Profile";
   return documentShell({
     title: `${escapeHtml(model.businessName)} – ${profileTitle}`,
@@ -224,8 +268,9 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     bodyClass: "",
     body: renderSiteProfileBody(pageModel, { preloader: !editor, marks }) + overlays
       + tapBeaconScript(pageModel.analyticsPageId, pageModel.analyticsEnabled, editor),
-    siteData,
-    fontLinks: language === "ar" ? arabicFontLinks : editor ? selfHostedFontLinks : selfHostedFontPreloads,
+    // A published page carries its menu version, the token of its `/v` file (site-version.ts); previews and demos do not.
+    siteData: options.version && !editor ? { ...siteData, v: siteDataVersion(JSON.stringify(siteData)) } : siteData,
+    fontLinks: language === "ar" ? [...arabicFontLinks, ...template.preloads] : editor ? selfHostedFontLinks : selfHostedFontPreloads.map((link) => template.replacePoppinsPreload ? link.replace(`${siteAssetBase}/fonts/poppins-basic-600.woff2`, `/profile-assets/fonts/templates/${template.replacePoppinsPreload}`) : link),
     ...(editor ? {} : { firstScreenPreload: siteFirstScreenPreloads(pageModel) }),
     ...(editor || !catalogEnabled ? {} : { revealPreloads: siteRevealPreloads(siteData) }),
     scripts: editor ? editorScripts : bundle ? [FIRST_VIEW_BUNDLE] : customerFirstViewScripts,
@@ -235,6 +280,9 @@ export function renderSitePage(model: BusinessProfileViewModel, options: { edito
     language,
     editor,
     htmlAttrs: sampleCatalog ? ' data-edit-sample-catalog="true"' : "",
+    palette,
+    templateVars: template.vars,
+    templateStyle: template.style,
   });
 }
 

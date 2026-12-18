@@ -2,6 +2,7 @@
    Base tokens follow the shadcn neutral palette; the status tokens below them are ReUI additions. Public profile pages do not use this file. */
 @import "tailwindcss";
 @source "../apps/shared/**/*.{ts,tsx}";
+/* Production builds replace the two lines above with each app's shipped code (apps/shared/tailwind-sources.ts). */
 
 /* Dark mode is never switched on (no code adds .dark), so its variables were removed to save CSS; dark: classes stay inert. */
 @custom-variant dark (&:is(.dark *));

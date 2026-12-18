@@ -1,0 +1,189 @@
+[
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/overview",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/overview",
+  "title": "Home",
+  "file": "owner-en-overview.jpg",
+  "h": 1086,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/pages",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/pages",
+  "title": "Northside Coffee",
+  "file": "owner-en-pages.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/catalog",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/catalog",
+  "title": "Products",
+  "file": "owner-en-catalog.jpg",
+  "h": 3244,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/order-history",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/order-history",
+  "title": "Order history",
+  "file": "owner-en-order-history.jpg",
+  "h": 882,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/loyalty",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/loyalty",
+  "title": "Loyalty stamps",
+  "file": "owner-en-loyalty.jpg",
+  "h": 3542,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/pager-devices",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/pager-devices",
+  "title": "Pager devices",
+  "file": "owner-en-pager-devices.jpg",
+  "h": 2154,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/share",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/share",
+  "title": "Share & QR code",
+  "file": "owner-en-share.jpg",
+  "h": 1010,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/schedules",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/schedules",
+  "title": "Planned changes",
+  "file": "owner-en-schedules.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/media",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/media",
+  "title": "Media",
+  "file": "owner-en-media.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/analytics",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/analytics",
+  "title": "Stats",
+  "file": "owner-en-analytics.jpg",
+  "h": 1079,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/leads",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/leads",
+  "title": "Wi-Fi sign-ups",
+  "file": "owner-en-leads.jpg",
+  "h": 1114,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/wifi",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/wifi",
+  "title": "Wi-Fi setup",
+  "file": "owner-en-wifi.jpg",
+  "h": 1099,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/requests",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/requests",
+  "title": "Change page link",
+  "file": "owner-en-requests.jpg",
+  "h": 962,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/collaborators",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/collaborators",
+  "title": "People & access",
+  "file": "owner-en-collaborators.jpg",
+  "h": 1202,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/usage",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/usage",
+  "title": "Plan & usage",
+  "file": "owner-en-usage.jpg",
+  "h": 1234,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/businesses/biz-test-001/pages/page-test-001/help",
+  "url": "http://127.0.0.1:5174/owner/businesses/biz-test-001/pages/page-test-001/help",
+  "title": "How to use",
+  "file": "owner-en-help.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ },
+ {
+  "app": "owner",
+  "lang": "en",
+  "route": "/owner/staff",
+  "url": "http://127.0.0.1:5174/owner/",
+  "title": "Who is at the counter?",
+  "file": "owner-en-owner_staff.jpg",
+  "h": 844,
+  "errs": [],
+  "overflow": []
+ }
+]

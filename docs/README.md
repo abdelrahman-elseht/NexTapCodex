@@ -41,7 +41,7 @@ The execution specifications below remain domain contracts and test inventories.
 
 ## Current decisions and evidence
 
-- [Owner-selected analytics and branch catalog publication](designs/OWNER_SELECTED_ANALYTICS_AND_BRANCH_CATALOG_PUBLICATION.md) records the approved GA4 Direct event shape, branch-scoped tracking caps/reports, and selective catalog publication design; implementation must first amend the conflicting PRD and Phase 4.5 contracts.
+- [Owner-selected analytics and branch catalog publication](designs/OWNER_SELECTED_ANALYTICS_AND_BRANCH_CATALOG_PUBLICATION.md): its selective catalog publication design still applies; its GA4 analytics part is history (GA4 was replaced on 2026-12-13 by NexTap's own tap counter, [execution plan](REBUILD_EXECUTION_PLAN.md) task 5).
 
 - [Profile delivery baseline and migration audit](research/LANDING_PAGE_CLOUDFLARE_MIGRATION_AUDIT.md)
 - [Profile feature, cost, and performance analysis](research/CLOUDFLARE_PROFILE_FEATURES_COST_AND_PERFORMANCE_20261114.md)

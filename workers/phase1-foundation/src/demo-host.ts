@@ -6,6 +6,7 @@
 // Excludes production: it refuses to run unless the Worker is in local test mode with DEMO_APP set, which no
 // production config has.
 export { OrderBookObject } from "./order-book-object";
+import { withFrameGuard } from "./security/request-guards";
 import app from "./index";
 import type { Env } from "./env";
 import type { ExecutionContext } from "@cloudflare/workers-types";
@@ -41,7 +42,7 @@ export default {
       return new Response("demo not configured", { status: 503 });
     }
     if (env.DEMO_APP === "owner" && isOwnerAppPage(request)) {
-      return env.ASSETS.fetch(new URL("/", request.url).toString()) as unknown as Response;
+      return withFrameGuard(await env.ASSETS.fetch(new URL("/", request.url).toString()) as unknown as Response);
     }
     return app.fetch(asDemoIdentity(request, env.DEMO_APP), env, context);
   },

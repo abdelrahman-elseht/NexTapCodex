@@ -78,6 +78,12 @@ describe("cart order helpers", () => {
     expect(helpers.amounts(lines, null, "pickup").totalMinor).toBe(1635);
   });
 
+  it("keeps the fractional discounted unit value for the rounded line total", () => {
+    expect(helpers.amounts([{ priceMinor: 1002.5, qty: 20 }], null, "pickup")).toMatchObject({ subtotalMinor: 20050, totalMinor: 20050 });
+    // a line total over a qty that does not divide it comes back whole (199998 / 90 * 90 is not 199998 in binary floats)
+    expect(helpers.amounts([{ priceMinor: 199998 / 90, qty: 90 }], { pickup: { taxPercent: 14 } }, "pickup")).toMatchObject({ subtotalMinor: 199998, totalMinor: 227998 });
+  });
+
   it("taxes a flat on-site service with the subtotal: 4.75 EGP plus a 1.14 service gives 6.71 EGP", () => {
     const flat = { onsite: { taxPercent: 14, serviceFeeMinor: 114 } };
     expect(helpers.amounts([{ priceMinor: 475, qty: 1 }], flat, "dine_in")).toMatchObject({ serviceMinor: 114, taxMinor: 82, totalMinor: 671 });
@@ -258,5 +264,13 @@ describe("site cart settings from the profile view model", () => {
   it("leaves out order types the presentation does not offer", () => {
     const model = { ...northsideDemoProfile, presentation: { preset: { fulfilmentModes: ["delivery", "pickup"] } } } as unknown as BusinessProfileViewModel;
     expect(siteCartSettings(model).orderModes.map((mode) => mode.id)).toEqual(["delivery", "pickup"]);
+  });
+
+  it("leaves out delivery and pickup without a WhatsApp link, since they are sent by WhatsApp (job 7)", () => {
+    const off = { ...northsideDemoProfile, contact: { ...northsideDemoProfile.contact, whatsapp: "" } } as BusinessProfileViewModel;
+    expect(siteCartSettings(off).orderModes.map((mode) => mode.id)).toEqual(["dine_in"]);
+    // with nothing else offered they stay, and the cart says there is no WhatsApp number yet
+    const remoteOnly = { ...off, presentation: { preset: { fulfilmentModes: ["delivery", "pickup"] } } } as unknown as BusinessProfileViewModel;
+    expect(siteCartSettings(remoteOnly).orderModes.map((mode) => mode.id)).toEqual(["delivery", "pickup"]);
   });
 });

@@ -6,17 +6,19 @@ export type PlanTier = "T1" | "T2" | "T3" | "T4";
 /**
  * What a tier gets (owner tier plan, Dec 14 2026). One list, read by the server, publication and the owner app.
  * T1 home page only; T2 menu, cart, offers, group orders and the waiter scan page (dine-in) with WhatsApp delivery and
- * pickup; T3 adds live orders to the cashier with the ring and the analytics pack, plus palette choice; T4 adds loyalty
- * and the staff extras (cashiers with PINs, waiter table sections, ringing on several phones, late badge, order limits).
+ * pickup; T3 adds live orders to the cashier with the ring (on one cashier phone with one cashier PIN and one manager PIN,
+ * owner 2026-12-16) and the analytics pack; T4 adds loyalty and the staff extras (more cashiers and waiters with PINs, waiter
+ * table sections, ringing on several phones, late badge, order limits). The palette is not a
+ * tier feature (owner decision 2026-12-15): the owner picks it once on any tier, then staff change it (domain/palettes.ts).
  */
 export const planFeatures = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack",
-  "palette", "loyalty", "staffExtras"] as const;
+  "loyalty", "staffExtras"] as const;
 export type PlanFeature = typeof planFeatures[number];
 
 /** The lowest tier that includes each feature; every tier above it has it too. */
 const featureFromTier: Record<PlanFeature, 1 | 2 | 3 | 4> = {
   catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2,
-  cashierRing: 3, analyticsPack: 3, palette: 3,
+  cashierRing: 3, analyticsPack: 3,
   loyalty: 4, staffExtras: 4,
 };
 
@@ -24,7 +26,6 @@ export interface PlanEntitlements {
   planTier: PlanTier;
   catalog: boolean;
   cart: boolean;
-  canChoosePalette: boolean;
   maxPageImages: number | null;
   features: Readonly<Record<PlanFeature, boolean>>;
 }
@@ -34,7 +35,7 @@ const imageLimits: Record<PlanTier, number | null> = { T1: 35, T2: 65, T3: 135, 
 function buildPlan(planTier: PlanTier): PlanEntitlements {
   const tier = Number(planTier.slice(1));
   const features = Object.freeze(Object.fromEntries(planFeatures.map((feature) => [feature, tier >= featureFromTier[feature]])) as Record<PlanFeature, boolean>);
-  return Object.freeze({ planTier, catalog: features.catalog, cart: features.cart, canChoosePalette: features.palette,
+  return Object.freeze({ planTier, catalog: features.catalog, cart: features.cart,
     maxPageImages: imageLimits[planTier], features });
 }
 
@@ -70,6 +71,24 @@ export async function requireBusinessFeature(db: D1Database, businessId: string,
   requireFeature(business.plan_tier, feature);
 }
 
+/** Brand images that never count toward the page image limit (owner 2026-12-15: "No, leave them out"). The references stay,
+ * so a logo or cover in use still can't be deleted; only the counts skip them. Same photo also used in a gallery still counts. */
+export const UNCOUNTED_IMAGE_KEYS = ["section:profile-view:root.logo", "section:profile-view:root.cover", "section:profile-view:root.footerLogo"] as const;
+/** SQL condition on page_media_references for rows that count toward the image limit. */
+export const COUNTED_IMAGE_SQL = `reference_key NOT IN (${UNCOUNTED_IMAGE_KEYS.map((key) => `'${key}'`).join(",")})`;
+
+/**
+ * A save over the page's image limit: refused only when it adds to the page's counted photos. A page already over its
+ * limit (after a move to a lower tier) can still save text, hours and swapped photos, but never gains one (job 7 item 3).
+ * after: the page's counted photos once the save lands.
+ */
+export async function assertImageLimit(db: D1Database, pageId: string, after: number, limit: number | null): Promise<void> {
+  if (limit === null || after <= limit) return;
+  const now = await db.prepare(`SELECT COUNT(DISTINCT media_asset_id) AS count FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL}`)
+    .bind(pageId).first<{ count: number }>();
+  if (after > (now?.count ?? 0)) throw new DomainError("image_count_limit_exceeded", 409);
+}
+
 export function getEntitlements(planTier: string | null | undefined): PlanEntitlements {
   if (!planTier || !Object.hasOwn(plans, planTier)) throw new DomainError("image_plan_unconfigured", 409);
   return plans[planTier as PlanTier];
@@ -82,11 +101,12 @@ export async function getBusinessEntitlements(db: D1Database, businessId: string
   return getEntitlements(business.plan_tier);
 }
 
+/** The plan and image use; imageUsage is the fullest page's distinct images, since the limit is per page (owner OK 2026-12-15). */
 export async function getBusinessPlanUsage(db: D1Database, businessId: string) {
   const row = await db.prepare(`SELECT b.plan_tier AS planTier,b.revision,
-      (SELECT COALESCE(SUM(page_usage.image_count),0) FROM (
+      (SELECT COALESCE(MAX(page_usage.image_count),0) FROM (
         SELECT r.page_id,COUNT(DISTINCT r.media_asset_id) AS image_count FROM page_media_references r
-        JOIN business_pages p ON p.id=r.page_id WHERE p.business_id=b.id GROUP BY r.page_id
+        JOIN business_pages p ON p.id=r.page_id WHERE p.business_id=b.id AND r.${COUNTED_IMAGE_SQL} GROUP BY r.page_id
       ) page_usage) AS imageUsage
     FROM businesses b WHERE b.id=? AND b.status='active'`).bind(businessId)
     .first<{ planTier: string | null; revision: number; imageUsage: number }>();

@@ -41,4 +41,4 @@ Stop merging into `release/staging` (deploys stop), then delete the two Workers,
 
 ## Local check
 
-`npm run build:apps`, `node scripts/build-staging-hosted.mjs`, `node scripts/build-staging-hosted.mjs --migrate --local`, then `npx wrangler dev --local --config .wrangler/staging-hosted/staff/wrangler.json`. `/health` answers `"environment":"staging"`, and every staff call answers 401, test headers included, because there is no Access token locally.
+`npm run build:apps`, `node scripts/build-staging-hosted.mjs`, `node scripts/build-staging-hosted.mjs --migrate --local`, then `npx wrangler dev --local --config .wrangler/staging-hosted/staff/wrangler.json`. `/health` answers `"environment":"staging"` with `publicDelivery` naming any missing public origin, zone or purge token (still HTTP 200 on staging; production answers 503), and every staff call answers 401, test headers included, because there is no Access token locally.

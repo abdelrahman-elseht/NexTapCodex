@@ -8,7 +8,7 @@ import { validateOrderDeals, type OrderDeal } from "../../workers/phase1-foundat
 import { demoOrderDeals } from "../../workers/phase1-foundation/src/profile-ui/demo-order-deals";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { siteDataFixture } from "../../workers/phase1-foundation/src/profile-ui/site/site-data-fixture";
-import { SHORTCUTS, dealOf, dealSentence, draftFromShortcut, draftOf } from "../../apps/owner/screens/live-editor/editors/order-deal-builder";
+import { SHORTCUTS, dealOf, dealSentence, draftFromShortcut, draftOf, savableDeals, sharedItemOffers } from "../../apps/owner/screens/live-editor/editors/order-deal-builder";
 
 const publicDir = new URL("../../workers/phase1-foundation/public/profile-assets/", import.meta.url);
 const context = createContext({ URL });
@@ -151,6 +151,52 @@ describe("the owner's offer builder", () => {
     expect(say({ id: "a", kind: "buy_get", on: true, productIds: ["cappuccino", "flat-white"], freeIds: ["cardamom-bun"], buy: 1, get: 1, days: [5, 6] }))
       .toBe("Buy 1 of Cappuccino or Flat white, get 1 of Bun free · Sat, Fri");
     expect(say({ id: "b", kind: "order_off", on: true, pct: 20, hours: [900, 1020], modes: ["pickup"] })).toBe("20% off the order · pickup only · 15:00 to 17:00");
-    expect(say({ id: "c", kind: "buy_get", on: true, productIds: ["cappuccino"], buy: 0, get: 0, pct: 15, minSubtotalMinor: 5000 })).toBe("Cappuccino at 15% off · orders over 50 EGP");
+    expect(say({ id: "c", kind: "buy_get", on: true, productIds: ["cappuccino"], buy: 0, get: 0, pct: 15, minSubtotalMinor: 5000 })).toBe("Cappuccino at 15% off · orders of 50 EGP or more");
+    expect(say({ id: "d", kind: "buy_get", on: true, productIds: ["cardamom-bun"], buy: 0, get: 1, minSubtotalMinor: 60_000, minAfterOffers: true }))
+      .toBe("1 × Bun free · orders of 600 EGP or more after other discounts");
+    // the minimum is "or more" in both languages: the cart applies it at exactly the amount (job 7 "over 200")
+    expect(dealSentence(draftOf({ id: "e", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 20_000 }), "ar", name, "ج.م"))
+      .toBe("خصم 10% على الطلب · للطلبات من 200 ج.م فأكثر");
+  });
+
+  it("warns on the later of two item offers that share items, the one the cart leaves short (job 7)", () => {
+    const happy: OrderDeal = { id: "happy", kind: "buy_get", on: true, productIds: ["cappuccino", "flat-white"], buy: 0, get: 0, pct: 20 };
+    const latte: OrderDeal = { id: "latte", kind: "buy_get", on: true, productIds: ["cappuccino"], buy: 0, get: 0, pct: 50 };
+    const bun: OrderDeal = { id: "bun", kind: "buy_get", on: true, productIds: ["cardamom-bun"], buy: 0, get: 0, pct: 10 };
+    const shared = sharedItemOffers([happy, latte, bun].map(draftOf));
+    expect([...shared.keys()]).toEqual(["latte"]);
+    expect(shared.get("latte")!.first.id).toBe("happy");
+    expect(shared.get("latte")!.itemIds).toEqual(["cappuccino"]);
+    // the cart agrees: with both on, the first takes the cappuccino and the later one gets nothing
+    const lines = [{ productId: "cappuccino", priceMinor: 10_000, qty: 1 }];
+    expect(cart.amounts(lines, { ...charges, deals: [happy, latte] }, "pickup", tue20).deals.map((entry) => entry.id)).toEqual(["happy"]);
+    // an offer counting its minimum after other discounts goes last, so it is the one warned about even when listed first
+    const after: OrderDeal = { ...latte, minSubtotalMinor: 1000, minAfterOffers: true };
+    expect([...sharedItemOffers([after, happy].map(draftOf)).keys()]).toEqual(["latte"]);
+    // an offer that is off, or a whole-order offer, warns nothing
+    expect(sharedItemOffers([happy, { ...latte, on: false }].map(draftOf)).size).toBe(0);
+    expect(sharedItemOffers([happy, { id: "o", kind: "order_off", on: true, pct: 10 } as OrderDeal].map(draftOf)).size).toBe(0);
+  });
+
+  it("keeps the after-other-discounts box only on an item offer with a minimum", () => {
+    const gift = { ...draftFromShortcut("free_gift", "x"), productIds: ["cardamom-bun"] };
+    expect(gift.minAfter).toBe(false);
+    expect(dealOf(gift, "en")).not.toHaveProperty("minAfterOffers");
+    const ticked = dealOf({ ...gift, minAfter: true }, "en");
+    expect(ticked).toMatchObject({ minSubtotalMinor: 40_000, minAfterOffers: true });
+    expect(draftOf(ticked as OrderDeal).minAfter).toBe(true);
+    expect(dealOf({ ...gift, minAfter: true, min: "" }, "en")).not.toHaveProperty("minAfterOffers");
+    expect(dealOf({ ...draftFromShortcut("order_pct", "x"), minAfter: true }, "en")).not.toHaveProperty("minAfterOffers");
+  });
+});
+
+describe("offers editor saving (job 7: Done dropped every offer after an unfinished one)", () => {
+  it("saves the finished offers and leaves out only the unfinished one", () => {
+    const first = { ...draftFromShortcut("order_pct", "a"), off: "10" };
+    const unfinished = draftFromShortcut("blank", "b");
+    const third = { ...draftFromShortcut("free_delivery", "c") };
+    const saved = savableDeals([first, unfinished, third].map((draft) => dealOf(draft, "en")));
+    expect(saved?.map((deal) => deal.id)).toEqual(["a", "c"]);
+    expect(savableDeals([dealOf(unfinished, "en")])).toEqual([]);
   });
 });

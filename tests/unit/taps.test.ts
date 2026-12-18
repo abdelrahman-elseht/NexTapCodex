@@ -27,10 +27,17 @@ describe("tap summary", () => {
     }
   });
 
-  it("writes one data point per button: page index, kind and id, taps", () => {
+  it("packs a summary into one data point, and a second only past 20 keys (owner OK 2026-12-15, cost)", () => {
     const points: unknown[] = [];
-    writeTapSummary({ writeDataPoint: (point: unknown) => points.push(point) } as never, { pageId: "page-1", taps: [{ kind: "a", id: "phone", count: 3 }] });
-    expect(points).toEqual([{ indexes: ["page-1"], blobs: ["a", "phone"], doubles: [3] }]);
+    const dataset = { writeDataPoint: (point: unknown) => points.push(point) } as never;
+    writeTapSummary(dataset, { pageId: "page-1", taps: [{ kind: "a", id: "phone", count: 3 }, { kind: "p", id: "prod-1", count: 2 }] });
+    expect(points).toEqual([{ indexes: ["page-1"], blobs: ["a/phone", "p/prod-1"], doubles: [3, 2] }]);
+    points.length = 0;
+    const taps = Array.from({ length: 24 }, (_, i) => ({ kind: "p" as const, id: `prod-${i}`, count: 1 }));
+    writeTapSummary(dataset, { pageId: "page-1", taps });
+    expect(points).toHaveLength(2);
+    expect((points[0] as { blobs: string[] }).blobs).toHaveLength(20);
+    expect(points[1]).toEqual({ indexes: ["page-1"], blobs: ["p/prod-20", "p/prod-21", "p/prod-22", "p/prod-23"], doubles: [1, 1, 1, 1] });
   });
 });
 
@@ -76,11 +83,14 @@ describe("rollup and report", () => {
   afterEach(async () => { await miniflare?.dispose(); });
 
   const env = () => ({ DB: db, TAPS_DATASET: "nextap_test_taps" });
-  function fakeQuery(rows: Array<Record<string, unknown>>, calls: Array<Record<string, string>>): TapQuery {
+  /** Old-layout rows (one key a point) answer the legacy query; packed rows answer the slot queries by slot. */
+  function fakeQuery(rows: Array<Record<string, unknown>>, calls: Array<Record<string, string>>, slots: Array<Array<Record<string, unknown>>> = [], sql: string[] = []): TapQuery {
     return async (query, params) => {
       expect(query).toContain('FROM events.analyticsEngine."nextap_test_taps"');
-      calls.push(params);
-      return rows;
+      sql.push(query);
+      if (query.includes("blob2 AS item")) { calls.push(params); return rows; }
+      const slot = Number(/blob(\d+) AS tap/.exec(query)![1]);
+      return slots[slot - 1] ?? [];
     };
   }
 
@@ -121,6 +131,30 @@ describe("rollup and report", () => {
     expect(await db.prepare("SELECT taps FROM page_tap_days WHERE page_id = 'cairo-page' AND day = '2026-12-13'").first("taps")).toBe(4);
   });
 
+  it("adds old single-key points and packed points on the switch-over day, weighted by the sampling interval", async () => {
+    const at = Date.parse("2026-12-14T06:00:00Z");
+    const legacy = [{ page: "cairo-page", kind: "a", item: "phone", taps: 4 }, { page: "cairo-page", kind: "a/phone", item: "p/prod-1", taps: 7 }];
+    const slots = [
+      [{ page: "cairo-page", tap: "a/phone", taps: 3 }, { page: "cairo-page", tap: "a", taps: 4 }, { page: "cairo-page", tap: "x/phone", taps: 5 }],
+      [{ page: "cairo-page", tap: "p/prod-1", taps: 2 }, { page: "cairo-page", tap: "phone", taps: 4 }, { page: "lite-page", tap: "a/phone", taps: 9 }],
+      [{ page: "cairo-page", tap: "a/branch:2", taps: 1 }],
+    ];
+    const sql: string[] = [];
+    await rollupTaps(env(), at, fakeQuery(legacy, [], slots, sql));
+    const stored = await db.prepare("SELECT kind, item_id, taps FROM page_tap_days WHERE page_id = 'cairo-page' AND day = '2026-12-13' ORDER BY item_id").all();
+    // phone: 4 from the old point plus 3 packed; old values read in a slot query and packed values read by the old query are ignored.
+    expect(stored.results).toEqual([
+      { kind: "a", item_id: "branch:2", taps: 1 },
+      { kind: "a", item_id: "phone", taps: 7 },
+      { kind: "p", item_id: "prod-1", taps: 2 },
+    ]);
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM page_tap_days WHERE page_id = 'lite-page'").first("n")).toBe(0);
+    // Per zone and day: the old-layout query, then slots until one is empty (slot 4 here).
+    const cairoDay = sql.slice(0, 5);
+    expect(cairoDay.map((query) => /blob2 AS item|blob(\d+) AS tap/.exec(query)![0])).toEqual(["blob2 AS item", "blob1 AS tap", "blob2 AS tap", "blob3 AS tap", "blob4 AS tap"]);
+    for (const query of sql) expect(query).toContain("SUM(_sample_interval * double");
+  });
+
   it("does nothing without a dataset name or a way to query", async () => {
     expect(await rollupTaps({ DB: db }, Date.now(), fakeQuery([], []))).toEqual([]);
     expect(await rollupTaps(env(), Date.now(), null)).toEqual([]);
@@ -149,6 +183,13 @@ describe("rollup and report", () => {
     expect(await pageTapReport(db, { businessId: "other", pageId: "cairo-page", fromDay: "2026-12-01", throughDay: "2026-12-14" })).toBeNull();
     await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-12-14", throughDay: "2026-12-01" })).rejects.toThrow();
     await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", fromDay: "2026-13-01", throughDay: "2026-12-01" })).rejects.toThrow();
+    // "Last N days" on the café's calendar: 23:30 UTC on Dec 11 is already Dec 12 in Cairo, so the 3 days are Dec 10 to 12,
+    // whatever the phone's own time zone (job 7)
+    const last = await pageTapReport(db, { businessId: "biz", pageId: "cairo-page", lastDays: 3, now: new Date("2026-12-11T23:30:00Z") });
+    expect(last).toMatchObject({ report: { actions: expect.arrayContaining([{ action: "phone", count: 5 }, { action: "social:instagram", count: 1 }]) } });
+    const twoDays = await pageTapReport(db, { businessId: "biz", pageId: "cairo-page", lastDays: 2, now: new Date("2026-12-11T21:30:00Z") });
+    expect(twoDays).toMatchObject({ report: { actions: expect.arrayContaining([{ action: "phone", count: 2 }]) } });
+    await expect(pageTapReport(db, { businessId: "biz", pageId: "cairo-page", lastDays: 0 })).rejects.toThrow();
   });
 });
 
@@ -181,7 +222,7 @@ describe("tap endpoint", () => {
     expect(good.status).toBe(204);
     expect(good.headers.get("cache-control")).toBe("no-store");
     expect((await send("garbage")).status).toBe(204);
-    expect(points).toEqual([{ indexes: ["page-1"], blobs: ["a", "phone"], doubles: [2] }]);
+    expect(points).toEqual([{ indexes: ["page-1"], blobs: ["a/phone"], doubles: [2] }]);
   });
 });
 

@@ -1,6 +1,7 @@
 // Owns the owner's "Loyalty stamps" screen: the program (on/off, stamps per free item, wording, minutes between stamps,
 // a cashier's daily cap), cashiers and their PINs, turning cashier mode on for this phone or off for another, the daily
-// view, and removing a guest's card on request. Requests go to routes/owner-loyalty.ts; rules live in the Worker.
+// view, removing a guest's card on request, and (below tier 4, when over the plan) the "Choose what to keep" card
+// (../keep-within-plan.tsx). Requests go to routes/owner-loyalty.ts; rules live in the Worker.
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
@@ -8,9 +9,11 @@ import { ownerGet, ownerPath, ownerPost, ownerPut, ownerRequest, OwnerConflictEr
 import { setCounterPhone } from "../counter-mode";
 import { asError, PageHeader } from "../ui";
 import type { ContextProps } from "../types";
-import { FeatureGate } from "../plan-features";
+import { FeatureGateView, lockedTier, usePlanFeatures, type PlanFeatureState } from "../plan-features";
 import { pageLoyalty } from "@/workers/phase1-foundation/src/domain/loyalty-page-line";
 import { typedDigits, type Program } from "./counter/counter-api";
+import { KeepWithinPlan } from "../keep-within-plan";
+import { useTakesTableOrders } from "../table-orders";
 
 /** tables: a waiter's tables ("1-5,8"); null for a cashier who takes every table. */
 type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null; tables?: string | null };
@@ -28,6 +31,11 @@ const codes: Record<string, [string, string]> = {
   manager_pin_required: ["Add a manager first: only a manager's PIN can take a phone out of cashier mode.", "أضف مديرًا أولًا: رقم المدير السري فقط يُخرج الهاتف من وضع الكاشير."],
   too_many_cashiers: ["You can have up to 50 cashiers.", "الحد الأقصى ٥٠ كاشير."],
   too_many_counter_phones: ["Up to 20 phones can be in cashier mode.", "الحد الأقصى ٢٠ هاتفًا في وضع الكاشير."],
+  one_per_role_below_tier_4: ["Your plan has one cashier and one manager. Turn one off to add another; more staff come with tier 4.",
+    "باقتك فيها كاشير واحد ومدير واحد. أوقف أحدهما لإضافة غيره؛ عدد أكبر من الموظفين متوفر في الباقة ٤."],
+  one_phone_below_tier_4: ["Your plan has one cashier phone. Turn the other one off below to use this phone; more phones come with tier 4.",
+    "باقتك فيها هاتف كاشير واحد. أوقف الهاتف الآخر بالأسفل لاستخدام هذا الهاتف؛ هواتف أكثر متوفرة في الباقة ٤."],
+  feature_not_entitled: ["Waiter tables come with tier 4.", "طاولات الويتر متوفرة في الباقة ٤."],
   loyalty_not_configured: ["Loyalty stamps are not set up on the server yet.", "أختام الولاء غير مُعدّة على الخادم بعد."],
   invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],
   card_not_found: ["No card for this number.", "لا توجد بطاقة لهذا الرقم."],
@@ -71,13 +79,24 @@ export function wholeIn(raw: string, [min, max]: [number, number]): number | nul
 }
 export const pinOk = (raw: string) => /^\d{4,6}$/.test(typedDigits(raw).trim());
 
-/** Loyalty and its staff tools come with tier 4; below it the screen says so instead of loading what the Worker refuses. */
-export default function LoyaltySettings(props: ContextProps) {
-  return <FeatureGate businessId={props.businessId} feature="loyalty" locale={props.locale} page="owner-loyalty"
-    title={props.locale === "ar" ? "أختام الولاء" : "Loyalty stamps"}><LoyaltyEditor {...props} /></FeatureGate>;
+/** Which part of this screen a plan gets: tier 4 the whole screen with staff extras; tier 3 only the cashier part (one
+ *  cashier, one manager, cashier mode, no tables; owner, Dec 16); below it the loyalty lock. A plan still loading
+ *  (undefined) or not read (null) gets the whole screen's gate, as before: the Worker still refuses what the tier lacks. */
+export function loyaltyScreen(plan: PlanFeatureState | null | undefined): { cashierOnly: boolean; extras: boolean } {
+  const cashierOnly = plan !== undefined && lockedTier(plan, "loyalty") !== null && lockedTier(plan, "cashierRing") === null;
+  return { cashierOnly, extras: !cashierOnly && lockedTier(plan, "staffExtras") === null };
 }
 
-function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
+export default function LoyaltySettings(props: ContextProps) {
+  const plan = usePlanFeatures(props.businessId);
+  const screen = loyaltyScreen(plan);
+  if (screen.cashierOnly) return <LoyaltyEditor {...props} {...screen} />;
+  return <FeatureGateView plan={plan} feature="loyalty" locale={props.locale} page="owner-loyalty"
+    title={props.locale === "ar" ? "أختام الولاء" : "Loyalty stamps"}><LoyaltyEditor {...props} {...screen} /></FeatureGateView>;
+}
+
+/** cashierOnly: tier 3 (cashiers and cashier mode only); extras: tier 4 staff extras (waiter tables, more staff and phones). */
+function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: ContextProps & { cashierOnly: boolean; extras: boolean }) {
   const ar = locale === "ar";
   const tr = (en: string, arabic: string) => (ar ? arabic : en);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -99,12 +118,15 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
   const [fixCard, setFixCard] = useState<GuestCard | null>(null);
   const [fixStamps, setFixStamps] = useState(0);
   const [confirmFix, setConfirmFix] = useState(false);
+  // Waiter tables only on a page with on-site orders; elsewhere every staff member is a cashier for every order.
+  const takesTableOrders = useTakesTableOrders(businessId, pageId);
+  const waiterTables = extras && takesTableOrders === true;
   // Fewer stamps needed than saved: what happens to cards already past the new count (owner, Dec 13: free item by default).
-  const [existingCards, setExistingCards] = useState<"reward" | "cap">("reward");
 
   const load = async () => {
     try {
-      const [loaded, daily] = await Promise.all([ownerGet<Settings>(businessId, pageId, "/loyalty/settings"), ownerGet<Summary>(businessId, pageId, "/loyalty/summary?days=14")]);
+      const [loaded, daily] = await Promise.all([ownerGet<Settings>(businessId, pageId, "/loyalty/settings"),
+        cashierOnly ? Promise.resolve(null) : ownerGet<Summary>(businessId, pageId, "/loyalty/summary?days=14")]);
       setSettings(loaded); setProgram(loaded.program); setSummary(daily);
       const gap = gapShown(loaded.program.cooldownMinutes);
       setGapUnit(gap.unit);
@@ -123,7 +145,7 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
     : notice?.at === at ? <p role="status" className="text-sm">{notice.text}</p> : null);
   const field = "grid gap-1 text-sm";
   if (!settings || !program) {
-    return <div data-testid="owner-main" data-page="owner-loyalty"><PageHeader title={tr("Loyalty stamps", "أختام الولاء")} description="" />{error ? <p role="alert">{error.text}</p> : <p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>}</div>;
+    return <div data-testid="owner-main" data-page="owner-loyalty"><PageHeader title={cashierOnly ? tr("Cashier phone", "هاتف الكاشير") : tr("Loyalty stamps", "أختام الولاء")} description="" />{error ? <p role="alert">{error.text}</p> : <p className="text-sm text-muted-foreground">{tr("Loading…", "جارٍ التحميل…")}</p>}</div>;
   }
   const typed = (key: NumberKey, value: string) => { setDraft({ ...draft, [key]: value }); setBad({ ...bad, [key]: undefined }); };
   // On leaving the box, "01" becomes "1" and Arabic digits become Western ones, so the owner sees what will be saved.
@@ -141,8 +163,7 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
     if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }
     setBad(wrong);
     if (Object.keys(wrong).length) { setNotice(null); setErrorAt({ at: "program", text: tr("Fix the boxes marked in red above.", "صحّح الخانات المحددة بالأحمر أعلاه.") }); return; }
-    const lowered = next.stampsNeeded < program.stampsNeeded;
-    void act(() => ownerPut(businessId, pageId, "/loyalty/settings", { ...next, ...(lowered ? { existingCards } : {}) }), tr("Program saved.", "تم حفظ البرنامج."), "program");
+    void act(() => ownerPut(businessId, pageId, "/loyalty/settings", next), tr("Program saved.", "تم حفظ البرنامج."), "program");
   };
   const hint = (show: boolean | undefined, en: string, arabic: string) => (show ? <span className="text-xs text-destructive">{tr(en, arabic)}</span> : null);
   // Every number the owner sets shows its unit next to the box and one plain line on what it does (owner, Dec 13).
@@ -174,14 +195,20 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
   const newPinBad =newCashier.pin.length > 0 && !pinOk(newCashier.pin);
   return (
     <div data-testid="owner-main" data-page="owner-loyalty" className="grid gap-5">
-      <PageHeader title={tr("Loyalty stamps", "أختام الولاء")} help={{ topic: "cashiers", locale }}
-        description={tr("Guests collect stamps by phone number at the counter. No SMS is sent; only the last 3 digits are shown to cashiers.",
+      <PageHeader title={cashierOnly ? tr("Cashier phone", "هاتف الكاشير") : tr("Loyalty stamps", "أختام الولاء")} help={{ topic: "cashiers", locale }}
+        description={cashierOnly ? tr("One counter phone where your cashier signs in with a PIN and gets the order alerts, apart from your own account. Loyalty stamps come with tier 4.",
+          "هاتف واحد على الكاونتر يسجّل فيه الكاشير برقم سري ويستلم تنبيهات الطلبات، بعيدًا عن حسابك. أختام الولاء متوفرة في الباقة ٤.") : tr("Guests collect stamps by phone number at the counter. No SMS is sent; only the last 3 digits are shown to cashiers.",
           "يجمع الضيوف الأختام برقم الهاتف عند الكاشير. لا تُرسل رسائل؛ يرى الكاشير آخر ٣ أرقام فقط.")} />
       {errorAt("top")}
+      {!extras && <KeepWithinPlan businessId={businessId} pageId={pageId} locale={locale} onDone={() => void load()} />}
 
-      <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Program", "البرنامج")}>
+      {!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Program", "البرنامج")}>
         <h2 className="font-semibold">{tr("Program", "البرنامج")}</h2>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={program.enabled} onChange={(event) => setProgram({ ...program, enabled: event.target.checked })} />{tr("Stamps are on", "الأختام مفعّلة")}</label>
+        {/* The box is only a choice until "Save program" is pressed; cashiers follow the saved value (e2e Dec 15: ticked, never saved, counter got loyalty_off). */}
+        {program.enabled !== settings.program.enabled && <p role="status" className="text-sm text-destructive">{program.enabled
+          ? tr("Not on yet. Press \"Save program\" below to turn stamps on for cashiers.", "لم تُفعّل بعد. اضغط \"حفظ البرنامج\" بالأسفل لتفعيل الأختام للكاشير.")
+          : tr("Still on. Press \"Save program\" below to turn stamps off.", "ما زالت مفعّلة. اضغط \"حفظ البرنامج\" بالأسفل لإيقافها.")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           {numberBox("stampsNeeded", ["Stamps for one free item", "أختام لكل هدية"], ["Use 2 to 20 stamps.", "من ٢ إلى ٢٠ ختمًا."], unitText("stamps", "ختم"),
             ["A guest gets the free item after collecting this many stamps.", "يحصل الضيف على الهدية بعد جمع هذا العدد من الأختام."])}
@@ -202,15 +229,8 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
               "يمكن للكاشير إلغاء الختم الخاطئ خلال هذه المدة بعد إعطائه. بعدها أنت فقط من يصحح البطاقة."])}
         </div>
         {(() => { const typedNeeded = wholeIn(draft.stampsNeeded, limits.stampsNeeded); return typedNeeded !== null && typedNeeded < program.stampsNeeded ? (
-          <fieldset className="grid gap-2 rounded-md border p-3 text-sm">
-            <legend className="px-1 font-medium">{tr(`Guests who already have ${typedNeeded} or more stamps`, `الضيوف الذين لديهم ${typedNeeded} أختام أو أكثر`)}</legend>
-            {(["reward", "cap"] as const).map((choice) => (
-              <label key={choice} className="flex items-start gap-2">
-                <input type="radio" name="loyalty-existing" className="mt-1 size-4 shrink-0" checked={existingCards === choice} onChange={() => setExistingCards(choice)} />
-                <span>{choice === "reward" ? tr("Get their free item now", "يحصلون على الهدية الآن") : tr("Stop one short: the next visit earns it", "يتوقفون قبلها بختم: الزيارة التالية تمنحهم الهدية")}</span>
-              </label>
-            ))}
-          </fieldset>) : typedNeeded !== null && typedNeeded > program.stampsNeeded ? (
+          <p className="text-sm text-muted-foreground">{tr(`Guests keep their stamps. Anyone who already has ${typedNeeded} or more gets the free item at their next stamp.`,
+            `يحتفظ الضيوف بأختامهم. من لديه ${typedNeeded} أختام أو أكثر يحصل على الهدية مع ختمه التالي.`)}</p>) : typedNeeded !== null && typedNeeded > program.stampsNeeded ? (
           <p className="text-sm text-muted-foreground">{tr("Guests keep the free items they already earned. Only new stamps count toward the new number.",
             "يحتفظ الضيوف بالهدايا التي كسبوها بالفعل. الأختام الجديدة فقط تُحسب للعدد الجديد.")}</p>) : null; })()}
         <fieldset className="grid gap-2 text-sm">
@@ -249,12 +269,14 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
         </fieldset>
         {errorAt("program")}
         <Button type="button" className="justify-self-start" disabled={busy} onClick={saveProgram}>{tr("Save program", "حفظ البرنامج")}</Button>
-      </section>
+      </section>}
 
       <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Cashiers", "الكاشير")}>
         <h2 className="font-semibold">{tr("Cashiers and PINs", "الكاشير والأرقام السرية")}</h2>
         <p className="text-sm text-muted-foreground">{tr("Each cashier signs in on the counter phone with a 4 to 6 digit PIN. A manager's PIN also takes a phone out of cashier mode.",
           "كل كاشير يسجّل الدخول على هاتف الكاشير برقم سري من ٤ إلى ٦ أرقام. رقم المدير يُخرج الهاتف من وضع الكاشير أيضًا.")}</p>
+        {!extras && <p className="text-sm text-muted-foreground">{tr("Your plan has one cashier, one manager and one cashier phone. More staff, waiter tables and more phones come with tier 4.",
+          "باقتك فيها كاشير واحد ومدير واحد وهاتف كاشير واحد. عدد أكبر من الموظفين وطاولات الويتر وهواتف أكثر متوفرة في الباقة ٤.")}</p>}
         <ul className="grid gap-2">
           {settings.cashiers.map((cashier) => (
             <li key={cashier.id} className="grid gap-2 rounded-lg border p-3 text-sm">
@@ -262,7 +284,7 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
                 <span className={cashier.active ? "font-medium" : "text-muted-foreground line-through"}>{cashier.name} · {cashier.role === "manager" ? tr("Manager", "مدير") : cashier.tables ? tr("Waiter", "ويتر") : tr("Cashier", "كاشير")}
                   {cashier.tables && <span className="font-normal text-muted-foreground"> · {tr("Tables", "طاولات")} <span dir="ltr">{cashier.tables}</span></span>}</span>
                 <span className="flex gap-1">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setTablesFor({ id: cashier.id, tables: cashier.tables ?? "" })}>{tr("Tables", "الطاولات")}</Button>
+                  {waiterTables && <Button type="button" size="sm" variant="outline" onClick={() => setTablesFor({ id: cashier.id, tables: cashier.tables ?? "" })}>{tr("Tables", "الطاولات")}</Button>}
                   <Button type="button" size="sm" variant="outline" onClick={() => setPinFor({ id: cashier.id, pin: "" })}>{tr("New PIN", "رقم جديد")}</Button>
                   <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
                     { method: "PATCH", body: JSON.stringify({ active: !cashier.active }) }), cashier.active ? tr("Cashier turned off.", "تم إيقاف الكاشير.") : tr("Cashier turned on.", "تم تشغيل الكاشير."), "cashiers")}>
@@ -270,7 +292,7 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
                 </span>
               </div>
               {cashier.lockedUntil && Date.parse(cashier.lockedUntil) > Date.now() && <p className="text-xs">{tr("Locked after wrong PINs. Setting a new PIN unlocks.", "مقفول بعد محاولات خاطئة. الرقم الجديد يفتحه.")}</p>}
-              {tablesFor?.id === cashier.id && (
+              {waiterTables && tablesFor?.id === cashier.id && (
                 <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void act(() => ownerRequest(ownerPath(businessId, pageId, `/loyalty/cashiers/${encodeURIComponent(cashier.id)}`),
                   { method: "PATCH", body: JSON.stringify({ tables: tablesFor.tables.trim() || null }) }), tr("Tables saved.", "تم حفظ الطاولات."), "cashiers").then((ok) => { if (ok) setTablesFor(null); }); }}>
                   <Input className="max-w-48" dir="ltr" value={tablesFor.tables} maxLength={100} placeholder="1-5, 8" aria-label={tr("Tables", "الطاولات")}
@@ -291,9 +313,9 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
             </li>
           ))}
         </ul>
-        <form className="grid gap-2 sm:grid-cols-[1fr_auto_8rem_7rem_auto] sm:items-end" onSubmit={(event) => { event.preventDefault();
+        <form className={waiterTables ? "grid gap-2 sm:grid-cols-[1fr_auto_8rem_7rem_auto] sm:items-end" : "grid gap-2 sm:grid-cols-[1fr_auto_8rem_auto] sm:items-end"} onSubmit={(event) => { event.preventDefault();
           if (!pinOk(newCashier.pin) || !newCashier.name.trim()) return;
-          void act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", { ...newCashier, name: newCashier.name.trim(), pin: typedDigits(newCashier.pin).trim(), tables: newCashier.tables.trim() || null }), tr("Cashier added.", "تمت إضافة الكاشير."), "cashiers")
+          void act(() => ownerPost(businessId, pageId, "/loyalty/cashiers", { ...newCashier, name: newCashier.name.trim(), pin: typedDigits(newCashier.pin).trim(), tables: waiterTables ? newCashier.tables.trim() || null : null }), tr("Cashier added.", "تمت إضافة الكاشير."), "cashiers")
             .then((ok) => { if (ok) setNewCashier({ name: "", role: "cashier", pin: "", tables: "" }); }); }}>
           <label className={field}>{tr("Name", "الاسم")}<Input value={newCashier.name} maxLength={40} onChange={(event) => setNewCashier({ ...newCashier, name: event.target.value })} /></label>
           <label className={field}>{tr("Role", "الدور")}
@@ -301,7 +323,7 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
               <option value="cashier">{tr("Cashier", "كاشير")}</option><option value="manager">{tr("Manager", "مدير")}</option>
             </select></label>
           <label className={field}>{tr("PIN", "الرقم السري")}<Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={newCashier.pin} aria-invalid={newPinBad ? true : undefined} onChange={(event) => setNewCashier({ ...newCashier, pin: event.target.value })} /></label>
-          <label className={field}>{tr("Tables (waiter)", "طاولات (للويتر)")}<Input dir="ltr" value={newCashier.tables} maxLength={100} placeholder="1-5" onChange={(event) => setNewCashier({ ...newCashier, tables: event.target.value })} /></label>
+          {waiterTables && <label className={field}>{tr("Tables (waiter)", "طاولات (للويتر)")}<Input dir="ltr" value={newCashier.tables} maxLength={100} placeholder="1-5" onChange={(event) => setNewCashier({ ...newCashier, tables: event.target.value })} /></label>}
           <Button type="submit" disabled={busy || !newCashier.name.trim() || !pinOk(newCashier.pin)}>{tr("Add", "إضافة")}</Button>
           {newPinBad && <span className="text-xs text-destructive sm:col-span-5">{tr("The PIN is 4 to 6 digits.", "الرقم السري من ٤ إلى ٦ أرقام.")}</span>}
         </form>
@@ -349,7 +371,7 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
         </section>
       )}
 
-      <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Remove a guest", "حذف ضيف")}>
+      {!cashierOnly && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Remove a guest", "حذف ضيف")}>
         <h2 className="font-semibold">{tr("Remove a guest", "حذف ضيف")}</h2>
         <p className="text-sm text-muted-foreground">{tr("When a guest asks, delete their card, stamps and history. This cannot be undone.", "عند طلب الضيف، احذف بطاقته وأختامه وسجله. لا يمكن التراجع.")}</p>
         <div className="flex flex-wrap gap-2">
@@ -362,9 +384,9 @@ function LoyaltyEditor({ businessId, pageId, locale }: ContextProps) {
           )}
         </div>
         {errorAt("guest")}
-      </section>
+      </section>}
 
-      {program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام ضيف")}>
+      {!cashierOnly && program.enabled && <section className="grid gap-3 rounded-xl border bg-card p-4" aria-label={tr("Fix a guest's stamps", "تصحيح أختام ضيف")}>
         <h2 className="font-semibold">{tr("Fix a guest's stamps", "تصحيح أختام ضيف")}</h2>
         <div className="flex flex-wrap gap-2">
           <Input className="max-w-56" type="tel" inputMode="tel" dir="ltr" value={fixPhone} aria-label={tr("Guest's phone number", "رقم هاتف الضيف")}

@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { AppVariables, Env } from "../env";
 import { pagerBackground, sendPager } from "../domain/pager-push";
 import { verifiedOfferLines } from "../domain/order-deals";
+import { priceOrder, pricingSource, PRICING_PATHS } from "../domain/order-pricing";
 import { operatingPageCondition } from "../domain/operating-pages";
 import { canonicalTableNumber, tableNumberWithin } from "../domain/pager-tables";
 import { addressKey, deviceKey, pageOfSlug, repeatKey } from "../domain/pager-order-guard";
@@ -48,15 +49,22 @@ const schema = z.object({
   instructions: z.string().trim().max(100).refine((value) => value === "" || oneLine.test(value)).optional(),
   // The guest's special instructions for the order.
   note: z.string().trim().max(100).optional(),
-  // The ids of the checkout offers the guest's cart applied. The route keeps only the page's published offers that are live
-  // today in the page's time zone and sends staff its own lines for them (domain/order-deals.ts verifiedOfferLines).
+  // The ids of the checkout offers the guest's cart applied. On an unpriced order (an old guest page) the route keeps only
+  // the page's published offers that are live today in the page's time zone and sends staff its own lines for them
+  // (domain/order-deals.ts verifiedOfferLines); a priced order's offers are the server's own, whatever the cart claimed.
   offers: z.array(z.string().regex(/^[a-z0-9-]{1,24}$/)).max(10).optional(),
-  items: z.array(z.object({ name: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(99),
+  // Each line's item id (the product, or __bundle_offer_N for a bundle) lets the server price the order from the published
+  // page (domain/order-pricing.ts); the name stays for staff when the item has left the menu, and for older servers.
+  items: z.array(z.object({ id: z.string().min(1).max(64).optional(), name: z.string().trim().min(1).max(80), quantity: z.number().int().min(1).max(99),
     options: z.array(z.string().trim().min(1).max(60)).max(8).optional() }).strict()).min(1).max(40),
   // A group order (table orders only): the other guests at the table who sent their items to this phone by QR
   // (group-cart.js) with a WhatsApp number. Never shown to staff; used only for stamps when the owner chose "members".
   members: z.array(z.object({ phone: z.string().max(40), name: z.string().trim().max(40).refine((value) => value === "" || oneLine.test(value)).optional() }).strict())
     .max(MAX_GROUP_MEMBERS).optional(),
+  // The total the guest's cart showed, in minor units (site/cart.js). A priced order whose server total differs, or that has
+  // a line the page no longer offers, is refused with 409 prices_changed and the server's lines; without it (a guest page
+  // from before) the order goes on as before.
+  expectTotalMinor: z.number().int().min(0).max(1e9).optional(),
 }).strict().superRefine((order, ctx) => {
   if (order.mode === "dine_in" && !order.tableNumber) ctx.addIssue({ code: "custom", path: ["tableNumber"], message: "required" });
   if (order.mode !== "delivery" && !order.customerName) ctx.addIssue({ code: "custom", path: ["customerName"], message: "required" });
@@ -72,7 +80,7 @@ async function remoteKey(mode: "delivery" | "pickup", pageId: string, phone: str
 router.post("/api/pager/:slug", async (c) => {
   const slug = c.req.param("slug") ?? "";
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-  if (!c.env.PAGER_IP_LIMITER || !c.env.PAGER_PAGE_LIMITER || !c.env.PAGER_DEDUPE_LIMITER) return c.json({ error: "staff_unavailable" }, 503);
+  if (!c.env.PAGER_PHONE_LIMITER || !c.env.PAGER_ORDER_IP_LIMITER || !c.env.PAGER_ORDER_PAGE_LIMITER || !c.env.PAGER_DEDUPE_LIMITER) return c.json({ error: "staff_unavailable" }, 503);
   // Reject declared oversize bodies before reading them; the byte check below still covers chunked bodies.
   if (Number(c.req.header("Content-Length") ?? 0) > 8192) return c.json({ error: "invalid_request" }, 400);
   let body: unknown;
@@ -88,21 +96,33 @@ router.post("/api/pager/:slug", async (c) => {
   // Arabic digits and +20 / 0020 become one local form (loyalty-keys.ts). A table order's number is optional.
   const phone = order.phone ? normalizePhone(order.phone) : null;
   if (order.phone && !phone) return c.json({ error: "invalid_phone" }, 422);
-  // One limiter after another, each only after the one before let the order through: a phone flooding the page is stopped
-  // by its own IP limit and never uses up the page's shared limit, which would lock every real guest out.
-  const limited = !(await c.env.PAGER_IP_LIMITER.limit({ key: `${ip}:${slug}` })).success
-    || !(await c.env.PAGER_DEDUPE_LIMITER.limit({ key: parsed.data.idempotencyKey })).success
-    || !(await c.env.PAGER_PAGE_LIMITER.limit({ key: slug })).success;
+  // One limiter after another, each only after the one before let the order through, so a phone flooding the page is
+  // stopped by its own limit and never uses up the shared ones, which would lock every real guest out. Guests on one café
+  // Wi-Fi share one IP, so orders count per phone (its order cookie, 6 a minute), then per IP (a ceiling of 45 a minute for
+  // a full café on one network), then per page (60 a minute); owner, 2026-12-17. A phone's first order has no cookie yet
+  // and meets only the IP and page limits. The Wi-Fi form and loyalty card keep PAGER_IP_LIMITER and PAGER_PAGE_LIMITER.
+  // The dedupe limit comes first: an order id seen this minute is a retry (a phone whose answer was lost on weak Wi-Fi sends
+  // the same id again, cart.js), answered by orderRetry below without using this phone's, address's or page's orders.
+  const orderPhone = getCookie(c, deviceCookie) ?? "";
+  const hasPhone = /^[0-9a-f-]{36}$/.test(orderPhone);
+  if (!(await c.env.PAGER_DEDUPE_LIMITER.limit({ key: order.idempotencyKey })).success) return orderRetry(c, { slug, ip, orderId: order.idempotencyKey.toLowerCase(), phone: hasPhone ? orderPhone : null });
+  const limited = (hasPhone && !(await c.env.PAGER_PHONE_LIMITER.limit({ key: `${orderPhone}:${slug}` })).success)
+    || !(await c.env.PAGER_ORDER_IP_LIMITER.limit({ key: `${ip}:${slug}` })).success
+    || !(await c.env.PAGER_ORDER_PAGE_LIMITER.limit({ key: slug })).success;
   if (limited) return c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
   // The local and hosted demo's own page (APP_ENV local, LOCAL_DEMO_PAGE_SLUG) takes orders from /local/preview/site before
   // it is ever published, as that preview is its customer page; every other page must be published.
   const demoPage = c.env.APP_ENV === "local" && Boolean(c.env.LOCAL_DEMO_PAGE_SLUG) && c.env.LOCAL_DEMO_PAGE_SLUG === slug;
+  const wantsPrice = order.items.every((item) => item.id);
   // The business's order limits (business_counter_settings) come with the page, so the order path adds no D1 round trip.
-  // So do the page's checkout offers when the order claims any: the published ones, or the draft's on the demo page that
-  // takes orders before it is published; the CASE skips both reads for an order without offers.
+  // So does what prices the order when every line has its item id: the published page's catalog, live offers, charges and
+  // checkout offers in one json_extract (domain/order-pricing.ts PRICING_PATHS), one more row read and no extra round trip.
+  // An unpriced order with offers reads the page's checkout offers instead: the published ones, or the draft's on the demo
+  // page that takes orders before it is published (the demo page reads both, as it may have no published page yet).
   const page = await c.env.DB.prepare(`SELECT p.id AS pageId,p.business_id AS businessId,b.plan_tier AS planTier,ps.table_count AS tableCount,cs.ring_remote AS ringRemote,lp.enabled AS loyaltyOn,lp.group_stamps AS groupStamps,
       bcs.table_waiting_max AS tableWaitingMax,bcs.phone_gap_minutes AS phoneGapMinutes,p.timezone AS timezone,p.language AS language,
-      CASE WHEN ?3=1 THEN CASE WHEN ?2=1
+      CASE WHEN ?4=1 THEN (SELECT json_extract(pp.snapshot_json,${PRICING_PATHS.map((path) => `'${path}'`).join(",")}) FROM page_publications pp WHERE pp.id=p.published_publication_id) END AS pricing,
+      CASE WHEN ?3=1 AND (?4=0 OR ?2=1) THEN CASE WHEN ?2=1
         THEN (SELECT json_extract(d.content_json,'$.orderDeals') FROM page_sections d WHERE d.page_id=p.id AND d.section_kind='profile-view')
         ELSE (SELECT json_extract(pp.snapshot_json,'$.profile.orderDeals') FROM page_publications pp WHERE pp.id=p.published_publication_id) END END AS deals
     FROM slug_registry s
@@ -110,8 +130,8 @@ router.post("/api/pager/:slug", async (c) => {
     LEFT JOIN page_pager_settings ps ON ps.page_id=p.id LEFT JOIN page_counter_settings cs ON cs.page_id=p.id
     LEFT JOIN loyalty_programs lp ON lp.business_id=p.business_id LEFT JOIN business_counter_settings bcs ON bcs.business_id=p.business_id
     WHERE s.slug=?1 AND ${operatingPageCondition("p")} AND (p.published_publication_id IS NOT NULL OR ?2=1) AND p.deleted_at IS NULL
-      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
-      tableWaitingMax: number | null; phoneGapMinutes: number | null; timezone: string | null; language: string | null; deals: string | null }>();
+      AND p.availability_state='available' AND b.status='active'`).bind(slug, demoPage ? 1 : 0, order.offers?.length ? 1 : 0, wantsPrice ? 1 : 0).first<{ pageId: string; businessId: string; planTier: string | null; tableCount: number | null; ringRemote: number | null; loyaltyOn: number | null; groupStamps: string | null;
+      tableWaitingMax: number | null; phoneGapMinutes: number | null; timezone: string | null; language: string | null; pricing: string | null; deals: string | null }>();
   if (!page) return c.json({ error: "not_found" }, 404);
   // Live orders to the cashier are tier 3 and up; a tier 2 page's cart never calls this route (it shows the waiter's order
   // code instead). The local and hosted demo page keeps taking orders whatever its business's tier, as the showcase.
@@ -120,14 +140,29 @@ router.post("/api/pager/:slug", async (c) => {
   if (!demoPage && !tierHasFeature(page.planTier, "loyalty")) page.loyaltyOn = 0;
   // The owner's order limits are a tier 4 staff extra: below it the default limits apply (domain/order-limits.ts).
   if (!demoPage && !tierHasFeature(page.planTier, "staffExtras")) { page.tableWaitingMax = null; page.phoneGapMinutes = null; }
+  const now = new Date(), timeZone = page.timezone ?? "Africa/Cairo", language = page.language === "ar" ? "ar" : "en";
+  // Staff get the server's price: each line from the published page, the offers it allows now on the café's clock, and
+  // the totals. Without item ids or a published page the order goes as before, with the names and offers the guest sent.
+  const source = wantsPrice ? pricingSource(page.pricing) : null;
+  const priced = source ? priceOrder(source, order.items, { mode: order.mode, now, timeZone, language }) : null;
   let published: unknown;
   try { published = page.deals ? JSON.parse(page.deals) : undefined; } catch { published = undefined; }
-  const offers = order.offers?.length ? verifiedOfferLines(published, order.offers, { mode: order.mode, now: new Date(), timeZone: page.timezone ?? "Africa/Cairo",
-    language: page.language === "ar" ? "ar" : "en" }) : [];
+  const offers = priced ? priced.offers.map((offer) => offer.label)
+    : order.offers?.length ? verifiedOfferLines(published, order.offers, { mode: order.mode, now, timeZone, language }) : [];
   // With a table count set, only tables 1 to that count can order; the guest page shows the range from tableCount.
   // A delivery or pickup order has no table: it rings every phone.
   const table = remote ? null : tableNumberWithin(order.tableNumber!, page.tableCount ?? null);
   if (!remote && page.tableCount != null && table === null) return c.json({ error: "table_out_of_range", tableCount: page.tableCount }, 422);
+  // The server's totals, for staff (the push) and for the guest (the 202 and 409 replies).
+  const totals = priced ? { subtotalMinor: priced.subtotalMinor, serviceMinor: priced.serviceMinor, taxMinor: priced.taxMinor,
+    deliveryFeeMinor: priced.deliveryFeeMinor, totalMinor: priced.totalMinor, currency: priced.currency } : null;
+  // The guest's cart prices from the menu loaded with its page; the owner may have repriced an item or marked one sold out
+  // since (Job 8 items 1 and 2). When the guest's total is not the server's, or a line can no longer be ordered, nothing is
+  // written and no phone rings: the guest's page shows the server's lines and totals and asks for Confirm again (with a new
+  // idempotency key, as this one wrote nothing).
+  if (priced && totals && order.expectTotalMinor !== undefined && (priced.totalMinor !== order.expectTotalMinor || priced.lines.some((line) => line.problem))) {
+    return c.json({ error: "prices_changed", lines: priced.lines, totals }, 409);
+  }
   if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY || !c.env.VAPID_SUBJECT) {
     console.error("pager_not_configured"); return c.json({ error: "staff_unavailable" }, 503);
   }
@@ -171,26 +206,55 @@ router.post("/api/pager/:slug", async (c) => {
     ...(cardToken ? { stamp: true } : {}), ...(group ? { groupStamps: group } : {}),
     // A table order with no number, with loyalty on: staff can type the guest's number on its card to stamp it.
     ...(!remote && !cardToken && page.loyaltyOn === 1 ? { stampByPhone: true } : {}), ...(order.note ? { note: order.note } : {}), ...(offers.length ? { offers } : {}),
-    items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
+    ...(priced && totals ? { offerMinors: priced.offers.map((offer) => offer.minor), prices: totals } : {}),
+    items: priced ? priced.lines.map((line) => ({ name: line.name, quantity: line.quantity, ...(line.options ? { options: line.options } : {}),
+      ...(line.lineMinor !== undefined ? { minor: line.lineMinor } : {}), ...(line.problem ? { problem: line.problem } : {}) }))
+      : order.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.options ? { options: i.options } : {}) })) },
   { publicKey: c.env.VAPID_PUBLIC_KEY, privateKey: c.env.VAPID_PRIVATE_KEY, subject: c.env.VAPID_SUBJECT }, fetch, table, pagerBackground(() => c.executionCtx));
-  // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it.
-  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}) }, 202);
+  // orderId lets the guest's page ask whether staff confirmed it (POST /api/pager/:slug/status) and cancel it. A priced
+  // order also returns the server's lines and totals, which the guest's receipt shows.
+  if (result.delivered) return c.json({ accepted: true, orderId: guard.orderId, ...(cardToken ? { cardToken } : {}), ...(priced && totals ? { lines: priced.lines, totals } : {}) }, 202);
   await orders.release(guard.orderId);
   return c.json({ error: "staff_unavailable" }, 503);
 });
+
+/**
+ * The same order id again within the dedupe limit's minute. When the page's order book took that order from this phone (its
+ * cookie) or, for a phone with no cookie (the first answer and its cookie were lost), from this address, the phone gets the
+ * order's answer again: 202 with its id, as the order book answers a later copy ("known"). Nothing is written and no one
+ * rings. Anyone else's copy of the id, an order still on its way, or one that never went through answers 429 as before.
+ * Retries count only on their own key ("replay:", 6 a minute per order id), so a flood of one id stays a few reads.
+ */
+async function orderRetry(c: Context<App>, input: { slug: string; ip: string; orderId: string; phone: string | null }): Promise<Response> {
+  const refused = () => c.json({ error: "rate_limited", retryAfterSeconds: 60 }, 429, { "Retry-After": "60" });
+  if (!(await c.env.PAGER_PHONE_LIMITER!.limit({ key: `replay:${input.orderId}` })).success) return refused();
+  const pageId = await pageOfSlug(c.env.DB, input.slug);
+  if (!pageId) return refused();
+  const by = input.phone ? { device: await deviceKey(pageId, input.phone, input.ip) } : { address: await addressKey(pageId, input.ip) };
+  if (!(await orderBook(c.env, pageId).sentBy(input.orderId, by))) return refused();
+  return c.json({ accepted: true, orderId: input.orderId, already: true }, 202);
+}
 
 const orderRef = z.object({ orderId: z.string().regex(/^[0-9a-f-]{36}$/) }).strict();
 /**
  * A small JSON body with the order id (POST keeps it out of addresses and logs), under the IP limiter with its own key per
  * page: guests on one mobile network share an address, so a count across every café would hold their checks back.
  */
-async function guestOrderRequest(c: { req: { header(name: string): string | undefined; param(name: string): string | undefined; json(): Promise<unknown> }; env: Env }):
-  Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
+async function guestOrderRequest(c: Context<App>): Promise<{ slug: string; orderId: string } | "invalid" | "limited"> {
   if (Number(c.req.header("Content-Length") ?? 0) > 256) return "invalid";
   const parsed = orderRef.safeParse(await c.req.json().catch(() => null));
   const slug = c.req.param("slug") ?? "";
   if (!parsed.success || !slug || slug.length > 120) return "invalid";
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  // Status and cancel follow the order rule (owner, 2026-12-17): per phone (its order cookie, 6 a minute), then a ceiling
+  // per IP (45 a minute), so guests on one café Wi-Fi no longer share 15. Their own keys ("check:"), so checks never use
+  // up a phone's orders. Without the order limiters (an older config) the IP limit of 15 stays.
+  const phone = getCookie(c, deviceCookie) ?? "";
+  if (c.env.PAGER_PHONE_LIMITER && c.env.PAGER_ORDER_IP_LIMITER) {
+    const limited = (/^[0-9a-f-]{36}$/.test(phone) && !(await c.env.PAGER_PHONE_LIMITER.limit({ key: `check:${phone}:${slug}` })).success)
+      || !(await c.env.PAGER_ORDER_IP_LIMITER.limit({ key: `check:${ip}:${slug}` })).success;
+    return limited ? "limited" : { slug, orderId: parsed.data.orderId };
+  }
   if (c.env.PAGER_IP_LIMITER && !(await c.env.PAGER_IP_LIMITER.limit({ key: `order:${ip}:${slug}` })).success) return "limited";
   return { slug, orderId: parsed.data.orderId };
 }

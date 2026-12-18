@@ -6,6 +6,7 @@ import type { AppVariables, Env } from "../env";
 import { assignCard, changeCardState, resolveCard } from "../domain/cards";
 import { configureBranchCatalog } from "../domain/branch-catalogs";
 import { getCatalog, getPublishedCatalog, saveCatalog, type CatalogProductInput } from "../domain/catalog";
+import { assertCatalogProductCount } from "../domain/catalog-validation";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
 import {
   cancelSchedule, createScheduleJob, listSchedules, publishSchedule, saveScheduleDraft,
@@ -35,6 +36,8 @@ import { counterGate } from "./owner-counter";
 import { readOwnerPhotoBody } from "./owner-media";
 import { demoPageUrl, localDemoPage } from "./local-demo-page";
 import { refreshStaticPage, STATIC_PAGE_CACHE_CONTROL, staticPageKey } from "../domain/public-static-host";
+import { staticLanguagePageKey } from "../domain/public-static-language";
+import { staticVersionKey } from "../domain/public-static-version";
 import { serveStaticObject } from "../domain/public-static-serve";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -126,6 +129,9 @@ app.get(page + "/catalog", async (context) => {
 app.put(page + "/catalog", async (context) => {
   const denied = requireCapability(context, "edit");
   if (denied) return denied;
+  const raw: unknown = await context.req.json(); // Hono keeps the body, so input() below reads it again
+  const rawProducts = raw && typeof raw === "object" ? (raw as { products?: unknown }).products : undefined;
+  if (Array.isArray(rawProducts)) assertCatalogProductCount(rawProducts.length);
   const body = await input(context, z.object({
     expectedRevision: revision,
     categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)) })).max(100).optional(),
@@ -267,7 +273,7 @@ app.post(page + "/schedules/:scheduleId/publish", async (context) => {
     if (!pageRevision) throw new DomainError("page_not_found", 404);
     const publishedPage = await publishPage(context.env, {
       ...scope(context), expectedDraftRevision: pageRevision.draft_revision,
-      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours`,
+      operationId: `${body.operationId}:weekly-hours`, idempotencyKey: `${body.idempotencyKey}:weekly-hours`, source: "live",
     });
     return context.json({ schedule: publishedSchedule, publication: publishedPage });
   }
@@ -431,6 +437,27 @@ app.get("/b/:slug", async (context) => {
   }
   return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticPageKey(slug), context.req.header("if-none-match"))
     ?? context.notFound();
+});
+
+// Local stand-in for the static host's b/<slug>/en and b/<slug>/ar: the page in its second language (language switch on).
+app.get("/b/:slug/:language{en|ar}", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  const language = context.req.param("language") === "ar" ? "ar" : "en";
+  return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticLanguagePageKey(context.req.param("slug"), language),
+    context.req.header("if-none-match")) ?? context.notFound();
+});
+
+// Local stand-in for a page's version file (b/<slug>/v, b/<slug>/en/v): one R2 read, no database. Production serves it from the CDN.
+app.get("/b/:slug/v", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticVersionKey(staticPageKey(context.req.param("slug"))), context.req.header("if-none-match"))
+    ?? context.notFound();
+});
+app.get("/b/:slug/:language{en|ar}/v", async (context) => {
+  if (context.env.APP_ENV !== "local") return context.notFound();
+  const language = context.req.param("language") === "ar" ? "ar" : "en";
+  return await serveStaticObject(context.env.PUBLIC_OUTPUT, staticVersionKey(staticLanguagePageKey(context.req.param("slug"), language)),
+    context.req.header("if-none-match")) ?? context.notFound();
 });
 
 app.get("/local/live/b/:slug", async (context) => {

@@ -6,6 +6,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { orderBook, type OrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
+import type * as PagerPush from "../../workers/phase1-foundation/src/domain/pager-push";
+type PagerPushModule = typeof PagerPush;
 
 // Wraps the real sender so tests can read the message each order sent (what staff phones get), not just that one went out.
 vi.mock("../../workers/phase1-foundation/src/domain/pager-push", async (original) => {
@@ -52,6 +54,10 @@ describe("guest pager submission", () => {
       PAGER_IP_LIMITER: { limit: async () => ({ success: deniedLimiter !== "ip" }) },
       PAGER_PAGE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "page" }) },
       PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "dedupe" }) },
+      // The order route's own limits (owner decision 2026-12-17): per phone, a ceiling per guest address, and per page.
+      PAGER_PHONE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "phone" }) },
+      PAGER_ORDER_IP_LIMITER: { limit: async () => ({ success: deniedLimiter !== "ip" }) },
+      PAGER_ORDER_PAGE_LIMITER: { limit: async () => ({ success: deniedLimiter !== "page" }) },
     };
     await DB.batch([
       DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('pager-business','Pager','T4','now','now')"),
@@ -131,7 +137,21 @@ describe("guest pager submission", () => {
     expect(await env.DB.prepare("SELECT id FROM pager_push_subscriptions WHERE id=?").bind(`dead-${status}`).first()).toBeNull();
   });
 
-  it.each(["ip", "page", "dedupe"] as const)("returns 429 for the %s limiter before any D1 read", async (limiter) => {
+  // A refused dedupe is a retry of an order id seen this minute: it reads the slug's page and that page's order book
+  // (phase1-pager-phone-limit.test.ts answers the phone that sent it); an id no order took answers 429 as before.
+  it("returns 429 to a repeated order id that no order took, with one read of the slug", async () => {
+    deniedLimiter = "dedupe";
+    const queries: string[] = [], DB = env.DB;
+    env = { ...env, DB: new Proxy(DB, { get: (target, name) => name === "prepare"
+      ? (query: string) => { queries.push(query); return target.prepare(query); }
+      : (Reflect.get(target, name) as unknown) }) };
+    const response = await submit();
+    expect(response.status).toBe(429); expect(response.headers.get("Retry-After")).toBe("60");
+    expect(queries.filter((query) => !/order_book/.test(query))).toEqual(["SELECT page_id AS pageId FROM slug_registry WHERE slug=?"]);
+    expect(queries.some((query) => /FROM order_book WHERE id=/.test(query))).toBe(true);
+  });
+
+  it.each(["phone", "ip", "page"] as const)("returns 429 for the %s limiter before any D1 read", async (limiter) => {
     deniedLimiter = limiter;
     const read = vi.spyOn(env.DB, "prepare");
     const response = await submit();
@@ -349,6 +369,112 @@ describe("guest pager submission", () => {
       expect((await submit(delivery({ offers: ["Everything free -500 EGP"] }))).status).toBe(400);
     });
 
+    it("prices an order with item ids from the published menu: staff get the menu's names, line prices, the server's offers and the total", async () => {
+      await addSubscription("s1");
+      const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+      const catalog = { categories: [{ id: "c1" }], products: [
+        { id: "tea", title: { en: "Mint tea", ar: "شاي بالنعناع" }, priceMinor: 3000, categoryIds: ["c1"] },
+        { id: "latte", title: { en: "Latte", ar: "لاتيه" }, priceMinor: 5000, categoryIds: ["c1"],
+          options: [{ title: { en: "Size", ar: "الحجم" }, values: [{ label: { en: "Large", ar: "كبير" }, priceMinorDelta: 1500 }] }] },
+        { id: "cake", title: { en: "Cake" }, priceMinor: 4500, categoryIds: ["c1"], soldOutUntilUtc: at(1) },
+        { id: "waffle", title: { en: "Waffle" }, priceMinor: 3500, categoryIds: ["c1"], offer: { priceMinorAfter: 2000, endsAtUtc: at(-1) } }] };
+      const profile = { orderCharges: { delivery: { taxPercent: 14, deliveryFeeMinor: 2500 } },
+        orderDeals: [{ id: "ten", kind: "order_off", on: true, pct: 10, minSubtotalMinor: 10000 }, { id: "old", kind: "free_delivery", on: true, to: "2020-01-01" }] };
+      await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'").bind(JSON.stringify({ catalog, profile })).run();
+      // the guest's page sent old names, an offer that ended and an offer the page never had; one line's item sold out, one
+      // choice is not on the menu
+      const items = [{ id: "tea", name: "Tea (old name)", quantity: 2 }, { id: "latte", name: "Latte", quantity: 1, options: ["Size: Large"] },
+        { id: "waffle", name: "Waffle", quantity: 1 }, { id: "cake", name: "Cake", quantity: 1 }, { id: "latte", name: "Latte", quantity: 1, options: ["Size: Huge"] }];
+      expect((await submit(delivery({ items, offers: ["old", "made-up"] }))).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({
+        items: [{ name: "Mint tea", quantity: 2, minor: 6000 }, { name: "Latte", quantity: 1, options: ["Size: Large"], minor: 6500 }, { name: "Waffle", quantity: 1, minor: 3500 },
+          { name: "Cake", quantity: 1, problem: "sold_out" }, { name: "Latte", quantity: 1, options: ["Size: Huge"], problem: "option" }],
+        // 160.00 at the menu's prices, 10% off, then 14% tax on 144.00 and the 25.00 delivery fee
+        offers: ["Discount 10%"], offerMinors: [1600],
+        prices: { subtotalMinor: 16000, serviceMinor: 0, taxMinor: 2016, deliveryFeeMinor: 2500, totalMinor: 18916, currency: "EGP" } });
+      // the push staff phones get carries the names, line prices and totals in its own short keys
+      const { formatPagerPayload } = await vi.importActual<PagerPushModule>("../../workers/phase1-foundation/src/domain/pager-push");
+      const payload = JSON.parse(new TextDecoder().decode(formatPagerPayload((await sent()).at(-1)!)));
+      expect(payload).toMatchObject({ items: [{ n: "Mint tea", q: 2, p: 6000 }, { n: "Latte", p: 6500 }, { n: "Waffle", p: 3500 }, { n: "Cake", x: "sold_out" }, { n: "Latte", x: "option" }],
+        of: ["Discount 10%"], om: [1600], pr: { s: 16000, tx: 2016, df: 2500, t: 18916, c: "EGP" } });
+      // a guest page from before server pricing (no item ids) still sends its order as before: the names it sent, no prices
+      expect((await submit(delivery({ items: [{ name: "Tea (old name)", quantity: 2 }] }))).status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ items: [{ name: "Tea (old name)", quantity: 2 }] });
+      expect((await sent()).at(-1)).not.toHaveProperty("prices");
+      // an item id longer than any the menu uses is refused
+      expect((await submit(delivery({ items: [{ id: "x".repeat(65), name: "Tea", quantity: 1 }] }))).status).toBe(400);
+    });
+
+    it("refuses a cart priced from an older menu (409 prices_changed), writing and ringing nothing, and returns the server's prices on 202 (Job 8 items 1, 2)", async () => {
+      await addSubscription("s1");
+      const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+      const publish = (products: unknown[]) => env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
+        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products } })).run();
+      const tea = { id: "tea", title: { en: "Mint tea" }, priceMinor: 3000, categoryIds: ["c1"] };
+      const croissant = { id: "croissant", title: { en: "Croissant" }, priceMinor: 3200, categoryIds: ["c1"] };
+      const items = [{ id: "tea", name: "Mint tea", quantity: 2 }, { id: "croissant", name: "Croissant", quantity: 1 }];
+      const order = (expectTotalMinor?: number) => ({ ...goodBody, idempotencyKey: crypto.randomUUID(), items, ...(expectTotalMinor === undefined ? {} : { expectTotalMinor }) });
+      const book = orderBook(env, "pager-branch");
+      const pushes = async () => (await sent()).length;
+
+      // the cart's total matches the published menu: sent, and the reply carries the server's lines and total
+      await publish([tea, croissant]);
+      const matching = await submit(order(9200));
+      expect(matching.status).toBe(202);
+      expect(await matching.json()).toMatchObject({ accepted: true,
+        lines: [{ name: "Mint tea", quantity: 2, lineMinor: 6000 }, { name: "Croissant", quantity: 1, lineMinor: 3200 }],
+        totals: { subtotalMinor: 9200, totalMinor: 9200, currency: "EGP" } });
+      const rung = await pushes();
+
+      // the owner repriced tea to 32.00 while the guest's cart still showed 30.00: refused with the server's lines and
+      // totals, nothing in the order book, no push
+      await publish([{ ...tea, priceMinor: 3200 }, croissant]);
+      const repriced = order(9200);
+      const refused = await submit(repriced);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({ error: "prices_changed",
+        lines: [{ name: "Mint tea", quantity: 2, lineMinor: 6400 }, { name: "Croissant", quantity: 1, lineMinor: 3200 }],
+        totals: { subtotalMinor: 9600, serviceMinor: 0, taxMinor: 0, deliveryFeeMinor: 0, totalMinor: 9600, currency: "EGP" } });
+      expect(await book.state(repriced.idempotencyKey)).toBeNull();
+      expect(await pushes()).toBe(rung);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // the croissant sold out: even with the total of the lines left, the line is flagged and nothing goes
+      await publish([tea, { ...croissant, soldOutUntilUtc: at(1) }]);
+      const soldOut = order(6000);
+      const flagged = await submit(soldOut);
+      expect(flagged.status).toBe(409);
+      expect(await flagged.json()).toMatchObject({ error: "prices_changed", lines: [{ name: "Mint tea", lineMinor: 6000 }, { name: "Croissant", problem: "sold_out" }], totals: { totalMinor: 6000 } });
+      expect(await book.state(soldOut.idempotencyKey)).toBeNull();
+      expect(await pushes()).toBe(rung);
+
+      // the guest confirms again with the server's lines (a fresh id): sent at the server's total
+      const again = await submit({ ...order(6000), items: items.slice(0, 1) });
+      expect(again.status).toBe(202);
+      expect(await again.json()).toMatchObject({ totals: { totalMinor: 6000 } });
+      expect(await pushes()).toBe(rung + 1);
+
+      // a guest page from before (no expectTotalMinor) keeps today's behaviour: sent, the sold-out line flagged for staff
+      const old = await submit(order());
+      expect(old.status).toBe(202);
+      expect((await sent()).at(-1)).toMatchObject({ items: [{ name: "Mint tea", minor: 6000 }, { name: "Croissant", problem: "sold_out" }], prices: { totalMinor: 6000 } });
+      // the expected total is a whole number of minor units
+      expect((await submit({ ...order(), expectTotalMinor: 60.5 })).status).toBe(400);
+    });
+
+    it("checks a published price change before reporting that no staff phone is subscribed", async () => {
+      const publish = (priceMinor: number) => env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='pager-pub'")
+        .bind(JSON.stringify({ catalog: { categories: [{ id: "c1" }], products: [{ id: "latte", title: { en: "Latte" }, priceMinor, categoryIds: ["c1"] }] } })).run();
+      await publish(6000);
+      await publish(6500);
+      const body = { ...goodBody, idempotencyKey: crypto.randomUUID(), items: [{ id: "latte", name: "Latte", quantity: 1 }], expectTotalMinor: 6000 };
+      const response = await submit(body);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: "prices_changed", lines: [{ name: "Latte", lineMinor: 6500 }], totals: { totalMinor: 6500 } });
+      expect(await orderBook(env, "pager-branch").state(body.idempotencyKey)).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it("lets the owner choose whether counter mode rings for delivery and pickup orders, and remembers it", async () => {
       await addSubscription("s1");
       expect(await settings()).toBe(true);
@@ -374,12 +500,13 @@ describe("guest pager submission", () => {
       expect(await settings()).toBe(true);
     });
 
-    it("sends ten orders that arrive together to every staff phone, and holds the 11th from the same Wi-Fi for a minute", async () => {
-      // Cloudflare's limits as set in wrangler.jsonc: 10 a minute per guest address and page, 30 a minute per page.
+    it("sends ten orders that arrive together to every staff phone, and lets an 11th guest on the same Wi-Fi order too", async () => {
+      // Cloudflare's order limits as set in wrangler.jsonc: 6 a minute per phone, 45 per guest address and page, 60 per page.
       const counts = new Map<string, number>();
       const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
-      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
-      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      env.PAGER_PHONE_LIMITER = counter(6) as unknown as NonNullable<Env["PAGER_PHONE_LIMITER"]>;
+      env.PAGER_ORDER_IP_LIMITER = counter(45) as unknown as NonNullable<Env["PAGER_ORDER_IP_LIMITER"]>;
+      env.PAGER_ORDER_PAGE_LIMITER = counter(60) as unknown as NonNullable<Env["PAGER_ORDER_PAGE_LIMITER"]>;
       await addSubscription("s1"); await addSubscription("s2"); await addSubscription("s3");
       const tables = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
       const replies = await Promise.all(tables.map((table) => submit({ ...goodBody, tableNumber: table, idempotencyKey: crypto.randomUUID() })));
@@ -392,8 +519,8 @@ describe("guest pager submission", () => {
       const orders = await sent();
       expect(new Set(orders.map((order) => order.orderId)).size).toBe(10);
       expect(orders.map((order) => order.tableNumber).sort()).toEqual([...tables].sort());
-      // an 11th guest on the same Wi-Fi in the same minute waits; a guest on mobile data does not
-      expect((await submit({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() })).status).toBe(429);
+      // an 11th guest on the same Wi-Fi in the same minute is another phone, so it goes through; so does a guest on mobile data
+      expect((await submit({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() })).status).toBe(202);
       const other = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.7", ...newPhone() },
         body: JSON.stringify({ ...goodBody, tableNumber: "11", idempotencyKey: crypto.randomUUID() }) }, env);
       expect(other.status).toBe(202);
@@ -402,25 +529,27 @@ describe("guest pager submission", () => {
     it("stops a flood from one address at its own limit without using up the page's shared limit", async () => {
       const counts = new Map<string, number>();
       const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
-      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
-      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      env.PAGER_ORDER_IP_LIMITER = counter(45) as unknown as NonNullable<Env["PAGER_ORDER_IP_LIMITER"]>;
+      env.PAGER_ORDER_PAGE_LIMITER = counter(60) as unknown as NonNullable<Env["PAGER_ORDER_PAGE_LIMITER"]>;
       await addSubscription("s1");
-      const flood = await Promise.all(Array.from({ length: 50 }, (_, i) => app.request(submitUrl, { method: "POST",
+      // 60 cookie phones from one address, 3 to a table so the table limit never refuses one
+      const flood = await Promise.all(Array.from({ length: 60 }, (_, i) => app.request(submitUrl, { method: "POST",
         headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.66", ...newPhone() },
-        body: JSON.stringify({ ...goodBody, tableNumber: String((i % 9) + 1), idempotencyKey: crypto.randomUUID() }) }, env)));
-      expect(flood.filter((reply) => reply.status === 429).length).toBeGreaterThanOrEqual(40);
-      // only the 10 the address's own limit let through were counted against the page
-      expect(counts.get("30:pager-branch")).toBe(10);
+        body: JSON.stringify({ ...goodBody, tableNumber: String((i % 20) + 1), idempotencyKey: crypto.randomUUID() }) }, env)));
+      expect(flood.filter((reply) => reply.status === 429)).toHaveLength(15);
+      // only the 45 the address's own ceiling let through were counted against the page
+      expect(counts.get("60:pager-branch")).toBe(45);
       const guest = await app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.40", ...newPhone() },
         body: JSON.stringify({ ...goodBody, tableNumber: "12", idempotencyKey: crypto.randomUUID() }) }, env);
       expect(guest.status).toBe(202);
     });
 
-    it("sends fifteen orders that arrive together when guests are on different networks, and holds the 11th to 15th from one Wi-Fi", async () => {
+    it("sends fifteen orders that arrive together when guests are on different networks, and holds the 46th from one Wi-Fi", async () => {
       const counts = new Map<string, number>();
       const counter = (limit: number) => ({ limit: async ({ key }: { key: string }) => { counts.set(`${limit}:${key}`, (counts.get(`${limit}:${key}`) ?? 0) + 1); return { success: counts.get(`${limit}:${key}`)! <= limit }; } });
-      env.PAGER_IP_LIMITER = counter(10) as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
-      env.PAGER_PAGE_LIMITER = counter(30) as unknown as NonNullable<Env["PAGER_PAGE_LIMITER"]>;
+      env.PAGER_PHONE_LIMITER = counter(6) as unknown as NonNullable<Env["PAGER_PHONE_LIMITER"]>;
+      env.PAGER_ORDER_IP_LIMITER = counter(45) as unknown as NonNullable<Env["PAGER_ORDER_IP_LIMITER"]>;
+      env.PAGER_ORDER_PAGE_LIMITER = counter(60) as unknown as NonNullable<Env["PAGER_ORDER_PAGE_LIMITER"]>;
       await addSubscription("s1"); await addSubscription("s2");
       const tables = Array.from({ length: 15 }, (_, i) => String(i + 1));
       const from = (table: string, ip: string) => app.request(submitUrl, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip, ...newPhone() },
@@ -432,18 +561,28 @@ describe("guest pager submission", () => {
       expect(pushes.filter((id) => id === "s1")).toHaveLength(15);
       expect(pushes.filter((id) => id === "s2")).toHaveLength(15);
       expect(new Set((await sent()).map((order) => order.orderId)).size).toBe(15);
-      // 15 guests all on one Wi-Fi in the same minute (another page's counts): the first 10 go through, the rest are asked to wait
+      // 50 guests all on one Wi-Fi in the same minute (another page's counts): the first 45 go through, the rest are asked to wait
       counts.clear();
-      const sameWifi = await Promise.all(tables.map((table) => from(table, "203.0.113.5")));
+      const sameWifi = await Promise.all(Array.from({ length: 50 }, (_, i) => from(String(i + 1), "203.0.113.5")));
       const statuses = sameWifi.map((reply) => reply.status);
-      expect(statuses.filter((status) => status === 202)).toHaveLength(10);
+      expect(statuses.filter((status) => status === 202)).toHaveLength(45);
       expect(statuses.filter((status) => status === 429)).toHaveLength(5);
     });
 
-    it("counts a guest address's order checks per page, so one mobile network across many cafés is not held back", async () => {
+    it("counts a guest's order checks per phone and per address and page, so one mobile network across many cafés is not held back", async () => {
       const keys: string[] = [];
-      env.PAGER_IP_LIMITER = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true }; } } as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
+      const record = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true }; } };
+      env.PAGER_PHONE_LIMITER = record as unknown as NonNullable<Env["PAGER_PHONE_LIMITER"]>;
+      env.PAGER_ORDER_IP_LIMITER = record as unknown as NonNullable<Env["PAGER_ORDER_IP_LIMITER"]>;
+      env.PAGER_IP_LIMITER = record as unknown as NonNullable<Env["PAGER_IP_LIMITER"]>;
       const orderId = crypto.randomUUID();
+      const phone = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+      await app.request(`${submitUrl}/status`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9", cookie: `nx_pager=${phone}` },
+        body: JSON.stringify({ orderId }) }, env);
+      expect(keys).toEqual([`check:${phone}:pager-branch`, "check:203.0.113.9:pager-branch"]);
+      // a config without the order limiters keeps the address limit of 15 under its old key
+      keys.length = 0;
+      delete env.PAGER_PHONE_LIMITER; delete env.PAGER_ORDER_IP_LIMITER;
       await app.request(`${submitUrl}/status`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" },
         body: JSON.stringify({ orderId }) }, env);
       expect(keys).toEqual(["order:203.0.113.9:pager-branch"]);

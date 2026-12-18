@@ -14,6 +14,14 @@ describe("pager push payload", () => {
     const full = formatPagerPayload({ tableNumber: "4", offers: Array(5).fill("ع".repeat(80)), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
     expect(full.byteLength + 86 + 1 + 16).toBeLessThanOrEqual(4096);
   });
+  it("carries the time the server sent the ring, so a late push still shows the order's own time", () => {
+    const before = Date.now();
+    const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", items: [{ name: "Tea", quantity: 1 }] }))) as { at?: number };
+    expect(value.at).toBeGreaterThanOrEqual(before);
+    expect(value.at).toBeLessThanOrEqual(Date.now());
+    const test = JSON.parse(new TextDecoder().decode(formatPagerPayload({ kind: "test" }))) as Record<string, unknown>;
+    expect(test).not.toHaveProperty("at");
+  });
   it("carries the guest's name beside the table", () => {
     const value = JSON.parse(new TextDecoder().decode(formatPagerPayload({ tableNumber: "4", customerName: "أحمد", items: [{ name: "Tea", quantity: 1 }] }))) as { table: string; name?: string };
     expect(value).toMatchObject({ table: "4", name: "أحمد" });
@@ -24,6 +32,19 @@ describe("pager push payload", () => {
     expect(plain).not.toHaveProperty("b");
     const payload = formatPagerPayload({ ...ids, tableNumber: "12", customerName: "ع".repeat(40), items: Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1 })) });
     expect(JSON.parse(new TextDecoder().decode(payload))).toMatchObject({ b: ids.businessId, p: ids.pageId });
+    expect(payload.byteLength + 103).toBeLessThanOrEqual(4096);
+  });
+  it("keeps a priced order's totals and each shown line's price when long lines are cut, within the allowance", () => {
+    const prices = { subtotalMinor: 400000, serviceMinor: 48000, taxMinor: 62720, deliveryFeeMinor: 2500, totalMinor: 513220, currency: "EGP" };
+    const items = Array.from({ length: 40 }, (_, i) => ({ name: `طبق ${i} ${"ممتاز ".repeat(8)}`, quantity: 1, options: ["حجم: كبير"], ...(i === 3 ? { problem: "gone" as const } : { minor: 10000 }) }));
+    const payload = formatPagerPayload({ tableNumber: "12", customerName: "ع".repeat(40), offers: Array(5).fill("ع".repeat(60)), offerMinors: [1, 2, 3, 4, 5], prices, items });
+    const value = JSON.parse(new TextDecoder().decode(payload)) as { items: Array<{ n: string; p?: number; x?: string }>; truncated?: number; om?: number[]; pr?: Record<string, unknown> };
+    expect(value.truncated).toBeGreaterThan(0);
+    expect(value.pr).toEqual({ s: 400000, sv: 48000, tx: 62720, df: 2500, t: 513220, c: "EGP" });
+    expect(value.om).toEqual([1, 2, 3, 4, 5]);
+    expect(value.items[0]).toMatchObject({ p: 10000 });
+    expect(value.items[3]).toMatchObject({ x: "gone" });
+    expect(value.items.at(-1)).toMatchObject({ p: 10000 });
     expect(payload.byteLength + 103).toBeLessThanOrEqual(4096);
   });
   it("truncates whole lines and counts omitted items", () => {

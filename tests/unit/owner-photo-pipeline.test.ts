@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 // Drives the real owner photo worker (automatic-compression-worker.ts) in Node by polyfilling the browser image APIs it calls.
 // Only the browser plumbing is replaced (createImageBitmap, OffscreenCanvas, ImageData, self); the crop, AVIF search, WebP fallback and keep-original code runs unmodified.
 // Sharp (transitive dependency, used for PNG/AVIF/WebP codecs) backs the polyfill; the canvas resampler is a box filter, so pixel values differ slightly from Chromium.
@@ -9,7 +8,8 @@ import type SharpType from "sharp";
 import type * as AvifEncodeModule from "@jsquash/avif/encode.js";
 import type * as WorkerModule from "../../workers/phase1-foundation/src/browser-media/automatic-compression-worker";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
+import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY, photoSlotRescueCap, type PhotoSlot } from "../../workers/phase1-foundation/src/domain/media-slots";
+import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { structuralSimilarity } from "../../workers/phase1-foundation/src/browser-media/compress-for-upload";
 
 type Raster = { width: number; height: number; data: Uint8ClampedArray };
@@ -34,10 +34,8 @@ vi.mock("@jsquash/avif/encode.js", async (importOriginal) => {
 });
 
 const require = createRequire(import.meta.url);
-const assetFolder = "F:/projects/Components/receipt-printer/confirm-bottom-up/assets";
-// The sample photos live on the owner's computer only; elsewhere (CI, other machines) these measurements are skipped.
-const hasSamplePhotos = existsSync(assetFolder);
-const evidenceFolder = "E:/nextap-tmp/evidence/photo-pipeline-5";
+const assetFolder = samplePhotoFolder;
+const evidenceFolder = `${evidenceRoot}/photo-pipeline-5`;
 
 const globalsToRestore = ["self", "createImageBitmap", "OffscreenCanvas", "ImageData"] as const;
 const previousGlobals = new Map<string, unknown>();
@@ -229,7 +227,7 @@ describe("owner photo pipeline through the real worker", () => {
     expect(alphaAt(80, 112)).toBeGreaterThan(223);
   });
 
-  it.skipIf(!hasSamplePhotos)("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
+  it("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
     const photo = new Uint8Array(await readFile(join(assetFolder, "coffee.png")));
     const file = asFile(photo, "coffee.png", "image/png");
     hooks.failEncode = true;
@@ -338,7 +336,12 @@ describe("owner slot photo rescue size", () => {
 });
 
 describe("owner photo slot measurement through the real worker", () => {
-  it.skipIf(!hasSamplePhotos)("runs every slot and bundled PNG, and writes quality evidence", async () => {
+  // The owner's slot path ({ type: "photo" }, compress-for-upload.ts slotRendition). A photo that cannot reach SSIM 0.95
+  // within its slot cap may use the 25 KiB rescue size, and when even that cannot reach 0.95 the worker returns the best file
+  // within it marked degraded (commits 2241ab8 "never refused for size" and 3c48ec8; docs/DATA_MODEL.md, Media asset).
+  // So the 0.95 floor holds for every file not marked degraded; degraded files are listed in the evidence and capped in count
+  // at today's measurement, so a compression change that degrades more photos still fails here.
+  it("runs every slot and bundled PNG, and writes quality evidence", async () => {
     const pngNames = (await readdir(assetFolder)).filter((name) => name.endsWith(".png")).sort();
     expect(pngNames).toHaveLength(14);
     const photos = await Promise.all(pngNames.map(async (name) => ({ name, bytes: new Uint8Array(await readFile(join(assetFolder, name))) })));
@@ -346,14 +349,15 @@ describe("owner photo slot measurement through the real worker", () => {
     const rows: string[] = ["slot\tphoto\tbytes\ttier\tq\tSSIM\tms"];
     const totals = { low: 0, mid: 0, high: 0, noFit: 0 };
     const violations: string[] = [];
+    const degraded: string[] = [];
 
-    for (const [slot, policy] of Object.entries(PHOTO_SLOT_POLICY) as Array<[PhotoSlot, (typeof PHOTO_SLOT_POLICY)[PhotoSlot]]>) {
-      const cap = Math.min(OWNER_PHOTO_MAX_BYTES, policy.capKiB * 1024);
+    for (const slot of Object.keys(PHOTO_SLOT_POLICY) as PhotoSlot[]) {
+      const cap = photoSlotRescueCap(slot);
       const size = PHOTO_SLOT_PIXELS[slot];
       for (const photo of photos) {
         const file = asFile(photo.bytes, photo.name, "image/png");
         const started = performance.now();
-        const reply = await runWorker({ type: "single", file, slot });
+        const reply = await runWorker({ type: "photo", file, slot });
         const ms = Math.round(performance.now() - started);
 
         if (reply.type === "error") {
@@ -370,18 +374,22 @@ describe("owner photo slot measurement through the real worker", () => {
         const ssim = structuralSimilarity(reference as unknown as ImageData, decoded as unknown as ImageData);
         const tier = bytes <= 8192 ? "<=8" : bytes <= 16384 ? "8-16" : "16-25";
         if (tier === "<=8") totals.low += 1; else if (tier === "8-16") totals.mid += 1; else totals.high += 1;
-        rows.push(`${slot}\t${photo.name}\t${bytes}\t${tier}\t${reply.quality}\t${ssim.toFixed(5)}\t${ms}`);
+        rows.push(`${slot}\t${photo.name}\t${bytes}\t${tier}\t${reply.quality}\t${ssim.toFixed(5)}${reply.degraded ? " degraded" : ""}\t${ms}`);
         if (reply.width !== size.width || reply.height !== size.height) violations.push(`${slot} ${photo.name}: dimensions ${reply.width}x${reply.height}`);
         if (bytes > cap) violations.push(`${slot} ${photo.name}: ${bytes} bytes over cap ${cap}`);
-        if (ssim < 0.95) violations.push(`${slot} ${photo.name}: SSIM ${ssim.toFixed(5)} below 0.95`);
+        if (reply.degraded) degraded.push(`${slot} ${photo.name}: SSIM ${ssim.toFixed(5)}`);
+        else if (ssim < 0.95) violations.push(`${slot} ${photo.name}: SSIM ${ssim.toFixed(5)} below 0.95`);
       }
     }
 
     const total = totals.low + totals.mid + totals.high + totals.noFit;
-    rows.push(`counts\t<=8 ${totals.low}\t8-16 ${totals.mid}\t16-25 ${totals.high}\tno-fit ${totals.noFit}\ttotal ${total}`);
+    rows.push(`counts\t<=8 ${totals.low}\t8-16 ${totals.mid}\t16-25 ${totals.high}\tno-fit ${totals.noFit}\tdegraded ${degraded.length}\ttotal ${total}`);
     await mkdir(evidenceFolder, { recursive: true });
     await writeFile(join(evidenceFolder, "quality.txt"), `${rows.join("\n")}\n`, "utf8");
     expect(violations).toEqual([]);
+    // 6 of 140 on 2026-12-17 (11 before the speed-5 retry in searchRescue): cat-breakfast in cover, service, offer, branch,
+    // item-window and logo-view; it needs about 46 KB to reach 0.95 in the cover slot (tests/fixtures/photo-samples/measurements/sweep-*.tsv).
+    expect(degraded.length, degraded.join("\n")).toBeLessThanOrEqual(6);
     // Every slot runs once per photo.
     expect(total).toBe(photos.length * Object.keys(PHOTO_SLOT_POLICY).length);
   }, 900_000);

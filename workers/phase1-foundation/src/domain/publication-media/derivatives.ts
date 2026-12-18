@@ -15,11 +15,29 @@ export function derivativeObjectKey(asset: Pick<PublicationMediaRow, "business_i
   return `media/${encodeURIComponent(asset.business_id)}/${encodeURIComponent(asset.page_id)}/${name}`;
 }
 
+/** Photos copied at the same time. A Worker keeps at most 6 connections open (R2 calls included); past that, while every
+ *  open one waits on a body, Cloudflare cancels the oldest, and the publish failed with a 500 once a page held about 70 new
+ *  photos (demo, 2026-12-15). Four leaves room for the D1 calls made meanwhile. */
+export const DERIVATIVE_COPY_CONCURRENCY = 4;
+
+/** Runs `work` on each item, at most `limit` at a time, in order of the list; the first error stops new work and is thrown. */
+export async function forEachLimited<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  let failed = false;
+  const lane = async () => {
+    while (!failed && next < items.length) {
+      const item = items[next++] as T;
+      try { await work(item); } catch (error) { failed = true; throw error; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+}
+
 export async function writePublicDerivatives(
   env: { PRIVATE_MEDIA: R2Bucket; PUBLIC_OUTPUT: R2Bucket },
   media: PublicationMediaRow[],
 ): Promise<void> {
-  await Promise.all(media.map(async (asset) => {
+  await forEachLimited(media, DERIVATIVE_COPY_CONCURRENCY, async (asset) => {
     // Both public files are named by the photo's SHA-256, so a file R2 already holds with that SHA-256 and size is this photo.
     // Two head() calls then replace reading the private original, hashing it, writing it and reading it back. A new photo
     // has no derivative yet, so it costs one head(), as before. The static host serves the page's /media/<publicId>.<ext>
@@ -38,7 +56,7 @@ export async function writePublicDerivatives(
     }
     if (!hasDerivative) await writeAndVerify(env.PUBLIC_OUTPUT, derivativeKey, sourceBytes, asset.sha256, asset.content_type);
     if (!hasStaticCopy) await putStatic(env.PUBLIC_OUTPUT, staticKey, sourceBytes, asset.sha256, asset.content_type);
-  }));
+  });
 }
 
 export function publicDerivativeStatements(db: D1Database, media: PublicationMediaRow[], createdAt: string): D1PreparedStatement[] {

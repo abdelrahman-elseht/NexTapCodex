@@ -161,9 +161,30 @@ export function ownerPath(
   return `/owner/businesses/${encodeURIComponent(businessId)}/pages/${encodeURIComponent(pageId)}${suffix}`;
 }
 
+// The discovery request in flight, if any. A page request for a business whose fences are not known yet waits for it, so
+// the editor's first GET draft no longer goes out with the default fences, gets 403 stale_revision and retries (job 5 and 6
+// test run, Dec 15). The workspace starts discovery in a layout effect, before any screen's own effects run.
+let discoveryInFlight: Promise<unknown> | null = null;
+
 export async function ownerRequest<T>(
   path: string,
   init: RequestInit = {},
+): Promise<T> {
+  if (path === "/owner/discovery" && (init.method ?? "GET") === "GET" && init.body === undefined) {
+    // Two screens asking at once share one request.
+    if (!discoveryInFlight) discoveryInFlight = sendOwnerRequest<T>(path, init).finally(() => { discoveryInFlight = null; });
+    return discoveryInFlight as Promise<T>;
+  }
+  const businessId = businessIdOf(path);
+  if (discoveryInFlight && businessId !== undefined && !fencesByBusiness.get(businessId)?.has("x-owner-grant-revision")) {
+    await discoveryInFlight.catch(() => undefined);
+  }
+  return sendOwnerRequest<T>(path, init);
+}
+
+async function sendOwnerRequest<T>(
+  path: string,
+  init: RequestInit,
 ): Promise<T> {
   let retried = false;
   const requestWithCurrentFences = () => {
@@ -209,6 +230,9 @@ export async function ownerRequest<T>(
       if (missing) missingFieldsByError.set(plain, missing);
       throw plain;
     }
+    // The request never reached the Worker (no connection, or it dropped): plain words, not the browser's "Failed to
+    // fetch" (job 7). Still not an ApiRequestError, so ownerRequestErrorCode keeps calling it "offline".
+    if (error instanceof TypeError) throw new Error(ownerErrorText("offline", ""));
     throw error;
   }
 }
@@ -265,6 +289,28 @@ export async function ownerBusinessRequest<T>(
   return ownerRequest<T>(ownerBusinessPath(businessId, suffix), {
     ...init,
     headers,
+  });
+}
+
+/** The brand fields returned with /profile-palettes, including the owner's one time template decision. */
+export interface OwnerBusinessBrand {
+  paletteId: string;
+  revision: number;
+  siteTemplateId: string | null;
+  ownerTemplateChosenAt: string | null;
+}
+
+export interface OwnerProfilePalettes {
+  palettes: Array<{ id: string; nameEn: string; nameAr: string; primaryColor: string; secondaryColor: string; status: "active" | "archived" }>;
+  brand: OwnerBusinessBrand;
+  canChoose?: boolean;
+  canChooseTemplate: boolean;
+}
+
+export function chooseOwnerTemplate(businessId: string, siteTemplateId: string, expectedRevision: number) {
+  return ownerBusinessRequest<OwnerBusinessBrand>(businessId, "/site-template", {
+    method: "PUT",
+    body: JSON.stringify({ expectedRevision, siteTemplateId }),
   });
 }
 

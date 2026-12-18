@@ -57,6 +57,10 @@ export interface Env {
   PAGER_IP_LIMITER?: RateLimit;
   PAGER_PAGE_LIMITER?: RateLimit;
   PAGER_DEDUPE_LIMITER?: RateLimit;
+  /** Guest orders: per phone (order cookie) 6, per IP 45, per page 60 a minute (routes/pager.ts). */
+  PAGER_PHONE_LIMITER?: RateLimit;
+  PAGER_ORDER_IP_LIMITER?: RateLimit;
+  PAGER_ORDER_PAGE_LIMITER?: RateLimit;
   // Holds each network address's owner sign-in code requests and code checks (routes/owner-sign-in.ts).
   OWNER_SIGN_IN_IP_LIMITER?: RateLimit;
   // Secret (at least 32 characters) that signs loyalty phone hashes (domain/loyalty-keys.ts). Local runs use a fixed demo
@@ -86,6 +90,8 @@ export interface AppVariables {
   ownerActor?: OwnerActor;
   // Set by routes/owner-counter.ts when this phone is in cashier mode (its cookie matches an active lock).
   counterLock?: CounterLock;
+  /** The counter phone's café tier, read by routes/owner-counter.ts requireCounter. */
+  counterPlanTier?: string | null;
   requestId: string;
   requestStartedAt: number;
   requestFailed: boolean;

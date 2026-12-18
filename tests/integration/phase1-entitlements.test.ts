@@ -97,6 +97,18 @@ describe("plan entitlements through local request routes", () => {
     expect(await save.json()).toMatchObject({ revision: 2 });
   });
 
+  it("refuses a 101st product on the staff catalog route with catalog_product_limit, as the owner route does", async () => {
+    await createBusiness("T2", "plan-limit");
+    const path = "/admin/businesses/plan-limit/pages/plan-limit-page/catalog";
+    const products = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `item-${index + 1}`,
+      productCode: `P${index + 1}`, title: { en: `Item ${index + 1}` }, options: [], priceMinor: 100, visible: true, priceVisible: true }));
+    const hundred = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 1, products: products(100) }) }, env);
+    expect(hundred.status).toBe(200);
+    const tooMany = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 2, products: products(101) }) }, env);
+    expect(tooMany.status).toBe(400);
+    expect(await tooMany.json()).toEqual({ error: "catalog_product_limit" });
+  });
+
   it("rejects unknown tiers during business creation", async () => {
     const response = await app.request("/admin/businesses", {
       method: "POST", headers,

@@ -4,6 +4,9 @@ import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profil
 import { sitePreloaderGateScript } from "../../workers/phase1-foundation/src/profile-ui/site/site-body-preloader";
 import { sitePreloaderStyle } from "../../workers/phase1-foundation/src/profile-ui/site/site-preloader-style";
 import { sitePageColor } from "../../workers/phase1-foundation/src/profile-ui/site/site-page-color";
+import { getBusinessTypePreset } from "../../workers/phase1-foundation/src/domain/profile-presentation";
+import { contrastRatio, sitePalette } from "../../workers/phase1-foundation/src/profile-ui/site/site-palette";
+import { checkPaletteTokens, paletteTokens, rgbOf, type Rgb } from "../../workers/phase1-foundation/src/domain/palette-colors";
 import { northsideDemoProfileAr } from "../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
 import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
 import { validateProfileContentFields } from "../../workers/phase1-foundation/src/domain/profile-validation";
@@ -84,10 +87,63 @@ describe("bound site profile body", () => {
     }
   });
 
+  it("paints a café's own palette on the guest page, and leaves the default palette's page exactly as the template", () => {
+    const preset = getBusinessTypePreset(null);
+    const withPalette = (primary: string, secondary: string) => renderSitePage({ ...northsideDemoProfile,
+      presentation: { preset, palette: { primary, secondary } } });
+    const plain = renderSitePage({ ...northsideDemoProfile, presentation: { preset, palette: { primary: "#491024", secondary: "#D7AD58" } } });
+    expect(plain).toBe(renderSitePage(northsideDemoProfile));
+    // The default palette (#491024 / #D7AD58) is the template's own: nothing added.
+    expect(withPalette("#491024", "#D7AD58")).toBe(plain);
+    const teal = withPalette("#0B3D5C", "#F2B33D");
+    const htmlTag = /<html[^>]*>/.exec(teal)?.[0] ?? "";
+    expect(htmlTag).toContain('style="background-color:#0b3d5c;--primary:#0b3d5c;--accent:#f2b33d;--announcement:#105783;');
+    expect(htmlTag).toContain("--g-base:5 29 43");
+    // the dark tints over the photos and the offer panel follow too (template mockup review, 2026-12-15)
+    expect(htmlTag).toContain("--tint-deep:5 27 41;--tint-panel:7 38 57;--tint-hero:5 27 40");
+    // and site.css draws no burgundy of its own outside the tokens
+    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
+    expect(css).not.toMatch(/rgba\(\s*(?:73,\s*15,\s*36|33,\s*9,\s*22|45,\s*9,\s*23|32,\s*7,\s*19)\b/);
+    expect(teal).toContain('<meta name="theme-color" content="#0b3d5c">');
+    expect(teal).toContain('[fill="#490F24" i]{fill:var(--primary)}');
+    expect(htmlTag).toContain("--ink:#072639;--ink-dark:#062335;--tint-deep:5 27 41;--tint-panel:7 38 57;--tint-hero:5 27 40;--tint-shade:5 26 40");
+    // the Wi-Fi QR in the café's colours (accent and cream on the main colour, N mark too), drawn by the swarm, not the stored gold SVG
+    expect(teal).toContain('id="wifi-qr" data-qr="#f2b33d,#f8f4ec,#f2b33d"');
+    expect(plain).not.toContain("data-qr");
+    const stored = { ...northsideDemoProfile, wifi: { ...northsideDemoProfile.wifi!, qrSvgPath: "/publications/b/p/v1/wifi-qr/abc.svg" } };
+    expect(renderSitePage(stored)).toContain('"qrSvgPath":"/publications/b/p/v1/wifi-qr/abc.svg"');
+    expect(renderSitePage({ ...stored, presentation: { preset, palette: { primary: "#0B3D5C", secondary: "#F2B33D" } } })).not.toContain("qrSvgPath");
+    expect(teal).toContain('[stroke="#2D0917" i]{stroke:var(--ink)}');
+    // custom palettes only: 579 B raw, 245 B gzip (Dec 15, six more tokens for the burgundy tones site.css had as literals; limit 600 OK'd by the owner)
+    expect(teal.length - plain.length).toBeLessThan(600);
+    // A bad colour never reaches the page.
+    expect(withPalette("red;}</style>", "#F2B33D")).toBe(plain);
+    expect(sitePalette({ primary: "#0b3d5c", secondary: "#f2b33d" })).toMatchObject({ pageColor: "#0b3d5c" });
+    expect(sitePalette(null)).toEqual({ pageColor: sitePageColor, vars: "", css: "", wifiQr: "" });
+    // the home tab's raised bubble used to stay gold and wine whatever the palette
+    expect(sitePalette({ primary: "#0b3d5c", secondary: "#f2b33d" }).css).toContain(".tab-bubble circle{fill:var(--accent)}");
+  });
+
+  it("keeps every palette contrast pair at WCAG AA on every seeded palette (e2e Dec 15: Terracotta and Olive ink failed)", () => {
+    const seeded: Record<string, [string, string]> = { oliveInk: ["#3f4a2b", "#c8a45d"], terracotta: ["#a4502f", "#e2b07a"], harbor: ["#1f4e6b", "#8fc1d4"], berry: ["#6b1f4a", "#e3a1c4"] };
+    const token = (vars: string, name: string) => rgbOf(new RegExp(`--${name}:(#[0-9a-f]{6})`).exec(vars)![1]!);
+    const triplet = (vars: string, name: string) => new RegExp(`--${name}:(\\d+) (\\d+) (\\d+)`).exec(vars)!.slice(1).map(Number) as Rgb;
+    for (const [name, [primary, accent]] of Object.entries(seeded)) {
+      const vars = sitePalette({ primary, secondary: accent }).vars;
+      // the page writes what the shared pair list checks
+      const tokens = { ...paletteTokens(token(vars, "primary"), token(vars, "accent")), announcement: token(vars, "announcement"),
+        ink: token(vars, "ink"), inkDark: token(vars, "ink-dark"), gLift: triplet(vars, "g-lift"), gBase: triplet(vars, "g-base") };
+      for (const pair of checkPaletteTokens(tokens)) expect(pair.ratio, `${name} ${pair.label}`).toBeGreaterThanOrEqual(pair.minimum);
+      expect(contrastRatio(token(vars, "accent"), token(vars, "primary")), `${name} accent on main`).toBeGreaterThanOrEqual(4.5);
+    }
+    // Palettes that already pass keep their own colours.
+    expect(sitePalette({ primary: "#6b1f4a", secondary: "#e3a1c4" }).vars).toContain("--primary:#6b1f4a;--accent:#e3a1c4;");
+  });
+
   it("paints the page colour from the first bytes in every language, and keeps it equal to site.css and the intro's panels", () => {
     const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
     expect(/:root\s*\{[^}]*--primary:\s*(#[0-9a-f]{6})/i.exec(css)?.[1]?.toLowerCase()).toBe(sitePageColor);
-    expect(sitePreloaderStyle).toContain(`#preloader .pl-shade {\n    position: absolute;\n    background-color: ${sitePageColor};`);
+    expect(sitePreloaderStyle).toContain(`#preloader .pl-shade {\n    position: absolute;\n    background-color: var(--primary, ${sitePageColor});`);
     expect(css).not.toContain("#preloader");
     expect(css).not.toContain("@keyframes pl-");
     for (const html of [renderSitePage(northsideDemoProfile), renderSitePage(northsideDemoProfileAr)]) {
@@ -95,9 +151,14 @@ describe("bound site profile body", () => {
       expect(htmlTag).toContain(`style="background-color:${sitePageColor}"`);
       expect(html.indexOf(htmlTag)).toBeLessThan(html.indexOf("<head>"));
       expect(html).toContain(`<meta name="theme-color" content="${sitePageColor}">`);
-      expect(html).toContain(`#preloader { position: fixed; inset: 0; z-index: 1000; background-color: ${sitePageColor}; }`);
+      expect(html).toContain(`#preloader { position: fixed; inset: 0; z-index: 1000; background-color: var(--primary, ${sitePageColor}); }`);
     }
     expect(readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8")).not.toContain(":where(body");
+  });
+
+  it("wraps a long café name inside the hero instead of running off the screen (job 7)", () => {
+    const css = readFileSync("workers/phase1-foundation/public/profile-assets/site/site.css", "utf8");
+    expect(css.match(/\.site-hero-name \{[^}]*\}/)?.[0]).toContain("overflow-wrap: anywhere");
   });
 
   it("places the stylesheet after the preloader and before the page content", () => {
@@ -304,7 +365,8 @@ describe("bound site profile body", () => {
     expect(html).toContain("id=\"home-offers\"");
     expect(html.match(/class="photo-card"/g)).toHaveLength(3);
     expect(html.match(/class="review"/g)).toHaveLength(3);
-    expect(html).toContain('data-book="Thoughtful brews, from 60.00 EGP"');
+    // Book now's WhatsApp link is built here, with the service and its price in the message (site-cta.ts).
+    expect(html).toContain(`href="https://wa.me/14165550148?text=${encodeURIComponent("Hi Northside Coffee, I'd like to book: Thoughtful brews, from 60.00 EGP").replace(/'/g, "&#39;")}"`);
     expect(html).toContain('href="tel:+14165550148"');
     expect(html).toContain('href="https://wa.me/14165550148"');
   });

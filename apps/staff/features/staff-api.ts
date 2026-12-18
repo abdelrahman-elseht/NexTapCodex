@@ -56,7 +56,7 @@ export interface StaffPage {
 
 export interface StaffOverview {
   business: { businessId: string; name: string; status: string; planTier: string | null; revision: number; updatedAt: string };
-  pages: Array<{ pageId: string; parentPageId: string | null; pageKind: string; title: string; slug: string; templateId: string; availabilityState: string; draftRevision: number; revision: number; archivedAt: string | null; publicationVersion: number; updatedAt: string; activeScheduleCount: number; publishedPublicationId: string | null }>;
+  pages: Array<{ pageId: string; parentPageId: string | null; pageKind: string; title: string; slug: string; templateId: string; availabilityState: string; draftRevision: number; revision: number; archivedAt: string | null; publicationVersion: number; updatedAt: string; activeScheduleCount: number; publishedPublicationId: string | null; hasUnpublishedChanges: boolean }>;
   recentActivity: Array<{ id: string; actorId: string; operation: string; entityType: string; entityId: string; outcome: string; createdAt: string }>;
   cardsByState: Array<{ state: string; count: number }>;
 }
@@ -77,6 +77,8 @@ export interface StaffBrandSettings {
   logoAssetId: string | null;
   coverAssetId: string | null;
   updatedAt: string;
+  siteTemplateId: string | null;
+  ownerTemplateChosenAt: string | null;
 }
 
 export interface StaffPalette {
@@ -90,6 +92,8 @@ export interface StaffBusinessTypePreset {
   sections: { profile: boolean; catalog: boolean; cart: boolean };
   fulfilmentModes: Array<"dine_in" | "pickup" | "delivery">;
   fieldSuggestions: Array<{ fieldKey: string; label: { en: string; ar: string } }>;
+  /** The tier a new business of this type starts on in the create form (tier 1 with no catalog and no cart). */
+  suggestedPlanTier?: "T1" | "T2" | "T3" | "T4";
 }
 
 export interface StaffPlanTier {
@@ -97,7 +101,7 @@ export interface StaffPlanTier {
   revision: number;
   imageUsage: number;
   imageLimit: number | null;
-  entitlements: { catalog: boolean; cart: boolean; canChoosePalette: boolean; maxPageImages: number | null } | null;
+  entitlements: { catalog: boolean; cart: boolean; maxPageImages: number | null } | null;
   /** After a change: each live page republished for the new tier, or the error that kept its old version. */
   republished?: Array<{ pageId: string; republished: boolean; error?: string }>;
 }
@@ -186,7 +190,7 @@ export const staffApi = {
   brand(businessId: string, signal?: AbortSignal) {
     return api.get<StaffBrandSettings>(`${businessPath(businessId)}/brand`, requestOptions(signal)).then(unwrap);
   },
-  saveBrand(businessId: string, input: { expectedRevision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null }) {
+  saveBrand(businessId: string, input: { expectedRevision: number; paletteId: string; logoAssetId: string | null; coverAssetId: string | null; siteTemplateId?: string | null }) {
     return api.request<StaffBrandSettings>(`${businessPath(businessId)}/brand`, { method: "PUT", body: JSON.stringify(input) }).then(unwrap);
   },
   qr(businessId: string, signal?: AbortSignal) {

@@ -127,7 +127,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
         </Frame>
         <Frame title={locale === "en" ? "Request status" : "حالة الطلب"}>
           {loading ? (
-            <LoadingState label="Loading URL requests" />
+            <LoadingState label={locale === "ar" ? "جارٍ تحميل طلبات الروابط" : "Loading URL requests"} />
           ) : error ? (
             <ErrorState
               error={{ code: "slug_requests_failed", message: error.message }}

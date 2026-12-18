@@ -183,7 +183,7 @@ describe("free-item code", () => {
       const response = await app.request(path, {}, env);
       expect(response.status).toBe(200);
       // A live page's free page holds business-level facts only, so it caches like /b/<slug>; the local view never caches.
-      expect(response.headers.get("cache-control")).toBe(path.startsWith("/b/") ? "public, max-age=60, s-maxage=60" : "private, no-store");
+      expect(response.headers.get("cache-control")).toBe(path.startsWith("/b/") ? "public, max-age=60, s-maxage=86400" : "private, no-store");
       expect(response.headers.get("x-robots-tag")).toMatch(/noindex/);
       expect(response.headers.get("content-security-policy")).toMatch(/default-src 'none'/);
       const html = await response.text();
@@ -193,6 +193,10 @@ describe("free-item code", () => {
       expect(html).not.toContain("A free drink");
       expect(html).toContain("This page only shows a code for the cashier. No login or payment.");
       expect(html).toContain("--primary:#123456;--secondary:#ABCDEF");
+      // the celebration confetti takes the palette's own colours, with a light shade of its accent in place of the template's gold
+      expect(html).toContain('data-confetti="#123456,#ABCDEF,#cde1f5"');
+      // and the gift's QR code in the palette's main colour and its dark ink, both dark on white
+      expect(html).toContain('data-qr="#123456,#0b2035,#123456"');
       expect(html).toContain('data-api="/api/loyalty/card/loyal-branch"');
       expect(html).not.toMatch(/<input|<form/);
       expect(html).not.toMatch(/[A-Za-z0-9_-]{64}/);
@@ -222,7 +226,7 @@ describe("free-item code", () => {
     await DB.prepare("UPDATE page_publications SET html_sha256=?, html_bytes=? WHERE id='loyal-pub'").bind(pageSha, pageHtml.byteLength).run();
     expect(await refreshStaticPage(env, "loyal-branch")).toBe(true);
     const stored = await env.PUBLIC_OUTPUT.get("b/loyal-branch/free");
-    expect(stored?.httpMetadata?.cacheControl).toBe("public, max-age=60, s-maxage=60");
+    expect(stored?.httpMetadata?.cacheControl).toBe("public, max-age=60, s-maxage=86400");
     const csp = stored?.customMetadata?.csp ?? "";
     const html = await stored!.text();
     expect(html).toContain('<meta property="og:url" content="https://cafes.example/b/loyal-branch/free">');

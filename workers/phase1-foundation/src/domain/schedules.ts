@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { offerProductIds, validateOfferProducts } from "./schedule-offers";
+import { COUNTED_IMAGE_SQL, assertImageLimit, getEntitlements } from "./entitlements";
+import { offerImageIds, offerProductIds, validateOfferProducts } from "./schedule-offers";
 import { readIdempotentResult, requestDigest } from "./operations";
 import { normalizeInstant, validateScheduleInput } from "./schedule-validation";
 
@@ -54,6 +55,7 @@ export async function saveScheduleDraft(db: D1Database, input: SaveScheduleInput
   if (replay) return replay;
   await requirePage(db, input.businessId, input.pageId);
   if (input.kind === "offer") await validateOfferProducts(db, input.pageId, input.draft);
+  const offerImages = input.kind === "offer" ? await checkOfferImages(db, input) : [];
   const previous = await db.prepare("SELECT * FROM page_schedules WHERE id = ? AND page_id = ?")
     .bind(input.id, input.pageId).first<ScheduleRow>();
   if (previous && (previous.revision !== input.expectedRevision || previous.generation !== input.expectedGeneration ||
@@ -94,6 +96,7 @@ export async function saveScheduleDraft(db: D1Database, input: SaveScheduleInput
       .bind(crypto.randomUUID(), input.actorId, operation, input.businessId, input.id,
         JSON.stringify({ kind: input.kind, revision }), input.updatedAt, input.id, input.pageId, revision,
         JSON.stringify(input.draft), input.updatedAt),
+    ...(input.kind === "offer" ? offerReferenceStatements(db, input, revision, offerImages) : []),
   ]);
   if (writes.some((write) => !write.success) || writes[0]?.meta.changes !== 1) {
     const retry = await readIdempotentResult<ScheduleRecord>(db, input.actorId, operation, input.idempotencyKey, request);
@@ -101,6 +104,44 @@ export async function saveScheduleDraft(db: D1Database, input: SaveScheduleInput
     throw new DomainError("revision_conflict", 409);
   }
   return updated;
+}
+
+const offerReferencePrefix = (scheduleId: string) => `offer:${scheduleId}:%`;
+
+/**
+ * An offer's photos must be this page's own private photos and fit the tier's page image limit together with the page's
+ * other photos (gallery, location, menu and the rest); its own earlier photos are not counted twice.
+ */
+async function checkOfferImages(db: D1Database, input: SaveScheduleInput): Promise<string[]> {
+  const ids = offerImageIds(input.draft);
+  if (!ids.length) return ids;
+  for (const id of ids) {
+    const media = await db.prepare(`SELECT id FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ?
+      AND privacy = 'private' AND deleted_at IS NULL`).bind(id, input.businessId, input.pageId).first<{ id: string }>();
+    if (!media) throw new DomainError("media_reference_invalid", 409);
+  }
+  const tier = await db.prepare("SELECT plan_tier FROM businesses WHERE id = ? AND status = 'active'")
+    .bind(input.businessId).first<{ plan_tier: string | null }>();
+  const limit = getEntitlements(tier?.plan_tier).maxPageImages;
+  if (limit === null) return ids;
+  const others = await db.prepare(`SELECT DISTINCT media_asset_id FROM page_media_references WHERE page_id = ? AND reference_key NOT LIKE ? AND ${COUNTED_IMAGE_SQL}`)
+    .bind(input.pageId, offerReferencePrefix(input.id)).all<{ media_asset_id: string }>();
+  const unique = new Set((others.results ?? []).map((row) => row.media_asset_id));
+  for (const id of ids) unique.add(id);
+  await assertImageLimit(db, input.pageId, unique.size, limit);
+  return ids;
+}
+
+/** Replaces the offer's photo references in the save's own batch, only when the save itself landed. */
+function offerReferenceStatements(db: D1Database, input: SaveScheduleInput, revision: number, ids: string[]) {
+  const saved = `EXISTS (SELECT 1 FROM page_schedules WHERE id = ? AND page_id = ? AND revision = ? AND updated_at = ?)`;
+  return [
+    db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE ? AND ${saved}`)
+      .bind(input.pageId, offerReferencePrefix(input.id), input.id, input.pageId, revision, input.updatedAt),
+    ...ids.map((id) => db.prepare(`INSERT INTO page_media_references (page_id, media_asset_id, reference_key, created_at)
+      SELECT ?, ?, ?, ? WHERE ${saved}`)
+      .bind(input.pageId, id, `offer:${input.id}:${id}`, input.updatedAt, input.id, input.pageId, revision, input.updatedAt)),
+  ];
 }
 
 export async function publishSchedule(db: D1Database, input: PublishScheduleInput): Promise<ScheduleRecord> {
@@ -116,6 +157,11 @@ export async function publishSchedule(db: D1Database, input: PublishScheduleInpu
     throw new DomainError("revision_conflict", 409);
   }
   const nextGeneration = row.generation + 1;
+  // A schedule whose end has passed would go live and stay on the page, since its end already went by (job 7).
+  const endsAt = mapSchedule(row).endsAtUtc;
+  if (row.schedule_kind !== "weekly_hours" && endsAt && Date.parse(endsAt) <= Date.parse(input.publishedAt)) {
+    throw new DomainError("schedule_already_ended", 422);
+  }
   // A schedule that has already started is live in this same batch; only a future start waits for the scheduler.
   const startsAt = mapSchedule(row).startsAtUtc;
   const startsNow = !startsAt || Date.parse(startsAt) <= Date.parse(input.publishedAt);
@@ -192,6 +238,9 @@ export async function cancelSchedule(db: D1Database, input: {
       .bind(crypto.randomUUID(), input.actorId, input.businessId, input.id,
         JSON.stringify({ generation: cancelled.generation, revision: cancelled.revision }), input.cancelledAt,
         input.id, cancelled.generation, input.cancelledAt),
+    db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE ?
+      AND EXISTS (SELECT 1 FROM page_schedules WHERE id = ? AND generation = ? AND state = 'cancelled')`)
+      .bind(input.pageId, offerReferencePrefix(input.id), input.id, cancelled.generation),
   ]);
   if (writes.some((write) => !write.success) || writes[0]?.meta.changes !== 1) throw new DomainError("revision_conflict", 409);
   return cancelled;
@@ -256,6 +305,9 @@ export async function finishScheduleTransition(db: D1Database, input: {
     WHERE id = ? AND generation = ? AND state = 'scheduled'
       AND NOT EXISTS (SELECT 1 FROM page_schedule_work WHERE schedule_id = ? AND generation = ? AND transition = 'start' AND state != 'completed')`)
     .bind(pageState, input.completedAt, work.schedule_id, input.generation, work.schedule_id, input.generation));
+  // An offer that has ended no longer shows its photos, so they stop counting toward the page image limit.
+  if (input.success && work.transition === "end") statements.push(db.prepare(`DELETE FROM page_media_references
+    WHERE page_id = ? AND reference_key LIKE ?`).bind(work.page_id, offerReferencePrefix(work.schedule_id)));
   const results = await db.batch(statements);
   return results[0]?.meta.changes === 1;
 }

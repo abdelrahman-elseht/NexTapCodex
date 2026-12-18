@@ -19,6 +19,14 @@ const routing = (context as { profileSwRouting: Routing }).profileSwRouting;
 describe("public service-worker routing", () => {
   it("allows only public pages, fingerprinted assets, media, and catalogs", () => {
     expect(routing.classify("GET", "/b/cafe/" )).toBe("profile");
+    // the same page in its second language (language switch) is saved for offline like the page itself
+    expect(routing.classify("GET", "/b/cafe/ar")).toBe("profile");
+    expect(routing.classify("GET", "/b/cafe/en")).toBe("profile");
+    expect(routing.classify("GET", "/b/cafe/fr")).toBe("pass");
+    // the page's version file (menu-refresh.js) is never answered by the worker: the browser asks the CDN, so a change shows within a minute
+    expect(routing.classify("GET", "/b/cafe/v")).toBe("pass");
+    expect(routing.classify("GET", "/b/cafe/ar/v")).toBe("pass");
+    expect(routing.decision({ method: "GET", pathname: "/b/cafe/v", online: true, fetchTime: 0, now: 1 }).strategy).toBe("network");
     expect(routing.classify("GET", "/profile-assets/site/site.0123456789abcdef.css")).toBe("immutable");
     expect(routing.classify("GET", "/profile-assets/profile-cart-routing.0123456789abcdef.js")).toBe("immutable");
     expect(routing.classify("GET", "/profile-assets/bundles/0123456789abcdef.css")).toBe("immutable");
@@ -37,6 +45,11 @@ describe("public service-worker routing", () => {
     expect(routing.classify("GET", "/local/preview/site")).toBe("profile");
     expect(routing.classify("GET", "/profile-assets/site/catalog.js")).toBe("stable");
     expect(routing.classify("GET", "/profile-assets/profile-cart-routing.js")).toBe("stable");
+    // the waiter page and its script (job 7 call 9), and nothing else under a café's path
+    expect(routing.classify("GET", "/b/cafe/waiter")).toBe("profile");
+    expect(routing.classify("GET", "/profile-assets/waiter.js")).toBe("stable");
+    expect(routing.classify("GET", "/b/cafe/waiter/x")).toBe("pass");
+    expect(routing.classify("GET", "/b/cafe/waiters")).toBe("pass");
     for (const path of ["/owner", "/staff", "/admin", "/api/profile", "/local/preview/other", "/profile-assets/site/../x.js"]) {
       expect(routing.classify("GET", path)).toBe("pass");
     }

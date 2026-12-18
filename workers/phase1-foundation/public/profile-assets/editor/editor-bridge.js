@@ -2,17 +2,20 @@
    Loaded only when html[data-nextap-editor]; it never mutates profile data. The markers it reads are set by
    src/profile-ui/site/site-editor-marks.ts (server) and public/profile-assets/site/editor-marks.js (catalog).
    Message contract: apps/owner/screens/live-editor/bridge-messages.ts (do not change without the owner app). */
-/* global document, parent, location, innerWidth, innerHeight, addEventListener, requestAnimationFrame, getComputedStyle, MutationObserver, performance */
+/* global document, parent, location, innerWidth, innerHeight, addEventListener, requestAnimationFrame, getComputedStyle, MutationObserver, performance, URLSearchParams */
 (() => {
   "use strict";
-  const ar = document.documentElement.lang === "ar";
+  // The owner's own app language (the Edit frame's ?ui=en|ar), not the page's: an Arabic owner editing an English page
+  // still reads Arabic pills. Without it (an old link), the page language decides as before.
+  const ui = new URLSearchParams(location.search).get("ui");
+  const ar = (ui === "ar" || ui === "en" ? ui : document.documentElement.lang) === "ar";
   const labels = ar
     ? { edit: "تعديل", add: "+ إضافة", example: "مثال", hidden: "مخفي", up: "لأعلى", down: "لأسفل", hide: "إخفاء", show: "إظهار" }
     : { edit: "Edit", add: "+ Add", example: "Example", hidden: "Hidden", up: "Move up", down: "Move down", hide: "Hide", show: "Show" };
   // Human names for the selection toolbar; a raw section id must never show to the owner.
   const sectionNames = ar
-    ? { "profile-hero": "بيانات النشاط", "add-contact": "زر حفظ جهة الاتصال", "contact-actions": "أزرار التواصل", update: "شريط التحديث", services: "الخدمات", "top-picks": "الاختيارات المميزة", reviews: "التقييمات", about: "نبذة عنا", gallery: "معرض الصور", "social-links": "روابط التواصل", "opening-hours": "ساعات العمل", branches: "الفروع", faq: "الأسئلة الشائعة", "payment-options": "طرق الدفع", "profile-footer": "شعار التذييل", wifi: "الواي فاي", "order-charges": "الرسوم والعروض", "order-modes": "نوع الطلب", "visitor-messages": "رسائل واتساب", "catalog-products": "المنتجات", "catalog-categories": "الفئات", "catalog-offers": "العروض" }
-    : { "profile-hero": "Business details", "add-contact": "Save contact button", "contact-actions": "Contact buttons", update: "Update banner", services: "Services", "top-picks": "Top picks", reviews: "Reviews", about: "About", gallery: "Gallery", "social-links": "Social links", "opening-hours": "Opening hours", branches: "Branches", faq: "FAQs", "payment-options": "Payment options", "profile-footer": "Footer logo", wifi: "Wi-Fi", "order-charges": "Charges and offers", "order-modes": "Order type", "visitor-messages": "WhatsApp messages", "catalog-products": "Products", "catalog-categories": "Categories", "catalog-offers": "Offers" };
+    ? { "profile-hero": "بيانات النشاط", "add-contact": "زر حفظ جهة الاتصال", "contact-actions": "أزرار التواصل", update: "شريط التحديث", services: "الخدمات", "top-picks": "الاختيارات المميزة", reviews: "التقييمات", about: "نبذة عنا", gallery: "معرض الصور", "social-links": "روابط التواصل", "opening-hours": "ساعات العمل", branches: "الفروع", faq: "الأسئلة الشائعة", "payment-options": "طرق الدفع", "profile-footer": "شعار التذييل", wifi: "الواي فاي", "order-charges": "الرسوم والعروض", "order-modes": "نوع الطلب", "visitor-messages": "رسائل الأزرار", "catalog-products": "المنتجات", "catalog-categories": "الفئات", "catalog-offers": "العروض" }
+    : { "profile-hero": "Business details", "add-contact": "Save contact button", "contact-actions": "Contact buttons", update: "Update banner", services: "Services", "top-picks": "Top picks", reviews: "Reviews", about: "About", gallery: "Gallery", "social-links": "Social links", "opening-hours": "Opening hours", branches: "Branches", faq: "FAQs", "payment-options": "Payment options", "profile-footer": "Footer logo", wifi: "Wi-Fi", "order-charges": "Charges and offers", "order-modes": "Order type", "visitor-messages": "Button messages", "catalog-products": "Products", "catalog-categories": "Categories", "catalog-offers": "Offers" };
   const movable = new Set(["add-contact", "update", "contact-actions", "services", "top-picks", "reviews", "about", "gallery", "social-links", "opening-hours", "branches", "faq", "payment-options", "wifi"]);
   // Tab index to panel name, as the bottom navigation orders them (shell.js).
   const panels = ["home", "catalog", "cart"];
@@ -55,8 +58,32 @@
 
   // The cart's confirm button is drawn by cart.js after the page loads, so it is tagged here: a tap on it edits the words
   // of the WhatsApp messages (Book now and the order). The empty cart's "Browse the menu" button is not it.
+  // The "+ Add" cards (site-editor-marks.ts on the server, editor-marks.js for the catalog) and the example offer are written in
+  // English (editor-marks.js has a tight size budget), so they are put in the owner's language here, once each (data-ui marks them done).
+  const markWords = ar
+    ? { "nextap-editor-add-product": ["إضافة منتج", "+ إضافة"], "nextap-editor-add-chip": ["إضافة فئة", "+ إضافة"], "nextap-editor-add-offer": ["إضافة عرض", "+ إضافة عرض"] }
+    : null;
+  function localizeMarks() {
+    if (!markWords) return;
+    for (const node of document.querySelectorAll(".nextap-editor-add-card:not([data-ui]),.nextap-editor-add-chip:not([data-ui])")) {
+      node.dataset.ui = "ar";
+      const words = markWords[[...node.classList].find((name) => name in markWords)] || ["إضافة", "+ إضافة"];
+      node.setAttribute("aria-label", words[0]);
+      const text = node.querySelector("span");
+      if (text) text.textContent = words[1];
+    }
+    const sample = document.querySelector(".offer.nextap-editor-sample:not([data-ui])");
+    if (sample) {
+      sample.dataset.ui = "ar";
+      const title = sample.querySelector(".offer-title");
+      const detail = sample.querySelector(".offer-detail");
+      if (title) title.textContent = "مثال على عرض";
+      if (detail) detail.textContent = "يظهر حتى تضيف عرضًا.";
+    }
+  }
   const tagLate = () => {
     for (const button of document.querySelectorAll("#cart-summary .cart-confirm:not(.cart-browse):not([data-edit-section])")) button.dataset.editSection = "visitor-messages";
+    localizeMarks();
   };
   const targets = () => { tagLate(); return [...document.querySelectorAll("[data-edit-section]")]; };
   const sectionOf = (node) => node?.closest?.("[data-edit-section]");

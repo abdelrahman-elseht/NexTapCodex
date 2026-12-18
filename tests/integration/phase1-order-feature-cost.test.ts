@@ -89,7 +89,8 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
       VAPID_PUBLIC_KEY: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
       VAPID_PRIVATE_KEY: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", VAPID_SUBJECT: "mailto:pager@example.test",
       PAGER_IP_LIMITER: { limit: async () => ({ success: true }) }, PAGER_PAGE_LIMITER: { limit: async () => ({ success: true }) },
-      PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: true }) } };
+      PAGER_DEDUPE_LIMITER: { limit: async () => ({ success: true }) }, PAGER_PHONE_LIMITER: { limit: async () => ({ success: true }) },
+      PAGER_ORDER_IP_LIMITER: { limit: async () => ({ success: true }) }, PAGER_ORDER_PAGE_LIMITER: { limit: async () => ({ success: true }) } };
     // The page's order book is the real Durable Object class on Node's SQLite; its writes are counted apart from D1's.
     book = fakeOrderBook(raw);
     env.ORDER_BOOK = book.namespace as unknown as NonNullable<Env["ORDER_BOOK"]>;
@@ -171,6 +172,13 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     const again = await measure(() => staff(counter + "/orders/scan", code));
     expect(await again.value.json()).toEqual({ already: true });
     line("waiter scan, already received", again);
+    // a code older than 3 hours is refused before anything is read or written (owner, Dec 15: the time limit)
+    const stale = await staff(counter + "/orders/scan", { ...code, orderId: crypto.randomUUID(), orderedAt: Date.now() - 4 * 86_400_000 });
+    expect(stale.status).toBe(422);
+    expect(await stale.json()).toEqual({ error: "order_code_too_old" });
+    // a code from a phone whose clock is a day ahead says so (job 7)
+    const ahead = await staff(counter + "/orders/scan", { ...code, orderId: crypto.randomUUID(), orderedAt: Date.now() + 86_400_000 });
+    expect(await ahead.json()).toEqual({ error: "order_code_ahead" });
 
     // The guest cancels a waiting group order with claims; a second cancel is refused.
     const doomed = await order({ tableNumber: "7", phone: "01044444444", items: [{ name: "Latte", quantity: 2 }], members: members(1) });
@@ -199,5 +207,22 @@ describe("D1 cost of group stamps, the waiter's scan and the guest's cancel", ()
     expect(stamped.written).toBeLessThanOrEqual(9);
     expect(stamped.book).toBeLessThanOrEqual(2);
     expect(groupStamped.written - stamped.written).toBeLessThanOrEqual(16);
+  });
+
+  it("prices an order from the published menu with one more row read, no more calls and no writes", async () => {
+    // owner decision 2026-12-16 (about $0.36 a month): the published page's prices come in the order's own page read
+    const catalog = { categories: [{ id: "c1" }], products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, title: { en: `Item ${i}`, ar: `صنف ${i}` }, priceMinor: 2500 + i, categoryIds: ["c1"],
+      options: [{ title: { en: "Size" }, values: [{ label: { en: "Large" }, priceMinorDelta: 500 }] }] })) };
+    const profile = { orderCharges: { onsite: { taxPercent: 14, servicePercent: 12 } }, orderDeals: [{ id: "ten", kind: "order_off", on: true, pct: 10 }] };
+    await env.DB.prepare("UPDATE page_publications SET snapshot_json=? WHERE id='cost-pub'").bind(JSON.stringify({ catalog, profile })).run();
+    const lines = (withIds: boolean) => Array.from({ length: 12 }, (_, i) => ({ ...(withIds ? { id: `p${i}` } : {}), name: `Item ${i}`, quantity: 2, options: ["Size: Large"] }));
+    const plain = await measure(() => order({ tableNumber: "11", items: lines(false) }));
+    const priced = await measure(() => order({ tableNumber: "12", items: lines(true) }));
+    expect([plain.value.status, priced.value.status]).toEqual([202, 202]);
+    line("order, unpriced (old guest page)", plain);
+    line("order, priced from the published menu", priced);
+    if (process.env.COST_REPORT) await writeFile(process.env.COST_REPORT, report.join("\n") + "\n");
+    expect(priced.read - plain.read).toBeLessThanOrEqual(1);
+    expect([priced.calls, priced.written, priced.book]).toEqual([plain.calls, 0, 1]);
   });
 });

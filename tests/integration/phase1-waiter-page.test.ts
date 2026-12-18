@@ -75,13 +75,18 @@ describe("waiter scan page on the static host", () => {
     // ... and the waiter page beside it carries the menu and the café's name, with the page policy in its metadata.
     const stored = await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter");
     expect(stored).not.toBeNull();
-    expect(stored!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
+    expect(stored!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=86400" });
     expect(stored!.customMetadata?.csp).toContain("script-src 'self'");
     const html = await stored!.text();
     expect(html).toContain("Waiter Cafe");
     expect(html).toContain("Table orders");
     expect(html).toContain('"Coffee"');
     expect(html).toContain("/profile-assets/waiter.js");
+    // ... and signs up for offline use with the same service worker script the guest page loads, at its stored name (job 7 call 9).
+    const swRegister = /<script src="(\/profile-assets\/site\/sw-register[^"]*)"/.exec(guestPage)?.[1];
+    expect(swRegister).toBeTruthy();
+    expect(html).toContain(`<script src="${swRegister}" defer></script>`);
+    expect(await PUBLIC_OUTPUT.head(swRegister!.slice(1))).not.toBeNull();
     expect(html).not.toContain("+15551234567");
     // The script the page loads is stored with the other shared files.
     expect(await PUBLIC_OUTPUT.head("profile-assets/waiter.js")).not.toBeNull();
@@ -120,11 +125,55 @@ describe("waiter scan page on the static host", () => {
     };
     expect(await changeTier(1)).toMatchObject({ tier: 1, republished: [{ pageId: "waiter-page", republished: true }] });
     expect(await PUBLIC_OUTPUT.head("b/waiter-cafe/waiter")).toBeNull();
+    // the link still answers a short page that says why, not the app's JSON (job 7)
+    const tierOne = await request("/b/waiter-cafe/waiter");
+    expect(tierOne.status).toBe(404);
+    expect(tierOne.headers.get("content-type")).toContain("text/html");
+    expect(await tierOne.text()).toContain("doesn't include the waiter page");
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).not.toContain('"waiter":1');
     // ... and back up to tier 2 brings both back, with no publish from the owner.
     expect((await changeTier(2)).republished).toEqual([{ pageId: "waiter-page", republished: true }]);
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe/waiter"))!.text()).toBe(html);
     expect(await (await PUBLIC_OUTPUT.get("b/waiter-cafe"))!.text()).toContain('"waiter":1');
+
+    // A type without on-site orders (pharmacy: delivery only) has tables nowhere, so tier 2 with a menu still gets no waiter page.
+    expect((await request("/admin/businesses", "POST", { businessId: "shop-business", name: "Shop business", imagePlanTier: "T2" })).status).toBe(201);
+    expect((await request("/admin/businesses/shop-business/pages", "POST", {
+      pageId: "shop-page", title: "Shop page", slug: "shop-pharmacy", language: "en", templateId: "profile-default", initialProfile: profile, businessTypePresetId: "pharmacy",
+    })).status).toBe(201);
+    const shopBase = "/admin/businesses/shop-business/pages/shop-page";
+    const shopCatalog = await request(`${shopBase}/catalog`, "PUT", {
+      expectedRevision: 1, categories: [{ id: "care", title: { en: "Care", ar: "عناية" } }],
+      products: [{ id: "balm", productCode: "balm", title: { en: "Balm", ar: "مرهم" }, options: [], priceMinor: 5000, visible: true, priceVisible: true, categoryIds: ["care"] }],
+    });
+    expect(shopCatalog.status, await shopCatalog.clone().text()).toBe(200);
+    const shopCatalogPublished = await request(`${shopBase}/catalog/publish`, "POST", { expectedRevision: 2 });
+    expect([200, 202], await shopCatalogPublished.clone().text()).toContain(shopCatalogPublished.status);
+    const shopPublished = await request(`${shopBase}/publish`, "POST", { expectedDraftRevision: 1, operationId: "shop-1", idempotencyKey: "shop-1" });
+    expect(shopPublished.status, await shopPublished.clone().text()).toBe(200);
+    expect(await (await PUBLIC_OUTPUT.get("b/shop-pharmacy"))!.text()).not.toContain('"waiter":1');
+    expect(await PUBLIC_OUTPUT.head("b/shop-pharmacy/waiter")).toBeNull();
+
+    // A restaurant that switched on-site off (pickup and delivery only) has no tables either.
+    expect((await request("/admin/businesses", "POST", { businessId: "togo-business", name: "To-go business", imagePlanTier: "T2" })).status).toBe(201);
+    expect((await request("/admin/businesses/togo-business/pages", "POST", {
+      pageId: "togo-page", title: "To-go page", slug: "togo-cafe", language: "en", templateId: "profile-default",
+      initialProfile: { ...profile, orderModes: ["pickup", "delivery"] }, businessTypePresetId: "restaurant",
+    })).status).toBe(201);
+    const togoBase = "/admin/businesses/togo-business/pages/togo-page";
+    const togoCatalog = await request(`${togoBase}/catalog`, "PUT", {
+      expectedRevision: 1, categories: [{ id: "togo-drinks", title: { en: "Drinks", ar: "مشروبات" } }],
+      products: [{ id: "togo-coffee", productCode: "togo-coffee", title: { en: "Coffee", ar: "قهوة" }, options: [], priceMinor: 5000, visible: true, priceVisible: true, categoryIds: ["togo-drinks"] }],
+    });
+    expect(togoCatalog.status, await togoCatalog.clone().text()).toBe(200);
+    const togoCatalogPublished = await request(`${togoBase}/catalog/publish`, "POST", { expectedRevision: 2 });
+    expect([200, 202], await togoCatalogPublished.clone().text()).toContain(togoCatalogPublished.status);
+    const togoPublished = await request(`${togoBase}/publish`, "POST", { expectedDraftRevision: 1, operationId: "togo-1", idempotencyKey: "togo-1" });
+    expect(togoPublished.status, await togoPublished.clone().text()).toBe(200);
+    const togoPage = await (await PUBLIC_OUTPUT.get("b/togo-cafe"))!.text();
+    expect(togoPage).not.toContain('"id":"dine_in"');
+    expect(togoPage).not.toContain('"waiter":1');
+    expect(await PUBLIC_OUTPUT.head("b/togo-cafe/waiter")).toBeNull();
 
     // The local demo's page (LOCAL_DEMO_PAGE_SLUG) has its waiter page even never published, as on the public demo.
     expect((await request("/admin/businesses", "POST", { businessId: "demo-business", name: "Demo business", imagePlanTier: "T4" })).status).toBe(201);

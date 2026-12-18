@@ -106,7 +106,7 @@ function fakeIndexedDb() {
   };
 }
 
-function loadWorker(indexedDB: unknown) {
+function loadWorker(indexedDB: unknown, bodies: string[] = []) {
   const handlers: Record<string, (event: Record<string, unknown>) => void> = {};
   const notifications: string[] = [];
   const self = {
@@ -114,7 +114,7 @@ function loadWorker(indexedDB: unknown) {
     location: { origin },
     navigator: { language: "en-GB" },
     indexedDB,
-    registration: { showNotification: async (title: string) => { notifications.push(title); } },
+    registration: { showNotification: async (title: string, options?: { body?: string }) => { notifications.push(title); bodies.push(options?.body ?? ""); } },
     clients: { matchAll: async () => [], openWindow: async () => undefined },
   };
   runInNewContext(swSource, { self, caches: {}, fetch, Request, Response, URL, TextEncoder, btoa, Date, JSON, String, Array, Number, Promise, Set, MessageChannel, setTimeout, clearTimeout,
@@ -146,6 +146,47 @@ describe("pager orders kept on the phone by the service worker", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ k: id(1), id: id(1), b: "biz1", p: "page1", table: "4", name: "Mona", note: "No sugar" });
     expect(rows[1]).toMatchObject({ k: id(2), p: "page2", mode: "delivery", phone: "01012345678", details: "12 Nile St", stamp: true });
+  });
+
+  it("puts a delivery's address and a pickup's time in the notification, never on a table order", async () => {
+    const bodies: string[] = [];
+    const sw = loadWorker(fakeIndexedDb(), bodies);
+    await sw.push({ table: "", name: "", items: [{ q: 1, n: "Tea" }], m: "delivery", ph: "01012345678", ad: "12 Nile St, Maadi", bu: "Building 1, floor 3", o: id(5) });
+    await sw.push({ table: "", name: "Mona", items: [{ q: 1, n: "Tea" }], m: "pickup", ph: "01012345678", ad: "7:30 PM", bu: "ignored", o: id(6) });
+    await sw.push({ ...tableOrder, ad: "not shown", o: id(7) });
+    expect(bodies[0]!.split("\n")[0]).toBe("12 Nile St, Maadi · Building 1, floor 3");
+    expect(bodies[1]!.split("\n")[0]).toBe("7:30 PM");
+    expect(bodies[2]).not.toContain("not shown");
+  });
+
+  it("shows a priced order's total first (the lock screen cuts long bodies), then the item names and the lines the menu no longer offers, and keeps its prices", async () => {
+    const idb = fakeIndexedDb();
+    const bodies: string[] = [];
+    const sw = loadWorker(idb, bodies);
+    const priced = { ...tableOrder, o: id(8), items: [{ q: 2, n: "Mint tea", p: 6000 }, { q: 1, n: "Cake", x: "sold_out" }], of: ["Discount 10%"], om: [600],
+      pr: { s: 6000, sv: 648, tx: 830, t: 6878, c: "EGP" } };
+    await sw.push(priced);
+    expect(bodies[0]!.split("\n")).toEqual(["Total: 68.78 EGP", "2 × Mint tea", "1 × Cake ⚠ Sold out", "Discount 10%", "Note: No sugar"]);
+    expect(idb.rows()[0]).toMatchObject({ items: [{ n: "Mint tea", p: 6000 }, { n: "Cake", x: "sold_out" }], offers: ["Discount 10%"], offerMinors: [600],
+      prices: { subtotal: 6000, service: 648, tax: 830, delivery: 0, total: 6878, currency: "EGP" } });
+    // totals that are not whole amounts, or offer amounts that do not match the offers, are dropped; the order still comes
+    await sw.push({ ...priced, o: id(9), om: [600, 5], pr: { s: 6000, t: "68.78", c: "EGP" } });
+    expect(idb.rows()[1]).not.toHaveProperty("prices");
+    expect(idb.rows()[1]).not.toHaveProperty("offerMinors");
+    expect(bodies[1]).not.toContain("Total");
+  });
+
+  it("keeps the server's send time for an order that reached the phone late, never a time ahead of the phone's clock", async () => {
+    const idb = fakeIndexedDb();
+    const sw = loadWorker(idb);
+    const sent = Date.now() - 90_000;
+    await sw.push({ ...tableOrder, at: sent });
+    await sw.push({ ...tableOrder, o: id(3), at: Date.now() + 3_600_000 });
+    await sw.push({ ...tableOrder, o: id(4) });
+    const [late, ahead, none] = idb.rows();
+    expect(late).toMatchObject({ receivedAt: sent });
+    expect(Number(ahead!.receivedAt)).toBeLessThanOrEqual(Date.now());
+    expect(Number(none!.receivedAt)).toBeGreaterThan(sent);
   });
 
   it("keeps the first copy when the same order is pushed again (a retry to this phone)", async () => {

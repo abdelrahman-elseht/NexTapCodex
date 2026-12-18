@@ -19,7 +19,7 @@ function page(deflate = false) {
   const dialog = { ...element(), open: false, showModal() { dialog.open = true; } };
   const context = createContext({
     document: {
-      documentElement: { lang: "en" },
+      documentElement: { lang: "en", style: { getPropertyValue: () => "" } },
       head: { append: () => { styles += 1; } },
       body: { append: () => undefined },
       createElement: (tag: string) => (tag === "dialog" ? dialog : element()),
@@ -28,6 +28,7 @@ function page(deflate = false) {
     addEventListener: () => undefined,
     __nextapSiteData: { catalog: { pageId: "page-1" } },
     SiteEscape: { html: (value: string) => value },
+    SiteCopy: { t: (text: string) => text },
     SiteCartOrder: {},
     devicePixelRatio: 3,
     innerWidth: 390,
@@ -45,7 +46,8 @@ function page(deflate = false) {
   (context as { window?: unknown }).window = context;
   runInContext(script, context);
   const code = (context as unknown as { SiteWaiterCode: (body: unknown, ready?: string) => void }).SiteWaiterCode;
-  return { code, mounts, plays, placed, styles: () => styles, opened: () => dialog.open, ratio: () => (context as { devicePixelRatio: number }).devicePixelRatio };
+  // the window's text: the dialog copies the element's parts, so its innerHTML is a plain value
+  return { code, mounts, plays, placed, html: () => (dialog as { innerHTML?: string }).innerHTML ?? "", styles: () => styles, opened: () => dialog.open, ratio: () => (context as { devicePixelRatio: number }).devicePixelRatio };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 const body = (item: string) => ({ idempotencyKey: "00000000-0000-4000-8000-000000000001", tableNumber: "4", items: [{ name: item, quantity: 1 }] });
@@ -93,11 +95,17 @@ describe("order code: drawn ahead and kept", () => {
     // a one-latte order: about 220 letters, a 65-module code at the swarm's level H (it was 202 bytes, 77 modules)
     expect(value.length).toBeLessThan(240);
     const { readOrderCode } = await import("../../apps/owner/screens/counter/order-code-scan");
-    expect(await readOrderCode(value)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", customerName: "Sara", phone: "01012345678", items: order.items });
+    expect(await readOrderCode(value)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", customerName: "Sara", phone: "01012345678", items: order.items, orderedAt: expect.any(Number) });
     expect(await readOrderCode("NXO2:@@@")).toBeNull();
-    // an older page's code (NXO1, base64url) still reads
-    const older = Buffer.from(JSON.stringify({ i: order.idempotencyKey, t: "1", l: [["Tea", 2, []]] })).toString("base64url");
-    expect(await readOrderCode(`NXO1:j${older}`)).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", items: [{ name: "Tea", quantity: 2 }] });
+    // an NXO1 code (base64url) still reads; with no time, older than 3 hours, or ahead of the reader's clock it is refused,
+    // each with its own reason (owner, Dec 15; job 7: a guest phone a day off read as "more than 3 hours old")
+    const nxo1 = (extra: object) => `NXO1:j${Buffer.from(JSON.stringify({ i: order.idempotencyKey, t: "1", l: [["Tea", 2, []]], ...extra })).toString("base64url")}`;
+    const minute = Math.round(Date.now() / 6e4);
+    expect(await readOrderCode(nxo1({ a: minute }))).toEqual({ orderId: order.idempotencyKey, tableNumber: "1", items: [{ name: "Tea", quantity: 2 }], orderedAt: minute * 6e4 });
+    expect(await readOrderCode(nxo1({}))).toBe("no_time");
+    expect(await readOrderCode(nxo1({ a: minute - 4 * 1440 }))).toBe("old");
+    expect(await readOrderCode(value, Date.now() + 4 * 36e5)).toBe("old");
+    expect(await readOrderCode(value, Date.now() - 864e5)).toBe("ahead");
   });
 
   it("carries the order's minute: the send time when known, else now, and is not drawn again for it (Dec 15)", async () => {
@@ -124,11 +132,29 @@ describe("order code: drawn ahead and kept", () => {
     expect(Math.abs(read(view.mounts[1]!.value).a - now)).toBeLessThan(2);
   });
 
+  it("draws no code for an order over 40 lines, and says why when it is opened (Job 8 item 4: no silent cut to 40)", async () => {
+    const view = page();
+    const big = { ...body("Latte"), items: Array.from({ length: 45 }, (_, index) => ({ name: `T${index}`, quantity: 1 })) };
+    view.code(big, "ready");
+    await settle();
+    expect(view.mounts).toHaveLength(0);
+    expect(view.opened()).toBe(false);
+    view.code(big);
+    await settle();
+    expect(view.mounts).toHaveLength(0);
+    expect(view.opened()).toBe(true);
+    expect(view.html()).toContain("An order can have up to 40 different items. Remove some and send them as a second order.");
+    // 40 lines still make a code
+    view.code({ ...big, items: big.items.slice(0, 40) }, "ready");
+    await settle();
+    expect(view.mounts).toHaveLength(1);
+  });
+
   it("is drawn while the guest is still in the cart, with the id the send will use", () => {
     const cart = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/cart.js", import.meta.url), "utf8");
     // the id is chosen ahead; a resend of an order whose answer never came keeps its id; every attempt, sent or not and
     // also on a page with no pager (the waiter page tells orders apart by it), takes a fresh one next
-    expect(cart).toContain("idempotencyKey: lost.sig === sig ? lost.key : nextKey");
+    expect(cart).toContain("body.idempotencyKey = lost.sig === sig ? lost.key : nextKey;");
     expect(cart).toContain("body = AT_TABLE && { ...order.body, ...window.SiteGroupCart?.body() };");
     expect(cart).toContain("finally { button.disabled = waiting; nextKey = crypto.randomUUID(); }");
     // drawn after each cart change and each typed field, never opened

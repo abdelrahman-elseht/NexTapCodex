@@ -1,9 +1,9 @@
 // Owns owner workspace navigation and route composition.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BellRing, Building2, CircleHelp, Stamp, CalendarClock, ChartNoAxesCombined, FileText, Globe2, Image, LayoutDashboard, MapPin, Package, QrCode, ReceiptText, Settings, Shield, Users, Wifi, type LucideIcon } from "lucide-react";
 import { AppShell } from "@/apps/shared/app-shell";
-import { LoadingState } from "@/apps/shared/data-state";
+import { EmptyState, LoadingState } from "@/apps/shared/data-state";
 import { LocaleProvider } from "@/apps/shared/locale";
 import type { NavigationGroup } from "@/apps/shared/types";
 import type { PaletteAction } from "@/apps/shared/action-palette";
@@ -48,6 +48,21 @@ const Help = lazy(() => import("./screens/help"));
 const CounterRingHost = lazy(() => import("./counter-ring/counter-ring-host"));
 const OwnerPlanUsage = lazy(() => import("./plan-usage").then((m) => ({ default: m.OwnerPlanUsage })));
 export { parseCatalogPriceMinor, validateOwnerCatalog } from "./screens/catalog";
+
+/** On the main page of a business with branches, orders, stamps and order phones belong to each branch (operating-pages.ts):
+ * those screens say so instead of the server's "couldn't be found" (job 7). */
+export function BranchOnlyNote({ locale }: { locale: "en" | "ar" }) {
+  return (
+    <div data-testid="owner-main" data-page="owner-branch-only">
+      <EmptyState
+        title={locale === "en" ? "This is set up for each branch" : "يُضبط هذا لكل فرع"}
+        description={locale === "en"
+          ? "Orders, loyalty stamps and order phones run at each branch. Switch to a branch at the top of the screen."
+          : "الطلبات وأختام الولاء وهواتف الطلبات تعمل في كل فرع. انتقل إلى فرع من أعلى الشاشة."}
+      />
+    </div>
+  );
+}
 
 export function navGroups(
   businessId: string,
@@ -200,13 +215,16 @@ function OwnerWorkspace({
       setDiscoveryError(asError(error));
     }
   }
-  useEffect(() => {
+  // A layout effect runs before the screens' own effects, so their first requests wait for these fences (api.ts).
+  useLayoutEffect(() => {
     void loadContextOptions();
   }, []);
   // Pager devices are offered on pages that run in-store: each branch, or the main page of a business with no branches.
   // The screen still reports the backend's refusal if opened directly.
   const activePage = activeBusiness?.pages.find((page) => page.pageId === pageId);
   const runsPager = activePage?.operatesInStore ?? activePage?.pageKind === "branch";
+  // Known only once the page list is read, so the note never flashes while it loads.
+  const branchOnly = Boolean(activePage) && !runsPager;
   const navigation = useMemo(
     () => navGroups(businessId, pageId, locale, runsPager),
     [businessId, pageId, locale, runsPager],
@@ -279,7 +297,8 @@ function OwnerWorkspace({
           // a refusal keeps its code (order_cancelled, already_stamped); only a failed request is offline (Dec 13)
           (error: unknown) => ({ ok: false as const, error: ownerRequestErrorCode(error) }))} />}
       {showExportReminder && <Suspense fallback={null}><ExportReminder pageId={pageId} locale={locale} /></Suspense>}
-      {!liveEditorRoute && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
+      {/* Not on Wi-Fi setup: its pinned Cancel and Done footer (EditorFooter) sits where the floating button would cover it. */}
+      {!liveEditorRoute && screenKey !== "wifi" && <QuickActions businessId={businessId} pageId={pageId} locale={locale} runsPager={runsPager} floating />}
       {/* Keyed by screen so each screen rises in once when it opens (apps/owner/phone.css); the live editor keeps one key.
           On a phone the screen ends with room for the floating quick actions button, so it covers no last line (Dec 15). */}
       <div key={screenKey} className={liveEditorRoute ? undefined : `nx-screen ${SCREEN_END_ROOM}`}>
@@ -357,7 +376,7 @@ function OwnerWorkspace({
         <Route
           path="pager-devices"
           element={
-            <Suspense fallback={<LoadingState />}><PagerDevices
+            branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><PagerDevices
               businessId={businessId}
               pageId={pageId}
               locale={locale}
@@ -366,11 +385,11 @@ function OwnerWorkspace({
         />
         <Route
           path="order-history"
-          element={<Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
+          element={branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><OrderHistory businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
         />
         <Route
           path="loyalty"
-          element={<Suspense fallback={<LoadingState />}><LoyaltySettings businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
+          element={branchOnly ? <BranchOnlyNote locale={locale} /> : <Suspense fallback={<LoadingState />}><LoyaltySettings businessId={businessId} pageId={pageId} locale={locale} /></Suspense>}
         />
         <Route
           path="requests"

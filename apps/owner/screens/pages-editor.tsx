@@ -127,7 +127,7 @@ export default function PagesEditor({ businessId, pageId, locale }: ContextProps
         </p>
       )}
       {loading ? (
-        <LoadingState label="Loading page sections" />
+        <LoadingState label={locale === "ar" ? "جارٍ تحميل أقسام الصفحة" : "Loading page sections"} />
       ) : error ? (
         <ErrorState
           error={{ code: "draft_load_failed", message: error.message }}

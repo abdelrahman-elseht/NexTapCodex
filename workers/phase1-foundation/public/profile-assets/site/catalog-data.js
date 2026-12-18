@@ -6,8 +6,8 @@
   const CHIP_SIZE = 44;
   const OFFER_VARIANT = 'glass';
   // fixed UI copy: the prototype text as written; on an Arabic page the site data's copy map gives the Arabic (site-copy.ts)
-  // The embedded block is parsed once per page: every script that reads it (this file, cart.js, windows.js,
-  // services.js) shares globalThis.__nextapSiteData. Nothing changes the parsed object.
+  // The embedded block is parsed once per page: every script that reads it (this file, cart.js, windows.js and the
+  // others) shares globalThis.__nextapSiteData. Nothing changes the parsed object.
   const SITE_BLOCK = typeof document !== 'undefined' ? document.getElementById('nextap-site-data') : null;
   const siteRaw = () => (globalThis.__nextapSiteData ??= JSON.parse(SITE_BLOCK.textContent));
   const SITE_COPY = SITE_BLOCK ? siteRaw().copy || {} : {};
@@ -40,14 +40,12 @@
   // Option groups mirror the item-sheet contract; prices enter this UI in major currency units.
   function mapGroup(group) {
     const rich = group.selection !== undefined || group.max !== undefined || group.required !== undefined
-      || (group.values || []).some((value) => typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label'));
-    const stored = [];   // each choice's saved name: a default saved before a linked item was renamed still matches
+      || (group.values || []).some((value) => 'label' in Object(value));
     const choices = (group.values || []).map((value) => {
-      const record = typeof value === 'object' && value !== null && Object.prototype.hasOwnProperty.call(value, 'label');
+      const record = 'label' in Object(value);
       const raw = record ? value.label : value, saved = text(raw);
       const item = record && typeof value.productId === 'string' ? linkedItem(value.productId) : null;
       const label = item?.name || saved;
-      stored.push(saved);
       const set = record && Number.isSafeInteger(value.priceMinorDelta);
       return {
         id: label,
@@ -60,19 +58,13 @@
         ...(record && typeof value.imageAssetId === 'string' && value.imageAssetId ? { view: photoUrl(value.imageAssetId, mediaMap) } : {}),
       };
     });
-    const wanted = group.defaultValue === undefined ? undefined : text(group.defaultValue);
     const selection = group.selection === 'multi' ? 'multi' : 'single';
-    const defaultIds = Array.isArray(group.defaultValue) ? group.defaultValue.map(text) : [wanted];
-    const defaults = choices.filter((choice, i) => (defaultIds.includes(choice.id) || defaultIds.includes(stored[i])) && !choice.soldOut).map((choice) => choice.id);
-    const firstAvailable = choices.find((choice) => !choice.soldOut)?.id;
-    const fallback = selection === 'single' && (group.required === true || !rich) ? firstAvailable : undefined;
+    // the owner's stored default (defaultValue) is no longer used: every group opens empty and the guest picks (owner, Dec 16)
     return {
       id: group.id,
       label: text(group.title),
       alt: text(group.title, 1),
       choices,
-      defaultId: defaults[0] || fallback,
-      defaultIds: defaults.length ? defaults : (selection === 'multi' ? [] : undefined),
       selection,
       max: selection === 'multi' ? (group.max || 1) : undefined,
       required: group.required === true,
@@ -85,19 +77,26 @@
     tags: mapLocalizedList(details.tags),
     facts: (details.facts || []).map((fact) => ({ label: text(fact.label), value: text(fact.value) })),
     includes: mapLocalizedList(details.includes),
+    // a clothing product's size table (domain/size-chart.ts): the measurement names in the page's language
+    ...(details.sizeChart && { sizeChart: { ...details.sizeChart, columns: details.sizeChart.columns.map((column) => text(column)) } }),
   } : undefined;
 
   // A live product offer: priceMinor is the before price, priceMinorAfter the offer price (the owner's schedule keeps both).
   // The card shows the after price with the before price struck through, and the sticker only when a before price exists.
+  // A percentage offer keeps its unrounded unit (20.05 at 50% is 10.025) when the after price is that unit rounded, so the cart
+  // rounds once over the line (20 x 10.025 = 200.50). A fraction is lifted by a ten-millionth of itself so that a half sits
+  // above its binary float and rounds up (cart lines, toFixed on the card); a whole price stays as it is.
+  // domain/order-pricing.ts exactPriceOf is the server's copy of this rule.
   function mapProduct(product, sectionId, media, live) {
     const options = (product.options || []).map(mapGroup);
     const after = live && Number.isSafeInteger(live.priceMinorAfter) ? live.priceMinorAfter : product.priceMinor;
     const before = live && Number.isSafeInteger(live.priceMinorBefore) ? live.priceMinorBefore : null;
+    const exact = before * (100 - live?.discount?.value) / 100;
     return {
       id: product.id,
       section: sectionId,
       name: text(product.title) || product.productCode,
-      price: after / 100,
+      price: (Math.round(exact) === after ? exact + exact % 1 * 1e-7 : after) / 100,
       ...(before !== null ? { was: before / 100, badge: live.badge || null, stickerLabel: live.stickerText ? text(live.stickerText) : '' } : {}),
       desc: product.summary || text(product.description),
       longDesc: text(product.description),
@@ -195,17 +194,21 @@
       }));
     }
 
-    // the chip bar: the page's presentation list when given, else All plus one chip per category
-    const firstPhoto = (members) => photoUrl(members.find((p) => p.imageAssetId)?.imageAssetId, media);
+    // the chip bar: the page's presentation list when given, else All plus one chip per category. A chip's photo: the
+    // category's own, else the first photo of any of its products (shown or not), else none (catalog.js letters the chip)
+    const photoOf = (item) => photoUrl(item?.imageAssetId, media);
+    const firstPhoto = (members) => photoOf(members.find((p) => p.imageAssetId));
+    const chip = (label, image, category) => ({ label, image, size: CHIP_SIZE, category });
+    const categoryChips = categories.map((category) => chip(
+      text(category.title),
+      photoOf(category) || firstPhoto(allProducts.filter((p) => (p.categoryIds || []).includes(category.id))),
+      category.id,
+    ));
+    // All takes the first photo no category chip already shows, so the first two chips don't repeat one picture (owner, Dec 17)
+    const chipPhotos = new Set(categoryChips.map((c) => c.image));
     const chips = data.presentation?.chips
-      ? data.presentation.chips.map((chip) => ({ label: chip.label, image: photoUrl(chip.imageAssetId, media), size: CHIP_SIZE, category: chip.category }))
-      : [{ label: SiteCopy.t('All'), image: firstPhoto(shown), size: CHIP_SIZE, category: null },
-        ...categories.map((category) => ({
-          label: text(category.title),
-          image: firstPhoto(shown.filter((p) => (p.categoryIds || []).includes(category.id))),
-          size: CHIP_SIZE,
-          category: category.id,
-        }))];
+      ? data.presentation.chips.map((c) => chip(c.label, photoOf(c), c.category))
+      : [chip(SiteCopy.t('All'), allProducts.map(photoOf).find((url) => url && !chipPhotos.has(url)) || firstPhoto(allProducts), null), ...categoryChips];
 
     return { CURRENCY: currency, PRODUCTS: products, SECTIONS: sections, OFFERS: offers, CHIPS: chips };
   }
@@ -217,4 +220,13 @@
   }
 
   globalThis.SiteCatalogData = { map: mapSiteData, embedded };
+
+  // A published page carries its menu version (v): the first tap on an item or the cart tab loads menu-refresh.js, which keeps
+  // the open page's prices and sold-out marks current. It is no part of the first load; a preview or demo page has no v.
+  if (SITE_BLOCK) document.addEventListener('click', function tap(event) {
+    if (!siteRaw().v || !event.target.closest?.('[data-md-trigger], .tab[data-index="2"]')) return;
+    document.removeEventListener('click', tap);
+    const file = '/profile-assets/site/menu-refresh.js';
+    document.body.append(Object.assign(document.createElement('script'), { src: JSON.parse(document.getElementById('nextap-asset-map')?.textContent || '{}')[file] || file }));
+  });
 })();

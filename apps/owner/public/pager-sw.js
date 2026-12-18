@@ -86,6 +86,16 @@ self.addEventListener("fetch", (event) => {
     }).catch(offlineFile))).catch(() => fetch(request).catch(offlineFile)));
 });
 
+// Same as apps/owner/clip-words.ts (a worker cannot import it): text over `max` letters is cut at a word and ends with "…".
+function clipWords(value, max) {
+  const letters = Array.from(value);
+  if (letters.length <= max) return value;
+  const room = letters.slice(0, Math.max(1, max - 1));
+  let space = /\s/.test(letters[room.length]) ? room.length : room.length - 1;
+  while (space > 0 && !/\s/.test(letters[space])) space--;
+  return `${(space > 0 ? room.slice(0, space) : room).join("").replace(/[\s,;:،]+$/u, "")}…`;
+}
+
 self.addEventListener("push", (event) => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
@@ -93,12 +103,16 @@ self.addEventListener("push", (event) => {
   const table = String(payload.table ?? "");
   const name = typeof payload.name === "string" ? payload.name : "";
   const items = Array.isArray(payload.items) ? payload.items : [];
-  // One item per line, so the notification reads as a list on the lock screen.
-  const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${item.o.join(", ")})` : ""}`).join("\n");
   // Words follow the phone's language: Arabic phones get Arabic, every other phone English.
   const ar = String(self.navigator?.language ?? "").toLowerCase().startsWith("ar");
-  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة" }
-    : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", repeat: "Possible repeat", delivery: "Delivery", pickup: "Pickup", note: "Note" };
+  const words = ar ? { test: "اختبار الرنين", table: "طاولة", order: "طلب جديد", flag: "تحقق: قد يكون طلبًا مزعجًا", repeat: "قد يكون طلبًا مكررًا", delivery: "توصيل", pickup: "استلام", note: "ملاحظة",
+    total: "الإجمالي", gone: "لم يعد في القائمة", not_on_menu: "ليس في القائمة", sold_out: "نفد", option: "اختيار ليس في القائمة" }
+    : { test: "Test ring", table: "Table", order: "New order", flag: "Check: possible spam", repeat: "Possible repeat", delivery: "Delivery", pickup: "Pickup", note: "Note",
+      total: "Total", gone: "No longer on the menu", not_on_menu: "Not on the menu", sold_out: "Sold out", option: "Choice not on the menu" };
+  // One item per line, so the notification reads as a list on the lock screen. A priced order's line the page no longer
+  // offers (`x`) says why; it is left out of the total.
+  // Names (up to the server's 80 letters) show whole; an option list, address or building too long for a lock screen is cut at a word with "…".
+  const summary = items.map((item) => `${item.q ?? 1} × ${item.n ?? ""}${Array.isArray(item.o) && item.o.length ? ` (${clipWords(item.o.join(", "), 120)})` : ""}${["gone", "sold_out", "option", "not_on_menu"].includes(item.x) ? ` ⚠ ${words[item.x]}` : ""}`).join("\n");
   // The guest cancelled a waiting order (routes/pager.ts /cancel): close that order's notification and say so.
   // The tag does not start with "pager-", so counter mode neither rings for it nor lists it.
   if (payload.kind === "cancel") {
@@ -120,9 +134,19 @@ self.addEventListener("push", (event) => {
   const flagged = !isTest && payload.f === 1;
   const repeat = !isTest && payload.r === 1;
   const note = typeof payload.note === "string" ? payload.note : "";
-  // `of`: the checkout offers the guest's cart applied, one line each
-  const offers = Array.isArray(payload.of) ? payload.of.filter((line) => typeof line === "string" && line).slice(0, 5) : [];
-  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
+  // `of`: the checkout offers on the order, one line each; on a priced order `om` holds their amounts in the same order and
+  // `pr` the server's totals (routes/pager.ts, domain/order-pricing.ts), so staff charge the server's total
+  const offerList = Array.isArray(payload.of) ? payload.of.slice(0, 5) : [];
+  const offers = offerList.filter((line) => typeof line === "string" && line);
+  const minor = (value) => Number.isSafeInteger(value) && value >= 0 && value < 1e9;
+  const offerMinors = offers.length === offerList.length && Array.isArray(payload.om) && payload.om.slice(0, 5).length === offerList.length && payload.om.slice(0, 5).every(minor) ? payload.om.slice(0, 5) : null;
+  const pr = payload.pr && typeof payload.pr === "object" ? payload.pr : null;
+  const prices = pr && minor(pr.s) && minor(pr.t) && ["sv", "tx", "df"].every((key) => pr[key] === undefined || minor(pr[key])) && typeof pr.c === "string" && /^[A-Z]{3}$/.test(pr.c)
+    ? { subtotal: pr.s, service: pr.sv || 0, tax: pr.tx || 0, delivery: pr.df || 0, total: pr.t, currency: pr.c } : null;
+  // A delivery's address (street and area, then building / floor / apartment) or a pickup's time, so the lock screen shows where it goes.
+  const place = mode ? [payload.ad, mode === "delivery" ? payload.bu : ""].filter((part) => typeof part === "string" && part).join(" · ") : "";
+  const total = prices ? `${words.total}: ${(prices.total / 100).toFixed(2)} ${prices.currency}` : "";
+  const body = isTest ? words.test : [flagged ? words.flag : "", repeat ? words.repeat : "", clipWords(place, 300), total, summary, ...offers, note ? `${words.note}: ${note}` : ""].filter(Boolean).join("\n");
   // `q`: the owner set counter mode to ring for table orders only, and this is a delivery or pickup order. It still comes
   // as a normal notification and is kept in order history; an open app in counter mode does not ring or list it.
   const quiet = !isTest && payload.q === 1;
@@ -131,10 +155,11 @@ self.addEventListener("push", (event) => {
   const pagePath = safeId(payload.b) && safeId(payload.p)
     ? `/owner/businesses/${payload.b}/pages/${payload.p}/pager-devices` : "/owner/";
   const orderId = typeof payload.o === "string" && /^[0-9a-f-]{36}$/.test(payload.o) ? payload.o : "";
-  const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Date.now(),
+  const order = isTest ? null : { table, name, items: items.slice(0, 40), note, truncated: Number(payload.truncated) || 0, receivedAt: Math.min(Date.now(), Number(payload.at) || Date.now()),
     ...(orderId ? { id: orderId } : {}), ...(flagged ? { flagged: true } : {}), ...(repeat ? { repeat: true } : {}), ...(offers.length ? { offers } : {}),
+    ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(typeof payload.ad === "string" && payload.ad ? { details: payload.ad } : {}),
-    ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: payload.bu.slice(0, 100) } : {}),
+    ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: clipWords(payload.bu, 100) } : {}),
     ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
     // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
     ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}) };

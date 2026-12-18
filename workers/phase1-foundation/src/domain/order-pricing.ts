@@ -1,0 +1,185 @@
+// Owns the server's price of a guest order (owner decision 2026-12-16, about $0.36 a month at 500 cafés): each line is priced
+// from the published page the guest ordered from, the checkout offers are applied on the café's clock, and staff get the
+// line prices and totals. The guest's cart (public site cart-order.js amounts, catalog-data.js prices) does the same math
+// on the phone; tests/unit/order-pricing.test.ts keeps the two equal. A line the page no longer offers (gone, sold out, a
+// choice that is not there) is named for staff and left out of the total, as the cart leaves it out.
+// Excludes the order route's checks (routes/pager.ts), the push format (pager-push.ts) and what staff screens draw.
+import { dealIsLive, dealLabel, minAfterOffersLast, validateOrderDeals, type OrderDeal, type OrderDealMode } from "./order-deals";
+import type { OrderCharges } from "./order-charges";
+import { optionGroups } from "../profile-ui/site/site-data";
+
+/** The published page's parts that set prices: one D1 json_extract with these paths, in this order (routes/pager.ts). */
+export const PRICING_PATHS = ["$.catalog.products", "$.catalog.categories", "$.catalog.offers", "$.profile.liveOffers", "$.profile.orderCharges",
+  "$.profile.orderDeals", "$.profile.orderDealsBestOnly", "$.profile.currency"] as const;
+
+type Text = string | { en?: string; ar?: string } | undefined;
+type Choice = { label?: Text; priceMinorDelta?: number; soldOut?: boolean; productId?: string } | Text;
+type Group = { title?: Text; values?: Choice[] };
+type Product = { id: string; title?: Text; productCode?: string; options?: unknown; categoryIds?: string[]; priceMinor?: number | null; visible?: boolean; priceVisible?: boolean;
+  offer?: LiveProductOffer; soldOutUntilUtc?: string };
+type LiveProductOffer = { priceMinorBefore?: number; priceMinorAfter?: number; discount?: { type: "percent" | "fixed"; value: number }; endsAtUtc: string };
+type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown };
+export type PricingSource = { products: Product[]; categories: Array<{ id: string }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
+  charges: OrderCharges | null; deals: OrderDeal[]; best: boolean; currency: string };
+export type PricingItem = { id?: string | undefined; name: string; quantity: number; options?: string[] | undefined };
+export type PricedLine = { name: string; quantity: number; options?: string[]; lineMinor?: number; problem?: "gone" | "sold_out" | "option" };
+/** subtotalMinor: the priced lines before offers. Total = subtotal + service + tax + delivery fee - every offer's minor
+ * (free delivery is an offer worth the fee). discountMinor: the item and whole-order offers, without free delivery. */
+export type PricedOrder = { lines: PricedLine[]; offers: Array<{ id: string; label: string; minor: number }>; subtotalMinor: number; discountMinor: number;
+  serviceMinor: number; taxMinor: number; deliveryFeeMinor: number; totalMinor: number; currency: string };
+
+const isArray = <T>(value: unknown): value is T[] => Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** The pricing parts from D1's json_extract array (PRICING_PATHS), or null when the page has no catalog to price from. */
+export function pricingSource(raw: string | null | undefined): PricingSource | null {
+  let parts: unknown;
+  try { parts = raw ? JSON.parse(raw) : null; } catch { return null; }
+  if (!isArray<unknown>(parts) || !isArray<Product>(parts[0])) return null;
+  const deals = isArray<OrderDeal>(parts[5]) ? parts[5] : [];
+  try { validateOrderDeals(deals); } catch { return null; }
+  return { products: parts[0], categories: isArray<{ id: string }>(parts[1]) ? parts[1] : [], offers: isArray<Bundle>(parts[2]) ? parts[2] : [],
+    liveOffers: isObject(parts[3]) ? parts[3] as PricingSource["liveOffers"] : null, charges: isObject(parts[4]) ? parts[4] as OrderCharges : null,
+    deals, best: parts[6] === true || parts[6] === 1, currency: typeof parts[7] === "string" && /^[A-Z]{3}$/.test(parts[7]) ? parts[7] : "EGP" };
+}
+
+/** The page language's text first, then the other language's (catalog-data.js text). */
+const text = (value: Text, language: "en" | "ar", other = false): string => {
+  if (typeof value === "string") return value.trim();
+  const order: Array<"en" | "ar"> = (language === "ar") === !other ? ["ar", "en"] : ["en", "ar"];
+  return value?.[order[0]!]?.trim() || value?.[order[1]!]?.trim() || "";
+};
+/** What the guest's request keeps of an option line: 60 characters (pager-request.js limit). */
+const cut = (value: string) => Array.from(value.trim()).slice(0, 60).join("");
+const CHARGE_KEYS = { dine_in: "onsite", delivery: "delivery", pickup: "pickup" } as const;
+
+/** calculateOrderCharges of profile-cart-routing.js: service, then tax over subtotal and service, both rounded half up. */
+function charges(lines: Array<{ amountMinor: number; quantity?: number }>, settings: { taxPercent?: number; servicePercent?: number; serviceFeeMinor?: number; deliveryFeeMinor?: number }) {
+  const subtotalMinor = lines.reduce((sum, line) => sum + line.amountMinor * (line.quantity ?? 1), 0);
+  const round = (amount: number) => Math.floor(amount + 0.5);
+  const serviceMinor = settings.servicePercent ? round(subtotalMinor * settings.servicePercent / 100) : (settings.serviceFeeMinor ?? 0);
+  const taxMinor = settings.taxPercent ? round((subtotalMinor + serviceMinor) * settings.taxPercent / 100) : 0;
+  const deliveryFeeMinor = settings.deliveryFeeMinor ?? 0;
+  return { subtotalMinor, serviceMinor, taxMinor, deliveryFeeMinor, totalMinor: subtotalMinor + serviceMinor + taxMinor + deliveryFeeMinor };
+}
+
+/** A priced line: priceMinor may be a fraction (a line rounded once over its qty, as the cart passes it); qty * priceMinor is rounded back. */
+type Unit = { productId: string; priceMinor: number };
+/**
+ * cart-order.js amounts, with the offers that are live on the café's clock: item offers (buy_get) first, cheapest units
+ * first, then whole-order discounts (all, or only the biggest when `best`) on the cart after item offers, then the
+ * charges, then free delivery. Kept line for line with the cart so staff charge what the guest saw.
+ */
+export function orderAmounts(lines: Array<Unit & { qty: number }>, source: Pick<PricingSource, "charges" | "deals" | "best">, mode: OrderDealMode, live: (deal: OrderDeal) => boolean) {
+  const deals = minAfterOffersLast(source.deals.filter((deal) => deal.on)).filter(live);
+  const applied: Array<{ deal: OrderDeal; minor: number }> = [];
+  const gross = lines.reduce((sum, line) => sum + Math.round(line.priceMinor * line.qty), 0);
+  let off = 0;
+  const pool: Unit[] = lines.flatMap((line) => Array<Unit>(line.qty).fill(line)).sort((a, b) => a.priceMinor - b.priceMinor);
+  const units = (ids: readonly string[]) => pool.filter((unit) => ids.includes(unit.productId));
+  const take = (deal: OrderDeal | undefined, minor: number) => { if (deal && minor > 0) { off += minor; applied.push({ deal, minor }); } };
+  for (const deal of deals) {
+    if (deal.kind !== "buy_get" || gross - (deal.minAfterOffers ? off : 0) < (deal.minSubtotalMinor || 0)) continue;
+    const buy = deal.buy ?? 0, get = deal.get ?? 0;
+    const got = units(deal.freeIds || deal.productIds || []), paid = deal.freeIds ? units(deal.productIds || []) : got;
+    const k = Math.floor(paid.length / (deal.freeIds ? buy : buy + get)), free = got.slice(0, buy ? k * get : get || got.length);
+    for (const unit of [...free, ...paid.reverse().slice(0, k * buy)]) pool.splice(pool.indexOf(unit), 1);
+    // rounded once over the free units' sum, as the cart does (per unit, 20 x 20.05 at 50% came to 200.60, not 200.50)
+    take(deal, Math.round(free.reduce((sum, unit) => sum + unit.priceMinor, 0) * (deal.pct || 100) / 100));
+  }
+  let best: [OrderDeal | undefined, number] = [undefined, 0];
+  const base = gross - off;
+  for (const deal of deals) {
+    const rest = gross - off, minor = Math.min(rest, deal.pct ? Math.round(rest * deal.pct / 100) : deal.amountMinor ?? 0);
+    if (deal.kind === "order_off" && base >= (deal.minSubtotalMinor || 0)) {
+      if (source.best) { if (minor > best[1]) best = [deal, minor]; } else take(deal, minor);
+    }
+  }
+  take(...best);
+  const settings = (source.charges?.[CHARGE_KEYS[mode]] ?? {}) as Parameters<typeof charges>[1];
+  const computed = charges([...lines.map((line) => ({ amountMinor: Math.round(line.priceMinor * line.qty) })), ...(off ? [{ amountMinor: -off }] : [])], settings);
+  const fee = mode === "delivery" ? computed.deliveryFeeMinor : 0;
+  const hit = deals.find((deal) => fee && deal.kind === "free_delivery" && computed.subtotalMinor >= (deal.minSubtotalMinor || 0));
+  if (hit) { applied.push({ deal: hit, minor: fee }); computed.totalMinor -= fee; }
+  return { ...computed, discountMinor: off, applied };
+}
+
+/**
+ * Prices the guest's lines from the published page, or returns null when any line has no item id (a guest page from before
+ * server pricing): the route then sends the order as before, unpriced. `now` decides live product offers, bundles, sold-out
+ * items and, in the café's time zone, the checkout offers.
+ */
+export function priceOrder(source: PricingSource, items: readonly PricingItem[], input: { mode: OrderDealMode; now: Date; timeZone: string; language: "en" | "ar" }): PricedOrder | null {
+  if (!items.length || items.some((item) => !item.id)) return null;
+  const { language, now } = input;
+  const at = now.getTime();
+  const byId = new Map(source.products.map((product) => [product.id, product]));
+  const categoryIds = new Set(source.categories.map((category) => category.id));
+  const liveOffer = (product: Product) => {
+    const offer = source.liveOffers ? source.liveOffers.products?.[product.id] : product.offer;
+    return offer && Date.parse(offer.endsAtUtc) > at ? offer : null;
+  };
+  const priceOf = (product: Product) => { const after = liveOffer(product)?.priceMinorAfter; return Number.isSafeInteger(after) ? after! : product.priceMinor; };
+  // catalog-data.js mapProduct price, in minor units and the same float steps: a percentage offer keeps its unrounded unit
+  // (20.05 at 50% is 1002.5, a fraction lifted by a ten-millionth of itself so a half rounds up) when the after price is that
+  // unit rounded; otherwise the after price
+  const exactPriceOf = (product: Product) => {
+    const offer = liveOffer(product), after = priceOf(product)!, before = offer && Number.isSafeInteger(offer.priceMinorBefore) ? offer.priceMinorBefore! : 0;
+    const exact = before * (100 - (offer?.discount?.value ?? NaN)) / 100;   // no percentage: NaN, never equal to the after price
+    return Math.round(exact) === after ? exact + exact % 1 * 1e-7 : after;
+  };
+  const soldOut = (product: Product) => typeof product.soldOutUntilUtc === "string" && Date.parse(product.soldOutUntilUtc) > at;
+  // shown on the page (catalog-data.js: visible, priced, in a category); orderable when also not sold out today
+  const shown = (product: Product | undefined): product is Product => Boolean(product) && product!.visible !== false && product!.priceVisible !== false
+    && Number.isSafeInteger(priceOf(product!)) && (product!.categoryIds ?? []).some((id) => categoryIds.has(id));
+  const orderable = (product: Product | undefined) => shown(product) && !soldOut(product);
+  const bundles = (source.liveOffers ? source.liveOffers.offers : source.offers) ?? [];
+  const lines: PricedLine[] = [];
+  const priced: Array<Unit & { qty: number }> = [];
+  for (const item of items) {
+    const base = { quantity: item.quantity, ...(item.options?.length ? { options: item.options } : {}) };
+    const bundleIndex = /^__bundle_offer_(\d{1,3})$/.exec(item.id!)?.[1];
+    const bundle = bundleIndex === undefined ? undefined : bundles[Number(bundleIndex)];
+    const product = bundle ? undefined : byId.get(item.id!);
+    const members = bundle?.productIds.map((id) => byId.get(id)).filter((member): member is Product => Boolean(member)) ?? [];
+    const name = bundle ? bundle.title || members.map((member) => text(member.title, language)).join(" + ") : product ? text(product.title, language) || product.productCode || item.name : item.name;
+    if (bundle ? !(Date.parse(bundle.endsAtUtc) > at) || !members.length : !shown(product)) { lines.push({ ...base, name, problem: "gone" }); continue; }
+    if (bundle ? members.some(soldOut) : soldOut(product!)) { lines.push({ ...base, name, problem: "sold_out" }); continue; }
+    // each option line is "Group: Choice" in either language, cut as the guest's request cuts it
+    let deltaMinor = 0;
+    let problem: PricedLine["problem"];
+    for (const option of item.options ?? []) {
+      let match: { delta: number; soldOut: boolean } | null = null;
+      // the groups as the guest page reads them (site-data.ts optionGroups, then catalog-data.js mapGroup)
+      for (const group of optionGroups(bundle ? bundle.options : product!.options) as Group[]) {
+        for (const choice of group.values ?? []) {
+          const record = isObject(choice) && Object.prototype.hasOwnProperty.call(choice, "label") ? choice as Exclude<Choice, Text> : null;
+          const linked = typeof record?.productId === "string" ? byId.get(record.productId) : undefined;
+          const linkedOk = linked ? orderable(linked) : false;
+          // a choice that is another item shows that item's name (catalog-data.js linkedItem), in either language
+          const names = [false, true].map((other) => `${text(group.title, language, other)}: ${(linked && text(linked.title, language, other)) || text(record ? record.label : choice as Text, language, other)}`);
+          if (!names.some((candidate) => cut(candidate) === option.trim())) continue;
+          match = { delta: record && Number.isSafeInteger(record.priceMinorDelta) ? record.priceMinorDelta! : linkedOk ? priceOf(linked!)! : 0,
+            soldOut: Boolean(record) && (record!.soldOut === true || (typeof record!.productId === "string" && !linkedOk)) };
+          break;
+        }
+        if (match) break;
+      }
+      if (!match) { problem = "option"; break; }
+      if (match.soldOut) { problem = "sold_out"; break; }
+      deltaMinor += match.delta;
+    }
+    if (problem) { lines.push({ ...base, name, problem }); continue; }
+    // the line rounded once, in cart.js's own float steps (lineOf, then validItems' priceMinor), so both agree to the minor unit:
+    // 20 x 20.05 at 50% is 200.50, not 20 x 10.03
+    const major = Math.round(((bundle ? bundle.priceMinor : exactPriceOf(product!)) / 100 + deltaMinor / 100) * item.quantity * 100) / 100;
+    const unitMinor = major * 100 / item.quantity;
+    lines.push({ ...base, name, lineMinor: Math.round(unitMinor * item.quantity) });
+    priced.push({ productId: item.id!, priceMinor: unitMinor, qty: item.quantity });
+  }
+  const amounts = orderAmounts(priced, source, input.mode, (deal) => dealIsLive(deal, now, input.timeZone, input.mode));
+  return { lines, offers: amounts.applied.map(({ deal, minor }) => ({ id: deal.id, label: dealLabel(deal, language), minor })),
+    subtotalMinor: amounts.subtotalMinor + amounts.discountMinor, discountMinor: amounts.discountMinor, serviceMinor: amounts.serviceMinor, taxMinor: amounts.taxMinor,
+    deliveryFeeMinor: amounts.deliveryFeeMinor,
+    totalMinor: amounts.totalMinor, currency: source.currency };
+}

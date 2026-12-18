@@ -5,15 +5,18 @@ import domainRoutes from "./routes/domain";
 import ownerSignInRoutes from "./routes/owner-sign-in";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
 import waiterPageRoutes from "./routes/waiter-page";
+import { guestMissResponse } from "./profile-ui/site/not-found-page";
 import type { AppVariables, Env } from "./env";
 import type { Context } from "hono";
 import { authenticateStaff, requireCapability } from "./security/identity";
 import { safeRequestPath } from "./security/redaction";
+import { isCrossSiteWrite } from "./security/request-guards";
 import { logRequestCompleted, logRequestFailure, shouldLogRequest } from "./security/logger";
 import type { BusinessProfileViewModel } from "./profile-ui/profile-view-model";
 import { northsideDemoProfile } from "./profile-ui/demo-fixtures";
 import { renderSitePage, renderSitePageRaw } from "./profile-ui/site/render-site-page";
 import { northsideDemoProfileAr } from "./profile-ui/site/site-demo-ar";
+import { withDemoLanguageSwitch } from "./routes/local-demo-page";
 import { getProfileTemplate } from "./profile-templates";
 import { DomainError } from "./domain/errors";
 import { analyticsActionsFor } from "./domain/profile-tracking";
@@ -21,7 +24,7 @@ import { createBusiness, createPage, renamePage } from "./domain/pages";
 import { updateSection } from "./domain/drafts";
 import { getEntitlements, tierHasFeature } from "./domain/entitlements";
 import { publishPage, rollbackPublication } from "./domain/publication";
-import { assetsSource, hashedSiteAsset, inlineSiteStylesheet, readSiteStylesheet, siteAssetContentType } from "./domain/publication-site-assets";
+import { assetsSource, hashedSiteAsset, inlineSiteStylesheet, readSiteStylesheet, SITE_RTL_SHEET, siteAssetContentType } from "./domain/publication-site-assets";
 import { refreshStaticPage } from "./domain/public-static-host";
 import { applyBusinessBrandSettings, applyMediaContentTypes, attachPreviewWindows } from "./domain/publication-media";
 import { resolveProfilePresentation } from "./domain/profile-presentation";
@@ -32,6 +35,7 @@ import { withSoldOut } from "./domain/catalog-sold-out";
 import { applyOfferEffectsToCatalog, applyScheduleEffectsToSnapshot, liveOffersOf, loadLiveOfferEffects } from "./domain/schedule-effects";
 import { authorizeBusinessScope, requireBusinessGrant } from "./security/authorization";
 import { processScheduledWork } from "./scheduled-work";
+import { deliveryReady, publicDeliveryStatus } from "./domain/public-delivery-settings";
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -44,8 +48,16 @@ app.use("*", async (context, next) => {
   context.set("requestFailed", false);
   await next();
   context.header("x-request-id", context.get("requestId"));
+  // The staff and owner apps' answers are never framed by another site (security/request-guards.ts); the guest page is.
+  if (!/^\/b\//.test(new URL(context.req.url).pathname) && !context.res.headers.has("x-frame-options")) context.header("x-frame-options", "SAMEORIGIN");
   if (!context.get("requestFailed") && shouldLogRequest(context.res.status)) logRequestCompleted({ requestId: context.get("requestId"), method: context.req.method,
     pathname: new URL(context.req.url).pathname, statusCode: context.res.status, elapsedMs: Date.now() - startedAt });
+});
+
+// A write to the staff or owner app from another site's page is refused before any sign-in check (job 7).
+for (const path of ["/admin/*", "/owner/*"]) app.use(path, async (context, next) => {
+  if (isCrossSiteWrite(context.req.raw)) return context.json({ error: "cross_site_request" }, 403);
+  await next();
 });
 
 app.use("/admin/businesses/:businessId/*", authenticateStaff, requireBusinessGrant);
@@ -62,15 +74,23 @@ app.get("/health", async (context) => {
   const publicR2Ready = dependencies[1]?.status === "fulfilled";
   const privateR2Ready = dependencies[2]?.status === "fulfilled";
   const kvReady = dependencies[3]?.status === "fulfilled";
-  const ready = d1Ready && publicR2Ready && privateR2Ready && kvReady;
+  const bindingsReady = d1Ready && publicR2Ready && privateR2Ready && kvReady;
+  // Hosted environments also need the public origin, its zone and the purge token (plan task 6). Production answers 503
+  // without them; staging reports them but stays 200 until its hostname exists, so its deploy check still passes.
+  const hosted = context.env.APP_ENV === "staging" || context.env.APP_ENV === "production";
+  const delivery = hosted ? publicDeliveryStatus(context.env) : undefined;
+  const deliveryOk = !delivery || deliveryReady(delivery);
+  const ready = bindingsReady && deliveryOk;
+  const failing = !bindingsReady || (!deliveryOk && context.env.APP_ENV === "production");
   return context.json({
     status: ready ? "ok" : "degraded",
     environment: context.env.APP_ENV,
     supabaseEnabled: context.env.SUPABASE_ENABLED === "true",
     dependencies: { d1: d1Ready ? "ok" : "error", publicR2: publicR2Ready ? "ok" : "error",
       privateR2: privateR2Ready ? "ok" : "error", kv: kvReady ? "ok" : "error" },
+    ...(delivery ? { publicDelivery: delivery } : {}),
     durationMs: Date.now() - startedAt,
-  }, ready ? 200 : 503);
+  }, failing ? 503 : 200);
 });
 
 app.get("/diagnostics", authenticateStaff, (context) => {
@@ -118,13 +138,15 @@ app.get("/local/preview/site", authenticateStaff, async (context) => {
   // Without it the preview has no page to send to and every on-site order shows the "not sent" receipt.
   // ?hours=weekly shows the hours as a published weekly schedule would, through the same schedule code, so the grouped
   // rows ("Mon – Fri") can be seen locally without publishing anything.
-  // site.css is written into the page, as on a published page (publication-site-assets.ts inlineSiteStylesheet);
+  // site.css (and site-rtl.css on ?lang=ar) is written into the page, as on a published page (publication-site-assets.ts inlineSiteStylesheet);
   // ?sheet=file keeps it a file (the slow-stylesheet browser checks, tests/e2e/customer-view.spec.ts).
-  const demo = context.req.query("lang") === "ar" ? northsideDemoProfileAr : northsideDemoProfile;
+  const arabic = context.req.query("lang") === "ar";
+  const demo = withDemoLanguageSwitch(arabic ? northsideDemoProfileAr : northsideDemoProfile, arabic);
   const html = renderSitePage(context.req.query("hours") === "weekly" ? withDemoWeeklySchedule(demo) : demo,
     { scriptBundle: context.env.SITE_SCRIPT_BUNDLE === "true", publicPageSlug: context.env.LOCAL_DEMO_PAGE_SLUG || null });
   if (context.req.query("sheet") === "file") return context.html(html);
-  return context.html(inlineSiteStylesheet(html, await readSiteStylesheet(assetsSource(context.env.ASSETS))));
+  const source = assetsSource(context.env.ASSETS);
+  return context.html(inlineSiteStylesheet(html, await readSiteStylesheet(source), await readSiteStylesheet(source, SITE_RTL_SHEET)));
 });
 
 app.get("/local/preview/site-raw", authenticateStaff, (context) => {
@@ -236,7 +258,7 @@ app.get("/local/preview/:pageId", authenticateStaff, async (context) => {
     if (catalog) {
       model.liveOffers = liveOffersOf(applyOfferEffectsToCatalog(catalog, await loadLiveOfferEffects(context.env.DB, pageId)));
     }
-    return context.html(template.renderProfile(model, { catalog }));
+    return context.html(template.renderProfile(model, { catalog, siteTemplateId: presentation.siteTemplate ?? null }));
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }
@@ -380,7 +402,9 @@ app.route("/", waiterPageRoutes);
 app.route("/", ownerSignInRoutes);
 app.route("/", domainRoutes);
 
-app.notFound((context) => context.json({ error: "not_found", requestId: context.get("requestId") }, 404));
+// Guest page addresses (/b/...) get the HTML not-available page (a missing /en or /ar goes to the page itself); every other path keeps the JSON 404.
+app.notFound((context) => (context.req.method === "GET" || context.req.method === "HEAD" ? guestMissResponse(context.req.path) : null)
+  ?? context.json({ error: "not_found", requestId: context.get("requestId") }, 404));
 app.onError((error, context) => {
   context.set("requestFailed", true);
   const errorCode = error instanceof DomainError ? error.code : error instanceof SyntaxError || error instanceof ZodError ? "invalid_request" : undefined;

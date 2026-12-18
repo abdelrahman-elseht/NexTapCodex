@@ -5,16 +5,19 @@ import { EmptyState } from "@/apps/shared/data-state";
 import { Badge } from "@/apps/shared/components/ui/badge";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/apps/shared/components/ui/card";
-import { Input } from "@/apps/shared/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/apps/shared/components/ui/select";
 import { QuickActionsSelect } from "@/apps/shared/quick-actions-select";
+import { readablePalette } from "@/workers/phase1-foundation/src/domain/palette-colors";
+import { PaletteCreator } from "./palette-creator";
 import { staffApi, type StaffBusinessTypePreset, type StaffPage, type StaffPalette } from "./staff-api";
 import { AsyncRegion as Region, failed, useRequest } from "./staff-state";
 
 const fulfilmentLabels = { dine_in: { en: "Dine-in", ar: "داخل المكان" }, pickup: { en: "Pickup", ar: "استلام" }, delivery: { en: "Delivery", ar: "توصيل" } } as const;
 export const presetNames: Record<string, { en: string; ar: string }> = {
   general: { en: "General business", ar: "نشاط عام" }, restaurant: { en: "Restaurant / café", ar: "مطعم / كافيه" },
-  clothing: { en: "Clothing shop", ar: "محل ملابس" }, pharmacy: { en: "Pharmacy", ar: "صيدلية" }, salon: { en: "Salon / services", ar: "صالون / خدمات" },
+  clothing: { en: "Clothing shop", ar: "محل ملابس" }, pharmacy: { en: "Pharmacy", ar: "صيدلية" },
+  supermarket: { en: "Supermarket / grocery", ar: "سوبر ماركت / بقالة" }, salon: { en: "Salon / services", ar: "صالون / خدمات" },
+  clinic: { en: "Clinic / doctor", ar: "عيادة / طبيب" }, office: { en: "Office / professional services", ar: "مكتب / خدمات مهنية" },
 };
 
 export function Swatch({ color, label }: { color: string; label: string }) {
@@ -25,8 +28,9 @@ export function PalettesScreen({ locale }: { locale: "en" | "ar" }) {
   const ar = locale === "ar";
   const palettes = useRequest((signal) => staffApi.palettes(signal), "palettes");
   const [editing, setEditing] = useState<StaffPalette | null>(null);
+  const [saved, setSaved] = useState("");
   return <div className="grid gap-6">
-    <div className="grid gap-1"><h1 className="text-2xl font-semibold tracking-tight">{ar ? "لوحات الألوان" : "Color palettes"}</h1><p className="text-sm text-muted-foreground">{ar ? "قوالب الألوان التي يختار منها فريق NexTap وأصحاب الخطط 3 و4. التصميم ثابت؛ يتغير اللونان الأساسي والثانوي فقط." : "Color templates NexTap staff assign and Tier 3/4 owners choose from. The design stays fixed; only the primary and secondary colors change."}</p></div>
+    <div className="grid gap-1"><h1 className="text-2xl font-semibold tracking-tight">{ar ? "لوحات الألوان" : "Color palettes"}</h1><p className="text-sm text-muted-foreground">{ar ? "قوالب الألوان التي يعيّنها فريق NexTap، ويختار منها صاحب النشاط مرة واحدة في أي خطة أثناء بناء صفحته؛ بعدها تغيّرها أنت من محرر العلامة. التصميم ثابت؛ يتغير اللونان الأساسي والثانوي فقط." : "Color templates NexTap staff assign and owners pick from once, on any tier, while building their page; after that you change it in the brand editor. The design stays fixed; only the primary and secondary colors change."}</p></div>
     <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
       <Card><CardHeader><CardTitle>{ar ? "اللوحات" : "Palettes"}</CardTitle></CardHeader><CardContent>
         <Region state={palettes.state} retry={palettes.reload} empty={<EmptyState title={ar ? "لا توجد لوحات" : "No palettes yet"} description={ar ? "أنشئ أول لوحة." : "Create the first palette."} />}>
@@ -34,7 +38,8 @@ export function PalettesScreen({ locale }: { locale: "en" | "ar" }) {
         </Region>
       </CardContent></Card>
       <Card><CardHeader><CardTitle>{editing ? (ar ? "تعديل اللوحة" : "Edit palette") : (ar ? "لوحة جديدة" : "New palette")}</CardTitle><CardDescription>{ar ? "التغيير يظهر للعامة بعد إعادة نشر الصفحات." : "Changes appear publicly after affected pages are republished."}</CardDescription></CardHeader><CardContent>
-        <PaletteForm key={editing?.id ?? "new"} palette={editing} locale={locale} onDone={() => { setEditing(null); palettes.reload(); }} onCancel={() => setEditing(null)} />
+        <PaletteCreator key={editing?.id ?? "new"} palette={editing} locale={locale} onDone={(message) => { setEditing(null); setSaved(message); palettes.reload(); }} onCancel={() => setEditing(null)} />
+        {saved && <p role="status" className="mt-3 text-sm text-muted-foreground">{saved}</p>}
       </CardContent></Card>
     </div>
   </div>;
@@ -44,12 +49,15 @@ function PaletteRow({ palette, locale, onEdit, onChanged }: { palette: StaffPale
   const ar = locale === "ar";
   const [status, setStatus] = useState("");
   const name = ar ? palette.nameAr : palette.nameEn;
+  // a palette saved before the contrast check is shown to guests as its readable version (domain/palette-colors.ts)
+  const fixed = readablePalette(palette.primaryColor, palette.secondaryColor);
+  const readable = fixed.unchanged ? null : fixed;
   async function run(action: () => Promise<unknown>, done: string) { setStatus(""); try { await action(); setStatus(done); onChanged(); } catch (error) { setStatus(failed(error).message); } }
   return <li className="grid gap-2 rounded-lg border p-3" aria-label={name}>
     <div className="flex flex-wrap items-center gap-3">
       <div className="flex gap-1"><Swatch color={palette.primaryColor} label={ar ? "أساسي" : "Primary"} /><Swatch color={palette.secondaryColor} label={ar ? "ثانوي" : "Secondary"} /></div>
       <span className="font-medium">{name}</span>
-      <span className="text-xs text-muted-foreground">{palette.id}</span>
+      {readable && <Badge variant="outline">{ar ? `تظهر للزوار ${readable.primary} / ${readable.accent} لتُقرأ` : `Guests see ${readable.primary} / ${readable.accent} so text reads`}</Badge>}
       {palette.status === "archived" && <Badge variant="outline">{ar ? "مؤرشفة" : "Archived"}</Badge>}
       <div className="ms-auto flex gap-1">
         <Button type="button" size="sm" variant="ghost" onClick={onEdit}><Pencil aria-hidden="true" />{ar ? "تعديل" : "Edit"}</Button>
@@ -61,47 +69,15 @@ function PaletteRow({ palette, locale, onEdit, onChanged }: { palette: StaffPale
   </li>;
 }
 
-function PaletteForm({ palette, locale, onDone, onCancel }: { palette: StaffPalette | null; locale: "en" | "ar"; onDone: () => void; onCancel: () => void }) {
-  const ar = locale === "ar";
-  const [nameEn, setNameEn] = useState(palette?.nameEn ?? "");
-  const [nameAr, setNameAr] = useState(palette?.nameAr ?? "");
-  const [primaryColor, setPrimary] = useState(palette?.primaryColor ?? "#5b2333");
-  const [secondaryColor, setSecondary] = useState(palette?.secondaryColor ?? "#c8a45d");
-  const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState("");
-  async function save(event: FormEvent) {
-    event.preventDefault(); setPending(true); setStatus("");
-    const input = { nameEn: nameEn.trim(), nameAr: nameAr.trim(), primaryColor, secondaryColor };
-    try {
-      if (palette) await staffApi.updatePalette(palette.id, { ...input, expectedRevision: palette.revision }); else await staffApi.createPalette(input);
-      onDone();
-    } catch (error) { setStatus(failed(error).message); } finally { setPending(false); }
-  }
-  return <form className="grid gap-3" onSubmit={save} aria-label={palette ? (ar ? "تعديل اللوحة" : "Edit palette") : (ar ? "لوحة جديدة" : "New palette")}>
-    <label className="grid gap-1.5 text-sm font-medium">{ar ? "الاسم بالإنجليزية" : "English name"}<Input value={nameEn} required maxLength={100} onChange={(event) => setNameEn(event.target.value)} /></label>
-    <label className="grid gap-1.5 text-sm font-medium">{ar ? "الاسم بالعربية" : "Arabic name"}<Input dir="rtl" value={nameAr} required maxLength={100} onChange={(event) => setNameAr(event.target.value)} /></label>
-    <div className="grid grid-cols-2 gap-3">
-      <label className="grid gap-1.5 text-sm font-medium">{ar ? "اللون الأساسي" : "Primary color"}<input type="color" className="h-9 w-full cursor-pointer rounded-lg border" value={primaryColor} onChange={(event) => setPrimary(event.target.value)} /></label>
-      <label className="grid gap-1.5 text-sm font-medium">{ar ? "اللون الثانوي" : "Secondary color"}<input type="color" className="h-9 w-full cursor-pointer rounded-lg border" value={secondaryColor} onChange={(event) => setSecondary(event.target.value)} /></label>
-    </div>
-    <div aria-hidden="true" className="flex h-10 overflow-hidden rounded-lg border"><div className="flex-[2]" style={{ backgroundColor: primaryColor }} /><div className="flex-1" style={{ backgroundColor: secondaryColor }} /></div>
-    <div className="flex flex-wrap items-center gap-2">
-      <Button type="submit" disabled={pending || !nameEn.trim() || !nameAr.trim()}>{pending ? (ar ? "جارٍ الحفظ…" : "Saving…") : palette ? (ar ? "حفظ التغييرات" : "Save changes") : (ar ? "إنشاء اللوحة" : "Create palette")}</Button>
-      {palette && <Button type="button" variant="ghost" onClick={onCancel}>{ar ? "إلغاء" : "Cancel"}</Button>}
-    </div>
-    {status && <p role="alert" className="text-sm text-destructive">{status}</p>}
-  </form>;
-}
-
 /** Palette picker backed by the staff palette list; used by the business brand editor. */
-export function PalettePicker({ value, onChange, locale }: { value: string; onChange: (id: string) => void; locale: "en" | "ar" }) {
+export function PalettePicker({ value, onChange, locale, disabled = false }: { value: string; onChange: (id: string) => void; locale: "en" | "ar"; disabled?: boolean }) {
   const ar = locale === "ar";
   const palettes = useRequest((signal) => staffApi.palettes(signal), "palettes:picker");
   return <fieldset className="grid gap-2"><legend className="text-sm font-medium">{ar ? "لوحة الملف الشخصي" : "Profile palette"}</legend>
     <Region state={palettes.state} retry={palettes.reload} empty={<EmptyState title={ar ? "لا توجد لوحات" : "No palettes"} />}>
       {(data) => <div className="grid gap-2 sm:grid-cols-2">{data.palettes.filter((palette) => palette.status === "active" || palette.id === value).map((palette) =>
         <label key={palette.id} className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm has-[:checked]:border-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
-          <input type="radio" name="brand-palette" className="accent-primary" checked={value === palette.id} onChange={() => onChange(palette.id)} />
+          <input type="radio" name="brand-palette" className="accent-primary" checked={value === palette.id} disabled={disabled} onChange={() => onChange(palette.id)} />
           <span className="flex gap-1"><Swatch color={palette.primaryColor} label={ar ? "أساسي" : "Primary"} /><Swatch color={palette.secondaryColor} label={ar ? "ثانوي" : "Secondary"} /></span>
           <span>{ar ? palette.nameAr : palette.nameEn}</span>
         </label>)}</div>}

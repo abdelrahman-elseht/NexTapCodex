@@ -16,9 +16,14 @@ export function demoPageUrl(context: { req: { url: string; header(name: string):
   return https && /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `https://${host}${url.pathname}${arabic ? "?lang=ar" : ""}` : null;
 }
 
+/** The demo shows the language switch (owner, Dec 15): it links to the same address with the other ?lang. */
+export function withDemoLanguageSwitch<T extends object>(profile: T, arabic: boolean): T & { languageSwitchHref: string } {
+  return { ...profile, languageSwitchHref: arabic ? "?lang=en#lang" : "?lang=ar#lang" };
+}
+
 // The demo page named by content hash like a published page, so the files are the ones a publish would store.
 export async function localDemoPage(env: Env, slug: string, arabic: boolean, pageUrl: string | null): Promise<string> {
-  const page = await fingerprintSitePage(renderSitePage(arabic ? northsideDemoProfileAr : northsideDemoProfile,
+  const page = await fingerprintSitePage(renderSitePage(withDemoLanguageSwitch(arabic ? northsideDemoProfileAr : northsideDemoProfile, arabic),
     { publicPageSlug: slug, scriptBundle: env.SITE_SCRIPT_BUNDLE === "true", pageUrl }), assetsSource(env.ASSETS));
   await storeSiteAssets(env.PUBLIC_OUTPUT, page.files);
   await storeSharedStaticFiles(env, assetsSource(env.ASSETS));

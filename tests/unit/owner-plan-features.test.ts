@@ -8,8 +8,8 @@ import { ownerErrorText } from "@/apps/owner/error-text";
 
 const tier3: PlanFeatureState = {
   tier: 3,
-  features: { catalog: true, cart: true, offers: true, groupOrders: true, waiterScan: true, cashierRing: true, analyticsPack: true, palette: true, loyalty: false, staffExtras: false },
-  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, palette: 3, loyalty: 4, staffExtras: 4 },
+  features: { catalog: true, cart: true, offers: true, groupOrders: true, waiterScan: true, cashierRing: true, analyticsPack: true, loyalty: false, staffExtras: false },
+  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4 },
 };
 
 afterEach(() => { vi.resetAllMocks(); forgetPlanFeatures(); });

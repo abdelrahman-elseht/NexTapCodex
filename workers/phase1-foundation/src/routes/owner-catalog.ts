@@ -7,19 +7,21 @@ import { mediaContentTypes } from "../domain/publication-media";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
 import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
 import { getBusinessEntitlements } from "../domain/entitlements";
+import { assertCatalogProductCount } from "../domain/catalog-validation";
 import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../domain/catalog-sold-out";
 import { republishLivePage } from "../domain/schedule-republish";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
+import { missingLanguageCount } from "../domain/localized-text";
 import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, revision, type OwnerContext } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
 const router = new Hono<App>();
 
-/** Each product carries the stored type of its photo; the editor needs it to show the photo before the photo library list loads. */
-async function withImageContentTypes<T extends { imageAssetId: string | null }>(db: Env["DB"], businessId: string, products: T[]) {
+/** Each product and category carries the stored type of its photo; the editor needs it to show the photo before the photo library list loads. */
+async function withImageContentTypes<T extends { imageAssetId?: string | null }>(db: Env["DB"], businessId: string, products: T[]) {
   const ids = [...new Set(products.map((product) => product.imageAssetId).filter((id): id is string => Boolean(id)))];
   const types = await mediaContentTypes(db, businessId, ids);
   return products.map((product) => (product.imageAssetId && types.has(product.imageAssetId)
@@ -62,6 +64,23 @@ router.get(owner + "/slug-change-requests", async (context) => {
     FROM slug_change_requests WHERE business_id=? AND page_id=? ORDER BY created_at DESC`)
     .bind(context.req.param("businessId"), context.req.param("pageId")).all();
   return context.json({ requests: rows.results ?? [] });
+});
+
+/** Menu items guests can see, and categories, with no name in each language, for the owner's guest-language choice (none without a menu).
+ * Read-only and read by the page editor, so it takes the editor's page-read check, as /preview/catalog.json does. */
+router.get(owner + "/catalog/language-gaps", async (context) => {
+  const denied = await authorizeOwnerPreview(context);
+  if (denied) return denied;
+  const none = { products: { en: 0, ar: 0 }, categories: { en: 0, ar: 0 } };
+  const businessId = context.req.param("businessId") ?? "";
+  if (!(await getBusinessEntitlements(context.env.DB, businessId)).catalog) return context.json(none);
+  const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch((error: unknown) => {
+    if (error instanceof DomainError) return null;
+    throw error;
+  });
+  if (!catalog) return context.json(none);
+  const count = (items: ReadonlyArray<{ title: Record<string, string> }>) => ({ en: missingLanguageCount(items, "en"), ar: missingLanguageCount(items, "ar") });
+  return context.json({ products: count(catalog.products.filter((product) => product.visible)), categories: count(catalog.categories) });
 });
 
 router.put(owner + "/catalog/option-groups/:optionGroupId", async (context) => {
@@ -113,7 +132,9 @@ router.get(owner + "/catalog", async (context) => {
   if (!catalog) return context.notFound();
   // soldOutUntilUtc on items sold out today, so the owner's switches show their state; PUT /catalog ignores it.
   const live = applySoldOut(catalog, await loadSoldOut(context.env.DB, context.req.param("pageId") ?? "", new Date()));
-  return context.json({ ...live, products: await withImageContentTypes(context.env.DB, context.req.param("businessId") ?? "", live.products) });
+  const businessId = context.req.param("businessId") ?? "";
+  return context.json({ ...live, categories: await withImageContentTypes(context.env.DB, businessId, live.categories),
+    products: await withImageContentTypes(context.env.DB, businessId, live.products) });
 });
 
 /** Draft catalog for the owner page editor's catalog panel; same JSON shape as the published artifact, read-only. */
@@ -128,15 +149,19 @@ router.get(owner + "/preview/catalog.json", async (context) => {
   const preview = await withSoldOut(context.env.DB, pageId, applyOfferEffectsToCatalog(draft, await loadLiveOfferEffects(context.env.DB, pageId)));
   // The editor loads draft photos from /preview/media/<id>.<ext>, so each product carries the stored type that sets the extension.
   const products = await withImageContentTypes(context.env.DB, businessId, preview.products);
-  return context.json({ ...preview, products }, 200, { "cache-control": "private, no-store" });
+  const categories = await withImageContentTypes(context.env.DB, businessId, preview.categories);
+  return context.json({ ...preview, categories, products }, 200, { "cache-control": "private, no-store" });
 });
 
 router.put(owner + "/catalog", async (context) => {
   const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
   if (denied) return denied;
   await requireCatalogEntitlement(context);
+  const raw: unknown = await context.req.json(); // Hono keeps the body, so input() below reads it again
+  const rawProducts = raw && typeof raw === "object" ? (raw as { products?: unknown }).products : undefined;
+  if (Array.isArray(rawProducts)) assertCatalogProductCount(rawProducts.length);
   const body = await input(context, z.object({ expectedRevision: revision,
-    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)) })).max(100).optional(),
+    categories: z.array(z.object({ id: identifier, title: z.record(z.string(), z.string().max(200)), imageAssetId: mediaAssetId.nullable().optional() })).max(100).optional(),
     products: z.array(z.object({ id: identifier, productCode: identifier, title: z.record(z.string(), z.string().max(200)),
       // Either language may be absent: the page language is filled, the other is optional.
       description: z.partialRecord(z.enum(["en", "ar"]), z.string().max(2000)).optional(),
@@ -147,7 +172,7 @@ router.put(owner + "/catalog", async (context) => {
     })).max(100),
   }).strict());
   const result = await saveCatalog(context.env.DB, { expectedRevision: body.expectedRevision,
-    ...(body.categories === undefined ? {} : { categories: body.categories }),
+    ...(body.categories === undefined ? {} : { categories: body.categories.map(({ imageAssetId, ...category }) => ({ ...category, ...(imageAssetId ? { imageAssetId } : {}) })) }),
     products: body.products.map(({ statusLabels, imageAssetId, categoryIds, customFields, description, details, ...product }) => ({ ...product,
       ...(description ? { description } : {}),
       ...(details !== undefined ? { details: details as NonNullable<CatalogProductInput["details"]> } : {}),
@@ -207,6 +232,10 @@ router.post(owner + "/catalog/publish", async (context) => {
   const result = await publishCatalogArtifact(context.env, { businessId: context.req.param("businessId") ?? "",
     pageId: context.req.param("pageId") ?? "", ...body, actorId: context.get("ownerActor")!.identityId,
     publishedAt: new Date().toISOString() });
+  // The guest page embeds its catalog in static HTML, so refresh the live page after publishing its catalog snapshot.
+  await republishLivePage(context.env, { businessId: context.req.param("businessId") ?? "",
+    pageId: context.req.param("pageId") ?? "", actorId: context.get("ownerActor")!.identityId,
+    idempotencyKey: crypto.randomUUID() }, "catalog-republish");
   return context.json(result, result.referenceStatus === "pending" ? 202 : 200);
 });
 

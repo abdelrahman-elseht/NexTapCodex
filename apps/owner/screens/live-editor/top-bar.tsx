@@ -35,7 +35,7 @@ export function TopBar({ locale, title, status, mode, publishing, disabled, onTo
   return (
     <header className="flex items-center gap-2 border-b px-3 py-2 md:px-4">
       <div className="grid min-w-0 flex-1">
-        <h1 className="truncate text-base font-semibold tracking-tight md:text-lg">{title}</h1>
+        <h1 dir="auto" className="truncate text-base font-semibold tracking-tight md:text-lg">{title}</h1>
         <p role="status" aria-live="polite" className={cn("truncate text-xs", status === "error" ? "text-destructive" : "text-muted-foreground")}>
           {subtitle}
         </p>

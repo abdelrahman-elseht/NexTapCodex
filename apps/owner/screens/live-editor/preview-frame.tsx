@@ -67,6 +67,13 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
   }), []);
 
   function handleLoad() {
+    const doc = frameRef.current?.contentDocument;
+    if (doc && !doc.querySelector("style[data-owner-preview-scrollbar]")) {
+      const style = doc.createElement("style");
+      style.setAttribute("data-owner-preview-scrollbar", "");
+      style.textContent = "html{scrollbar-width:none}html::-webkit-scrollbar{display:none}";
+      (doc.head || doc.documentElement).appendChild(style);
+    }
     onLoadedRef.current?.();
     const scroll = pendingScrollRef.current;
     if (scroll === null) return;
@@ -80,10 +87,12 @@ export const PreviewFrame = forwardRef<PreviewHandle, Props>(function PreviewFra
       src={src}
       title={title}
       onLoad={handleLoad}
+      frameBorder="0"
       data-testid={testId}
       aria-hidden={hidden || undefined}
       tabIndex={hidden ? -1 : undefined}
       className={`absolute inset-0 block h-full w-full bg-background ${hidden ? "invisible pointer-events-none" : ""}`}
+      style={{ border: 0, width: "100%", height: "100%" }}
     />
   );
 });

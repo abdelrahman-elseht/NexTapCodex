@@ -7,9 +7,10 @@ import type { BusinessProfileViewModel, ProfileImage, ProfileService } from "../
 import { paymentMethod, socialPlatform } from "../../domain/profile-tracking";
 import { analyticsAttr, inlineStart, openStatusParts, paragraphsOf, siteGlyph, siteImageSources, sitePreviewClass, sitePreviewStyle, starCount } from "./site-profile-helpers";
 import { addCard, itemAttr, publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
-import { siteCopy } from "./site-copy";
+import { pageCopy } from "./site-copy";
 import { groupOpeningHours } from "./opening-hours-groups";
 import { openingScheduleData } from "./opening-schedule";
+import { serviceCtaLink } from "./site-cta";
 
 type Model = BusinessProfileViewModel;
 
@@ -29,12 +30,15 @@ function priceHtml(price: string, copy: (key: string, values?: Record<string, st
 
 // The back face follows the prototype: the title and the price share the top row, the bullets sit under it.
 // Blank bullets are skipped.
-function serviceCard(service: ProfileService, index: number, bookingAction: string, model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+function serviceCard(service: ProfileService, index: number, model: Model, ed: EditorMarks): string {
+  const copy = pageCopy(model);
   const points = (service.points ?? []).map((point) => point.trim()).filter(Boolean);
   const title = escapeHtml(service.title);
-  // The Book now message names the service and price; the Arabic page writes the price word in Arabic.
-  const bookLabel = service.price ? (model.language === "ar" ? `${service.title}، ${copy("From {price}", { price: service.price })}` : `${service.title}, from ${service.price}`) : service.title;
+  // The link is built here, at publish (site-cta.ts): the owner's target, address and message with its placeholders filled.
+  const book = serviceCtaLink(model, service);
+  const bookHref = book.href ? ` href="${safeHref(book.href)}"` : "";
+  const bookTab = book.href && book.newTab ? ' target="_blank" rel="noopener"' : "";
+  const bookLabel = service.actionLabel?.trim() ? escapeHtml(service.actionLabel.trim()) : copy("Book now");
   const backTitle = `<p dir="auto" class="os-sb body-lg flip-item" style="--i:0">${title}</p>`;
   const price = service.price ? `<p dir="auto" class="flip-price flip-item" style="--i:${points.length + 1}">${priceHtml(service.price, copy)}</p>` : "";
   const bullets = points.length
@@ -44,7 +48,7 @@ function serviceCard(service: ProfileService, index: number, bookingAction: stri
   return [
     `<div class="flip"${itemAttr(ed, index)}>`,
     `<label class="flip-hit"><input class="flip-toggle" type="checkbox" aria-label="${escapeHtml(copy("Show details: {name}", { name: service.title }))}"></label>`,
-    `<a class="flip-cta" href="#" data-book="${escapeHtml(bookLabel)}" target="_blank" rel="noopener" style="--i:${points.length + 2}"${analyticsAttr(model.analyticsActions, bookingAction)}><span>${copy("Book now")}</span></a>`,
+    `<a class="flip-cta"${bookHref}${bookTab} style="--i:${points.length + 2}"${analyticsAttr(model.analyticsActions, book.action)}><span>${bookLabel}</span></a>`,
     '<div class="flip-card">',
     '<div class="flip-face flip-front">',
     hasImage(service.image) ? `<img class="flip-img${sitePreviewClass(service.image)}"${siteImageSources(model.mediaBasePath, service.image)}${sitePreviewStyle(service.image)} alt="${escapeHtml(service.image.alt)}"${index < 2 ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">` : "",
@@ -61,11 +65,9 @@ function serviceCard(service: ProfileService, index: number, bookingAction: stri
 }
 
 function servicesBand(model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   if (!model.services.length && !ed.on) return "";
-  // "Book now" goes to WhatsApp when the business has a number there, otherwise the phone (the older renderer's rule).
-  const bookingAction = model.contact.whatsapp ? "whatsapp" : "phone";
-  const cards = model.services.map((service, index) => serviceCard(service, index, bookingAction, model, ed)).join("");
+  const cards = model.services.map((service, index) => serviceCard(service, index, model, ed)).join("");
   return `<section class="band"${sectionAttrs(ed, "services", true)} style="height:302px; background:var(--secondary);"><h2 class="h2 pop-sb">${copy("Services")}</h2><div class="carousel" data-carousel data-dots="services-dots" aria-label="${copy("Services")}">${cards}${addCard(ed, "")}</div><div class="photo-dots services-dots" id="services-dots" aria-hidden="true"></div></section>`;
 }
 
@@ -73,7 +75,7 @@ function servicesBand(model: Model, ed: EditorMarks): string {
 // A page without a catalog has no Top picks band.
 function topPicksBand(model: Model, ed: EditorMarks): string {
   if (!model.liveOffers) return "";
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   return `<section class="band"${sectionAttrs(ed, "top-picks", true)} style="height:314px; background:var(--secondary);"><div style="position:relative; width:100%; height:35px;"><h2 class="h2 pop-sb abs" style="${inlineStart(model.language)}:0; top:0; color:var(--primary);">${copy("Top picks")}</h2></div><div class="carousel scroll-row" id="home-offers" data-carousel data-filled-later data-autoplay data-dots="home-offers-dots" style="width:358px; height:215px;"></div><div class="photo-dots home-dots" id="home-offers-dots" aria-hidden="true"></div></section>`;
 }
 
@@ -98,7 +100,7 @@ function reviewCard(review: Model["testimonials"][number], index: number, ed: Ed
 }
 
 function reviewsBand(model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   if (!model.testimonials.length && !ed.on) return "";
   return `<section class="band"${sectionAttrs(ed, "reviews", true)} style="min-height:252px; padding-bottom:23.7px; background:var(--primary);"${analyticsAttr(model.analyticsActions, "reviews")}><h2 class="h2 pop-md" style="color:var(--white);">${copy("Reviews")}</h2><div class="carousel" data-carousel style="gap:10px;" aria-label="${copy("Reviews")}">${model.testimonials.map((review, index) => reviewCard(review, index, ed)).join("")}${addCard(ed, "")}</div></section>`;
 }
@@ -119,7 +121,7 @@ function aboutBand(model: Model, ed: EditorMarks): string {
 // none of them downloads with the page; carousel.js loads a card's extras once the photo is in view or touched, so they
 // are ready when the window opens. The owner preview keeps plain cards.
 function galleryBand(model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   if (!model.gallery.length && !ed.on) return "";
   const cards = model.gallery.map((image, index) => {
     const picture = `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`;
@@ -132,7 +134,7 @@ function galleryBand(model: Model, ed: EditorMarks): string {
 }
 
 function socialBand(model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   if (!model.socialLinks.length && !ed.on) return "";
   const tiles = model.socialLinks.map((link, index) => {
     const platform = socialPlatform({ href: link.href, icon: link.label });
@@ -152,7 +154,7 @@ function socialBand(model: Model, ed: EditorMarks): string {
 }
 
 function hoursBand(model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   if (!model.openingHours.length && !ed.on) return "";
   // The top line is the open status with "Open" in front ("Open until 5:00 PM", "مفتوح حتى 5:00 PM"); other statuses show as written.
   const raw = openStatusParts(model.openStatus);
@@ -168,7 +170,7 @@ function hoursBand(model: Model, ed: EditorMarks): string {
 }
 
 function locationsBand(model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   if (!model.branches.length && !ed.on) return "";
   const cards = model.branches.map((branch, index) => {
     // A tap opens the branch's map or the owner's other link. The owner preview keeps a plain card so taps edit it.
@@ -193,7 +195,7 @@ function locationsBand(model: Model, ed: EditorMarks): string {
 const hiddenBand = (id: string) => `<section class="band" id="${id}" hidden></section>`;
 
 function faqBand(model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   if (!model.faqs.length && !ed.on) return hiddenBand("faq-band");
   const items = model.faqs.map((faq, index) => {
     const n = index + 1;
@@ -212,7 +214,7 @@ function faqBand(model: Model, ed: EditorMarks): string {
 
 // A "Vodafone Cash" payments entry opens the Vodafone window once a wallet number is set (the same rule as the older renderer).
 function paymentBand(model: Model, ed: EditorMarks): string {
-  const copy = siteCopy(model.language);
+  const copy = pageCopy(model);
   const methods = model.payments.map((image) => {
     const tracking = analyticsAttr(model.analyticsActions, `pay:${paymentMethod(image.alt)}`);
     if (model.vodafoneCash && ["vodafone cash", "فودافون كاش"].includes(image.alt.trim().toLowerCase())) {

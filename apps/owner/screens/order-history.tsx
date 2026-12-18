@@ -20,6 +20,7 @@ import type { ContextProps } from "../types";
 import { clearKeptOrders, KEEP_DAYS, KEEP_MAX, listKeptOrders, type KeptOrder } from "../order-history/store";
 import { buildOrderCsv, itemsText, localStamp } from "../order-history/csv";
 import { pagerOrderHash } from "./pager-order";
+import { offerText, orderMoney } from "./order-lines";
 import { callLink, whatsappLink } from "./guest-card-share";
 import { KeepNotice } from "../order-history/keep-notice";
 import { canShareFiles, keepOnPhone, lastExportAt, markExported, saveCsv, whereOpenSafe, type KeepAnswer } from "../order-history/safety";
@@ -40,7 +41,7 @@ const copy = {
     clearTitle: "Clear this page's order history on this phone?", clearBody: "This removes the saved orders from this phone only. Other phones keep theirs. It can't be undone. Download the CSV first if you still need them.",
     keep: "Keep", confirm: "Clear", cleared: (n: number) => `${n} orders removed from this phone.`, failed: "That didn't work. Try again.",
     table: (t: string) => `Table ${t}`, delivery: "Delivery", pickup: "Pickup", state: { done: "Done", ignored: "Ignored", stamped: "Stamped" }, flag: "Check", open: "Open",
-    whatsapp: "WhatsApp", chat: "Chat", call: "Call", address: "Delivery address", pickupTime: "Pickup", building: "Building / floor / apartment", instructions: "Delivery instructions", note: "Note", offers: "Offers",
+    whatsapp: "WhatsApp", chat: "Chat", call: "Call", address: "Delivery address", pickupTime: "Pickup", building: "Building / floor / apartment", instructions: "Delivery instructions", note: "Note", offers: "Offers", total: "Total",
   },
   ar: {
     title: "سجل الطلبات",
@@ -54,7 +55,7 @@ const copy = {
     clearTitle: "مسح سجل طلبات هذه الصفحة من هذا الهاتف؟", clearBody: "يحذف هذا الطلبات المحفوظة من هذا الهاتف فقط. الهواتف الأخرى تحتفظ بطلباتها. لا يمكن التراجع. نزّل ملف CSV أولًا إذا كنت ما زلت تحتاجها.",
     keep: "إبقاء", confirm: "مسح", cleared: (n: number) => `تم حذف ${n} طلب من هذا الهاتف.`, failed: "لم ينجح ذلك. حاول مرة أخرى.",
     table: (t: string) => `طاولة ${t}`, delivery: "توصيل", pickup: "استلام", state: { done: "تم", ignored: "تم تجاهله", stamped: "مختوم" }, flag: "تحقق", open: "فتح",
-    whatsapp: "واتساب", chat: "محادثة", call: "اتصال", address: "عنوان التوصيل", pickupTime: "الاستلام", building: "المبنى / الطابق / الشقة", instructions: "تعليمات التوصيل", note: "ملاحظة", offers: "العروض",
+    whatsapp: "واتساب", chat: "محادثة", call: "اتصال", address: "عنوان التوصيل", pickupTime: "الاستلام", building: "المبنى / الطابق / الشقة", instructions: "تعليمات التوصيل", note: "ملاحظة", offers: "العروض", total: "الإجمالي",
   },
 };
 
@@ -176,7 +177,7 @@ export function OrderRow({ order, locale }: { order: KeptOrder; locale: "en" | "
       </div>
       {/* One line per item, each in its own text direction (an English item reads from the left on an Arabic screen). */}
       <div className="grid text-muted-foreground">{itemsText(order, locale).split("\n").map((line, at) => <p key={at} dir="auto" className="text-start">{line}</p>)}</div>
-      {(order.phone || order.details || order.building || order.instructions || order.note || order.offers?.length) && (
+      {(order.phone || order.details || order.building || order.instructions || order.note || order.offers?.length || order.prices) && (
         <div className="grid text-xs text-muted-foreground">
           {order.phone && <p>{t.whatsapp}: <span dir="ltr">{order.phone}</span>
             {whatsappLink(order.phone) && <> · <a className="underline" href={whatsappLink(order.phone)!} target="_blank" rel="noreferrer">{t.chat}</a></>}
@@ -184,7 +185,8 @@ export function OrderRow({ order, locale }: { order: KeptOrder; locale: "en" | "
           {order.details && <p>{order.mode === "pickup" ? t.pickupTime : t.address}: <span dir="auto">{order.details}</span></p>}
           {order.building && <p>{t.building}: <span dir="auto">{order.building}</span></p>}
           {order.instructions && <p>{t.instructions}: <span dir="auto">{order.instructions}</span></p>}
-          {order.offers?.length ? <p>{t.offers}: <span dir="auto">{order.offers.join(" · ")}</span></p> : null}
+          {order.offers?.length ? <p>{t.offers}: <span dir="auto">{offerText(order, locale)}</span></p> : null}
+          {order.prices ? <p className="font-medium">{t.total}: <span className="tabular-nums">{orderMoney(order.prices.total, order.prices.currency, locale)}</span></p> : null}
           {order.note && <p>{t.note}: <span dir="auto">{order.note}</span></p>}
         </div>
       )}

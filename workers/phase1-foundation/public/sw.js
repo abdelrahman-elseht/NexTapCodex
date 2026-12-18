@@ -207,10 +207,12 @@ self.addEventListener("message", (event) => {
     const html = await response.clone().text();
     await cache.put(request, await withFetchTime(response));
     await cacheProfileResources(cache, html, request.url);
+    // The waiter page needs only itself and the scripts it lists (saved above): no menu photos, no guest-page files.
+    const waiter = pathname.endsWith("/waiter");
     // The demo preview has no asset map: its later-loaded code (lazy-loader.js groups) goes by plain names the page markup
     // never lists, so they are saved here, or the catalog and cart would not open offline.
-    if (!html.includes('id="nextap-asset-map"')) await Promise.all(DEMO_LAZY_FILES.map((path) => cacheSharedResource(cache, new URL(path, request.url).href).catch(() => {})));
+    if (!waiter && !html.includes('id="nextap-asset-map"')) await Promise.all(DEMO_LAZY_FILES.map((path) => cacheSharedResource(cache, new URL(path, request.url).href).catch(() => {})));
     await trimProfiles(cache);
-    await cacheOfflineExtras(cache, html, request.url);
+    if (!waiter) await cacheOfflineExtras(cache, html, request.url);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
 });

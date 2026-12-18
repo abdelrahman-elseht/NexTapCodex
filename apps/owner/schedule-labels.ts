@@ -62,3 +62,27 @@ export function scheduleSaveProblem(input: { kind: OwnerScheduleKind; startsAtUt
   }
   return "";
 }
+
+/** An announcement that runs at the same time as another scheduled or live one: a warning naming the other, or "".
+ * The guest page shows one announcement; while both run it is the one with the later start (publication.ts orders the
+ * live schedules by start), and one with no dates runs the whole time (job 7: overlaps were accepted with no word). */
+export function announcementOverlap(
+  items: ReadonlyArray<{ id: string; kind: OwnerScheduleKind; state: string; startsAtUtc: string | null; endsAtUtc: string | null; draft: unknown }>,
+  current: { id?: string; startsAtUtc: string; endsAtUtc: string },
+  locale: Locale,
+): string {
+  const range = (start: string | null, end: string | null): [number, number] => {
+    const from = start ? Date.parse(start) : NaN, to = end ? Date.parse(end) : NaN;
+    return Number.isFinite(from) && Number.isFinite(to) ? [from, to] : [-Infinity, Infinity];
+  };
+  const [from, to] = range(current.startsAtUtc.trim() || null, current.endsAtUtc.trim() || null);
+  const other = items.find((item) => item.kind === "announcement" && item.id !== current.id && (item.state === "scheduled" || item.state === "active")
+    && range(item.startsAtUtc, item.endsAtUtc)[0] < to && from < range(item.startsAtUtc, item.endsAtUtc)[1]);
+  if (!other) return "";
+  const message = (other.draft as { message?: { en?: unknown; ar?: unknown } } | null)?.message;
+  const texts = [locale === "ar" ? message?.ar : message?.en, message?.en, message?.ar].filter((value): value is string => typeof value === "string" && Boolean(value.trim()));
+  const name = texts[0] ? (texts[0].trim().length > 40 ? `${texts[0].trim().slice(0, 39)}…` : texts[0].trim()) : "";
+  return locale === "ar"
+    ? `يتداخل هذا مع إعلان${name ? ` «${name}»` : " آخر"}. تعرض صفحتك إعلانًا واحدًا فقط، وأثناء عملهما معًا يظهر الذي يبدأ لاحقًا.`
+    : `This overlaps ${name ? `“${name}”` : "another announcement"}. Your page shows one announcement, so while both run, guests see the one that starts later.`;
+}

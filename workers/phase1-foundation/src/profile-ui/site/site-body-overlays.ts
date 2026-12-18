@@ -148,7 +148,7 @@ export const siteBodyOverlaysMarkup = String.raw`</main>
     </button>
 
     <div class="pay-head">
-      <img src="/profile-assets/site/assets/icon-vodafone.svg" alt="">
+      <svg aria-hidden="true"><use href="#site-icon-vodafone"/></svg>
       <p class="pay-title" id="vf-title">Vodafone Cash</p>
     </div>
     <p class="pay-desc">Enter the amount in EGP, then check the number before you send.</p>

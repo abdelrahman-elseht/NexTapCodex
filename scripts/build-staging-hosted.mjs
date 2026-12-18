@@ -131,6 +131,9 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
       { name: "PAGER_IP_LIMITER", namespace_id: "7201", simple: { limit: 15, period: 60 } },
       { name: "PAGER_PAGE_LIMITER", namespace_id: "7202", simple: { limit: 30, period: 60 } },
       { name: "PAGER_DEDUPE_LIMITER", namespace_id: "7203", simple: { limit: 1, period: 60 } },
+      { name: "PAGER_PHONE_LIMITER", namespace_id: "7211", simple: { limit: 6, period: 60 } },
+      { name: "PAGER_ORDER_IP_LIMITER", namespace_id: "7212", simple: { limit: 45, period: 60 } },
+      { name: "PAGER_ORDER_PAGE_LIMITER", namespace_id: "7213", simple: { limit: 60, period: 60 } },
       // Owner sign-in code requests and checks per network address (routes/owner-sign-in.ts).
       { name: "OWNER_SIGN_IN_IP_LIMITER", namespace_id: "7204", simple: { limit: 10, period: 60 } },
     ],

@@ -23,6 +23,7 @@ const statusCopy: Record<number, [string, string]> = {
 const codeCopy: Record<string, [string, string]> = {
   revision_conflict: ["This changed since it was loaded. Refresh, check the latest version and try again.", "تغيّر هذا منذ تحميله. حدّث الصفحة وراجع أحدث نسخة ثم أعد المحاولة."],
   invalid_request: ["Some of the details are not valid. Check them and try again.", "بعض البيانات غير صحيحة. راجعها ثم أعد المحاولة."],
+  catalog_product_limit: ["A catalog can have up to 100 products.", "يمكن أن يحتوي الكتالوج على 100 منتج كحد أقصى."],
   invalid_input: ["Some of the details are not valid. Check them and try again.", "بعض البيانات غير صحيحة. راجعها ثم أعد المحاولة."],
   rate_limited: ["Too many requests in a short time. Wait a moment and try again.", "طلبات كثيرة في وقت قصير. انتظر قليلاً ثم أعد المحاولة."],
   staff_unavailable: ["The staff service is not available right now. Try again in a moment.", "خدمة الفريق غير متاحة الآن. أعد المحاولة بعد قليل."],
@@ -31,6 +32,7 @@ const codeCopy: Record<string, [string, string]> = {
   revision_or_idempotency_key_required: ["The page was not loaded fully. Refresh and try again.", "لم تُحمّل الصفحة بالكامل. حدّثها ثم أعد المحاولة."],
   wifi_leads_not_entitled: ["This page's plan does not include Wi-Fi leads.", "باقة هذه الصفحة لا تشمل بيانات زوار الواي فاي."],
   invitation_invalid: ["This invitation is no longer valid.", "هذه الدعوة لم تعد صالحة."],
+  palette_contrast_failed: ["Some text would be hard to read in these colours. Use the colours the palette creator suggests.", "بعض النصوص ستكون صعبة القراءة بهذه الألوان. استخدم الألوان التي يقترحها منشئ اللوحة."],
 };
 
 const networkCopy: [string, string] = ["The request could not reach the staff service. Check your connection and retry.", "تعذر الوصول إلى خدمة الفريق. تحقق من الاتصال ثم أعد المحاولة."];

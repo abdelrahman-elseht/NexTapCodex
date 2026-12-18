@@ -65,7 +65,7 @@
     const extra = mode === 'delivery' ? request.line(instructions, 100) : '';
     const place = mode === 'delivery' ? request.line(building, 100) : '';
     return {
-      ...request.body({ customerName: mode === 'pickup' ? name : '', note, items: lines.map(line => ({ name: line.name, quantity: line.qty, options: line.options.map(o => `${o.name}: ${o.value}`) })) }),
+      ...request.body({ customerName: mode === 'pickup' ? name : '', note, items: lines }),
       tableNumber: undefined, mode, phone: clean(phone), details: detail.replace(/\s+/g, ' ').trim().slice(0, 200),
       ...(place ? { building: place } : {}), ...(extra ? { instructions: extra } : {}),
     };

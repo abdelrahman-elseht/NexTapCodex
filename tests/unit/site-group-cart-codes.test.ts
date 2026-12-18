@@ -26,7 +26,7 @@ const page = () => {
   const store: Record<string, string> = {};
   const ctx = createContext({
     store,
-    document: { documentElement: { lang: "en", dataset: {} }, getElementById: (id: string) => (id === "nextap-site-data" ? { textContent: json } : null), querySelector: () => null },
+    document: { documentElement: { lang: "en", dataset: {}, style: { getPropertyValue: () => "" } }, addEventListener: () => undefined, getElementById: (id: string) => (id === "nextap-site-data" ? { textContent: json } : null), querySelector: () => null },
     location: { origin: "https://demo.example", pathname: "/local/preview/site", search: "", hash: "" },
     localStorage: { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: () => undefined },
     addEventListener: () => undefined, TextEncoder, TextDecoder, btoa, atob, crypto, Date, JSON, Math, Uint32Array, Uint8ClampedArray,
@@ -97,6 +97,17 @@ describe("the Scan window", () => {
     expect(scan).toContain("cam.classList.add('gc-ok')");
     expect(source).toMatch(/\.gc-cam::after\{[^}]*animation:gc-scan/);
     expect(source).toMatch(/prefers-reduced-motion:reduce\)\{\.gc-cam::after\{animation:none/);
+  });
+
+  it("takes a café's own palette for the scan line, the code's panel and its modules, and keeps the template's gold and burgundy otherwise", () => {
+    const source = site("group-cart.js");
+    // the custom properties on the html tag exist only for a café on its own palette (site-palette.ts)
+    expect(source).toContain("const own = document.documentElement.style.getPropertyValue('--ink-dark').trim();");
+    expect(source).toContain("+ (own ? `.gc-cam::after{background:var(--accent);box-shadow:0 0 12px 2px var(--accent)}.gc-qr{background:${own}}` : '')");
+    expect(source).toContain(".gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;");
+    expect(source).toContain("const gradient = dark ? { angle: INK.angle, stops: [[0, dark], [0.5, css.getPropertyValue('--ink').trim()], [1, dark]] } : INK;");
+    // and the N mark in the code's ink on a café's own palette only (gold-qr-swarm.js inkLogo)
+    expect(source).toContain("gradient, inkLogo: !!dark, labels");
   });
 });
 

@@ -58,6 +58,37 @@ describe("Phase 2 staff routes", () => {
 
   afterEach(async () => runtime?.dispose());
 
+  it("flags a page whose draft is ahead of its published page, and clears it after a publish", async () => {
+    const flags = async () => Object.fromEntries(((await (await app.request("/admin/businesses/staff-biz/overview", { headers: adminHeaders }, env)).json()) as
+      { pages: Array<{ pageId: string; hasUnpublishedChanges: boolean }> }).pages.map((page) => [page.pageId, page.hasUnpublishedChanges]));
+    const db = env.DB;
+    await db.prepare("INSERT INTO page_sections(id,page_id,section_kind,position,enabled,content_json,revision,updated_at) VALUES('s-main','staff-main','profile-view',0,1,'{\"v\":1}',1,'now')").run();
+    expect(await flags()).toMatchObject({ "staff-main": false, "staff-branch": false });
+    // The owner's Publish: live pointer set, the published content kept beside the draft.
+    await db.prepare(`INSERT INTO page_publications(id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at)
+      VALUES ('pub-1','staff-main','staff-biz',1,'{"draftRevision":1}','{}','k','${"a".repeat(64)}',1,'now','now')`).run();
+    await db.prepare("UPDATE business_pages SET published_publication_id='pub-1',publication_version=1 WHERE id='staff-main'").run();
+    await db.prepare("UPDATE page_sections SET published_content_json=content_json WHERE page_id='staff-main'").run();
+    expect(await flags()).toMatchObject({ "staff-main": false });
+    // The owner saves a draft after the publish.
+    await db.prepare("UPDATE page_sections SET content_json='{\"v\":2}',revision=2 WHERE page_id='staff-main'").run();
+    await db.prepare("UPDATE business_pages SET draft_revision=2 WHERE id='staff-main'").run();
+    expect(await flags()).toMatchObject({ "staff-main": true, "staff-branch": false });
+    // A tier change republishes the live content: the pointer moves, the owner's published content does not.
+    await db.prepare(`INSERT INTO page_publications(id,page_id,business_id,version,snapshot_json,manifest_json,html_key,html_sha256,html_bytes,verified_at,created_at)
+      VALUES ('pub-2','staff-main','staff-biz',2,'{"draftRevision":2}','{}','k2','${"b".repeat(64)}',1,'now','now')`).run();
+    await db.prepare("UPDATE business_pages SET published_publication_id='pub-2',publication_version=2 WHERE id='staff-main'").run();
+    expect(await flags()).toMatchObject({ "staff-main": true });
+    // The owner publishes the draft.
+    await db.prepare("UPDATE page_sections SET published_content_json=content_json WHERE page_id='staff-main'").run();
+    expect(await flags()).toMatchObject({ "staff-main": false });
+    // A page published before the live content was kept falls back to comparing revisions.
+    await db.prepare("UPDATE page_sections SET published_content_json=NULL WHERE page_id='staff-main'").run();
+    expect(await flags()).toMatchObject({ "staff-main": false });
+    await db.prepare("UPDATE business_pages SET draft_revision=3 WHERE id='staff-main'").run();
+    expect(await flags()).toMatchObject({ "staff-main": true });
+  });
+
   it("lists only granted businesses and returns business-scoped overview and audit", async () => {
     const unauthenticated = await app.request("/admin/businesses/staff-biz/brand", {}, env);
     expect(unauthenticated.status).toBe(401);

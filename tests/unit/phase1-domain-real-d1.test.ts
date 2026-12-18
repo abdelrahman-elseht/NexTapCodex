@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import type { PlatformProxy } from "wrangler";
@@ -11,10 +12,13 @@ import { claimDueScheduleWork, finishScheduleTransition, publishSchedule, saveSc
 let platform: PlatformProxy<{ DB: D1Database }>;
 let db: D1Database;
 
+// Every migration in order, as the other real-D1 tests do, so the schema matches production (tests/integration/phase1-menu-version.test.ts).
+const migrations = resolve("infra/cloudflare/d1/migrations");
+
 async function applyMigration(path: string): Promise<void> {
   const sql = await readFile(path, "utf8");
   for (const statement of sql.replace(/^\s*--.*$/gm, "").split(";").map((part) => part.trim()).filter(Boolean)) {
-    await db.prepare(statement).run();
+    if (!/^PRAGMA\s+foreign_keys/i.test(statement)) await db.prepare(statement).run();
   }
 }
 
@@ -27,19 +31,7 @@ describe("phase 1 domain services against the real local D1 binding", () => {
   beforeAll(async () => {
     platform = await getPlatformProxy({ persist: false, remoteBindings: false });
     db = platform.env.DB;
-    await applyMigration("infra/cloudflare/d1/migrations/0001_local_phase1_foundation.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0002_local_phase1_domain_contracts.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0003_local_business_revision.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0004_local_publication_manifest_integrity.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0005_business_plan_entitlements.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0006_owner_branch_contracts.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0007_catalog_artifact_activation.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0009_wifi_leads_entitlements.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0013_catalog_product_descriptions.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0014_staff_lifecycle.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0015_pager_push_subscriptions.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0016_catalog_product_details.sql");
-    await applyMigration("infra/cloudflare/d1/migrations/0021_schedule_work_claimed_at.sql");
+    for (const name of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) await applyMigration(join(migrations, name));
     await db.prepare(`INSERT INTO businesses (id,name,status,plan_tier,created_at,updated_at)
       VALUES ('b1','Business','active','T2','2026-01-01','2026-01-01')`).run();
     await db.prepare(`INSERT INTO business_pages (id,business_id,page_kind,title,slug,language,template_id,created_at,updated_at)

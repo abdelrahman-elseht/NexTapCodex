@@ -1,7 +1,7 @@
 // Owns draft section persistence and media-reference updates; excludes route authorization and profile-view field semantics.
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { getEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, UNCOUNTED_IMAGE_KEYS, assertImageLimit, getEntitlements } from "./entitlements";
 import { validateProfileQuickActions, type QuickActionsPerRow } from "./profile-quick-actions";
 import { validateVodafoneCashNumber } from "./profile-vodafone-cash";
 import { validateProfileVisitorSettings } from "./profile-visitor-settings";
@@ -9,6 +9,9 @@ import { validateOrderCharges } from "./order-charges";
 import { validateOrderDeals, validateOrderDealsBestOnly } from "./order-deals";
 import { validateProfileSectionLists } from "../profile-ui/profile-sections";
 import { validateProfileContentFields, validateProfileRatings, validateProfileSocialHandles } from "./profile-validation";
+import { validateProfileTranslations } from "./profile-translations";
+import { validateProfileLabels } from "./profile-labels";
+import { validateProfileCtas } from "./profile-cta";
 
 export async function updateSection(
   db: D1Database,
@@ -23,6 +26,9 @@ export async function updateSection(
     validateProfileContentFields(input.content);
     validateVodafoneCashNumber(input.content);
     validateProfileVisitorSettings(input.content);
+    validateProfileTranslations(input.content);
+    validateProfileLabels(input.content);
+    validateProfileCtas(input.content);
     if (input.content && typeof input.content === "object") {
       validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
       validateOrderDeals((input.content as { orderDeals?: unknown }).orderDeals);
@@ -116,6 +122,9 @@ export async function createSection(
     validateProfileRatings(input.content);
     validateProfileSocialHandles(input.content);
     validateProfileContentFields(input.content);
+    validateProfileTranslations(input.content);
+    validateProfileLabels(input.content);
+    validateProfileCtas(input.content);
     if (input.content && typeof input.content === "object") {
       validateOrderCharges((input.content as { orderCharges?: unknown }).orderCharges);
       validateOrderDeals((input.content as { orderDeals?: unknown }).orderDeals);
@@ -161,13 +170,13 @@ async function sectionReferenceStatements(
     .bind(input.businessId).first<{ plan_tier: string | null }>();
   const imageLimit = getEntitlements(tier?.plan_tier).maxPageImages;
   const desiredIds = new Set(references.map((reference) => reference.id));
+  const counts = (reference: { key: string }) => !(UNCOUNTED_IMAGE_KEYS as readonly string[]).includes(`section:${input.sectionKind}:${reference.key}`);
+  const countedIds = new Set(references.filter(counts).map((reference) => reference.id));
   const nonSectionIds = await db.prepare(`SELECT DISTINCT media_asset_id FROM page_media_references
-    WHERE page_id = ? AND reference_key NOT LIKE ?`).bind(input.pageId, `section:${input.sectionKind}:%`).all<{ media_asset_id: string }>();
+    WHERE page_id = ? AND reference_key NOT LIKE ? AND ${COUNTED_IMAGE_SQL}`).bind(input.pageId, `section:${input.sectionKind}:%`).all<{ media_asset_id: string }>();
   const uniqueAssets = new Set((nonSectionIds.results ?? []).map((row) => row.media_asset_id));
-  for (const id of desiredIds) uniqueAssets.add(id);
-  if (imageLimit !== null && uniqueAssets.size > imageLimit) {
-    throw new DomainError("image_count_limit_exceeded", 409);
-  }
+  for (const id of countedIds) uniqueAssets.add(id);
+  await assertImageLimit(db, input.pageId, uniqueAssets.size, imageLimit);
   for (const id of desiredIds) {
     const media = await db.prepare(`SELECT id FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ?
       AND privacy = 'private' AND deleted_at IS NULL`).bind(id, input.businessId, input.pageId).first<{ id: string }>();
@@ -175,17 +184,24 @@ async function sectionReferenceStatements(
   }
   const fence = (revision: number) => `EXISTS (SELECT 1 FROM business_pages WHERE id = ? AND business_id = ? AND draft_revision = ${revision})`;
   const newRevision = input.expectedRevision + 1;
-  const statements = [db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE ? AND ${fence(newRevision)}`)
-    .bind(input.pageId, `section:${input.sectionKind}:%`, input.pageId, input.businessId)];
+  // Race guard, first in the batch (before the DELETE): fails only a save that grows the page past its limit, judged as the
+  // counted photos outside this section plus the ones being written, against the page's count now. A page already over its
+  // limit still saves what does not grow it. A duplicate page_catalogs key rolls the whole batch back.
+  const afterCount = `(SELECT COUNT(*) FROM (
+        SELECT media_asset_id FROM page_media_references WHERE page_id = ? AND reference_key NOT LIKE ? AND ${COUNTED_IMAGE_SQL}
+        UNION SELECT value FROM json_each(?)))`;
+  const sectionKeys = `section:${input.sectionKind}:%`;
+  const statements = imageLimit === null ? [] : [db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
+    SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND ${fence(newRevision)}
+      AND ${afterCount} > ?
+      AND ${afterCount} > (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL})`)
+    .bind(input.pageId, input.pageId, input.businessId,
+      input.pageId, sectionKeys, JSON.stringify([...countedIds]), imageLimit,
+      input.pageId, sectionKeys, JSON.stringify([...countedIds]), input.pageId)];
+  statements.push(db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE ? AND ${fence(newRevision)}`)
+    .bind(input.pageId, sectionKeys, input.pageId, input.businessId));
   const now = new Date().toISOString();
   for (const reference of references) {
-    if (imageLimit !== null) {
-      statements.push(db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
-        SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND ${fence(newRevision)}
-          AND NOT EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ?)
-          AND (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) >= ?`)
-        .bind(input.pageId, input.pageId, input.businessId, input.pageId, reference.id, input.pageId, imageLimit));
-    }
     statements.push(db.prepare(`INSERT INTO page_media_references (page_id, media_asset_id, reference_key, created_at)
       SELECT ?, ?, ?, ? WHERE ${fence(newRevision)} AND EXISTS (
         SELECT 1 FROM media_assets WHERE id = ? AND business_id = ? AND page_id = ? AND privacy = 'private' AND deleted_at IS NULL

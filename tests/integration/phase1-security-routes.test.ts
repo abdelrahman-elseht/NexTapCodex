@@ -48,6 +48,26 @@ describe("Phase 1 security route boundaries", () => {
 
   afterEach(async () => miniflare?.dispose());
 
+  it("refuses writes to the staff and owner apps from another site's page, and keeps their answers out of other sites' frames", async () => {
+    const write = (extra: Record<string, string>) => app.request("http://staff.example.test/admin/businesses", {
+      method: "POST", headers: { "content-type": "text/plain", "x-local-test-staff": "test-admin", ...extra },
+      body: JSON.stringify({ businessId: "cross-site-business", name: "Cross Site", imagePlanTier: "T2" }),
+    }, env);
+    for (const extra of [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { origin: "https://evil.example.test" }]) {
+      const refused = await write(extra);
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toEqual({ error: "cross_site_request" });
+    }
+    const ownerWrite = await app.request("http://owner.example.test/owner/sign-out", { method: "POST", headers: { "sec-fetch-site": "cross-site" } }, env);
+    expect(ownerWrite.status).toBe(403);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM businesses WHERE id = 'cross-site-business'").first("n")).toBe(0);
+    const sameOrigin = await write({ "sec-fetch-site": "same-origin", origin: "http://staff.example.test" });
+    expect(sameOrigin.status).toBe(201);
+    expect(sameOrigin.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    const read = await app.request("http://staff.example.test/admin/businesses", { headers: { "x-local-test-staff": "test-admin", "sec-fetch-site": "cross-site" } }, env);
+    expect(read.status).not.toBe(403);
+  });
+
   async function createFixtureBusiness(): Promise<void> {
     const headers = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
     const business = await app.request("/admin/businesses", {
@@ -153,6 +173,25 @@ describe("Phase 1 security route boundaries", () => {
     expect(await response.json()).toMatchObject({ businessId: "security-business", pageId: "security-page",
       trackingSource: "nextap-tap-counter", status: "available", countedThrough: "2026-11-04",
       report: { actions: [{ action: "phone", count: 5 }, { action: "directions", count: 0 }, { action: "catalog", count: 0 }], products: [] } });
+  });
+
+  it("reports missing public delivery settings: production answers 503, staging stays 200 until its hostname exists", async () => {
+    const base = { PUBLIC_PROFILE_ORIGIN: undefined, CACHE_PURGE_ZONE_ID: undefined, CACHE_PURGE_API_TOKEN: undefined };
+    const missing = { publicOrigin: "missing", cacheZone: "missing", purgeToken: "missing" };
+    const production = await app.request("/health", {}, { ...env, ...base, APP_ENV: "production" });
+    expect(production.status).toBe(503);
+    expect(await production.json()).toMatchObject({ status: "degraded", publicDelivery: missing });
+    const staging = await app.request("/health", {}, { ...env, ...base, APP_ENV: "staging" });
+    expect(staging.status).toBe(200);
+    expect(await staging.json()).toMatchObject({ status: "degraded", environment: "staging", publicDelivery: missing });
+    const ready = await app.request("/health", {}, { ...env, APP_ENV: "production", PUBLIC_PROFILE_ORIGIN: "https://nextap.example",
+      CACHE_PURGE_ZONE_ID: "0123456789abcdef0123456789abcdef", CACHE_PURGE_API_TOKEN: "synthetic-purge-token" });
+    expect(ready.status).toBe(200);
+    const readyText = await ready.text();
+    expect(JSON.parse(readyText)).toMatchObject({ status: "ok", publicDelivery: { publicOrigin: "ok", cacheZone: "ok", purgeToken: "ok" } });
+    expect(readyText).not.toContain("synthetic-purge-token");
+    const local = await (await app.request("/health", {}, env)).json() as Record<string, unknown>;
+    expect(local.publicDelivery).toBeUndefined();
   });
 
   it("keeps health and enabled diagnostics free of secrets and object keys", async () => {

@@ -162,14 +162,16 @@ describe("owner profile settings: Wi-Fi network, order types, sparse drafts", ()
 
   it("stores a non-empty subset of the preset order types and rejects anything else", async () => {
     const initial = await (await app.request(`${base}/order-modes`, { headers: owner }, env)).json() as { draftRevision: number; presetOrderModes: string[]; orderModes: string[] };
-    expect(initial).toMatchObject({ presetOrderModes: ["onsite", "pickup", "delivery"], orderModes: ["onsite", "pickup", "delivery"] });
+    expect(initial).toMatchObject({ presetOrderModes: ["onsite", "pickup", "delivery"], orderModes: ["onsite", "pickup", "delivery"], tableOrders: true });
 
     const onlyPickup = await app.request(`${base}/order-modes`, { method: "PUT", headers: owner,
       body: JSON.stringify({ expectedRevision: initial.draftRevision, orderModes: ["pickup", "delivery"] }) }, env);
     expect(onlyPickup.status).toBe(200);
     expect(await onlyPickup.json()).toMatchObject({ orderModes: ["pickup", "delivery"] });
-    const afterSave = await (await app.request(`${base}/order-modes`, { headers: owner }, env)).json() as { draftRevision: number; orderModes: string[] };
+    const afterSave = await (await app.request(`${base}/order-modes`, { headers: owner }, env)).json() as { draftRevision: number; orderModes: string[]; tableOrders: boolean };
     expect(afterSave.orderModes).toEqual(["pickup", "delivery"]);
+    // A restaurant with on-site switched off has no tables: the owner app hides the table count and waiter tables.
+    expect(afterSave.tableOrders).toBe(false);
 
     for (const orderModes of [[], ["pickup", "pickup"], ["drive_thru"]]) {
       const rejected = await app.request(`${base}/order-modes`, { method: "PUT", headers: owner,

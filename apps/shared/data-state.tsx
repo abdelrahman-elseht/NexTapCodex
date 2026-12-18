@@ -2,8 +2,11 @@ import type { ReactNode } from "react";
 import type { ApiError, AsyncState } from "./types";
 import { Skeleton } from "@/apps/shared/components/ui/skeleton";
 import { Button } from "@/apps/shared/components/ui/button";
+import { useLocale } from "@/apps/shared/locale";
 
-export function LoadingState({ label = "Loading" }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const ar = useLocale() === "ar";
+  label ??= ar ? "جارٍ التحميل" : "Loading";
   return (
     <div className="grid gap-3" role="status" aria-live="polite" aria-label={label}>
       <span className="sr-only">{label}</span>
@@ -25,12 +28,13 @@ export function EmptyState({ title, description, action }: { title: string; desc
 }
 
 export function ErrorState({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
+  const ar = useLocale() === "ar";
   return (
     <div className="grid justify-items-start gap-3" role="alert">
       <p className="text-sm text-destructive">{error.message}</p>
-      {error.requestId && <p className="text-xs text-muted-foreground">Request ID: {error.requestId}</p>}
+      {error.requestId && <p className="text-xs text-muted-foreground">{ar ? "رقم الطلب" : "Request ID"}: <bdi>{error.requestId}</bdi></p>}
       <Button type="button" onClick={onRetry} variant="outline" size="lg">
-        Retry
+        {ar ? "أعد المحاولة" : "Retry"}
       </Button>
     </div>
   );

@@ -5,6 +5,7 @@ import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { purgePublicUrls, refreshQueuedStaticPages } from "../../workers/phase1-foundation/src/domain/public-static-host";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
+import { pageVersionOf } from "../../workers/phase1-foundation/src/profile-ui/site/site-version";
 
 const headers = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
 const publicFolder = new URL("../../workers/phase1-foundation/public", import.meta.url);
@@ -114,11 +115,11 @@ describe("static public host in R2", () => {
     const pageObject = await rawBucket.get("b/static-page");
     expect(pageObject).not.toBeNull();
     expect(await pageObject!.text()).toBe(html);
-    expect(pageObject!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
+    expect(pageObject!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=86400" });
     expect(pageObject!.customMetadata?.publicationId).toBe(first.publicationId);
     expect(await rawDb.prepare("SELECT COUNT(*) AS n FROM static_page_sync").first<{ n: number }>()).toEqual({ n: 0 });
     // Its free-item page is written beside it, with the same page policy (it holds business-level facts only).
-    expect((await rawBucket.head("b/static-page/free"))?.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=60" });
+    expect((await rawBucket.head("b/static-page/free"))?.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8", cacheControl: "public, max-age=60, s-maxage=86400" });
     // A page with no menu has no waiter scan page (tests/integration/phase1-waiter-page.test.ts covers one that has).
     expect(await rawBucket.head("b/static-page/waiter")).toBeNull();
 
@@ -145,7 +146,7 @@ describe("static public host in R2", () => {
     const staticViewCounts = snapshot();
     expect(served.status).toBe(200);
     expect(await served.text()).toBe(html);
-    expect(served.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=60");
+    expect(served.headers.get("cache-control")).toBe("public, max-age=60, s-maxage=86400");
     const etag = served.headers.get("etag")!;
     expect((await request("/b/static-page", "GET", undefined, { "if-none-match": etag })).status).toBe(304);
     expect((await request(mediaPath!)).status).toBe(200);
@@ -209,9 +210,81 @@ describe("static public host in R2", () => {
       .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as { files: string[] });
     expect(purges).toContainEqual({ files: ["https://nextap.example/b/static-page", "https://nextap.example/b/static-page/free",
       "https://nextap.example/b/static-page/waiter", "https://nextap.example/b/static-renamed", "https://nextap.example/b/static-renamed/free",
-      "https://nextap.example/b/static-renamed/waiter"] });
+      "https://nextap.example/b/static-renamed/waiter", "https://nextap.example/b/static-page/v", "https://nextap.example/b/static-renamed/v"] });
     expect(purges.flatMap((purge) => purge.files).every((file) => file.startsWith("https://nextap.example/"))).toBe(true);
 
     console.log(JSON.stringify({ publishCounts, republishCounts, staticViewCounts, workerViewCounts, htmlBytes: html.length }));
+
+    // Language switch on (owner, Dec 15): publish also writes the page in the other language at b/<slug>/ar, each page links
+    // to the other, the Arabic page uses the owner's Arabic text where given and the English text elsewhere.
+    fetchSpy.mockClear();
+    const draftRevision = (await rawDb.prepare("SELECT draft_revision AS r FROM business_pages WHERE id = 'static-page'").first<{ r: number }>())!.r;
+    const bilingual = { ...profile, languageSwitch: true, i18n: { ar: { businessName: "ستاتيك" } },
+      about: { heading: "About", body: "Static", i18n: { ar: { body: "نص عربي" } } } };
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: draftRevision, content: bilingual })).status).toBe(200);
+    const fourth = await app.request(`${base}/publish`, { method: "POST", headers,
+      body: JSON.stringify({ expectedDraftRevision: draftRevision + 1, operationId: "static-4", idempotencyKey: "static-4" }) }, purgeEnv);
+    expect(fourth.status, await fourth.clone().text()).toBe(200);
+    const english = await (await rawBucket.get("b/static-renamed"))!.text();
+    const arabic = await (await rawBucket.get("b/static-renamed/ar"))!.text();
+    expect(english).toContain('href="/b/static-renamed/ar#lang"');
+    expect(english).not.toContain("نص عربي");
+    expect(arabic).toContain('<html lang="ar" dir="rtl"');
+    expect(arabic).toContain('href="/b/static-renamed#lang"');
+    expect(arabic).toContain("نص عربي");
+    expect(arabic).toContain("ستاتيك");
+    expect(arabic).not.toContain('"i18n"');
+    // Each page has its own version file beside it: the token its HTML carries, a few bytes, cached by the CDN and purged with the page.
+    const version = async (key: string) => (await rawBucket.get(key))!.text();
+    expect(await version("b/static-renamed/v")).toBe(pageVersionOf(english));
+    expect(await version("b/static-renamed/ar/v")).toBe(pageVersionOf(arabic));
+    expect(await version("b/static-renamed/v")).not.toBe(await version("b/static-renamed/ar/v"));
+    expect((await rawBucket.head("b/static-renamed/ar/v"))!.size).toBeLessThanOrEqual(120);
+    expect((await rawBucket.head("b/static-renamed/ar/v"))!.httpMetadata).toMatchObject({ cacheControl: "public, max-age=0, s-maxage=86400" });
+    expect((await rawBucket.head("b/static-renamed/ar"))!.httpMetadata).toMatchObject({ contentType: "text/html; charset=utf-8" });
+    expect(await rawBucket.head("b/static-renamed/en")).toBeNull();
+    expect((await request("/b/static-renamed/ar")).status).toBe(200);
+    const purged = fetchSpy.mock.calls.flatMap(([, init]) => (JSON.parse(String((init as RequestInit).body)) as { files: string[] }).files);
+    expect(purged).toContain("https://nextap.example/b/static-renamed/ar");
+    expect(purged).toEqual(expect.arrayContaining(["https://nextap.example/b/static-renamed/v", "https://nextap.example/b/static-renamed/ar/v"]));
+    // Switch off again: the Arabic copy goes and the English page has no switch.
+    const offRevision = (await rawDb.prepare("SELECT draft_revision AS r FROM business_pages WHERE id = 'static-page'").first<{ r: number }>())!.r;
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: offRevision, content: { ...bilingual, languageSwitch: false } })).status).toBe(200);
+    expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: offRevision + 1, operationId: "static-5", idempotencyKey: "static-5" })).status).toBe(200);
+    expect(await rawBucket.head("b/static-renamed/ar")).toBeNull();
+    expect(await rawBucket.head("b/static-renamed/ar/v")).toBeNull();
+    expect(await (await rawBucket.get("b/static-renamed"))!.text()).not.toContain("site-lang");
+    // Owner chose Arabic first (Dec 16): b/<slug> is the Arabic page, the English one moves to b/<slug>/en, and the
+    // page's own English text shows there. Then Arabic only: one Arabic page, no switch, no English copy.
+    const arFirstRevision = offRevision + 1;
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: arFirstRevision,
+      content: { ...bilingual, languageSwitch: true, guestLanguage: "ar" } })).status).toBe(200);
+    expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: arFirstRevision + 1, operationId: "static-6", idempotencyKey: "static-6" })).status).toBe(200);
+    const arabicFirst = await (await rawBucket.get("b/static-renamed"))!.text();
+    const englishSecond = await (await rawBucket.get("b/static-renamed/en"))!.text();
+    expect(arabicFirst).toContain('<html lang="ar" dir="rtl"');
+    expect(arabicFirst).toContain("نص عربي");
+    expect(arabicFirst).toContain('href="/b/static-renamed/en#lang"');
+    expect(englishSecond).toContain('<html lang="en"');
+    expect(englishSecond).not.toContain("نص عربي");
+    expect(englishSecond).toContain('href="/b/static-renamed#lang"');
+    expect(await rawBucket.head("b/static-renamed/ar")).toBeNull();
+    expect(await version("b/static-renamed/en/v")).toBe(pageVersionOf(englishSecond));
+    expect(await version("b/static-renamed/v")).toBe(pageVersionOf(arabicFirst));
+    const arOnlyRevision = arFirstRevision + 1;
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: arOnlyRevision,
+      content: { ...bilingual, languageSwitch: false, guestLanguage: "ar" } })).status).toBe(200);
+    expect((await request(`${base}/publish`, "POST", { expectedDraftRevision: arOnlyRevision + 1, operationId: "static-7", idempotencyKey: "static-7" })).status).toBe(200);
+    const arabicOnly = await (await rawBucket.get("b/static-renamed"))!.text();
+    expect(arabicOnly).toContain('<html lang="ar" dir="rtl"');
+    expect(arabicOnly).not.toContain("site-lang");
+    expect(await rawBucket.head("b/static-renamed/en")).toBeNull();
+    expect(await rawBucket.head("b/static-renamed/en/v")).toBeNull();
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: arOnlyRevision + 1,
+      content: { ...bilingual, guestLanguage: "fr" } })).status).toBe(422);
+    // A bad translation block is refused.
+    const badRevision = arOnlyRevision + 1;
+    expect((await request(`${base}/sections/profile-view`, "PUT", { expectedRevision: badRevision,
+      content: { ...bilingual, i18n: { fr: { businessName: "x" } } } })).status).toBe(422);
   });
 });

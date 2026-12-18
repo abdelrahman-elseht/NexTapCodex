@@ -309,19 +309,34 @@
   };
   if (!WIFI.ssid) wifiQr.remove();
 
-  let idempotencyKey = "";
   const newKey = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
-  // The same request as the older public runtime (profile.js): one lead per form, retried with the same idempotency key.
-  const submitLead = async () => {
+  // The same request as the older public runtime (profile.js), with an idempotency key. A lead the Worker didn't answer
+  // keeps its key and is sent again by the next Get Wi-Fi; the same details sent again in a visit make no new lead (job 7:
+  // each Get Wi-Fi made another).
+  let key, keyFor, sent;
+  const post = (form, k, values) => fetch(`/api/wifi-forms/${encodeURIComponent(form)}/leads`, {
+    method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body: JSON.stringify({ idempotencyKey: k, values }),
+  });
+  const submitLead = () => {
     const values = Object.fromEntries(WIFI_FIELDS.map((f) => [f.key, f.tidy(f.input.value)]));
-    if (!idempotencyKey) idempotencyKey = newKey();
-    const response = await fetch(`/api/wifi-forms/${encodeURIComponent(WIFI.formId)}/leads`, {
-      method: "POST", credentials: "omit", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ idempotencyKey, values }),
+    const v = JSON.stringify(values);
+    if (v == sent) return;
+    if (v != keyFor) { key = newKey(); keyFor = v; }
+    post(WIFI.formId, key, values).then((r) => { if (r.ok) sent = v; }, () => {
+      try { localStorage.setItem(UNSENT, JSON.stringify([WIFI.formId, key, values])); } catch { /* storage is optional */ }
     });
-    if (!response.ok) throw new Error("Wi-Fi lead was not accepted");
-    idempotencyKey = "";
   };
+  // A lead the phone could not send (no connection) waits in this browser, with its key, and goes once the phone is
+  // online again, in this visit or the next one (job 7 product call 2). The Worker's answer ends the wait; a 5xx keeps it.
+  const UNSENT = "nextap-wifi-lead";
+  const resend = () => {
+    try {
+      const [form, k, values] = JSON.parse(localStorage.getItem(UNSENT));
+      post(form, k, values).then((r) => { if (r.status < 500) localStorage.removeItem(UNSENT); }, () => {});
+    } catch { /* nothing waits */ }
+  };
+  addEventListener("online", resend);
+  resend();
 
   // The window is as tall as the side it shows, between 280px and 600px (or the screen less 96px): a short form no
   // longer leaves an empty band under Get Wi-Fi, and a long one scrolls inside its side (owner, Dec 14). It takes its
@@ -346,8 +361,8 @@
   }
 
   wifiQa.addEventListener("click", (e) => e.preventDefault());
-  // The window flips at once, like the prototype. The lead is sent in the background: a failed request keeps its
-  // idempotency key, so the next Get Wi-Fi retries it, and it never changes what the visitor sees.
+  // The window flips at once, like the prototype. The lead is sent in the background (submitLead), and never changes what
+  // the visitor sees.
   wifiForm.addEventListener("submit", (e) => {
     e.preventDefault();
     if (WIFI_FIELDS.length === 0) return showDetails();
@@ -364,7 +379,7 @@
       WIFI_FIELDS.forEach((f) => { const value = f.tidy(f.input.value); if (guestKey(f) && value) latest[guestKey(f)] = value; });
       localStorage.setItem(GUEST_KEY, JSON.stringify(latest));
     } catch { /* storage is optional */ }
-    submitLead().catch(() => {});
+    submitLead();
   });
   // closing the window shows the form again
   wifiDlg.addEventListener("close", () => wifiSheet.classList.remove("is-flipped"));

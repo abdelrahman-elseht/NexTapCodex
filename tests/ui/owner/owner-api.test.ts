@@ -158,4 +158,10 @@ describe("owner API revision fences", () => {
     expect(await ownerRequest(path, { method: "POST", body: "{}" }).then(() => "ok", ownerRequestErrorCode)).toBe("order_cancelled");
     expect(await ownerRequest(path, { method: "POST", body: "{}" }).then(() => "ok", ownerRequestErrorCode)).toBe("offline");
   });
+
+  it("says a lost connection in plain words, not the browser's \"Failed to fetch\" (job 7)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")));
+    const failure = await ownerRequest("/owner/businesses/b/pages/p/draft").catch((error: Error) => error);
+    expect((failure as Error).message).toBe("Couldn't reach NexTap. Check your internet connection and try again.");
+  });
 });

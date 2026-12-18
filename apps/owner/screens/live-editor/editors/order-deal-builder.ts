@@ -2,13 +2,15 @@
 // stored OrderDeal (or the reason it is not complete), the ready-made shortcuts that fill a new draft, and the plain sentence
 // that says what an offer does. Excludes the screen (order-deals-editor.tsx), validation and the "on now" rule (Worker
 // domain/order-deals.ts) and the cart math (public site cart-order.js).
-import type { OrderDeal, OrderDealKind, OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
 import { pick, type Locale } from "../copy";
 
 /** What the owner types; numbers and times stay text until the offer is complete. */
 export type DealDraft = {
   id: string; kind: OrderDealKind; on: boolean; name: string; from: string; to: string; days: string[];
   hourFrom: string; hourTo: string; modes: OrderDealMode[]; min: string;
+  /** buy_get with a minimum: "Count the total after other discounts" (unticked: the minimum counts the cart before item offers). */
+  minAfter: boolean;
   /** buy_get: the items that count, how many to buy (0 = nothing needed) and how many they get (0 with buy 0 = every unit). */
   productIds: string[]; buy: string; get: string;
   /** buy_get: give other items (freeIds) instead of more of the same; free or a percent off. */
@@ -30,14 +32,14 @@ export const SHORTCUT_LABELS: Record<Shortcut, [string, string]> = {
   items_off: ["Percent off some items", "خصم نسبة على منتجات"],
   happy_hour: ["Happy hour", "ساعة الخصم"],
   order_pct: ["Percent off the order", "خصم نسبة على الطلب"],
-  order_amount: ["Amount off above a total", "خصم مبلغ فوق حد معين"],
-  free_gift: ["Free gift above a total", "هدية مجانية فوق حد معين"],
+  order_amount: ["Amount off from a set total", "خصم مبلغ من حد معين"],
+  free_gift: ["Free gift from a set total", "هدية مجانية من حد معين"],
   pickup_off: ["Pickup discount", "خصم الاستلام"],
   blank: ["Start from scratch", "ابدأ من الصفر"],
 };
 
 const BLANK: Omit<DealDraft, "id"> = {
-  kind: "buy_get", on: true, name: "", from: "", to: "", days: [], hourFrom: "", hourTo: "", modes: [], min: "",
+  kind: "buy_get", on: true, name: "", from: "", to: "", days: [], hourFrom: "", hourTo: "", modes: [], min: "", minAfter: false,
   productIds: [], buy: "1", get: "1", other: false, freeIds: [], free: true, pct: "", offBy: "pct", off: "",
 };
 
@@ -70,7 +72,7 @@ export function draftOf(deal: OrderDeal): DealDraft {
   return {
     ...BLANK, id: deal.id, kind: deal.kind, on: deal.on, name: deal.name ?? "", from: deal.from ?? "", to: deal.to ?? "",
     days: (deal.days ?? []).map(String), hourFrom: deal.hours ? toTime(deal.hours[0]) : "", hourTo: deal.hours ? toTime(deal.hours[1]) : "",
-    modes: deal.modes ?? [], min: deal.minSubtotalMinor ? String(deal.minSubtotalMinor / 100) : "",
+    modes: deal.modes ?? [], min: deal.minSubtotalMinor ? String(deal.minSubtotalMinor / 100) : "", minAfter: Boolean(deal.minAfterOffers),
     productIds: deal.productIds ?? [], buy: String(deal.buy ?? 1), get: String(deal.get ?? 1),
     other: Boolean(deal.freeIds), freeIds: deal.freeIds ?? [], free: deal.kind !== "buy_get" || !deal.pct,
     pct: deal.kind === "buy_get" && deal.pct ? String(deal.pct) : "",
@@ -107,7 +109,8 @@ export function dealOf(draft: DealDraft, locale: Locale): OrderDeal | string {
     if (other && draft.freeIds.some((pid) => draft.productIds.includes(pid))) return say("An item can't be both bought and given.", "لا يمكن أن يكون المنتج للشراء وللهدية معًا.");
     const pct = draft.free ? undefined : Number(draft.pct);
     if (pct !== undefined && !(Number.isInteger(pct) && pct >= 1 && pct <= 99)) return say("Enter a percent from 1 to 99, or choose Free.", "أدخل نسبة من 1 إلى 99، أو اختر مجانًا.");
-    Object.assign(deal, { productIds: draft.productIds, ...(other ? { freeIds: draft.freeIds } : {}), buy, get, ...(pct ? { pct } : {}) });
+    Object.assign(deal, { productIds: draft.productIds, ...(other ? { freeIds: draft.freeIds } : {}), buy, get, ...(pct ? { pct } : {}),
+      ...(min !== undefined && draft.minAfter ? { minAfterOffers: true } : {}) });
   }
   if (draft.kind === "order_off") {
     const value = Number(draft.off);
@@ -126,7 +129,8 @@ export function dealOf(draft: DealDraft, locale: Locale): OrderDeal | string {
 const DAY_NAMES: Record<string, [string, string]> = { 0: ["Sun", "الأحد"], 1: ["Mon", "الاثنين"], 2: ["Tue", "الثلاثاء"], 3: ["Wed", "الأربعاء"], 4: ["Thu", "الخميس"], 5: ["Fri", "الجمعة"], 6: ["Sat", "السبت"] };
 const MODE_NAMES: Record<OrderDealMode, [string, string]> = { dine_in: ["on-site", "داخل المكان"], delivery: ["delivery", "توصيل"], pickup: ["pickup", "استلام"] };
 
-/** One plain sentence on what the offer gives and when, e.g. "Buy 2 of Latte or Mocha, get 1 more free · orders over 150 EGP · Fri, Sat". */
+/** One plain sentence on what the offer gives and when, e.g. "Buy 2 of Latte or Mocha, get 1 more free · orders of 150 EGP or more · Fri, Sat". The minimum counts
+ * its own amount ("150 EGP or more"): the cart applies it at exactly 150 (job 7 "over 200").. */
 export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: string) => string, unit: string): string {
   const say = (en: string, ar: string) => pick(locale, en, ar);
   const list = (ids: string[]) => {
@@ -152,11 +156,42 @@ export function dealSentence(draft: DealDraft, locale: Locale, itemName: (id: st
   }
   const sep = say(", ", "، ");
   const conditions = [
-    draft.min ? say(`orders over ${draft.min} ${unit}`, `للطلبات فوق ${draft.min} ${unit}`) : "",
+    draft.min ? say(`orders of ${draft.min} ${unit} or more`, `للطلبات من ${draft.min} ${unit} فأكثر`)
+      + (draft.kind === "buy_get" && draft.minAfter ? say(" after other discounts", " بعد الخصومات الأخرى") : "") : "",
     draft.modes.length && draft.modes.length < 3 ? draft.modes.map((mode) => pick(locale, ...MODE_NAMES[mode])).join(sep) + say(" only", " فقط") : "",
     draft.days.length && draft.days.length < 7 ? ["6", "0", "1", "2", "3", "4", "5"].filter((day) => draft.days.includes(day)).map((day) => pick(locale, ...DAY_NAMES[day]!)).join(sep) : "",
     draft.hourFrom && draft.hourTo ? say(`${draft.hourFrom} to ${draft.hourTo}`, `من ${draft.hourFrom} إلى ${draft.hourTo}`) : "",
     draft.from || draft.to ? `${draft.from || "…"} → ${draft.to || "…"}` : "",
   ].filter(Boolean);
   return [reward, ...conditions].join(" · ");
+}
+
+/** Item offers (buy_get, on) that share items with an item offer the cart applies before them, for a warning on the later
+ * offer's card (job 7: overlapping item offers dropped silently). The cart goes through the item offers in list order,
+ * those counting their minimum after other discounts last (domain/order-deals.ts minAfterOffersLast), and each takes the
+ * units it uses, so the later one only gets what is left when both are on together. Keyed by the later offer's id: the
+ * first offer it shares items with, and the shared item ids. */
+export function sharedItemOffers(drafts: readonly DealDraft[]): Map<string, { first: DealDraft; itemIds: string[] }> {
+  const items = (draft: DealDraft) => new Set([...draft.productIds, ...(draft.other && draft.buy !== "0" ? draft.freeIds : [])]);
+  const after = (draft: DealDraft) => Boolean(draft.min && draft.minAfter);
+  const live = drafts.filter((draft) => draft.on && draft.kind === "buy_get");
+  const order = [...live.filter((draft) => !after(draft)), ...live.filter(after)];
+  const shared = new Map<string, { first: DealDraft; itemIds: string[] }>();
+  order.forEach((draft, index) => {
+    const mine = items(draft);
+    for (const first of order.slice(0, index)) {
+      const itemIds = [...items(first)].filter((id) => mine.has(id));
+      if (itemIds.length) { shared.set(draft.id, { first, itemIds }); return; }
+    }
+  });
+  return shared;
+}
+
+/** The offers that are saved: every finished one. An unfinished offer is left out (its card says why) and the rest still
+ * save; it used to hold back every change after it, so Done dropped the offers added later (job 7). Null when the finished
+ * ones still fail the Worker's own check. */
+export function savableDeals(results: ReadonlyArray<OrderDeal | string>): OrderDeal[] | null {
+  const complete = results.filter((deal): deal is OrderDeal => typeof deal !== "string");
+  try { validateOrderDeals(complete); } catch { return null; }
+  return complete;
 }

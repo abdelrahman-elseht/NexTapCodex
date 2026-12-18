@@ -2,7 +2,7 @@
 // is a reward (free delivery, items free or a percent off, or a percent or amount off the whole order) plus conditions (minimum
 // order, order types, week days, hours, first and last day), started from a ready-made shortcut or from scratch, with a plain
 // sentence under each offer and a switch to turn it on or off. Every yes/no or pick-many choice is a checkbox (items, order
-// types, days, free, other items), and one checkbox under the list says whether whole-order discounts add up (ticked, the
+// types, days, free, other items, and "Count the total after other discounts" on an item offer with a minimum), and one checkbox under the list says whether whole-order discounts add up (ticked, the
 // default) or only the biggest applies (`orderDealsBestOnly`). Excludes the draft model, shortcuts and sentence
 // (order-deal-builder.ts), validation and the "on now" rule (Worker domain/order-deals.ts), the cart math (public site
 // cart-order.js) and saving the profile (the screen commits the model). The model changes only while every offer is complete.
@@ -10,13 +10,13 @@ import { useEffect, useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Checkbox } from "@/apps/shared/components/ui/checkbox";
 import { Input } from "@/apps/shared/components/ui/input";
-import { MAX_ORDER_DEALS, dealHasEnded, dealIsLive, validateOrderDeals, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
+import { MAX_ORDER_DEALS, dealHasEnded, dealIsLive, type OrderDeal, type OrderDealKind, type OrderDealMode } from "@/workers/phase1-foundation/src/domain/order-deals";
 import { pick } from "../copy";
 import type { ProfileModel } from "../profile-model";
 import { loadCatalog, type CatalogState } from "./catalog-api";
 import { Field, Segmented, Switch } from "./controls";
 import { currencyLabel, pageCurrency } from "./currency";
-import { SHORTCUTS, SHORTCUT_LABELS, dealOf, dealSentence, draftFromShortcut, draftOf, type DealDraft, type Shortcut } from "./order-deal-builder";
+import { SHORTCUTS, SHORTCUT_LABELS, dealOf, dealSentence, draftFromShortcut, savableDeals, draftOf, sharedItemOffers, type DealDraft, type Shortcut } from "./order-deal-builder";
 import type { EditorProps } from "./types";
 
 // Saturday first, as the week reads in Egypt; values are Date.getDay() numbers.
@@ -42,9 +42,8 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
   const results = drafts.map((draft) => dealOf(draft, locale));
   function update(next: DealDraft[]) {
     setDrafts(next);
-    const deals = next.map((draft) => dealOf(draft, locale));
-    if (deals.some((deal) => typeof deal === "string")) return;
-    try { validateOrderDeals(deals); } catch { return; }
+    const deals = savableDeals(next.map((draft) => dealOf(draft, locale)));
+    if (!deals) return;
     onChange({ ...model, orderDeals: deals.length ? deals : undefined } as ProfileModel);
   }
   const edit = (id: string, change: Partial<DealDraft>) => update(drafts.map((draft) => (draft.id === id ? { ...draft, ...change } : draft)));
@@ -61,7 +60,7 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
   };
 
   function state(draft: DealDraft, result: OrderDeal | string): string {
-    if (typeof result === "string") return result;
+    if (typeof result === "string") return `${result} ${say("Not saved until it's finished.", "لن يُحفظ حتى يكتمل.")}`;
     const now = new Date();
     return !draft.on ? say("Off", "متوقف") : dealHasEnded(result, now) ? say("Ended", "انتهى")
       : dealIsLive(result, now) ? say("On now", "يعمل الآن") : say("Not on right now", "لا يعمل الآن");
@@ -118,6 +117,14 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
     );
   }
 
+  // Two item offers on the same items: the later one's card says which goes first (job 7: offers dropped silently).
+  const shared = sharedItemOffers(drafts);
+  function overlapText(first: DealDraft, itemIds: string[]): string {
+    const names = itemIds.slice(0, 2).map(itemName).join(say(" and ", " و")) + (itemIds.length > 2 ? say(` (+${itemIds.length - 2} more)`, ` (+${itemIds.length - 2} أخرى)`) : "");
+    const other = first.name.trim() || dealSentence(first, locale, itemName, unit);
+    return say(`${names} ${itemIds.length > 1 ? "are" : "is"} also in “${other}”, which the cart applies first. When both are on together, this offer only gets what that one leaves.`,
+      `${names} ضمن عرض «${other}» أيضًا، والسلة تطبّقه أولًا. عندما يعمل العرضان معًا، يحصل هذا العرض على ما يتبقى فقط.`);
+  }
   const digit = (value: string) => value.replace(/\D/g, "").slice(0, 1);
   return (
     <section className="grid gap-3 border-t pt-4" aria-labelledby="order-deals-title">
@@ -129,6 +136,7 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
         const result = results[index]!;
         const id = `deal-${draft.id}`;
         const sentence = dealSentence(draft, locale, itemName, unit);
+        const overlap = shared.get(draft.id);
         return (
           <article key={draft.id} className="grid gap-3 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-2">
@@ -136,6 +144,7 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
                 <span className="text-sm font-medium">{draft.name.trim() || sentence}</span>
                 {draft.name.trim() && <span className="text-sm text-muted-foreground">{sentence}</span>}
                 <span className={typeof result === "string" ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{state(draft, result)}</span>
+                {overlap && <span className="text-xs text-amber-700 dark:text-amber-400">{overlapText(overlap.first, overlap.itemIds)}</span>}
               </button>
               <Switch checked={draft.on} onCheckedChange={(on) => edit(draft.id, { on })} label={say("Offer on", "العرض يعمل")} />
             </div>
@@ -191,6 +200,12 @@ export function OrderDealsEditor({ ctx, model, onChange }: EditorProps) {
                 <Field id={`${id}-min`} label={say(`Minimum order (${unit}, optional)`, `الحد الأدنى للطلب (${unit}، اختياري)`)}>
                   <Input id={`${id}-min`} inputMode="decimal" value={draft.min} onChange={(event) => edit(draft.id, { min: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-11" />
                 </Field>
+                {draft.kind === "buy_get" && draft.min.trim() !== "" && (
+                  <div className="grid gap-1">
+                    {check(say("Count the total after other discounts", "احسب الإجمالي بعد الخصومات الأخرى"), draft.minAfter, (minAfter) => edit(draft.id, { minAfter }))}
+                    <p className="text-xs text-muted-foreground">{say("Unticked, the minimum counts the order before other item offers.", "بدون علامة، يُحسب الحد الأدنى على الطلب قبل عروض المنتجات الأخرى.")}</p>
+                  </div>
+                )}
                 {checks(say("Order types (none ticked means all)", "أنواع الطلب (بدون علامة يعني الكل)"), MODES.map(([value, en, ar]) => ({ value, label: say(en, ar) })),
                   draft.modes, (modes) => edit(draft.id, { modes }))}
                 {checks(say("Days (none ticked means every day)", "الأيام (بدون علامة يعني كل يوم)"), DAYS.map(([value, en, ar]) => ({ value, label: say(en, ar) })),

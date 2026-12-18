@@ -29,7 +29,8 @@ export const demoResources = {
 export const DEMO_APPS = ["staff", "owner"];
 // Vite names every file it writes to assets/ after its content (the app's index.html stays plain), so a phone keeps them
 // for a year instead of asking again on each visit. Added after the public folder's own _headers (hashed fonts).
-export const APP_ASSET_HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n";
+// Every app file and page: never in another site's frame (the Worker's own answers say the same, security/request-guards.ts).
+export const APP_ASSET_HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/*\n  X-Frame-Options: SAMEORIGIN\n";
 // The Worker answers these paths first, as the local demo's Vite proxy sends them to the Worker
 // (apps/shared/dev-worker-proxy.ts); every other path is the app's files, with its index.html for app pages.
 export const WORKER_FIRST = ["/admin/*", "/api/*", "/owner/*", "/local/*", "/b/*", "/media/*", "/catalogs/*", "/publications/*", "/health", "/diagnostics"];
@@ -83,6 +84,9 @@ export function demoWranglerConfig(app, { date, d1Id = "local-demo-only", kvId =
       { name: "PAGER_IP_LIMITER", namespace_id: "7101", simple: { limit: 15, period: 60 } },
       { name: "PAGER_PAGE_LIMITER", namespace_id: "7102", simple: { limit: 30, period: 60 } },
       { name: "PAGER_DEDUPE_LIMITER", namespace_id: "7103", simple: { limit: 1, period: 60 } },
+      { name: "PAGER_PHONE_LIMITER", namespace_id: "7111", simple: { limit: 6, period: 60 } },
+      { name: "PAGER_ORDER_IP_LIMITER", namespace_id: "7112", simple: { limit: 45, period: 60 } },
+      { name: "PAGER_ORDER_PAGE_LIMITER", namespace_id: "7113", simple: { limit: 60, period: 60 } },
     ],
     // The page order book (order-book-object.ts): the staff Worker owns the class, the owner Worker reaches the same
     // objects by the staff Worker's name, so the staff Worker is deployed first.

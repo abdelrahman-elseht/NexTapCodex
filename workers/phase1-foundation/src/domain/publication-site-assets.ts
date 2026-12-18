@@ -7,7 +7,7 @@
 // plainSiteAssetHtml, storeSiteAssets, assetsSource.
 import type { Fetcher, R2Bucket } from "@cloudflare/workers-types";
 import { sha256Hex } from "./digests";
-import { writeAndVerify } from "./publication-media/derivatives";
+import { DERIVATIVE_COPY_CONCURRENCY, forEachLimited, writeAndVerify } from "./publication-media/derivatives";
 
 const extensions = /\.(css|js|woff2|png|jpe?g|webp|avif|svg)$/;
 // A path this module may rename: a file of the site folder, or the cart script shared with the older public page.
@@ -26,15 +26,18 @@ export function siteAssetContentType(path: string): string {
   return contentTypes[path.split(".").at(-1) ?? ""] ?? "application/octet-stream";
 }
 
-/** Files lazy-loader.js loads by plain name after first paint (its GROUPS, the overlay sheet, and phone.js, which cart.js
- *  asks for (window.SitePhone) only on delivery or pickup checkout). The page lists their hashed names in #nextap-asset-map.
+/** Files lazy-loader.js loads by plain name after first paint (its GROUPS, the overlay sheet, and the files cart.js asks
+ *  for only when needed: phone.js (window.SitePhone), sent-order.js (SiteSentOrder) and group-cart.js (SiteGroup,
+ *  SiteWaiterCode)), and menu-refresh.js, which catalog-data.js loads on the
+ *  first tap of an item or the cart tab (it keeps the open page's menu current). The page lists their hashed names in #nextap-asset-map.
  *  tests/unit/publication-site-assets.test.ts keeps this list equal to the loader's. */
 export const LAZY_SITE_ASSET_PATHS = [
   "/profile-assets/site/site-overlay.css",
   "/profile-assets/site/catalog-data.js", "/profile-assets/site/select-pill.js", "/profile-assets/site/morph-dialog.js",
   "/profile-assets/site/catalog.js", "/profile-assets/site/windows.js", "/profile-assets/profile-cart-routing.js",
   "/profile-assets/site/cart-order.js", "/profile-assets/site/pager-request.js", "/profile-assets/site/cart.js",
-  "/profile-assets/site/phone.js",
+  "/profile-assets/site/phone.js", "/profile-assets/site/sent-order.js", "/profile-assets/site/group-cart.js",
+  "/profile-assets/site/menu-refresh.js",
 ] as const;
 
 export interface SiteAssetFile {
@@ -74,27 +77,41 @@ function resolveCssReference(reference: string, cssPath: string): string | null 
 // saves no time on a first visit, since the intro covers the download, and adds about 15 KB to every load). The <style>
 // takes the <link>'s place in the body, so the cascade is the same, and the head preload goes. Its url()s are absolute.
 // Undo: drop the inlineSiteStylesheet calls (here and in index.ts's /local/preview/site); nothing else depends on it.
+// The same holds for the Arabic sheet below.
 const SITE_SHEET = "/profile-assets/site/site.css";
 const siteSheetLink = /<link rel="stylesheet" href="(\/profile-assets\/site\/site(?:\.[a-f0-9]{16})?\.css)">/;
 const siteSheetPreload = /<link rel="preload" href="\/profile-assets\/site\/site(?:\.[a-f0-9]{16})?\.css" as="style">/;
 
+// The Arabic sheet (site-rtl.css, about 1.5 KB brotli, owner 2026-12-15 "the Arabic page should be as fast") is written in
+// the same way, in its <link>'s place in the head: as a file it blocked the first paint behind about 20 preloads (Arabic
+// first paint 7.8 s against English 2.8 s on a slow 3G test; 2.9 s inline).
+export const SITE_RTL_SHEET = "/profile-assets/site/site-rtl.css";
+const rtlSheetLink = /<link rel="stylesheet" href="(\/profile-assets\/site\/site-rtl(?:\.[a-f0-9]{16})?\.css)">/;
+
 // The marks let plainSiteAssetHtml give back the renderer's own page (the static export compares with it).
 const inlineSheetMark = "<!-- site.css inline -->";
 const inlineSheet = /<style data-site-sheet>[\s\S]*?<\/style>/;
+const inlineRtlSheet = /<style data-site-rtl-sheet>[\s\S]*?<\/style>/;
+const safeCss = (css: string | null | undefined): css is string => Boolean(css) && !/<\/style/i.test(css!);
 
-/** The page with site.css written in place of its <link> (and a short mark in place of its preload). Unchanged without the
- *  sheet's text, or when the text could end the <style> early. */
-export function inlineSiteStylesheet(html: string, css: string | null): string {
-  if (!css || /<\/style/i.test(css) || !siteSheetLink.test(html)) return html;
-  return html.replace(siteSheetPreload, inlineSheetMark).replace(siteSheetLink, () => `<style data-site-sheet>${css}</style>`);
+/** The page with site.css written in place of its <link> (and a short mark in place of its preload), and on an Arabic page
+ *  site-rtl.css in place of its <link>. Each is left a file without its text, or when the text could end the <style> early. */
+export function inlineSiteStylesheet(html: string, css: string | null, rtlCss: string | null = null): string {
+  let result = html;
+  if (safeCss(css) && siteSheetLink.test(result)) {
+    result = result.replace(siteSheetPreload, inlineSheetMark).replace(siteSheetLink, () => `<style data-site-sheet>${css}</style>`);
+  }
+  if (safeCss(rtlCss) && rtlSheetLink.test(result)) result = result.replace(rtlSheetLink, () => `<style data-site-rtl-sheet>${rtlCss}</style>`);
+  return result;
 }
 
-/** site.css as deployed, with its url()s made absolute so it works inside the page; null when the deployment lacks it. */
-export async function readSiteStylesheet(source: SiteAssetSource): Promise<string | null> {
-  const bytes = await source(SITE_SHEET);
+/** A site stylesheet as deployed (site.css unless told otherwise), with its url()s made absolute so it works inside the
+ *  page; null when the deployment lacks it. */
+export async function readSiteStylesheet(source: SiteAssetSource, sheetPath = SITE_SHEET): Promise<string | null> {
+  const bytes = await source(sheetPath);
   if (!bytes) return null;
   return new TextDecoder().decode(bytes).replace(cssUrl, (whole, quote: string, reference: string) => {
-    const path = reference ? resolveCssReference(reference, SITE_SHEET) : null;
+    const path = reference ? resolveCssReference(reference, sheetPath) : null;
     return path ? `url(${quote}${path}${quote})` : whole;
   });
 }
@@ -140,9 +157,12 @@ export async function fingerprintSitePage(html: string, source: SiteAssetSource)
     const file = pageFiles.get(path);
     return file ? `${attribute}="${file.path}"` : whole;
   });
-  const sheetPath = siteSheetLink.exec(result)?.[1];
-  const sheet = [...pageFiles.values()].find((file) => file !== null && file.path === sheetPath);
-  result = inlineSiteStylesheet(result, sheet ? new TextDecoder().decode(sheet.bytes) : null);
+  const sheetText = (link: RegExp) => {
+    const sheetPath = link.exec(result)?.[1];
+    const sheet = [...pageFiles.values()].find((file) => file !== null && file.path === sheetPath);
+    return sheet ? new TextDecoder().decode(sheet.bytes) : null;
+  };
+  result = inlineSiteStylesheet(result, sheetText(siteSheetLink), sheetText(rtlSheetLink));
   const map = Object.fromEntries(lazyFiles.flatMap(([path, file]) => file ? [[path, file.path]] : []));
   const end = result.lastIndexOf("</body>");
   if (Object.keys(map).length > 0 && end >= 0) {
@@ -162,6 +182,7 @@ export function plainSiteAssetHtml(html: string): string {
   return html.replace(assetMapScript, "")
     .replace(inlineSheetMark, `<link rel="preload" href="${SITE_SHEET}" as="style">`)
     .replace(inlineSheet, () => `<link rel="stylesheet" href="${SITE_SHEET}">`)
+    .replace(inlineRtlSheet, () => `<link rel="stylesheet" href="${SITE_RTL_SHEET}">`)
     .replace(attributeReference, (whole, attribute: string, path: string) => hashedSiteAsset.test(path)
     ? `${attribute}="${path.replace(/\.[a-f0-9]{16}(\.[a-z0-9]+)$/, "$1")}"` : whole);
 }
@@ -172,14 +193,14 @@ const storedKeys = new Set<string>();
 /** Writes each hashed site file to R2 unless it is already there. Old files are never replaced or removed here, so pages
  *  published earlier keep loading the files they were published with. */
 export async function storeSiteAssets(bucket: R2Bucket, files: SiteAssetFile[]): Promise<void> {
-  await Promise.all(files.map(async (file) => {
+  await forEachLimited(files, DERIVATIVE_COPY_CONCURRENCY, async (file) => {
     if (storedKeys.has(file.key)) return;
     const existing = await bucket.head(file.key);
     if (!existing || existing.customMetadata?.sha256 !== file.sha256) {
       await writeAndVerify(bucket, file.key, file.bytes, file.sha256, file.contentType);
     }
     storedKeys.add(file.key);
-  }));
+  });
 }
 
 /** Reads site files from the Worker's static assets. 404 means the deployment has no such file; other failures throw. */

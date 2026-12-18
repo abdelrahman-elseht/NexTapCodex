@@ -20,6 +20,10 @@ describe("live editor top bar", () => {
     expect(customer).not.toContain("Taps do not edit");
   });
 
+  it("lets the title follow its own text direction, so an English name in Arabic is not clipped at its start", () => {
+    expect(bar("edit", "ar")).toContain('<h1 dir="auto"');
+  });
+
   it("names both views in Arabic", () => {
     const html = bar("customer", "ar");
     expect(html).toContain("عرض العميل");

@@ -5,7 +5,8 @@ Parent: [owner screens index](../INDEX.md). This folder owns the owner Pages rou
 Route entry: `live-editor-screen.tsx` (default export, lazy-loaded from `apps/owner/workspace.tsx`). Contract: scratchpad `editor-contract.md` (preview URL, bridge messages, section ids).
 
 - `live-editor-screen.tsx`: composes the top bar, the two preview frames, morph dialog, and handles bridge events (select, section toolbar). Both frames start loading with the route, alongside the draft, behind one loading overlay (no blank page): Edit at once, Customer view as soon as Edit has loaded (or at once if the owner switches first). They stay mounted, so the Edit / Customer view switch only shows the other frame. After a save the frame on screen reloads at once and the hidden one 0.8 s later.
-- `use-profile-draft.ts`: loads the draft (normalized by `profile-normalize.ts`), queues PUT `/sections/profile-view` saves with revision fencing, handles 409 reloads, and exposes publish issues.
+- `use-profile-draft.ts`: loads the draft (normalized by `profile-normalize.ts`), queues PUT `/sections/profile-view` saves with revision fencing, handles 409 reloads, and exposes publish issues. On `image_count_limit_exceeded` it reloads, shows the plan-limit message and deletes this session's unused uploads.
+- `fresh-uploads.ts`: remembers photos uploaded in this editor session, deletes the ones a refused save left unused, and counts uploads in flight so Done waits for them.
 - `profile-normalize.ts`: fills a sparse saved profile with the Worker preview defaults so editors never read missing arrays or objects.
 - `editor-error-boundary.tsx`: shows one plain sentence if an open editor throws, instead of blanking the app.
 - `morph-dialog.css` + `morph-dialog.tsx`: port of the owner prototype morph (surface flies from the tapped rect; content fades separately; reduced motion fades only).
@@ -20,4 +21,5 @@ Route entry: `live-editor-screen.tsx` (default export, lazy-loaded from `apps/ow
 - `publish.ts`: whole-page publish request; maps `profile_view_invalid` and its `missing` fields to sections the owner can open.
 - `copy.ts`: English and Arabic helper.
 - `editors/`: one editor body per section group; see [editors index](editors/INDEX.md).
+- `translations/`: the page's second language: the Arabic text / English text button at the top of each section editor (with the Arabic and English button on), its morph panel with per-section keywords and suggestions; see [translations index](translations/INDEX.md).
 - Self-saving editors (catalog, offers, Wi-Fi form) do not use the profile draft; they are routed by `editors/external-editor.tsx`.

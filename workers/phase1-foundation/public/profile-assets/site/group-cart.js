@@ -18,8 +18,8 @@
   const CART = `nextap:cart:${pageId}`, GROUP = `nextap:group:${pageId}`;
   const HOUR = 36e5, MAX_MEMBERS = 30;
   const w = ar
-    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', back: (n, c) => `رجعت ${c} أصناف من ${n} إلى السلة`, updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
-    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', back: (n, c) => `Put ${c} item${c === 1 ? '' : 's'} from ${n} back in the cart`, updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
+    ? { title: 'تطلبون معاً', send: 'أرسل أصنافي لهاتف واحد', scan: 'امسح كود صديق', show: 'اعرض هذا الكود لمن سيرسل الطلب. يمسحه بكاميرا هاتفه أو بزر المسح في سلته.', given: 'أخذ أصنافي', sure: 'اضغط مرة أخرى لإفراغ سلتك', close: 'إغلاق', empty: 'سلتك فارغة. أضف أصنافك أولاً.', many: 'أصناف كثيرة لكود واحد. أرسل جزءاً منها.', gone: 'بعض أصنافك لم تعد في القائمة. احذفها من سلتك ثم أعد المحاولة.', camera: 'وجّه الكاميرا إلى كود صديقك.', noScan: 'افتح كاميرا هاتفك ووجّهها إلى كود صديقك.', added: (n, c) => `أُضيفت ${c} أصناف من ${n}`, again: 'هذا الكود أُضيف من قبل', back: (n, c) => `رجعت ${c} أصناف من ${n} إلى السلة`, updated: n => `تم تحديث أصناف ${n}`, changed: (n, g, a) => `${n}: حُذف ${g}${a ? `، وأُضيف ${a}` : ''}`, keep: g => `أبقِ ${g}`, kept: g => `أبقينا ${g}`, old: 'هذا الكود قديم. اطلب كوداً جديداً.', other: 'هذا الكود لمكان آخر', none: 'أصناف هذا الكود غير موجودة في القائمة الآن. اطلب كوداً جديداً.', friend: 'صديق', stamp: 'لتحصل على ختمك، أضف رقمك في السلة أولاً.', from: 'في السلة من', order: 'طلبك', waiter: 'اعرض هذا الكود على النادل ليمسحه من شاشة الفريق، فيصل طلبك للمطبخ.' }
+    : { title: 'Ordering together', send: 'Send my items to one phone', scan: "Scan a friend's code", show: 'Show this code to the person sending the order. They scan it with their phone camera or the Scan button in their cart.', given: 'They have my items', sure: 'Tap again to empty your cart', close: 'Close', empty: 'Your cart is empty. Add your items first.', many: 'Too many items for one code. Send some of them.', gone: 'Some of your items are no longer on the menu. Remove them from your cart and try again.', camera: "Point the camera at your friend's code.", noScan: "Open your phone's camera and point it at your friend's code.", added: (n, c) => `Added ${c} item${c === 1 ? '' : 's'} from ${n}`, again: 'This code was already added', back: (n, c) => `Put ${c} item${c === 1 ? '' : 's'} from ${n} back in the cart`, updated: n => `Updated items from ${n}`, changed: (n, g, a) => `${n}: ${g} removed${a ? `, ${a} added` : ''}`, keep: g => `Keep ${g}`, kept: g => `Kept ${g}`, old: 'This code is old. Ask for a new one.', other: 'This code is for another place', none: "This code's items are not on this menu now. Ask for a new code.", friend: 'A friend', stamp: 'To get your own stamp, add your number in the cart first.', from: 'In the cart from', order: 'Your order', waiter: 'Show this code to your waiter. They scan it on the staff screen and your order reaches the kitchen.' };
   const read = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
   const group = () => { const g = read(GROUP); return g && Date.now() - g.at < 6 * HOUR && Array.isArray(g.members) ? g : { at: Date.now(), ids: [], members: [] }; };
@@ -252,13 +252,17 @@
   };
   const ui = () => {
     if (dialog) return dialog;
+    // A café on its own palette (custom properties on the html tag) gets its accent for the scan line and its dark ink
+    // for the code's panel; the template keeps its gold and burgundy.
+    const own = document.documentElement.style.getPropertyValue('--ink-dark').trim();
     const style = document.createElement('style');
     style.textContent = `.gc{border:0;border-radius:20px;padding:20px 16px;margin:auto;inset:0 0 16vh;max-width:420px;width:calc(100% - 24px);max-height:calc(84vh - 24px);overflow:auto;text-align:center}.gc::backdrop{background:rgb(0 0 0/.45)}
 .gc button{display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px solid currentColor;background:none;font:600 15px/1.2 'Open Sans',sans-serif;color:inherit}
 .gc .gc-main{background:var(--primary,#111);border-color:transparent;color:#fff}.gc video{display:block;margin:12px auto 0;max-width:100%;border-radius:12px}.gc-cam{position:relative;margin:12px auto 0;width:fit-content;max-width:100%;border-radius:12px;overflow:hidden;outline:3px solid transparent;transition:outline-color .2s}.gc-cam video{margin:0}
 .gc-cam::after{content:'';position:absolute;left:8%;right:8%;top:10%;height:2px;border-radius:2px;background:#f3d48a;box-shadow:0 0 12px 2px rgb(243 212 138/.75);animation:gc-scan 1.6s ease-in-out infinite alternate}@keyframes gc-scan{to{top:88%}}
 .gc-cam.gc-ok{outline-color:#1f9d55}.gc-cam.gc-ok::after{content:'\\2713';inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:#1f9d55;box-shadow:none;color:#fff;font:700 34px/64px sans-serif;text-align:center;animation:gc-pop .25s ease-out}@keyframes gc-pop{from{transform:scale(.4);opacity:0}}
-.gc .gc-ok[role=status]{color:#1f9d55;font-weight:600}@media (prefers-reduced-motion:reduce){.gc-cam::after{animation:none;top:50%}}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`;
+.gc .gc-ok[role=status]{color:#1f9d55;font-weight:600}@media (prefers-reduced-motion:reduce){.gc-cam::after{animation:none;top:50%}}.gc-qr{margin:12px auto 0;padding:14px;border-radius:18px;background:#3d0a1c;width:fit-content}.gc-qr canvas{display:block;border-radius:8px}.gc p{margin:10px 0 0}`
+      + (own ? `.gc-cam::after{background:var(--accent);box-shadow:0 0 12px 2px var(--accent)}.gc-qr{background:${own}}` : '');
     document.head.append(style);
     dialog = document.createElement('dialog');
     dialog.className = 'gc';
@@ -270,7 +274,10 @@
       if (act === 'keep') keep();
       if (act === 'scan') scanView();
       if (act === 'show') showView();
-      if (act === 'given') { try { localStorage.removeItem(CART); } catch { /* storage is optional */ } window.Cart?.sync(); hide(); }
+      // the friend's cart empties only on a second tap: the first asks (e2e Dec 15: one tap emptied it at once)
+      const given = act === 'given' && e.target.closest('[data-gc]');
+      if (given && !given.dataset.sure) { given.dataset.sure = 1; given.textContent = w.sure; }
+      else if (given) { try { localStorage.removeItem(CART); } catch { /* storage is optional */ } window.Cart?.sync(); hide(); }
     });
     document.body.append(dialog);
     return dialog;
@@ -343,7 +350,11 @@
     try { Object.defineProperty(window, 'devicePixelRatio', { value: ratio, configurable: true }); } catch { /* the screen's own ratio */ }
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     let qr;
-    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient: INK, labels: { label: 'QR' }, ...options }); }
+    // On a café's own palette the modules run from its dark ink to its text ink: both pass 4.5:1 on cream, so the code
+    // stays dark on light, the way it scans best.
+    const css = document.documentElement.style, dark = css.getPropertyValue('--ink-dark').trim();
+    const gradient = dark ? { angle: INK.angle, stops: [[0, dark], [0.5, css.getPropertyValue('--ink').trim()], [1, dark]] } : INK;
+    try { qr = globalThis.GoldQrSwarm.mountGoldQrSwarm(canvas, { size, showLogo: true, paper: '#fffaf0', gradient, inkLogo: !!dark, labels: { label: 'QR' }, ...options }); }
     finally { try { was ? Object.defineProperty(window, 'devicePixelRatio', was) : delete window.devicePixelRatio; } catch { /* left as it is */ } }
     // the swarm sets the width attribute back after sizing for the ratio: sized again so the drawing shows whole
     canvas.width = canvas.height = Math.round(size * dpr);
@@ -502,8 +513,10 @@
   window.addEventListener('storage', e => { if (e.key === CART) window.Cart?.sync(); });
 
   globalThis.SiteGroupCart = Object.freeze({
-    // the order's group members: friends who gave a number (the server stamps them only when the owner chose so)
+    // the order's group members: friends who gave a number, sent only when the owner chose to stamp them (Job 7: a page
+    // without group stamps sent the friends' numbers for nothing)
     body: () => {
+      if (!data?.loyalty?.group) return {};
       const list = group().members.filter(m => m.phone).slice(0, MAX_MEMBERS).map(m => ({ phone: m.phone, ...(m.name ? { name: m.name } : {}) }));
       return list.length ? { members: list } : {};
     },
@@ -512,6 +525,12 @@
   // SiteWaiterCode(body) opens the window with the order's code; SiteWaiterCode(body, 'ready') only draws it ahead
   globalThis.SiteWaiterCode = Object.assign((body, ready) => {
     if (!esc || !body?.idempotencyKey || !Array.isArray(body.items)) return;
+    // over 40 lines (the order route's limit) no code is drawn, as a waiter's screen would read only 40 of them (Job 8
+    // item 4); opened, the window says why with the cart's own 40-item line
+    if (body.items.length > 40) {
+      if (!ready) { ui(); paint(`<p class="pay-note">${esc(SiteCopy.t('An order can have up to 40 different items. Remove some and send them as a second order.'))}</p>`, w.order); show(); }
+      return;
+    }
     // ahead: the window itself is built too (its style is added now, not on the tap, so the tap restyles no page)
     if (ready) return (globalThis.requestIdleCallback || setTimeout)(() => { ui(); waiterCode(body); });
     ui();

@@ -148,6 +148,34 @@ describe("owner-facing feature routes", () => {
     expect(edit).toContain("Secret shelf");
   });
 
+  it("shows guests the owner's chosen first language in the Customer view and counts menu names missing a language", async () => {
+    await env.DB.prepare("UPDATE page_sections SET content_json=? WHERE page_id='owner-page' AND section_kind='profile-view'")
+      .bind(JSON.stringify({ ...northsideDemoProfile, guestLanguage: "ar", i18n: { ar: { businessName: "نورث سايد" } } })).run();
+    const owner = { "x-local-test-owner": "owner-subject", "x-local-test-owner-email": "Owner@example.test" };
+    const base = "/owner/businesses/owner-business/pages/owner-page";
+    const customer = await (await app.request(`${base}/preview?view=customer`, { headers: owner }, env)).text();
+    expect(customer).toContain('<html lang="ar" dir="rtl"');
+    expect(customer).toContain("نورث سايد");
+    expect(customer).not.toContain('"i18n"');
+    // the Edit view stays in the language the page is written in, where the owner edits its own text
+    const edit = await (await app.request(`${base}/preview`, { headers: owner }, env)).text();
+    expect(edit).toContain('<html lang="en"');
+    // one visible item and one category named only in English; the hidden item is not counted
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO catalog_products(id,page_id,product_code,title_json,options_json,price_minor,visible,price_visible,position,image_asset_id)
+        VALUES ('english-only','owner-page','english-only',?,'[]',100,1,1,2,NULL),('hidden-english','owner-page','hidden-english',?,'[]',100,0,1,3,NULL)`)
+        .bind(JSON.stringify({ en: "Coffee" }), JSON.stringify({ en: "Secret" })),
+      env.DB.prepare("INSERT INTO catalog_categories(id,page_id,title_json,position) VALUES ('english-cat','owner-page',?,2)").bind(JSON.stringify({ en: "Hot" })),
+    ]);
+    const path = `${base}/catalog/language-gaps`;
+    expect((await app.request(path, {}, env)).status).toBe(401);
+    expect((await app.request("/owner/businesses/other-business/pages/owner-page/catalog/language-gaps", { headers: ownerHeaders }, env)).status).toBe(403);
+    const gaps = await app.request(path, { headers: ownerHeaders }, env);
+    expect(gaps.status).toBe(200);
+    const counts = await gaps.json() as { products: { en: number; ar: number }; categories: { en: number; ar: number } };
+    expect(counts).toEqual({ products: { en: 0, ar: 1 }, categories: { en: 0, ar: 1 } });
+  });
+
   it("serves the draft catalog JSON only to its owner with the published catalog shape", async () => {
     const path = "/owner/businesses/owner-business/pages/owner-page/preview/catalog.json";
     expect((await app.request(path, {}, env)).status).toBe(401);
@@ -173,6 +201,10 @@ describe("owner-facing feature routes", () => {
     expect(profile.headers.get("x-owner-module-revision")).toBe("5");
     expect(analytics.status).toBe(200);
     expect(analytics.headers.get("x-owner-module-revision")).toBe("6");
+    // the owner app's "Last 30 days" asks for the café's own last 30 days; a bad count is refused
+    const lastDays = await app.request("/owner/businesses/owner-business/pages/owner-page/tracking/report?lastDays=30", { headers: analyticsHeaders }, env);
+    expect(lastDays.status).toBe(200);
+    expect((await app.request("/owner/businesses/owner-business/pages/owner-page/tracking/report?lastDays=0", { headers: analyticsHeaders }, env)).status).toBe(400);
     expect(staleAnalytics.status).toBe(403);
     expect(await staleAnalytics.json()).toEqual({ error: "stale_revision" });
   });

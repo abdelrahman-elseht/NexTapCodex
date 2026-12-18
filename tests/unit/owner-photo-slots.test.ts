@@ -1,20 +1,18 @@
-import { existsSync } from "node:fs";
 import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { describe, expect, it } from "vitest";
 import encodeAvif, { init as initEncodeAvif } from "@jsquash/avif/encode.js";
 import decodeAvif, { init as initDecodeAvif } from "@jsquash/avif/decode.js";
 import { OWNER_PHOTO_MAX_BYTES, PHOTO_SLOT_PIXELS, PHOTO_SLOT_POLICY } from "../../workers/phase1-foundation/src/domain/media-slots";
+import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths";
 import { structuralSimilarity } from "../../workers/phase1-foundation/src/browser-media/compress-for-upload";
 
-const assetFolder = "F:/projects/Components/receipt-printer/confirm-bottom-up/assets";
-// The sample photos live on the owner's computer only; elsewhere (CI, other machines) these measurements are skipped.
-const hasSamplePhotos = existsSync(assetFolder);
-const evidenceFolder = "E:/nextap-tmp/evidence/photo-pipeline-4";
+const assetFolder = samplePhotoFolder;
+const evidenceFolder = `${evidenceRoot}/photo-pipeline-4`;
 const wasm = (codec: "enc" | "dec", name: string) => readFile(`node_modules/@jsquash/avif/codec/${codec}/${name}.wasm`).then((bytes) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
 
 describe("owner photo slot measurements", () => {
-  it.skipIf(!hasSamplePhotos)("measures each PNG in every slot and records quality evidence", async () => {
+  it("measures each PNG in every slot and records quality evidence", async () => {
     await initEncodeAvif({ wasmBinary: await wasm("enc", "avif_enc") } as never);
     await initDecodeAvif({ wasmBinary: await wasm("dec", "avif_dec") } as never);
     const browser = await chromium.launch({ headless: true });

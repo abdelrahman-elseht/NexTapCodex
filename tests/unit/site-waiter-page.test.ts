@@ -37,13 +37,20 @@ const base45 = (bytes: Uint8Array) => {
 };
 const ID = "00000000-0000-4000-8000-000000000001";
 const code = (value: unknown) => `NXO2:${base45(deflateRawSync(Buffer.from(JSON.stringify(value))))}`;
+// the order's minute, as the guest's cart puts it in the code
+const now = () => Math.round(Date.now() / 6e4);
 
-function page(stored: Record<string, string> = {}, data: unknown = siteData) {
+// clock: the phone's time (ms), for the list's day checks; the real clock when left out
+function page(stored: Record<string, string> = {}, data: unknown = siteData, clock?: number) {
+  const PhoneDate = clock === undefined ? Date : class extends Date {
+    constructor(value?: number) { super(value ?? clock!); }
+    static now() { return clock!; }
+  };
   const el = (): Record<string, unknown> => ({ innerHTML: "", textContent: "", dataset: {}, insertAdjacentHTML() {}, addEventListener() {}, querySelector: () => null });
   const lists = { open: el(), done: el() };
   const store = new Map(Object.entries(stored));
   const context = createContext({
-    URL, TextEncoder, TextDecoder, Response, Blob, DecompressionStream, Uint8Array, atob, Date, JSON, Math, Promise,
+    URL, TextEncoder, TextDecoder, Response, Blob, DecompressionStream, Uint8Array, atob, Date: PhoneDate, JSON, Math, Promise,
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
     document: {
       documentElement: { lang: "en", dataset: {} },
@@ -54,14 +61,14 @@ function page(stored: Record<string, string> = {}, data: unknown = siteData) {
     },
   });
   for (const file of ["profile-cart-routing.js", "site/catalog-data.js", "site/cart-order.js", "waiter.js"]) runInContext(source(file), context);
-  const take = (context as unknown as { SiteWaiterPage: { take(text: string): Promise<string | null> } }).SiteWaiterPage.take;
-  return { take, open: () => String(lists.open.innerHTML), done: () => String(lists.done.innerHTML), stored: () => store.get("nextap:waiter:cafe") };
+  const { take, paste } = (context as unknown as { SiteWaiterPage: { take(text: string): Promise<string | null>; paste(text: string): Promise<string | null> } }).SiteWaiterPage;
+  return { take, paste, open: () => String(lists.open.innerHTML), done: () => String(lists.done.innerHTML), stored: () => store.get("nextap:waiter:cafe") };
 }
 
 describe("waiter scan page: reading and pricing an order code", () => {
   it("adds a guest's order once, priced from the page's own menu with its offers and table charges", async () => {
     const view = page();
-    const order = { i: ID, t: "4", n: "Mona", p: "", o: "No sugar", l: [["Coffee", 2, ["Size: Large"]], ["Tea", 1, []]] };
+    const order = { i: ID, t: "4", n: "Mona", p: "", o: "No sugar", l: [["Coffee", 2, ["Size: Large"]], ["Tea", 1, []]], a: now() };
     expect(await view.take(code(order))).toBe("Order added.");
     const html = view.open();
     expect(html).toContain("Table 4");
@@ -80,9 +87,16 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(JSON.parse(view.stored()!)).toHaveLength(1);
   });
 
+  it("takes one order id once however its letters are cased (job 7 item 9)", async () => {
+    const view = page();
+    const id = "0000000a-0000-4000-8000-00000000000b";
+    expect(await view.take(code({ i: id, t: "4", l: [["Tea", 1, []]], a: now() }))).toBe("Order added.");
+    expect(await view.take(code({ i: id.toUpperCase(), t: "4", l: [["Tea", 1, []]], a: now() }))).toBe("This order is already in your list.");
+  });
+
   it("reads the older NXO1 code too, and refuses text that is not an order code", async () => {
     const view = page();
-    const plain = Buffer.from(JSON.stringify({ i: ID, t: "2", l: [["Tea", 3, []]] })).toString("base64url");
+    const plain = Buffer.from(JSON.stringify({ i: ID, t: "2", l: [["Tea", 3, []]], a: now() })).toString("base64url");
     expect(await view.take(`NXO1:j${plain}`)).toBe("Order added.");
     expect(view.open()).toContain("90.00 EGP");
     expect(await view.take("https://example.com")).toBeNull();
@@ -90,11 +104,39 @@ describe("waiter scan page: reading and pricing an order code", () => {
     expect(await view.take(code({ i: ID, t: "", l: [["Tea", 1, []]] }))).toBeNull();
   });
 
-  it("shows an item the menu no longer has without a price and says the total is incomplete", async () => {
+  it("cuts a long guest name at a word boundary and marks the cut", async () => {
+    const long = "Iced Vanilla Oat Cloud Latte with Extra Caramel Drizzle and Toasted Coconut Foam plus cream";
+    const data = { ...siteData, catalog: { ...siteData.catalog, products: [...siteData.catalog.products,
+      { id: "long", productCode: "long", title: { en: long }, position: 2, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 7000, options: [] }] } };
+    const clipped = [...long].slice(0, 80).join("");
+    const viewWithLongName = page({}, data);
+    await viewWithLongName.take(code({ i: ID, t: "2", l: [[clipped, 1, []]], a: now() }));
+    expect(viewWithLongName.open()).toContain("Iced Vanilla Oat Cloud Latte with Extra Caramel Drizzle and Toasted Coconut…");
+  });
+
+  it("refuses a code with an item or choice the menu does not have (owner, Dec 15)", async () => {
     const view = page();
-    expect(await view.take(code({ i: ID, t: "7", l: [["Hot chocolate", 1, []], ["Tea", 1, []]] }))).toBe("Order added.");
-    expect(view.open()).toContain("Hot chocolate × 1");
-    expect(view.open()).toContain("not on the menu now");
+    expect(await view.take(code({ i: ID, t: "7", l: [["Hot chocolate", 1, []], ["Tea", 1, []]], a: now() }))).toBe("This order has items that are not on the menu, so it was not added.");
+    expect(await view.take(code({ i: ID, t: "7", l: [["Coffee", 1, ["Size: Huge"]]], a: now() }))).toBe("This order has items that are not on the menu, so it was not added.");
+    expect(view.stored()).toBeUndefined();
+    // the other language's name is the same item: a guest on the Arabic page, a waiter on the English one
+    expect(await view.take(code({ i: ID, t: "7", l: [["قهوة", 1, ["الحجم: كبير"]]], a: now() }))).toBe("Order added.");
+    expect(view.open()).toContain("60.00 EGP");
+  });
+
+  it("refuses a code with no time, older than 3 hours, or from the future, each with its own reason (owner, Dec 15; job 7)", async () => {
+    const view = page();
+    const tea = (a?: number) => code({ i: ID, t: "4", l: [["Tea", 1, []]], ...(a === undefined ? {} : { a }) });
+    const old = "This order code is more than 3 hours old, so it was not added. Ask the guest to order again.";
+    expect(await view.take(tea())).toBe("This order code has no time in it, so it was not added. Ask the guest to reload the page and order again.");
+    expect(await view.take(tea(now() - 4 * 1440))).toBe(old);   // the test run's four-day-old code
+    expect(await view.take(tea(now() - 181))).toBe(old);
+    // a guest phone a day ahead used to read as "more than 3 hours old"
+    const ahead = "This order code's time is ahead of this phone's clock, so it was not added. Check the date and time on the guest's phone and on this one.";
+    expect(await view.take(tea(now() + 20))).toBe(ahead);
+    expect(await view.take(tea(now() + 1440))).toBe(ahead);
+    expect(view.stored()).toBeUndefined();
+    expect(await view.take(tea(now() - 170))).toBe("Order added.");
   });
 
   it("prices a time-based offer at the order's own minute, not at the scan (Dec 15)", async () => {
@@ -107,22 +149,96 @@ describe("waiter scan page: reading and pricing an order code", () => {
     await timed.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute }));
     expect(timed.open()).toContain("-3.00 EGP");   // 10% off 30
     expect(timed.open()).toContain("27.00 EGP");
-    // an older code with no time is priced at the scan, outside the window
-    const older = page({}, data);
-    await older.take(code({ i: ID, t: "4", l: [["Tea", 1, []]] }));
-    expect(older.open()).not.toContain("-3.00 EGP");
-    // a time more than a day from this phone's clock is not trusted
-    const odd = page({}, data);
-    await odd.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute - 2 * 1440 }));
-    expect(odd.open()).not.toContain("-3.00 EGP");
   });
 
-  it("keeps only today's orders on this phone", async () => {
-    const yesterday = Date.now() - 2 * 86_400_000;
-    const old = [{ i: ID, t: "9", n: "", p: "", o: "", l: [["Tea", 1, []]], code: "NXO2:x", at: yesterday, done: false }];
-    const view = page({ "nextap:waiter:cafe": JSON.stringify(old) });
+  it("checks an offer's hours on the café's clock, not the phone's (job 7 item 6)", async () => {
+    // a café far from this phone's zone: a one-minute window two hours ago on the café's clock
+    const tz = "Pacific/Kiritimati";
+    const minute = Math.round((Date.now() - 2 * 36e5) / 6e4);
+    const [h, m] = new Date(minute * 6e4).toLocaleString("en-GB", { timeZone: tz, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).split(":").map(Number);
+    const deals = [{ id: "d3", on: true, kind: "order_off", pct: 10, hours: [h! * 60 + m!, (h! * 60 + m! + 1) % 1440] }];
+    const data = { ...siteData, settings: { ...siteData.settings, charges: { onsite: { servicePercent: 0, taxPercent: 0 }, deals, tz } } };
+    const view = page({}, data);
+    await view.take(code({ i: ID, t: "4", l: [["Tea", 1, []]], a: minute }));
+    expect(view.open()).toContain("-3.00 EGP");
+    expect(view.open()).toContain("27.00 EGP");
+  });
+
+  it("takes a pasted code when the camera fails, with the same time and menu checks as a scan (owner, Dec 15)", async () => {
+    const view = page();
+    const text = code({ i: ID, t: "3", l: [["Tea", 1, []]], a: now() });
+    // a copy from another app can wrap the code over lines and add spaces at its ends
+    expect(await view.paste(`  ${text.slice(0, 20)}\n${text.slice(20)}\r\n `)).toBe("Order added.");
+    expect(view.open()).toContain("Table 3");
+    expect(await view.paste(code({ i: ID, t: "3", l: [["Tea", 1, []]], a: now() - 181 }))).toBe("This order code is more than 3 hours old, so it was not added. Ask the guest to order again.");
+    expect(await view.paste(code({ i: "00000000-0000-4000-8000-000000000002", t: "3", l: [["Hot chocolate", 1, []]], a: now() }))).toBe("This order has items that are not on the menu, so it was not added.");
+    expect(await view.paste("table 3, two teas")).toBeNull();
+  });
+
+  it("keeps today's orders on this phone, and an open order from the last 12 hours past midnight (job 7 item 10)", async () => {
+    const entry = (t: string, at: number, done: boolean) => ({ i: ID, t, n: "", p: "", o: "", l: [["Tea", 1, []]], code: "NXO2:x", at, done });
+    // the phone's clock at 2 AM: orders from 9 PM and 11 PM last night, and older ones
+    const twoAm = new Date(); twoAm.setHours(2, 0, 0, 0);
+    const at = (hoursAgo: number) => twoAm.getTime() - hoursAgo * 36e5;
+    const list = [entry("9", at(48), false), entry("8", at(13), false), entry("7", at(5), false), entry("6", at(3), true)];
+    const view = page({ "nextap:waiter:cafe": JSON.stringify(list) }, siteData, twoAm.getTime());
+    expect(view.open()).toContain("Table 7");      // still open from 9 PM: stays past midnight
+    expect(view.open()).not.toContain("Table 8");  // open but older than 12 hours
     expect(view.open()).not.toContain("Table 9");
-    expect(view.open()).toContain("No orders yet today.");
+    expect(view.done()).not.toContain("Table 6");  // done before midnight: gone with the day
+  });
+
+  it("cuts a long note by letters, as the guest page does, never splitting an emoji (job 7)", async () => {
+    const view = page();
+    expect(await view.take(code({ i: ID, t: "4", o: `${"a".repeat(99)}😀bbb`, l: [["Tea", 1, []]], a: now() }))).toBe("Order added.");
+    expect(view.open()).toContain(`${"a".repeat(99)}😀`);
+    expect(view.open()).not.toContain("bbb");
+    expect(view.open()).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    // the guest's note box takes the 100 letters that reach staff, not 300 cut without a word
+    expect(source("site/cart.js")).toContain('id="cart-note-text" rows="1" maxlength="100"');
+  });
+
+  it("matches a menu name or choice longer than the code's cut (job 7 item 8)", async () => {
+    const long = "Iced caramel macchiato with oat milk and a double shot of espresso";   // 66 characters
+    const choice = "Extra syrup flavour for the drink";
+    const data = { ...siteData, catalog: { ...siteData.catalog, products: [...siteData.catalog.products,
+      { id: "long", productCode: "long", title: { en: long }, position: 2, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 7000,
+        options: [{ id: "syrup", title: { en: "Choose your syrup please" }, selection: "single", values: [{ label: { en: choice }, priceMinorDelta: 500 }] }] }] } };
+    const view = page({}, data);
+    // the guest's cart sends both cut to 60 characters (site/pager-request.js)
+    const sent = [long.slice(0, 60), 1, [`Choose your syrup please: ${choice}`.slice(0, 60)]];
+    expect(await view.take(code({ i: ID, t: "5", l: [sent], a: now() }))).toBe("Order added.");
+    expect(view.open()).toContain("75.00 EGP");
+  });
+
+  it("matches and shows a name up to 80 letters whole, as the guest's cart now sends it (Job 8 item 5)", async () => {
+    const long = "Iced Vanilla Oat Cloud Latte with Extra Caramel Drizzle and Toasted Coconut Foam";   // 80 characters
+    const data = { ...siteData, catalog: { ...siteData.catalog, products: [...siteData.catalog.products,
+      { id: "long", productCode: "long", title: { en: long }, position: 2, imageAssetId: null, categoryIds: ["drinks"], priceMinor: 7000, options: [] }] } };
+    const view = page({}, data);
+    expect(await view.take(code({ i: ID, t: "5", l: [[long, 1, []]], a: now() }))).toBe("Order added.");
+    expect(view.open()).toContain(long);
+    expect(view.open()).toContain("70.00 EGP");
+  });
+
+  it("refuses a code over 40 lines with its count, never cutting it to 40 (Job 8 item 4)", async () => {
+    const view = page();
+    const lines = Array.from({ length: 45 }, () => ["Tea", 1, []]);
+    expect(await view.take(code({ i: ID, t: "5", l: lines, a: now() }))).toBe("This code has 45 items; only 40 can be sent. Ask the guest to send a second order.");
+    expect(view.stored()).toBeUndefined();
+    expect(await view.take(code({ i: ID, t: "5", l: lines.slice(0, 40), a: now() }))).toBe("Order added.");
+  });
+
+  it("warns about an item sold out since the order and leaves it out of the total, without refusing the code (job 7 item 5)", async () => {
+    const soldOutUntilUtc = new Date(Date.now() + 36e5).toISOString();
+    const data = { ...siteData, settings: { ...siteData.settings, charges: { onsite: { servicePercent: 0, taxPercent: 0 }, deals: [] } },
+      catalog: { ...siteData.catalog, products: siteData.catalog.products.map((p) => (p.id === "tea" ? { ...p, soldOutUntilUtc } : p)) } };
+    const view = page({}, data);
+    expect(await view.take(code({ i: ID, t: "6", l: [["Tea", 2, []], ["Coffee", 1, []]], a: now() }))).toBe("Order added.");
+    const html = view.open();
+    expect(html).toContain("Sold out");
+    expect(html).toContain("Some items are sold out now, so they are left out of the total. Check with the guest.");
+    expect(html).toMatch(/Total<\/span><span>50\.00 EGP/);
   });
 });
 
@@ -146,6 +262,17 @@ describe("waiter scan page: rendered from the live page", () => {
     expect((data.catalog as { products: unknown[] }).products).toHaveLength(2);
   });
 
+  it("signs up for offline use with the service worker script the live page itself loads (job 7 call 9)", async () => {
+    const hashed = live(siteData).replace("<body>", '<body><script src="/profile-assets/site/sw-register.0123456789abcdef.js" defer fetchpriority="high"></script>');
+    const parts = waiterPageParts(hashed)!;
+    expect(parts.scripts.at(-1)).toBe("/profile-assets/site/sw-register.0123456789abcdef.js");
+    const { html } = await renderWaiterPage(facts, parts, { slug: "cafe" });
+    expect(html).toContain('<script src="/profile-assets/site/sw-register.0123456789abcdef.js" defer></script>');
+    // a look-alike name is not taken
+    const odd = live(siteData).replace("<body>", '<body><script src="/profile-assets/site/sw-register.evil.js"></script>');
+    expect(waiterPageParts(odd)!.scripts).toHaveLength(3);
+  });
+
   it("has no page without a menu, and reports a page below tier 2", () => {
     expect(waiterPageParts(live({ ...siteData, catalog: { ...siteData.catalog, products: [] } }))).toBeNull();
     expect(waiterPageParts("<html></html>")).toBeNull();
@@ -164,5 +291,13 @@ describe("waiter scan page: rendered from the live page", () => {
       "/profile-assets/site/assets/vendor/gold-qr-swarm.js", "/profile-assets/waiter.js"]);
     expect(html).not.toMatch(/<script>(?!<)/);
     expect(html).not.toContain(" style=");
+    // the order code in the café's own colours, dark on white (owner, Dec 15)
+    expect(html).toContain('<body data-slug="cafe" data-qr="#123456,#0b2035,#123456">');
+  });
+
+  it("keeps NexTap's gold order code for the template's own colours", async () => {
+    const { html } = await renderWaiterPage({ ...facts, primary: "#490f24", secondary: null }, waiterPageParts(live(siteData))!, { slug: "cafe" });
+    expect(html).toContain('<body data-slug="cafe">');
+    expect(html).not.toContain("data-qr");
   });
 });

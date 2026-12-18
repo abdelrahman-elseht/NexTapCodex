@@ -1,0 +1,84 @@
+import json, re, shutil, os
+from paths import ASSETS as R, OUT as O, PAL, FONTS, WORK
+os.makedirs(O,exist_ok=True)
+# template heading fonts (committed subsets)
+if os.path.exists(f'{O}/fonts'): shutil.rmtree(f'{O}/fonts')
+shutil.copytree(FONTS,f'{O}/fonts')
+# static copy of our own page files
+for sub in ('site','fonts'):
+    d=f'{O}/profile-assets/{sub}'
+    if os.path.exists(d): shutil.rmtree(d)
+    shutil.copytree(f'{R}/{sub}',d,ignore=shutil.ignore_patterns('*.md','*.txt'))
+for f in os.listdir(R):
+    if f.endswith('.js'): shutil.copy(f'{R}/{f}',f'{O}/profile-assets/{f}')
+# paths: the artifact serves files under its own folder, so absolute /profile-assets/ becomes relative
+for root,_,files in os.walk(f'{O}/profile-assets'):
+    for f in files:
+        p=os.path.join(root,f)
+        if f.endswith('.css'):
+            depth=os.path.relpath(p,f'{O}/profile-assets').count('/')
+            s=open(p).read().replace('/profile-assets/','../'*depth); open(p,'w').write(s)
+        elif f.endswith('.js'):
+            s=open(p).read(); s2=s.replace('"/profile-assets/','"profile-assets/').replace("'/profile-assets/","'profile-assets/").replace('`/profile-assets/','`profile-assets/')
+            if s2!=s: open(p,'w').write(s2)
+pal=json.load(open(PAL))
+def rgb(h): return [int(h[i:i+2],16) for i in (1,3,5)]
+def hx(c): return '#'+''.join('%02x'%max(0,min(255,round(v))) for v in c)
+def mix(a,b,t): A,B=rgb(a),rgb(b); return hx([A[i]*(1-t)+B[i]*t for i in range(3)])
+def trip(c): return ' '.join(str(max(0,min(255,round(v)))) for v in c)
+def tokens(t):
+    m=rgb(t['main'])
+    v={'--primary':t['main'],'--secondary':t['page'],'--white':t['onMain'],'--accent':t['accent'],'--announcement':t['announcement'],
+       '--black':t['ink'],'--ink-dark':t['ink'],'--small-txt':t['muted'],'--surface-soft':mix(t['onMain'],t['page'],.5),
+       '--line':mix(t['ink'],t['page'],.3),'--badge-ink':t['onMain'],'--badge-ring':t['onMain'],
+       '--on-dark-muted':'rgb(%s / 0.7)'%trip(rgb(t['onMain'])),'--shadow-card':'0 2px 2.5px '+mix(t['page'],t['ink'],.15),
+       '--g-deep':trip([c*.8 for c in m]),'--g-lift':trip([c+(255-c)*.03 for c in m]),'--g-shade':trip([c*.73 for c in m]),
+       '--g-base':trip([c*.47 for c in m]),'--g-sheen':trip([c+(255-c)*.33 for c in m])}
+    tc=t['touch']
+    if 'radiusCard' in tc: v['--radius-card']=f"{tc['radiusCard']}px"; v['--radius-inner']=f"{max(0,tc['radiusCard']-4)}px"
+    if 'radiusButton' in tc: v['--radius-button']=f"{tc['radiusButton']}px"
+    if 'radiusTile' in tc: v['--radius-tile']=f"{tc['radiusTile']}px"; v['--radius-sheet']=f"{max(tc['radiusTile'],8)}px"
+    return v
+for t in pal: t['tokens']=tokens(t)
+json.dump(pal,open(PAL,'w'),indent=1)
+POP=".site-hero-name,.site-hero-line,.pop-sb,.pop-md,.flip-price,.hero-title,.offers-head h2,.section-title,span.chip-photo,.section-head h2,.deal-badge,.b-family,.b-limited,.product-price.deal-now,.deal-price b,.sheet-name,.pay-title,.sheet-price,.sheet-total-value,.cart-heading,.cf-merchant,.cf-total strong,.cf-steps-title"
+HEADS="h2.pop-sb,.site-hero-name,.section-title,.offers-head h2,.sheet-name,.cart-heading,.pay-title"
+data=[{k:t.get(k) for k in ('id','tokens','touch','fontFile','sizeAdjust','metrics','arFile','arSizeAdjust','font','italic')} for t in pal]
+injector="""<script>
+{const T=%s,q=new URLSearchParams(location.search),t=T.find(x=>x.id===q.get('t'));
+if(t&&t.id!=='classic'){const h=document.documentElement,v=t.tokens;h.style.backgroundColor=v['--primary'];for(const k in v)h.style.setProperty(k,v[k]);
+const m=document.querySelector('meta[name=theme-color]');if(m)m.content=v['--primary'];
+let c='';
+if(t.fontFile){const d='font-display:swap;size-adjust:'+(t.sizeAdjust*100).toFixed(1)+'%%;ascent-override:'+t.metrics.asc+'%%;descent-override:'+t.metrics.desc+'%%;line-gap-override:0%%;unicode-range:U+0000-007E,U+00A0,U+00A9,U+00AE,U+00B7,U+00D7,U+2009-200A,U+2011,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+20AC,U+2122,U+2212';
+ for(const w of [500,600])c+="@font-face{font-family:'Poppins';font-weight:"+w+";src:url("+t.fontFile+") format('woff2');"+d+"}";}
+if(t.arFile){c+="@font-face{font-family:'TplAr';src:url("+t.arFile+") format('woff2');font-display:swap;size-adjust:"+(t.arSizeAdjust*100).toFixed(1)+"%%}html[dir=rtl] :is(%s){font-family:'TplAr','Tajawal',system-ui,sans-serif!important}";}
+if(t.touch.caps)c+="html:not([dir=rtl]) :is(%s){text-transform:uppercase}";
+c+='[fill="#490F24" i]{fill:var(--primary)}[stroke="#490F24" i]{stroke:var(--primary)}[fill="#D7AD58" i],[fill="#D4AF6A" i]{fill:var(--accent)}[stroke="#D7AD58" i]{stroke:var(--accent)}[fill="#F8F4EC" i],[fill="#F7F4EB" i]{fill:var(--white)}[stroke="#F8F4EC" i],[stroke="#F7F4EB" i]{stroke:var(--white)}[stop-color="#F8F4EC" i]{stop-color:var(--white)}[stroke="#3D1221" i]{stroke:rgb(var(--g-shade))}.tab-bubble circle{fill:var(--accent)}.tab-bubble g{stroke:var(--primary)}';
+const S={stripes:'repeating-linear-gradient(-45deg,var(--accent) 0 7px,var(--primary) 7px 14px) 0 50px/100%% 10px no-repeat',checker:'repeating-conic-gradient(var(--primary) 0 25%%,var(--white) 0 50%%) 0 48px/12px 12px repeat-x',rule:'linear-gradient(var(--primary),var(--primary)) 0 50px/100%% 2px no-repeat,linear-gradient(var(--primary),var(--primary)) 0 55px/100%% 2px no-repeat',ticket:'repeating-linear-gradient(90deg,var(--primary) 0 10px,transparent 10px 18px) 0 52px/100%% 3px no-repeat',tape:'repeating-linear-gradient(-45deg,var(--white) 0 8px,var(--primary) 8px 16px) 0 48px/100%% 12px no-repeat'};
+if(t.touch.strip)c+='.update{background:'+S[t.touch.strip]+',var(--secondary)}';
+const s=document.createElement('style');s.id='tpl';s.textContent=c;h.firstChild?document.head.appendChild(s):0;window.__tplCss=c;}}
+</script>"""%(json.dumps(data,separators=(',',':')),POP,HEADS)
+# injected after the page's own stylesheets: appended at the end of head now and again at DOMContentLoaded (after body links)
+late="""<script>{if(window.__tplCss){const add=()=>{let s=document.getElementById('tpl');if(s)s.remove();s=document.createElement('style');s.id='tpl';s.textContent=window.__tplCss;document.body.appendChild(s)};add();document.addEventListener('DOMContentLoaded',add)}}</script>"""
+FIX='html[dir=rtl] .about-hl span{background-position:100% 0}.about-hl span{background-color:color-mix(in srgb,var(--primary) 22%,transparent)}html[dir=rtl] .cur{vertical-align:.32em}.deal-save{white-space:nowrap}'
+late=late.replace('<script>','<style id=fix>'+FIX+'</style><script>',1)
+# raw-en/ar: the demo café; raw-<type>-<lang>: the business-type samples (render.ts, business-types.ts)
+for raw in sorted(f for f in os.listdir(WORK) if f.startswith('raw-') and f.endswith('.html')):
+    name=raw[4:-5]
+    s=open(f'{WORK}/{raw}').read()
+    s=re.sub(r'<script src="/profile-assets/site/sw-register.js"[^>]*></script>','',s)
+    s=re.sub(r'<link[^>]+sw-register.js[^>]*>','',s)
+    s=s.replace('"/profile-assets/','"profile-assets/').replace("'/profile-assets/","'profile-assets/").replace('url(/profile-assets/','url(profile-assets/')
+    s=s.replace('<head>','<head>'+injector,1)
+    s=s.replace('</body>',late+'</body>',1)
+    open(f'{O}/guest-{name}.html','w').write(s)
+p=f'{O}/profile-assets/site/lazy-loader.js'; x=open(p).read(); assert "name.startsWith('/')" in x; open(p,'w').write(x.replace("name.startsWith('/')","name.startsWith('profile-assets/')"))
+shutil.copy(f'{R}/northside-contact.vcf',f'{O}/profile-assets/')
+# mockup only: the template frames sit inside other frames, where IntersectionObserver never reports a number as seen, so every flow-number would stay at 0.00. Start them as visible (the live page keeps its observer).
+p=f'{O}/profile-assets/site/flow-number.js'; x=open(p).read(); a="this._vis = false;"; assert x.count(a)==1; open(p,'w').write(x.replace(a,"this._vis = true;   // mockup: nested frames never report visibility"))
+p=f'{O}/profile-assets/site/catalog-data.js'; x=open(p).read(); a="const money = (minor) => `${(minor / 100).toFixed(2)} ${currency}`;"; assert a in x; open(p,'w').write(x.replace(a,a.replace('} ${currency}','}\\u00a0${currency}')))
+
+for fn in ('catalog.js','cart.js'):
+    p=f'{O}/profile-assets/site/'+fn; x=open(p).read(); n=x.count('} ${CURRENCY}')+x.count(')} <span class="cur">')
+    x=x.replace('} ${CURRENCY}','}\\u00a0${CURRENCY}').replace(')} <span class="cur">',')}\\u00a0<span class="cur">'); open(p,'w').write(x); print(fn,n,'nbsp')
+print(sum(len(f) for _,_,f in os.walk(O)),'files')

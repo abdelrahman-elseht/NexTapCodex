@@ -7,7 +7,7 @@ import { siteCatalogData, type SiteData } from "../../workers/phase1-foundation/
 interface Chip { label: string; image: string; size: number; category: string | null }
 interface Mapped {
   CURRENCY: string;
-  PRODUCTS: Array<{ id: string; section: string; name: string; price: number; desc: string; longDesc: string; photo: string; options: Array<{ id: string; label: string; choices: Array<{ id: string; label: string; price: number; soldOut: boolean }>; defaultId?: string; defaultIds?: string[]; selection: string; max?: number; required: boolean }>; details?: { tags: string[]; facts: Array<{ label: string; value: string }>; includes: string[] } }>;
+  PRODUCTS: Array<{ id: string; section: string; name: string; price: number; desc: string; longDesc: string; photo: string; options: Array<{ id: string; label: string; choices: Array<{ id: string; label: string; price: number; soldOut: boolean }>; selection: string; max?: number; required: boolean }>; details?: { tags: string[]; facts: Array<{ label: string; value: string }>; includes: string[] } }>;
   SECTIONS: Array<{ id: string; title: string }>;
   OFFERS: Array<{ variant: string; title: string; price: string; detail: string; image: string; cta: string; cartProductId?: string; priceMinor?: number; was?: number; badge?: string }>;
   CHIPS: Chip[];
@@ -81,9 +81,9 @@ describe("site catalog adapter", () => {
   it("maps prototype option prices, limits, sold out state, and details", () => {
     const mapped = adapter.map(siteDataFixture, NOW);
     const coffee = mapped.PRODUCTS[0]!;
-    expect(coffee.options[0]).toMatchObject({ id: "size", defaultId: "Small", selection: "single", required: true });
+    expect(coffee.options[0]).toMatchObject({ id: "size", selection: "single", required: true });
     expect(coffee.options[0]?.choices[1]).toMatchObject({ label: "Medium", price: 10, soldOut: false });
-    expect(coffee.options[3]).toMatchObject({ id: "extras", selection: "multi", max: 3, defaultIds: [], required: false });
+    expect(coffee.options[3]).toMatchObject({ id: "extras", selection: "multi", max: 3, required: false });
     expect(coffee.options[3]?.choices.find((choice) => choice.label === "Hazelnut syrup")).toMatchObject({ price: 8, soldOut: true });
     expect(coffee.details).toEqual({ tags: ["Contains caffeine"], facts: [{ label: "Ready in", value: "5 min" }, { label: "Serving", value: "1 person" }], includes: [] });
     expect(mapped.PRODUCTS[0]?.longDesc).toBe("Double espresso with silky steamed milk and a soft layer of foam.");
@@ -106,7 +106,7 @@ describe("site catalog adapter", () => {
     const [soup] = adapter.map({ ...siteDataFixture, ...data }, NOW).PRODUCTS;
     expect(soup?.details).toMatchObject({ tags: ["Vegan"], facts: [{ label: "Serving", value: "300 ml" }] });
     expect(soup?.options).toMatchObject([
-      { defaultId: "Large", required: true, choices: [{ id: "Regular", price: 0 }, { id: "Large", price: 2.5 }] },
+      { required: true, choices: [{ id: "Regular", price: 0 }, { id: "Large", price: 2.5 }] },
       { selection: "multi", max: 2, choices: [{ id: "Lemon", soldOut: false }, { id: "Bread", soldOut: true }] },
     ]);
   });
@@ -132,18 +132,32 @@ describe("site catalog adapter", () => {
     expect(product?.name).toBe("Soup");
   });
 
-  it("maps priced single and multi choices, falls back from sold out defaults, and keeps legacy string values free", () => {
+  it("gives no group a preselected choice, whatever default the owner stored (owner, Dec 16)", () => {
+    const data = structuredClone(siteDataFixture) as unknown as SiteData;
+    (data.catalog.products[0] as unknown as { options: unknown[] }).options = [
+      { id: "size", title: { en: "Size" }, values: [{ label: { en: "Small" } }, { label: { en: "Large" } }], required: true },
+      { id: "milk", title: { en: "Milk" }, values: [{ label: { en: "Whole" } }, { label: { en: "Oat" } }], required: true, defaultValue: "Oat" },
+      { id: "sugar", title: { en: "Sugar" }, values: ["None", "One"], defaultValue: "One" },
+      { id: "extras", title: { en: "Extras" }, values: ["Shot", "Syrup"], selection: "multi", max: 2, defaultValue: "Shot" },
+    ];
+    for (const group of adapter.map(data, NOW).PRODUCTS[0]!.options) {
+      expect(group).not.toHaveProperty("defaultId");
+      expect(group).not.toHaveProperty("defaultIds");
+    }
+  });
+
+  it("maps priced single and multi choices and keeps legacy string values free", () => {
     const data = structuredClone(siteDataFixture) as unknown as SiteData;
     (data.catalog.products[0] as unknown as { options: unknown[] }).options = [
         { id: "size", title: { en: "Size" }, values: [{ label: { en: "Regular" }, priceMinorDelta: 0 }, { label: { en: "Large" }, priceMinorDelta: 250 }, { label: "Sold out", priceMinorDelta: 100, soldOut: true }], defaultValue: "Sold out", required: true },
         { id: "extras", title: { en: "Extras" }, values: [{ label: "Shot", priceMinorDelta: 125 }, "Cinnamon"], selection: "multi", max: 2 },
       ];
     const product = adapter.map(data, NOW).PRODUCTS[0]!;
-    expect(product.options[0]).toMatchObject({ defaultId: "Regular", required: true });
+    expect(product.options[0]).toMatchObject({ required: true });
     expect(product.options[0]?.choices.map(({ label, price, soldOut }) => ({ label, price, soldOut }))).toEqual([
       { label: "Regular", price: 0, soldOut: false }, { label: "Large", price: 2.5, soldOut: false }, { label: "Sold out", price: 1, soldOut: true },
     ]);
-    expect(product.options[1]).toMatchObject({ selection: "multi", max: 2, defaultIds: [] });
+    expect(product.options[1]).toMatchObject({ selection: "multi", max: 2 });
     expect(product.options[1]?.choices).toEqual([{ id: "Shot", label: "Shot", alt: "Shot", price: 1.25, soldOut: false }, { id: "Cinnamon", label: "Cinnamon", alt: "Cinnamon", price: 0, soldOut: false }]);
   });
 
@@ -155,14 +169,13 @@ describe("site catalog adapter", () => {
       { id: "extras", title: { en: "Add-ons" }, values: [{ label: { en: "Cold brew" }, productId: "cold-brew" }, { label: { en: "Croissant" }, productId: "butter-croissant", priceMinorDelta: 0 }, { label: { en: "Gone" }, productId: "no-such-item" }], selection: "multi", max: 2 },
       { id: "side", title: { en: "Side" }, values: [{ label: { en: "Cold brew" }, productId: "cold-brew" }, { label: { en: "Water" } }], defaultValue: "Cold brew" },
     ];
-    const [extras, side] = adapter.map(data, NOW).PRODUCTS[0]!.options as Array<{ choices: Array<{ label: string; price: number; soldOut: boolean; photo?: string }>; defaultId?: string }>;
+    const [extras, side] = adapter.map(data, NOW).PRODUCTS[0]!.options as Array<{ choices: Array<{ id: string; label: string; price: number; soldOut: boolean; photo?: string }> }>;
     expect(extras!.choices).toEqual([
       { id: "Nitro cold brew", label: "Nitro cold brew", alt: "Nitro cold brew", price: 4.5, soldOut: false, photo: expect.stringContaining("/") },
       { id: "Butter croissant", label: "Butter croissant", alt: expect.any(String), price: 0, soldOut: false, photo: expect.stringContaining("/") },
       { id: "Gone", label: "Gone", alt: "Gone", price: 0, soldOut: true },
     ]);
-    // a default saved under the item's old name still picks it
-    expect(side!.defaultId).toBe("Nitro cold brew");
+    expect(side!.choices[0]).toMatchObject({ id: "Nitro cold brew", soldOut: false });
   });
 
   it("drops offers that have ended and keeps live ones", () => {
@@ -251,11 +264,13 @@ describe("site catalog adapter", () => {
     expect(mapped.PRODUCTS.find((p) => p.id === "p2")).toHaveProperty("windowPhoto", undefined);
     expect(mapped.PRODUCTS.find((p) => p.id === "p1")).toMatchObject({ photo: "/media/img-1.avif", windowPhoto: "/media/img-1-window.avif" });
     expect(mapped.PRODUCTS.find((p) => p.id === "p2")?.options).toEqual([]);
-    expect(mapped.PRODUCTS.find((p) => p.id === "p3")?.options.map((g) => [g.label, g.defaultId])).toEqual([["Size", "S"], ["Milk", "Oat"], ["Shots", "2"]]);
+    expect(mapped.PRODUCTS.find((p) => p.id === "p3")?.options.map((g) => g.label)).toEqual(["Size", "Milk", "Shots"]);
     expect(mapped.OFFERS).toEqual([]);
     // no presentation chips: All plus one chip per category, in position order
     expect(mapped.CHIPS.map((c) => [c.label, c.category])).toEqual([["All", null], ["Food", "food"], ["Hot", "hot"], ["Empty", "empty"]]);
-    expect(mapped.CHIPS[0]?.image).toBe("/media/img-1.avif");
+    // All skips img-1, which the Food chip already shows, and takes the next photo no chip uses
+    expect(mapped.CHIPS[1]?.image).toBe("/media/img-1.avif");
+    expect(mapped.CHIPS[0]?.image).toBe("/media/img-6.avif");
     expect(mapped.CHIPS[3]?.image).toBe("");
   });
 

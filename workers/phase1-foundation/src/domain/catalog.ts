@@ -1,9 +1,11 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import type { SizeChart } from "./size-chart";
 import { DomainError } from "./errors";
-import { getBusinessEntitlements } from "./entitlements";
+import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
+import { validateCustomFieldValues } from "./catalog-custom-fields";
 import type { OfferStickerText } from "./offer-stickers";
 
 export interface CatalogProductInput {
@@ -23,7 +25,7 @@ export interface CatalogProductInput {
 }
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
-export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[] }
+export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart }
 export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp" };
 /** Every photo a product uses: its own and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */
 export function productImageIds(product: { imageAssetId?: string | null; options?: unknown[] }): string[] {
@@ -44,46 +46,15 @@ export interface CatalogOptionGroup {
   selection?: "single" | "multi"; max?: number; required?: boolean;
 }
 
-export interface CatalogCategoryInput { id: string; title: Record<string, string> }
+/** imageAssetId: the category chip's own photo (an upload or a product photo of the same page); absent or null for none. */
+export interface CatalogCategoryInput { id: string; title: Record<string, string>; imageAssetId?: string | null }
 
-export async function saveCatalogOptionGroup(db: D1Database, input: {
-  businessId: string; id: string; name: string; options: Array<{ value: string; label: { en: string; ar: string } }>;
-}): Promise<void> {
-  const name = input.name.trim();
-  if (!name || name.length > 100 || input.options.length < 1 || input.options.length > 100 ||
-    new Set(input.options.map((option) => option.value)).size !== input.options.length ||
-    input.options.some((option) => !option.value.trim() || option.value.length > 80 ||
-      !option.label.en.trim() || !option.label.ar.trim() || option.label.en.length > 200 || option.label.ar.length > 200)) {
-    throw new DomainError("invalid_catalog_option_group", 400);
-  }
-  const result = await db.prepare(`INSERT INTO catalog_option_groups (id,business_id,name,options_json) VALUES (?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET name=excluded.name,options_json=excluded.options_json WHERE catalog_option_groups.business_id=excluded.business_id`)
-    .bind(input.id, input.businessId, name, JSON.stringify(input.options)).run();
-  if (!result.success || result.meta.changes !== 1) throw new DomainError("catalog_option_group_conflict", 409);
+/** Every photo a catalog draft uses: its products' (productImageIds) and its categories' own photos, each once. */
+export function catalogImageIds(input: { categories?: ReadonlyArray<{ imageAssetId?: string | null }>; products: ReadonlyArray<{ imageAssetId?: string | null; options?: unknown[] }> }): string[] {
+  return [...new Set([...input.products.flatMap(productImageIds), ...(input.categories ?? []).flatMap((category) => category.imageAssetId ? [category.imageAssetId] : [])])];
 }
 
-export async function saveCatalogCustomField(db: D1Database, input: {
-  businessId: string; id: string; fieldKey: string; label: { en: string; ar: string };
-  valueType: "text" | "number" | "boolean" | "select" | "multi_select"; optionGroupId?: string; required: boolean;
-}): Promise<void> {
-  if (!/^[a-z][a-z0-9_]{0,79}$/.test(input.fieldKey) || !input.label.en.trim() || !input.label.ar.trim() ||
-    input.label.en.length > 100 || input.label.ar.length > 100 ||
-    ((input.valueType === "select" || input.valueType === "multi_select") !== Boolean(input.optionGroupId))) {
-    throw new DomainError("invalid_catalog_custom_field", 400);
-  }
-  if (input.optionGroupId) {
-    const optionGroup = await db.prepare("SELECT 1 AS found FROM catalog_option_groups WHERE id=? AND business_id=?")
-      .bind(input.optionGroupId, input.businessId).first<{ found: number }>();
-    if (!optionGroup) throw new DomainError("catalog_option_group_not_found", 404);
-  }
-  const result = await db.prepare(`INSERT INTO catalog_custom_fields
-    (id,business_id,field_key,label_json,value_type,option_group_id,required) VALUES (?,?,?,?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET field_key=excluded.field_key,label_json=excluded.label_json,value_type=excluded.value_type,
-      option_group_id=excluded.option_group_id,required=excluded.required WHERE catalog_custom_fields.business_id=excluded.business_id`)
-    .bind(input.id, input.businessId, input.fieldKey, JSON.stringify(input.label), input.valueType,
-      input.optionGroupId ?? null, Number(input.required)).run();
-  if (!result.success || result.meta.changes !== 1) throw new DomainError("catalog_custom_field_conflict", 409);
-}
+export { saveCatalogCustomField, saveCatalogOptionGroup } from "./catalog-custom-fields";
 
 export interface CatalogInput {
   businessId: string;
@@ -95,7 +66,8 @@ export interface CatalogInput {
 }
 
 export interface CatalogProduct extends CatalogProductInput { position: number; statusLabels: Record<string, string>; imageAssetId: string | null; categoryIds: string[] }
-export interface CatalogCategory extends CatalogCategoryInput { position: number }
+/** imageContentType: published snapshots only, the type of the category photo's public file (publication-media transformCatalogMedia). */
+export interface CatalogCategory extends CatalogCategoryInput { position: number; imageContentType?: "image/avif" | "image/webp" }
 export interface Catalog { pageId: string; revision: number; publishedRevision: number; categories: CatalogCategory[]; products: CatalogProduct[] }
 export type PublicCatalogProduct = Pick<CatalogProduct, "id" | "productCode" | "title" | "description" | "details" | "options" | "position" | "statusLabels" | "imageAssetId" | "categoryIds"> & { imageWindowAssetId?: string; imageWindowContentType?: "image/avif" | "image/webp"; imageContentType?: "image/avif" | "image/webp"; /** Blurred preview data URI of the card photo (media_assets.preview). */ imagePreview?: string; priceMinor?: number; offer?: { priceMinorBefore?: number; priceMinorAfter?: number; title?: string; description?: string; discount: { type: "percent" | "fixed"; value: number }; badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string }; visible?: false;
   /** "Sold out today": when the item turns orderable again (catalog-sold-out.ts); absent when it is orderable. */
@@ -122,7 +94,7 @@ export async function getCatalog(db: D1Database, scope: { businessId: string; pa
   const [rows, categories, mappings] = await Promise.all([
     db.prepare("SELECT * FROM catalog_products WHERE page_id = ? ORDER BY position").bind(effectivePageId).all<ProductRow>(),
     db.prepare("SELECT * FROM catalog_categories WHERE page_id = ? ORDER BY position")
-      .bind(effectivePageId).all<{ id: string; title_json: string; position: number }>(),
+      .bind(effectivePageId).all<{ id: string; title_json: string; position: number; image_asset_id: string | null }>(),
     db.prepare(`SELECT product_id, category_id FROM catalog_product_categories
     WHERE page_id = ? ORDER BY position`).bind(effectivePageId).all<{ product_id: string; category_id: string }>(),
   ]);
@@ -136,7 +108,7 @@ export async function getCatalog(db: D1Database, scope: { businessId: string; pa
       if (!category.id.trim() || !Number.isInteger(category.position) || category.position < 0 || !Object.keys(title).length) {
         throw new DomainError("invalid_catalog_record", 500);
       }
-      return { id: category.id, title, position: category.position };
+      return { id: category.id, title, position: category.position, ...(category.image_asset_id ? { imageAssetId: category.image_asset_id } : {}) };
     }),
     products: (rows.results ?? []).map((row) => ({ ...mapProduct(row), categoryIds: categoryIds.get(row.id) ?? [] })) };
 }
@@ -148,7 +120,10 @@ export async function getPublicCatalog(db: D1Database, scope: { businessId: stri
 
 /** A catalog-level offer: one fixed price over the listed products, with optional page-language copy. */
 export interface PublishedOffer {
-  productIds: string[]; title?: string; description?: string; priceMinor: number; priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string;
+  productIds: string[]; title?: string; description?: string; priceMinor: number;
+  /** Arabic copy of the title and description; the Arabic page shows it, and the page's own text shows when it is empty. */
+  titleAr?: string; descriptionAr?: string;
+  priceMinorBefore?: number; imageAssetId?: string; stickerAssetId?: string;
   /** Published pages only: the file types of the offer's own photo and sticker (publication-media transformOfferMedia). */
   imageContentType?: "image/avif" | "image/webp"; stickerContentType?: "image/avif" | "image/webp";
   badge: "hot" | "new" | "limited" | "bestseller" | "discount" | "family" | "combo" | "sticker" | null; stickerText?: OfferStickerText; endsAtUtc: string;
@@ -334,7 +309,8 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
   validateCatalogInputForLanguage(input, language);
   const entitlement = await requireCatalog(db, input.businessId);
   await validateCustomFieldValues(db, input.businessId, input.products);
-  await validateImageOwnership(db, input.businessId, input.pageId, input.products, entitlement.maxPageImages);
+  await validateImageOwnership(db, input.businessId, input.pageId, catalogImageIds(input), entitlement.maxPageImages);
+  await assertCatalogIdsFree(db, input);
   const catalog = await db.prepare(`SELECT pc.revision FROM page_catalogs pc
     JOIN business_pages bp ON bp.id = pc.page_id
     WHERE pc.page_id = ? AND bp.business_id = ? AND bp.deleted_at IS NULL`)
@@ -342,6 +318,13 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
   if (!catalog) throw new DomainError("page_not_found", 404);
   if (catalog.revision !== input.expectedRevision) throw new DomainError("revision_conflict", 409);
   const nextRevision = input.expectedRevision + 1;
+  // Race guard (runs before the DELETEs): a duplicate page_catalogs key rolls the batch back, but only when the save grows the
+  // page's counted photos past its limit (the photos outside the catalog plus this menu's, against the count now). A page
+  // already over its limit still saves what does not grow it.
+  const imagesAfterSave = `(SELECT COUNT(*) FROM (
+        SELECT media_asset_id FROM page_media_references WHERE page_id = ? AND reference_key NOT LIKE 'catalog:%' AND ${COUNTED_IMAGE_SQL}
+        UNION SELECT value FROM json_each(?)))`;
+  const imageIds = JSON.stringify(catalogImageIds(input));
   const statements = [
     db.prepare("UPDATE page_catalogs SET revision = ?, updated_at = ? WHERE page_id = ? AND revision = ?")
       .bind(nextRevision, input.updatedAt, input.pageId, input.expectedRevision),
@@ -350,6 +333,11 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
     db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
       SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND changes() = 0`)
       .bind(input.pageId),
+    ...(entitlement.maxPageImages === null ? [] : [db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
+      SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ? AND revision = ?
+        AND ${imagesAfterSave} > ?
+        AND ${imagesAfterSave} > (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ? AND ${COUNTED_IMAGE_SQL})`)
+      .bind(input.pageId, nextRevision, input.pageId, imageIds, entitlement.maxPageImages, input.pageId, imageIds, input.pageId)]),
     db.prepare("DELETE FROM catalog_products WHERE page_id = ? AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)")
       .bind(input.pageId, input.pageId, nextRevision),
     db.prepare("DELETE FROM catalog_categories WHERE page_id = ? AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)")
@@ -357,9 +345,9 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
     db.prepare(`DELETE FROM page_media_references WHERE page_id = ? AND reference_key LIKE 'catalog:%'
       AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
       .bind(input.pageId, input.pageId, nextRevision),
-    ...(input.categories ?? []).map((category, position) => db.prepare(`INSERT INTO catalog_categories (id, page_id, title_json, position)
-      SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
-      .bind(category.id, input.pageId, JSON.stringify(category.title), position, input.pageId, nextRevision)),
+    ...(input.categories ?? []).map((category, position) => db.prepare(`INSERT INTO catalog_categories (id, page_id, title_json, position, image_asset_id)
+      SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
+      .bind(category.id, input.pageId, JSON.stringify(category.title), position, category.imageAssetId ?? null, input.pageId, nextRevision)),
     ...input.products.map((product, position) => db.prepare(`INSERT INTO catalog_products
       (id, page_id, product_code, title_json, description_json, details_json, options_json, price_minor, visible, price_visible, position, status_labels_json, image_asset_id, custom_fields_json)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
@@ -372,18 +360,15 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
       (product_id, category_id, page_id, position) SELECT ?, ?, ?, ? WHERE EXISTS
       (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
       .bind(product.id, categoryId, input.pageId, position, input.pageId, nextRevision))),
-    ...input.products.flatMap((product) => productImageIds(product).flatMap((imageAssetId) => {
-      const guard = entitlement.maxPageImages === null ? [] : [db.prepare(`INSERT INTO page_catalogs (page_id, revision, updated_at)
-        SELECT page_id, revision, updated_at FROM page_catalogs WHERE page_id = ?
-          AND EXISTS (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)
-          AND NOT EXISTS (SELECT 1 FROM page_media_references WHERE page_id = ? AND media_asset_id = ?)
-          AND (SELECT COUNT(DISTINCT media_asset_id) FROM page_media_references WHERE page_id = ?) >= ?`)
-        .bind(input.pageId, input.pageId, nextRevision, input.pageId, imageAssetId, input.pageId, entitlement.maxPageImages)];
-      return [...guard, db.prepare(`INSERT INTO page_media_references
+    ...input.products.flatMap((product) => productImageIds(product).map((imageAssetId) => db.prepare(`INSERT INTO page_media_references
         (page_id, media_asset_id, reference_key, created_at) SELECT ?, ?, ?, ? WHERE EXISTS
         (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
-        .bind(input.pageId, imageAssetId, `catalog:${product.id}`, input.updatedAt, input.pageId, nextRevision)];
-    })),
+        .bind(input.pageId, imageAssetId, `catalog:${product.id}`, input.updatedAt, input.pageId, nextRevision))),
+    // a category photo is kept and counted like a product photo; one a product also uses counts once (COUNT DISTINCT)
+    ...(input.categories ?? []).flatMap((category) => category.imageAssetId ? [db.prepare(`INSERT INTO page_media_references
+        (page_id, media_asset_id, reference_key, created_at) SELECT ?, ?, ?, ? WHERE EXISTS
+        (SELECT 1 FROM page_catalogs WHERE page_id = ? AND revision = ?)`)
+        .bind(input.pageId, category.imageAssetId, `catalog:category:${category.id}`, input.updatedAt, input.pageId, nextRevision)] : []),
   ];
   const results = await db.batch(statements);
   if (results.some((result) => !result.success) || results[0]?.meta.changes !== 1) {
@@ -426,50 +411,32 @@ function mapProduct(row: ProductRow): CatalogProduct {
     statusLabels, imageAssetId: row.image_asset_id, categoryIds: [], customFields: parseCustomFieldValues(row.custom_fields_json) };
 }
 
-async function validateCustomFieldValues(db: D1Database, businessId: string, products: CatalogProductInput[]): Promise<void> {
-  const rows = await db.prepare(`SELECT f.field_key AS fieldKey,f.value_type AS valueType,f.option_group_id AS optionGroupId,
-      f.required,g.options_json AS options
-    FROM catalog_custom_fields f LEFT JOIN catalog_option_groups g
-      ON g.id=f.option_group_id AND g.business_id=f.business_id WHERE f.business_id=?`)
-    .bind(businessId).all<{ fieldKey: string; valueType: string; optionGroupId: string | null; required: number; options: string | null }>();
-  const definitions = new Map((rows.results ?? []).map((row) => [row.fieldKey, {
-    ...row, values: row.options ? new Set((JSON.parse(row.options) as Array<{ value: string }>).map((option) => option.value)) : new Set<string>(),
-  }]));
-  for (const product of products) {
-    const values = product.customFields ?? {};
-    if (Object.keys(values).some((key) => !definitions.has(key)) ||
-      [...definitions].some(([key, field]) => field.required && !Object.hasOwn(values, key))) {
-      throw new DomainError("invalid_catalog_custom_fields", 400);
-    }
-    for (const [key, value] of Object.entries(values)) {
-      const field = definitions.get(key)!;
-      const valid = field.valueType === "text" ? typeof value === "string" && value.length <= 1000
-        : field.valueType === "number" ? typeof value === "number" && Number.isFinite(value)
-        : field.valueType === "boolean" ? typeof value === "boolean"
-        : field.valueType === "select" ? typeof value === "string" && field.values.has(value)
-        : field.valueType === "multi_select" && Array.isArray(value) && value.length <= field.values.size &&
-          new Set(value).size === value.length && value.every((option) => typeof option === "string" && field.values.has(option));
-      if (!valid) throw new DomainError("invalid_catalog_custom_fields", 400);
-    }
-  }
-}
-
 async function validateImageOwnership(
-  db: D1Database, businessId: string, pageId: string, products: CatalogProductInput[], maxPageImages: number | null,
+  db: D1Database, businessId: string, pageId: string, ids: string[], maxPageImages: number | null,
 ): Promise<void> {
-  const ids = [...new Set(products.flatMap(productImageIds))];
   if (ids.length) {
-    const placeholders = ids.map(() => "?").join(", ");
+    // the ids as one JSON value: D1 takes 100 values per statement, and a menu can have more photos (job 7: 99 photos failed)
     const rows = await db.prepare(`SELECT id FROM media_assets WHERE page_id = ? AND business_id = ? AND privacy = 'private'
-      AND media_role IN ('original','draft') AND deleted_at IS NULL AND id IN (${placeholders})`)
-      .bind(pageId, businessId, ...ids).all<{ id: string }>();
+      AND media_role IN ('original','draft') AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`)
+      .bind(pageId, businessId, JSON.stringify(ids)).all<{ id: string }>();
     if ((rows.results ?? []).length !== ids.length) throw new DomainError("invalid_catalog_media", 400);
   }
+  // the page's other counted photos (logo and cover do not count, as in every other limit check)
   const existing = await db.prepare(`SELECT DISTINCT media_asset_id FROM page_media_references
-    WHERE page_id = ? AND reference_key NOT LIKE 'catalog:%'`).bind(pageId).all<{ media_asset_id: string }>();
+    WHERE page_id = ? AND reference_key NOT LIKE 'catalog:%' AND ${COUNTED_IMAGE_SQL}`).bind(pageId).all<{ media_asset_id: string }>();
   const unique = new Set((existing.results ?? []).map((row) => row.media_asset_id));
   for (const id of ids) unique.add(id);
-  if (maxPageImages !== null && unique.size > maxPageImages) throw new DomainError("image_count_limit_exceeded", 409);
+  await assertImageLimit(db, pageId, unique.size, maxPageImages);
+}
+
+/** Item and category ids are table-wide primary keys, so an id another page's menu holds would fail the save batch with a
+ *  constraint error (a 500). The owner app makes random UUIDs; any other client gets this 409 instead. */
+async function assertCatalogIdsFree(db: D1Database, input: CatalogInput): Promise<void> {
+  const taken = await db.prepare(`SELECT 1 FROM catalog_products WHERE page_id <> ? AND id IN (SELECT value FROM json_each(?))
+    UNION ALL SELECT 1 FROM catalog_categories WHERE page_id <> ? AND id IN (SELECT value FROM json_each(?)) LIMIT 1`)
+    .bind(input.pageId, JSON.stringify(input.products.map((product) => product.id)),
+      input.pageId, JSON.stringify((input.categories ?? []).map((category) => category.id))).first();
+  if (taken) throw new DomainError("catalog_id_taken", 409);
 }
 
 async function requireCatalog(db: D1Database, businessId: string) {

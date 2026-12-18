@@ -3,12 +3,11 @@
 # fails (so GitHub emails the owner) when the projection passes the budget or a meter nears its included amount.
 # READ-ONLY: it lists resources and reads analytics; it deploys and changes nothing. The log is public, so the script
 # prints names and counts only.
-# The timer runs only once this file is on the default branch (GitHub runs timed workflows there only); until then it
-# runs by hand or on a push to the demo branch whose message has [costcheck].
+# Each morning at 06:15 Cairo, after the nightly totals, timers.yml (the one file meant for the default branch, where
+# GitHub runs timers) starts it on the release branch. It also runs by hand or on a demo-branch push whose message has
+# [costcheck].
 name: Cost check
 on:
-  schedule:
-    - cron: "15 4 * * *" # 06:15 Cairo, after the nightly totals
   workflow_dispatch: {}
   push:
     branches: [claude/project-thread-yl8kz5]

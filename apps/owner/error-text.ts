@@ -2,9 +2,12 @@
 type Words = { en: string; ar: string };
 
 const known: Record<string, Words> = {
+  offline: { en: "Couldn't reach NexTap. Check your internet connection and try again.", ar: "تعذّر الوصول إلى NexTap. تحقق من اتصالك بالإنترنت وحاول مرة أخرى." },
   revision_conflict: { en: "This changed since you opened it. Reload and try again.", ar: "تغيّر هذا منذ فتحته. أعد التحميل وحاول مرة أخرى." },
   stale_revision: { en: "Your access was just updated. Reload and try again.", ar: "تم تحديث صلاحياتك للتو. أعد التحميل وحاول مرة أخرى." },
   idempotency_conflict: { en: "This was already sent with different details. Try again.", ar: "أُرسل هذا من قبل بتفاصيل مختلفة. حاول مرة أخرى." },
+  palette_already_chosen: { en: "Your colors are already set. To change them, contact NexTap.", ar: "ألوانك محددة بالفعل. لتغييرها تواصل مع NexTap." },
+  palette_not_available: { en: "That palette isn't available anymore. Pick another one.", ar: "لوحة الألوان هذه لم تعد متاحة. اختر غيرها." },
   forbidden: { en: "You don't have access to this. Ask the business owner.", ar: "ليست لديك صلاحية لهذا. اسأل مالك النشاط." },
   unauthorized: { en: "You're signed out. Open your access link again.", ar: "تم تسجيل خروجك. افتح رابط الدخول مرة أخرى." },
   not_found: { en: "This couldn't be found. It may have been removed.", ar: "تعذّر العثور على هذا. ربما تم حذفه." },
@@ -18,6 +21,7 @@ const known: Record<string, Words> = {
   invalid_weekly_hours: { en: "Check the opening hours: each day needs a start before its end, with no overlaps.", ar: "راجع مواعيد العمل: يجب أن يبدأ كل يوم قبل نهايته دون تداخل." },
   invalid_schedule_interval: { en: "Check the start and end times.", ar: "راجع وقتي البداية والنهاية." },
   schedule_overlap: { en: "This overlaps another schedule.", ar: "هذا يتداخل مع جدول آخر." },
+  schedule_already_ended: { en: "Its end time has already passed. Choose a later end.", ar: "وقت انتهائه مرّ بالفعل. اختر وقت انتهاء لاحقًا." },
   slug_reserved: { en: "That page address is taken. Try another one.", ar: "عنوان الصفحة هذا مستخدم. جرّب عنوانًا آخر." },
   media_still_referenced: { en: "This photo is still used on the page. Remove it there first.", ar: "هذه الصورة ما زالت مستخدمة في الصفحة. احذفها من هناك أولًا." },
   image_count_limit_exceeded: { en: "You've reached the photo limit for your plan.", ar: "وصلت إلى حد الصور في خطتك." },

@@ -184,7 +184,7 @@ describe("pager service worker and counter mode", () => {
   it("puts each item on its own line, the note on its own line, and keeps delivery instructions apart from the address", async () => {
     const shown = await loadWorker([]).push({ table: "", name: "Ali", items: [{ q: 2, n: "Latte", o: ["Milk: Oat"] }, { q: 1, n: "Tea" }], note: "Extra napkins",
       b: "biz1", p: "page1", m: "delivery", ph: "01012345678", ad: "12 Nile St, Maadi", bu: "Building 1, flat 4", di: "Gate code 55" });
-    expect(String(shown.options.body).split("\n")).toEqual(["2 × Latte (Milk: Oat)", "1 × Tea", "Note: Extra napkins"]);
+    expect(String(shown.options.body).split("\n")).toEqual(["12 Nile St, Maadi · Building 1, flat 4", "2 × Latte (Milk: Oat)", "1 × Tea", "Note: Extra napkins"]);
     expect((shown.options.data as { order: Record<string, unknown> }).order).toMatchObject({ details: "12 Nile St, Maadi", building: "Building 1, flat 4", instructions: "Gate code 55", note: "Extra napkins" });
     // instructions only belong to a delivery
     const table = await loadWorker([]).push({ ...payload, di: "Gate code 55", bu: "Apt 4" });

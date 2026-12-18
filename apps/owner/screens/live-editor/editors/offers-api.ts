@@ -10,6 +10,8 @@ export type OfferBadge = "hot" | "new" | "limited" | "bestseller" | "discount" |
 export type OfferDraft = {
   productIds: string[]; discount: { type: "percent" | "fixed" | "price"; value: number }; badge: OfferBadge | null;
   title?: string; description?: string;
+  /** Arabic copy of the title and description for the Arabic page; the page's own text shows when empty. */
+  titleAr?: string; descriptionAr?: string;
   /** Owner-entered original price (minor units) of a price offer; shown struck through only when present. */
   priceMinorBefore?: number;
   /** Sticker text in both languages for a text sticker kind; the kind's default is used when absent. */

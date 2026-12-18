@@ -9,6 +9,8 @@ import { siteDataFixture } from "../../workers/phase1-foundation/src/profile-ui/
 import { SITE_MESSAGE_DEFAULTS, siteMessages } from "../../workers/phase1-foundation/src/profile-ui/site/site-messages";
 import { validateProfileVisitorSettings } from "../../workers/phase1-foundation/src/domain/profile-visitor-settings";
 import type { SiteData } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
+import type { BusinessProfileViewModel } from "../../workers/phase1-foundation/src/profile-ui/profile-view-model";
+import { serviceCtaLink } from "../../workers/phase1-foundation/src/profile-ui/site/site-cta";
 
 const siteDir = new URL("../../workers/phase1-foundation/public/profile-assets/site/", import.meta.url);
 const NOW = Date.parse("2026-12-08T18:35:00Z");
@@ -29,16 +31,12 @@ function loadCartOrder() {
   } }).SiteCartOrder;
 }
 
-// services.js against a small stand-in document: one Book now link, and the page data block.
-function bookNowHref(data: Record<string, unknown>, service: string): string {
-  const link = { dataset: { book: service }, href: "", removeAttribute() {} };
-  const document = {
-    getElementById: () => ({ textContent: JSON.stringify(data) }),
-    querySelectorAll: () => [link],
-  };
-  const context = createContext({ document, encodeURIComponent });
-  runInContext(readFileSync(new URL("services.js", siteDir), "utf8"), context);
-  return decodeURIComponent(link.href.split("?text=")[1] ?? "");
+// The Book now link of the first service card, as the server builds it at publish (site-cta.ts), and its message.
+function bookNowHref(profile: Partial<BusinessProfileViewModel>, service: string): string {
+  const first = { ...northsideDemoProfile.services[0]! };
+  delete first.price;
+  const model: BusinessProfileViewModel = { ...northsideDemoProfile, ...profile, services: [{ ...first, title: service }] } as BusinessProfileViewModel;
+  return decodeURIComponent(serviceCtaLink(model, model.services[0]!).href.split("?text=")[1] ?? "");
 }
 
 describe("item window photos", () => {
@@ -78,10 +76,10 @@ describe("messages visitors send", () => {
   });
 
   it("sends Book now in the page language, or in the owner's words", () => {
-    const page = { businessName: "Northside", whatsappNumber: "201000000000", phone: "" };
-    expect(bookNowHref({ page }, "Catering")).toBe("Hi Northside, I'd like to book: Catering");
-    expect(bookNowHref({ page, messages: siteMessages("ar", undefined) }, "تموين")).toBe("مرحبًا Northside، أود حجز: تموين");
-    expect(bookNowHref({ page, messages: siteMessages("en", { bookNow: "Hello {business}! Is {service} free this week?" }) }, "Catering"))
+    const page = { businessName: "Northside", contact: { phone: "", whatsapp: "https://wa.me/201000000000" } };
+    expect(bookNowHref(page, "Catering")).toBe("Hi Northside, I'd like to book: Catering");
+    expect(bookNowHref({ ...page, language: "ar", direction: "rtl" }, "تموين")).toBe("مرحبًا Northside، أود حجز: تموين");
+    expect(bookNowHref({ ...page, visitorMessages: { bookNow: "Hello {business}! Is {service} free this week?" } }, "Catering"))
       .toBe("Hello Northside! Is Catering free this week?");
   });
 

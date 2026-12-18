@@ -1,10 +1,10 @@
 // Owns the catalog product editor in the live editor dialog: photo, name, price, categories, options, offer (with its dates),
-// visibility, Sold out today (sold-out-switch.tsx, saved at once), and delete.
+// visibility, a size chart for clothing (size-chart-editor.tsx), Sold out today (sold-out-switch.tsx, saved at once), and delete.
 // Excludes catalog persistence (catalog-api.ts) and offer schedules (offers-api.ts); calls onSaved so the screen reloads the preview.
 import { useEffect, useState } from "react";
 import { Input } from "@/apps/shared/components/ui/input";
 import { OwnerConflictError } from "@/apps/owner/api";
-import { parseCatalogPriceMinor, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
+import { parseCatalogPriceMinor, type CatalogDetails, type CatalogProduct } from "@/apps/owner/screens/catalog/catalog-model";
 import { asError } from "@/apps/owner/ui";
 import { pick, type Locale } from "../copy";
 import type { SelectContext } from "../bridge-messages";
@@ -19,8 +19,11 @@ import { suggestCatalogTranslation } from "./catalog-translation";
 import { OptionGroupsEditor, optionDraftsFrom, optionsFrom, type OptionDraft } from "./option-groups-editor";
 import { ProductTagsPicker } from "./product-tags-picker";
 import { SoldOutSwitch } from "./sold-out-switch";
+import { SizeChartEditor, sizeChartProblem } from "./size-chart-editor";
+import type { SizeChart } from "@/workers/phase1-foundation/src/domain/size-chart";
 import { productTagsFrom, withProductTags, type ProductTag } from "./product-tags";
 import { decimalText } from "@/apps/owner/number-text";
+import { removeFreshUploads, unusedFreshUploads } from "../fresh-uploads";
 
 type Props = { ctx: EditorContext; item: string | null; context: SelectContext | null; onSaved: () => void; onCancel: () => void };
 type Loaded = { catalog: CatalogState; offers: OfferSchedule[] };
@@ -39,6 +42,23 @@ export function blankProduct(id: string, category: string | undefined, known: Re
   };
 }
 
+/** What deleting a product also touches: its own item offer (ended with it), checkout offers that name it, and other
+ * products that offer it as a choice. Null when nothing else uses it. */
+export function productDeleteWarning(productId: string, products: ReadonlyArray<CatalogProduct>, orderDeals: EditorContext["orderDeals"],
+  hasItemOffer: boolean, locale: Locale): string | null {
+  const deals = (orderDeals ?? []).filter((deal) => deal.productIds?.includes(productId) || deal.freeIds?.includes(productId)).length;
+  const hosts = products.filter((product) => product.id !== productId && product.options.some((group) =>
+    group.values.some((choice) => typeof choice === "object" && "productId" in choice && choice.productId === productId)));
+  const names = hosts.slice(0, 3).map((product) => product.title[locale] || product.title.en || product.title.ar).join(locale === "ar" ? "، " : ", ")
+    + (hosts.length > 3 ? (locale === "ar" ? ` و${hosts.length - 3} غيرها` : ` and ${hosts.length - 3} more`) : "");
+  const lines = [
+    hasItemOffer ? pick(locale, "Its offer ends too.", "سينتهي عرضه أيضًا.") : "",
+    deals ? pick(locale, `${deals === 1 ? "A checkout offer names" : `${deals} checkout offers name`} it and will skip it.`, `${deals === 1 ? "عرض على الطلب يذكره" : `${deals} عروض على الطلب تذكره`} وسيتجاوزه.`) : "",
+    hosts.length ? pick(locale, `It's a choice on ${names}, which will no longer show it.`, `هو اختيار في ${names}، ولن يظهر فيه بعد الآن.`) : "",
+  ].filter(Boolean);
+  return lines.length ? lines.join(" ") : null;
+}
+
 export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }: Props) {
   const { locale } = ctx;
   const unit = currencyLabel(ctx.currency, locale);
@@ -54,6 +74,8 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [options, setOptions] = useState<OptionDraft[]>([]);
   const [tags, setTags] = useState<ProductTag[]>([]);
+  const [sizeChart, setSizeChart] = useState<SizeChart | null>(null);
+  const [chartShared, setChartShared] = useState(false);
   const [visible, setVisible] = useState(true);
   const [offer, setOffer] = useState<OfferChoice>(NO_OFFER);
   const [initialOffer, setInitialOffer] = useState<OfferChoice>(NO_OFFER);
@@ -78,6 +100,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         setCategoryIds(product.categoryIds ?? []);
         setOptions(optionDraftsFrom(product.options, locale));
         setTags(productTagsFrom(product.details));
+        setSizeChart(product.details?.sizeChart ?? null);
         setVisible(product.visible);
         setOffer(choice);
         setInitialOffer(choice);
@@ -103,6 +126,8 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     if (priceMinor === undefined) return setError(pick(locale, "Enter a price such as 150 or 12.50.", "أدخل سعرًا مثل 150 أو 12.50."));
     const productOptions = optionsFrom(options, locale);
     if (!productOptions) return setError(pick(locale, "Each option needs a name and at least one choice.", "يحتاج كل خيار إلى اسم وخيار واحد على الأقل."));
+    const chartProblem = sizeChartProblem(sizeChart, locale);
+    if (chartProblem) return setError(chartProblem);
     let offerDraft;
     let offerWindow: Partial<OfferWindow> = {};
     try {
@@ -115,16 +140,27 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     const text = description.trim();
     const product: CatalogProduct = {
       ...base, title: { ...base.title, [locale]: name, [locale === "en" ? "ar" : "en"]: otherTitle.trim() }, description: { ...base.description, [locale]: text }, priceMinor, visible, categoryIds, options: productOptions, imageAssetId,
-      details: withProductTags(base.details, tags),
+      details: withSizeChart(withProductTags(base.details, tags), sizeChart),
     };
-    const products = isNew ? [...catalog.products, product] : catalog.products.map((entry) => (entry.id === productId ? product : entry));
+    const edited = isNew ? [...catalog.products, product] : catalog.products.map((entry) => (entry.id === productId ? product : entry));
+    // "Use this chart on all products in the same categories": every product sharing a category gets the same chart
+    const products = chartShared && sizeChart
+      ? edited.map((entry) => (entry.id !== productId && (entry.categoryIds ?? []).some((id) => categoryIds.includes(id))
+        ? { ...entry, details: withSizeChart(entry.details, sizeChart) } : entry))
+      : edited;
     setError(null);
     try {
       await saveCatalog(ctx, catalog, { categories: catalog.categories, products });
       if (JSON.stringify(offer) !== JSON.stringify(initialOffer)) await syncOffer(offerDraft, offerWindow);
       onSaved();
     } catch (reason) {
-      setError(reason instanceof OwnerConflictError && reason.code === "schedule_overlap"
+      const overLimit = reason instanceof OwnerConflictError && reason.code === "image_count_limit_exceeded";
+      // A photo uploaded for this item that the refused save would have used: don't leave it stored and unused.
+      if (overLimit && imageAssetId && imageAssetId !== existing?.imageAssetId) void removeFreshUploads(ctx.businessId, ctx.pageId, unusedFreshUploads(imageAssetId, ""));
+      if (overLimit) setImageAssetId(existing?.imageAssetId ?? null);
+      setError(overLimit
+        ? pick(locale, "You've reached the photo limit for your plan, so this photo wasn't added. Remove a photo first, or ask NexTap about a bigger plan.", "وصلت إلى حد الصور في باقتك، لذلك لم تُضف هذه الصورة. احذف صورة أولًا أو اسأل NexTap عن باقة أكبر.")
+        : reason instanceof OwnerConflictError && reason.code === "schedule_overlap"
         ? pick(locale, "The item is saved, but another offer already covers it at these times. Change the dates or end the other offer.", "تم حفظ المنتج، لكن عرضًا آخر يشمله في هذه الأوقات. غيّر التواريخ أو أنهِ العرض الآخر.")
         : reason instanceof OwnerConflictError
         ? pick(locale, "This catalog changed in another tab. Close and open the product again.", "تغير الكتالوج في تبويب آخر. أغلق المنتج وافتحه مرة أخرى.")
@@ -188,6 +224,9 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         />
         {categorySelectionError(categoryIds, locale) && <p role="status" className="text-sm text-destructive">{pick(locale, "Choose at least one category before saving.", "اختر فئة واحدة على الأقل قبل الحفظ.")}</p>}
         <ProductTagsPicker locale={locale} tags={tags} onChange={setTags} />
+        {(ctx.presetId === "clothing" || sizeChart) && (
+          <SizeChartEditor locale={locale} chart={sizeChart} onChange={setSizeChart} shared={chartShared} onShared={setChartShared} />
+        )}
         <OptionGroupsEditor locale={locale} groups={options} setGroups={setOptions} items={catalog.products} excludeId={productId} photoCtx={ctx} />
         <OfferFields locale={locale} unit={unit} value={offer} onChange={setOffer} dates />
         <SwitchRow checked={visible} onCheckedChange={setVisible} label={pick(locale, "Show on the page", "إظهار في الصفحة")} />
@@ -201,7 +240,17 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         onCancel={onCancel}
         onDone={() => void save()}
         onDelete={() => void remove()}
+        deleteWarning={productDeleteWarning(productId, catalog.products, ctx.orderDeals,
+          offers.some((entry) => entry.draft.productIds.includes(productId)), locale)}
       />
     </>
   );
+}
+
+/** The product's details with its size chart set, or taken off (as withProductTags does for tags). */
+function withSizeChart(details: CatalogDetails | undefined, chart: SizeChart | null): CatalogDetails {
+  const next: CatalogDetails = { ...(details ?? {}) };
+  if (chart) next.sizeChart = chart;
+  else delete next.sizeChart;
+  return next;
 }

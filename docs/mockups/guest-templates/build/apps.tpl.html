@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Owner and staff app screens</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f2ee;--card:#fff;--ink:#1d1b19;--mut:#5f5a54;--line:#e0dbd3;--acc:#490f24}
+@media (prefers-color-scheme:dark){:root{--bg:#161514;--card:#201f1d;--ink:#f1eee9;--mut:#b2aca4;--line:#34312d;--acc:#e2b765}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header,.bar,.notes,.grid{max-width:1260px;margin:auto;padding:0 20px}
+header{padding-top:18px}h1{font-size:20px;margin:0 0 4px}header p{margin:0 0 6px;color:var(--mut)}a{color:var(--acc)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-top:10px;padding-bottom:10px;position:sticky;top:0;background:var(--bg);z-index:2}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;color:var(--ink);padding:6px 14px;font:inherit;cursor:pointer}.seg button[aria-pressed=true]{background:var(--acc);color:var(--bg)}
+.notes{margin-bottom:10px}.notes div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}.notes h2{font-size:14px;margin:0 0 6px}.notes ul{margin:0;padding-left:18px}
+.grid{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;padding-bottom:40px}
+figure{margin:0;width:390px;max-width:100%}figcaption{font-weight:600;margin-bottom:2px}figcaption small{display:block;font-weight:400;color:var(--mut);font-family:ui-monospace,monospace;font-size:11px}
+figure img{width:390px;max-width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:18px;background:#fff}
+</style>
+</head>
+<body>
+<header>
+<h1>Owner and staff app screens</h1>
+<p>Every screen rendered from the latest demo code (commit 6116180) on a local copy with the demo's test data, phone size 390 wide, full length. <a href="index.html">Back to guest page templates</a></p>
+<p>The templates do not change the owner or staff apps: both use their own neutral black-and-white theme. A café's colours only show in the owner's page editor preview and the palette picker, shown under "Templates in the owner app".</p>
+</header>
+<div class="bar">
+<div class="seg" id="app"><button data-v="owner" aria-pressed="true">Owner app</button><button data-v="staff" aria-pressed="false">Staff app</button><button data-v="tpl" aria-pressed="false">Templates in the owner app</button></div>
+<div class="seg" id="lang"><button data-v="en" aria-pressed="true">English</button><button data-v="ar" aria-pressed="false">العربية</button></div>
+<span id="count" style="color:var(--mut)"></span>
+</div>
+<div class="notes" id="notes"></div>
+<div class="grid" id="grid"></div>
+<script>
+const D=/*DATA*/,I=/*ISSUES*/;let app='owner',lang='en';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function show(){for(const g of ['app','lang'])for(const b of document.querySelectorAll('#'+g+' button'))b.setAttribute('aria-pressed',b.dataset.v===(g==='app'?app:lang));
+ document.getElementById('lang').style.visibility=app==='tpl'?'hidden':'visible';
+ const L=D[app+'-'+lang];document.getElementById('count').textContent=L.length+' screens';
+ document.getElementById('notes').innerHTML=I[app]?`<div><h2>What I'd fix</h2><ul>${I[app].map(x=>'<li>'+esc(x)+'</li>').join('')}</ul></div>`:'';
+ document.getElementById('grid').innerHTML=L.map(s=>`<figure><figcaption>${esc(s.t)}<small>${esc(s.r)}</small></figcaption><img src="${s.f}" alt="${esc(s.t)}" loading="lazy" decoding="async"></figure>`).join('');}
+for(const g of ['app','lang'])document.getElementById(g).onclick=e=>{const b=e.target.closest('button');if(!b)return;if(g==='app')app=b.dataset.v;else lang=b.dataset.v;show()};
+show();
+</script>
+</body>
+</html>

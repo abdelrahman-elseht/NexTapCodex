@@ -4,7 +4,7 @@ import { ownerBusinessPath, ownerRequest } from "@/apps/owner/api";
 import { PageHeader } from "@/apps/owner/ui";
 
 /** Features the Worker gates by tier (workers/phase1-foundation/src/domain/entitlements.ts). */
-export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "analyticsPack" | "palette" | "loyalty" | "staffExtras";
+export type PlanFeature = "catalog" | "cart" | "offers" | "groupOrders" | "waiterScan" | "cashierRing" | "analyticsPack" | "loyalty" | "staffExtras";
 
 export interface PlanFeatureState {
   tier: number | null;
@@ -14,7 +14,7 @@ export interface PlanFeatureState {
 
 /** The tier each feature starts at, used when the Worker's answer does not list it. Matches the Worker's featureFromTier. */
 export const defaultFeatureTiers: Record<PlanFeature, number> = {
-  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, palette: 3, loyalty: 4, staffExtras: 4,
+  catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4,
 };
 
 /** The tier a locked feature needs, or null when the plan includes it (or the plan could not be read: the Worker still refuses). */
@@ -57,11 +57,10 @@ const names: Record<PlanFeature, { en: string; ar: string }> = {
   offers: { en: "Offers", ar: "العروض" },
   groupOrders: { en: "Group orders", ar: "الطلبات الجماعية" },
   waiterScan: { en: "The waiter scan page", ar: "صفحة مسح الويتر" },
-  cashierRing: { en: "Live orders with the cashier ring", ar: "الطلبات المباشرة مع رنة الكاشير" },
+  cashierRing: { en: "Live orders with the cashier ring, on one cashier phone with a cashier PIN", ar: "الطلبات المباشرة مع رنة الكاشير، على هاتف كاشير واحد برقم سري للكاشير" },
   analyticsPack: { en: "Tap counts", ar: "عدّ الضغطات" },
-  palette: { en: "Choosing a color palette", ar: "اختيار لوحة الألوان" },
   loyalty: { en: "Loyalty stamps", ar: "أختام الولاء" },
-  staffExtras: { en: "Staff tools (cashier PINs, waiter sections, more than one phone, order limits, late orders)", ar: "أدوات الفريق (أرقام سرية للكاشير، أقسام الويتر، أكثر من هاتف، حدود الطلبات، الطلبات المتأخرة)" },
+  staffExtras: { en: "Staff tools (more cashiers and waiters with PINs, waiter sections, more than one phone, order limits, late orders)", ar: "أدوات الفريق (كاشير وويتر أكثر بأرقام سرية، أقسام الويتر، أكثر من هاتف، حدود الطلبات، الطلبات المتأخرة)" },
 };
 
 export function featureName(feature: PlanFeature, locale: "en" | "ar"): string { return names[feature][locale]; }
@@ -75,9 +74,15 @@ export function FeatureLock({ feature, tier, locale }: { feature: PlanFeature; t
   </div>;
 }
 
+type GateProps = { feature: PlanFeature; locale: "en" | "ar"; page: string; title: string; children: ReactNode };
+
 /** A whole screen that needs a feature: below its tier the screen shows its title and the lock instead of loading what the Worker refuses. */
-export function FeatureGate({ businessId, feature, locale, page, title, children }: { businessId: string; feature: PlanFeature; locale: "en" | "ar"; page: string; title: string; children: ReactNode }) {
-  const plan = usePlanFeatures(businessId);
+export function FeatureGate({ businessId, ...props }: GateProps & { businessId: string }) {
+  return <FeatureGateView plan={usePlanFeatures(businessId)} {...props} />;
+}
+
+/** What FeatureGate shows for a plan already read: the screen, the lock, or "Loading…" while the plan is undefined. */
+export function FeatureGateView({ plan, feature, locale, page, title, children }: GateProps & { plan: PlanFeatureState | null | undefined }) {
   const tier = lockedTier(plan, feature);
   if (plan !== undefined && tier === null) return <>{children}</>;
   return <div data-testid="owner-main" data-page={page}>

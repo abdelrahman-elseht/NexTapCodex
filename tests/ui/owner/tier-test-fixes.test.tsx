@@ -19,8 +19,8 @@ vi.mock("@/apps/owner/plan-features", async (original) => ({
 
 const tier2: PlanFeatureState = {
   tier: 2,
-  features: { catalog: true, cart: true, offers: true, groupOrders: true, waiterScan: true, cashierRing: false, analyticsPack: false, palette: false, loyalty: false, staffExtras: false },
-  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, palette: 3, loyalty: 4, staffExtras: 4 },
+  features: { catalog: true, cart: true, offers: true, groupOrders: true, waiterScan: true, cashierRing: false, analyticsPack: false, loyalty: false, staffExtras: false },
+  featureTiers: { catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2, cashierRing: 3, analyticsPack: 3, loyalty: 4, staffExtras: 4 },
 };
 
 afterEach(() => { plan.value = undefined; });

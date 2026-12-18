@@ -6,6 +6,7 @@ import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { pruneLoyaltyEvents } from "../../workers/phase1-foundation/src/domain/loyalty";
 import { d1OrderSql, migrateOrderBook } from "../../workers/phase1-foundation/src/domain/order-book";
+import { pagerPublicKeyCacheBust, sendPager } from "../../workers/phase1-foundation/src/domain/pager-push";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const headersFor = (subject: string) => ({ "content-type": "application/json", "x-local-test-owner": subject,
@@ -81,7 +82,7 @@ describe("loyalty stamps and cashier mode", () => {
 
   afterEach(async () => miniflare?.dispose());
 
-  it("keeps loyalty and the staff extras (cashiers, cashier phones, late badge, order limits) on tier 4", async () => {
+  it("keeps loyalty and the staff extras (more cashiers, waiter tables, more phones, late badge, order limits) on tier 4", async () => {
     await DB.prepare("UPDATE businesses SET plan_tier='T3' WHERE id='loyal-business'").run();
     const loyalty = { error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 };
     const staff = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 };
@@ -93,8 +94,7 @@ describe("loyalty stamps and cashier mode", () => {
       [await call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني" } }), loyalty],
       [await call(settings + "/summary"), loyalty],
       [await call(settings + "/guest-card", { body: { phone } }), loyalty],
-      [await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } }), staff],
-      [await call(settings + "/counter-phones", { body: {} }), staff],
+      [await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234", tables: "1-4" } }), staff],
       [await call(page + "/late-orders", { method: "PUT", body: { minutes: 9 } }), staff],
       [await call(page + "/order-limits", { method: "PUT", body: { tableWaitingMax: 4, phoneGapMinutes: 3 } }), staff],
     ];
@@ -104,7 +104,134 @@ describe("loyalty stamps and cashier mode", () => {
     }
     await DB.prepare("UPDATE businesses SET plan_tier='T4' WHERE id='loyal-business'").run();
     expect((await call(page + "/late-orders", { method: "PUT", body: { minutes: 9 } })).status).toBe(200);
-    expect((await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } })).status).toBe(201);
+    expect((await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234", tables: "1-4" } })).status).toBe(201);
+  });
+
+  it("gives tier 3 one cashier PIN phone: one cashier, one manager, one phone, no tables, alerts but no stamps (owner, Dec 16)", async () => {
+    const extras = { error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 };
+    // tier 2 has no cashier phone at all
+    await DB.prepare("UPDATE businesses SET plan_tier='T2'").run();
+    expect(await json(await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } })))
+      .toEqual({ error: "feature_not_entitled", feature: "cashierRing", requiredTier: 3 });
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    const mona = (await json(await call(settings + "/cashiers", { body: { name: "Mona", role: "cashier", pin: "1234" } }))).id as string;
+    expect(mona).toBeTruthy();
+    const second = await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555" } });
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ ...extras, error: "one_per_role_below_tier_4" });
+    const omar = (await json(await call(settings + "/cashiers", { body: { name: "Omar", role: "manager", pin: "9876" } }))).id as string;
+    expect((await call(settings + "/cashiers", { body: { name: "Hany", role: "manager", pin: "4444" } })).status).toBe(409);
+    // no waiter tables, and no turning the manager into a second cashier
+    expect((await call(settings + "/cashiers/" + mona, { method: "PATCH", body: { tables: "1-3" } })).status).toBe(403);
+    expect((await call(settings + "/cashiers/" + omar, { method: "PATCH", body: { role: "cashier" } })).status).toBe(409);
+    // a cashier who left can be replaced, and the one who left cannot come back while the new one is there
+    expect((await call(settings + "/cashiers/" + mona, { method: "PATCH", body: { active: false } })).status).toBe(200);
+    const nour = (await json(await call(settings + "/cashiers", { body: { name: "Nour", role: "cashier", pin: "2468" } }))).id as string;
+    expect((await call(settings + "/cashiers/" + mona, { method: "PATCH", body: { active: true } })).status).toBe(409);
+
+    const locked = await call(settings + "/counter-phones", { body: { label: "Counter" } });
+    expect(locked.status).toBe(201);
+    const cookie = /nextap_counter=([^;]+)/.exec(locked.headers.get("set-cookie") ?? "")![1]!;
+    const another = await call(settings + "/counter-phones", { body: { label: "Bar" }, headers: headersFor("loyal-other") });
+    expect(another.status).toBe(409);
+    expect(await another.json()).toEqual({ ...extras, error: "one_phone_below_tier_4" });
+
+    const state = await json(await call(counter + "/state", { cookie }));
+    expect(state.loyalty).toBe(false);
+    expect(state.cashiers.map((cashier: { name: string }) => cashier.name).sort()).toEqual(["Nour", "Omar"]);
+    expect((await call(counter + "/sign-in", { body: { cashierId: nour, pin: "2468" }, cookie })).status).toBe(200);
+    // the cashier's phone takes order alerts; loyalty stays tier 4
+    const ring = await call(counter + "/pager-device", { body: { endpoint: "https://push.example.test/counter-t3", keys: { p256dh: "BPkey", auth: "authkey" } }, cookie });
+    expect(ring.status).toBe(200);
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 });
+    expect((await call(counter + "/stamp", { body: { phone, idempotencyKey: "t3-stamp-1" }, cookie })).status).toBe(403);
+    // leaving cashier mode still takes the manager PIN
+    expect(await json(await call(counter + "/unlock", { body: { cashierId: omar, pin: "9876" }, cookie }))).toEqual({ locked: false });
+  });
+
+  it("after a move down to tier 3, only the first cashier and the first manager sign in; the rest wait for tier 4", async () => {
+    const { cookie, mona, omar } = await lockedPhone();
+    const sara = (await json(await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555", tables: "" } }))).id as string;
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    const state = await json(await call(counter + "/state", { cookie }));
+    expect(state.cashiers.map((cashier: { id: string }) => cashier.id).sort()).toEqual([mona, omar].sort());
+    expect(await json(await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie })))
+      .toEqual({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 });
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).toBe(200);
+    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    expect((await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie })).status).toBe(200);
+  });
+
+  it("after a move down to tier 3, the owner keeps one of each and the rest can no longer sign in or ring (owner, Dec 16)", async () => {
+    // a tier 4 café: 2 cashiers, 2 managers, 3 counter phones (one linked to order alerts) and 2 phones connected in the owner app
+    const { cookie: first, mona, omar } = await lockedPhone();
+    const sara = (await json(await call(settings + "/cashiers", { body: { name: "Sara", role: "cashier", pin: "5555" } }))).id as string;
+    const hany = (await json(await call(settings + "/cashiers", { body: { name: "Hany", role: "manager", pin: "4444" } }))).id as string;
+    const cookieOf = (response: Response) => /nextap_counter=([^;]+)/.exec(response.headers.get("set-cookie") ?? "")![1]!;
+    const second = cookieOf(await call(settings + "/counter-phones", { body: { label: "Bar" } }));
+    const third = cookieOf(await call(settings + "/counter-phones", { body: { label: "Terrace" } }));
+    expect((await call(counter + "/sign-in", { body: { cashierId: sara, pin: "5555" }, cookie: second })).status).toBe(200);
+    expect((await call(counter + "/pager-device", { body: { endpoint: "https://push.example.test/bar", keys: { p256dh: "BKey_5", auth: "auth_5" } }, cookie: second })).status).toBe(200);
+    await DB.batch(["a", "b"].map((name, n) => DB.prepare(`INSERT INTO pager_push_subscriptions (id,page_id,endpoint,p256dh,auth,created_at,updated_at)
+      VALUES (?,'loyal-branch',?,'BKey_6','auth_6',?,'now')`).bind("device-" + name, "https://push.example.test/device-" + name, `2026-12-0${n + 1}T09:00:00Z`)));
+    const credentials = { publicKey: "x", privateKey: "x", subject: "mailto:test@example.test" };
+    const tried = async () => { pagerPublicKeyCacheBust(); const r = await sendPager(DB, "loyal-branch", { kind: "test" }, credentials, async () => new Response(null, { status: 201 })); return r.delivered + r.failed; };
+    expect(await tried()).toBe(3);
+    // tier 4 is within its limits: no card, and nothing to remove
+    expect((await json(await call(settings + "/keep-staff"))).over).toBe(false);
+    expect(await json(await call(settings + "/keep-staff", { body: { counterPhones: [], staff: [], devices: [] } }))).toEqual({ error: "staff_within_plan" });
+
+    await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
+    const listed = await json(await call(settings + "/keep-staff"));
+    expect(listed.over).toBe(true);
+    expect([listed.counterPhones.length, listed.cashiers.length, listed.managers.length, listed.devices.length]).toEqual([3, 2, 2, 2]);
+    const front = (listed.counterPhones as Array<{ id: string; label: string }>).find((phone) => phone.label === "Front counter")!.id;
+    const others = (listed.counterPhones as Array<{ id: string }>).map((phone) => phone.id).filter((id) => id !== front);
+    // a keep-list still over the plan
+    const over = await call(settings + "/keep-staff", { body: { counterPhones: [front, others[0]], staff: [mona, omar], devices: ["device-a"] } });
+    expect(over.status).toBe(409);
+    expect(await over.json()).toEqual({ error: "keep_over_plan_limit", feature: "staffExtras", requiredTier: 4 });
+    expect((await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: [mona, omar, sara], devices: [] } })).status).toBe(409);
+    // another business's ids
+    await DB.batch([
+      DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('other-business','Other','T3','now','now')"),
+      DB.prepare("INSERT INTO counter_cashiers (id,business_id,name,role,pin_salt,pin_hash,created_at,updated_at) VALUES ('other-cashier','other-business','Zed','cashier',?,?,'now','now')")
+        .bind("s".repeat(32), "h".repeat(64)),
+    ]);
+    const foreign = await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: ["other-cashier", omar], devices: [] } });
+    expect(foreign.status).toBe(404);
+    expect(await foreign.json()).toEqual({ error: "staff_not_found" });
+    // a collaborator with page edit access is not the owner
+    await DB.batch([
+      DB.prepare(`INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('loyal-collab-id','https://owner.cloudflareaccess.com','loyal-collab','loyal-collab@example.test','loyal-collab@example.test','now','now')`),
+      DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('loyal-collab-member','loyal-collab-id','loyal-business','staff',1,'now','now')"),
+      ...["page:read", "page:edit"].map((capability) => DB.prepare(`INSERT INTO owner_page_grants (membership_id,business_id,page_id,capability,active,revision,updated_at)
+        VALUES ('loyal-collab-member','loyal-business','loyal-branch',?,1,1,'now')`).bind(capability)),
+    ]);
+    const collaborator = { ...headersFor("loyal-collab"), "x-owner-page-grant-revision": "1" };
+    for (const method of ["GET", "POST"]) {
+      const refused = await call(settings + "/keep-staff", { method, headers: collaborator, ...(method === "POST" ? { body: { counterPhones: [front], staff: [mona, omar], devices: ["device-a"] } } : {}) });
+      expect(refused.status, method).toBe(403);
+      expect(await json(refused)).toEqual({ error: "owner_only" });
+    }
+    // keeping a counter phone but no manager would leave nobody to take it out of cashier mode
+    expect(await json(await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: [mona], devices: ["device-a"] } }))).toEqual({ error: "manager_pin_required" });
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM counter_locks WHERE revoked_at IS NULL").first("n")).toBe(3);
+
+    // keep 1 / 1 / 1 and one connected phone: the rest goes in one call
+    expect(await json(await call(settings + "/keep-staff", { body: { counterPhones: [front], staff: [mona, omar], devices: ["device-a"] } }))).toEqual({ removed: 5 });
+    expect((await json(await call(settings + "/keep-staff"))).over).toBe(false);
+    for (const cookie of [second, third]) expect(await json(await call(counter + "/state", { cookie }))).toEqual({ error: "counter_required" });
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie: first })).status).toBe(200);
+    // back on tier 4 the removed staff and phones stay removed: their PINs no longer sign in, only the kept connected phone rings
+    await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
+    for (const [cashierId, pin] of [[hany, "4444"], [sara, "5555"]]) {
+      expect(await json(await call(counter + "/sign-in", { body: { cashierId, pin }, cookie: first }))).toEqual({ error: "cashier_not_found" });
+    }
+    expect(await tried()).toBe(1);
+    expect((await DB.prepare("SELECT id FROM pager_push_subscriptions").all<{ id: string }>()).results.map((row) => row.id)).toEqual(["device-a"]);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM counter_cashiers WHERE business_id='loyal-business' AND active=1").first("n")).toBe(2);
   });
 
   it("keeps program defaults, refuses duplicate cashier names and PINs, and needs a manager before cashier mode", async () => {
@@ -147,7 +274,22 @@ describe("loyalty stamps and cashier mode", () => {
   it("keeps a cashier-mode phone to discovery and its own cashier routes", async () => {
     const { cookie } = await lockedPhone();
     expect(await json(await call("/owner/counter", { cookie }))).toEqual({ locked: true, businessId: "loyal-business", pageId: "loyal-branch", label: "Front counter" });
-    expect((await call("/owner/discovery", { cookie })).status).toBe(200);
+    // discovery shows the locked phone its own business and page only, not the owner's other businesses or pages (job 7)
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO businesses (id,name,plan_tier,created_at,updated_at) VALUES ('other-business','Other','T4','now','now')"),
+      env.DB.prepare("INSERT INTO business_pages (id,business_id,title,slug,page_kind,created_at,updated_at) VALUES ('other-main','other-business','Other main','other-main','main','now','now')"),
+      env.DB.prepare("INSERT INTO owner_business_grant_state (business_id,revision,updated_at) VALUES ('other-business',1,'now')"),
+      env.DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('other-owner-member','loyal-owner-id','other-business','owner',1,'now','now')"),
+      env.DB.prepare("INSERT INTO owner_service_settings (business_id,enabled,grant_revision,updated_at) VALUES ('other-business',1,1,'now')"),
+    ]);
+    const pagesOf = (body: unknown) => (body as { businesses: Array<{ businessId: string; pages: Array<{ pageId: string }> }> }).businesses
+      .flatMap((business) => business.pages.map((p) => `${business.businessId}/${p.pageId}`)).sort();
+    const lockedView = await call("/owner/discovery", { cookie });
+    expect(lockedView.status).toBe(200);
+    expect(pagesOf(await json(lockedView))).toEqual(["loyal-business/loyal-branch"]);
+    const ownerView = pagesOf(await json(await call("/owner/discovery")));
+    expect(ownerView).toEqual(expect.arrayContaining(["loyal-business/loyal-branch", "loyal-business/loyal-main"]));
+    expect(ownerView.some((entry) => entry.startsWith("other-business/"))).toBe(true);
     expect((await call(counter + "/state", { cookie })).status).toBe(200);
     for (const path of [settings + "/settings", page + "/pager/subscriptions", page + "/order-modes", "/owner/businesses/loyal-business/plan-usage",
       "/owner/businesses/loyal-business/pages/loyal-main/counter/state"]) {
@@ -180,6 +322,41 @@ describe("loyalty stamps and cashier mode", () => {
     // the owner moves Ali to other tables: the phone he is signed in on follows
     expect((await call(settings + "/cashiers/" + ali, { method: "PATCH", body: { tables: "6-8" } })).status).toBe(200);
     expect(await row()).toMatchObject({ tables: "6-8" });
+  });
+
+  it("stops ringing a staff phone once it is turned off (job 7, Dec 15: a removed phone kept its order alerts)", async () => {
+    const { cookie, mona } = await lockedPhone();
+    expect((await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie })).status).toBe(200);
+    const device = { endpoint: "https://push.example.test/front-phone", keys: { p256dh: "BKey_2", auth: "auth_2" } };
+    expect((await call(counter + "/pager-device", { body: device, cookie })).status).toBe(200);
+    const linked = await DB.prepare("SELECT page_id AS pageId, counter_lock_id AS lockId FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first<{ pageId: string; lockId: string }>();
+    expect(linked?.lockId).toBeTruthy();
+    // the owner's own phone on the same page, linked to no staff phone, keeps ringing throughout
+    await DB.prepare(`INSERT INTO pager_push_subscriptions (id,page_id,endpoint,p256dh,auth,created_at,updated_at) VALUES ('owner-sub',?,'https://push.example.test/owner','BKey_3','auth_3','now','now')`).bind(linked!.pageId).run();
+    // sendPager tries each phone (these test keys cannot be encrypted to, so a tried phone counts as failed, with no network)
+    const credentials = { publicKey: "x", privateKey: "x", subject: "mailto:test@example.test" };
+    const tried = async () => { pagerPublicKeyCacheBust(); const r = await sendPager(DB, linked!.pageId, { kind: "test" }, credentials, async () => new Response(null, { status: 201 })); return r.delivered + r.failed; };
+    expect(await tried()).toBe(2);
+    // a subscription left on a lock that was revoked before this fix is skipped, not rung
+    await DB.prepare("UPDATE counter_locks SET revoked_at='2026-12-15T09:00:00Z' WHERE id=?").bind(linked!.lockId).run();
+    expect(await tried()).toBe(1);
+    await DB.prepare("UPDATE counter_locks SET revoked_at=NULL WHERE id=?").bind(linked!.lockId).run();
+    // the owner turns the phone off: its subscription goes with it, the owner's own stays
+    const phones = (await json(await call(settings + "/settings"))).phones as Array<{ id: string }>;
+    expect((await call(settings + "/counter-phones/" + phones[0]!.id, { method: "DELETE" })).status).toBe(204);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first("n")).toBe(0);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE id='owner-sub'").first("n")).toBe(1);
+    expect(await tried()).toBe(1);
+  });
+
+  it("drops the phone's order alerts when cashier mode is left with a manager PIN", async () => {
+    const { cookie, omar } = await lockedPhone();
+    expect((await call(counter + "/sign-in", { body: { cashierId: omar, pin: "9876" }, cookie })).status).toBe(200);
+    const device = { endpoint: "https://push.example.test/leaving-phone", keys: { p256dh: "BKey_4", auth: "auth_4" } };
+    expect((await call(counter + "/pager-device", { body: device, cookie })).status).toBe(200);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first("n")).toBe(1);
+    expect((await call(counter + "/unlock", { body: { cashierId: omar, pin: "9876" }, cookie })).status).toBe(200);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM pager_push_subscriptions WHERE endpoint=?").bind(device.endpoint).first("n")).toBe(0);
   });
 
   it("stamps by phone with a gap between stamps, replays a double tap, and undoes only the latest stamp", async () => {
@@ -221,9 +398,46 @@ describe("loyalty stamps and cashier mode", () => {
     expect(await json(await call(counter + "/undo", { body: { phone, eventId: third.eventId }, cookie }))).toEqual({ error: "undo_unavailable" });
     // A move down to tier 3 leaves the phone in cashier mode, but its card actions wait for tier 4 again.
     await DB.prepare("UPDATE businesses SET plan_tier='T3'").run();
-    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "staffExtras", requiredTier: 4 });
+    expect(await json(await call(counter + "/lookup", { body: { phone }, cookie }))).toEqual({ error: "feature_not_entitled", feature: "loyalty", requiredTier: 4 });
     await DB.prepare("UPDATE businesses SET plan_tier='T4'").run();
     expect((await call(counter + "/lookup", { body: { phone }, cookie })).status).toBe(200);
+  });
+
+  it("a change of the stamps needed gives no free stamps: each card moves to the new number at its next real stamp (job 7 item 12)", async () => {
+    const { cookie, mona } = await lockedPhone({ stampsNeeded: 8, cooldownMinutes: 0 });
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    const base = { enabled: true, rewardEn: "A free drink", rewardAr: "مشروب مجاني", cooldownMinutes: 0, cashierDailyCap: 200 };
+    const put = async (stampsNeeded: number) => expect((await call(settings + "/settings", { method: "PUT", body: { ...base, stampsNeeded } })).status).toBe(200);
+    const other = "+20 109 876 5432";
+    const stamp = async (who: string, key: string) => (await json(await call(counter + "/stamp", { body: { phone: who, idempotencyKey: key }, cookie }))).card;
+    const look = async (who: string) => (await json(await call(counter + "/lookup", { body: { phone: who }, cookie }))).card;
+    for (let n = 1; n <= 8; n += 1) await stamp(phone, `round-a-${n}`);
+    for (let n = 1; n <= 7; n += 1) await stamp(other, `round-b-${n}`);
+    const rows = async () => (await DB.prepare("SELECT stamps,stamps_target,updated_at FROM loyalty_cards ORDER BY phone_last3").all()).results;
+    const before = await rows();
+    // 8 -> 6 -> 8 (the job 7 case): no card row is written and nobody gains a stamp.
+    await put(6);
+    expect(await rows()).toEqual(before);
+    expect(await look(phone)).toMatchObject({ stamps: 8, stampsNeeded: 8, rewardsReady: 1 });
+    expect(await look(other)).toMatchObject({ stamps: 7, stampsNeeded: 8, rewardsReady: 0 });
+    await put(8);
+    expect(await rows()).toEqual(before);
+    expect(await look(phone)).toMatchObject({ stamps: 8, stampsNeeded: 8, rewardsReady: 1 });
+    // Lowered to 6: 7 of 8 gets the free item with its next stamp (7 + 1 = 8: one free item and 2 toward the next).
+    await put(6);
+    const moved = await json(await call(counter + "/stamp", { body: { phone: other, idempotencyKey: "round-b-8" }, cookie }));
+    expect(moved.card).toMatchObject({ stamps: 8, stampsNeeded: 6, rewardsReady: 1 });
+    // Undoing that stamp puts the card back on 7 of 8, so an undone stamp gives no free item.
+    expect((await json(await call(counter + "/undo", { body: { phone: other, eventId: moved.eventId }, cookie }))).card).toMatchObject({ stamps: 7, stampsNeeded: 8, rewardsReady: 0 });
+    expect(await stamp(other, "round-b-9")).toMatchObject({ stamps: 8, stampsNeeded: 6, rewardsReady: 1 });
+    // Raised to 8: the free item earned under 6 stays, and its 2 toward the next carry over at the next stamp: 8 + 2 + 1.
+    await put(8);
+    expect(await look(other)).toMatchObject({ stamps: 8, stampsNeeded: 6, rewardsReady: 1 });
+    expect(await stamp(other, "round-b-10")).toMatchObject({ stamps: 11, stampsNeeded: 8, rewardsReady: 1 });
+    // A card still on an older number spends that number for its free item.
+    await put(5);
+    const redeemed = await json(await call(counter + "/redeem", { body: { phone, expectedRewardsRedeemed: 0, idempotencyKey: "round-redeem-1" }, cookie }));
+    expect(redeemed.card).toMatchObject({ stamps: 0, stampsNeeded: 8, rewardsReady: 0, rewardsRedeemed: 1 });
   });
 
   it("lets the owner set the undo window, and keeps it when an older app saves without it", async () => {
