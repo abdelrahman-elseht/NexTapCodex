@@ -44,6 +44,8 @@ for (const name of passes) {
   out(`Saved copy (data-saved-copy) / service worker controlling the page: cold ${count(cold, "savedCopy")} / ${count(cold, "swControlled")}, repeat ${count(repeat, "savedCopy")} / ${count(repeat, "swControlled")}.`);
   const photoLine = (l) => ["avif", "webp"].map((e) => `${e} ${l.bytes.images?.[e]?.count ?? 0} files ${kb(l.bytes.images?.[e]?.bytes ?? 0)}`).join(", ");
   for (const l of loads.loads.filter((x) => x.bytes && /^(cold|repeat) visit \d/.test(x.label))) out(`- Photos requested, ${l.label}: ${photoLine(l)}.`);
+  const wireLine = (w) => `avif ${w.avif.count} files ${kb(w.avif.bytes)}, webp ${w.webp.count} files ${kb(w.webp.bytes)}, all ${kb(w.total)}${w.avif.paths.length ? ` (avif: ${[...new Set(w.avif.paths)].slice(0, 8).join(", ")})` : ""}`;
+  for (const l of loads.loads.filter((x) => x.wire)) out(`- On the wire (page and service worker), ${l.label}: ${wireLine(l.wire)}.`);
   const journeyNet = read(`${name}/network.json`);
   if (journeyNet?.images) out(`- Photos requested, whole journey: ${photoLine({ bytes: journeyNet })}.`);
   const first = loads.loads.find((x) => x.firstTaps);

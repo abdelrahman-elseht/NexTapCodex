@@ -89,7 +89,22 @@ function bytesSummary(finished) {
   return { total: finished.reduce((s, r) => s + r.encoded, 0), count: finished.length, byType, images, largest: finished.slice().sort((a, b) => b.encoded - a.encoded).slice(0, 12).map((r) => ({ path: r.path, type: r.type, bytes: r.encoded, br: r.enc === "br", cache: r.cache })) };
 }
 
+// What crossed the wire since the last read (prod-like-proxy.mjs /__perf/wire): the page's and the service worker's
+// requests alike, by photo type. A photo the browser took from its own cache never reaches the proxy.
+async function wireSince() {
+  const rows = await (await fetch(new URL("/__perf/wire", SITE))).json();
+  const out = { total: 0, count: rows.length, avif: { count: 0, bytes: 0, paths: [] }, webp: { count: 0, bytes: 0 } };
+  for (const r of rows) {
+    out.total += r.bytes;
+    const ext = /\.(avif|webp)$/.exec(r.path)?.[1];
+    if (ext) { out[ext].count += 1; out[ext].bytes += r.bytes; }
+    if (ext === "avif") out.avif.paths.push(r.path);
+  }
+  return out;
+}
+
 async function measureLoad(page, network, label, started) {
+  await wireSince();
   await page.goto(SITE, { waitUntil: "load", timeout: 240_000 });
   const loadWall = Date.now() - started;
   await waitIntroDone(page);
@@ -97,7 +112,7 @@ async function measureLoad(page, network, label, started) {
   await page.waitForFunction(() => window.__perf && window.__perf.ready.catalogCards, undefined, { timeout: 90_000, polling: 500 }).catch(() => {});
   await page.waitForTimeout(6000);
   const metrics = await page.evaluate(loadMetrics);
-  const result = { label, loadWallMs: loadWall, introDoneWallMs: introDoneWall, ...metrics, bytes: bytesSummary(network.finished) };
+  const result = { label, loadWallMs: loadWall, introDoneWallMs: introDoneWall, ...metrics, bytes: bytesSummary(network.finished), wire: await wireSince() };
   log(`${label}: LCP ${metrics.lcp} FCP ${metrics.fcp} CLS ${metrics.cls} TBT ${metrics.tbt} bytes ${result.bytes.total} intro-done ${introDoneWall}ms`);
   return result;
 }
@@ -113,6 +128,9 @@ test("loads: cold first visit and repeat visit", async ({ browser }) => {
     network.finished.length = 0;
     const repeat = await measureLoad(page, network, `repeat visit ${i}`, Date.now());
     loads.push(cold, repeat);
+    // With twins: the service worker saves the menu photos for offline 8 s after its warm-up (sw.js PHOTO_DELAY_MS), so
+    // wait and count what it downloaded after the visits too.
+    if (twins) { await page.waitForTimeout(20_000); loads.push({ label: `after visit ${i} (service worker saving)`, wire: await wireSince() }); }
     void cdp;
     await context.close();
   }
