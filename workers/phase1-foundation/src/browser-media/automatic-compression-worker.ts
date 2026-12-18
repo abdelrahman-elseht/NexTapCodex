@@ -12,7 +12,9 @@ type Rendition = { buffer: ArrayBuffer; width: number; height: number; quality: 
 /** The WebP twin of an AVIF slot file: same pixels, at most the slot's cap (owner decision 2026-12-18, see searchWebpTwin). */
 type Twin = { buffer: ArrayBuffer; quality: number; ssim: number };
 // "photo": one slot file from the owner's crop. "single": the shared upload path (no crop, optional focus point).
-type Request = { type: "single" | "photo"; file: File; slot: PhotoSlot; kind?: Kind; focus?: Focus; crop?: CropRect };
+// "webp-twin": the WebP twin of a slot file already made as AVIF, from the same file, slot, crop and focus point (asked for
+// once that AVIF's upload has started, so the owner never waits for it: owner decision 2026-12-18).
+type Request = { type: "single" | "photo" | "webp-twin"; file: File; slot: PhotoSlot; kind?: Kind; focus?: Focus; crop?: CropRect };
 type Candidate = Rendition;
 type Trial = QualityTrial<ArrayBuffer>;
 let encoderPromise: Promise<typeof encodeAvif> | undefined;
@@ -29,8 +31,12 @@ worker.onmessage = async (event: MessageEvent<Request | File>) => {
       const reference = cropAndResize(bitmap, width, height, request.focus, request.crop);
       const kind = request.kind ?? policy.kind;
       const cap = photoSlotByteCap(request.slot);
-      // Started now so its canvas encodes overlap the AVIF search; used only when the slot file ends up AVIF.
-      const twin = request.type === "photo" ? searchWebpTwin(reference, cap).catch(() => undefined) : undefined;
+      if (request.type === "webp-twin") {
+        // No twin (quality 10 over the cap, or no WebP encoder here) is an answer too: the photo stays AVIF-only.
+        const twin = await searchWebpTwin(reference, cap).catch(() => undefined);
+        worker.postMessage({ type: "twin", ...(twin ?? {}) }, twin ? [twin.buffer] : []);
+        return;
+      }
       let selected: Candidate | undefined;
       // The speed-6 files of the second search, kept so the rescue search does not encode them again.
       const speed6: Trial[] = [];
@@ -46,9 +52,7 @@ worker.onmessage = async (event: MessageEvent<Request | File>) => {
       if (!selected) throw Object.assign(new Error("No eligible rendition. Crop or replace this image."), { code: "no_fit" });
       // The blurred preview comes from the same decoded pixels; a browser that cannot make one sends none (never blocks the photo).
       const preview = await makeBlurPreview(reference).catch(() => undefined);
-      const fallback = selected.format === "image/avif" ? await twin : undefined;
-      worker.postMessage({ type: "complete", ...selected, ...(preview ? { preview } : {}), ...(fallback ? { fallback } : {}) },
-        [selected.buffer, ...(fallback ? [fallback.buffer] : [])]);
+      worker.postMessage({ type: "complete", ...selected, ...(preview ? { preview } : {}) }, [selected.buffer]);
     } finally { bitmap.close(); }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Image compression failed. Try a different image.";
@@ -125,7 +129,7 @@ async function searchWebp(reference: ImageData, cap: number): Promise<Candidate 
  * The WebP twin of an AVIF slot file (owner decision 2026-12-18): the guest page shows it only on phones that cannot show
  * AVIF (iOS 15 and older, old Android browsers). The browser's own WebP encoder (OffscreenCanvas), qualities 10 to 90 in
  * steps of 5: the smallest file that reaches SSIM 0.95 within the slot's cap, else the best one that fits. None when even
- * quality 10 is over the cap or the browser cannot encode WebP; the photo then uploads without a twin.
+ * quality 10 is over the cap or the browser cannot encode WebP; the photo then stays AVIF-only.
  */
 export async function searchWebpTwin(reference: ImageData, cap: number): Promise<Twin | undefined> {
   const canvas = new OffscreenCanvas(reference.width, reference.height);

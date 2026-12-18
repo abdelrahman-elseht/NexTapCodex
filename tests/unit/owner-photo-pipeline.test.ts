@@ -13,7 +13,7 @@ import { evidenceRoot, samplePhotoFolder } from "../fixtures/photo-samples/paths
 import { structuralSimilarity } from "../../workers/phase1-foundation/src/browser-media/compress-for-upload";
 
 type Raster = { width: number; height: number; data: Uint8ClampedArray };
-type WorkerReply = { type: string; buffer?: ArrayBuffer; width?: number; height?: number; quality?: number; format?: string; degraded?: boolean; code?: string; message?: string; fallback?: { buffer: ArrayBuffer; quality: number; ssim: number }; renditions?: Array<{ buffer: ArrayBuffer; width: number; height: number; format: string }> };
+type WorkerReply = { type: string; buffer?: ArrayBuffer; width?: number; height?: number; quality?: number; format?: string; degraded?: boolean; code?: string; message?: string; ssim?: number; renditions?: Array<{ buffer: ArrayBuffer; width: number; height: number; format: string }> };
 
 const hooks = vi.hoisted(() => ({
   failEncode: false,
@@ -231,27 +231,25 @@ describe("owner photo pipeline through the real worker", () => {
     expect(alphaAt(80, 112)).toBeGreaterThan(223);
   });
 
-  it("sends an owner slot photo's WebP twin with its AVIF: same size, within the slot's cap (owner decision 2026-12-18)", async () => {
+  it("makes an owner slot photo's WebP twin on its own request: same size, within the slot's cap (owner decision 2026-12-18)", async () => {
     const file = asFile(new Uint8Array(await readFile(join(assetFolder, "coffee.png"))), "coffee.png", "image/png");
     const reply = await runWorker({ type: "photo", file, slot: "catalog" });
-
     expect(reply.format).toBe("image/avif");
-    expect(reply.fallback).toBeDefined();
-    const twin = await sharp(Buffer.from(reply.fallback!.buffer)).metadata();
-    expect(twin).toMatchObject({ format: "webp", width: PHOTO_SLOT_PIXELS.catalog.width, height: PHOTO_SLOT_PIXELS.catalog.height });
-    expect(reply.fallback!.buffer.byteLength).toBeLessThanOrEqual(PHOTO_SLOT_POLICY.catalog.capKiB * 1024);
-    expect(reply.fallback!.quality % 5).toBe(0);
-    expect(reply.fallback!.ssim).toBeGreaterThan(0.9);
+    // The slot file comes alone: the owner never waits for its twin (compress-for-upload.ts sendWebpTwinsAfter).
+    expect(reply).not.toHaveProperty("fallback");
+    const twin = await runWorker({ type: "webp-twin", file, slot: "catalog" });
+    expect(twin.type).toBe("twin");
+    const meta = await sharp(Buffer.from(twin.buffer!)).metadata();
+    expect(meta).toMatchObject({ format: "webp", width: PHOTO_SLOT_PIXELS.catalog.width, height: PHOTO_SLOT_PIXELS.catalog.height });
+    expect(twin.buffer!.byteLength).toBeLessThanOrEqual(PHOTO_SLOT_POLICY.catalog.capKiB * 1024);
+    expect(twin.quality! % 5).toBe(0);
+    expect(twin.ssim).toBeGreaterThan(0.9);
   });
 
-  it("sends no twin when the slot file itself is the WebP fallback, nor for the shared single-file path", async () => {
+  it("answers a twin request with no file when the browser cannot encode WebP", async () => {
     const file = asFile(new Uint8Array(await readFile(join(assetFolder, "coffee.png"))), "coffee.png", "image/png");
-    hooks.failEncode = true;
-    const fallback = await runWorker({ type: "photo", file, slot: "gallery" });
-    expect(fallback.format).toBe("image/webp");
-    expect(fallback).not.toHaveProperty("fallback");
-    hooks.failEncode = false;
-    expect(await runWorker({ type: "single", file, slot: "gallery" })).not.toHaveProperty("fallback");
+    hooks.noWebp = true;
+    expect(await runWorker({ type: "webp-twin", file, slot: "gallery" })).toEqual({ type: "twin" });
   });
 
   it("falls back to WebP within the same cap and SSIM 0.95 when the AVIF encoder fails on init", async () => {
@@ -420,42 +418,4 @@ describe("owner photo slot measurement through the real worker", () => {
     // Every slot runs once per photo.
     expect(total).toBe(photos.length * Object.keys(PHOTO_SLOT_POLICY).length);
   }, 900_000);
-
-  // The owner-side cost of the WebP twin (owner decision 2026-12-18), on demand: NEXTAP_TWIN_COST=1. Each photo and slot runs
-  // the worker with the twin (WebP encodes overlapping the AVIF search) and without (the canvas cannot encode WebP), in
-  // alternating order, and records both times and the twin's size and SSIM next to the AVIF's. Node stands in for the
-  // browser: AVIF is the same WebAssembly encoder, WebP is libwebp through sharp (the browser canvas uses libwebp too).
-  // Writes twin-cost.tsv to the evidence folder (copy kept in tests/fixtures/photo-samples/measurements/).
-  it.runIf(process.env.NEXTAP_TWIN_COST === "1")("measures the WebP twin's extra time and size on every slot and sample photo", async () => {
-    const pngNames = (await readdir(assetFolder)).filter((name) => name.endsWith(".png")).sort();
-    const rows = ["slot\tphoto\tavifBytes\tavifSSIM\tdegraded\tmsWithout\tmsWith\textraPct\twebpBytes\twebpQ\twebpSSIM\twebpOverAvif"];
-    const timed = async (file: File, slot: PhotoSlot, noWebp: boolean) => {
-      hooks.noWebp = noWebp;
-      const started = performance.now();
-      const reply = await runWorker({ type: "photo", file, slot });
-      return { reply, ms: performance.now() - started };
-    };
-    let order = 0;
-    for (const slot of Object.keys(PHOTO_SLOT_POLICY) as PhotoSlot[]) {
-      for (const name of pngNames) {
-        const file = asFile(new Uint8Array(await readFile(join(assetFolder, name))), name, "image/png");
-        const first = order++ % 2 === 0;
-        const a = await timed(file, slot, first);
-        const b = await timed(file, slot, !first);
-        const without = first ? a : b;
-        const withTwin = first ? b : a;
-        const reply = withTwin.reply;
-        if (reply.type !== "complete") { rows.push(`${slot}\t${name}\t${reply.code}`); continue; }
-        const reference = await referenceFor(file, slot);
-        const avifSsim = structuralSimilarity(reference as unknown as ImageData, await decodedOf(reply.buffer!) as unknown as ImageData);
-        const twin = reply.fallback;
-        rows.push([slot, name, reply.buffer!.byteLength, avifSsim.toFixed(4), reply.degraded ? "yes" : "no", Math.round(without.ms), Math.round(withTwin.ms),
-          (100 * (withTwin.ms - without.ms) / without.ms).toFixed(1), twin?.buffer.byteLength ?? "none", twin?.quality ?? "-", twin ? twin.ssim.toFixed(4) : "-",
-          twin ? (twin.buffer.byteLength / reply.buffer!.byteLength).toFixed(2) : "-"].join("\t"));
-      }
-    }
-    await mkdir(evidenceFolder, { recursive: true });
-    await writeFile(join(evidenceFolder, "twin-cost.tsv"), `${rows.join("\n")}\n`, "utf8");
-    expect(rows.length).toBe(1 + pngNames.length * Object.keys(PHOTO_SLOT_POLICY).length);
-  }, 3_600_000);
 });

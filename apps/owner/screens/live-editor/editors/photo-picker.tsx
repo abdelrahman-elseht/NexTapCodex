@@ -2,8 +2,8 @@
 // Excludes card layout and the media screen (screens/media.tsx); uses the owner media endpoints and upload preparation.
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
-import { ownerGet, ownerPath, ownerRequest, ownerRequestErrorCode } from "@/apps/owner/api";
-import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, photoUploadForm, prepareOwnerPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
+import { ownerGet, ownerPath, ownerRequestErrorCode } from "@/apps/owner/api";
+import { COMPANION_SLOTS, OwnerMediaUploadError, PHOTO_SLOT_PIXELS, prepareOwnerPhoto, uploadPreparedPhoto, type PhotoSlot } from "@/apps/owner/media-upload";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
 import { cn } from "@/apps/shared/utils";
@@ -161,11 +161,7 @@ export function PhotoPicker({ ctx, label, image, alt, slot, onChange, libraryLab
     try {
       const prepared = await prepareOwnerPhoto(file, slot, crop, windowCrop);
       setMessage(pick(locale, "Uploading photo…", "جارٍ رفع الصورة…"));
-      const payload = photoUploadForm(prepared);
-      const created = await ownerRequest<LibraryAsset>(ownerPath(ctx.businessId, ctx.pageId, "/media"), {
-        method: "POST",
-        body: payload,
-      });
+      const created = await uploadPreparedPhoto<LibraryAsset>(ctx.businessId, ctx.pageId, prepared);
       markFreshUpload(created.id);
       // The editor was closed while this uploaded: nothing will use the photo, so don't keep it.
       if (!mounted.current) { void removeFreshUploads(ctx.businessId, ctx.pageId, [created.id]); return; }

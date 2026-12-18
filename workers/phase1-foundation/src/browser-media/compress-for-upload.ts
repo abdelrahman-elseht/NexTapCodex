@@ -8,7 +8,9 @@ type CompressedImage = {
 };
 
 export type CompressionResponse =
-  | { type: "complete"; buffer: ArrayBuffer; width: number; height: number; quality: number; format?: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim?: number; preview?: string; fallback?: { buffer: ArrayBuffer; quality: number; ssim: number } }
+  | { type: "complete"; buffer: ArrayBuffer; width: number; height: number; quality: number; format?: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; ssim?: number; preview?: string }
+  // The answer to a "webp-twin" request: no buffer when no WebP fits the slot's cap or the browser cannot encode WebP.
+  | { type: "twin"; buffer?: ArrayBuffer; quality?: number; ssim?: number }
   | { type: "error"; message: string; code?: "no_fit" };
 
 import { PHOTO_SLOT_PIXELS, companionSlotOf, photoSlotByteCap, photoSlotRescueCap, type PhotoSlot } from "../domain/media-slots";
@@ -17,9 +19,8 @@ export { COMPANION_SLOTS, PHOTO_SLOT_PIXELS, type PhotoSlot } from "../domain/me
 
 type Crop = { x: number; y: number; w: number; h: number };
 export type PhotoRendition = { blob: Blob; fileName: string; width: number; height: number; quality: number; contentType: "image/avif" | "image/webp" | "image/jpeg" | "image/png"; /** Blurred preview data URI (blur-preview.ts); absent when the browser made none. */ preview?: string;
-  /** The WebP twin of an AVIF file (same pixels, at most the slot's cap) for guests whose phones cannot show AVIF; absent when
-   *  the file is not AVIF or the browser made none (automatic-compression-worker.ts searchWebpTwin). */
-  fallback?: { blob: Blob; fileName: string; quality: number } };
+  /** What the WebP twin of an AVIF file is made from, later (sendWebpTwinsAfter); absent when the file is not AVIF. */
+  twinSource?: { file: File; slot: PhotoSlot; crop?: Crop; focus?: { x: number; y: number } } };
 // companion is the second file cut from the same source: a product photo's item-window file (slot "catalog") and a logo's
 // larger logo-view file (slot "logo"). Other slots have none. share is the JPEG copy of a cover or logo for link previews
 // (share-image.ts); absent for other slots or when the browser could not make it (the photo uploads without it).
@@ -47,16 +48,15 @@ export async function preparePhoto(file: File, slot: PhotoSlot, crop?: Crop, win
   return { photo, companion, ...(share ? { share } : {}), slot };
 }
 
-/** The upload form of a prepared photo (routes/owner-media.ts): the slot file, its companion and their WebP twins, the
- *  blurred preview and the cover's or logo's JPEG share copy (WhatsApp shows no AVIF or WebP). Absent parts are left out. */
+/** The upload form of a prepared photo (routes/owner-media.ts): the slot file, its companion, the blurred preview and the
+ *  cover's or logo's JPEG share copy (WhatsApp shows no AVIF or WebP). Absent parts are left out. The WebP twins follow in
+ *  their own requests (sendWebpTwinsAfter). */
 export function photoUploadForm(prepared: PreparedPhoto): FormData {
   const form = new FormData();
   form.set("slot", prepared.slot);
   form.set("photo", prepared.photo.blob, prepared.photo.fileName);
   if (prepared.photo.preview) form.set("preview", prepared.photo.preview);
-  if (prepared.photo.fallback) form.set("photoWebp", prepared.photo.fallback.blob, prepared.photo.fallback.fileName);
   if (prepared.companion) form.set("companion", prepared.companion.blob, prepared.companion.fileName);
-  if (prepared.companion?.fallback) form.set("companionWebp", prepared.companion.fallback.blob, prepared.companion.fallback.fileName);
   if (prepared.share) form.set("share", prepared.share.blob, prepared.share.fileName);
   return form;
 }
@@ -110,16 +110,58 @@ async function slotRendition(file: File, slot: PhotoSlot, crop?: Crop, focus?: {
       width: value.width, height: value.height, quality: value.quality, contentType: format,
       ...(value.preview ? { preview: value.preview } : {}),
     };
-    const twin = value.fallback;
-    // A twin that is not what the worker promises is left out: the photo still uploads, guests on old phones just miss it.
-    if (format === "image/avif" && twin?.buffer instanceof ArrayBuffer && twin.buffer.byteLength > 0 && twin.buffer.byteLength <= photoSlotByteCap(slot)) {
-      rendition.fallback = { blob: new Blob([twin.buffer], { type: "image/webp" }), fileName: rendition.fileName.replace(/\.avif$/, ".webp"), quality: twin.quality };
-    }
+    if (format === "image/avif") rendition.twinSource = { file, slot, ...(crop ? { crop } : {}), ...(focus ? { focus } : {}) };
     // Up to the rescue size: only a photo that cannot reach the quality floor within the slot's cap goes above the cap.
     if (rendition.blob.size === 0 || rendition.blob.size > photoSlotRescueCap(slot) || rendition.width !== size.width || rendition.height !== size.height) {
       throw new Error("Photo rendition failed its size or dimensions check.");
     }
     return rendition;
+  } finally { if (reusable) returnWorker(worker); else worker.terminate(); }
+}
+
+/**
+ * The WebP twins of a prepared photo (owner decision 2026-12-18): guests whose phones cannot show AVIF get them. Called
+ * once the AVIF upload has been sent, so the owner waits exactly as long as for the AVIF alone: the twins are encoded in
+ * workers while that upload travels, then each goes to its own file through send (routes/owner-media.ts, POST
+ * /media/:assetId/webp). Never fails: a twin that cannot be made or sent, a failed upload or a closed page leaves the photo
+ * AVIF-only, with nothing shown to the owner. Resolves with the number of twins sent.
+ */
+export async function sendWebpTwinsAfter(prepared: PreparedPhoto, uploading: Promise<{ id: string; companionAssetId?: string | null }>,
+  send: (assetId: string, slot: PhotoSlot, webp: Blob) => Promise<unknown>): Promise<number> {
+  const twins = Promise.all([prepared.photo, prepared.companion].map((rendition) => rendition ? webpTwinOf(rendition).catch(() => undefined) : undefined));
+  const uploaded = await uploading.catch(() => undefined);
+  if (!uploaded) return 0;
+  const [photoTwin, companionTwin] = await twins;
+  const parts = [
+    { assetId: uploaded.id, slot: prepared.photo.twinSource?.slot, webp: photoTwin },
+    { assetId: uploaded.companionAssetId, slot: prepared.companion?.twinSource?.slot, webp: companionTwin },
+  ];
+  let sent = 0;
+  for (const { assetId, slot, webp } of parts) {
+    if (!assetId || !slot || !webp) continue;
+    if (await send(assetId, slot, webp).then(() => true, () => false)) sent += 1;
+  }
+  return sent;
+}
+
+/** One rendition's WebP twin from its worker (automatic-compression-worker.ts "webp-twin"), or undefined when none fits. */
+async function webpTwinOf(rendition: PhotoRendition): Promise<Blob | undefined> {
+  const source = rendition.twinSource;
+  if (!source) return undefined;
+  const worker = takeWorker();
+  let reusable = false;
+  try {
+    const buffer = await new Promise<ArrayBuffer | undefined>((resolve, reject) => {
+      worker.onmessage = (event: MessageEvent<CompressionResponse>) => {
+        reusable = event.data?.type === "twin" || event.data?.type === "error";
+        resolve(event.data?.type === "twin" && event.data.buffer instanceof ArrayBuffer ? event.data.buffer : undefined);
+      };
+      worker.onerror = () => reject(new Error("WebP twin could not run."));
+      worker.onmessageerror = () => reject(new Error("WebP twin data could not be read."));
+      worker.postMessage({ type: "webp-twin", ...source });
+    });
+    // A twin that is not what the worker promises is left out: guests on old phones just miss it.
+    return buffer && buffer.byteLength > 0 && buffer.byteLength <= photoSlotByteCap(source.slot) ? new Blob([buffer], { type: "image/webp" }) : undefined;
   } finally { if (reusable) returnWorker(worker); else worker.terminate(); }
 }
 

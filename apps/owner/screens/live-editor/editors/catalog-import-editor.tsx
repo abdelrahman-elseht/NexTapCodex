@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { Input } from "@/apps/shared/components/ui/input";
-import { ownerPath, ownerRequest } from "@/apps/owner/api";
-import { photoUploadForm, prepareOwnerPhoto } from "@/apps/owner/media-upload";
+import { prepareOwnerPhoto, uploadPreparedPhoto } from "@/apps/owner/media-upload";
 import {
   assignPhoto, attachPhotoAssets, categoriesWithImported, matchPhotos, parseCsvCells, previewImport, rowsFromCells, saveImportBatches, searchProducts,
   templateCsv, templateRows, type ImportPreviewRow, type PhotoPick,
@@ -150,8 +149,7 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel }: Props) {
   async function uploadProductPhoto(file: File): Promise<string> {
     // Imported photos get no crop step: the card and the item window are cut around the centre of each photo.
     const prepared = await prepareOwnerPhoto(file, "catalog");
-    const body = photoUploadForm(prepared);
-    const asset = await ownerRequest<{ id: string }>(ownerPath(ctx.businessId, ctx.pageId, "/media"), { method: "POST", body });
+    const asset = await uploadPreparedPhoto<{ id: string; companionAssetId?: string | null }>(ctx.businessId, ctx.pageId, prepared);
     return asset.id;
   }
 
