@@ -256,3 +256,14 @@ Staging facts (read-only check, 2026-12-18):
 
 - 2026-12-18: staging hostname `staging.nextap.services` (owner approved): script `scripts/ops/staging-hostname.mjs`, workflow `staging-hostname.yml`. First run is `status` (read-only apart from a 1-hour temporary token it deletes).
 - 2026-12-18: owner approved `add` (incl. removing the old Vercel CNAME); run from the demo branch.
+
+## Perf round 2 (2026-12-18, cloud thread)
+
+- `j10-perf` = 0ec21c1 (fast-forward to `j10-perf-photos`, which contains `j10-perf-avifdl`). Details and numbers:
+  `docs/runbooks/continuation-prompt-cloud.md` (Perf round 2, NEXT 2).
+- AVIF: phones without AVIF now download no AVIF photo for offline or on a first visit (proof on GitHub, wire log).
+- Offline photos wait until the page's own photos have arrived (`page-photos-done`); page photo order unchanged.
+- Gates at 0ec21c1: tsc, eslint, architecture, docs, file budget, encoding, stories; customer-view 10/10 (services.js
+  787/791, catalog.js 13072/13271); unit Vitest all pass except the browser-only file; the 3 browser Vitest files pass on
+  GitHub (6203a30).
+- Open owner decision: decode.js budget 417 -> 429 B so an AVIF without a twin is not downloaded 3 times on old iPhones.
