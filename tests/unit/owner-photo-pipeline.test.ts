@@ -17,6 +17,8 @@ type WorkerReply = { type: string; buffer?: ArrayBuffer; width?: number; height?
 
 const hooks = vi.hoisted(() => ({
   failEncode: false,
+  // The browser cannot encode WebP: the canvas answers PNG, as an old browser does (the twin search then gives up at once).
+  noWebp: false,
   encodeOptions: [] as Array<Record<string, unknown>>,
 }));
 
@@ -82,6 +84,7 @@ class PolyfillCanvas {
   }
   getContext(): PolyfillContext { return new PolyfillContext(this); }
   async convertToBlob(options: { type?: string; quality?: number }): Promise<Blob> {
+    if (hooks.noWebp) return new Blob([new Uint8Array(8)], { type: "image/png" });
     const encoded = await sharp(Buffer.from(this.store.data.buffer), { raw: { width: this.width, height: this.height, channels: 4 } })
       .webp({ quality: Math.round((options.quality ?? 0.8) * 100) }).toBuffer();
     return new Blob([new Uint8Array(encoded)], { type: "image/webp" });
@@ -146,6 +149,7 @@ afterAll(() => {
 
 beforeEach(() => {
   hooks.failEncode = false;
+  hooks.noWebp = false;
   hooks.encodeOptions.length = 0;
 });
 
@@ -416,4 +420,42 @@ describe("owner photo slot measurement through the real worker", () => {
     // Every slot runs once per photo.
     expect(total).toBe(photos.length * Object.keys(PHOTO_SLOT_POLICY).length);
   }, 900_000);
+
+  // The owner-side cost of the WebP twin (owner decision 2026-12-18), on demand: NEXTAP_TWIN_COST=1. Each photo and slot runs
+  // the worker with the twin (WebP encodes overlapping the AVIF search) and without (the canvas cannot encode WebP), in
+  // alternating order, and records both times and the twin's size and SSIM next to the AVIF's. Node stands in for the
+  // browser: AVIF is the same WebAssembly encoder, WebP is libwebp through sharp (the browser canvas uses libwebp too).
+  // Writes twin-cost.tsv to the evidence folder (copy kept in tests/fixtures/photo-samples/measurements/).
+  it.runIf(process.env.NEXTAP_TWIN_COST === "1")("measures the WebP twin's extra time and size on every slot and sample photo", async () => {
+    const pngNames = (await readdir(assetFolder)).filter((name) => name.endsWith(".png")).sort();
+    const rows = ["slot\tphoto\tavifBytes\tavifSSIM\tdegraded\tmsWithout\tmsWith\textraPct\twebpBytes\twebpQ\twebpSSIM\twebpOverAvif"];
+    const timed = async (file: File, slot: PhotoSlot, noWebp: boolean) => {
+      hooks.noWebp = noWebp;
+      const started = performance.now();
+      const reply = await runWorker({ type: "photo", file, slot });
+      return { reply, ms: performance.now() - started };
+    };
+    let order = 0;
+    for (const slot of Object.keys(PHOTO_SLOT_POLICY) as PhotoSlot[]) {
+      for (const name of pngNames) {
+        const file = asFile(new Uint8Array(await readFile(join(assetFolder, name))), name, "image/png");
+        const first = order++ % 2 === 0;
+        const a = await timed(file, slot, first);
+        const b = await timed(file, slot, !first);
+        const without = first ? a : b;
+        const withTwin = first ? b : a;
+        const reply = withTwin.reply;
+        if (reply.type !== "complete") { rows.push(`${slot}\t${name}\t${reply.code}`); continue; }
+        const reference = await referenceFor(file, slot);
+        const avifSsim = structuralSimilarity(reference as unknown as ImageData, await decodedOf(reply.buffer!) as unknown as ImageData);
+        const twin = reply.fallback;
+        rows.push([slot, name, reply.buffer!.byteLength, avifSsim.toFixed(4), reply.degraded ? "yes" : "no", Math.round(without.ms), Math.round(withTwin.ms),
+          (100 * (withTwin.ms - without.ms) / without.ms).toFixed(1), twin?.buffer.byteLength ?? "none", twin?.quality ?? "-", twin ? twin.ssim.toFixed(4) : "-",
+          twin ? (twin.buffer.byteLength / reply.buffer!.byteLength).toFixed(2) : "-"].join("\t"));
+      }
+    }
+    await mkdir(evidenceFolder, { recursive: true });
+    await writeFile(join(evidenceFolder, "twin-cost.tsv"), `${rows.join("\n")}\n`, "utf8");
+    expect(rows.length).toBe(1 + pngNames.length * Object.keys(PHOTO_SLOT_POLICY).length);
+  }, 3_600_000);
 });
