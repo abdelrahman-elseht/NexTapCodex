@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 interface Routing {
   classify(method: string, pathname: string): string;
   fresh(fetchTime: number, now: number): boolean;
-  decision(input: { method: string; pathname: string; online: boolean; fetchTime: number; now: number }): { strategy: string; cachedFresh?: boolean; timeoutMs?: number };
+  decision(input: { method: string; pathname: string; online: boolean; fetchTime: number; now: number; navigate?: boolean }): { strategy: string; cachedFresh?: boolean; timeoutMs?: number };
   shouldPurgeProfile(pathname: string, status: number): boolean;
   purgePaths(paths: string[], slug: string, catalogPageId: string): string[];
   catalogWarmupPaths(html: string, pageUrl: string): string[];
@@ -50,6 +50,11 @@ describe("public service-worker routing", () => {
     expect(routing.classify("GET", "/profile-assets/waiter.js")).toBe("stable");
     expect(routing.classify("GET", "/b/cafe/waiter/x")).toBe("pass");
     expect(routing.classify("GET", "/b/cafe/waiters")).toBe("pass");
+    // the free-item page (its card token is in the fragment, never in the path) and the templates' hashed heading fonts
+    expect(routing.classify("GET", "/b/cafe/free")).toBe("profile");
+    expect(routing.classify("GET", "/b/cafe/free/x")).toBe("pass");
+    expect(routing.classify("GET", "/profile-assets/fonts/templates/neon-latin.bd7c4e848600c175.woff2")).toBe("immutable");
+    expect(routing.classify("GET", "/profile-assets/fonts/templates/neon-latin.woff2")).toBe("pass");
     for (const path of ["/owner", "/staff", "/admin", "/api/profile", "/local/preview/other", "/profile-assets/site/../x.js"]) {
       expect(routing.classify("GET", path)).toBe("pass");
     }
@@ -106,7 +111,14 @@ describe("public service-worker routing", () => {
     const now = 1_000_000_000;
     expect(routing.decision({ method: "GET", pathname: "/b/cafe/", online: false, fetchTime: now - 1000, now }))
       .toMatchObject({ strategy: "offline-first", cachedFresh: true });
+    // online: a page open answers from a fresh saved copy at once (owner, 2026-12-18); with no fresh copy, or when the
+    // page's own script reads it, the network answers, with no time limit (a slow line is not offline)
     expect(routing.decision({ method: "GET", pathname: "/b/cafe/", online: true, fetchTime: now - 1000, now }))
-      .toMatchObject({ strategy: "network-first", timeoutMs: 3000 });
+      .toMatchObject({ strategy: "saved-first", cachedFresh: true });
+    expect(routing.decision({ method: "GET", pathname: "/b/cafe/", online: true, fetchTime: now - 1000, now, navigate: false }))
+      .toMatchObject({ strategy: "network-first" });
+    expect(routing.decision({ method: "GET", pathname: "/b/cafe/", online: true, fetchTime: Number.NaN, now }))
+      .toMatchObject({ strategy: "network-first", cachedFresh: false });
+    expect(routing.decision({ method: "GET", pathname: "/b/cafe/", online: true, fetchTime: Number.NaN, now }).timeoutMs).toBeUndefined();
   });
 });

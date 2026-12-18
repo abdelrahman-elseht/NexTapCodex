@@ -1,7 +1,11 @@
-/* global importScripts, self, caches, profileSwRouting, Headers, Response, URL, AbortController, fetch, Request, setTimeout, clearTimeout, console */
+/* global importScripts, self, caches, profileSwRouting, Headers, Response, URL, fetch, Request, setTimeout, console */
 // Owns offline caching for published public profiles only; all private and application routes pass through.
 importScripts("/profile-assets/profile-sw-routing.js");
 
+// The content hash of this file and its routing script (scripts/stamp-sw-version.mjs; a unit test keeps it current). A
+// deploy that changes either changes these bytes, so a phone's installed worker sees a new sw.js at its next update check
+// and runs the new routing. The saved copies keep their cache: a new worker drops only what its routing no longer keeps.
+self.nextapSwVersion = "dc5c0c69f2e319df";
 const cacheName = "nextap-public-v1";
 const cachePrefix = "nextap-public-";
 
@@ -9,6 +13,10 @@ self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()))
 self.addEventListener("activate", (event) => event.waitUntil((async () => {
   const names = await caches.keys();
   await Promise.all(names.filter((name) => name.startsWith(cachePrefix) && name !== cacheName).map((name) => caches.delete(name)));
+  const cache = await caches.open(cacheName);
+  await Promise.all((await cache.keys())
+    .filter((request) => profileSwRouting.classify("GET", new URL(request.url).pathname) === "pass")
+    .map((request) => cache.delete(request)));
   await self.clients.claim();
 })()));
 
@@ -23,10 +31,12 @@ async function storedProfile(cache, request) {
   return response;
 }
 
-function withFetchTime(response) {
+function withFetchTime(html, response) {
   const headers = new Headers(response.headers);
   headers.set("x-profile-fetched-at", String(Date.now()));
-  return response.arrayBuffer().then((body) => new Response(body, { status: response.status, statusText: response.statusText, headers }));
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+  return new Response(html, { status: response.status, statusText: response.statusText, headers });
 }
 
 async function trimProfiles(cache) {
@@ -72,6 +82,8 @@ async function cacheSharedResource(cache, url) {
   const type = profileSwRouting.classify("GET", pathname);
   if (type === "pass") return;
   const request = new Request(url);
+  // A file named by its content, already saved, is the same file: not fetched again on each visit.
+  if ((type === "immutable" || pathname.startsWith("/media/")) && await cache.match(request)) return;
   const response = await fetch(new Request(request, { cache: httpCacheMode(type, pathname) }));
   if (!response.ok) return;
   await cache.put(request, response.clone());
@@ -118,7 +130,9 @@ async function cacheOfflineExtras(cache, html, pageUrl) {
   await Promise.all([next(), next()]);
 }
 
-async function fallbackHtml(response) {
+// The saved page as the browser gets it, with one change: offline, a note above the page; online, a mark on <html> that
+// tells catalog-data.js the page came from the saved copy, so it loads menu-refresh.js and the open page takes newer prices.
+async function savedPage(response, offline) {
   const html = await response.text();
   const arabic = /<html[^>]*lang=["']ar["']/i.test(html);
   const label = arabic ? "أنت غير متصل — يتم عرض آخر نسخة محفوظة." : "You're offline — showing the last saved version.";
@@ -126,40 +140,67 @@ async function fallbackHtml(response) {
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   headers.delete("content-encoding");
-  return new Response(html.replace(/<body[^>]*>/i, (body) => `${body}${banner}`), { status: response.status, headers });
+  return new Response(offline ? html.replace(/<body[^>]*>/i, (body) => `${body}${banner}`) : html.replace(/<html\b/i, "<html data-saved-copy"),
+    { status: response.status, headers });
 }
 
-async function fetchWithTimeout(request, timeoutMs) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try { return await fetch(new Request(request, { cache: "no-store", signal: controller.signal })); }
-  finally { clearTimeout(timer); }
-}
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Page URL -> the page's latest text, while the worker is fetching or saving it, so the page's own warm-up message
+// (sw-register.js) reuses that download instead of fetching the page a second time.
+// Keyed without the address fragment (the free-item page's card token lives there and is never kept).
+const pagesInFlight = new Map();
+const pageKey = (url) => url.split("#")[0];
 
-async function handleProfile(request, cache, online) {
-  const cached = await storedProfile(cache, request);
+// Saves a page answer for the next visit and returns its text (null when there is nothing to keep). A taken-down page (404,
+// 410) removes the café's saved files. The same text saved less than a day ago is not written again.
+async function keepPage(cache, request, response) {
   const path = new URL(request.url).pathname;
-  const decision = profileSwRouting.decision({ method: request.method, pathname: path, online,
-    fetchTime: Number(cached?.headers.get("x-profile-fetched-at")), now: Date.now() });
-  if (decision.strategy === "offline-first") return cached ? fallbackHtml(cached) : fetch(request);
-  let response;
-  try { response = await fetchWithTimeout(request, 3000); }
-  catch {
-    return cached ? fallbackHtml(cached) : fetch(request);
-  }
   if (profileSwRouting.shouldPurgeProfile(path, response.status)) {
     await purgeProfile(cache, path);
-    return response;
+    return null;
   }
-  if (response.ok) {
-    try {
-      const copy = await withFetchTime(response.clone());
-      await cache.put(request, copy);
-      await trimProfiles(cache);
-    } catch (error) {
-      console.warn("Could not save the latest profile for offline use.", error);
-    }
+  if (!response.ok) return null;
+  const html = await response.text();
+  const saved = await cache.match(request);
+  const savedAt = Number(saved?.headers.get("x-profile-fetched-at")) || 0;
+  if (saved && Date.now() - savedAt < DAY_MS && await saved.text() === html) return html;
+  await cache.put(request, withFetchTime(html, response));
+  await trimProfiles(cache);
+  return html;
+}
+
+function track(url, work) {
+  const tracked = work.catch((error) => {
+    console.warn("Could not save the latest profile for offline use.", error);
+    return null;
+  }).finally(() => { if (pagesInFlight.get(pageKey(url)) === tracked) pagesInFlight.delete(pageKey(url)); });
+  pagesInFlight.set(pageKey(url), tracked);
+  return tracked;
+}
+
+// "no-cache" asks the CDN whether the page changed: a small 304 when it has not (the browser then hands over its own copy),
+// the whole page only when it has.
+const fetchPage = (request) => fetch(new Request(request, { cache: "no-cache" }));
+
+async function handleProfile(event, cache) {
+  const request = event.request;
+  const cached = await storedProfile(cache, request);
+  const decision = profileSwRouting.decision({ method: request.method, pathname: new URL(request.url).pathname,
+    online: self.navigator.onLine, fetchTime: Number(cached?.headers.get("x-profile-fetched-at")), now: Date.now(),
+    // a reload (pull to refresh) asks for the latest page, so it waits for the network like a first visit
+    navigate: request.mode === "navigate" && !["reload", "no-cache", "no-store"].includes(request.cache) });
+  if (decision.strategy === "offline-first") return cached ? savedPage(cached, true) : fetch(request);
+  if (decision.strategy === "saved-first" && cached) {
+    event.waitUntil(track(request.url, fetchPage(request).then((response) => keepPage(cache, request, response))));
+    return savedPage(cached, false);
   }
+  let response;
+  try { response = await fetchPage(request); }
+  catch (error) {
+    if (cached) return savedPage(cached, true);
+    throw error;
+  }
+  event.waitUntil(track(request.url, keepPage(cache, request, response.clone())));
   return response;
 }
 
@@ -189,7 +230,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     return type === "profile"
-      ? handleProfile(request, cache, self.navigator.onLine)
+      ? handleProfile(event, cache)
       : handleResource(request, cache, type);
   })());
 });
@@ -200,19 +241,19 @@ self.addEventListener("message", (event) => {
   const pathname = new URL(request.url).pathname;
   if (profileSwRouting.classify("GET", pathname) !== "profile") return;
   event.waitUntil((async () => {
-    // "no-cache" asks the host whether the page changed (a small 304 when it has not) instead of downloading it again.
-    const response = await fetch(new Request(request, { cache: "no-cache" }));
-    if (!response.ok) return;
     const cache = await caches.open(cacheName);
-    const html = await response.clone().text();
-    await cache.put(request, await withFetchTime(response));
+    // The page the visitor has open: the copy the worker is saving now, else the saved copy, else (a first visit, before
+    // the worker controlled the page) the browser's own copy of the page it just loaded ("default": no second download).
+    let html = await pagesInFlight.get(pageKey(request.url));
+    if (!html) html = await (await storedProfile(cache, request))?.text();
+    if (!html) html = await keepPage(cache, request, await fetch(new Request(request, { cache: "default" })));
+    if (!html) return;
     await cacheProfileResources(cache, html, request.url);
     // The waiter page needs only itself and the scripts it lists (saved above): no menu photos, no guest-page files.
     const waiter = pathname.endsWith("/waiter");
     // The demo preview has no asset map: its later-loaded code (lazy-loader.js groups) goes by plain names the page markup
     // never lists, so they are saved here, or the catalog and cart would not open offline.
     if (!waiter && !html.includes('id="nextap-asset-map"')) await Promise.all(DEMO_LAZY_FILES.map((path) => cacheSharedResource(cache, new URL(path, request.url).href).catch(() => {})));
-    await trimProfiles(cache);
     if (!waiter) await cacheOfflineExtras(cache, html, request.url);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
 });

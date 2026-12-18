@@ -37,14 +37,17 @@ const page = `<html><head><link rel="stylesheet" href="/profile-assets/site/site
 <body data-catalog-reference="/catalogs/page-1/current.json"><img src="/media/media_a_${"b".repeat(64)}.avif"></body></html>`;
 
 describe("public service worker HTTP cache use", () => {
-  it("lets hashed files and photos come from the browser cache, and re-checks the page and the catalog pointer", async () => {
+  it("lets hashed files and photos come from the browser cache, and re-checks the catalog pointer", async () => {
     const modes = await run(page, async (handlers) => {
       let work: Promise<unknown> = Promise.resolve();
       handlers.message?.({ data: { type: "cache-current-profile" }, source: { url: `${origin}/b/demo` },
         waitUntil: (promise: Promise<unknown>) => { work = promise; } });
       await work;
     });
-    expect(modes.get("/b/demo")).toBe("no-cache");
+    // a first visit's warm-up (nothing saved, the worker did not answer the page): the browser's own copy of the page it
+    // just loaded, so the page is not downloaded twice; page opens the worker answers ask with "no-cache"
+    // (public-service-worker-saved-first.test.ts)
+    expect(modes.get("/b/demo")).toBe("default");
     expect(modes.get("/profile-assets/site/site.0123456789abcdef.css")).toBe("default");
     for (const [path, mode] of modes) {
       if (path.startsWith("/media/")) expect(mode).toBe("default");

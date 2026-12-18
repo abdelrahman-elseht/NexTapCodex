@@ -7,13 +7,16 @@ globalThis.profileSwRouting = Object.freeze({
   },
   classify(method, pathname) {
     if (method !== "GET") return "pass";
-    // The café's page, its language page, and its waiter page (staff open it on the floor, where the connection drops; job 7 call 9).
-    if (/^\/b\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:index\.html|catalog\.json|waiter|en|ar)?)?$/.test(pathname)) return "profile";
+    // The café's page, its language page, its waiter page (staff open it on the floor, where the connection drops; job 7 call 9)
+    // and its free-item page (the guest's card token is in the address fragment, never part of the saved URL; its code check
+    // is a POST, which stays network-only).
+    if (/^\/b\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:index\.html|catalog\.json|waiter|free|en|ar)?)?$/.test(pathname)) return "profile";
     // The hosted demo's customer page (APP_ENV=local only; production answers 404 here) is saved like a published page.
     if (pathname === "/local/preview/site") return "profile";
     if (/^\/profile-assets\/profile-cart-routing\.[a-f0-9]{16}\.js$/.test(pathname)) return "immutable";
     if (/^\/profile-assets\/bundles\/[a-f0-9]{16}\.(?:css|js)$/.test(pathname)) return "immutable";
-    if (/^\/profile-assets\/fonts\/[A-Za-z0-9-]+\.[a-f0-9]{16}\.woff2$/.test(pathname)) return "immutable";
+    // The shared fonts and each template's heading fonts (fonts/templates/), all named by their content hash.
+    if (/^\/profile-assets\/fonts\/(?:templates\/)?[A-Za-z0-9-]+\.[a-f0-9]{16}\.woff2$/.test(pathname)) return "immutable";
     if (/^\/profile-assets\/site\/(?:[A-Za-z0-9._/-]+)\.[a-f0-9]{16}\.(?:css|js|woff2|png|jpe?g|webp|avif|svg)$/.test(pathname)) return "immutable";
     // The owner's Wi-Fi QR file is named by its content hash, so it never changes.
     if (/^\/publications\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/v\d+\/wifi-qr\/[a-f0-9]{64}\.svg$/.test(pathname)) return "immutable";
@@ -57,12 +60,19 @@ globalThis.profileSwRouting = Object.freeze({
   fresh(fetchTime, now) {
     return Number.isFinite(fetchTime) && now - fetchTime < 7 * 24 * 60 * 60 * 1000;
   },
-  decision({ method, pathname, online, fetchTime, now }) {
+  // A page opened while online answers from its saved copy at once when one is fresh (owner, 2026-12-18: "instant repeat
+  // visit"); the worker then asks the CDN for the page in the background and keeps the answer for the next visit, and the
+  // open page takes newer prices and sold-out marks through menu-refresh.js. A page with no saved copy, and a page the
+  // page's own script reads (menu-refresh.js, navigate false), waits for the network with no time limit: a slow line is
+  // not an offline one. Offline, the saved copy answers with the offline note.
+  decision({ method, pathname, online, fetchTime, now, navigate = true }) {
     const type = this.classify(method, pathname);
     if (type === "pass") return { type, strategy: "network" };
-    if (type === "profile") return online
-      ? { type, strategy: "network-first", timeoutMs: 3000, cachedFresh: this.fresh(fetchTime, now) }
-      : { type, strategy: "offline-first", cachedFresh: this.fresh(fetchTime, now) };
+    if (type === "profile") {
+      const cachedFresh = this.fresh(fetchTime, now);
+      if (!online) return { type, strategy: "offline-first", cachedFresh };
+      return { type, strategy: cachedFresh && navigate ? "saved-first" : "network-first", cachedFresh };
+    }
     return type === "immutable"
       ? { type, strategy: "cache-first" }
       : { type, strategy: "network-first" };
