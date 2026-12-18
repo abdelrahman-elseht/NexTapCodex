@@ -956,9 +956,10 @@
       await within(batch, 1500);
     }
     productOf.forEach(warmWindow);
-    // Then the service worker may save the menu photos for offline (sw.js "page-photos-done"): saving them sooner shared
-    // the slow line with the photos above, which the visitor needs first (3G review, Dec 18).
-    await within([...windowImages.values()], 3000);
+    // Once they are all in (each batch above waits 1.5 s at most, so on a slow line most are still arriving), the service
+    // worker may save the other photos for offline (sw.js "page-photos-done"): saving them sooner shared the slow line
+    // with the photos the visitor needs first (3G review, Dec 18: it began at 19 s, beside the catalog's photos).
+    await within([...batches.flat(), ...windowImages.values()], 20000);
     navigator.serviceWorker?.ready.then((registration) => registration.active?.postMessage({ type: 'page-photos-done' }));
   }
   if (introOver()) loadInOrder(); else addEventListener('nextap:intro', () => introOver() && loadInOrder());
