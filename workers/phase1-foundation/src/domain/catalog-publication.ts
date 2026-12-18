@@ -32,7 +32,10 @@ export async function publishCatalogArtifact(env: CatalogPublicationEnvironment,
   for (const asset of sourceRows) {
     if (imageIds.has(asset.id) && asset.companionAssetId) imageIds.add(asset.companionAssetId);
   }
-  const sources = sourceRows.filter((asset) => imageIds.has(asset.id));
+  const used = sourceRows.filter((asset) => imageIds.has(asset.id));
+  // with the WebP twins of those files (publication-media withWebpTwins), served next to them
+  const usedIds = new Set(used.map((asset) => asset.publicId));
+  const sources = [...used, ...sourceRows.filter((asset) => asset.twinOf && usedIds.has(asset.twinOf))];
   const publicCatalog = transformCatalogMedia(candidate, new Map(sources.map((asset) => [asset.id, asset])));
   const bytes = new TextEncoder().encode(JSON.stringify(publicCatalog));
   if (bytes.byteLength > 262144) throw new DomainError("catalog_snapshot_too_large", 400);

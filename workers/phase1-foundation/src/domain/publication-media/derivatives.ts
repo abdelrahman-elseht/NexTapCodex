@@ -5,7 +5,7 @@ import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/work
 import { sha256Hex } from "../digests";
 import { DomainError } from "../errors";
 import { verifyR2Object } from "../operations";
-import type { PublicationMediaRow } from "./index";
+import { publicStaticId, type PublicationMediaRow } from "./index";
 import { mediaFileExtension, putStatic, staticMediaKey, storedCopyMatches } from "../public-static-host";
 
 export function derivativeObjectKey(asset: Pick<PublicationMediaRow, "business_id" | "page_id" | "sha256" | "content_type"> & { object_key?: string }): string {
@@ -41,9 +41,9 @@ export async function writePublicDerivatives(
     // Both public files are named by the photo's SHA-256, so a file R2 already holds with that SHA-256 and size is this photo.
     // Two head() calls then replace reading the private original, hashing it, writing it and reading it back. A new photo
     // has no derivative yet, so it costs one head(), as before. The static host serves the page's /media/<publicId>.<ext>
-    // address straight from the second key (public-static-host.ts).
+    // address straight from the second key (public-static-host.ts); a WebP twin's is its AVIF file's id with .webp.
     const derivativeKey = derivativeObjectKey(asset);
-    const staticKey = staticMediaKey(asset.publicId, asset.content_type);
+    const staticKey = staticMediaKey(publicStaticId(asset), asset.content_type);
     const hasDerivative = storedCopyMatches(await env.PUBLIC_OUTPUT.head(derivativeKey), asset.sha256, asset.byte_length);
     const hasStaticCopy = hasDerivative && storedCopyMatches(await env.PUBLIC_OUTPUT.head(staticKey), asset.sha256, asset.byte_length);
     if (hasStaticCopy) return;

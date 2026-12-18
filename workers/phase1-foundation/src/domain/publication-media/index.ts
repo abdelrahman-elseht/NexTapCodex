@@ -23,6 +23,40 @@ export interface PublicationMediaRow {
   preview?: string | null;
   /** The JPEG share copy of a cover or logo (media_asset_share_images), for the page's link preview; null when none. */
   shareAssetId?: string | null;
+  /** An AVIF file with a WebP twin (domain/media.ts storeWebpTwin): the twin is published as /media/<publicId>.webp. */
+  webpTwin?: true;
+  /** A WebP twin: the public id of its AVIF file, whose name the twin is published under (publicStaticId). */
+  twinOf?: string;
+}
+
+/** The name a file is served under at /media/<name>.<ext>: its own public id, or for a WebP twin its AVIF file's. */
+export const publicStaticId = (asset: Pick<PublicationMediaRow, "publicId" | "twinOf">): string => asset.twinOf ?? asset.publicId;
+
+const publicIdOf = (asset: { id: string; sha256: string }) => `media_${encodeURIComponent(asset.id)}_${asset.sha256}`;
+
+/**
+ * Adds the WebP twins of the AVIF files among rows (owner decision 2026-12-18) and marks those files webpTwin. A twin is the
+ * private row whose source_asset_id is the AVIF file; it is copied with the photo and served next to it under the AVIF's
+ * public id, so the page needs no second id. Files published before twins existed have none and stay AVIF only.
+ */
+export async function withWebpTwins(db: D1Database, businessId: string, rows: PublicationMediaRow[]): Promise<PublicationMediaRow[]> {
+  const avif = rows.filter((row) => row.content_type === "image/avif" && !row.twinOf);
+  if (!avif.length) return rows;
+  const result = await db.prepare(`SELECT id, business_id, page_id, object_key, content_type, byte_length, sha256, width, height,
+      source_asset_id AS sourceId FROM media_assets
+    WHERE source_asset_id IN (SELECT value FROM json_each(?)) AND business_id = ? AND privacy = 'private'
+      AND media_role IN ('original','draft') AND content_type = 'image/webp' AND deleted_at IS NULL ORDER BY created_at, id`)
+    .bind(JSON.stringify(avif.map((row) => row.id)), businessId)
+    .all<Omit<PublicationMediaRow, "publicId"> & { sourceId: string }>();
+  const byId = new Map(avif.map((row) => [row.id, row]));
+  const twins: PublicationMediaRow[] = [];
+  for (const { sourceId, ...twin } of result.results ?? []) {
+    const main = byId.get(sourceId);
+    if (!main || main.webpTwin) continue; // the first twin of a file is its twin (storeWebpTwin)
+    main.webpTwin = true;
+    twins.push({ ...twin, publicId: publicIdOf(twin), twinOf: main.publicId });
+  }
+  return [...rows, ...twins];
 }
 
 export async function loadPublicationMedia(
@@ -63,10 +97,7 @@ export async function loadPublicationMedia(
   if (brandAssetIds.some((id) => !(result.results ?? []).some((asset) => asset.id === id))) {
     throw new DomainError("publication_media_reference_missing", 409);
   }
-  return (result.results ?? []).map((asset) => ({
-    ...asset,
-    publicId: `media_${encodeURIComponent(asset.id)}_${asset.sha256}`,
-  }));
+  return withWebpTwins(db, businessId, (result.results ?? []).map((asset) => ({ ...asset, publicId: publicIdOf(asset) })));
 }
 
 /** A live bundle offer's own photo and custom sticker (bundleOffer in schedule-effects.ts). They are stored on the offer
@@ -92,7 +123,7 @@ export async function loadOfferPublicationMedia(db: D1Database, pageId: string, 
     WHERE id IN (${ids.map(() => "?").join(",")}) AND business_id = ? AND page_id = ? AND privacy = 'private'
       AND media_role IN ('original','draft') AND deleted_at IS NULL ORDER BY id`)
     .bind(...ids, businessId, pageId).all<Omit<PublicationMediaRow, "publicId">>();
-  return (result.results ?? []).map((asset) => ({ ...asset, publicId: `media_${encodeURIComponent(asset.id)}_${asset.sha256}` }));
+  return withWebpTwins(db, businessId, (result.results ?? []).map((asset) => ({ ...asset, publicId: publicIdOf(asset) })));
 }
 
 /** Adds the live offers' photo and sticker files that the page's own media does not already hold (publishPage). */
@@ -149,8 +180,9 @@ export function transformProfileMedia(
       const large = asset.companionAssetId ? assets.get(asset.companionAssetId) : undefined;
       const share = asset.shareAssetId ? assets.get(asset.shareAssetId) : undefined;
       return { ...(Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]))), mediaAssetId: asset.publicId, mediaContentType: asset.content_type,
+        ...(asset.webpTwin ? { mediaWebp: 1 } : {}),
         ...(asset.preview ? { preview: asset.preview } : {}),
-        ...(large ? { mediaLargeAssetId: large.publicId, mediaLargeContentType: large.content_type } : {}),
+        ...(large ? { mediaLargeAssetId: large.publicId, mediaLargeContentType: large.content_type, ...(large.webpTwin ? { mediaLargeWebp: 1 } : {}) } : {}),
         ...(share ? { mediaShareAssetId: share.publicId } : {}) };
     }
     return Object.fromEntries(Object.entries(record).map(([key, child]) => [key, mapValue(child)]));

@@ -51,6 +51,7 @@ function mediaEnv(pageExists = true) {
         bind(...bound: unknown[]) { values = bound; return statement; },
         first: () => first(query, values),
         run: () => run(query, values),
+        all: async () => ({ results: [] }),
       };
       return statement;
     }),

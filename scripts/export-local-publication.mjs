@@ -329,7 +329,9 @@ async function exportPage(db, env, page, output, fingerprintedAssets, bundles, a
     if (typeof media.id !== "string" || !/^[A-Za-z0-9_%.-]{1,500}$/.test(media.id)
       || typeof media.publicKey !== "string" || !/^[A-Za-z0-9_%.-]{1,520}$/.test(media.publicKey)
       || !["image/avif", "image/webp", "image/jpeg"].includes(media.contentType)) fail(`Unsupported public media reference in ${page.id}`);
-    // image/jpeg: a cover's or logo's link-preview share copy (media_asset_share_images).
+    // image/jpeg: a cover's or logo's link-preview share copy (media_asset_share_images). twinOf: a WebP twin, served under
+    // its AVIF file's public id (publication-media withWebpTwins).
+    if (media.twinOf !== undefined && (typeof media.twinOf !== "string" || !/^[A-Za-z0-9_%.-]{1,500}$/.test(media.twinOf))) fail(`Unsupported public media reference in ${page.id}`);
     const extension = media.contentType === "image/webp" ? "webp" : media.contentType === "image/jpeg" ? "jpg" : "avif";
     const asset = db.prepare(`SELECT privacy, media_role, deleted_at, object_key, content_type, sha256, byte_length
       FROM media_assets WHERE id = ? AND page_id = ?`).get(media.id, page.page_id);
@@ -340,7 +342,7 @@ async function exportPage(db, env, page, output, fingerprintedAssets, bundles, a
     const bytes = await bytesForObject(env, "PUBLIC_OUTPUT", media);
     const contentHash = sha256(bytes);
     if (contentHash !== media.sha256 || !media.key.endsWith(`/${contentHash}.${extension}`)
-      || media.publicKey !== `${media.id}.${extension}`) fail(`Media hash mismatch for ${media.id}`);
+      || media.publicKey !== `${media.twinOf && extension === "webp" ? media.twinOf : media.id}.${extension}`) fail(`Media hash mismatch for ${media.id}`);
     await mkdir(join(output, "media"), { recursive: true });
     const path = join(output, "media", media.publicKey);
     const existing = await readFile(path).catch((error) => error.code === "ENOENT" ? null : Promise.reject(error));
