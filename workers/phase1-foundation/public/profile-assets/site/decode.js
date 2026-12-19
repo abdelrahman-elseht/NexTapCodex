@@ -14,11 +14,14 @@
 
   // A photo whose request failed (a dropped connection on a weak network) is asked for again, twice, a moment apart;
   // before, it stayed a broken box until the next reload. Errors that came before this script ran are found by the scan.
+  // Not a photo services.js's SitePhoto would swap: on a phone that cannot show AVIF, a /media/ AVIF still on the page has no
+  // WebP twin (the others were swapped before they loaded), so it fails to draw however often it comes, and asking again
+  // only downloaded it 3 times (owner OK for the 429 B budget, 2026-12-19).
   (() => {
     const tries = new WeakMap();
     const retry = (img) => {
       const src = img.getAttribute('src'), n = tries.get(img) || 0;
-      if (n >= 2 || !src || /^(data|blob):/.test(src)) return;
+      if (n >= 2 || !src || /^(data|blob):/.test(src) || (self.SitePhoto || String)(src) != src) return;
       tries.set(img, n + 1);
       // a new address, as the page gate's own first retry does, so no browser serves the failure again from its cache
       const again = src.replace(/([?&])retry=\d+$/, '$1') ;
