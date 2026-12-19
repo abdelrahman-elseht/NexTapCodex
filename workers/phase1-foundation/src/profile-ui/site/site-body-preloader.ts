@@ -36,7 +36,7 @@ export const sitePreloaderMarkup = sitePreloaderStyle + String.raw`
 // Once shown, the intro always runs to its end. Its CSS is inline with the markup, so its clock starts at the first paint,
 // before site.css (a separate request) has arrived. The panels must not open onto an unstyled page, so if site.css has not
 // applied by 4.3 s the gate pauses every intro animation at its last pre-open frame (clamped to 4.47 s) and resumes them
-// the moment site.css applies. The touch timer and the removal fallback count from the intro's first animation, not from play(),
+// the moment site.css applies, or 6 s later at most (owner, 2026-12-19), opening onto the page colour. The touch timer and the removal fallback count from the intro's first animation, not from play(),
 // and the fallback also waits while the hold is on or any intro animation still runs (a hidden tab pauses them).
 // html[data-intro] tells lazy-loader.js where the intro stands: "wait" (deciding), "on" (shown, clock not started), "run"
 // (running, start time in data-intro-at) or "off" (gone or never shown), with a nextap:intro event on window at each change.
@@ -94,7 +94,10 @@ export const sitePreloaderGateScript = String.raw`(() => {
     let started = false;
     let held = false;
     let paused = [];
-    // Pause before the panels open (4.48 s) when site.css has not applied; sheetIn resumes the intro when it does.
+    // Pause before the panels open (4.48 s) when site.css has not applied; sheetIn resumes the intro when it does, or
+    // HOLD_MAX later at most (owner, 2026-12-19: the intro is bound by time). The panels then open onto the page colour
+    // (the first-paint gate keeps the unstyled page hidden until site.css applies), never onto an unstyled page.
+    const HOLD_MAX = 6000;
     const hold = () => {
       if (styled() || !el.isConnected) return;
       held = true;
@@ -103,6 +106,7 @@ export const sitePreloaderGateScript = String.raw`(() => {
         a.pause();
         if (Number(a.currentTime) > 4470) a.currentTime = 4470;
       });
+      setTimeout(resume, HOLD_MAX);
     };
     const resume = () => {
       if (!held) return;

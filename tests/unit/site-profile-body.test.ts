@@ -339,6 +339,20 @@ describe("bound site profile body", () => {
     expect(gate.el.style.pointerEvents).toBe("none");
   });
 
+  it("opens the panels 6 s into a hold at most, onto the page colour, when site.css still has not applied (owner, 2026-12-19)", () => {
+    const gate = runGate(false, false);
+    const late = { playState: "running", currentTime: 4600, paused: false, played: false, pause() { this.paused = true; }, play() { this.played = true; } };
+    gate.el.getAnimations = () => [late];
+    gate.fire("animationstart", { animationName: "pl-rule" });
+    gate.timers[2]!(); // the 4.3 s hold check; site.css is still missing
+    expect(late.paused).toBe(true);
+    const cap = gate.delays.indexOf(6000);
+    expect(cap).toBeGreaterThan(2);
+    gate.timers[cap]!();
+    expect(late.played).toBe(true);
+    expect(gate.el.style.pointerEvents).toBe("none");
+  });
+
   it("does not hold the intro when site.css applied before the panels open", () => {
     const gate = runGate(false, true);
     const a = { playState: "running", currentTime: 4310, pause: () => { throw new Error("paused"); }, play() {} };
