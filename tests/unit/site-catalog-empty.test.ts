@@ -50,7 +50,7 @@ function loadCatalog(data: unknown) {
     addEventListener() {}, requestAnimationFrame: () => 0, siteTap() {},
   };
   const context = createContext({ document, window, setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0,
-    getComputedStyle: () => ({}), addEventListener() {}, navigator: {}, location: { pathname: "/", search: "", hash: "" }, history: { replaceState() {} }, SelectPill: { create: () => fakeElement() }, ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} }, MutationObserver: class { observe() {} } });
+    getComputedStyle: () => ({}), addEventListener() {}, navigator: {}, location: { pathname: "/", search: "", hash: "" }, history: { replaceState() {} }, SelectPill: { create: () => fakeElement() }, ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, MutationObserver: class { observe() {} } });
   Object.assign(window, context);
   runInContext(readFileSync(`${site}catalog-data.js`, "utf8"), context);
   Object.assign(window, { SiteCatalogData: (context as unknown as { SiteCatalogData: unknown }).SiteCatalogData });

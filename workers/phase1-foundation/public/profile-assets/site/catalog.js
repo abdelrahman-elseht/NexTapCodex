@@ -940,9 +940,21 @@
   const hold = () => tab(1) && extras().forEach((img) => {
     if (!img.complete) { img.dataset.held = img.getAttribute('src'); img.removeAttribute('src'); }
   });
-  window.MutationObserver && new MutationObserver(() => hold() || tab(0) && extras().forEach((img) => {
+  // A screen ahead while the visitor scrolls the catalog: the observer above measures against the window, but the catalog
+  // scrolls inside its .page, which clips a card below it, so its margin never looked ahead (idea 3.1). This one measures
+  // against the .page itself; it acts only while the Catalog tab is shown, and starts again on each switch to it, so the
+  // cards it finds then are counted afresh. A card it finds starts at normal priority.
+  const catalogPage = wrapEl.closest('.page');
+  const ahead = window.IntersectionObserver && catalogPage && new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (!en.isIntersecting || !tab(1)) return;
+    ahead.unobserve(en.target);
+    nearBy(en.target, false);
+  }), { root: catalogPage, rootMargin: '0px 0px 100% 0px' });
+  const lookAhead = () => { if (ahead && tab(1)) { ahead.disconnect(); productOf.forEach((_, node) => ahead.observe(node)); } };
+  window.MutationObserver && new MutationObserver(() => lookAhead() || hold() || tab(0) && extras().forEach((img) => {
     if (img.dataset.held) { img.src = img.dataset.held; delete img.dataset.held; img.decode?.().catch(() => {}); }
   })).observe(document.querySelector('.tabbar') || document.body, { subtree: true, attributeFilter: ['aria-current'] });
+  lookAhead();
   async function loadInOrder() {
     const shown = views.map((v) => v.products.slice(0, PREVIEW_COUNT).map(cardPhoto));
     const batches = [[...offersEl.querySelectorAll('img.offer-img')], [...chipsEl.querySelectorAll('img.chip-photo')], ...shown,
