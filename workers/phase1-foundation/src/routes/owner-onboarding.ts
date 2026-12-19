@@ -1,0 +1,77 @@
+// Owns the owner app's AI onboarding routes (tiers 3 and 4): the menu reader (photos and a PDF's text into rows for the
+// existing CSV importer, nothing saved) and the brand assistant (tone, templates, palettes, buttons, services, short copy
+// as suggestions, nothing applied). Excludes the pipelines (src/onboarding) and saving (the importer and page editor).
+import { Hono } from "hono";
+import { z } from "zod";
+import type { AppVariables, Env } from "../env";
+import { getBusinessEntitlements } from "../domain/entitlements";
+import { getCatalog } from "../domain/catalog";
+import { listProfilePalettes } from "../domain/palettes";
+import { DomainError } from "../domain/errors";
+import { ModelUnavailableError } from "../bot/models";
+import { onboardingModelsFactory } from "../onboarding/models";
+import { readMenu } from "../onboarding/menu";
+import { suggestBrand } from "../onboarding/brand";
+import { authorizeOwnerRoute, identifier, input, type OwnerContext } from "./owner-route-helpers";
+
+type App = { Bindings: Env; Variables: AppVariables };
+const router = new Hono<App>();
+const owner = "/owner/businesses/:businessId/pages/:pageId/onboarding";
+
+/** Tiers 3 and 4 (AI design 2026-12-19). A plan feature once the owner app shows the assistant. */
+export const AI_ONBOARDING_MIN_TIER = 3;
+/** Photos are the owner's browser-compressed copies; the cap keeps one request inside the Worker's memory. */
+const MAX_IMAGE_BYTES = 600_000;
+const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
+  dataBase64: z.string().max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4) }).strict();
+
+async function requireAiTier(context: OwnerContext): Promise<void> {
+  const { planTier } = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
+  if (Number(String(planTier ?? "T0").slice(1)) < AI_ONBOARDING_MIN_TIER) throw new DomainError("feature_not_entitled", 403, "feature_not_entitled", { feature: "aiOnboarding", requiredTier: `T${AI_ONBOARDING_MIN_TIER}` });
+}
+
+function bytesOf(base64: string): ArrayBuffer {
+  let binary: string;
+  try { binary = atob(base64); } catch { throw new DomainError("invalid_image", 400); }
+  if (binary.length === 0 || binary.length > MAX_IMAGE_BYTES) throw new DomainError("invalid_image", 400);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes.buffer;
+}
+
+router.post(owner + "/menu", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const body = await input(context, z.object({ images: z.array(image).max(20).default([]), pdfText: z.string().max(60_000).optional(),
+    batch: z.boolean().default(true) }).strict());
+  if (!body.images.length && !body.pdfText?.trim()) return context.json({ error: "nothing_to_read" }, 400);
+  const businessId = context.req.param("businessId") ?? "";
+  const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
+  const result = await readMenu(onboardingModelsFactory.make(), { batch: body.batch, ...(body.pdfText ? { pdfText: body.pdfText } : {}),
+    images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64) })),
+    existingItems: (catalog?.products ?? []).map((product) => ({ id: product.id, title: product.title, priceMinor: product.priceMinor })),
+    sections: (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean) });
+  if (!result.reviewed && body.images.length && !body.pdfText) return context.json({ error: "ai_not_configured" }, 503);
+  return context.json(result);
+});
+
+router.post(owner + "/brand", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const body = await input(context, z.object({ images: z.array(image).max(6).default([]), texts: z.array(z.string().max(2000)).max(3).default([]),
+    links: z.array(z.string().max(300)).max(10).default([]), batch: z.boolean().default(true) }).strict());
+  const businessId = context.req.param("businessId") ?? "";
+  const business = await context.env.DB.prepare("SELECT name FROM businesses WHERE id=?").bind(businessId).first<{ name: string }>();
+  const palettes = (await listProfilePalettes(context.env.DB, true)).map((palette) => ({ id: palette.id, nameEn: palette.nameEn, primary: palette.primaryColor, secondary: palette.secondaryColor }));
+  try {
+    return context.json(await suggestBrand(onboardingModelsFactory.make(), { businessName: business?.name ?? "", batch: body.batch, links: body.links,
+      texts: body.texts, palettes, images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64) })) }));
+  } catch (error) {
+    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    throw error;
+  }
+});
+
+export default router;

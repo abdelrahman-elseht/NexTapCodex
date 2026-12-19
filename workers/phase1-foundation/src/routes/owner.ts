@@ -21,6 +21,7 @@ import { getBusinessPlanUsage } from "../domain/entitlements";
 import collaboratorsRoutes from "./owner-collaborators";
 import catalogRoutes from "./owner-catalog";
 import telegramRoutes from "./owner-telegram";
+import onboardingRoutes from "./owner-onboarding";
 import scheduleRoutes from "./owner-schedules";
 import pagerRoutes from "./owner-pager";
 import loyaltyRoutes from "./owner-loyalty";
@@ -74,6 +75,7 @@ router.route("/", loyaltyRoutes);
 router.route("/", counterRoutes);
 router.route("/", mediaRoutes);
 router.route("/", telegramRoutes);
+router.route("/", onboardingRoutes);
 router.route("/", orderHoursRoutes);
 
 router.get("/owner/businesses/:businessId/plan-usage", async (context) => {
