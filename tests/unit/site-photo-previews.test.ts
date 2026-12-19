@@ -1,5 +1,6 @@
 // Blurred photo previews on the customer page: the renderer paints one under a gallery card, a gallery window extra and a
-// services card only when the photo has a valid preview (never under the cover, logo or location photos), and the catalog
+// services card and the cover only when the photo has a valid preview (never under the logo or location photos; the cover
+// since 2026-12-19, owner: on a slow line it can arrive after the intro's panels open), and the catalog
 // data carries one preview per media id for the scripts (SiteData.previews).
 import { describe, expect, it } from "vitest";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
@@ -33,13 +34,14 @@ describe("blurred photo previews in the page markup", () => {
     expect(cards[0]).toContain(demoPhotoPreviews["the-bar-gallery"]!.replace(/%/g, "%25"));
   });
 
-  it("emits no preview markup for the cover, the logo or the locations, whatever they carry", () => {
+  it("paints the cover's preview when it has one, and none under the logo or the locations, whatever they carry", () => {
     const preview = demoPhotoPreviews["the-bar-gallery"]!;
     const html = renderSiteProfileBody({ ...northsideDemoProfile, cover: { ...northsideDemoProfile.cover, preview }, logo: { ...northsideDemoProfile.logo, preview },
       branches: northsideDemoProfile.branches.map((branch) => ({ ...branch, image: { src: branch.image?.src ?? "", alt: "", preview } })) });
     const withStyle = [...html.matchAll(/<img\b[^>]*background-image[^>]*>/g)].map((match) => match[0]);
-    expect(withStyle).toHaveLength(3 + 14 + 3);
-    expect(withStyle.every((tag) => /class="(product-photo|gallery-extra|flip-img) pv"/.test(tag))).toBe(true);
+    expect(withStyle).toHaveLength(3 + 14 + 3 + 1);
+    expect(withStyle.every((tag) => /class="(product-photo |gallery-extra |flip-img )?pv"/.test(tag))).toBe(true);
+    expect(html).toMatch(/<div class="site-hero-cover">(<picture>.*?)?<img class="pv" src="[^"]*morning-bun-cover\.avif" style="background-image:url\('data:image\/svg\+xml/);
   });
 
   it("emits nothing for photos without a preview or with an invalid one", () => {

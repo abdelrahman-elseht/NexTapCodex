@@ -3,7 +3,7 @@
 // Excludes the section bands (site-profile-bands.ts) and the footer (site-profile-frame.ts).
 import { escapeHtml, safeHref } from "../profile-view-model";
 import type { BusinessProfileViewModel } from "../profile-view-model";
-import { analyticsAttr, inlineStart, openStatusText, siteGlyph, siteImageSources, siteLargeImageSrc, sitePicture } from "./site-profile-helpers";
+import { analyticsAttr, inlineStart, openStatusText, siteGlyph, siteImageSources, siteLargeImageSrc, sitePicture, sitePreviewClass, sitePreviewStyle } from "./site-profile-helpers";
 import { publicMarks, sectionAttrs, type EditorMarks } from "./site-editor-marks";
 import { pageCopy, type SiteCopyLanguage } from "./site-copy";
 import { openingScheduleData } from "./opening-schedule";
@@ -82,7 +82,10 @@ function logoWindow(model: BusinessProfileViewModel, ed: EditorMarks): string {
 // drew a darker band across the lower hero (published page of a business without a cover, Dec 11).
 function heroCover(model: BusinessProfileViewModel): string {
   if (!model.cover.src && !model.cover.mediaAssetId) return "";
-  return `<div class="site-hero-cover">${sitePicture(model.mediaBasePath, model.cover, `<img${siteImageSources(model.mediaBasePath, model.cover)} alt="">`)}<div class="site-hero-tint"></div></div>`;
+  // Its blurred preview, like every other photo's, shows until the file arrives (owner, 2026-12-19): on a slow line the
+  // cover could come after the intro's panels opened and left an empty band.
+  const preview = sitePreviewClass(model.cover).trim();
+  return `<div class="site-hero-cover">${sitePicture(model.mediaBasePath, model.cover, `<img${preview ? ` class="${preview}"` : ""}${siteImageSources(model.mediaBasePath, model.cover)}${sitePreviewStyle(model.cover)} alt="">`)}<div class="site-hero-tint"></div></div>`;
 }
 
 function hero(model: BusinessProfileViewModel, ed: EditorMarks): string {
