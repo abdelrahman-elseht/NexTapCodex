@@ -49,13 +49,16 @@ async function openPage(browser) {
   const page = await context.newPage();
   await page.addInitScript(instrument);
   const cdp = await context.newCDPSession(page);
-  const network = { requests: new Map(), finished: [] };
+  const network = { requests: new Map(), finished: [], sent: new Map() };
   await cdp.send("Network.enable");
+  // when each request was asked for and at what priority (the request order report)
+  cdp.on("Network.requestWillBeSent", (e) => { if (!network.sent.has(e.requestId)) network.sent.set(e.requestId, { at: Date.now(), priority: e.request.initialPriority }); });
   cdp.on("Network.responseReceived", (e) => network.requests.set(e.requestId, { url: e.response.url, type: e.type, status: e.response.status, cache: Boolean(e.response.fromDiskCache || e.response.fromServiceWorker || e.response.fromPrefetchCache), enc: e.response.headers["content-encoding"] || e.response.headers["Content-Encoding"] || "" }));
   cdp.on("Network.loadingFinished", (e) => {
     const r = network.requests.get(e.requestId) || { url: "?", type: "?" };
     let path = r.url; try { path = new URL(r.url).pathname; } catch { /* data: */ }
-    network.finished.push({ path, type: r.type, status: r.status, cache: r.cache, enc: r.enc, encoded: Math.round(e.encodedDataLength), at: Date.now() });
+    const sent = network.sent.get(e.requestId);
+    network.finished.push({ path, type: r.type, status: r.status, cache: r.cache, enc: r.enc, encoded: Math.round(e.encodedDataLength), at: Date.now(), sentAt: sent?.at, priority: sent?.priority });
   });
   if (noAvif) await cdp.send("Emulation.setDisabledImageTypes", { imageTypes: ["avif"] });
   if (profile.net) await cdp.send("Network.emulateNetworkConditions", { offline: false, ...profile.net, connectionType: "cellular3g" });
@@ -122,7 +125,9 @@ async function measureLoad(page, network, label, started) {
   const metrics = await page.evaluate(loadMetrics);
   const result = { label, loadWallMs: loadWall, introDoneWallMs: introDoneWall, ...metrics, bytes: bytesSummary(network.finished), wire: await wireSince(started),
     // every photo in the order it finished arriving, with its time from the start of the visit (the photo order report)
-    photoTimeline: network.finished.filter((r) => r.type === "Image" || /\.(avif|webp)$/.test(r.path)).map((r) => [r.path.split("/").pop(), r.encoded, r.at - started]) };
+    photoTimeline: network.finished.filter((r) => r.type === "Image" || /\.(avif|webp)$/.test(r.path)).map((r) => [r.path.split("/").pop(), r.encoded, r.at - started]),
+    // every file but photos: asked for, arrived (ms from the start of the visit), priority
+    fileTimeline: network.finished.filter((r) => r.type !== "Image" && !/\.(avif|webp)$/.test(r.path)).map((r) => [r.path.split("/").pop(), r.encoded, (r.sentAt ?? r.at) - started, r.at - started, r.priority]) };
   log(`${label}: LCP ${metrics.lcp} FCP ${metrics.fcp} CLS ${metrics.cls} TBT ${metrics.tbt} bytes ${result.bytes.total} intro-done ${introDoneWall}ms`);
   return result;
 }

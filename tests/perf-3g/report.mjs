@@ -43,6 +43,8 @@ for (const name of passes) {
   for (const l of loads.loads.filter((x) => x.bytes)) out(`| ${l.label} | ${ms(l.lcp)} | ${ms(l.fcp)} | ${l.cls} | ${ms(l.tbt)} | ${ms(l.longestTask)} | ${ms(l.introDoneWallMs)} | ${ms(l.ready?.catalogCards)} | ${kb(l.bytes.total)} | ${l.bytes.count} | ${l.savedCopy ?? ""} | ${l.swControlled ?? ""} |`);
   const cold = loads.loads.filter((x) => /^cold visit \d/.test(x.label));
   out();
+  const introEnd = (l) => (l.intro || []).find((x) => x.v === "off")?.t;
+  out(`Intro ends (page clock), median cold: ${median(cold.map(introEnd).filter(Boolean))} ms; catalog cards ready: ${median(cold.map((l) => l.ready?.catalogCards).filter(Boolean))} ms.`);
   out(`Median cold: LCP ${median(cold.map((l) => l.lcp))} ms, FCP ${median(cold.map((l) => l.fcp))} ms, TBT ${median(cold.map((l) => l.tbt))} ms, CLS ${median(cold.map((l) => l.cls))}, ${kb(median(cold.map((l) => l.bytes.total)))}.`);
   const count = (list, key) => `${list.filter((x) => x[key]).length}/${list.length}`;
   const repeat = loads.loads.filter((x) => /^repeat visit \d/.test(x.label));
@@ -60,6 +62,10 @@ for (const name of passes) {
     out(`- Largest files (cold 1): ${c1.bytes.largest.slice(0, 8).map((f) => `${f.path.split("/").pop()} ${kb(f.bytes)}${f.br ? " br" : ""}`).join(", ")}`);
     out(`- Longest frames (cold 1): ${(c1.loafTop || []).map((f) => `${f.d} ms at ${f.at} (${f.scripts.map((s) => `${s.src}:${s.fn || s.inv}`).join(", ")})`).join("; ")}`);
     out(`- LCP element: ${c1.lcpElement}; intro states ${JSON.stringify(c1.intro)}`);
+    // The intro's own clock (html[data-intro]): "Intro done (wall)" above waits for the load event (every file) first.
+    const off = (c1.intro || []).find((x) => x.v === "off"), run = (c1.intro || []).find((x) => x.v === "run");
+    if (off) out(`- Intro (cold 1, page clock): starts ${ms(run?.t)} ms, ends ${ms(off.t)} ms; the wall column above is the later of that and the load event.`);
+    if (c1.fileTimeline) out(`- File order (cold 1, asked -> arrived s, priority): ${c1.fileTimeline.map(([f, b, a, d, p]) => `${f} ${kb(b)} ${(a / 1000).toFixed(1)}->${(d / 1000).toFixed(1)} ${p || ""}`).join(", ")}`);
     if (c1.photoTimeline) out(`- Photo order (cold 1; LCP ${ms(c1.lcp)}, intro done ${ms(c1.introDoneWallMs)}, catalog ready ${ms(c1.ready?.catalogCards)}): ${c1.photoTimeline.map(([f, b, at]) => `${f} ${kb(b)} @${(at / 1000).toFixed(1)}s`).join(", ")}`);
   }
   out();
