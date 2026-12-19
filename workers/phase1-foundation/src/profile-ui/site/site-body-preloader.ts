@@ -79,7 +79,10 @@ export const sitePreloaderGateScript = String.raw`(() => {
   if (seen && stored !== look) try { localStorage.setItem(key, look); } catch (_) { /* see above */ }
   if (root.dataset.nextapEditor !== undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.remove(); return; }
   const state = (value) => { root.dataset.intro = value; dispatchEvent(new Event("nextap:intro")); };
-  const styled = () => getComputedStyle(root).getPropertyValue("--app-css").trim() !== "";
+  // Read until site.css has applied, then remembered: it runs on every file's load event in the first seconds, and each
+  // read made the browser work out the page's styles again (idea 7.11).
+  let css = false;
+  const styled = () => css || (css = getComputedStyle(root).getPropertyValue("--app-css").trim() !== "");
   const remove = () => { if (el.isConnected) { el.remove(); state("off"); } };
   const play = () => {
     try { localStorage.setItem(key, look); } catch (_) { /* see above */ }
