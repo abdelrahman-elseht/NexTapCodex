@@ -3,6 +3,7 @@ import { withProfileDraftDefaults } from "./profile-ui/profile-draft-defaults";
 import { ZodError } from "zod";
 import domainRoutes from "./routes/domain";
 import ownerSignInRoutes from "./routes/owner-sign-in";
+import telegramWebhookRoutes from "./routes/telegram-webhook";
 import loyaltyFreeRoutes from "./routes/loyalty-free";
 import waiterPageRoutes from "./routes/waiter-page";
 import { guestMissResponse } from "./profile-ui/site/not-found-page";
@@ -400,6 +401,7 @@ app.route("/", loyaltyFreeRoutes);
 app.route("/", waiterPageRoutes);
 // Owner sign-in comes before domain.ts's cashier gate, so a cashier phone whose session ran out can sign in again.
 app.route("/", ownerSignInRoutes);
+app.route("/", telegramWebhookRoutes);
 app.route("/", domainRoutes);
 
 // Guest page addresses (/b/...) get the HTML not-available page (a missing /en or /ar goes to the page itself); every other path keeps the JSON 404.

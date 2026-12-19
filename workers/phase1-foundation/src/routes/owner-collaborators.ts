@@ -94,7 +94,7 @@ router.delete(ownerBusiness + "/collaborator-invitations/:invitationId", async (
   }));
 });
 
-async function authorizeOwnerBusinessRoute(context: APIContext): Promise<Response | null> {
+export async function authorizeOwnerBusinessRoute(context: APIContext): Promise<Response | null> {
   const actor = context.get("ownerActor");
   if (!actor) return context.json({ error: "unauthorized" }, 401);
   if (actor.isLocalDemoOwner && context.req.param("businessId") !== localOwnerDemo.businessId) return context.json({ error: "forbidden" }, 403);

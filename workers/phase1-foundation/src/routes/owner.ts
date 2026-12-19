@@ -20,6 +20,7 @@ import { quoteCsvCell } from "./csv";
 import { getBusinessPlanUsage } from "../domain/entitlements";
 import collaboratorsRoutes from "./owner-collaborators";
 import catalogRoutes from "./owner-catalog";
+import telegramRoutes from "./owner-telegram";
 import scheduleRoutes from "./owner-schedules";
 import pagerRoutes from "./owner-pager";
 import loyaltyRoutes from "./owner-loyalty";
@@ -72,6 +73,7 @@ router.route("/", pagerRoutes);
 router.route("/", loyaltyRoutes);
 router.route("/", counterRoutes);
 router.route("/", mediaRoutes);
+router.route("/", telegramRoutes);
 router.route("/", orderHoursRoutes);
 
 router.get("/owner/businesses/:businessId/plan-usage", async (context) => {

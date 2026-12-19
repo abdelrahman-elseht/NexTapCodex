@@ -9,6 +9,7 @@
 //
 // Map: processScheduledWork, runScheduleTransitions, staleBefore.
 import type { Env } from "./env";
+import { pruneTelegramState } from "./bot/links";
 import { SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "./cron-schedules";
 import { expireWifiLeads } from "./domain/owner-features";
 import { publishPage } from "./domain/publication";
@@ -52,6 +53,11 @@ export async function processScheduledWork(rawEnv: Env, scheduledAt: number, cro
       await prunePagerOrderGuard(rawEnv.DB, new Date(scheduledAt));
     } catch {
       console.error(JSON.stringify({ code: "pager_order_guard_prune_failed" }));
+    }
+    try {
+      await pruneTelegramState(rawEnv.DB, new Date(scheduledAt));
+    } catch {
+      console.error(JSON.stringify({ code: "telegram_prune_failed" }));
     }
     try {
       await rollupTaps(rawEnv, scheduledAt);
