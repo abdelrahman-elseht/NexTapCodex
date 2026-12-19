@@ -50,7 +50,12 @@ export async function migrateOrderBook(sql: OrderSql): Promise<number> {
   await sql.run("CREATE TABLE IF NOT EXISTS order_book_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)");
   const found = Number((await sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='schema_version'"))[0]?.value ?? 0);
   for (let version = found; version < MIGRATIONS.length; version += 1) {
-    for (const statement of MIGRATIONS[version]!) await sql.run(statement);
+    for (const statement of MIGRATIONS[version]!) {
+      // Two first calls at once on D1 (no object to queue them) both run a step: an added column already there is that step done.
+      try { await sql.run(statement); } catch (error) {
+        if (!(/^ALTER TABLE \w+ ADD COLUMN/i.test(statement) && /duplicate column/i.test(String((error as Error)?.message ?? error)))) throw error;
+      }
+    }
     await sql.run("INSERT INTO order_book_meta (name,value) VALUES ('schema_version',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", String(version + 1));
   }
   return found;

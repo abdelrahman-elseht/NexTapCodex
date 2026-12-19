@@ -610,7 +610,7 @@ describe("loyalty stamps and cashier mode", () => {
 
     // a guest's card with one stamp, from the cashier phone; the collaborator corrects it to 3
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
-    expect((await call(counter + "/stamp", { body: { phone, firstName: "Ali", idempotencyKey: "collab-fix-0001" }, cookie })).status).toBe(200);
+    expect((await call(counter + "/stamp", { body: { phone, firstName: "Ali", idempotencyKey: "collab-fix-0001" }, cookie })).status).toBe(201);
     expect(await json(await call(settings + "/fix-count", { body: { phone, stamps: 3 }, headers: collaborator }))).toEqual({ before: 1, after: 3 });
     const fix = await DB.prepare("SELECT actor_id,metadata_json FROM audit_events WHERE operation='loyalty_stamp_count_corrected'").first<{ actor_id: string; metadata_json: string }>();
     expect(fix?.actor_id).toBe("loyal-collab-id");

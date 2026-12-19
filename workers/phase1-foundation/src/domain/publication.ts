@@ -53,6 +53,12 @@ export interface PublishPageInput {
    * own Publish does, and the content published becomes the live content.
    */
   source?: "live";
+  /**
+   * With source "live": skip the R2 checks of photos the live publication already holds (owner, Dec 19, publish cost fix 1).
+   * Set by republishLivePage (sold out today, a cancelled schedule, a catalog republish, a tier change, and the bot).
+   * Timed schedule starts and ends and weekly hours leave it out, so they still copy back photos lost from R2 (an outage).
+   */
+  trustLivePhotos?: boolean;
   auditOperation?: "publication.activate" | "publication.plan_tier_republish";
 }
 
@@ -261,9 +267,9 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   if (catalogBytes && catalogKey && catalogSha) {
     await writeAndVerify(env.PUBLIC_OUTPUT, catalogKey, catalogBytes, catalogSha, "application/json");
   }
-  // A republish of the live content (sold out, schedules, weekly hours, tier changes, the bot) skips the R2 checks of photos
-  // the live publication already holds; the owner's own Publish still checks every photo (owner, Dec 19).
-  await writePublicDerivatives(env, media, input.source === "live" ? await livePublicationMedia(env.DB, page.id) : undefined);
+  // A live republish that trusts the live photos (trustLivePhotos) skips their R2 checks; the owner's own Publish and timed
+  // schedule publishes still check every photo (owner, Dec 19).
+  await writePublicDerivatives(env, media, input.source === "live" && input.trustLivePhotos ? await livePublicationMedia(env.DB, page.id) : undefined);
   const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
   const manifestSha = await sha256Hex(manifestBytes);
   const manifestKey = `${manifestPrefix}/${manifestSha}.json`;

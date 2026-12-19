@@ -198,7 +198,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
     </select>
   );
   // the program's own line: the saved stamp count and the free item as typed in the boxes
-  const defaultLine = pageLoyalty({ ...program, groupStamps: program.groupStamps ?? "owner", enabled: true, lineMode: "default" })!.line!;
+  const defaultLine = pageLoyalty({ ...program, groupStamps: program.groupStamps ?? "owner", minOrderMinor: program.minOrderMinor ?? 0, enabled: true, lineMode: "default" })!.line!;
   const newPinBad =newCashier.pin.length > 0 && !pinOk(newCashier.pin);
   return (
     <div data-testid="owner-main" data-page="owner-loyalty" className="grid gap-5">
