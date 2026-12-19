@@ -68,6 +68,23 @@ export async function requireBusinessOwner(context: OwnerContext): Promise<Respo
   return await isBusinessOwner(context) ? null : context.json({ error: "owner_only" }, 403);
 }
 
+/**
+ * For a route the owner may hand to a collaborator with one page grant (loyalty:manage), after authorizeOwnerRoute or
+ * branchAccess checked the fences: the owner, or a collaborator holding that grant on this page, active. One D1 read for
+ * the owner check, one more for a collaborator. Answers who it was, for the audit row.
+ */
+export async function ownerOrGrant(context: OwnerContext, capability: string): Promise<{ denied: Response } | { role: "owner" | "collaborator" }> {
+  const actor = context.get("ownerActor");
+  if (!actor) return { denied: context.json({ error: "unauthorized" }, 401) };
+  if (await isBusinessOwner(context)) return { role: "owner" };
+  const granted = await context.env.DB.prepare(`SELECT 1 AS granted FROM owner_identities i
+    JOIN owner_memberships m ON m.identity_id=i.id AND m.business_id=? AND m.active=1 AND m.membership_kind='staff'
+    JOIN owner_page_grants g ON g.membership_id=m.id AND g.business_id=m.business_id AND g.page_id=? AND g.capability=? AND g.active=1
+    WHERE i.id=? AND i.issuer=? AND i.subject=? AND i.active=1`)
+    .bind(context.req.param("businessId") ?? "", context.req.param("pageId") ?? "", capability, actor.identityId, actor.issuer, actor.subject).first();
+  return granted ? { role: "collaborator" } : { denied: context.json({ error: "owner_only" }, 403) };
+}
+
 /** Read-only iframe authorization uses the mapped identity and page:read grant without revision headers. */
 export async function authorizeOwnerPreview(context: OwnerContext): Promise<Response | null> {
   const actor = context.get("ownerActor");

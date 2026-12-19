@@ -506,7 +506,7 @@ describe("loyalty stamps and cashier mode", () => {
     expect((await json(await call(counter + "/lookup", { body: { phone }, cookie }))).card).toMatchObject({ stamps: 5, rewardsReady: 1 });
     const audit = await DB.prepare("SELECT actor_id,metadata_json FROM audit_events WHERE operation='loyalty_stamp_count_corrected'").first<{ actor_id: string; metadata_json: string }>();
     expect(audit?.actor_id).toBe("loyal-owner-id");
-    expect(JSON.parse(audit!.metadata_json)).toEqual({ phone_last3: "678", before: 7, after: 5 });
+    expect(JSON.parse(audit!.metadata_json)).toEqual({ phone_last3: "678", before: 7, after: 5, by: "owner" });
     expect(audit!.metadata_json).not.toContain("1012345678");
     expect((await call(settings + "/fix-count", { body: { phone, stamps: 31 } })).status).toBe(400);
     expect((await call(settings + "/guest-card", { body: { phone: "01099999999" } })).status).toBe(404);
@@ -573,6 +573,56 @@ describe("loyalty stamps and cashier mode", () => {
     }
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM counter_cashiers").first("n")).toBe(2);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM counter_locks WHERE revoked_at IS NULL").first("n")).toBe(1);
+  });
+
+  it("lets a collaborator the owner gave loyalty stamps change the program and fix a count, with who did it audited", async () => {
+    const grant = (page: string, capability: string, active = 1) => DB.prepare(`INSERT INTO owner_page_grants (membership_id,business_id,page_id,capability,active,revision,updated_at)
+      VALUES ('loyal-collab-member','loyal-business',?,?,?,1,'now')`).bind(page, capability, active);
+    await DB.batch([
+      DB.prepare(`INSERT INTO owner_identities (id,issuer,subject,verified_email,email_key,created_at,updated_at)
+        VALUES ('loyal-collab-id','https://owner.cloudflareaccess.com','loyal-collab','loyal-collab@example.test','loyal-collab@example.test','now','now')`),
+      DB.prepare("INSERT INTO owner_memberships (id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES ('loyal-collab-member','loyal-collab-id','loyal-business','staff',1,'now','now')"),
+      grant("loyal-branch", "page:read"), grant("loyal-branch", "page:edit"),
+      // loyalty given on the other page only: it does not count here
+      grant("loyal-main", "loyalty:manage"),
+    ]);
+    const { cookie, mona } = await lockedPhone();
+    const collaborator = { ...headersFor("loyal-collab"), "x-owner-page-grant-revision": "1" };
+    const program = { enabled: true, stampsNeeded: 5, rewardEn: "A free cake", rewardAr: "كيكة مجانية", cooldownMinutes: 30, cashierDailyCap: 200 };
+    expect(await json(await call(settings + "/settings", { method: "PUT", body: program, headers: collaborator }))).toEqual({ error: "owner_only" });
+
+    await DB.batch([grant("loyal-branch", "loyalty:manage", 0)]);
+    expect((await call(settings + "/settings", { method: "PUT", body: program, headers: collaborator })).status, "a turned-off grant").toBe(403);
+
+    await DB.prepare("UPDATE owner_page_grants SET active=1 WHERE capability='loyalty:manage' AND page_id='loyal-branch'").run();
+    const saved = await call(settings + "/settings", { method: "PUT", body: program, headers: collaborator });
+    expect(saved.status).toBe(200);
+    expect((await json(saved)).program).toMatchObject({ stampsNeeded: 5, rewardEn: "A free cake" });
+    const audit = await DB.prepare("SELECT actor_id AS actor, metadata_json AS meta FROM audit_events WHERE operation='loyalty_program_changed' ORDER BY rowid").all<{ actor: string; meta: string }>();
+    expect(audit.results).toHaveLength(2);
+    expect(JSON.parse(audit.results[0]!.meta)).toMatchObject({ by: "owner" });
+    expect(audit.results[1]!.actor).toBe("loyal-collab-id");
+    expect(JSON.parse(audit.results[1]!.meta)).toEqual({ by: "collaborator", before: { stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني" },
+      after: { stampsNeeded: 5, rewardEn: "A free cake", rewardAr: "كيكة مجانية" } });
+    // saving the same program again writes no second audit row
+    expect((await call(settings + "/settings", { method: "PUT", body: program, headers: collaborator })).status).toBe(200);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE operation='loyalty_program_changed'").first("n")).toBe(2);
+
+    // a guest's card with one stamp, from the cashier phone; the collaborator corrects it to 3
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await call(counter + "/stamp", { body: { phone, firstName: "Ali", idempotencyKey: "collab-fix-0001" }, cookie })).status).toBe(200);
+    expect(await json(await call(settings + "/fix-count", { body: { phone, stamps: 3 }, headers: collaborator }))).toEqual({ before: 1, after: 3 });
+    const fix = await DB.prepare("SELECT actor_id,metadata_json FROM audit_events WHERE operation='loyalty_stamp_count_corrected'").first<{ actor_id: string; metadata_json: string }>();
+    expect(fix?.actor_id).toBe("loyal-collab-id");
+    expect(JSON.parse(fix!.metadata_json)).toEqual({ phone_last3: "678", before: 1, after: 3, by: "collaborator" });
+
+    // the rest stays the owner's
+    for (const [method, path, body] of [["POST", "/cashiers", { name: "Sara", role: "manager", pin: "2468" }], ["PATCH", "/cashiers/" + mona, { pin: "4321" }],
+      ["POST", "/remove-guest", { phone }]] as const) {
+      const refused = await call(settings + path, { method, body, headers: collaborator });
+      expect(refused.status, path).toBe(403);
+      expect(await json(refused)).toEqual({ error: "owner_only" });
+    }
   });
 
   it("locks the phone after 10 wrong PINs across cashiers, and the owner can end cashier mode from another phone", async () => {

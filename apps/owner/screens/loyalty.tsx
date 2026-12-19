@@ -40,6 +40,7 @@ const codes: Record<string, [string, string]> = {
   invalid_phone: ["Check the phone number.", "راجع رقم الهاتف."],
   card_not_found: ["No card for this number.", "لا توجد بطاقة لهذا الرقم."],
   invalid_stamps: ["Choose a stamp count within the allowed range.", "اختر عدد أختام ضمن النطاق المسموح."],
+  owner_only: ["You don't have access to change this. Ask the business owner.", "ليست لديك صلاحية لهذا التغيير. اطلبها من مالك النشاط."],
 };
 // A refused form says what is wrong with that form, never another card's rule.
 const invalidBy: Record<Spot, [string, string]> = {

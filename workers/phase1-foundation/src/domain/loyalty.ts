@@ -45,14 +45,27 @@ export function programFromRow(row: ProgramRow | null | undefined): LoyaltyProgr
     lineMode: row.phone_line_mode, lineEn: row.phone_line_en, lineAr: row.phone_line_ar, groupStamps: row.group_stamps === "members" ? "members" : "owner" } : { ...defaultProgram };
 }
 
-export async function saveProgram(db: D1Database, businessId: string, program: LoyaltyProgram, now: string): Promise<void> {
-  await db.prepare(`INSERT INTO loyalty_programs (business_id,enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,undo_minutes,phone_line_mode,phone_line_en,phone_line_ar,group_stamps,updated_at)
+/** Who changed the program, for its audit row: the owner, or a collaborator holding loyalty:manage (owner, Dec 19). */
+export type ProgramAuditActor = { identityId: string; role: "owner" | "collaborator" };
+
+/** Saves the program. With `audit`, the save and an audit row naming who changed what (before and after of each changed
+ *  setting, no guest data) commit together; a save that changes nothing writes no audit row. */
+export async function saveProgram(db: D1Database, businessId: string, program: LoyaltyProgram, now: string,
+  audit?: { actor: ProgramAuditActor; before: LoyaltyProgram }): Promise<void> {
+  const save = db.prepare(`INSERT INTO loyalty_programs (business_id,enabled,stamps_needed,reward_en,reward_ar,cooldown_minutes,cashier_daily_cap,undo_minutes,phone_line_mode,phone_line_en,phone_line_ar,group_stamps,updated_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET enabled=excluded.enabled, stamps_needed=excluded.stamps_needed,
     reward_en=excluded.reward_en, reward_ar=excluded.reward_ar, cooldown_minutes=excluded.cooldown_minutes,
     cashier_daily_cap=excluded.cashier_daily_cap, undo_minutes=excluded.undo_minutes, phone_line_mode=excluded.phone_line_mode,
     phone_line_en=excluded.phone_line_en, phone_line_ar=excluded.phone_line_ar, group_stamps=excluded.group_stamps, updated_at=excluded.updated_at`)
     .bind(businessId, program.enabled ? 1 : 0, program.stampsNeeded, program.rewardEn, program.rewardAr, program.cooldownMinutes, program.cashierDailyCap, program.undoMinutes,
-      program.lineMode, program.lineEn, program.lineAr, program.groupStamps === "members" ? "members" : "owner", now).run();
+      program.lineMode, program.lineEn, program.lineAr, program.groupStamps === "members" ? "members" : "owner", now);
+  const changed = audit ? (Object.keys(program) as Array<keyof LoyaltyProgram>).filter((key) => program[key] !== audit.before[key]) : [];
+  if (!audit || changed.length === 0) { await save.run(); return; }
+  const pick = (from: LoyaltyProgram) => Object.fromEntries(changed.map((key) => [key, from[key]]));
+  await db.batch([save, db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
+    VALUES (?,?,'loyalty_program_changed',?,'loyalty_program',?,'succeeded',?,?)`)
+    .bind(crypto.randomUUID(), audit.actor.identityId, businessId, businessId,
+      JSON.stringify({ by: audit.actor.role, before: pick(audit.before), after: pick(program) }), now)]);
 }
 
 /** The branch's calendar day (YYYY-MM-DD) for a moment, so the owner's daily view matches the cafe's day. */
@@ -95,7 +108,7 @@ export async function lookupCard(db: D1Database, businessId: string, key: string
 }
 
 /** Owner correction; the card update and its privacy-safe audit record commit together. */
-export async function setStampCount(db: D1Database, input: { businessId: string; key: string; stamps: number; actor: string }, now: Date): Promise<{ before: number; after: number; rewardsReady: number }> {
+export async function setStampCount(db: D1Database, input: { businessId: string; key: string; stamps: number; actor: string; role?: "owner" | "collaborator" }, now: Date): Promise<{ before: number; after: number; rewardsReady: number }> {
   const program = await getProgram(db, input.businessId);
   const card = await cardRow(db, input.businessId, input.key);
   if (!card) throw new DomainError("card_not_found", 404);
@@ -108,7 +121,7 @@ export async function setStampCount(db: D1Database, input: { businessId: string;
       WHERE id=?3 AND stamps=?4`).bind(input.stamps, at, card.id, card.stamps, program.stampsNeeded),
     db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
       SELECT ?,?,'loyalty_stamp_count_corrected',?,'loyalty_card',?,'succeeded',?,? WHERE EXISTS (SELECT 1 FROM loyalty_cards WHERE id=? AND stamps=? AND updated_at=?)`)
-      .bind(auditId, input.actor, input.businessId, card.id, JSON.stringify({ phone_last3: card.phone_last3, before: card.stamps, after: input.stamps }), at, card.id, input.stamps, at),
+      .bind(auditId, input.actor, input.businessId, card.id, JSON.stringify({ phone_last3: card.phone_last3, before: card.stamps, after: input.stamps, ...(input.role ? { by: input.role } : {}) }), at, card.id, input.stamps, at),
   ]);
   if ((writes[0]?.meta.changes ?? 0) !== 1 || (writes[1]?.meta.changes ?? 0) !== 1) throw new DomainError("card_changed", 409);
   return { before: card.stamps, after: input.stamps, rewardsReady: Math.floor(input.stamps / program.stampsNeeded) };

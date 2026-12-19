@@ -18,7 +18,7 @@ import { authorizeBranch, branchAccess } from "./owner-pager";
 import { tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { formatTableList, parseTableList } from "../domain/pager-tables";
 import { pagerTableCount } from "../domain/pager-subscriptions";
-import { input, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
+import { input, ownerOrGrant, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
 import { setCounterCookie } from "./owner-counter";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -42,11 +42,16 @@ async function staffTables(context: OwnerContext, raw: string | null | undefined
   return formatTableList(parsed.tables);
 }
 const businessOf = (context: { req: { param(name: string): string | undefined } }) => context.req.param("businessId") ?? "";
-/** The program, cashier PINs, other phones' cashier mode and guests' counts are the owner's alone; a collaborator with page
- * access can still read the settings, stamp orders and send card links. */
+/** Cashier PINs, other phones' cashier mode and removing a guest's card are the owner's alone; a collaborator with page
+ * access can still read the settings, stamp orders and send card links. The program and fixing a guest's count are the
+ * owner's or a collaborator's the owner gave "loyalty:manage" (owner, Dec 19; authorizeLoyaltyManager). */
 // Loyalty is tier 4 (domain/entitlements.ts). One cashier PIN phone comes with tier 3; more staff, tables and phones are tier 4.
 const requireOwnerOnlyAnyTier = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
 const authorizeOwnerOnly = async (context: OwnerContext, feature: PlanFeature = "loyalty") => (await authorizeBranch(context, feature)) ?? requireBusinessOwner(context);
+async function authorizeLoyaltyManager(context: OwnerContext): Promise<{ denied: Response } | { role: "owner" | "collaborator" }> {
+  const denied = await authorizeBranch(context, "loyalty");
+  return denied ? { denied } : ownerOrGrant(context, "loyalty:manage");
+}
 /** Cashier PINs and the counter phone start at tier 3 (cashierRing): one cashier, one manager and one phone, no waiter tables;
  *  tier 4 staff extras lift those limits (domain/counter.ts BASIC_STAFF). `basic` is true below tier 4. */
 async function staffAccess(context: OwnerContext, ownerOnly: boolean): Promise<{ denied: Response } | { basic: boolean }> {
@@ -65,8 +70,8 @@ router.get(owner + "/settings", async (context) => {
 });
 
 router.put(owner + "/settings", async (context) => {
-  const denied = await authorizeOwnerOnly(context);
-  if (denied) return denied;
+  const access = await authorizeLoyaltyManager(context);
+  if ("denied" in access) return access.denied;
   const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
     cooldownMinutes: z.number().int().min(0).max(43200), cashierDailyCap: z.number().int().min(1).max(9999),
     undoMinutes: z.number().int().min(1).max(120).optional(),
@@ -82,7 +87,8 @@ router.put(owner + "/settings", async (context) => {
   const before = await getProgram(context.env.DB, businessOf(context));
   // an older owner app sends no undoMinutes: the saved value stays
   const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes };
-  await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString());
+  await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString(),
+    { actor: { identityId: context.get("ownerActor")!.identityId, role: access.role }, before });
   // A change of the stamps needed rewrites no card: each card moves to the new number at its next real stamp, keeping its
   // free items and carrying its progress, so a guest past a lowered number gets the free item with that stamp (owner,
   // Dec 15, job 7 item 12; domain/loyalty-target.ts). existingCards is still accepted from older owner apps and ignored.
@@ -185,14 +191,14 @@ router.post(owner + "/guest-card", async (context) => {
 });
 
 router.post(owner + "/fix-count", async (context) => {
-  const denied = await authorizeOwnerOnly(context);
-  if (denied) return denied;
+  const access = await authorizeLoyaltyManager(context);
+  if ("denied" in access) return access.denied;
   const body = await input(context, z.object({ phone: z.string().min(1).max(40), stamps: z.number().int().min(0).max(200) }).strict());
   const phone = normalizePhone(body.phone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   const businessId = businessOf(context);
   const result = await setStampCount(context.env.DB, { businessId, key: await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone),
-    stamps: body.stamps, actor: context.get("ownerActor")!.identityId }, new Date());
+    stamps: body.stamps, actor: context.get("ownerActor")!.identityId, role: access.role }, new Date());
   return context.json({ before: result.before, after: result.after });
 });
 

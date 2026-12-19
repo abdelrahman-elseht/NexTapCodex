@@ -126,6 +126,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
     "leads:export",
     "leads:delete",
     "schedule:manage",
+    "loyalty:manage",
   ];
   async function saveGrants(
     person: NonNullable<typeof data>["collaborators"][number],
@@ -289,7 +290,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                             onChange={(event) =>
                               setGrantChoices((current) =>
                                 event.target.checked
-                                  ? [...current, capability]
+                                  ? withRequiredAccess([...current, capability])
                                   : current.filter(
                                       (item) => item !== capability,
                                     ),
@@ -304,13 +305,23 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
                           ? "Tick \"See this page\" whenever you give any other access."
                           : "اختر \"رؤية هذه الصفحة\" عند منح أي صلاحية أخرى."}
                       </p>
+                      {grantChoices.includes("loyalty:manage") &&
+                        !grantChoices.includes("page:edit") && (
+                          <p className="text-xs text-destructive">
+                            {locale === "en"
+                              ? "Changing loyalty stamps also needs \"Edit the page\"."
+                              : "تعديل أختام الولاء يحتاج أيضًا \"تعديل الصفحة\"."}
+                          </p>
+                        )}
                       <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
                           disabled={
                             busy ||
                             (grantChoices.length > 0 &&
-                              !grantChoices.includes("page:read"))
+                              !grantChoices.includes("page:read")) ||
+                            (grantChoices.includes("loyalty:manage") &&
+                              !grantChoices.includes("page:edit"))
                           }
                           onClick={() => void saveGrants(person)}
                         >
@@ -427,7 +438,17 @@ const capabilityNames: Record<string, { en: string; ar: string }> = {
   "leads:export": { en: "Download Wi-Fi sign-ups", ar: "تنزيل تسجيلات الواي فاي" },
   "leads:delete": { en: "Delete Wi-Fi sign-ups", ar: "حذف تسجيلات الواي فاي" },
   "schedule:manage": { en: "Manage schedules", ar: "إدارة الجداول" },
+  // the program (on or off, stamps per free item, the free item) and fixing a guest's stamp count; cashier PINs, phones in
+  // cashier mode and removing a guest's card stay the owner's (routes/owner-loyalty.ts)
+  "loyalty:manage": { en: "Change loyalty stamps and fix a guest's count", ar: "تعديل أختام الولاء وتصحيح أختام ضيف" },
 };
+
+/** Ticking loyalty stamps also ticks "See this page" and "Edit the page": the loyalty screen sits behind page editing, and
+ *  the Worker refuses the set otherwise (page_read_required, page_edit_required). Other ticks add nothing. */
+export function withRequiredAccess(choices: string[]): string[] {
+  if (!choices.includes("loyalty:manage")) return choices;
+  return [...new Set(["page:read", "page:edit", ...choices])];
+}
 
 /** Plain name for a page access code such as "page:read". */
 export function capabilityLabel(capability: string, locale: "en" | "ar"): string {
