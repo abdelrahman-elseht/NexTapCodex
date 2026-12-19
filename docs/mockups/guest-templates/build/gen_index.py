@@ -11,15 +11,16 @@ for t in p:
     if t['id']!='classic':
         ch.append('Palette: main %s, text on main %s, page %s, accent %s'%(t['main'],t['onMain'],t['page'],t['accent']))
         ch.append('Heading font: %s (Arabic: %s)'%(t['font'],t['arFont']))
-        ch.append('Footer name and main buttons in the same font, buttons keep the same shape, size and place on every template')
+        ch.append('Font roles: headings and the footer name in the heading font; buttons, chips, FAQ questions, payment and social cards and footer actions in the label font; paragraphs in the body font. Buttons keep the same shape, size and place on every template')
+        if not t.get('qaFits'): ch.append('Quick action labels (Call, WhatsApp...) keep the body font, the heading font is too wide for their tiles')
         for k,v in t['touch'].items():
             if k in TN: ch.append('%s: %s'%(TN[k].capitalize(),'pill' if v==999 else '%spx'%v))
             elif k=='strip': ch.append(SN[v].capitalize())
             elif k=='caps': ch.append('Headings in capitals (English only)')
             elif k=='scriptFont': ch.append('Script font on headings and the footer name only; buttons keep the plain font so they stay easy to read')
     else: ch.append('No change. This is the page as it is on the demo today.')
-    if t.get('uiPlain'): ch.append('Very wide font: kept for headings and the footer name; buttons use the plain font so they do not look stretched')
-    elif t.get('ui'): ch.append('Condensed font: buttons use it %d%% larger so labels read at a normal size'%round((t['ui']['sizeAdjust']/t['sizeAdjust']-1)*100))
+    if t.get('uiPlain'): ch.append('Very wide font: kept for headings and the footer name; labels use the body font so they do not look stretched')
+    elif t.get('ui'): ch.append('Condensed font: labels use it %d%% larger so they read at a normal size'%round((t['ui']['sizeAdjust']/t['sizeAdjust']-1)*100))
     tok=t.get('tokensJson') or t['tokens']
     rows.append(dict(id=t['id'],name=t['name'],ref=t['ref'],mood=t['mood'],group=t.get('group','calm'),new=t.get('new',0),inspired=t.get('inspired'),sw=[t['main'],t['onMain'],t['page'],t['accent']],changes=ch,
       font=t['font'],ar=t['arFont'],kb=t.get('kb',0),arKb=t.get('arKb',0),contrast=t['contrast'],speed=sp.get(t['id']),

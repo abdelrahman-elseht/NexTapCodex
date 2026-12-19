@@ -1,7 +1,8 @@
 // Renders the real guest page (demo fixture, English and Arabic) with the repo's own renderer, and one sample page per
 // business type (business-types.ts) in both languages. Bundled and run by run.sh; writes raw HTML and bt.json into
 // GT_WORK. Not part of any app build.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { sitePalette } from "../../../../workers/phase1-foundation/src/profile-ui/site/site-palette";
 import { renderSitePage } from "../../../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import { northsideDemoProfile } from "../../../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 import { northsideDemoProfileAr } from "../../../../workers/phase1-foundation/src/profile-ui/site/site-demo-ar";
@@ -30,3 +31,13 @@ const types = SAMPLES.map((sample) => {
     booking: isBookingType(sample.id), footerWord: defaultFooterWord(sample.business.en, "en"), sizeCharts: (sample.items ?? []).filter((i) => i.chart).length };
 });
 writeFileSync(`${work}/bt.json`, JSON.stringify({ types, images: sampleImages() }));
+
+// The page derives its photo tints, glass and dark ink from the template's main and accent (site-palette.ts); the mockup
+// takes the same derived tokens so no burgundy tint is left over on other palettes.
+const templates = JSON.parse(readFileSync(new URL("../data/templates-v2.json", import.meta.url), "utf8")) as Array<{ id: string; main: string; accent: string }>;
+const derived: Record<string, Record<string, string>> = {};
+for (const t of templates) {
+  const vars = sitePalette({ primary: t.main, secondary: t.accent }).vars;
+  derived[t.id] = Object.fromEntries(vars.split(";").filter(Boolean).map((kv) => kv.split(":") as [string, string]).filter(([k]) => k !== "--primary" && k !== "--accent"));
+}
+writeFileSync(`${work}/derived.json`, JSON.stringify(derived));

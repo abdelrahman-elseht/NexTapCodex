@@ -2,7 +2,7 @@
 # 1. Vertical centre: each font's capitals sit at a different height inside the line, so a label could ride above
 #    its icon. The ascent/descent overrides are re-split (same total line height) so the capitals' middle sits where
 #    Poppins puts it.
-# 2. Buttons and small labels: a very condensed face looks small there, so it gets a second face ("TplUi", same file)
+# 2. Buttons and small labels: a very condensed face looks small there, so it gets a second @font-face ("TplUi") on the same file
 #    sized up until its width is close to Poppins; a very wide face looks stretched, so buttons keep the plain font.
 # Reads full TTFs through gf_fonts.py (Google Fonts, no fonttools). Writes the fields into templates-v2.json.
 import json
@@ -28,25 +28,32 @@ def split(f, sa):
     a = (PA + PD) / 2 + P_OFF + mid(f, sa); d = (PA + PD) - a
     return {'asc': round(a / sa * 100, 1), 'desc': round(d / sa * 100, 1)}
 
-pal = json.load(open(PAL)); changed = []
-for t in pal:
-    if not t.get('fontFile'): continue
-    spec = GF[t['id']][0] if t['id'] in GF else SPEC[t['font']]
-    f = Font(ttf(spec)); sa = t['sizeAdjust']
-    m = split(f, sa); notes = []
-    shift = abs((m['asc'] - t['metrics']['asc']) * sa / 100)   # in em of the used size
-    if shift > 0.015:
-        t['metrics'] = m; notes.append('centre %.1f%%' % (shift * 100))
-    text = LABEL.upper() if t['touch'].get('caps') else LABEL
-    w = sa * f.width(text) / P_W                               # label width against Poppins at the same size
-    capr = f.cap() * sa / PC
-    for k in ('ui', 'uiPlain'): t.pop(k, None)
-    if w > 1.15 or capr < 0.7:
-        t['uiPlain'] = 1; notes.append('buttons plain (wide %.2f)' % w)
-    elif w < 0.9:
-        k = min(0.97 / w, 1.25 / capr, 1.3)
-        usa = round(sa * k, 3)
-        t['ui'] = {'sizeAdjust': usa, 'metrics': split(f, usa)}; notes.append('buttons x%.2f (narrow %.2f)' % (k, w))
-    if notes: changed.append(t['id']); print(t['id'].ljust(12), t['font'].ljust(22), ', '.join(notes))
-json.dump(pal, open(PAL, 'w'), indent=1)
-print(len(changed), 'changed:', ' '.join(changed))
+def main():
+    pal = json.load(open(PAL)); changed = []
+    for t in pal:
+        if not t.get('fontFile'): continue
+        spec = GF[t['id']][0] if t['id'] in GF else SPEC[t['font']]
+        f = Font(ttf(spec)); sa = t['sizeAdjust']
+        m = split(f, sa); notes = []
+        shift = abs((m['asc'] - t['metrics']['asc']) * sa / 100)   # in em of the used size
+        if shift > 0.015:
+            t['metrics'] = m; notes.append('centre %.1f%%' % (shift * 100))
+        text = LABEL.upper() if t['touch'].get('caps') else LABEL
+        w = sa * f.width(text) / P_W                               # label width against Poppins at the same size
+        capr = f.cap() * sa / PC
+        for k in ('ui', 'uiPlain'): t.pop(k, None)
+        if w > 1.15 or capr < 0.7:
+            t['uiPlain'] = 1; notes.append('buttons plain (wide %.2f)' % w)
+        elif w < 0.9:
+            k = min(0.97 / w, 1.25 / capr, 1.3)
+            usa = round(sa * k, 3)
+            # same file and line metrics as the heading face, only bigger: no second download (one font per role, Sara Dec 19)
+            t['ui'] = {'sizeAdjust': usa, 'metrics': dict(t['metrics']), 'file': t['fontFile']}; notes.append('buttons x%.2f (narrow %.2f)' % (k, w))
+        # the quick-action labels sit in a 68 px tile: use the label font there only when DIRECTIONS still fits
+        usa = t['ui']['sizeAdjust'] if t.get('ui') else sa
+        t['qaFits'] = 0 if t.get('uiPlain') or t['touch'].get('scriptFont') else int(f.width('DIRECTIONS') * usa * 10 <= 64)
+        if notes: changed.append(t['id']); print(t['id'].ljust(12), t['font'].ljust(22), ', '.join(notes))
+    json.dump(pal, open(PAL, 'w'), indent=1)
+    print(len(changed), 'changed:', ' '.join(changed))
+
+if __name__ == '__main__': main()
