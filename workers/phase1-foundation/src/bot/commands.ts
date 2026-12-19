@@ -7,7 +7,7 @@ import { getCatalog } from "../domain/catalog";
 import type { BotEvent } from "./updates";
 import type { TelegramClient } from "./telegram-api";
 import type { BotPerson } from "./links";
-import type { Publisher } from "./publisher";
+import type { Publisher, PublishOutcome } from "./publisher";
 import { ModelUnavailableError, gate, type ClosedAnswer, type ClosedQuestion, type DecisionInput, type DecisionModel, type TextModel } from "./models";
 import { GUARD_NORMAL, INTENTS, ITEM_NONE, ITEM_SEVERAL, OTHER_NUMBER, guardQuestion, intentQuestion, itemQuestion, newItemPriceQuestion,
   optionPriceTargets, priceAroundQuestion, priceFieldQuestion, type Intent } from "./questions";
@@ -16,6 +16,9 @@ import { onePriceMinor } from "./numbers";
 import { loadSession, saveSession, buttonChoice, type RequestDraft, type SessionState } from "./session";
 import { advance, ask, itemName, money, type ActionContext } from "./actions";
 import { botText } from "./texts";
+import { undoBotChange } from "./undo";
+import { PUBLISH_NOW, RETRY_PUBLISH } from "./publish-queue";
+import { botMay } from "./links";
 
 export const VOICE_MAX_SECONDS = 30;
 const VOICE_ITEM_OPTIONS = 60;
@@ -24,6 +27,8 @@ export interface CommandDeps {
   db: D1Database;
   telegram: TelegramClient;
   publisher: Publisher;
+  /** "Publish now" and "try again": the page's batch at once (publish-queue.ts publishPageNow). */
+  publishNow: (person: BotPerson) => Promise<PublishOutcome>;
   decision: DecisionModel;
   text: TextModel;
   now: () => Date;
@@ -71,6 +76,8 @@ export function makeCommandHandler(deps: CommandDeps): (person: BotPerson, event
 async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState, event: BotEvent): Promise<SessionState> {
   if (event.kind === "photo") { await ctx.telegram.sendMessage(ctx.person.chatId, botText.photoInApp); return state; }
   if (event.kind === "button") {
+    if (/^u:[A-Za-z0-9-]{1,60}$/.test(event.data)) { await undoBotChange(ctx, event.data.slice(2)); return state; }
+    if (event.data === PUBLISH_NOW || event.data === RETRY_PUBLISH) { await publishNowFor(deps, ctx); return state; }
     const choice = buttonChoice(state, event.data);
     return choice ? applyChoice(ctx, state, choice) : state;
   }
@@ -202,7 +209,8 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   // L0: a known verb, one exact item and (for a price) one clear number: no model at all.
   const intent = keywordIntent(text);
   const exact = exactMatches(text, items);
-  if (intent === "help" || intent === "undo") return advance(ctx, { ...state, draft: { intent } });
+  if (intent === "undo") { await undoBotChange(ctx, "latest"); return state; }
+  if (intent === "help") return advance(ctx, { ...state, draft: { intent } });
   if (intent && ITEM_INTENTS.has(intent) && exact.length === 1) {
     const price = intent === "price" ? onePriceMinor(text) : null;
     return continueDraft(ctx, { ...state, draft: { intent, itemId: exact[0]!.id, text, ...(price !== null ? { priceMinor: price } : {}) } });
@@ -231,6 +239,7 @@ async function understandText(deps: CommandDeps, ctx: ActionContext, state: Sess
   const decidedIntent = intentAnswer.optionId as Intent;
   if (!INTENTS.includes(decidedIntent)) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notUnderstood); return state; }
   if (decidedIntent === "multiple") return splitAndQueue(deps, ctx, state, text);
+  if (decidedIntent === "undo") { await undoBotChange(ctx, "latest"); return state; }
   if (decidedIntent === "new_item") return newItemFromText(deps, ctx, state, text);
   const draft: RequestDraft = { intent: decidedIntent, text };
   if (ITEM_INTENTS.has(decidedIntent)) {
@@ -317,6 +326,7 @@ async function understandVoice(deps: CommandDeps, ctx: ActionContext, state: Ses
     const priceMinor = price?.decided && price.optionId !== OTHER_NUMBER ? Number(price.optionId) : undefined;
     return advance(ctx, { ...understood, draft: { intent, newItem: priceMinor ? { priceMinor } : {} } });
   }
+  if (intent === "undo") { await undoBotChange(ctx, "latest"); return understood; }
   if (!ITEM_INTENTS.has(intent)) return advance(ctx, { ...understood, draft: { intent } });
   const item = answerOf(answers, itemQ);
   if (!item.decided || !item.optionId.startsWith("item:")) {
@@ -348,4 +358,11 @@ async function understandVoice(deps: CommandDeps, ctx: ActionContext, state: Ses
     draft.target ??= "whole";
   }
   return advance(ctx, { ...understood, draft });
+}
+
+async function publishNowFor(deps: CommandDeps, ctx: ActionContext): Promise<void> {
+  if (!await botMay(ctx.db, ctx.person, "page:publish")) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.notAllowed); return; }
+  const outcome = await deps.publishNow(ctx.person);
+  await ctx.telegram.sendMessage(ctx.person.chatId, outcome.status === "published" ? botText.publishedNow : outcome.status === "unchanged" ? botText.nothingToPublish : botText.failed,
+    outcome.status === "failed" ? [[{ text: botText.buttons.retry, callbackData: RETRY_PUBLISH }]] : undefined);
 }

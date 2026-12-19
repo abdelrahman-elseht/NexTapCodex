@@ -10,7 +10,9 @@
 // Map: processScheduledWork, runScheduleTransitions, staleBefore.
 import type { Env } from "./env";
 import { pruneTelegramState } from "./bot/links";
-import { SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "./cron-schedules";
+import { runDueBotPublishes } from "./bot/publish-queue";
+import { telegramClient } from "./bot/telegram-api";
+import { BOT_PUBLISH_CRON, SCHEDULE_CATALOG_CRON, WIFI_LEAD_EXPIRY_CRON } from "./cron-schedules";
 import { expireWifiLeads } from "./domain/owner-features";
 import { publishPage } from "./domain/publication";
 import { refreshQueuedStaticPages } from "./domain/public-static-host";
@@ -63,6 +65,15 @@ export async function processScheduledWork(rawEnv: Env, scheduledAt: number, cro
       await rollupTaps(rawEnv, scheduledAt);
     } catch {
       console.error(JSON.stringify({ code: "tap_rollup_failed" }));
+    }
+    return;
+  }
+  if (cron === BOT_PUBLISH_CRON) {
+    // The Telegram bot's batched publishes: due batches only, one indexed query when there are none.
+    try {
+      await runDueBotPublishes(rawEnv, new Date(scheduledAt), telegramClient(rawEnv));
+    } catch {
+      console.error(JSON.stringify({ code: "bot_publish_failed" }));
     }
     return;
   }

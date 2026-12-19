@@ -157,7 +157,7 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
       : { name: "ORDER_BOOK", class_name: "OrderBookObject", script_name: stagingWorkerName("staff") }] },
     ...(app === "staff" ? { migrations: [{ tag: "order-book-v1", new_sqlite_classes: ["OrderBookObject"] }] } : {}),
     // Scheduled work runs once per database: on the staff Worker only (app-host.ts ignores it elsewhere too).
-    ...(app === "staff" ? { triggers: { crons: ["*/5 * * * *", "0 * * * *"] } } : {}),
+    ...(app === "staff" ? { triggers: { crons: ["*/5 * * * *", "0 * * * *", "* * * * *"] } } : {}),
   };
   assertStagingOnly(config);
   return config;

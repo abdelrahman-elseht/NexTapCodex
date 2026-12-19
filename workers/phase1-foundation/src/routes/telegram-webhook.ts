@@ -7,7 +7,7 @@ import { parseUpdate } from "../bot/updates";
 import { handleBotEvent, type BotDeps } from "../bot/conversation";
 import { telegramClient } from "../bot/telegram-api";
 import { makeCommandHandler } from "../bot/commands";
-import { immediatePublisher } from "../bot/publisher";
+import { publishPageNow, queuePublisher } from "../bot/publish-queue";
 import { botModels } from "../bot/model-config";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -20,7 +20,8 @@ export const botDepsFactory: { make: (env: Env) => BotDeps } = {
     const now = () => new Date();
     const models = botModels();
     return { db: env.DB, telegram, now,
-      handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher: immediatePublisher(env), decision: models.decision, text: models.text, now }) };
+      handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher: queuePublisher(env, now), decision: models.decision, text: models.text, now,
+        publishNow: (person) => publishPageNow(env, { businessId: person.businessId, pageId: person.pageId, actorId: person.actor.identityId, now: now() }) }) };
   },
 };
 

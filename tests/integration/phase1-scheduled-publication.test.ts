@@ -206,7 +206,10 @@ describe("migrated scheduled publication lifecycle", () => {
     const hourlyCleanup = (at: number) => [expiryQuery, prune("loyalty_events"), prune("loyalty_order_claims"),
       prune("loyalty_reward_claims"), ...(new Date(at).getUTCHours() === 3
         ? ["DELETE FROM loyalty_daily WHERE local_day<?", "DELETE FROM loyalty_flags WHERE local_day<?"] : []),
-      prune("pager_order_guard")];
+      prune("pager_order_guard"),
+      // the Telegram bot's housekeeping (bot/links.ts pruneTelegramState): old update ids, expired link codes, idle sessions
+      "DELETE FROM telegram_updates WHERE received_at<?", "DELETE FROM telegram_link_codes WHERE expires_at<?",
+      "DELETE FROM telegram_bot_sessions WHERE updated_at<?"];
     expect(hourly.queries).toEqual([...hourlyCleanup(Date.parse(startAt)), ...hourlyCleanup(Date.parse(startAt) + 3_600_000)]);
     expect(await expiredLead.first()).toBeNull();
     expect(await DB.prepare("SELECT id FROM wifi_leads WHERE id = 'retained'").first()).toEqual({ id: "retained" });

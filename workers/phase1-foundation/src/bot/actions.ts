@@ -10,6 +10,7 @@ import { DomainError } from "../domain/errors";
 import type { TelegramButton, TelegramClient } from "./telegram-api";
 import { botMay, type BotPerson } from "./links";
 import type { Publisher, PublishOutcome } from "./publisher";
+import { PUBLISH_NOW, RETRY_PUBLISH, hasOtherUnpublishedEdits, markBotRevision } from "./publish-queue";
 import { newNonce, type RequestDraft, type SessionState } from "./session";
 import { optionPriceTargets } from "./questions";
 import { botText } from "./texts";
@@ -56,7 +57,6 @@ export async function advance(ctx: ActionContext, state: SessionState): Promise<
   if (!draft) return state;
   const done: SessionState = { ...state, draft: undefined, awaiting: undefined, nonce: undefined, choices: undefined };
   if (draft.intent === "help") { await reply(ctx, botText.help); return done; }
-  if (draft.intent === "undo") { await reply(ctx, botText.undoSoon); return done; }
   if (NOT_IN_BOT_YET.has(draft.intent)) { await reply(ctx, botText.notInBotYet); return done; }
   if (draft.intent === "unclear" || draft.intent === "multiple") { await reply(ctx, botText.notUnderstood); return done; }
 
@@ -64,7 +64,7 @@ export async function advance(ctx: ActionContext, state: SessionState): Promise<
   if (!entitlements.catalog) { await reply(ctx, botText.catalogNotInPlan); return done; }
   const catalog = await getCatalog(ctx.db, { businessId: ctx.person.businessId, pageId: ctx.person.pageId });
   if (!catalog) { await reply(ctx, botText.failed); return done; }
-  const dirty = catalog.revision !== catalog.publishedRevision;
+  const dirty = await hasOtherUnpublishedEdits({ DB: ctx.db }, ctx.person.pageId, catalog);
 
   if (draft.intent === "new_item") return advanceNewItem(ctx, state, draft, dirty, done);
 
@@ -140,16 +140,18 @@ async function advanceNewItem(ctx: ActionContext, state: SessionState, draft: Re
     return { ...(await ask(ctx, state, text, choices)), awaiting: "confirm" };
   }
   if (!await botMay(ctx.db, ctx.person, "catalog:products_edit")) { await reply(ctx, botText.notAllowed); return done; }
+  let auditId: string;
+  let revision: number;
   try {
-    await addCatalogItem(ctx.db, { businessId: ctx.person.businessId, pageId: ctx.person.pageId,
+    ({ auditId, catalog: { revision } } = await addCatalogItem(ctx.db, { businessId: ctx.person.businessId, pageId: ctx.person.pageId,
       item: { title: { ...(item.nameAr ? { ar: item.nameAr } : {}), ...(item.nameEn ? { en: item.nameEn } : {}) }, priceMinor: item.priceMinor },
-      actorId: ctx.person.actor.identityId, source: "bot", now: ctx.now });
+      actorId: ctx.person.actor.identityId, source: "bot", now: ctx.now }));
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
     await reply(ctx, botText.failed);
     return done;
   }
-  await finishWithPublish(ctx, `ضفت ${label}`, draft.publishAll !== false, "batched");
+  await finishWithPublish(ctx, `ضفت ${label}`, draft.publishAll !== false, "batched", auditId, revision);
   return done;
 }
 
@@ -159,33 +161,48 @@ async function runSoldOut(ctx: ActionContext, done: SessionState, product: Catal
     return done;
   }
   await setProductSoldOut(ctx.db, { businessId: ctx.person.businessId, pageId: ctx.person.pageId, productId: product.id, soldOut, now: ctx.now });
+  const auditId = crypto.randomUUID();
+  await ctx.db.prepare(`INSERT INTO audit_events (id,actor_id,operation,business_id,entity_type,entity_id,outcome,metadata_json,created_at)
+    VALUES (?,?,'catalog.product.sold_out',?,'catalog_product',?,'succeeded',?,?)`)
+    .bind(auditId, ctx.person.actor.identityId, ctx.person.businessId, product.id, JSON.stringify({ source: "bot", soldOut }), ctx.now.toISOString()).run();
   const outcome = await ctx.publisher.republishLive(ctx.person);
   const base = soldOut ? `تمام، ${itemName(product)} خلصان النهارده، وهيرجع لوحده الساعة 4 الفجر.` : `تمام، ${itemName(product)} رجع.`;
-  await reply(ctx, outcome.status === "failed" ? `${base} بس الصفحة متحدّثتش، هتتحدّث مع أول نشر.` : base);
+  await ctx.telegram.sendMessage(ctx.person.chatId, outcome.status === "failed" ? `${base} بس الصفحة متحدّثتش، هتتحدّث مع أول نشر.` : base,
+    [[{ text: botText.buttons.undo, callbackData: `u:${auditId}` }]]);
   return done;
 }
 
 async function runEdit(ctx: ActionContext, done: SessionState, product: CatalogProduct, changes: CatalogItemChange[], doneText: string,
   publish: boolean, urgency: "instant" | "batched"): Promise<SessionState> {
   if (!await botMay(ctx.db, ctx.person, "catalog:products_edit")) { await reply(ctx, botText.notAllowed); return done; }
+  let auditId: string;
+  let revision: number;
   try {
-    await editCatalogItem(ctx.db, { businessId: ctx.person.businessId, pageId: ctx.person.pageId, productId: product.id, changes,
-      actorId: ctx.person.actor.identityId, source: "bot", now: ctx.now });
+    ({ auditId, catalog: { revision } } = await editCatalogItem(ctx.db, { businessId: ctx.person.businessId, pageId: ctx.person.pageId, productId: product.id, changes,
+      actorId: ctx.person.actor.identityId, source: "bot", now: ctx.now }));
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
     await reply(ctx, error.code === "option_price_below_item_price" ? "سعر الحجم ده مينفعش يبقى أقل من سعر الصنف نفسه." : botText.failed);
     return done;
   }
-  await finishWithPublish(ctx, doneText, publish, urgency);
+  await finishWithPublish(ctx, doneText, publish, urgency, auditId, revision);
   return done;
 }
 
-async function finishWithPublish(ctx: ActionContext, doneText: string, publish: boolean, urgency: "instant" | "batched"): Promise<void> {
-  if (!publish) { await reply(ctx, `${doneText}. اتحفظ في المسودة، وتقدر تنشره من التطبيق.`); return; }
-  if (!await botMay(ctx.db, ctx.person, "page:publish")) { await reply(ctx, `${doneText}. اتحفظ، بس النشر محتاج صلاحية من صاحب الكافيه.`); return; }
+/** The change's result line, with Undo (30 minutes) and, while it waits in a batch, "publish now". */
+export async function finishWithPublish(ctx: ActionContext, doneText: string, publish: boolean, urgency: "instant" | "batched", auditId?: string, revision?: number): Promise<void> {
+  const undo: TelegramButton[] = auditId ? [{ text: botText.buttons.undo, callbackData: `u:${auditId}` }] : [];
+  const send = (text: string, extra: TelegramButton[] = []) => ctx.telegram.sendMessage(ctx.person.chatId, text, [...extra, ...undo].length ? [[...extra, ...undo]] : undefined);
+  if (!publish) { await send(`${doneText}. اتحفظ في المسودة، وتقدر تنشره من التطبيق.`); return; }
+  if (!await botMay(ctx.db, ctx.person, "page:publish")) { await send(`${doneText}. اتحفظ، بس النشر محتاج صلاحية من صاحب الكافيه.`); return; }
+  if (revision !== undefined) await markBotRevision({ DB: ctx.db }, { businessId: ctx.person.businessId, pageId: ctx.person.pageId, actorId: ctx.person.actor.identityId, revision, now: ctx.now });
   const outcome: PublishOutcome = await ctx.publisher.publishCatalog(ctx.person, urgency);
-  if (outcome.status === "published") await reply(ctx, `${doneText}، واتنشر.`);
-  else if (outcome.status === "scheduled") await reply(ctx, `${doneText}. هنشره بعد شوية، لو عندك تعديل تاني ابعته.`);
-  else if (outcome.status === "unchanged") await reply(ctx, `${doneText}.`);
-  else await reply(ctx, `${doneText}، بس النشر وقع. التعديل محفوظ، وجرّب تنشر من التطبيق.`);
+  if (outcome.status === "published") await send(`${doneText}، واتنشر.`);
+  else if (outcome.status === "scheduled") {
+    const minutes = Math.max(1, Math.round((Date.parse(outcome.atUtc) - ctx.now.getTime()) / 60_000));
+    const when = minutes === 1 ? "دقيقة" : minutes === 2 ? "دقيقتين" : `${minutes} دقيقة`;
+    await send(`${doneText}. هنشره بعد ${when}، لو عندك تعديل تاني ابعته.`, [{ text: botText.buttons.publishNow, callbackData: PUBLISH_NOW }]);
+  }
+  else if (outcome.status === "unchanged") await send(`${doneText}.`);
+  else await send(`${doneText}، بس النشر وقع. التعديل محفوظ.`, [{ text: botText.buttons.retry, callbackData: RETRY_PUBLISH }]);
 }

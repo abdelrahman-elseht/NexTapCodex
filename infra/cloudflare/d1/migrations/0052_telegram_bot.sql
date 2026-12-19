@@ -42,3 +42,26 @@ CREATE TABLE IF NOT EXISTS telegram_bot_sessions (
   state_json TEXT NOT NULL CHECK (length(CAST(state_json AS BLOB)) <= 8192),
   updated_at TEXT NOT NULL
 ) WITHOUT ROWID;
+
+-- The bot's publish queue (AI design: batched publishing). A confirmed menu change asks for a publish; the first ask
+-- sets due_at two minutes ahead and later asks join it, so one publish carries them all. The once-a-minute cron (or the
+-- person's "publish now") publishes due rows from the live data and skips a page whose catalog has nothing new.
+-- publishes_day / publishes_count count the page's bot publishes on its local day: past 50 the window grows to 10
+-- minutes and past 100 to 30, and publishing never stops. A failed publish keeps the change, retries twice, then tells
+-- the person (notified_at) with a "try again" button. bot_revision is the catalog draft revision the bot's own waiting
+-- changes left: a draft at that revision holds no app edits, so the next bot change does not ask about them.
+CREATE TABLE IF NOT EXISTS bot_publish_queue (
+  page_id TEXT PRIMARY KEY REFERENCES business_pages(id) ON DELETE CASCADE,
+  business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  due_at TEXT,
+  requested_by TEXT NOT NULL,
+  requests INTEGER NOT NULL DEFAULT 0 CHECK (requests >= 0),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error TEXT CHECK (last_error IS NULL OR length(last_error) <= 80),
+  notified_at TEXT,
+  publishes_day TEXT,
+  publishes_count INTEGER NOT NULL DEFAULT 0 CHECK (publishes_count >= 0),
+  bot_revision INTEGER,
+  updated_at TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS bot_publish_queue_due_idx ON bot_publish_queue(due_at) WHERE due_at IS NOT NULL;

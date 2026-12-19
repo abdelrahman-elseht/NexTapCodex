@@ -14,7 +14,9 @@ export type CatalogItemChange =
   | { field: "option_price"; groupIndex: number; valueIndex: number; priceMinor: number }
   | { field: "visible"; visible: boolean }
   | { field: "title"; title: ItemText }
-  | { field: "description"; description: ItemText };
+  | { field: "description"; description: ItemText }
+  /** Puts back fields an audit row recorded (the bot's Undo); options only when the row kept them. */
+  | { field: "restore"; fields: { priceMinor: number | null; visible: boolean; title: Record<string, string>; description: StoredText; options?: unknown[] | undefined } };
 
 export type ChangeSource = "owner_app" | "bot";
 
@@ -60,6 +62,12 @@ function applyChange(product: CatalogProductInput, change: CatalogItemChange): C
     }
     case "description":
       return { ...product, description: { ...(product.description ?? {}), ...cleanText(change.description) } };
+    case "restore": {
+      const { priceMinor, visible, title, description, options } = change.fields;
+      const restored: CatalogProductInput = { ...product, priceMinor, visible, title: { ...title }, ...(options ? { options: structuredClone(options) } : {}) };
+      if (Object.keys(description).length) restored.description = { ...description }; else delete restored.description;
+      return restored;
+    }
     case "option_price": {
       const options = structuredClone(product.options) as Array<{ values?: unknown[] }>;
       const group = options[change.groupIndex];

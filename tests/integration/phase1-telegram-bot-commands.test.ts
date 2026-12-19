@@ -27,7 +27,7 @@ describe("Telegram bot commands", () => {
   let miniflare: Miniflare;
   let env: Env;
   let sent: Sent[];
-  let publishes: Array<PublishUrgency | "live">;
+  let publishes: Array<PublishUrgency | "live" | "now">;
   let decisionCalls: DecisionInput[];
   let script: (input: DecisionInput) => ClosedAnswer[];
   let textModel: TextModel;
@@ -83,7 +83,8 @@ describe("Telegram bot commands", () => {
     const telegram = { sendMessage: async (_chat: string, text: string, buttons?: TelegramButton[][]) => { sent.push({ text, ...(buttons ? { buttons } : {}) }); },
       answerCallback: async () => undefined, downloadFile: async () => { downloads += 1; return new ArrayBuffer(8); } };
     const now = () => new Date();
-    return { db: env.DB, telegram, now, handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher, decision: model, text: textModel, now }) };
+    return { db: env.DB, telegram, now, handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher, decision: model, text: textModel, now,
+      publishNow: async () => { publishes.push("now"); return { status: "published" }; } }) };
   };
   const send = (event: Omit<BotEvent, "userId" | "chatId"> & Record<string, unknown>, model?: DecisionModel) =>
     handleBotEvent(deps(model), { userId: "555", chatId: "555", ...event } as BotEvent);
