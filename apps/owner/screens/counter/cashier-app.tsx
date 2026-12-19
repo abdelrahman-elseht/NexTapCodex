@@ -14,6 +14,7 @@ import { counterBase, counterCall, newKey, typedDigits, type Answer, type CardVi
 import { PinPad } from "./pin-pad";
 import { ShareCard } from "./share-card";
 import { StampHelp } from "./stamp-help";
+import { amountText, minimumRefusal } from "../loyalty-minimum";
 import { freeItemAddress, readOrderStamp, stampsTowardNext, type OrderStampAnswer } from "../guest-card-share";
 import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
 import { OrderCodeScan } from "./order-code-scan";
@@ -48,6 +49,8 @@ function problem(answer: Answer<unknown>, ar: boolean, rewardName: string): stri
     card_not_found: ["No card found for this guest.", "لا توجد بطاقة لهذا الضيف."],
     offline: ["No connection, or your sign-in expired. Try again.", "لا يوجد اتصال، أو انتهى تسجيل الدخول. حاول مرة أخرى."],
   };
+  const minimum = minimumRefusal(answer.error, answer.body, ar);
+  if (minimum) return minimum;
   const pair = messages[answer.error];
   return pair ? pair[ar ? 1 : 0] : ar ? "حدث خطأ. حاول مرة أخرى." : "Something went wrong. Try again.";
 }
@@ -217,6 +220,8 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
+  // The owner's minimum: a stamp by number has no order total, so the cashier ticks that the bill reached it (each stamp).
+  const [meetsMin, setMeetsMin] = useState(false);
   // The free-item link for the WhatsApp message, once the card (found by number) has a free item ready.
   const [freeLink, setFreeLink] = useState<string | null>(null);
   // One key per press: a retry after a dropped connection sends the same key, so the guest still gets one stamp.
@@ -267,6 +272,14 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
   const waitUntil = card?.nextStampAt && Date.parse(card.nextStampAt) > Date.now() ? card.nextStampAt : null;
   // Tier 3's cashier phone confirms orders but gives no stamps: loyalty is tier 4 (owner, Dec 16). An older Worker sends no flag.
   const loyalty = state.loyalty !== false;
+  const minimumMinor = state.program.minOrderMinor ?? 0;
+  const needsMin = minimumMinor > 0 && !meetsMin;
+  const minBox = minimumMinor > 0 ? (
+    <label className="flex min-h-10 items-center gap-2 text-sm">
+      <input type="checkbox" className="size-5" checked={meetsMin} onChange={(event) => setMeetsMin(event.target.checked)} />
+      {tr(`The bill is ${amountText(minimumMinor, false)} or more`, `الفاتورة ${amountText(minimumMinor, true)} أو أكثر`)}
+    </label>) : null;
+  const minPart = meetsMin ? { meetsMinimum: true } : {};
 
   return (
     <div className="grid gap-4">
@@ -292,14 +305,15 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
         // Most guests only want a stamp: one tap stamps from the number (one request, no look-up first). Find card opens it
         // without stamping, for the free item, undo or the name. The order's first name goes only on a card that has none.
         <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void run<{ card: CardView }>("/stamp",
-          { phone, idempotencyKey: stampKey.current, ...(orderFirstName ? { firstName: orderFirstName } : {}) }, (data) => {
-            tap(); setFound({ phone, last3: data.card.last3, card: data.card }); setFirstName(data.card.firstName ?? orderName);
+          { phone, idempotencyKey: stampKey.current, ...minPart, ...(orderFirstName ? { firstName: orderFirstName } : {}) }, (data) => {
+            tap(); setMeetsMin(false); setFound({ phone, last3: data.card.last3, card: data.card }); setFirstName(data.card.firstName ?? orderName);
             setDone(tr("Stamp added.", "تمت إضافة الختم."));
           }, stampKey); }}>
           <label htmlFor="guest-phone" className="text-sm font-medium">{tr("Guest's phone number", "رقم هاتف الضيف")}</label>
           <Input id="guest-phone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" className="h-12 text-lg" value={phone}
             onChange={(event) => setPhone(typedDigits(event.target.value))} placeholder="01x xxxx xxxx" />
-          <Button type="submit" className="h-12 text-base" disabled={busy || phone.replace(/\D/g, "").length < 7}>{tr("Add stamp", "أضف ختمًا")}</Button>
+          {minBox}
+          <Button type="submit" className="h-12 text-base" disabled={busy || needsMin || phone.replace(/\D/g, "").length < 7}>{tr("Add stamp", "أضف ختمًا")}</Button>
           <Button type="button" variant="outline" className="h-12 text-base" disabled={busy || phone.replace(/\D/g, "").length < 7}
             onClick={() => void run<{ card: CardView | null; last3: string }>("/lookup", { phone }, (data) => {
               setFound({ phone, last3: data.last3, card: data.card }); setFirstName(data.card?.firstName ?? orderName);
@@ -349,9 +363,10 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
             ) : <p role="status" className="text-sm">{tr("No free item is ready on this card.", "لا توجد هدية جاهزة على هذه البطاقة.")}</p>
           ) : (
             <>
-              <Button type="button" className="h-12 text-base" disabled={busy || Boolean(waitUntil)} onClick={() => void run<{ card: CardView }>("/stamp",
-                { phone: found.phone, idempotencyKey: stampKey.current, ...(!card && firstName.trim() ? { firstName: firstName.trim() } : {}) },
-                (data) => { tap(); setFound({ ...found, card: data.card }); setDone(tr("Stamp added.", "تمت إضافة الختم.")); }, stampKey)}>
+              {!waitUntil && minBox}
+              <Button type="button" className="h-12 text-base" disabled={busy || needsMin || Boolean(waitUntil)} onClick={() => void run<{ card: CardView }>("/stamp",
+                { phone: found.phone, idempotencyKey: stampKey.current, ...minPart, ...(!card && firstName.trim() ? { firstName: firstName.trim() } : {}) },
+                (data) => { tap(); setMeetsMin(false); setFound({ ...found, card: data.card }); setDone(tr("Stamp added.", "تمت إضافة الختم.")); }, stampKey)}>
                 {waitUntil ? tr(`Next stamp from ${clock(waitUntil, false)}`, `الختم التالي من ${clock(waitUntil, true)}`) : card ? tr("Add stamp", "أضف ختمًا") : tr("Add first stamp", "أضف أول ختم")}
               </Button>
               {card && card.rewardsReady > 0 && (

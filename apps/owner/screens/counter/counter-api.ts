@@ -3,7 +3,9 @@
 export type CardView = { last3: string; firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number;
   rewardsRedeemed: number; nextStampAt: string | null; lastStampEventId: string | null };
 export type Program = { enabled: boolean; stampsNeeded: number; rewardEn: string; rewardAr: string; cooldownMinutes: number; cashierDailyCap: number; undoMinutes: number;
-  lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string; groupStamps?: "owner" | "members" };
+  lineMode: "default" | "custom" | "off"; lineEn: string; lineAr: string; groupStamps?: "owner" | "members";
+  /** The smallest order that earns a stamp, minor units; 0 or missing (older Worker) is off. */
+  minOrderMinor?: number };
 export type CounterState = { program: Program; label: string | null; pageTitle: string;
   cashiers: Array<{ id: string; name: string; role: "cashier" | "manager"; tables?: string | null }>;
   signedIn: { id: string; name: string; tables?: string | null } | null; lockedUntil: string | null; vapidPublicKey?: string | null;

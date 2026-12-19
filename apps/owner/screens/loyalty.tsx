@@ -14,6 +14,7 @@ import { pageLoyalty } from "@/workers/phase1-foundation/src/domain/loyalty-page
 import { typedDigits, type Program } from "./counter/counter-api";
 import { KeepWithinPlan } from "../keep-within-plan";
 import { useTakesTableOrders } from "../table-orders";
+import { minorFromTyped, typedFromMinor } from "./loyalty-minimum";
 
 /** tables: a waiter's tables ("1-5,8"); null for a cashier who takes every table. */
 type Cashier = { id: string; name: string; role: "cashier" | "manager"; active: boolean; lockedUntil: string | null; tables?: string | null };
@@ -106,7 +107,9 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
   const [notice, setNotice] = useState<{ at: Spot; text: string } | null>(null);
   const [error, setErrorAt] = useState<{ at: Spot; text: string } | null>(null);
   const [draft, setDraft] = useState<Record<NumberKey, string>>({ stampsNeeded: "", cooldownMinutes: "", cashierDailyCap: "", undoMinutes: "" });
-  const [bad, setBad] = useState<Partial<Record<NumberKey | "rewardEn" | "rewardAr" | "lineEn" | "lineAr", true | undefined>>>({});
+  const [bad, setBad] = useState<Partial<Record<NumberKey | "rewardEn" | "rewardAr" | "lineEn" | "lineAr" | "minOrder", true | undefined>>>({});
+  // the loyalty minimum as typed, in the page's money ("" or 0 is off)
+  const [minDraft, setMinDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [gapUnit, setGapUnit] = useState<GapUnit>("min");
   const [newCashier, setNewCashier] = useState({ name: "", role: "cashier" as Cashier["role"], pin: "", tables: "" });
@@ -133,6 +136,7 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       setGapUnit(gap.unit);
       setDraft({ stampsNeeded: String(loaded.program.stampsNeeded), cooldownMinutes: gap.text, cashierDailyCap: String(loaded.program.cashierDailyCap),
         undoMinutes: String(loaded.program.undoMinutes) });
+      setMinDraft(loaded.program.minOrderMinor ? typedFromMinor(loaded.program.minOrderMinor) : "");
     } catch (caught) { setErrorAt({ at: "top", text: say(caught, ar, "top") }); }
   };
   useEffect(() => { void load(); }, [businessId, pageId]);
@@ -159,6 +163,8 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
       const value = wholeIn(draft[key], gap ? gapLimits(gapUnit) : limits[key]);
       if (value === null) wrong[key] = true; else next[key] = gap ? value * gapFactor[gapUnit] : value;
     }
+    const minOrderMinor = minorFromTyped(minDraft);
+    if (minOrderMinor === null) wrong.minOrder = true; else next.minOrderMinor = minOrderMinor;
     if (!next.rewardEn) wrong.rewardEn = true;
     if (!next.rewardAr) wrong.rewardAr = true;
     if (next.lineMode === "custom") { if (!next.lineEn) wrong.lineEn = true; if (!next.lineAr) wrong.lineAr = true; }
@@ -228,6 +234,15 @@ function LoyaltyEditor({ businessId, pageId, locale, cashierOnly, extras }: Cont
           {numberBox("undoMinutes", ["Time to undo a stamp", "مدة إلغاء الختم"], ["Use 1 to 120 minutes.", "من ١ إلى ١٢٠ دقيقة."], unitText("minutes", "دقيقة"),
             ["A cashier can take back a wrong stamp for this long after giving it. After that only you can fix the card.",
               "يمكن للكاشير إلغاء الختم الخاطئ خلال هذه المدة بعد إعطائه. بعدها أنت فقط من يصحح البطاقة."])}
+          <div className={field}><label htmlFor="loyalty-min-order">{tr("Minimum order for a stamp", "الحد الأدنى للطلب لإعطاء ختم")}</label>
+            <div className="flex items-center gap-2">
+              <Input id="loyalty-min-order" className="w-28" type="text" inputMode="decimal" dir="ltr" value={minDraft} placeholder="0" aria-invalid={bad.minOrder ? true : undefined}
+                aria-describedby="loyalty-min-order-help" onChange={(event) => { setMinDraft(event.target.value); setBad({ ...bad, minOrder: undefined }); }} />
+              {unitText("in your page's money", "بعملة صفحتك")}</div>
+            <span id="loyalty-min-order-help" className="text-xs text-muted-foreground">{tr(
+              "Orders under this amount get no stamp. Leave it empty or 0 for every order. An order from your page is checked on its total without delivery; for a stamp by phone number, the cashier confirms the bill reached it.",
+              "الطلبات الأقل من هذا المبلغ لا تأخذ ختمًا. اتركه فارغًا أو ٠ لكل الطلبات. الطلب من صفحتك يُحسب على إجماليه بدون التوصيل، وفي الختم برقم الهاتف يؤكد الكاشير أن الفاتورة وصلت له.")}</span>
+            {hint(bad.minOrder, "Write an amount, such as 150 or 150.50.", "اكتب مبلغًا، مثل ١٥٠ أو ١٥٠٫٥٠.")}</div>
         </div>
         {(() => { const typedNeeded = wholeIn(draft.stampsNeeded, limits.stampsNeeded); return typedNeeded !== null && typedNeeded < program.stampsNeeded ? (
           <p className="text-sm text-muted-foreground">{tr(`Guests keep their stamps. Anyone who already has ${typedNeeded} or more gets the free item at their next stamp.`,

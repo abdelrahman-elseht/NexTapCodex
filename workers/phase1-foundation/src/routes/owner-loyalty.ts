@@ -14,6 +14,7 @@ import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
+import { MAX_MIN_ORDER_MINOR } from "../domain/loyalty-minimum";
 import { authorizeBranch, branchAccess } from "./owner-pager";
 import { tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { formatTableList, parseTableList } from "../domain/pager-tables";
@@ -75,6 +76,8 @@ router.put(owner + "/settings", async (context) => {
   const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
     cooldownMinutes: z.number().int().min(0).max(43200), cashierDailyCap: z.number().int().min(1).max(9999),
     undoMinutes: z.number().int().min(1).max(120).optional(),
+    // the smallest order that earns a stamp, minor units of the page's currency, 0 off; an older owner app sends none (kept)
+    minOrderMinor: z.number().int().min(0).max(MAX_MIN_ORDER_MINOR).optional(),
     // the line under the guest's optional number at checkout: the program's default text, the owner's own (both languages), or none
     lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
     // a group order (guests' items sent by QR to one phone): stamp only the guest who placed it, or each guest who added a number too
@@ -83,10 +86,10 @@ router.put(owner + "/settings", async (context) => {
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- sent by older owner apps, ignored (see below)
-  const { existingCards, undoMinutes, ...rest } = body;
+  const { existingCards, undoMinutes, minOrderMinor, ...rest } = body;
   const before = await getProgram(context.env.DB, businessOf(context));
   // an older owner app sends no undoMinutes: the saved value stays
-  const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes };
+  const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes, minOrderMinor: minOrderMinor ?? before.minOrderMinor };
   await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString(),
     { actor: { identityId: context.get("ownerActor")!.identityId, role: access.role }, before });
   // A change of the stamps needed rewrites no card: each card moves to the new number at its next real stamp, keeping its
@@ -209,7 +212,9 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
   if (denied) return denied;
   // A table order has no number: staff type the guest's WhatsApp number (`phone`) and the order's name goes on a new card.
   const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), phone: z.string().min(1).max(40).optional(),
-    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional() }).strict());
+    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional(),
+    // staff confirmed the bill reached the owner's minimum, for an order with no server total (domain/loyalty-minimum.ts)
+    meetsMinimum: z.boolean().optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   if (body.phone) {
@@ -220,7 +225,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
       firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
   }
   const result = await stampOrder(context.env.DB, orderBook(context.env, context.req.param("pageId") ?? ""), loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
-    orderId, body.idempotencyKey, new Date(), body.group ?? 0);
+    orderId, body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true);
   return context.json(await orderStampAnswer(context, result), 201);
 });
 

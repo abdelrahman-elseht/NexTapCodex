@@ -6,7 +6,8 @@
 // loyalty off) stay in loyalty.ts.
 import type { D1Database } from "@cloudflare/workers-types";
 import { DomainError } from "./errors";
-import { stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
+import { getProgram, stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
+import { requireMinimum } from "./loyalty-minimum";
 import { stampGroupCards } from "./loyalty-group-stamps";
 import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
 import { cardTarget } from "./loyalty-target";
@@ -79,11 +80,12 @@ export const MAX_GROUP_MEMBERS = 30;
  * (domain/order-book.ts finishStamp), so staff need no second tap. `shareToken` is the guest's card token, for the
  * WhatsApp message with the count.
  */
-export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0):
+export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string, now: Date, group = 0,
+  meetsMinimum = false):
   Promise<{ card: LoyaltyCardView; last3: string; shareToken: string; rewardEn: string; rewardAr: string; groupStamped: number }> {
   const sinceMs = now.getTime() - ORDER_STAMP_HOURS * 3_600_000;
   // no group guests approved: the order's claim, then the stamp in two D1 round trips (loyalty-order-stamp.ts)
-  if (!group) return stampSingleOrder(db, orders, secret, actor, orderId, idempotencyKey, now, sinceMs);
+  if (!group) return stampSingleOrder(db, orders, secret, actor, orderId, idempotencyKey, now, sinceMs, meetsMinimum);
   const at = now.toISOString();
   // The order is taken first, in one write, so two taps at once (owner app and counter, or a double tap with no gap
   // between stamps) give one stamp; a stamp that is then refused hands the order back.
@@ -93,10 +95,12 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
   let result: Awaited<ReturnType<typeof stampCard>>;
   let groupStamped = 0;
   try {
+    // the owner's minimum on the whole group order, before any card is stamped (loyalty-minimum.ts)
+    requireMinimum(await getProgram(db, actor.businessId), taken.totalMinor, meetsMinimum);
     // the group guests' cards staff approved (`group`, counted at the table) first, taken off the order's row as they
     // are stamped, so a second tap never stamps one twice
     groupStamped = await stampGroupClaims(db, orders, actor, orderId, idempotencyKey, now, group);
-    result = await stampCard(db, actor, { key: claim.key, last3: claim.last3, idempotencyKey, ...(claim.firstName ? { firstName: claim.firstName } : {}) }, now);
+    result = await stampCard(db, actor, { key: claim.key, last3: claim.last3, idempotencyKey, minimumChecked: true, ...(claim.firstName ? { firstName: claim.firstName } : {}) }, now);
   } catch (error) {
     await orders.handBack(orderId, at);
     throw error;
