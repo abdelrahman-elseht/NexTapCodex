@@ -1425,7 +1425,7 @@
 
   function flyToCart(photoUrl, onLand) {
     const to = document.querySelector('.tab[data-index="2"]')?.getBoundingClientRect();
-    if (!photoUrl || !to?.width || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!photoUrl || !to?.width || reduceMotion.matches) {   // one media query for the page, not a new one per add (idea 7.10)
       onLand();
       return;
     }
@@ -1477,7 +1477,10 @@
       }
     };
     label();
-    new MutationObserver(() => { queued ||= requestAnimationFrame(label); }).observe(document.body, { childList: true, subtree: true });
+    // Only an added element can be a new button: text changes (a counting number redraws every frame) wake nothing (idea 7.2).
+    new MutationObserver((records) => {
+      if (records.some((r) => [...r.addedNodes].some((n) => n.nodeType === 1))) queued ||= requestAnimationFrame(label);
+    }).observe(document.body, { childList: true, subtree: true });
   }
 
   // Cart Edit (cart.js): opens the item window for a cart line; the line's product must still be in the catalog.
