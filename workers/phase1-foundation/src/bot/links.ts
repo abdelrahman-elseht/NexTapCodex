@@ -157,10 +157,11 @@ export async function botLinkStatus(db: D1Database, businessId: string): Promise
     WHERE l.business_id=?`).bind(businessId).first();
 }
 
-/** The cron's housekeeping: update ids older than two days and codes that expired a day ago. */
+/** The cron's housekeeping: update ids older than two days, codes that expired a day ago, conversations idle an hour. */
 export async function pruneTelegramState(db: D1Database, now: Date): Promise<void> {
   await db.batch([
     db.prepare("DELETE FROM telegram_updates WHERE received_at<?").bind(new Date(now.getTime() - 2 * 86_400_000).toISOString()),
     db.prepare("DELETE FROM telegram_link_codes WHERE expires_at<?").bind(new Date(now.getTime() - 86_400_000).toISOString()),
+    db.prepare("DELETE FROM telegram_bot_sessions WHERE updated_at<?").bind(new Date(now.getTime() - 60 * 60_000).toISOString()),
   ]);
 }

@@ -6,13 +6,22 @@ import type { AppVariables, Env } from "../env";
 import { parseUpdate } from "../bot/updates";
 import { handleBotEvent, type BotDeps } from "../bot/conversation";
 import { telegramClient } from "../bot/telegram-api";
+import { makeCommandHandler } from "../bot/commands";
+import { immediatePublisher } from "../bot/publisher";
+import { botModels } from "../bot/model-config";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 
-/** Overridden by tests and by later phases (the command layers); the default links accounts only. */
+/** Overridden by tests. Models stay unconfigured (buttons, patterns, exact names) until their keys are set. */
 export const botDepsFactory: { make: (env: Env) => BotDeps } = {
-  make: (env) => ({ db: env.DB, telegram: telegramClient(env), now: () => new Date() }),
+  make: (env) => {
+    const telegram = telegramClient(env);
+    const now = () => new Date();
+    const models = botModels();
+    return { db: env.DB, telegram, now,
+      handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher: immediatePublisher(env), decision: models.decision, text: models.text, now }) };
+  },
 };
 
 function sameSecret(given: string, expected: string): boolean {

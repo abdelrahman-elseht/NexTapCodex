@@ -33,3 +33,12 @@ CREATE TABLE IF NOT EXISTS telegram_updates (
   received_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS telegram_updates_received_idx ON telegram_updates(received_at);
+
+-- The bot's short conversation state per business (the request being built, its buttons, voice notes it could not
+-- understand in a row, requests waiting their turn): JSON of at most 8 KB, replaced on every message, cleared after an
+-- hour of silence (the cron). No message text is kept beyond what the open request needs.
+CREATE TABLE IF NOT EXISTS telegram_bot_sessions (
+  business_id TEXT PRIMARY KEY REFERENCES businesses(id) ON DELETE CASCADE,
+  state_json TEXT NOT NULL CHECK (length(CAST(state_json AS BLOB)) <= 8192),
+  updated_at TEXT NOT NULL
+) WITHOUT ROWID;
