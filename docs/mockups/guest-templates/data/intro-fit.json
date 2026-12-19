@@ -1,0 +1,225 @@
+{
+ "note": "intro word width in em (measured in Chromium, each column as wide as its letter) -> font scale so the word is no wider than 4.4 em, close to the rule under it (4.2 em)",
+ "scale": {
+  "classic": 1,
+  "espresso": 1,
+  "olive": 0.998,
+  "ember": 0.975,
+  "bakesale": 1,
+  "records": 1,
+  "doughy": 0.991,
+  "checker": 1,
+  "riot": 1,
+  "crumbs": 1,
+  "night": 1,
+  "sky": 1,
+  "clay": 0.976,
+  "neon": 1,
+  "cobalt": 0.981,
+  "crimson": 1,
+  "garden": 0.999,
+  "honey": 1,
+  "candy": 0.983,
+  "grape": 1,
+  "softserve": 1,
+  "velvet": 1,
+  "sweetshop": 1,
+  "bunday": 1,
+  "loco": 1,
+  "chefgreen": 1,
+  "taste": 1,
+  "chocorange": 1,
+  "satori": 1,
+  "cookieblue": 0.973,
+  "menublue": 1,
+  "cherrypink": 1,
+  "candycart": 1,
+  "kernel": 0.967,
+  "freshprep": 1,
+  "streetyellow": 1,
+  "tangerine": 0.936
+ },
+ "digits": {
+  "espresso": [
+   -0.118,
+   0.131,
+   0.249
+  ],
+  "olive": [
+   0.019,
+   0.143,
+   0.124
+  ],
+  "ember": [
+   -0.102,
+   0.162,
+   0.263
+  ],
+  "bakesale": [
+   0,
+   0.095,
+   0.096
+  ],
+  "records": [
+   -0.061,
+   0.085,
+   0.146
+  ],
+  "doughy": [
+   -0.15,
+   0.155,
+   0.305
+  ],
+  "checker": [
+   -0.095,
+   0.142,
+   0.238
+  ],
+  "riot": [
+   -0.008,
+   0.026,
+   0.034
+  ],
+  "crumbs": [
+   -0.177,
+   0.125,
+   0.302
+  ],
+  "night": [
+   -0.031,
+   0.102,
+   0.133
+  ],
+  "sky": [
+   -0.007,
+   0.11,
+   0.117
+  ],
+  "clay": [
+   -0.117,
+   0.188,
+   0.306
+  ],
+  "neon": [
+   -0.083,
+   0.162,
+   0.245
+  ],
+  "cobalt": [
+   0,
+   0.151,
+   0.151
+  ],
+  "crimson": [
+   -0.102,
+   0.13,
+   0.232
+  ],
+  "garden": [
+   0.033,
+   0.16,
+   0.127
+  ],
+  "honey": [
+   -0.113,
+   0.137,
+   0.25
+  ],
+  "candy": [
+   -0.108,
+   0.139,
+   0.247
+  ],
+  "grape": [
+   -0.004,
+   0.098,
+   0.102
+  ],
+  "softserve": [
+   -0.075,
+   0.136,
+   0.211
+  ],
+  "velvet": [
+   -0.157,
+   0.118,
+   0.275
+  ],
+  "sweetshop": [
+   -0.012,
+   0.083,
+   0.095
+  ],
+  "bunday": [
+   -0.055,
+   0.088,
+   0.143
+  ],
+  "loco": [
+   -0.037,
+   0.018,
+   0.055
+  ],
+  "chefgreen": [
+   -0.062,
+   0.119,
+   0.182
+  ],
+  "taste": [
+   -0.036,
+   0.129,
+   0.164
+  ],
+  "chocorange": [
+   -0.18,
+   0.093,
+   0.272
+  ],
+  "satori": [
+   -0.099,
+   0.134,
+   0.232
+  ],
+  "cookieblue": [
+   -0.076,
+   0.167,
+   0.243
+  ],
+  "menublue": [
+   -0.064,
+   0.139,
+   0.204
+  ],
+  "cherrypink": [
+   -0.095,
+   0.179,
+   0.274
+  ],
+  "candycart": [
+   -0.074,
+   0.11,
+   0.184
+  ],
+  "kernel": [
+   -0.038,
+   0.167,
+   0.205
+  ],
+  "freshprep": [
+   -0.021,
+   0.082,
+   0.103
+  ],
+  "streetyellow": [
+   -0.049,
+   0.062,
+   0.111
+  ],
+  "tangerine": [
+   -0.103,
+   0.161,
+   0.264
+  ]
+ },
+ "note2": "digits: horizontal offset (em) of the 0-9 rows in the three counter columns, so the counter keeps even digit spacing while each column is as wide as its letter of welcome"
+}

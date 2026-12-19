@@ -1,0 +1,82 @@
+{
+ "rubik": {
+  "why": "rounded like the heading, still plain enough for long text",
+  "sizeAdjust": 1.029,
+  "metrics": {
+   "asc": 104.0,
+   "desc": 28.3
+  },
+  "arSizeAdjust": 1.08,
+  "arMetrics": {
+   "asc": 62.9,
+   "desc": 29.7
+  },
+  "missing": "",
+  "file400": "body-rubik-400.woff2",
+  "ar400": "body-rubik-ar-400.woff2",
+  "file600": "body-rubik-600.woff2",
+  "ar600": "body-rubik-ar-600.woff2",
+  "kb": 27.0,
+  "arKb": 29.3
+ },
+ "plex": {
+  "why": "calm and humanist next to a serif or script heading",
+  "sizeAdjust": 1.037,
+  "metrics": {
+   "asc": 103.3,
+   "desc": 28.0
+  },
+  "arSizeAdjust": 1.012,
+  "arMetrics": {
+   "asc": 69.9,
+   "desc": 28.9
+  },
+  "missing": "",
+  "file400": "body-plex-400.woff2",
+  "ar400": "body-plex-ar-400.woff2",
+  "file600": "body-plex-600.woff2",
+  "ar600": "body-plex-ar-600.woff2",
+  "kb": 33.3,
+  "arKb": 40.7
+ },
+ "alexandria": {
+  "why": "geometric grotesk next to poster and condensed headings",
+  "sizeAdjust": 1.008,
+  "metrics": {
+   "asc": 105.8,
+   "desc": 29.3
+  },
+  "arSizeAdjust": 0.915,
+  "arMetrics": {
+   "asc": 71.3,
+   "desc": 37.9
+  },
+  "missing": "",
+  "file400": "body-alexandria-400.woff2",
+  "ar400": "body-alexandria-ar-400.woff2",
+  "file600": "body-alexandria-600.woff2",
+  "ar600": "body-alexandria-ar-600.woff2",
+  "kb": 15.5,
+  "arKb": 32.5
+ },
+ "readex": {
+  "why": "warm, open letters with a large x-height",
+  "sizeAdjust": 1.019,
+  "metrics": {
+   "asc": 104.9,
+   "desc": 28.8
+  },
+  "arSizeAdjust": 0.93,
+  "arMetrics": {
+   "asc": 70.5,
+   "desc": 37.0
+  },
+  "missing": "",
+  "file400": "body-readex-400.woff2",
+  "ar400": "body-readex-ar-400.woff2",
+  "file600": "body-readex-600.woff2",
+  "ar600": "body-readex-ar-600.woff2",
+  "kb": 19.0,
+  "arKb": 35.8
+ }
+}

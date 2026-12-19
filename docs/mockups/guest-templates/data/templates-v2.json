@@ -140,7 +140,8 @@
    "--tint-hero": "20 11 7",
    "--tint-shade": "20 11 7"
   },
-  "qaFits": 0
+  "qaFits": 0,
+  "body": "plex"
  },
  {
   "id": "olive",
@@ -210,7 +211,8 @@
    "--tint-hero": "23 27 14",
    "--tint-shade": "22 26 13"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "plex"
  },
  {
   "id": "ember",
@@ -278,7 +280,8 @@
    "--tint-hero": "5 26 22",
    "--tint-shade": "5 25 22"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "bakesale",
@@ -355,7 +358,8 @@
    },
    "file": "fonts/bakesale-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "readex"
  },
  {
   "id": "records",
@@ -440,7 +444,8 @@
    },
    "file": "fonts/records-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "doughy",
@@ -510,7 +515,8 @@
    "--tint-hero": "33 4 9",
    "--tint-shade": "32 4 9"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "checker",
@@ -578,7 +584,8 @@
    "--tint-hero": "64 10 7",
    "--tint-shade": "63 9 7"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "riot",
@@ -655,7 +662,8 @@
    },
    "file": "fonts/riot-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "crumbs",
@@ -729,7 +737,8 @@
    },
    "file": "fonts/crumbs-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "night",
@@ -811,7 +820,8 @@
    },
    "file": "fonts/night-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "sky",
@@ -888,7 +898,8 @@
    },
    "file": "fonts/sky-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "readex"
  },
  {
   "id": "clay",
@@ -958,7 +969,8 @@
    "--tint-hero": "12 11 11",
    "--tint-shade": "12 11 10"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "readex"
  },
  {
   "id": "neon",
@@ -1029,7 +1041,8 @@
    "--tint-hero": "5 5 5",
    "--tint-shade": "5 5 5"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "cobalt",
@@ -1098,7 +1111,8 @@
    "--tint-hero": "13 27 81",
    "--tint-shade": "13 27 80"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "crimson",
@@ -1175,7 +1189,8 @@
    "--tint-hero": "65 4 15",
    "--tint-shade": "63 4 15"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "garden",
@@ -1248,7 +1263,8 @@
    "--tint-hero": "13 33 19",
    "--tint-shade": "12 32 19"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "readex"
  },
  {
   "id": "honey",
@@ -1323,7 +1339,8 @@
    "--tint-hero": "27 16 8",
    "--tint-shade": "27 15 8"
   },
-  "qaFits": 0
+  "qaFits": 0,
+  "body": "rubik"
  },
  {
   "id": "candy",
@@ -1396,7 +1413,8 @@
    "--tint-hero": "8 8 8",
    "--tint-shade": "8 8 8"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "grape",
@@ -1471,7 +1489,8 @@
    "--tint-hero": "28 16 76",
    "--tint-shade": "27 16 74"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "softserve",
@@ -1546,7 +1565,8 @@
    "--tint-hero": "11 29 62",
    "--tint-shade": "10 28 60"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "velvet",
@@ -1619,7 +1639,8 @@
    "--tint-hero": "26 11 10",
    "--tint-shade": "25 11 10"
   },
-  "qaFits": 0
+  "qaFits": 0,
+  "body": "plex"
  },
  {
   "id": "sweetshop",
@@ -1694,7 +1715,8 @@
    "--tint-hero": "64 0 33",
    "--tint-shade": "63 0 32"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "bunday",
@@ -1765,7 +1787,8 @@
    "--tint-hero": "59 20 4",
    "--tint-shade": "58 20 4"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "loco",
@@ -1839,7 +1862,8 @@
    "--tint-hero": "8 8 8",
    "--tint-shade": "8 8 8"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "chefgreen",
@@ -1912,7 +1936,8 @@
    "--tint-hero": "4 22 12",
    "--tint-shade": "4 21 12"
   },
-  "qaFits": 0
+  "qaFits": 0,
+  "body": "plex"
  },
  {
   "id": "taste",
@@ -1987,7 +2012,8 @@
    "--tint-hero": "64 11 9",
    "--tint-shade": "63 11 9"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "chocorange",
@@ -2068,7 +2094,8 @@
    },
    "file": "fonts/chocorange-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "satori",
@@ -2141,7 +2168,8 @@
    "--tint-hero": "62 7 12",
    "--tint-shade": "61 6 12"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "plex"
  },
  {
   "id": "cookieblue",
@@ -2216,7 +2244,8 @@
    "--tint-hero": "17 25 74",
    "--tint-shade": "16 25 72"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "menublue",
@@ -2299,7 +2328,8 @@
    },
    "file": "fonts/menublue-latin.woff2"
   },
-  "qaFits": 0
+  "qaFits": 0,
+  "body": "plex"
  },
  {
   "id": "cherrypink",
@@ -2374,7 +2404,8 @@
    "--tint-hero": "63 7 16",
    "--tint-shade": "62 7 15"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "rubik"
  },
  {
   "id": "candycart",
@@ -2447,7 +2478,8 @@
    "--tint-hero": "55 7 21",
    "--tint-shade": "53 7 21"
   },
-  "qaFits": 0
+  "qaFits": 0,
+  "body": "plex"
  },
  {
   "id": "kernel",
@@ -2521,7 +2553,8 @@
    "--tint-hero": "4 38 19",
    "--tint-shade": "4 37 18"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "freshprep",
@@ -2603,7 +2636,8 @@
    },
    "file": "fonts/freshprep-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "streetyellow",
@@ -2687,7 +2721,8 @@
    },
    "file": "fonts/streetyellow-latin.woff2"
   },
-  "qaFits": 1
+  "qaFits": 1,
+  "body": "alexandria"
  },
  {
   "id": "tangerine",
@@ -2766,6 +2801,7 @@
    "--tint-shade": "11 11 11"
   },
   "qaFits": 0,
-  "uiPlain": 1
+  "uiPlain": 1,
+  "body": "alexandria"
  }
 ]
