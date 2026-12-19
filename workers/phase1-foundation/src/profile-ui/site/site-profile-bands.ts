@@ -124,7 +124,7 @@ function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
   if (!model.gallery.length && !ed.on) return "";
   const cards = model.gallery.map((image, index) => {
-    const picture = sitePicture(model.mediaBasePath, image, `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`);
+    const picture = sitePicture(model.mediaBasePath, image, `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}>`);
     if (ed.on) return `<div class="gallery-card"${itemAttr(ed, index)}>${picture}</div>`;
     // The extras stay plain imgs with their AVIF address (they sit in an inert template): services.js gives them the WebP
     // twin (SitePhoto) before they load on a phone that cannot show AVIF.
