@@ -9,7 +9,11 @@
 @media (prefers-color-scheme:dark){:root{--bg:#161514;--card:#201f1d;--ink:#f1eee9;--mut:#b2aca4;--line:#34312d;--acc:#e2b765;--ok:#6fcf8f;--bad:#ff8a80}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 header{padding:18px 20px 6px;max-width:1180px;margin:auto}h1{font-size:20px;margin:0 0 4px}header p{margin:0;color:var(--mut)}
-.picker{display:flex;gap:8px;overflow-x:auto;padding:12px 20px;max-width:1180px;margin:auto;scrollbar-width:thin}
+.picker{padding:8px 20px 4px;max-width:1180px;margin:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 18px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start;padding:6px 0}.grp>b{width:100%;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}.grp>b span{text-transform:none;letter-spacing:0}
+.grp.new{grid-column:1/-1;border:1px dashed var(--acc);border-radius:14px;padding:8px 10px}
+.picker .chip{padding:5px 10px 5px 6px;font-size:13px;gap:6px}.picker .dots i{width:12px;height:12px}
+.nav{display:flex;align-items:center;gap:8px}.nav b{min-width:150px;text-align:center;font-size:14px}
 .chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 8px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
 .chip[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
 .dots{display:flex}.dots i{width:14px;height:14px;border-radius:50%;margin-left:-4px;border:1px solid rgba(0,0,0,.15)}.dots i:first-child{margin-left:0}
@@ -54,21 +58,29 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:12px;paddi
 <div class="stage">
 <div class="seg" role="group" aria-label="Language"><button id="en" aria-pressed="true">English</button><button id="ar" aria-pressed="false">العربية</button></div>
 <div class="phonewrap"><div class="phone"><iframe id="frame" title="Guest page preview" loading="eager"></iframe></div></div>
+<div class="nav"><button class="copy" id="prev" aria-label="Previous template">‹ Previous</button><b id="cur"></b><button class="copy" id="next" aria-label="Next template">Next ›</button></div>
 <button class="copy" id="replay">Replay the opening</button>
 </div>
 <div><div class="bt" id="bt"></div><div class="info" id="info"></div></div>
 </main>
 <section class="json"><h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)">Tokens for the palette creator</h3>
-<p><button class="copy" id="copy">Copy JSON for all 16</button> <span class="note" id="copied"></span></p><pre id="json"></pre></section>
+<p><button class="copy" id="copy">Copy JSON for all templates</button> <span class="note" id="copied"></span></p><pre id="json"></pre></section>
 <script>
 const D=/*DATA*/,B=/*TYPES*/;
-let cur=D[0].id,lang='en',bt=B[0].id;
+let cur=(D.find(t=>t.new)||D[0]).id,lang='en',bt=B[0].id;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-$('picker').innerHTML=D.map(t=>`<button class="chip" data-id="${t.id}" aria-pressed="false"><span class="dots">${t.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</span>${esc(t.name)}</button>`).join('');
+const G=[['new','New, from the second reference board','جديد'],['bold','Bold and playful','جريء'],['street','Street and poster','شارع'],['bright','Bright','مبهج'],['calm','Calm','هادي']];
+const chip=t=>`<button class="chip" data-id="${t.id}" aria-pressed="false"><span class="dots">${t.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</span>${esc(t.name)}</button>`;
+const inG=(t,g)=>g==='new'?t.new:!t.new&&t.group===g;
+const ORDER=G.flatMap(([g])=>D.filter(t=>inG(t,g)));
+$('picker').innerHTML=G.map(([g,en,ar])=>{const l=D.filter(t=>inG(t,g));return l.length?`<div class="grp${g==='new'?' new':''}"><b>${esc(en)} <span>· ${ar} · ${l.length}</span></b>${l.map(chip).join('')}</div>`:''}).join('');
+const step=d=>{const i=ORDER.findIndex(t=>t.id===cur);cur=ORDER[(i+d+ORDER.length)%ORDER.length].id;show()};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+document.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,textarea'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
 $('types').innerHTML=B.map(b=>`<button class="chip" data-bt="${b.id}" aria-pressed="false">${esc(b.label.en)} <small>${esc(b.label.ar)}</small></button>`).join('');
 $('types').onclick=e=>{const b=e.target.closest('.chip');if(b){bt=b.dataset.bt;show()}};
-$('picker').onclick=e=>{const b=e.target.closest('.chip');if(b){cur=b.dataset.id;show()}};
+$('picker').onclick=e=>{const b=e.target.closest('.chip');if(b){cur=b.dataset.id;show();if(innerWidth<820)document.querySelector('.stage').scrollIntoView({behavior:'smooth'})}};
 $('en').onclick=()=>{lang='en';show()};$('ar').onclick=()=>{lang='ar';show()};
 $('replay').onclick=()=>load();
 function load(){$('frame').src=`guest-${bt==='cafe'?'':bt+'-'}${lang}.html?t=${cur}`}
@@ -81,11 +93,11 @@ function showType(){const b=B.find(x=>x.id===bt);
 function show(){
  document.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===cur));
  $('en').setAttribute('aria-pressed',lang==='en');$('ar').setAttribute('aria-pressed',lang==='ar');
- load();showType();const t=D.find(x=>x.id===cur);
+ load();showType();const t=D.find(x=>x.id===cur);$('cur').textContent=`${t.name} · ${ORDER.indexOf(t)+1}/${ORDER.length}`;
  const names=['Main','Text on main','Page','Accent'];
  const c=Object.entries(t.contrast).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="${v>=4.5?'ok':'bad'}">${v.toFixed(2)}:1</td></tr>`).join('');
  const sp=t.speed?`<table><tr><td>First paint</td><td>${(t.speed.fcp/1000).toFixed(1)} s</td></tr><tr><td>Largest paint</td><td>${(t.speed.lcp/1000).toFixed(1)} s</td></tr><tr><td>Fonts ready</td><td>${(t.speed.fonts/1000).toFixed(1)} s</td></tr><tr><td>Font bytes downloaded</td><td>${t.speed.fontKb} KB</td></tr></table><p class="note">Slow 3G and 4x slower CPU, 390x844, cold cache, plain local server without compression. Compare with NexTap classic, not with the real site.</p>`:'<p class="note">Not measured.</p>';
- $('info').innerHTML=`<h2>${esc(t.name)}</h2><p class="mood">${esc(t.mood)}${t.ref?` · reference ${t.ref}`:''}</p>
+ $('info').innerHTML=`<h2>${esc(t.name)}</h2><p class="mood">${esc(t.mood)}${t.ref&&!t.new?` · reference ${t.ref}`:''}</p>${t.inspired?`<p class="note" style="margin:-6px 0 12px">Style taken from: ${esc(t.inspired)}. Colours, type and trim only, no logos or names.</p>`:''}
  <div class="sw">${t.sw.map((s,i)=>`<span><b style="background:${s}"></b>${names[i]} ${s}</span>`).join('')}</div>
  <h3>What changes</h3><ul>${t.changes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
  <h3>Heading font</h3><p style="margin:0">${t.id==='classic'?'Poppins (Arabic: Tajawal), already shipped':`${esc(t.font)} ${t.kb} KB · Arabic ${esc(t.ar)} ${t.arKb} KB`}</p>
@@ -94,7 +106,7 @@ function show(){
  <h3>Speed on a slow phone</h3>${sp}`;
  $('json').textContent=JSON.stringify(t.json,null,2);
 }
-$('copy').onclick=async()=>{const all=JSON.stringify(D.map(t=>t.json),null,2);try{await navigator.clipboard.writeText(all);$('copied').textContent='All 16 templates copied.'}catch(e){$('copied').textContent='Copy blocked here. Select the text above instead.'}};
+$('copy').onclick=async()=>{const all=JSON.stringify(D.map(t=>t.json),null,2);try{await navigator.clipboard.writeText(all);$('copied').textContent=`All ${D.length} templates copied.`}catch(e){$('copied').textContent='Copy blocked here. Select the text above instead.'}};
 show();
 </script>
 </body>

@@ -4,7 +4,7 @@ Parent: [mockups index](../INDEX.md). This index defines the boundary for `docs/
 
 ## What it is
 
-A review mockup for the business templates step. It renders the real guest page (Northside Coffee demo fixture, English and Arabic, dine-in group order on) with the repo's own renderer and assets, then lets you switch between 16 templates. A template changes design tokens only (palette, heading font, corner radius, one trim line under the news band, capitals); every button, section and animation stays the page's own. A second page shows every owner and staff app screen in English and Arabic, and which ones a template touches (only the owner page editor and palette picker).
+A review mockup for the business templates step. It renders the real guest page (Northside Coffee demo fixture, English and Arabic, dine-in group order on) with the repo's own renderer and assets, then lets you switch between 24 templates (16 from the first reference board, 8 from the second, Dec 19 2026). The picker groups them (new, bold, street, bright, calm) and has previous and next buttons beside the phone. A template changes design tokens only (palette, heading font, corner radius, one trim line under the news band, capitals); every button, section and animation stays the page's own. A second page shows every owner and staff app screen in English and Arabic, and which ones a template touches (only the owner page editor and palette picker).
 
 - Published copy: https://claude.ai/artifact/3tv4zxisHEvHB2ZAaieA4g (built from demo commit `6116180`, Dec 15 2026).
 - Rebuilding uses whatever code is checked out; the index page shows the commit it was built from.
@@ -18,7 +18,7 @@ A review mockup for the business templates step. It renders the real guest page 
 - `build/build.py`: copies the page assets from `workers/phase1-foundation/public/profile-assets/` into the output (nothing is copied into the repo), makes asset paths relative, injects the template switcher script and the mockup-only fixes listed below.
 - `build/gen_index.py` + `build/index.tpl.html`: the switcher page (`index.html`) with each template's tokens, fonts, sizes, contrast checks and JSON.
 - `build/gen_apps.py` + `build/apps.tpl.html`: the owner and staff screens page (`apps.html`).
-- `build/palettes.py`, `build/fonts.py`: only for adding or changing a template (see below). `build/paths.py`: shared paths.
+- `build/palettes.py`, `build/fonts.py`, `build/gf_fonts.py`: only for adding or changing a template (see below). `gf_fonts.py` fetches Google's own small subsets (text= ranges) and reads metrics from the TTF, so it needs no fonttools; the 8 Dec 19 templates use it. `build/paths.py`: shared paths.
 - `data/templates-v2.json`: the 16 templates (tokens, touches, font files, size adjust, contrast). `data/speed.json`: per-template slow 3G timings from Dec 15. `data/screens/*.json`: owner and staff screen list (route, title, file name).
 - `fonts/*.woff2`: self-hosted heading font subsets, one Latin and one Arabic file per template (about 2 to 14 KB each). All are Google Fonts under the SIL Open Font License.
 - `tools/screens.mjs`: takes the owner and staff screenshots from the local dev servers.

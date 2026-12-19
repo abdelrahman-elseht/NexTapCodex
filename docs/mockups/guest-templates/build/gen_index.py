@@ -4,7 +4,7 @@ p=json.load(open(PAL))
 sp=json.load(open(SPEED)) if os.path.exists(SPEED) else {}
 commit=subprocess.run(['git','rev-parse','--short','HEAD'],cwd=REPO,capture_output=True,text=True).stdout.strip() or 'unknown'
 TN={'radiusCard':'card corners','radiusButton':'button corners','radiusTile':'tile corners'}
-SN={'stripes':'diagonal stripe trim under the news band','checker':'checker trim under the news band','rule':'double line trim under the news band','ticket':'dashed ticket edge under the news band','tape':'tape stripe trim under the news band'}
+SN={'stripes':'diagonal stripe trim under the news band','checker':'checker trim under the news band','rule':'double line trim under the news band','ticket':'dashed ticket edge under the news band','tape':'tape stripe trim under the news band','zigzag':'zigzag trim under the news band','scallop':'scalloped trim under the news band','wave':'wavy trim under the news band','dots':'sprinkle dot trim under the news band','drip':'drip trim under the news band'}
 rows=[]
 for t in p:
     ch=[]
@@ -17,7 +17,7 @@ for t in p:
             elif k=='caps': ch.append('Headings in capitals (English only)')
     else: ch.append('No change. This is the page as it is on the demo today.')
     tok=t.get('tokensJson') or t['tokens']
-    rows.append(dict(id=t['id'],name=t['name'],ref=t['ref'],mood=t['mood'],sw=[t['main'],t['onMain'],t['page'],t['accent']],changes=ch,
+    rows.append(dict(id=t['id'],name=t['name'],ref=t['ref'],mood=t['mood'],group=t.get('group','calm'),new=t.get('new',0),inspired=t.get('inspired'),sw=[t['main'],t['onMain'],t['page'],t['accent']],changes=ch,
       font=t['font'],ar=t['arFont'],kb=t.get('kb',0),arKb=t.get('arKb',0),contrast=t['contrast'],speed=sp.get(t['id']),
       json=dict(id=t['id'],name=t['name'],tokens=tok,touches=t['touch'],headingFont=None if t['id']=='classic' else dict(latin=t['font'],latinFile=t.get('fontFile'),latinKB=t.get('kb'),sizeAdjust=t.get('sizeAdjust'),arabic=t['arFont'],arabicFile=t.get('arFile'),arabicKB=t.get('arKb'),arabicSizeAdjust=t.get('arSizeAdjust')))))
 # business types (render.ts writes them from the repo's own presets and wording); the demo café first, as it is today

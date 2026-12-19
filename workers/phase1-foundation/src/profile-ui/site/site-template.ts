@@ -9,6 +9,11 @@ const trim: Record<string, string> = {
   rule: "linear-gradient(var(--primary),var(--primary)) 0 50px/100% 2px no-repeat,linear-gradient(var(--primary),var(--primary)) 0 55px/100% 2px no-repeat",
   ticket: "repeating-linear-gradient(90deg,var(--primary) 0 10px,transparent 10px 18px) 0 52px/100% 3px no-repeat",
   tape: "repeating-linear-gradient(-45deg,var(--white) 0 8px,var(--primary) 8px 16px) 0 48px/100% 12px no-repeat",
+  zigzag: "linear-gradient(135deg,var(--primary) 25%,transparent 25%) -7px 48px/14px 14px repeat-x,linear-gradient(225deg,var(--primary) 25%,transparent 25%) -7px 48px/14px 14px repeat-x",
+  scallop: "radial-gradient(circle at 50% 0,var(--primary) 7px,transparent 7.5px) 0 48px/16px 10px repeat-x",
+  wave: "radial-gradient(circle at 50% 100%,transparent 5px,var(--primary) 5.5px 8px,transparent 8.5px) 0 46px/18px 9px repeat-x,radial-gradient(circle at 50% 0,transparent 5px,var(--primary) 5.5px 8px,transparent 8.5px) 9px 55px/18px 9px repeat-x",
+  dots: "radial-gradient(circle,var(--primary) 2.5px,transparent 3px) 0 46px/16px 8px repeat-x,radial-gradient(circle,var(--accent) 2.5px,transparent 3px) 8px 54px/16px 8px repeat-x",
+  drip: "radial-gradient(7px 9px at 50% 0,var(--primary) 98%,transparent 100%) 0 50px/22px 9px repeat-x,radial-gradient(5px 14px at 50% 0,var(--primary) 98%,transparent 100%) 11px 50px/34px 14px repeat-x,linear-gradient(var(--primary),var(--primary)) 0 45px/100% 6px no-repeat",
 };
 
 export function siteTemplateMarkup(id?: string | null): { id: string; vars: string; style: string; preloads: string[]; replacePoppinsPreload: string | null; colors: { main: string; accent: string } } {
