@@ -10,6 +10,10 @@ import { resolve } from "node:path";
 if (process.env.PERF_NO_AVIF === "1") process.env.PERF_TWINS = "1";
 const record = process.env.PERF_RECORD === "1";
 const outDir = resolve(process.env.PERF_OUT || "perf-out");
+// PERF_H2=1: the proxy speaks HTTPS and HTTP/2 with a throwaway certificate, which the browser and Node accept (localhost only).
+const h2 = process.env.PERF_H2 === "1";
+if (h2) process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+const proxyUrl = `${h2 ? "https" : "http"}://127.0.0.1:8790`;
 
 export default defineConfig({
   testDir: ".",
@@ -35,9 +39,10 @@ export default defineConfig({
     trace: "off",
     screenshot: "off",
     video: record ? { mode: "on", size: { width: 390, height: 844 } } : "off",
+    ...(h2 ? { ignoreHTTPSErrors: true, launchOptions: { args: ["--ignore-certificate-errors"] } } : {}),
   },
   webServer: [
     { command: `node ${resolve("tests/e2e/start-local-worker.mjs")}`, url: "http://127.0.0.1:8787/health", reuseExistingServer: false, timeout: 240_000, stdout: "pipe", stderr: "pipe" },
-    { command: `node ${resolve("tests/perf-3g/prod-like-proxy.mjs")}`, url: "http://127.0.0.1:8790/health", reuseExistingServer: false, timeout: 60_000, stdout: "pipe", stderr: "pipe" },
+    { command: `node ${resolve("tests/perf-3g/prod-like-proxy.mjs")}`, url: `${proxyUrl}/health`, ignoreHTTPSErrors: true, reuseExistingServer: false, timeout: 60_000, stdout: "pipe", stderr: "pipe" },
   ],
 });

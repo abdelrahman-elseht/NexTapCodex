@@ -30,13 +30,17 @@ const noAvif = process.env.PERF_NO_AVIF === "1";
 const twins = noAvif || process.env.PERF_TWINS === "1";
 const passSuffix = `${noAvif ? "-noavif" : twins ? "-twins" : ""}${record ? "-rec" : ""}`;
 const OUT = resolve(process.env.PERF_OUT || "perf-out", `${profileName}${passSuffix}`);
-const SITE = "http://127.0.0.1:8790/local/preview/site";
+// PERF_H2=1: HTTPS and HTTP/2, as production serves the page (prod-like-proxy.mjs); its certificate is a throwaway one.
+const h2 = process.env.PERF_H2 === "1";
+if (h2) process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+const ORIGIN = `${h2 ? "https" : "http"}://127.0.0.1:8790`;
+const SITE = `${ORIGIN}/local/preview/site`;
 mkdirSync(OUT, { recursive: true });
 const log = (line) => console.log(`[${profileName}] ${line}`);
 
 function contextOptions() {
   return {
-    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "en-US",
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "en-US", ignoreHTTPSErrors: h2,
     userAgent: "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
     reducedMotion: "no-preference", acceptDownloads: true, extraHTTPHeaders: { "x-local-test-staff": "test-admin" },
     ...(record ? { recordVideo: { dir: resolve(OUT, "videos"), size: { width: 390, height: 844 } } } : {}),
@@ -45,7 +49,7 @@ function contextOptions() {
 
 async function openPage(browser) {
   const context = await browser.newContext(contextOptions());
-  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:8790" }).catch(() => {});
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: ORIGIN }).catch(() => {});
   const page = await context.newPage();
   await page.addInitScript(instrument);
   const cdp = await context.newCDPSession(page);

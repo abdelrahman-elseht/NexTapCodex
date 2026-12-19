@@ -78,3 +78,9 @@ layout shift, network bytes during the step, a screenshot and the second it appe
   real loads can be a little faster).
 - Test-only stubs: links that leave the page and `window.open` are recorded, not followed.
 - Video recording costs CPU, so numbers come from the run without video; the video is for looking.
+
+HTTP/2 (2026-12-19): `[perf-h2]` with `[perf-weak]` (or `PERF_H2=1` locally) makes the proxy speak HTTPS and HTTP/2 with a
+throwaway certificate for 127.0.0.1, as Cloudflare serves the page. Over plain HTTP Chrome uses HTTP/1.1 with at most 6
+connections, so with Slow 3G's 2 s per request the ~25 first files queued six at a time and the catalog files arrived last
+(asked at 2.1 s, arrived 10.7 to 12.1 s). Numbers with and without it are not comparable. The report also prints the
+intro's own end (page clock): "Intro done (wall)" waits for the load event first.

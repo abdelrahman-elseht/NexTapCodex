@@ -15,6 +15,11 @@
 // GET /__perf/wire: what crossed the wire (path, bytes, time, sec-fetch-dest: "empty" for the service worker's fetch()) since the last read, page and service worker alike; the spec
 // reads it per visit, so a photo the service worker saves counts too (a CDP page session does not see those).
 import http from "node:http";
+import http2 from "node:http2";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
 import sharp from "sharp";
 import { minifySiteFile } from "../../scripts/build-site-assets.mjs";
@@ -62,7 +67,19 @@ function compress(path, type, body) {
   return out;
 }
 
-http.createServer((request, response) => {
+// PERF_H2=1: HTTPS with HTTP/2, as Cloudflare serves the page (a throwaway self-signed certificate for 127.0.0.1; the browser
+// is told to accept it). Over plain HTTP Chrome speaks HTTP/1.1 and opens at most 6 connections to the host, so with Slow 3G's
+// 2 s per request the page's ~25 first files queued six at a time (Dec 19 file order: catalog.js asked at 2.1 s, arrived 12.1 s).
+const h2 = process.env.PERF_H2 === "1";
+// headers HTTP/2 forbids (connection-specific), and the request's pseudo-headers, which HTTP/1.1 has no place for
+const h1Only = ["connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connection"];
+function tlsPair() {
+  const dir = mkdtempSync(join(tmpdir(), "perf-tls-"));
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem"),
+    "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"], { stdio: "ignore" });
+  return { key: readFileSync(join(dir, "key.pem")), cert: readFileSync(join(dir, "cert.pem")) };
+}
+const handler = (request, response) => {
   if (request.url === "/__perf/wire") {
     const body = JSON.stringify(wire);
     wire = [];
@@ -77,7 +94,8 @@ http.createServer((request, response) => {
   const chunks = [];
   request.on("data", (chunk) => chunks.push(chunk));
   request.on("end", () => {
-    const headers = { ...request.headers, host: `${upstream.host}:${upstream.port}` };
+    const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !name.startsWith(":")));
+    headers.host = `${upstream.host}:${upstream.port}`;
     delete headers["accept-encoding"];
     const forward = http.request({ ...upstream, method: request.method, path: request.url, headers }, (reply) => {
       const parts = [];
@@ -97,7 +115,7 @@ http.createServer((request, response) => {
           outHeaders["content-encoding"] = "br";
           outHeaders.vary = "accept-encoding";
         }
-        delete outHeaders["transfer-encoding"];
+        for (const name of h1Only) delete outHeaders[name];
         outHeaders["content-length"] = String(body.length);
         if (request.method !== "HEAD") wire.push({ path, bytes: body.length, at: Date.now(), dest: request.headers["sec-fetch-dest"] || "" });
         response.writeHead(reply.statusCode || 502, outHeaders);
@@ -107,4 +125,6 @@ http.createServer((request, response) => {
     forward.on("error", (error) => { response.writeHead(502); response.end(String(error)); });
     forward.end(Buffer.concat(chunks));
   });
-}).listen(port, "127.0.0.1", () => console.log(`perf proxy on ${port} -> ${upstream.port}`));
+};
+(h2 ? http2.createSecureServer({ ...tlsPair(), allowHTTP1: true }, handler) : http.createServer(handler))
+  .listen(port, "127.0.0.1", () => console.log(`perf proxy on ${port} (${h2 ? "https, HTTP/2" : "http, HTTP/1.1"}) -> ${upstream.port}`));

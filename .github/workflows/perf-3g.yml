@@ -44,7 +44,8 @@ jobs:
         if: ${{ contains(github.event.head_commit.message, '[perf-run]') || contains(github.event.head_commit.message, '[perf-weak]') }}
         continue-on-error: true
         timeout-minutes: 120
-        env: { PERF_PROFILE: weak, PERF_OUT: perf-out }
+        # [perf-h2]: the proxy speaks HTTPS and HTTP/2, as Cloudflare serves the page (tests/perf-3g/prod-like-proxy.mjs)
+        env: { PERF_PROFILE: weak, PERF_OUT: perf-out, PERF_H2: "${{ contains(github.event.head_commit.message, '[perf-h2]') && '1' || '' }}" }
         run: npx playwright test -c tests/perf-3g/playwright.config.mjs 2>&1 | tee perf-out-weak.log
       - name: Control (no throttling)
         if: ${{ contains(github.event.head_commit.message, '[perf-run]') || contains(github.event.head_commit.message, '[perf-smoke]') }}
