@@ -40,7 +40,7 @@ T=[
  dict(id='chocorange',inspired="Carmi's Bites",group='bold',new=1,name='Choco orange',ref=0,mood='Milk chocolate and bright orange on peach, cartoon type, wavy trim',main='#4a2418',onMain='#fff3e6',page='#fde9d6',accent='#ff6a2c',ink='#2d150c',muted='#6a4c3f',font='Chewy',touch={'strip': 'wave', 'radiusCard': 20}),
  dict(id='satori',inspired='the red and white cake posts',group='calm',new=1,name='Cake red',ref=0,mood='Cake red and white with blush pink, elegant display serif, double line',main='#8e0f1c',onMain='#ffffff',page='#fbf3ee',accent='#f5c2c7',ink='#2a0d10',muted='#6a4a4c',font='Yeseva One',touch={'strip': 'rule', 'radiusCard': 16}),
  dict(id='cookieblue',inspired='Meltie cookies',group='bright',new=1,name='Cookie blue',ref=0,mood='Royal blue on butter yellow, round bold type, scalloped trim',main='#2639a8',onMain='#ffffff',page='#fbefc4',accent='#ffd447',ink='#121c55',muted='#5a5640',font='Baloo 2',touch={'strip': 'scallop', 'radiusCard': 20, 'radiusButton': 999}),
- dict(id='menublue',inspired='the blue Our Menu card',group='calm',new=1,name='Menu blue',ref=0,mood='Dusty blue, cream and pale gold, flowing script headings',main='#2f4d8c',onMain='#fffaf0',page='#f6ead0',accent='#f4d29c',ink='#1c2a4a',muted='#5c5644',font='Lobster',touch={'radiusCard': 18, 'radiusButton': 999}),
+ dict(id='menublue',inspired='the blue Our Menu card',group='calm',new=1,name='Menu blue',ref=0,mood='Dusty blue, cream and pale gold, flowing script headings',main='#2f4d8c',onMain='#fffaf0',page='#f6ead0',accent='#f4d29c',ink='#1c2a4a',muted='#5c5644',font='Lobster',touch={'scriptFont':1,'radiusCard': 18, 'radiusButton': 999}),
  dict(id='cherrypink',inspired='the pink cake shop site',group='bright',new=1,name='Cherry pink',ref=0,mood='Cherry red on soft pink, rounded retro type, drip trim',main='#b3122e',onMain='#ffffff',page='#ffe3ea',accent='#ffc2d1',ink='#2b0a12',muted='#6c4651',font='Righteous',touch={'strip': 'drip', 'radiusCard': 22, 'radiusButton': 999}),
  dict(id='candycart',inspired='Nectar candy cart',group='calm',new=1,name='Candy cart',ref=0,mood='Raspberry, blush and lilac, soft old style serif, scalloped trim',main='#7c1030',onMain='#fff7f8',page='#fde6ee',accent='#cbb8ff',ink='#2b0a14',muted='#6a4652',font='Young Serif',touch={'strip': 'scallop', 'radiusCard': 16}),
  dict(id='kernel',inspired='Kernel',group='bold',new=1,name='Kernel green',ref=0,mood='Kelly green, off white and black with a lime accent, heavy grotesk',main='#0d7a3b',onMain='#ffffff',page='#f4f4ef',accent='#d4f24a',ink='#0f0f0f',muted='#555550',font='Bricolage Grotesque',touch={'radiusButton': 999, 'radiusCard': 12}),
@@ -57,6 +57,19 @@ for t in T:
         while (cr(t['onMain'],t['main'])<4.5 or cr(t['main'],t['page'])<4.5 or cr(t['accent'],t['main'])<4.5) and n<30: t['main']=scale(t['main'],.95); n+=1
     n=0
     while cr(t['onMain'],t['announcement'])<4.5 and n<30: t['announcement']=scale(t['announcement'],.95); n+=1
+    if t.get('new'):
+        # Dec 19 tuning after Sara's look: the references keep a clear gap between tones (near-black ink on pale
+        # pages, cream on deep mains, bright accents used as fills), so the new templates aim above the 4.5 floor:
+        # main against its text and the page 6:1, accent with main 5:1, ink 12:1 and grey 6:1, in about 3% steps.
+        n=0
+        while (cr(t['onMain'],t['main'])<6 or cr(t['main'],t['page'])<6 or cr(t['accent'],t['main'])<5) and n<20: t['main']=scale(t['main'],.97); n+=1
+        n=0
+        while cr(t['ink'],t['page'])<12 and n<20: t['ink']=scale(t['ink'],.95); n+=1
+        n=0
+        while (cr(t['muted'],t['page'])<6 or cr(t['muted'],t['onMain'])<6.5) and n<20: t['muted']=scale(t['muted'],.95); n+=1
+        t['announcement']=scale(t['main'],1.42) if lum(t['main'])<.05 else scale(t['main'],.85)
+        n=0
+        while cr(t['onMain'],t['announcement'])<6 and n<30: t['announcement']=scale(t['announcement'],.95); n+=1
     res=[(a,b,l,round(cr(t[a],t[b]),2)) for a,b,l in PAIRS]
     bad=[r for r in res if r[3]<4.5]
     print(t['id'].ljust(9),t['main'],t['announcement'],' '.join(f"{r[3]}" for r in res),'FAIL' if bad else 'ok')
