@@ -11,7 +11,7 @@ for t in p:
     if t['id']!='classic':
         ch.append('Palette: main %s, text on main %s, page %s, accent %s'%(t['main'],t['onMain'],t['page'],t['accent']))
         ch.append('Heading font: %s (Arabic: %s)'%(t['font'],t['arFont']))
-        ch.append('Font roles: headings and the footer name in the heading font; buttons, chips, FAQ questions, payment and social cards and footer actions in the label font; paragraphs in the body font. Buttons keep the same shape, size and place on every template')
+        ch.append('Font roles, the same on cards, the item window, the cart and the receipt: section headings, item names and prices in the heading font (body font on wide or script fonts); buttons, chips, FAQ questions, payment and social cards and footer actions in the label font; descriptions, options and paragraphs in the body font. Buttons keep the same shape, size and place on every template')
         if not t.get('qaFits'): ch.append('Quick action labels (Call, WhatsApp...) keep the body font, the heading font is too wide for their tiles')
         for k,v in t['touch'].items():
             if k in TN: ch.append('%s: %s'%(TN[k].capitalize(),'pill' if v==999 else '%spx'%v))
