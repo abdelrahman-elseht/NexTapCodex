@@ -33,11 +33,21 @@ export async function forEachLimited<T>(items: readonly T[], limit: number, work
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
 }
 
+/** A photo as the live publication recorded it (publication_media: public id, SHA-256, size), for `alreadyLive`. */
+export function liveMediaKey(publicId: string, sha256: string, byteLength: number): string {
+  return `${publicId}|${sha256}|${byteLength}`;
+}
+
+/** `alreadyLive`: photos the live publication already holds (liveMediaKey), on a republish of the live content only
+ *  (domain/publication.ts). Their two head() reads are skipped: that publication copied and checked them (owner, Dec 19,
+ *  publish cost fix 1). The owner's own Publish passes none, so it still checks, and repairs, every photo. */
 export async function writePublicDerivatives(
   env: { PRIVATE_MEDIA: R2Bucket; PUBLIC_OUTPUT: R2Bucket },
   media: PublicationMediaRow[],
+  alreadyLive?: ReadonlySet<string>,
 ): Promise<void> {
-  await forEachLimited(media, DERIVATIVE_COPY_CONCURRENCY, async (asset) => {
+  const toCheck = alreadyLive?.size ? media.filter((asset) => !alreadyLive.has(liveMediaKey(asset.publicId, asset.sha256, asset.byte_length))) : media;
+  await forEachLimited(toCheck, DERIVATIVE_COPY_CONCURRENCY, async (asset) => {
     // Both public files are named by the photo's SHA-256, so a file R2 already holds with that SHA-256 and size is this photo.
     // Two head() calls then replace reading the private original, hashing it, writing it and reading it back. A new photo
     // has no derivative yet, so it costs one head(), as before. The static host serves the page's /media/<publicId>.<ext>

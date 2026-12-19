@@ -7,3 +7,5 @@ Boundary: This module owns media selection and view-model transformations only. 
 Important files: `index.ts`, `derivatives.ts`.
 
 Navigation: Parent [domain module index](../INDEX.md).
+
+On a republish of the live content (`publishPage` with `source: "live"`: sold out, schedules, weekly hours, tier changes, the bot), `writePublicDerivatives` gets the live publication's photos (`publication_media`, one D1 read) and skips their two R2 `head()` checks (owner, 2026-12-19, publish cost fix 1). The owner's own Publish passes none, so it still checks and repairs every photo; a live photo's copy deleted by mistake is noticed only at that next Publish (`tests/integration/phase1-photo-publish-skip.test.ts`).
