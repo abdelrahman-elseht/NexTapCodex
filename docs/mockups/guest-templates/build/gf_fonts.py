@@ -16,6 +16,19 @@ GF = {
  'velvet': ('Abril+Fatface', 'El+Messiri:wght@700'),
  'sweetshop': ('Sniglet:wght@800', 'Reem+Kufi+Fun:wght@700'),
  'bunday': ('Luckiest+Guy', 'Rakkas'),
+ 'loco': ('Bungee', 'Lalezar'),
+ 'chefgreen': ('Cherry+Swash:wght@700', 'Reem+Kufi:wght@700'),
+ 'taste': ('Fredoka:wght@700', 'Baloo+Bhaijaan+2:wght@800'),
+ 'chocorange': ('Chewy', 'Marhey:wght@700'),
+ 'satori': ('Yeseva+One', 'Noto+Naskh+Arabic:wght@700'),
+ 'cookieblue': ('Baloo+2:wght@800', 'Baloo+Bhaijaan+2:wght@800'),
+ 'menublue': ('Lobster', 'Mirza:wght@700'),
+ 'cherrypink': ('Righteous', 'Lemonada:wght@700'),
+ 'candycart': ('Young+Serif', 'El+Messiri:wght@700'),
+ 'kernel': ('Bricolage+Grotesque:wght@800', 'Cairo:wght@900'),
+ 'freshprep': ('Antonio:wght@700', 'Changa:wght@800'),
+ 'streetyellow': ('League+Gothic', 'Lalezar'),
+ 'tangerine': ('Syne:wght@800', 'Readex+Pro:wght@700'),
 }
 SAMPLE = 'Northside Coffee Top picks Our services Opening hours Flat white 85 EGP Add to cart'
 ARS = 'نورث سايد كوفي الأكثر طلبا خدماتنا مواعيد العمل أضف إلى السلة'
