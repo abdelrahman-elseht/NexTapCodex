@@ -60,13 +60,13 @@ for t in T:
     if t.get('new'):
         # Dec 19 tuning after Sara's look: the references keep a clear gap between tones (near-black ink on pale
         # pages, cream on deep mains, bright accents used as fills), so the new templates aim above the 4.5 floor:
-        # main against its text and the page 6:1, accent with main 5:1, ink 12:1 and grey 6:1, in about 3% steps.
+        # main against its text and the page 6.4:1, accent with main 5.2:1, ink 13:1 and grey 6.4:1, in 2% steps.
         n=0
-        while (cr(t['onMain'],t['main'])<6 or cr(t['main'],t['page'])<6 or cr(t['accent'],t['main'])<5) and n<20: t['main']=scale(t['main'],.97); n+=1
+        while (cr(t['onMain'],t['main'])<6.4 or cr(t['main'],t['page'])<6.4 or cr(t['accent'],t['main'])<5.2) and n<20: t['main']=scale(t['main'],.98); n+=1
         n=0
-        while cr(t['ink'],t['page'])<12 and n<20: t['ink']=scale(t['ink'],.95); n+=1
+        while cr(t['ink'],t['page'])<13 and n<20: t['ink']=scale(t['ink'],.95); n+=1
         n=0
-        while (cr(t['muted'],t['page'])<6 or cr(t['muted'],t['onMain'])<6.5) and n<20: t['muted']=scale(t['muted'],.95); n+=1
+        while (cr(t['muted'],t['page'])<6.4 or cr(t['muted'],t['onMain'])<6.8) and n<20: t['muted']=scale(t['muted'],.95); n+=1
         t['announcement']=scale(t['main'],1.42) if lum(t['main'])<.05 else scale(t['main'],.85)
         n=0
         while cr(t['onMain'],t['announcement'])<6 and n<30: t['announcement']=scale(t['announcement'],.95); n+=1
@@ -79,7 +79,7 @@ for t in T:
     t['contrast']={k:round(v,2) for k,v in {'Text on main colour':cr(t['onMain'],t['main']),'Icons/labels on tiles':cr(t['onMain'],t['main']),'Headings on page':cr(t['main'],t['page']),'Accent with main':cr(t['accent'],t['main']),'Body text on page':cr(t['ink'],t['page']),'Small grey text on page':cr(t['muted'],t['page']),'Small grey on tiles':cr(t['muted'],t['onMain']),'Text on announcement band':cr(t['onMain'],t['announcement']),'Main on soft panels':cr(t['main'],soft)}.items()}
 from paths import PAL
 import os
-KEEP=('tokensJson','kb','fontFile','sizeAdjust','metrics','arKb','arFile','arFont','arSizeAdjust','capRatio')
+KEEP=('tokensJson','ui','uiPlain','kb','fontFile','sizeAdjust','metrics','arKb','arFile','arFont','arSizeAdjust','capRatio')
 old={x['id']:x for x in json.load(open(PAL))} if os.path.exists(PAL) else {}
 for t in out:
     for k in KEEP:

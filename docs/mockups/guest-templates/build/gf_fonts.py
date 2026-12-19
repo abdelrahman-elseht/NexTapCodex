@@ -108,6 +108,15 @@ class Font:
     def adv(self, g):
         h = self.tab('hmtx'); g = min(g, self.nhm - 1); return struct.unpack('>H', h[4 * g:4 * g + 2])[0]
     def width(self, text): return sum(self.adv(self.cmap[ord(ch)]) for ch in text if ord(ch) in self.cmap) / self.upm
+    def ymax(self, ch):
+        g = self.cmap.get(ord(ch))
+        if not g or 'glyf' not in self.t: return None
+        lo = self.tab('loca')
+        a = struct.unpack('>I', lo[4 * g:4 * g + 4])[0] if self.loc_long else 2 * struct.unpack('>H', lo[2 * g:2 * g + 2])[0]
+        b = struct.unpack('>I', lo[4 * g + 4:4 * g + 8])[0] if self.loc_long else 2 * struct.unpack('>H', lo[2 * g + 2:2 * g + 4])[0]
+        return None if a == b else struct.unpack('>h', self.tab('glyf')[a + 8:a + 10])[0] / self.upm
+    def xh(self):
+        return self.ymax('x') or self.cap() * .7
     def cap(self):
         o = self.tab('OS/2')
         if struct.unpack('>H', o[0:2])[0] >= 2 and len(o) >= 90:
@@ -117,23 +126,26 @@ class Font:
         a = struct.unpack('>I', lo[4 * g:4 * g + 4])[0] if self.loc_long else 2 * struct.unpack('>H', lo[2 * g:2 * g + 2])[0]
         return struct.unpack('>h', self.tab('glyf')[a + 8:a + 10])[0] / self.upm
 
-pop = Font(ttf('Poppins:wght@600')); taj = Font(ttf('Tajawal:wght@700'))
-pal = json.load(open(PAL))
-for t in pal:
-    if t['id'] not in GF: continue
-    lat, ar = GF[t['id']]
-    f = Font(ttf(lat))
-    text = SAMPLE.upper() if t['touch'].get('caps') else SAMPLE
-    sa = pop.width(SAMPLE) / f.width(text)
-    lim = (0.94 if t['touch'].get('caps') else 1.04) * pop.cap() / f.cap()
-    sa = max(.62, min(1.12, min(sa, lim)))
-    data = woff2(lat, 'latin'); out = f"{FONTS}/{t['id']}-latin.woff2"; open(out, 'wb').write(data)
-    t.update(font=lat.split(':')[0].replace('+', ' '), fontFile=f"fonts/{t['id']}-latin.woff2", kb=round(len(data) / 1024, 1),
-             sizeAdjust=round(sa, 3), capRatio=round(f.cap() * sa / pop.cap(), 2),
-             metrics={'asc': round(pop.asc / pop.upm / sa * 100, 1), 'desc': round(-pop.desc / pop.upm / sa * 100, 1)})
-    a = Font(ttf(ar))
-    asa = max(.75, min(1.15, taj.width(ARS) / max(.01, a.width(ARS))))
-    data = woff2(ar, 'arabic'); out = f"{FONTS}/{t['id']}-arabic.woff2"; open(out, 'wb').write(data)
-    t.update(arFont=ar.split(':')[0].replace('+', ' '), arFile=f"fonts/{t['id']}-arabic.woff2", arKb=round(len(data) / 1024, 1), arSizeAdjust=round(asa, 3))
-    print(t['id'].ljust(10), t['font'].ljust(16), t['kb'], 'KB sa', t['sizeAdjust'], '| AR', t['arFont'], t['arKb'], 'KB sa', t['arSizeAdjust'])
-json.dump(pal, open(PAL, 'w'), indent=1)
+def main():
+    pop = Font(ttf('Poppins:wght@600')); taj = Font(ttf('Tajawal:wght@700'))
+    pal = json.load(open(PAL))
+    for t in pal:
+        if t['id'] not in GF: continue
+        lat, ar = GF[t['id']]
+        f = Font(ttf(lat))
+        text = SAMPLE.upper() if t['touch'].get('caps') else SAMPLE
+        sa = pop.width(SAMPLE) / f.width(text)
+        lim = (0.94 if t['touch'].get('caps') else 1.04) * pop.cap() / f.cap()
+        sa = max(.62, min(1.12, min(sa, lim)))
+        data = woff2(lat, 'latin'); out = f"{FONTS}/{t['id']}-latin.woff2"; open(out, 'wb').write(data)
+        t.update(font=lat.split(':')[0].replace('+', ' '), fontFile=f"fonts/{t['id']}-latin.woff2", kb=round(len(data) / 1024, 1),
+                 sizeAdjust=round(sa, 3), capRatio=round(f.cap() * sa / pop.cap(), 2),
+                 metrics={'asc': round(pop.asc / pop.upm / sa * 100, 1), 'desc': round(-pop.desc / pop.upm / sa * 100, 1)})
+        a = Font(ttf(ar))
+        asa = max(.75, min(1.15, taj.width(ARS) / max(.01, a.width(ARS))))
+        data = woff2(ar, 'arabic'); out = f"{FONTS}/{t['id']}-arabic.woff2"; open(out, 'wb').write(data)
+        t.update(arFont=ar.split(':')[0].replace('+', ' '), arFile=f"fonts/{t['id']}-arabic.woff2", arKb=round(len(data) / 1024, 1), arSizeAdjust=round(asa, 3))
+        print(t['id'].ljust(10), t['font'].ljust(16), t['kb'], 'KB sa', t['sizeAdjust'], '| AR', t['arFont'], t['arKb'], 'KB sa', t['arSizeAdjust'])
+    json.dump(pal, open(PAL, 'w'), indent=1)
+
+if __name__ == '__main__': main()

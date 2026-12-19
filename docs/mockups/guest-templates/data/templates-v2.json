@@ -291,6 +291,14 @@
    "Text on announcement band": 7.44,
    "Main on soft panels": 6.21
   },
+  "ui": {
+   "sizeAdjust": 0.997,
+   "metrics": {
+    "asc": 113.7,
+    "desc": 26.8
+   },
+   "file": "fonts/bakesale-latin-ui.woff2"
+  },
   "kb": 5.8,
   "fontFile": "fonts/bakesale-latin.woff2",
   "sizeAdjust": 0.767,
@@ -357,12 +365,20 @@
    "Text on announcement band": 8.55,
    "Main on soft panels": 10.77
   },
+  "ui": {
+   "sizeAdjust": 1.022,
+   "metrics": {
+    "asc": 106.7,
+    "desc": 30.2
+   },
+   "file": "fonts/records-latin-ui.woff2"
+  },
   "kb": 7.5,
   "fontFile": "fonts/records-latin.woff2",
   "sizeAdjust": 0.814,
   "metrics": {
-   "asc": 129.1,
-   "desc": 43.0
+   "asc": 125.1,
+   "desc": 46.8
   },
   "arKb": 6.0,
   "arFile": "fonts/records-arabic.woff2",
@@ -428,8 +444,8 @@
   "fontFile": "fonts/doughy-latin.woff2",
   "sizeAdjust": 0.817,
   "metrics": {
-   "asc": 128.5,
-   "desc": 42.8
+   "asc": 125.1,
+   "desc": 46.3
   },
   "arKb": 8.6,
   "arFile": "fonts/doughy-arabic.woff2",
@@ -492,8 +508,8 @@
   "fontFile": "fonts/checker-latin.woff2",
   "sizeAdjust": 0.739,
   "metrics": {
-   "asc": 142.1,
-   "desc": 47.4
+   "asc": 129.9,
+   "desc": 59.6
   },
   "arKb": 11.8,
   "arFile": "fonts/checker-arabic.woff2",
@@ -551,12 +567,20 @@
    "Text on announcement band": 12.14,
    "Main on soft panels": 13.25
   },
+  "ui": {
+   "sizeAdjust": 1.223,
+   "metrics": {
+    "asc": 95.2,
+    "desc": 19.3
+   },
+   "file": "fonts/riot-latin-ui.woff2"
+  },
   "kb": 4.3,
   "fontFile": "fonts/riot-latin.woff2",
   "sizeAdjust": 0.941,
   "metrics": {
-   "asc": 111.5,
-   "desc": 37.2
+   "asc": 113.2,
+   "desc": 35.5
   },
   "arKb": 6.0,
   "arFile": "fonts/riot-arabic.woff2",
@@ -610,6 +634,14 @@
    "Small grey on tiles": 6.46,
    "Text on announcement band": 16.28,
    "Main on soft panels": 16.28
+  },
+  "ui": {
+   "sizeAdjust": 1.149,
+   "metrics": {
+    "asc": 94.3,
+    "desc": 27.5
+   },
+   "file": "fonts/crumbs-latin-ui.woff2"
   },
   "kb": 6.6,
   "fontFile": "fonts/crumbs-latin.woff2",
@@ -676,12 +708,20 @@
    "Text on announcement band": 17.13,
    "Main on soft panels": 16.69
   },
+  "ui": {
+   "sizeAdjust": 1.071,
+   "metrics": {
+    "asc": 103.7,
+    "desc": 27.0
+   },
+   "file": "fonts/night-latin-ui.woff2"
+  },
   "kb": 7.8,
   "fontFile": "fonts/night-latin.woff2",
   "sizeAdjust": 0.824,
   "metrics": {
-   "asc": 127.5,
-   "desc": 42.5
+   "asc": 124.4,
+   "desc": 45.6
   },
   "arKb": 6.0,
   "arFile": "fonts/night-arabic.woff2",
@@ -742,12 +782,20 @@
    "Text on announcement band": 10.48,
    "Main on soft panels": 7.29
   },
+  "ui": {
+   "sizeAdjust": 1.178,
+   "metrics": {
+    "asc": 92.9,
+    "desc": 26.0
+   },
+   "file": "fonts/sky-latin-ui.woff2"
+  },
   "kb": 7.9,
   "fontFile": "fonts/sky-latin.woff2",
   "sizeAdjust": 0.941,
   "metrics": {
-   "asc": 111.5,
-   "desc": 37.2
+   "asc": 108.6,
+   "desc": 40.2
   },
   "arKb": 8.8,
   "arFile": "fonts/sky-arabic.woff2",
@@ -809,8 +857,8 @@
   "fontFile": "fonts/clay-latin.woff2",
   "sizeAdjust": 0.793,
   "metrics": {
-   "asc": 132.4,
-   "desc": 44.1
+   "asc": 125.9,
+   "desc": 50.7
   },
   "arKb": 6.0,
   "arFile": "fonts/clay-arabic.woff2",
@@ -937,8 +985,8 @@
   "fontFile": "fonts/cobalt-latin.woff2",
   "sizeAdjust": 0.907,
   "metrics": {
-   "asc": 115.7,
-   "desc": 38.6
+   "asc": 111.6,
+   "desc": 42.8
   },
   "arKb": 8.8,
   "arFile": "fonts/cobalt-arabic.woff2",
@@ -1004,8 +1052,8 @@
   "fontFile": "fonts/crimson-latin.woff2",
   "sizeAdjust": 0.945,
   "metrics": {
-   "asc": 111.1,
-   "desc": 37.0
+   "asc": 105.9,
+   "desc": 42.3
   },
   "arKb": 8.8,
   "arFile": "fonts/crimson-arabic.woff2",
@@ -1051,8 +1099,8 @@
   "onMain": "#fff7ee",
   "page": "#f8d3e3",
   "accent": "#c8f04e",
-  "ink": "#0e2417",
-  "muted": "#5c4652",
+  "ink": "#0a1b12",
+  "muted": "#57424e",
   "font": "Bowlby One",
   "touch": {
    "strip": "zigzag",
@@ -1064,9 +1112,9 @@
    "Icons/labels on tiles": 9.57,
    "Headings on page": 7.46,
    "Accent with main": 7.75,
-   "Body text on page": 12.01,
-   "Small grey text on page": 6.29,
-   "Small grey on tiles": 8.07,
+   "Body text on page": 13.08,
+   "Small grey text on page": 6.72,
+   "Small grey on tiles": 8.63,
    "Text on announcement band": 11.12,
    "Main on soft panels": 8.47
   },
@@ -1074,8 +1122,8 @@
   "fontFile": "fonts/garden-latin.woff2",
   "sizeAdjust": 0.82,
   "metrics": {
-   "asc": 128.1,
-   "desc": 42.7
+   "asc": 123.0,
+   "desc": 47.8
   },
   "arKb": 21.5,
   "arFile": "fonts/garden-arabic.woff2",
@@ -1088,15 +1136,15 @@
    "--white": "#fff7ee",
    "--accent": "#c8f04e",
    "--announcement": "#193f25",
-   "--black": "#0e2417",
-   "--ink-dark": "#0e2417",
-   "--small-txt": "#5c4652",
+   "--black": "#0a1b12",
+   "--ink-dark": "#0a1b12",
+   "--small-txt": "#57424e",
    "--surface-soft": "#fce5e8",
-   "--line": "#545854",
+   "--line": "#515251",
    "--badge-ink": "#fff7ee",
    "--badge-ring": "#fff7ee",
    "--on-dark-muted": "rgb(255 247 238 / 0.7)",
-   "--shadow-card": "0 2px 2.5px #d5b9c4",
+   "--shadow-card": "0 2px 2.5px #d4b7c4",
    "--g-deep": "23 59 35",
    "--g-lift": "36 79 50",
    "--g-shade": "21 54 32",
@@ -1187,7 +1235,7 @@
   "onMain": "#fff4fb",
   "page": "#ffbde9",
   "accent": "#62f0c4",
-  "ink": "#121212",
+  "ink": "#0a0a0a",
   "muted": "#5e2b4e",
   "font": "Shrikhand",
   "touch": {
@@ -1200,7 +1248,7 @@
    "Icons/labels on tiles": 17.47,
    "Headings on page": 12.23,
    "Accent with main": 13.19,
-   "Body text on page": 12.23,
+   "Body text on page": 12.92,
    "Small grey text on page": 7.1,
    "Small grey on tiles": 10.14,
    "Text on announcement band": 16.23,
@@ -1210,8 +1258,8 @@
   "fontFile": "fonts/candy-latin.woff2",
   "sizeAdjust": 0.961,
   "metrics": {
-   "asc": 109.3,
-   "desc": 36.4
+   "asc": 106.6,
+   "desc": 39.1
   },
   "arKb": 10.9,
   "arFile": "fonts/candy-arabic.woff2",
@@ -1224,15 +1272,15 @@
    "--white": "#fff4fb",
    "--accent": "#62f0c4",
    "--announcement": "#1a1a1a",
-   "--black": "#121212",
-   "--ink-dark": "#121212",
+   "--black": "#0a0a0a",
+   "--ink-dark": "#0a0a0a",
    "--small-txt": "#5e2b4e",
    "--surface-soft": "#ffd8f2",
-   "--line": "#594552",
+   "--line": "#54404d",
    "--badge-ink": "#fff4fb",
    "--badge-ring": "#fff4fb",
    "--on-dark-muted": "rgb(255 244 251 / 0.7)",
-   "--shadow-card": "0 2px 2.5px #dba3c9",
+   "--shadow-card": "0 2px 2.5px #daa2c8",
    "--g-deep": "14 14 14",
    "--g-lift": "25 25 25",
    "--g-shade": "13 13 13",
@@ -1255,7 +1303,7 @@
   "page": "#e7ddff",
   "accent": "#ffc9ea",
   "ink": "#1d1240",
-  "muted": "#544a77",
+  "muted": "#504671",
   "font": "Gluten",
   "touch": {
    "strip": "drip",
@@ -1269,8 +1317,8 @@
    "Headings on page": 7.78,
    "Accent with main": 7.11,
    "Body text on page": 13.34,
-   "Small grey text on page": 6.17,
-   "Small grey on tiles": 7.59,
+   "Small grey text on page": 6.59,
+   "Small grey on tiles": 8.11,
    "Text on announcement band": 11.22,
    "Main on soft panels": 8.61
   },
@@ -1278,8 +1326,8 @@
   "fontFile": "fonts/grape-latin.woff2",
   "sizeAdjust": 0.857,
   "metrics": {
-   "asc": 122.5,
-   "desc": 40.8
+   "asc": 113.2,
+   "desc": 50.2
   },
   "arKb": 13.2,
   "arFile": "fonts/grape-arabic.woff2",
@@ -1294,7 +1342,7 @@
    "--announcement": "#361f93",
    "--black": "#1d1240",
    "--ink-dark": "#1d1240",
-   "--small-txt": "#544a77",
+   "--small-txt": "#504671",
    "--surface-soft": "#f3eaf6",
    "--line": "#5a4f79",
    "--badge-ink": "#fff8ee",
@@ -1319,36 +1367,36 @@
   "name": "Soft serve",
   "ref": 20,
   "mood": "Cornflower blue, vanilla and orange, bouncy type, sprinkle trim",
-  "main": "#1b4190",
+  "main": "#18418c",
   "onMain": "#fffaf0",
   "page": "#fdf0dc",
   "accent": "#ffad5c",
   "ink": "#132650",
-  "muted": "#59576a",
+  "muted": "#555365",
   "font": "Grandstander",
   "touch": {
    "strip": "dots",
    "radiusCard": 22,
    "radiusButton": 999
   },
-  "announcement": "#17377a",
+  "announcement": "#143777",
   "contrast": {
-   "Text on main colour": 9.15,
-   "Icons/labels on tiles": 9.15,
-   "Headings on page": 8.47,
-   "Accent with main": 5.16,
+   "Text on main colour": 9.29,
+   "Icons/labels on tiles": 9.29,
+   "Headings on page": 8.59,
+   "Accent with main": 5.24,
    "Body text on page": 13.14,
-   "Small grey text on page": 6.23,
-   "Small grey on tiles": 6.74,
-   "Text on announcement band": 10.83,
-   "Main on soft panels": 8.8
+   "Small grey text on page": 6.64,
+   "Small grey on tiles": 7.18,
+   "Text on announcement band": 10.95,
+   "Main on soft panels": 8.93
   },
   "kb": 16.4,
   "fontFile": "fonts/softserve-latin.woff2",
   "sizeAdjust": 1.038,
   "metrics": {
-   "asc": 101.2,
-   "desc": 33.7
+   "asc": 103.2,
+   "desc": 31.7
   },
   "arKb": 17.1,
   "arFile": "fonts/softserve-arabic.woff2",
@@ -1356,25 +1404,25 @@
   "arSizeAdjust": 1.032,
   "capRatio": 0.96,
   "tokens": {
-   "--primary": "#1b4190",
+   "--primary": "#18418c",
    "--secondary": "#fdf0dc",
    "--white": "#fffaf0",
    "--accent": "#ffad5c",
-   "--announcement": "#17377a",
+   "--announcement": "#143777",
    "--black": "#132650",
    "--ink-dark": "#132650",
-   "--small-txt": "#59576a",
+   "--small-txt": "#555365",
    "--surface-soft": "#fef5e6",
    "--line": "#59637a",
    "--badge-ink": "#fffaf0",
    "--badge-ring": "#fffaf0",
    "--on-dark-muted": "rgb(255 250 240 / 0.7)",
    "--shadow-card": "0 2px 2.5px #dad2c7",
-   "--g-deep": "22 52 115",
-   "--g-lift": "34 71 147",
-   "--g-shade": "20 47 105",
-   "--g-base": "13 31 68",
-   "--g-sheen": "102 128 181",
+   "--g-deep": "19 52 112",
+   "--g-lift": "31 71 143",
+   "--g-shade": "18 47 102",
+   "--g-base": "11 31 66",
+   "--g-sheen": "100 128 178",
    "--radius-card": "22px",
    "--radius-inner": "18px",
    "--radius-button": "999px"
@@ -1392,8 +1440,8 @@
   "onMain": "#fff3f3",
   "page": "#f8d2da",
   "accent": "#ff9bb3",
-  "ink": "#2c1210",
-  "muted": "#6a4448",
+  "ink": "#28100e",
+  "muted": "#603e41",
   "font": "Abril Fatface",
   "touch": {
    "strip": "rule",
@@ -1405,9 +1453,9 @@
    "Icons/labels on tiles": 14.39,
    "Headings on page": 11.31,
    "Accent with main": 7.87,
-   "Body text on page": 12.67,
-   "Small grey text on page": 6.01,
-   "Small grey on tiles": 7.64,
+   "Body text on page": 13.0,
+   "Small grey text on page": 6.73,
+   "Small grey on tiles": 8.56,
    "Text on announcement band": 11.64,
    "Main on soft panels": 12.75
   },
@@ -1429,15 +1477,15 @@
    "--white": "#fff3f3",
    "--accent": "#ff9bb3",
    "--announcement": "#542521",
-   "--black": "#2c1210",
-   "--ink-dark": "#2c1210",
-   "--small-txt": "#6a4448",
+   "--black": "#28100e",
+   "--ink-dark": "#28100e",
+   "--small-txt": "#603e41",
    "--surface-soft": "#fce2e6",
-   "--line": "#694c4d",
+   "--line": "#664a4b",
    "--badge-ink": "#fff3f3",
    "--badge-ring": "#fff3f3",
    "--on-dark-muted": "rgb(255 243 243 / 0.7)",
-   "--shadow-card": "0 2px 2.5px #d9b5bc",
+   "--shadow-card": "0 2px 2.5px #d9b5bb",
    "--g-deep": "47 21 18",
    "--g-lift": "65 33 30",
    "--g-shade": "43 19 17",
@@ -1455,7 +1503,7 @@
   "name": "Sweet shop",
   "ref": 22,
   "mood": "Hot pink, cream and sunshine, chunky round type, candy stripe trim",
-  "main": "#ad0058",
+  "main": "#aa0057",
   "onMain": "#ffffff",
   "page": "#ffeef4",
   "accent": "#ffd84a",
@@ -1467,24 +1515,24 @@
    "radiusCard": 20,
    "radiusButton": 999
   },
-  "announcement": "#93004b",
+  "announcement": "#90004a",
   "contrast": {
-   "Text on main colour": 7.2,
-   "Icons/labels on tiles": 7.2,
-   "Headings on page": 6.44,
-   "Accent with main": 5.2,
+   "Text on main colour": 7.38,
+   "Icons/labels on tiles": 7.38,
+   "Headings on page": 6.6,
+   "Accent with main": 5.33,
    "Body text on page": 16.17,
    "Small grey text on page": 6.72,
    "Small grey on tiles": 7.51,
-   "Text on announcement band": 8.97,
-   "Main on soft panels": 6.79
+   "Text on announcement band": 9.19,
+   "Main on soft panels": 6.96
   },
   "kb": 16.7,
   "fontFile": "fonts/sweetshop-latin.woff2",
   "sizeAdjust": 0.861,
   "metrics": {
-   "asc": 122.0,
-   "desc": 40.7
+   "asc": 116.2,
+   "desc": 46.4
   },
   "arKb": 8.3,
   "arFile": "fonts/sweetshop-arabic.woff2",
@@ -1492,11 +1540,11 @@
   "arSizeAdjust": 0.75,
   "capRatio": 0.86,
   "tokens": {
-   "--primary": "#ad0058",
+   "--primary": "#aa0057",
    "--secondary": "#ffeef4",
    "--white": "#ffffff",
    "--accent": "#ffd84a",
-   "--announcement": "#93004b",
+   "--announcement": "#90004a",
    "--black": "#2b0a1b",
    "--ink-dark": "#2b0a1b",
    "--small-txt": "#6e4a5c",
@@ -1506,11 +1554,11 @@
    "--badge-ring": "#ffffff",
    "--on-dark-muted": "rgb(255 255 255 / 0.7)",
    "--shadow-card": "0 2px 2.5px #dfccd3",
-   "--g-deep": "138 0 70",
-   "--g-lift": "175 8 93",
-   "--g-shade": "126 0 64",
-   "--g-base": "81 0 41",
-   "--g-sheen": "200 84 143",
+   "--g-deep": "136 0 70",
+   "--g-lift": "173 8 92",
+   "--g-shade": "124 0 64",
+   "--g-base": "80 0 41",
+   "--g-sheen": "198 84 142",
    "--radius-card": "20px",
    "--radius-inner": "16px",
    "--radius-button": "999px"
@@ -1524,7 +1572,7 @@
   "name": "Bun day",
   "ref": 23,
   "mood": "Burnt orange, cream and yellow, comic poster type, checker trim",
-  "main": "#97320a",
+  "main": "#94320a",
   "onMain": "#fff7e8",
   "page": "#ffe9c8",
   "accent": "#ffd23f",
@@ -1535,24 +1583,24 @@
    "strip": "checker",
    "caps": 1
   },
-  "announcement": "#802a08",
+  "announcement": "#7e2a08",
   "contrast": {
-   "Text on main colour": 7.1,
-   "Icons/labels on tiles": 7.1,
-   "Headings on page": 6.39,
-   "Accent with main": 5.24,
+   "Text on main colour": 7.25,
+   "Icons/labels on tiles": 7.25,
+   "Headings on page": 6.52,
+   "Accent with main": 5.35,
    "Body text on page": 14.72,
    "Small grey text on page": 6.69,
    "Small grey on tiles": 7.44,
-   "Text on announcement band": 8.76,
-   "Main on soft panels": 6.74
+   "Text on announcement band": 8.88,
+   "Main on soft panels": 6.88
   },
   "kb": 13.2,
   "fontFile": "fonts/bunday-latin.woff2",
   "sizeAdjust": 0.948,
   "metrics": {
-   "asc": 110.8,
-   "desc": 36.9
+   "asc": 112.4,
+   "desc": 35.3
   },
   "arKb": 22.3,
   "arFile": "fonts/bunday-arabic.woff2",
@@ -1560,11 +1608,11 @@
   "arSizeAdjust": 1.15,
   "capRatio": 0.94,
   "tokens": {
-   "--primary": "#97320a",
+   "--primary": "#94320a",
    "--secondary": "#ffe9c8",
    "--white": "#fff7e8",
    "--accent": "#ffd23f",
-   "--announcement": "#802a08",
+   "--announcement": "#7e2a08",
    "--black": "#2b1406",
    "--ink-dark": "#2b1406",
    "--small-txt": "#6b4a33",
@@ -1574,11 +1622,11 @@
    "--badge-ring": "#fff7e8",
    "--on-dark-muted": "rgb(255 247 232 / 0.7)",
    "--shadow-card": "0 2px 2.5px #dfc9ab",
-   "--g-deep": "121 40 8",
-   "--g-lift": "154 56 17",
-   "--g-shade": "110 36 7",
-   "--g-base": "71 24 5",
-   "--g-sheen": "185 118 91"
+   "--g-deep": "118 40 8",
+   "--g-lift": "151 56 17",
+   "--g-shade": "108 36 7",
+   "--g-base": "70 24 5",
+   "--g-sheen": "183 118 91"
   }
  },
  {
@@ -1657,28 +1705,28 @@
   "name": "Chef's green",
   "ref": 0,
   "mood": "Forest green, carrot orange and cream, friendly swash serif, ticket edge",
-  "main": "#0a3422",
+  "main": "#0a311b",
   "onMain": "#fff8ee",
   "page": "#f9e7d6",
   "accent": "#f47a2e",
-  "ink": "#1d2a21",
-  "muted": "#5e5547",
+  "ink": "#1a241c",
+  "muted": "#595143",
   "font": "Cherry Swash",
   "touch": {
    "strip": "ticket",
    "radiusCard": 18
   },
-  "announcement": "#0e4a30",
+  "announcement": "#0e4626",
   "contrast": {
-   "Text on main colour": 13.04,
-   "Icons/labels on tiles": 13.04,
-   "Headings on page": 11.41,
-   "Accent with main": 5.02,
-   "Body text on page": 12.4,
-   "Small grey text on page": 6.08,
-   "Small grey on tiles": 6.95,
-   "Text on announcement band": 9.76,
-   "Main on soft panels": 12.25
+   "Text on main colour": 13.56,
+   "Icons/labels on tiles": 13.56,
+   "Headings on page": 11.87,
+   "Accent with main": 5.22,
+   "Body text on page": 13.27,
+   "Small grey text on page": 6.5,
+   "Small grey on tiles": 7.42,
+   "Text on announcement band": 10.36,
+   "Main on soft panels": 12.74
   },
   "kb": 5.3,
   "fontFile": "fonts/chefgreen-latin.woff2",
@@ -1693,25 +1741,25 @@
   "arSizeAdjust": 0.75,
   "capRatio": 1.0,
   "tokens": {
-   "--primary": "#0a3422",
+   "--primary": "#0a311b",
    "--secondary": "#f9e7d6",
    "--white": "#fff8ee",
    "--accent": "#f47a2e",
-   "--announcement": "#0e4a30",
-   "--black": "#1d2a21",
-   "--ink-dark": "#1d2a21",
-   "--small-txt": "#5e5547",
+   "--announcement": "#0e4626",
+   "--black": "#1a241c",
+   "--ink-dark": "#1a241c",
+   "--small-txt": "#595143",
    "--surface-soft": "#fcf0e2",
-   "--line": "#5f6357",
+   "--line": "#5d5e54",
    "--badge-ink": "#fff8ee",
    "--badge-ring": "#fff8ee",
    "--on-dark-muted": "rgb(255 248 238 / 0.7)",
-   "--shadow-card": "0 2px 2.5px #d8cbbb",
-   "--g-deep": "8 42 27",
-   "--g-lift": "17 58 41",
-   "--g-shade": "7 38 25",
-   "--g-base": "5 24 16",
-   "--g-sheen": "91 119 107",
+   "--shadow-card": "0 2px 2.5px #d8caba",
+   "--g-deep": "8 39 22",
+   "--g-lift": "17 55 34",
+   "--g-shade": "7 36 20",
+   "--g-base": "5 23 13",
+   "--g-sheen": "91 117 102",
    "--radius-card": "18px",
    "--radius-inner": "14px"
   }
@@ -1724,7 +1772,7 @@
   "name": "Taste red",
   "ref": 0,
   "mood": "Bright red and warm cream, soft fat rounded type, dotted trim",
-  "main": "#b11f18",
+  "main": "#ab1c18",
   "onMain": "#fff6ea",
   "page": "#fff1e2",
   "accent": "#ffd9c4",
@@ -1736,17 +1784,17 @@
    "radiusCard": 24,
    "radiusButton": 999
   },
-  "announcement": "#961a14",
+  "announcement": "#911814",
   "contrast": {
-   "Text on main colour": 6.37,
-   "Icons/labels on tiles": 6.37,
-   "Headings on page": 6.15,
-   "Accent with main": 5.19,
+   "Text on main colour": 6.74,
+   "Icons/labels on tiles": 6.74,
+   "Headings on page": 6.5,
+   "Accent with main": 5.49,
    "Body text on page": 15.69,
    "Small grey text on page": 7.47,
    "Small grey on tiles": 7.74,
-   "Text on announcement band": 7.99,
-   "Main on soft panels": 6.28
+   "Text on announcement band": 8.37,
+   "Main on soft panels": 6.64
   },
   "kb": 11.6,
   "fontFile": "fonts/taste-latin.woff2",
@@ -1761,11 +1809,11 @@
   "arSizeAdjust": 1.032,
   "capRatio": 1.04,
   "tokens": {
-   "--primary": "#b11f18",
+   "--primary": "#ab1c18",
    "--secondary": "#fff1e2",
    "--white": "#fff6ea",
    "--accent": "#ffd9c4",
-   "--announcement": "#961a14",
+   "--announcement": "#911814",
    "--black": "#1a1a1a",
    "--ink-dark": "#1a1a1a",
    "--small-txt": "#5e4a42",
@@ -1775,11 +1823,11 @@
    "--badge-ring": "#fff6ea",
    "--on-dark-muted": "rgb(255 246 234 / 0.7)",
    "--shadow-card": "0 2px 2.5px #ddd1c4",
-   "--g-deep": "142 25 19",
-   "--g-lift": "179 38 31",
-   "--g-shade": "129 23 18",
-   "--g-base": "83 15 11",
-   "--g-sheen": "203 105 100",
+   "--g-deep": "137 22 19",
+   "--g-lift": "174 35 31",
+   "--g-shade": "125 20 18",
+   "--g-base": "80 13 11",
+   "--g-sheen": "199 103 100",
    "--radius-card": "24px",
    "--radius-inner": "20px",
    "--radius-button": "999px"
@@ -1793,7 +1841,7 @@
   "name": "Choco orange",
   "ref": 0,
   "mood": "Milk chocolate and bright orange on peach, cartoon type, wavy trim",
-  "main": "#422014",
+  "main": "#421c18",
   "onMain": "#fff3e6",
   "page": "#fde9d6",
   "accent": "#ff6a2c",
@@ -1804,17 +1852,25 @@
    "strip": "wave",
    "radiusCard": 20
   },
-  "announcement": "#5e2d1c",
+  "announcement": "#5e2822",
   "contrast": {
-   "Text on main colour": 13.27,
-   "Icons/labels on tiles": 13.27,
-   "Headings on page": 12.29,
-   "Accent with main": 5.07,
+   "Text on main colour": 13.62,
+   "Icons/labels on tiles": 13.62,
+   "Headings on page": 12.62,
+   "Accent with main": 5.21,
    "Body text on page": 14.54,
    "Small grey text on page": 6.55,
    "Small grey on tiles": 7.07,
-   "Text on announcement band": 10.29,
-   "Main on soft panels": 12.77
+   "Text on announcement band": 10.66,
+   "Main on soft panels": 13.11
+  },
+  "ui": {
+   "sizeAdjust": 1.168,
+   "metrics": {
+    "asc": 95.5,
+    "desc": 24.4
+   },
+   "file": "fonts/chocorange-latin-ui.woff2"
   },
   "kb": 13.9,
   "fontFile": "fonts/chocorange-latin.woff2",
@@ -1829,11 +1885,11 @@
   "arSizeAdjust": 1.019,
   "capRatio": 1.04,
   "tokens": {
-   "--primary": "#422014",
+   "--primary": "#421c18",
    "--secondary": "#fde9d6",
    "--white": "#fff3e6",
    "--accent": "#ff6a2c",
-   "--announcement": "#5e2d1c",
+   "--announcement": "#5e2822",
    "--black": "#2d150c",
    "--ink-dark": "#2d150c",
    "--small-txt": "#6a4c3f",
@@ -1843,11 +1899,11 @@
    "--badge-ring": "#fff3e6",
    "--on-dark-muted": "rgb(255 243 230 / 0.7)",
    "--shadow-card": "0 2px 2.5px #dec9b8",
-   "--g-deep": "53 26 16",
-   "--g-lift": "72 39 27",
-   "--g-shade": "48 23 15",
-   "--g-base": "31 15 9",
-   "--g-sheen": "128 106 98",
+   "--g-deep": "53 22 19",
+   "--g-lift": "72 35 31",
+   "--g-shade": "48 20 18",
+   "--g-base": "31 13 11",
+   "--g-sheen": "128 103 100",
    "--radius-card": "20px",
    "--radius-inner": "16px"
   }
@@ -1887,8 +1943,8 @@
   "fontFile": "fonts/satori-latin.woff2",
   "sizeAdjust": 0.989,
   "metrics": {
-   "asc": 106.2,
-   "desc": 35.4
+   "asc": 104.4,
+   "desc": 37.1
   },
   "arKb": 14.0,
   "arFile": "fonts/satori-arabic.woff2",
@@ -2000,8 +2056,8 @@
   "onMain": "#fffaf0",
   "page": "#f6ead0",
   "accent": "#f4d29c",
-  "ink": "#1b2846",
-  "muted": "#5c5644",
+  "ink": "#18223c",
+  "muted": "#575241",
   "font": "Lobster",
   "touch": {
    "scriptFont": 1,
@@ -2014,11 +2070,19 @@
    "Icons/labels on tiles": 7.88,
    "Headings on page": 6.87,
    "Accent with main": 5.68,
-   "Body text on page": 12.23,
-   "Small grey text on page": 6.13,
-   "Small grey on tiles": 7.03,
+   "Body text on page": 13.2,
+   "Small grey text on page": 6.55,
+   "Small grey on tiles": 7.51,
    "Text on announcement band": 9.55,
    "Main on soft panels": 7.36
+  },
+  "ui": {
+   "sizeAdjust": 1.171,
+   "metrics": {
+    "asc": 95.5,
+    "desc": 24.1
+   },
+   "file": "fonts/menublue-latin-ui.woff2"
   },
   "kb": 24.4,
   "fontFile": "fonts/menublue-latin.woff2",
@@ -2038,15 +2102,15 @@
    "--white": "#fffaf0",
    "--accent": "#f4d29c",
    "--announcement": "#284177",
-   "--black": "#1b2846",
-   "--ink-dark": "#1b2846",
-   "--small-txt": "#5c5644",
+   "--black": "#18223c",
+   "--ink-dark": "#18223c",
+   "--small-txt": "#575241",
    "--surface-soft": "#faf2e0",
-   "--line": "#5d626f",
+   "--line": "#5b5e68",
    "--badge-ink": "#fffaf0",
    "--badge-ring": "#fffaf0",
    "--on-dark-muted": "rgb(255 250 240 / 0.7)",
-   "--shadow-card": "0 2px 2.5px #d5cdbb",
+   "--shadow-card": "0 2px 2.5px #d5ccba",
    "--g-deep": "38 62 112",
    "--g-lift": "53 82 143",
    "--g-shade": "34 56 102",
@@ -2065,7 +2129,7 @@
   "name": "Cherry pink",
   "ref": 0,
   "mood": "Cherry red on soft pink, rounded retro type, drip trim",
-  "main": "#a4102b",
+  "main": "#a01228",
   "onMain": "#ffffff",
   "page": "#ffe3ea",
   "accent": "#ffc2d1",
@@ -2077,17 +2141,17 @@
    "radiusCard": 22,
    "radiusButton": 999
   },
-  "announcement": "#8b0e25",
+  "announcement": "#880f22",
   "contrast": {
-   "Text on main colour": 7.81,
-   "Icons/labels on tiles": 7.81,
-   "Headings on page": 6.48,
-   "Accent with main": 5.17,
+   "Text on main colour": 8.04,
+   "Icons/labels on tiles": 8.04,
+   "Headings on page": 6.67,
+   "Accent with main": 5.32,
    "Body text on page": 15.09,
    "Small grey text on page": 6.62,
    "Small grey on tiles": 7.98,
-   "Text on announcement band": 9.6,
-   "Main on soft panels": 7.12
+   "Text on announcement band": 9.82,
+   "Main on soft panels": 7.33
   },
   "kb": 10.5,
   "fontFile": "fonts/cherrypink-latin.woff2",
@@ -2102,11 +2166,11 @@
   "arSizeAdjust": 0.75,
   "capRatio": 1.04,
   "tokens": {
-   "--primary": "#a4102b",
+   "--primary": "#a01228",
    "--secondary": "#ffe3ea",
    "--white": "#ffffff",
    "--accent": "#ffc2d1",
-   "--announcement": "#8b0e25",
+   "--announcement": "#880f22",
    "--black": "#2b0a12",
    "--ink-dark": "#2b0a12",
    "--small-txt": "#6c4651",
@@ -2116,11 +2180,11 @@
    "--badge-ring": "#ffffff",
    "--on-dark-muted": "rgb(255 255 255 / 0.7)",
    "--shadow-card": "0 2px 2.5px #dfc2ca",
-   "--g-deep": "131 13 34",
-   "--g-lift": "167 23 49",
-   "--g-shade": "120 12 31",
-   "--g-base": "77 8 20",
-   "--g-sheen": "194 95 113",
+   "--g-deep": "128 14 32",
+   "--g-lift": "163 25 46",
+   "--g-shade": "117 13 29",
+   "--g-base": "75 8 19",
+   "--g-sheen": "191 96 111",
    "--radius-card": "22px",
    "--radius-inner": "18px",
    "--radius-button": "999px"
@@ -2201,7 +2265,7 @@
   "name": "Kernel green",
   "ref": 0,
   "mood": "Kelly green, off white and black with a lime accent, heavy grotesk",
-  "main": "#0c6b32",
+  "main": "#0c6631",
   "onMain": "#ffffff",
   "page": "#f4f4ef",
   "accent": "#d4f24a",
@@ -2212,17 +2276,17 @@
    "radiusButton": 999,
    "radiusCard": 12
   },
-  "announcement": "#0a5b2a",
+  "announcement": "#0a572a",
   "contrast": {
-   "Text on main colour": 6.64,
-   "Icons/labels on tiles": 6.64,
-   "Headings on page": 6.01,
-   "Accent with main": 5.24,
+   "Text on main colour": 7.09,
+   "Icons/labels on tiles": 7.09,
+   "Headings on page": 6.43,
+   "Accent with main": 5.61,
    "Body text on page": 17.37,
    "Small grey text on page": 6.79,
    "Small grey on tiles": 7.5,
-   "Text on announcement band": 8.26,
-   "Main on soft panels": 6.35
+   "Text on announcement band": 8.72,
+   "Main on soft panels": 6.78
   },
   "kb": 15.5,
   "fontFile": "fonts/kernel-latin.woff2",
@@ -2237,11 +2301,11 @@
   "arSizeAdjust": 0.957,
   "capRatio": 0.96,
   "tokens": {
-   "--primary": "#0c6b32",
+   "--primary": "#0c6631",
    "--secondary": "#f4f4ef",
    "--white": "#ffffff",
    "--accent": "#d4f24a",
-   "--announcement": "#0a5b2a",
+   "--announcement": "#0a572a",
    "--black": "#0f0f0f",
    "--ink-dark": "#0f0f0f",
    "--small-txt": "#555550",
@@ -2251,11 +2315,11 @@
    "--badge-ring": "#ffffff",
    "--on-dark-muted": "rgb(255 255 255 / 0.7)",
    "--shadow-card": "0 2px 2.5px #d2d2cd",
-   "--g-deep": "10 86 40",
-   "--g-lift": "19 111 56",
-   "--g-shade": "9 78 36",
-   "--g-base": "6 50 24",
-   "--g-sheen": "92 156 118",
+   "--g-deep": "10 82 39",
+   "--g-lift": "19 107 55",
+   "--g-shade": "9 74 36",
+   "--g-base": "6 48 23",
+   "--g-sheen": "92 152 117",
    "--radius-card": "12px",
    "--radius-inner": "8px",
    "--radius-button": "999px"
@@ -2269,29 +2333,37 @@
   "name": "Fresh prep",
   "ref": 0,
   "mood": "Leaf green, lime page and orange, condensed type, zigzag trim",
-  "main": "#133720",
+  "main": "#173419",
   "onMain": "#fffdf5",
   "page": "#e4f3c4",
   "accent": "#ff7a2f",
-  "ink": "#16301d",
-  "muted": "#4c5a3c",
+  "ink": "#132a1a",
+  "muted": "#485639",
   "font": "Antonio",
   "touch": {
    "strip": "zigzag",
    "caps": 1,
    "radiusCard": 16
   },
-  "announcement": "#1b4e2d",
+  "announcement": "#214a24",
   "contrast": {
-   "Text on main colour": 12.93,
-   "Icons/labels on tiles": 12.93,
-   "Headings on page": 11.23,
-   "Accent with main": 5.06,
-   "Body text on page": 12.15,
-   "Small grey text on page": 6.32,
-   "Small grey on tiles": 7.27,
-   "Text on announcement band": 9.48,
-   "Main on soft panels": 12.06
+   "Text on main colour": 13.38,
+   "Icons/labels on tiles": 13.38,
+   "Headings on page": 11.62,
+   "Accent with main": 5.24,
+   "Body text on page": 13.04,
+   "Small grey text on page": 6.72,
+   "Small grey on tiles": 7.74,
+   "Text on announcement band": 9.96,
+   "Main on soft panels": 12.48
+  },
+  "ui": {
+   "sizeAdjust": 0.997,
+   "metrics": {
+    "asc": 113.6,
+    "desc": 26.8
+   },
+   "file": "fonts/freshprep-latin-ui.woff2"
   },
   "kb": 7.4,
   "fontFile": "fonts/freshprep-latin.woff2",
@@ -2306,25 +2378,25 @@
   "arSizeAdjust": 0.986,
   "capRatio": 0.94,
   "tokens": {
-   "--primary": "#133720",
+   "--primary": "#173419",
    "--secondary": "#e4f3c4",
    "--white": "#fffdf5",
    "--accent": "#ff7a2f",
-   "--announcement": "#1b4e2d",
-   "--black": "#16301d",
-   "--ink-dark": "#16301d",
-   "--small-txt": "#4c5a3c",
+   "--announcement": "#214a24",
+   "--black": "#132a1a",
+   "--ink-dark": "#132a1a",
+   "--small-txt": "#485639",
    "--surface-soft": "#f2f8dc",
-   "--line": "#546a4f",
+   "--line": "#52664d",
    "--badge-ink": "#fffdf5",
    "--badge-ring": "#fffdf5",
    "--on-dark-muted": "rgb(255 253 245 / 0.7)",
-   "--shadow-card": "0 2px 2.5px #c5d6ab",
-   "--g-deep": "15 44 26",
-   "--g-lift": "26 61 39",
-   "--g-shade": "14 40 23",
-   "--g-base": "9 26 15",
-   "--g-sheen": "97 121 106",
+   "--shadow-card": "0 2px 2.5px #c5d5aa",
+   "--g-deep": "18 42 20",
+   "--g-lift": "30 58 32",
+   "--g-shade": "17 38 18",
+   "--g-base": "11 24 12",
+   "--g-sheen": "100 119 101",
    "--radius-card": "16px",
    "--radius-inner": "12px"
   }
@@ -2362,12 +2434,20 @@
    "Text on announcement band": 17.76,
    "Main on soft panels": 15.99
   },
+  "ui": {
+   "sizeAdjust": 1.166,
+   "metrics": {
+    "asc": 95.2,
+    "desc": 24.9
+   },
+   "file": "fonts/streetyellow-latin-ui.woff2"
+  },
   "kb": 6.8,
   "fontFile": "fonts/streetyellow-latin.woff2",
   "sizeAdjust": 0.897,
   "metrics": {
-   "asc": 117.1,
-   "desc": 39.0
+   "asc": 114.1,
+   "desc": 41.9
   },
   "arKb": 21.5,
   "arFile": "fonts/streetyellow-arabic.woff2",
@@ -2432,12 +2512,13 @@
    "Text on announcement band": 14.15,
    "Main on soft panels": 11.53
   },
+  "uiPlain": 1,
   "kb": 9.3,
   "fontFile": "fonts/tangerine-latin.woff2",
   "sizeAdjust": 0.631,
   "metrics": {
-   "asc": 166.3,
-   "desc": 55.4
+   "asc": 145.2,
+   "desc": 76.7
   },
   "arKb": 11.3,
   "arFile": "fonts/tangerine-arabic.woff2",

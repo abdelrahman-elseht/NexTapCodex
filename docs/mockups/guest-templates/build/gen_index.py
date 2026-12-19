@@ -18,6 +18,8 @@ for t in p:
             elif k=='caps': ch.append('Headings in capitals (English only)')
             elif k=='scriptFont': ch.append('Script font on headings and the footer name only; buttons keep the plain font so they stay easy to read')
     else: ch.append('No change. This is the page as it is on the demo today.')
+    if t.get('uiPlain'): ch.append('Very wide font: kept for headings and the footer name; buttons use the plain font so they do not look stretched')
+    elif t.get('ui'): ch.append('Condensed font: buttons use it %d%% larger so labels read at a normal size'%round((t['ui']['sizeAdjust']/t['sizeAdjust']-1)*100))
     tok=t.get('tokensJson') or t['tokens']
     rows.append(dict(id=t['id'],name=t['name'],ref=t['ref'],mood=t['mood'],group=t.get('group','calm'),new=t.get('new',0),inspired=t.get('inspired'),sw=[t['main'],t['onMain'],t['page'],t['accent']],changes=ch,
       font=t['font'],ar=t['arFont'],kb=t.get('kb',0),arKb=t.get('arKb',0),contrast=t['contrast'],speed=sp.get(t['id']),
