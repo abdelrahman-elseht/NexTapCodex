@@ -69,7 +69,8 @@ export function useOptionsStep({ ctx, active, language }: { ctx: EditorContext; 
   /** One item's own time (`null`: the section's again). */
   const setPrepItem = useCallback((key: string, id: string, minutes: number | null) => setPrep((current) => current.map((row) => {
     if (row.key !== key) return row;
-    const { [id]: _removed, ...overrides } = row.overrides;
+    const overrides = { ...row.overrides };
+    delete overrides[id];
     return { ...row, confirmed: true, overrides: minutes === null || minutes === row.minutes ? overrides : { ...overrides, [id]: minutes } };
   })), []);
 

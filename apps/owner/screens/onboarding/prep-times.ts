@@ -33,7 +33,8 @@ export function applyPrepRows(catalog: CatalogDraft, rows: readonly PrepRow[]): 
     const minutes = minutesOf.get(product.id);
     if (minutes === undefined || prepMinutesOf(product.details) === minutes) return product;
     const details = withPrepMinutes(product.details, minutes);
-    const { details: _old, ...rest } = product;
+    const rest = { ...product };
+    delete rest.details;
     return details ? { ...rest, details } : rest;
   }) };
 }
