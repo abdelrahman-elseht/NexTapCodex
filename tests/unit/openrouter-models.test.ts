@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel, type OpenRouterEnv, type UsageEntry } from "../../workers/phase1-foundation/src/bot/openrouter";
 import { gate, ImageTooLargeError, ModelUnavailableError } from "../../workers/phase1-foundation/src/bot/models";
 import { d1ImageTokens, imageSize } from "../../workers/phase1-foundation/src/bot/image-size";
-import { botModels } from "../../workers/phase1-foundation/src/bot/model-config";
+import { botModels, usageLogMeter } from "../../workers/phase1-foundation/src/bot/model-config";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 
 function fakeApi(content: unknown, status = 200, decisions?: unknown, inputTokens = 300) {
@@ -100,5 +100,38 @@ describe("OpenRouter models", () => {
       .extractMenuRows({ bytes: new Uint8Array([1]).buffer, mimeType: "image/webp" }, { batch: true });
     expect(rows).toEqual([{ nameEn: "Latte", priceMinor: 7500, sizes: [{ label: "L", priceMinor: 8500 }] }]);
     await expect(openRouterTextModel(fakeApi({}, 500).env).splitCommands("x")).rejects.toBeInstanceOf(ModelUnavailableError);
+  });
+  it("rejects a translated or extracted name with no letters in its script (':' or '—'), as no translation", async () => {
+    const translate = (name: unknown, to: "ar" | "en") => openRouterTextModel(fakeApi({ name }).env).translateName("حمص شام", to);
+    expect(await translate(":", "en")).toBeNull();
+    expect(await translate("—", "en")).toBeNull();
+    expect(await translate("حمص", "en")).toBeNull();
+    expect(await translate("Hummus Sham", "en")).toBe("Hummus Sham");
+    expect(await translate("-", "ar")).toBeNull();
+    expect(await translate("Hummus", "ar")).toBeNull();
+    expect(await translate("حمص شام", "ar")).toBe("حمص شام");
+    expect(await openRouterTextModel(fakeApi({ nameAr: ":", nameEn: "—", price: 40 }).env).extractNewItem("ضيف حمص بـ 40")).toBeNull();
+    expect(await openRouterTextModel(fakeApi({ nameAr: "حمص شام", nameEn: ":", price: 40 }).env).extractNewItem("ضيف حمص بـ 40"))
+      .toEqual({ nameAr: "حمص شام", nameEn: undefined, priceMinor: 4000 });
+  });
+
+  it("meters the bot's models: one decision call is one logged entry with the business id and no message text", async () => {
+    const { env } = fakeApi(null, 200, { q0: { type: "choice", choice: "o0", probabilities: { o0: 0.9, o1: 0.1 } } });
+    const lines: string[] = [];
+    const meter = usageLogMeter((line) => lines.push(line));
+    meter.businessId = "nb";
+    const entries: UsageEntry[] = [];
+    const counting = { record: (entry: UsageEntry) => { entries.push(entry); meter.record(entry); } };
+    const question = { id: "intent", prompt: "What?", options: [{ id: "sold_out", label: "sold out" }, { id: "back", label: "back" }] };
+    await botModels({ ...env, OPENROUTER_API_KEY: "k" } as unknown as Env, counting).decision.classify({ text: "اللاتيه خلص", questions: [question] });
+    expect(entries).toHaveLength(1);
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!)).toEqual({ event: "ai.usage", businessId: "nb", model: "liquid/d1.3-ultra", promptTokens: 300, completionTokens: 0, costUsd: 0.0000126, ms: expect.any(Number) });
+    expect(lines[0]).not.toContain("اللاتيه");
+    const failing: string[] = [];
+    const failMeter = usageLogMeter((line) => failing.push(line));
+    await expect(openRouterDecisionModel(fakeApi(null, 404).env, failMeter).classify({ text: "secret message", questions: [question] })).rejects.toBeInstanceOf(ModelUnavailableError);
+    expect(JSON.parse(failing[0]!)).toMatchObject({ businessId: "unknown", error: "http 404" });
+    expect(failing[0]).not.toContain("No endpoints");
   });
 });

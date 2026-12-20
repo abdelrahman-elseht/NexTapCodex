@@ -1,9 +1,10 @@
 // Owns the AI menu reader (tiers 3 and 4): each uploaded photo gets one decision-model call of closed questions (guard,
 // kind, quality, readable, prices, language, and which item it shows: the menu section first, then the item inside it, as
 // the bot does), only a readable menu page with prices goes to the
-// vision model for rows, a PDF's text is read by fixed patterns, every row is reviewed with closed questions, and the
+// vision model for rows, a PDF's text is read by fixed patterns, every row is reviewed with closed questions (a photo's rows together with that photo), and the
 // result is rows in the owner app's CSV importer columns with unsure cells marked. Excludes saving: the owner reviews and
 // saves in the existing importer. Photos arrive already compressed by the owner's browser; the server never re-encodes.
+import { isD1ImageType } from "../bot/image-size";
 import { gate, guardVerdict, ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
 import type { MenuMap, SearchItem, SearchSection } from "../bot/item-search";
 import { planItemChoice, resolveItem, type ItemChoice } from "../bot/item-choice";
@@ -46,7 +47,7 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
   /** Staff AI check only: a photo d1 did not pass (other than one it refused) still goes to the vision model, marked. */
   alwaysRead?: boolean;
 }): Promise<MenuReadResult> {
-  const raw: Array<{ row: RawMenuRow; source: ReviewedRow["source"] }> = (input.pdfText ? pdfTextToRows(input.pdfText) : []).map((row) => ({ row, source: "pdf_text" }));
+  const raw: RawRow[] = (input.pdfText ? pdfTextToRows(input.pdfText) : []).map((row) => ({ row, source: "pdf_text" }));
   const findings: ImageFinding[] = [];
   const itemPhotos: OnboardingImage[] = [];
   const existing: MenuMap = { items: input.existingItems, sections: input.existingSections ?? [] };
@@ -68,7 +69,7 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
   const skip = async (image: OnboardingImage, status: ImageStatus): Promise<void> => {
     if (!input.alwaysRead || status === "refused") { findings.push({ imageId: image.id, status, rows: 0, itemMatch: "none" }); return; }
     const rows = await readRows(image);
-    raw.push(...(rows ?? []).map((row) => ({ row, source: "photo" as const })));
+    raw.push(...(rows ?? []).map((row) => ({ row, source: "photo" as const, image })));
     findings.push({ imageId: image.id, status: "read_unsure", rows: rows?.length ?? 0, itemMatch: "none", skipped: status });
   };
   for (const image of input.images) {
@@ -98,7 +99,7 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
       }
       const rows = await readRows(image);
       if (!rows) { findings.push({ imageId: image.id, status: "menu_not_readable", rows: 0, itemMatch: "none" }); continue; }
-      raw.push(...rows.map((row) => ({ row, source: "photo" as const })));
+      raw.push(...rows.map((row) => ({ row, source: "photo" as const, image })));
       findings.push({ imageId: image.id, status: "menu_read", rows: rows.length, itemMatch: "none" });
       continue;
     }
@@ -145,15 +146,32 @@ const nameText = (image: OnboardingImage) => image.name.replace(/\.[a-z0-9]+$/i,
 
 const ROWS_PER_CALL = 40;
 
-/** Closed questions per row (price right as read, section, what kind), in calls of up to 40 rows. A cell the review is
- *  not sure of is marked for the owner; nothing is changed by the model except picking a listed section. A call that fails
- *  leaves its own rows unmarked and makes modelDown true; rows of the calls that succeeded keep their marks. */
-async function reviewRows(decision: DecisionModel, raw: ReadonlyArray<{ row: RawMenuRow; source: ReviewedRow["source"] }>, knownSections: readonly string[]): Promise<{ rows: ReviewedRow[]; modelDown: boolean }> {
+/** A row read in this run; a photo's rows carry that photo so the review can look at it. */
+interface RawRow { row: RawMenuRow; source: ReviewedRow["source"]; image?: OnboardingImage }
+
+/** Consecutive rows from the same photo (or from the PDF text) in calls of up to 40: a photo's rows are reviewed with that photo. */
+function reviewChunks(raw: readonly RawRow[]): Array<{ rows: RawRow[]; image?: OnboardingImage }> {
+  const chunks: Array<{ rows: RawRow[]; image?: OnboardingImage }> = [];
+  let run: RawRow[] = [];
+  const flush = () => { for (let start = 0; start < run.length; start += ROWS_PER_CALL) chunks.push({ rows: run.slice(start, start + ROWS_PER_CALL), ...(run[0]!.image ? { image: run[0]!.image } : {}) }); run = []; };
+  for (const entry of raw) {
+    if (run.length && run[0]!.image !== entry.image) flush();
+    run.push(entry);
+  }
+  if (run.length) flush();
+  return chunks;
+}
+
+/** Closed questions per row (price right as read, section, what kind), in calls of up to 40 rows. A photo's rows go with
+ *  that photo (d1 bills the image once per call), so "right price as printed?" is checked against the print; PDF text rows
+ *  are reviewed as text. A cell the review is not sure of is marked for the owner; nothing is changed by the model except
+ *  picking a listed section. A call that fails leaves its own rows unmarked and makes modelDown true; rows of the calls that
+ *  succeeded keep their marks. A photo d1 cannot read (type or size) is left out of its call, which then reviews the text only. */
+async function reviewRows(decision: DecisionModel, raw: readonly RawRow[], knownSections: readonly string[]): Promise<{ rows: ReviewedRow[]; modelDown: boolean }> {
   const sections = [...new Set([...knownSections, ...raw.map(({ row }) => row.section).filter((section): section is string => Boolean(section))])].slice(0, 40);
   const reviewed: ReviewedRow[] = [];
   let modelDown = false;
-  for (let start = 0; start < raw.length; start += ROWS_PER_CALL) {
-    const chunk = raw.slice(start, start + ROWS_PER_CALL);
+  for (const { rows: chunk, image } of reviewChunks(raw)) {
     const questions = chunk.flatMap(({ row }, index) => {
       const name = [row.nameAr, row.nameEn].filter(Boolean).join(" / ");
       return [
@@ -161,9 +179,15 @@ async function reviewRows(decision: DecisionModel, raw: ReadonlyArray<{ row: Raw
         ...(sections.length ? [q(`r${index}:section`, `Which section does "${name}" belong to?`, sections.map((section, sectionIndex): [string, string] => [`s${sectionIndex}`, section]))] : []),
       ];
     });
+    const text = chunk.map(({ row }, index) => `${index}. ${[row.section, row.nameAr, row.nameEn, row.priceMinor === undefined ? "" : row.priceMinor / 100].filter((part) => part !== undefined && part !== "").join(" | ")}`).join("\n");
     let answers: ClosedAnswer[] = [];
     let chunkDown = false;
-    try { answers = await decision.classify({ text: chunk.map(({ row }, index) => `${index}. ${[row.section, row.nameAr, row.nameEn, row.priceMinor === undefined ? "" : row.priceMinor / 100].filter((part) => part !== undefined && part !== "").join(" | ")}`).join("\n"), questions }); } catch (error) {
+    try {
+      try { answers = await decision.classify({ text, questions, ...(image && isD1ImageType(image.mimeType) ? { image: { bytes: image.bytes, mimeType: image.mimeType } } : {}) }); } catch (error) {
+        if (!image || !(error instanceof ImageTooLargeError)) throw error;
+        answers = await decision.classify({ text, questions });
+      }
+    } catch (error) {
       if (!(error instanceof ModelUnavailableError)) throw error;
       modelDown = true;
       chunkDown = true;

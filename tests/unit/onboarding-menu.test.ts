@@ -13,6 +13,7 @@ const photo = (id: string) => ({ id, name: `${id}.jpg`, mimeType: "image/jpeg", 
 const menuPage = [answer("guard", ["clean", 0.98]), answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])];
 const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ nameEn: `Item ${index}`, priceMinor: 1000 + index }));
 /** The review says "unclear" for every price, so each row it answered carries a price mark. */
+const isReview = (input: DecisionInput) => input.questions[0]?.id === "r0:price";
 const reviewAnswers = (input: DecisionInput) => input.questions.map((question) => answer(question.id, ["unclear", 0.9]));
 
 describe("menu reader failures", () => {
@@ -20,7 +21,7 @@ describe("menu reader failures", () => {
     const vision: VisionTextModel = { extractMenuRows: async () => rows(2), writeBrandCopy: async () => ({}) };
     const decision: DecisionModel = { classify: async (input) => {
       if (input.image && Buffer.from(input.image.bytes).toString() === "huge") throw new ImageTooLargeError(11_970, 10_000);
-      return input.image ? menuPage : reviewAnswers(input);
+      return isReview(input) ? reviewAnswers(input) : menuPage;
     } };
     const result = await readMenu({ decision, vision }, { images: [photo("huge"), photo("page")], existingItems: [], sections: [], batch: false });
     expect(result.images.map((entry) => [entry.imageId, entry.status])).toEqual([["huge", "too_large"], ["page", "menu_read"]]);
@@ -32,7 +33,7 @@ describe("menu reader failures", () => {
     const vision: VisionTextModel = { extractMenuRows: async () => rows(60), writeBrandCopy: async () => ({}) };
     let reviewCalls = 0;
     const decision: DecisionModel = { classify: async (input) => {
-      if (input.image) return menuPage;
+      if (!isReview(input)) return menuPage;
       reviewCalls += 1;
       if (reviewCalls === failingCall) throw new ModelUnavailableError("decision");
       return reviewAnswers(input);
@@ -48,11 +49,49 @@ describe("menu reader failures", () => {
   });
 });
 
+describe("price review sees the photo", () => {
+  const imageOf = (input: DecisionInput) => input.image ? Buffer.from(input.image.bytes).toString() : null;
+  const run = async (options: { vision: VisionTextModel; images: ReturnType<typeof photo>[]; pdfText?: string; classify?: (input: DecisionInput) => ClosedAnswer[] }) => {
+    const reviews: Array<{ image: string | null; rows: number }> = [];
+    const decision: DecisionModel = { classify: async (input) => {
+      if (!isReview(input)) return menuPage;
+      reviews.push({ image: imageOf(input), rows: input.questions.filter((question) => question.id.endsWith(":price")).length });
+      return options.classify?.(input) ?? reviewAnswers(input);
+    } };
+    const result = await readMenu({ decision, vision: options.vision }, { images: options.images, ...(options.pdfText ? { pdfText: options.pdfText } : {}), existingItems: [], sections: [], batch: false });
+    return { reviews, result };
+  };
+
+  it("sends each photo with its own rows (chunked per photo, up to 40 rows a call) and reviews PDF text rows without an image", async () => {
+    const vision: VisionTextModel = { extractMenuRows: async (image) => rows(Buffer.from(image.bytes).toString() === "a" ? 45 : 3), writeBrandCopy: async () => ({}) };
+    const { reviews, result } = await run({ vision, images: [photo("a"), photo("b")], pdfText: "Hot\nLatte 75\nMocha 80" });
+    expect(reviews).toEqual([{ image: null, rows: 2 }, { image: "a", rows: 40 }, { image: "a", rows: 5 }, { image: "b", rows: 3 }]);
+    expect(result.rows).toHaveLength(2 + 45 + 3);
+    expect(result.reviewed).toBe(true);
+  });
+
+  it("reviews the text only for a photo d1 cannot read, and for a photo too big for d1, without marking the model down", async () => {
+    const vision: VisionTextModel = { extractMenuRows: async () => rows(2), writeBrandCopy: async () => ({}) };
+    let tooLarge = 0;
+    const decision: DecisionModel = { classify: async (input) => {
+      if (!isReview(input)) return menuPage;
+      if (input.image && Buffer.from(input.image.bytes).toString() === "big") { tooLarge += 1; throw new ImageTooLargeError(11_970, 10_000); }
+      return reviewAnswers(input);
+    } };
+    const result = await readMenu({ decision, vision }, { images: [photo("big")], existingItems: [], sections: [], batch: false });
+    expect(tooLarge).toBe(1);
+    expect(result.reviewed).toBe(true);
+    expect(result.rows.map((row) => row.unsure)).toEqual([["price"], ["price"]]);
+    const webp = await run({ vision, images: [{ ...photo("w"), mimeType: "image/webp" }], classify: reviewAnswers });
+    expect(webp.reviews).toEqual([{ image: null, rows: 2 }]); // d1 reads PNG and JPEG only: the rows go as text
+  });
+});
+
 describe("menu reader guard", () => {
   const vision: VisionTextModel = { extractMenuRows: async () => rows(1), writeBrandCopy: async () => ({}) };
   const statusFor = async (guard: ClosedAnswer) => {
     let read = 0;
-    const decision: DecisionModel = { classify: async (input) => input.image ? [guard, answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])] : (read += 1, reviewAnswers(input)) };
+    const decision: DecisionModel = { classify: async (input) => isReview(input) ? (read += 1, reviewAnswers(input)) : [guard, answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])] };
     const result = await readMenu({ decision, vision }, { images: [photo("p")], existingItems: [], sections: [], batch: false });
     return { status: result.images[0]?.status, reviewCalls: read };
   };

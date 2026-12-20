@@ -102,7 +102,8 @@ describe("AI onboarding routes", () => {
     expect(visionCalls).toEqual(["bytes-of-menu1"]);
     expect(result.images.map((entry) => [entry.imageId, entry.status])).toEqual([["menu1", "menu_read"], ["shaky", "not_clear"], ["ignore", "refused"], ["latte", "item_photo"]]);
     expect(result.rows.map((row) => [row.values["name EN"], row.values.price, row.source, row.unsure])).toEqual([
-      ["Kunafa", "55", "pdf_text", []], ["Latte", "75", "photo", ["price"]], ["Mocha", "80", "photo", []]]);
+      // PDF rows and the photo's rows are reviewed in separate calls now, so "r1:price" (unclear) is the photo's second row.
+      ["Kunafa", "55", "pdf_text", []], ["Latte", "75", "photo", []], ["Mocha", "80", "photo", ["price"]]]);
     expect(result.images.find((entry) => entry.imageId === "latte")).toMatchObject({ rowIndex: 1, itemMatch: "auto" });
     expect(result.csv.split("\n")[0]).toBe("section,name EN,name AR,description EN,description AR,price,original price,tags,option groups,sold out");
   });

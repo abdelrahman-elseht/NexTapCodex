@@ -1,13 +1,15 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { botMay, findBotPerson } from "../../workers/phase1-foundation/src/bot/links";
+import { botDepsFactory } from "../../workers/phase1-foundation/src/routes/telegram-webhook";
 import { botText } from "../../workers/phase1-foundation/src/bot/texts";
 // Covers linking the Telegram bot to one person per business through the Worker: the owner's link code, /start, the
-// webhook secret, running an update once, handing the bot to a collaborator, /revoke, and a removed collaborator.
+// webhook secret, running an update once, handing the bot to a collaborator, /revoke, and a removed collaborator; a crashed
+// handler answering a linked person once (and nobody else), and the bot's model calls logged with the business id.
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -148,5 +150,47 @@ describe("Telegram bot link", () => {
     const disconnect = await app.request("/owner/businesses/nb/telegram/link", { method: "DELETE", headers: ownerHeaders }, env);
     expect(await disconnect.json()).toEqual({ closed: true });
     expect((await findBotPerson(env.DB, "555")).status).toBe("none");
+  });
+  describe("when the handler crashes or models run", () => {
+    const original = botDepsFactory.make;
+    afterEach(() => { botDepsFactory.make = original; vi.restoreAllMocks(); });
+    const linkOwner = async () => { await text(555, `/start ${codeOf((await linkCode()).body.url)}`); sent.length = 0; };
+
+    it("tells a linked person once that something went wrong, with no error details, and keeps answering 200", async () => {
+      await linkOwner();
+      botDepsFactory.make = (e) => ({ ...original(e), handleCommand: async () => { throw new Error("secret internal detail"); } });
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect((await text(555, "اللاتيه خلص")).status).toBe(200);
+      const messages = sent.filter((call) => call.method === "sendMessage");
+      expect(messages).toHaveLength(1);
+      expect(messages[0]?.body).toMatchObject({ chat_id: "555", text: botText.somethingWrong });
+      expect(JSON.stringify(messages)).not.toContain("secret internal detail");
+    });
+
+    it("sends no apology to a stranger when handling crashes, and swallows a failing apology to a linked person", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      let attempts = 0;
+      botDepsFactory.make = (e) => ({ ...original(e), telegram: { ...original(e).telegram, sendMessage: async () => { attempts += 1; throw new Error("telegram down"); } },
+        handleCommand: async () => { throw new Error("boom"); } });
+      expect((await text(777, "/start")).status).toBe(200); // the stranger's own answer fails to send: one attempt, no apology
+      expect(attempts).toBe(1);
+      await linkOwner();
+      attempts = 0;
+      expect((await text(555, "اللاتيه خلص")).status).toBe(200); // the handler crashes; the apology fails too: one attempt, still 200
+      expect(attempts).toBe(1);
+    });
+
+    it("logs each bot model call with the business id and never the message", async () => {
+      await linkOwner();
+      const logged: string[] = [];
+      vi.spyOn(console, "log").mockImplementation((line: unknown) => { logged.push(String(line)); });
+      const api = { fetch: async () => new Response(JSON.stringify({ answers: {}, usage: { input_tokens: 120, output_tokens: 0, cost: 0.00001 } })) };
+      env = { ...env, OPENROUTER_API_KEY: "k", AI_MODELS_ENABLED: "true", OPENROUTER_API: api as unknown as NonNullable<Env["OPENROUTER_API"]> };
+      expect((await text(555, "عايز حاجة غريبة كده يا باشا")).status).toBe(200);
+      const usage = logged.filter((line) => line.includes("ai.usage")).map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(usage.length).toBeGreaterThanOrEqual(1);
+      expect(usage.every((entry) => entry.businessId === "nb" && entry.model === "liquid/d1.3-ultra")).toBe(true);
+      expect(logged.join("\n")).not.toContain("غريبة");
+    });
   });
 });

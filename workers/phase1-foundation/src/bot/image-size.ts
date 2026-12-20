@@ -10,6 +10,9 @@ export const D1_MAX_PATCHES = 10_000;
 export const D1_TOKENS_PER_PATCH = 1.5;
 
 /** The photo's size from its header, or null when the bytes are not a PNG or JPEG this can read. */
+/** The photo types d1 reads (PNG and JPEG); anything else is not sent to it. */
+export const isD1ImageType = (mimeType: string): boolean => /^image\/(png|jpe?g)$/i.test(mimeType);
+
 export function imageSize(bytes: ArrayBuffer): ImageSize | null {
   const view = new DataView(bytes);
   if (view.byteLength >= 24 && view.getUint32(0) === 0x89504e47 && view.getUint32(12) === 0x49484452) {

@@ -10,7 +10,7 @@ Scope / last verified: 2026-12-20, commit fdcce44 (ai-bot). Source root: `worker
 2. Text model: `z-ai/glm-5.3-flash` (`DEFAULT_TEXT_MODEL`). Used through chat completions by `openRouterTextModel`, with `temperature: 0` and a JSON response format. It handles open wording: new item extraction (`extractNewItem`), splitting several commands (`splitCommands`), translating a missing name language (`translateName`), reading menu pages from images (`extractMenuRows`), and brand copy (`writeBrandCopy`).
 3. Enablement: `openRouterEnabled` (`bot/openrouter.ts`) needs both `OPENROUTER_API_KEY` and `AI_MODELS_ENABLED="true"`. Setting only the key spends nothing.
 4. Stand-ins: when the models are not enabled, `botModels` (`bot/model-config.ts`) returns the unconfigured models from `bot/models.ts`. They throw `ModelUnavailableError`. The bot then runs on buttons, number patterns and exact names. AI onboarding routes return 503 `ai_not_configured` when no model could review anything (`routes/owner-onboarding.ts`).
-5. Timeout: 20 seconds per call (`TIMEOUT_MS`, `bot/openrouter.ts`). A failed call is recorded on the optional meter and re-thrown as `ModelUnavailableError`.
+5. Timeout: 20 seconds per call (`TIMEOUT_MS`, `bot/openrouter.ts`). A failed call is recorded on the optional meter and re-thrown as `ModelUnavailableError`. The bot's meter (`usageLogMeter`, `bot/model-config.ts`) writes one `ai.usage` log line per call: business id, model, tokens, cost, milliseconds and the kind of failure (never the message, the photo, the answers or the provider's error text). There is no usage table.
 
 ### 0.2 Confidence gate
 
@@ -56,7 +56,7 @@ Route: `POST .../onboarding/menu`. Capability: `catalog:products_edit`. Body: up
 1. Per photo, one decision call with the image and these closed questions: guard (`imageGuardQuestion`), kind (`imageKindQuestion`), quality, readable, prices, language, and, when the file name points at existing items, an item-photo match (`itemPhotoQuestion`).
    - Guard: a bad option passing the gate gives status `refused`. The guard unsure (section 0.3), the kind undecided, or the model down: the photo is skipped as `unsure`.
 2. Menu pages that are both readable and priced go to GLM `extractMenuRows`. At most 150 rows are kept per page.
-3. Rows are reviewed in calls of up to 40 rows (`ROWS_PER_CALL`, `reviewRows`). Each row gets closed answers for the price as printed, the section and the row kind.
+3. Rows are reviewed in calls of up to 40 rows (`ROWS_PER_CALL`, `reviewRows`). Each row gets closed answers for the price as printed, the section and the row kind. A photo's rows are chunked per photo and each call carries that photo, so the price is checked against the print (d1 bills the image once per call). PDF text rows are reviewed as text. A photo d1 cannot read (not PNG or JPEG, or over its patch limit) is left out of its call, which reviews the text only.
 4. Item photos are matched to items by the two-step choice (section 0.4). For existing items the section and nearest-items questions ride in the photo's call and the item in the section is a second call with the photo. Pass 2 does the same against the rows read. A decided item is `auto`. The likeliest item at confidence of at least 0.5 that is not decided is `suggested` (`applyItemMatch`).
 5. Output: `{ rows, csv, images, reviewed }`. Nothing is persisted. CSV is built by `toImportCsv` (`onboarding/import-rows.ts`), which is formula-safe.
 
@@ -134,7 +134,7 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
    - `photo`: the largest size of the photo.
    - `button`: a callback query, with data up to 64 characters.
 3. Each `update_id` runs once. The webhook inserts it into `telegram_updates` with `INSERT OR IGNORE`. A duplicate stops here. Rows older than 2 days are pruned (`pruneTelegramState`, `bot/links.ts`).
-4. Handler errors are logged as `telegram.update_failed`. Telegram always gets 200 once the secret matches.
+4. Handler errors are logged as `telegram.update_failed`. Telegram always gets 200 once the secret matches. A linked person whose update crashed gets one fixed line (`botText.somethingWrong`, `replyAfterFailure` in `bot/conversation.ts`) with no error details; a stranger or a closed link gets nothing, and a failing apology is only logged (`telegram.failure_reply_failed`).
 5. `handleBotEvent` (`bot/conversation.ts`) runs in this order:
    1. Answer a button callback, so the spinner stops.
    2. `/start <code>`: linking (section 2).
@@ -175,7 +175,7 @@ A Telegram user with no link gets no reply, apart from the `/start` answer.
    - Intent undecided: buttons with the candidate intents.
    - `multiple`: `splitAndQueue` asks GLM `splitCommands`, keeps at most 5 parts and queues them.
    - `undo`: `undoBotChange("latest")`.
-   - `new_item`: `newItemFromText`. GLM `extractNewItem` reads the name and price. A price typed in the text wins. A missing language is filled by `translateName`.
+   - `new_item`: `newItemFromText`. GLM `extractNewItem` reads the name and price. A price typed in the text wins. A missing language is filled by `translateName`. A translated or extracted name with no letters in its script (Latin for English, Arabic for Arabic; for example ":") is dropped, so it counts as no translation.
    - Item intents: an exact match or a decided item is used. `none` replies `itemNotFound`. `several` replies `sendOneByOne`. Undecided gives item buttons.
 3. **Price continuation** (`continueDraft`): when the item has option sizes and the message did not name one, the bot asks which size (buttons, with `whole` as default).
 
@@ -229,10 +229,9 @@ If the owner lacks `catalog:products_edit`, the bot replies `notAllowed` and cha
 
 These are known limits of the current code. They are not defects in the sense of a record in `docs/known-issues/`.
 
-1. Bot model calls are not metered. `botModels` (`bot/model-config.ts`) builds the adapters without a `UsageMeter`. This does not match `bot/INDEX.md`, which describes metering.
+1. Onboarding model calls are not metered. The bot's calls are logged as `ai.usage` (section 1, item 5), but `onboardingModelsFactory` (`onboarding/models.ts`) builds its adapters without a `UsageMeter`; only the staff AI check meters, in memory.
 2. Brand copy is always called with `facts: []` (`onboarding/brand.ts`).
 3. The `batch` option is ignored by the OpenRouter adapter (`bot/openrouter.ts` never reads it).
 4. Pasted PDF text skips the guard. `pdfTextToRows` output goes straight to the rows, with no guard question.
-5. Price review is text-only. The rows are reviewed as text, not against the menu image.
-6. No owner-app UI calls the onboarding routes or the Telegram link routes yet. Only tests call them (`tests/integration/phase1-telegram-link.test.ts`, `tests/unit/onboarding-import-rows.test.ts`).
-7. Seven bot intents reply "not in the bot yet": `new_offer`, `end_offer`, `hours`, `closed_today`, `announcement`, `loyalty`, `analytics`.
+5. No owner-app UI calls the onboarding routes or the Telegram link routes yet. Only tests call them (`tests/integration/phase1-telegram-link.test.ts`, `tests/unit/onboarding-import-rows.test.ts`).
+6. Seven bot intents reply "not in the bot yet": `new_offer`, `end_offer`, `hours`, `closed_today`, `announcement`, `loyalty`, `analytics`.
