@@ -7,12 +7,13 @@ import type { AppVariables, Env } from "../env";
 import { getBusinessEntitlements, getEntitlements } from "../domain/entitlements";
 import { getBusinessTypePreset } from "../domain/profile-presentation";
 import { getCatalog } from "../domain/catalog";
-import { listProfilePalettes } from "../domain/palettes";
 import { DomainError } from "../domain/errors";
 import { ModelUnavailableError } from "../bot/models";
 import { onboardingModelsFactory } from "../onboarding/models";
 import { readMenu } from "../onboarding/menu";
 import { suggestBrand } from "../onboarding/brand";
+import { brandFinishSchema, finishBrand } from "../onboarding/brand-finish";
+import { brandPalettes } from "../onboarding/brand-input";
 import { AI_IMAGE_MAX_BYTES, AI_IMAGE_TYPES } from "../domain/ai-image-limits";
 import { authorizeOwnerRoute, identifier, input, type OwnerContext } from "./owner-route-helpers";
 
@@ -65,22 +66,44 @@ function pageLanguageOf(content: string | null): "ar" | "en" {
   try { return (JSON.parse(content ?? "{}") as { language?: unknown }).language === "ar" ? "ar" : "en"; } catch { return "en"; }
 }
 
+/** The page row both brand steps need: its business name, plan, business type and language. 404 `page_not_found`. */
+async function brandPage(context: OwnerContext) {
+  const page = await context.env.DB.prepare(`SELECT b.name AS name, b.plan_tier AS planTier, p.business_type_preset_id AS presetId, s.content_json AS content
+    FROM business_pages p JOIN businesses b ON b.id=p.business_id LEFT JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
+    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`).bind(context.req.param("pageId") ?? "", context.req.param("businessId") ?? "")
+    .first<{ name: string; planTier: string | null; presetId: string | null; content: string | null }>();
+  if (!page) throw new DomainError("page_not_found", 404);
+  return page;
+}
+
 router.post(owner + "/brand", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
   await requireAiTier(context);
   const body = await input(context, z.object({ images: z.array(image).max(6).default([]), texts: z.array(z.string().max(2000)).max(3).default([]),
     links: z.array(z.string().max(300)).max(10).default([]), batch: z.boolean().default(true) }).strict());
-  const businessId = context.req.param("businessId") ?? "";
-  const page = await context.env.DB.prepare(`SELECT b.name AS name, b.plan_tier AS planTier, p.business_type_preset_id AS presetId, s.content_json AS content
-    FROM business_pages p JOIN businesses b ON b.id=p.business_id LEFT JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
-    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`).bind(context.req.param("pageId") ?? "", businessId)
-    .first<{ name: string; planTier: string | null; presetId: string | null; content: string | null }>();
-  if (!page) throw new DomainError("page_not_found", 404);
-  const palettes = (await listProfilePalettes(context.env.DB, true)).map((palette) => ({ id: palette.id, nameEn: palette.nameEn, primary: palette.primaryColor, secondary: palette.secondaryColor }));
+  const page = await brandPage(context);
+  const palettes = await brandPalettes(context.env.DB);
   try {
     return context.json(await suggestBrand(onboardingModelsFactory.make(context.env), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), batch: body.batch, links: body.links,
       preset: getBusinessTypePreset(page.presetId), cartEntitled: getEntitlements(page.planTier).cart, texts: body.texts, palettes, images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
+  } catch (error) {
+    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    throw error;
+  }
+});
+
+/** Step 2: the owner's picks from step 1 (or their own wording, guarded) as the final page fields. Saves nothing; a refused part comes back as `rejected` with no text. */
+router.post(owner + "/brand/finish", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const body = await input(context, brandFinishSchema);
+  const page = await brandPage(context);
+  try {
+    const result = await finishBrand(onboardingModelsFactory.make(context.env), body, { businessName: page.name, preset: getBusinessTypePreset(page.presetId),
+      cartEntitled: getEntitlements(page.planTier).cart, palettes: await brandPalettes(context.env.DB) });
+    return context.json(result, result.ok ? 200 : 422);
   } catch (error) {
     if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
     throw error;

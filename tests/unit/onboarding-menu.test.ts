@@ -18,7 +18,7 @@ const reviewAnswers = (input: DecisionInput) => input.questions.map((question) =
 
 describe("menu reader failures", () => {
   it("skips a photo that is too big for d1 without marking the model down for the other photos", async () => {
-    const vision: VisionTextModel = { extractMenuRows: async () => rows(2), writeBrandCopy: async () => ({}) };
+    const vision: VisionTextModel = { extractMenuRows: async () => rows(2), writeBrandCopy: async () => ({ options: [] }) };
     const decision: DecisionModel = { classify: async (input) => {
       if (input.image && Buffer.from(input.image.bytes).toString() === "huge") throw new ImageTooLargeError(11_970, 10_000);
       return isReview(input) ? reviewAnswers(input) : menuPage;
@@ -30,7 +30,7 @@ describe("menu reader failures", () => {
   });
 
   it.each([[1, "first"], [2, "second"]])("keeps the marks of review calls that succeeded when the %i call fails (%s chunk), and leaves reviewed false", async (failingCall) => {
-    const vision: VisionTextModel = { extractMenuRows: async () => rows(60), writeBrandCopy: async () => ({}) };
+    const vision: VisionTextModel = { extractMenuRows: async () => rows(60), writeBrandCopy: async () => ({ options: [] }) };
     let reviewCalls = 0;
     const decision: DecisionModel = { classify: async (input) => {
       if (!isReview(input)) return menuPage;
@@ -63,7 +63,7 @@ describe("price review sees the photo", () => {
   };
 
   it("sends each photo with its own rows (chunked per photo, up to 40 rows a call) and reviews PDF text rows without an image", async () => {
-    const vision: VisionTextModel = { extractMenuRows: async (image) => rows(Buffer.from(image.bytes).toString() === "a" ? 45 : 3), writeBrandCopy: async () => ({}) };
+    const vision: VisionTextModel = { extractMenuRows: async (image) => rows(Buffer.from(image.bytes).toString() === "a" ? 45 : 3), writeBrandCopy: async () => ({ options: [] }) };
     const { reviews, result } = await run({ vision, images: [photo("a"), photo("b")], pdfText: "Hot\nLatte 75\nMocha 80" });
     expect(reviews).toEqual([{ image: null, rows: 2 }, { image: "a", rows: 40 }, { image: "a", rows: 5 }, { image: "b", rows: 3 }]);
     expect(result.rows).toHaveLength(2 + 45 + 3);
@@ -71,7 +71,7 @@ describe("price review sees the photo", () => {
   });
 
   it("reviews the text only for a photo d1 cannot read, and for a photo too big for d1, without marking the model down", async () => {
-    const vision: VisionTextModel = { extractMenuRows: async () => rows(2), writeBrandCopy: async () => ({}) };
+    const vision: VisionTextModel = { extractMenuRows: async () => rows(2), writeBrandCopy: async () => ({ options: [] }) };
     let tooLarge = 0;
     const decision: DecisionModel = { classify: async (input) => {
       if (!isReview(input)) return menuPage;
@@ -88,7 +88,7 @@ describe("price review sees the photo", () => {
 });
 
 describe("menu reader guard", () => {
-  const vision: VisionTextModel = { extractMenuRows: async () => rows(1), writeBrandCopy: async () => ({}) };
+  const vision: VisionTextModel = { extractMenuRows: async () => rows(1), writeBrandCopy: async () => ({ options: [] }) };
   const statusFor = async (guard: ClosedAnswer) => {
     let read = 0;
     const decision: DecisionModel = { classify: async (input) => isReview(input) ? (read += 1, reviewAnswers(input)) : [guard, answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])] };
@@ -106,7 +106,7 @@ describe("menu reader guard", () => {
 });
 
 describe("item photo matching, section first", () => {
-  const vision: VisionTextModel = { extractMenuRows: async () => [], writeBrandCopy: async () => ({}) };
+  const vision: VisionTextModel = { extractMenuRows: async () => [], writeBrandCopy: async () => ({ options: [] }) };
   const sections: SearchSection[] = [{ id: "hot", title: { en: "Hot" } }, { id: "bakery", title: { en: "Bakery" } }];
   const existingItems: SearchItem[] = Array.from({ length: 40 }, (_, index) => ({ id: `${index < 20 ? "h" : "b"}${index}`, title: { en: `${index < 20 ? "hot" : "bak"}${String.fromCharCode(97 + index)}${String.fromCharCode(97 + index)}` },
     priceMinor: 1000, sectionIds: [index < 20 ? "hot" : "bakery"] }));
@@ -136,7 +136,7 @@ describe("item photo matching, section first", () => {
 
   it("matches a photo of a new café to the rows read, through the rows' sections when there are many rows", async () => {
     const manyRows = Array.from({ length: 30 }, (_, index) => ({ section: index < 15 ? "Hot" : "Bakery", nameEn: `${index < 15 ? "hot" : "bak"}${String.fromCharCode(97 + index)}${String.fromCharCode(97 + index)}`, priceMinor: 1000 + index }));
-    const richVision: VisionTextModel = { extractMenuRows: async () => manyRows, writeBrandCopy: async () => ({}) };
+    const richVision: VisionTextModel = { extractMenuRows: async () => manyRows, writeBrandCopy: async () => ({ options: [] }) };
     const calls: DecisionInput[] = [];
     const decision: DecisionModel = { classify: async (input) => {
       calls.push(input);

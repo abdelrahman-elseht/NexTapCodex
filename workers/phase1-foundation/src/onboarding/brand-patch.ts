@@ -8,7 +8,7 @@ import { MAX_CTA_LABEL_LENGTH, validateProfileCtas, type CtaTarget, type Profile
 import { validateProfileLabels, type LabelId, type ProfileLabels } from "../domain/profile-labels";
 import { presetOrderModes, validateOrderModes, type BusinessTypePreset, type OrderModeId } from "../domain/profile-presentation";
 import { validateProfileTranslations, type PageLanguage } from "../domain/profile-translations";
-import type { BrandCopy, BrandServiceText } from "./models";
+import type { BrandServiceText, ToneCopy } from "./models";
 
 /** Character limits for the text the writer produces. The service card limits are the owner app's own
  * (apps/owner/screens/live-editor/text-limits.ts, checked equal by a test); the About has no page limit, so these keep it to the section's room. */
@@ -45,10 +45,16 @@ export interface ProfilePatch {
 
 export interface PatchInput {
   primary: PageLanguage; second: PageLanguage | null; setLanguage: boolean; lively: boolean;
-  cta: CtaId | null; contact: "whatsapp" | "call" | null; copy: BrandCopy | null; cards: readonly string[];
+  cta: CtaId | null; contact: "whatsapp" | "call" | null; copy: ToneCopy | null; cards: readonly string[];
+  /** The About as the owner chose it (an option or their own text); the copy's About is used when absent. */
+  about?: ProfilePatch["about"];
+  /** The main button as the owner chose it (their own wording); the chosen button's wording is used when absent. */
+  button?: Pick<ProfilePatch, "labels" | "bookNow">;
+  /** Also word the browse-the-menu and directions buttons in the tone (the chosen button's own label stays as chosen). */
+  otherLabels?: boolean;
 }
 
-const passes = (check: () => void): boolean => {
+export const passes = (check: () => void): boolean => {
   try { check(); return true; } catch (error) { if (error instanceof DomainError) return false; throw error; }
 };
 
@@ -65,7 +71,7 @@ export function fitText(value: string | undefined, max: number, trim: boolean): 
   return cut.replace(/[\s,،;:\-–]+$/u, "") || undefined;
 }
 
-function aboutPatch(copy: BrandCopy | null, primary: PageLanguage, second: PageLanguage | null): ProfilePatch["about"] {
+export function aboutPatch(copy: Pick<ToneCopy, "about"> | null, primary: PageLanguage, second: PageLanguage | null): ProfilePatch["about"] {
   const part = (language: PageLanguage) => {
     const entry = copy?.about?.[language];
     const body = fitText(entry?.body, BRAND_TEXT_LIMITS.aboutBody, true);
@@ -78,7 +84,7 @@ function aboutPatch(copy: BrandCopy | null, primary: PageLanguage, second: PageL
   return { ...own, ...(other ? { i18n: { [second as PageLanguage]: other } } : {}) };
 }
 
-function serviceCards(copy: BrandCopy | null, ids: readonly string[], primary: PageLanguage, second: PageLanguage | null, contact: PatchInput["contact"]): ServiceCardPatch[] {
+function serviceCards(copy: Pick<ToneCopy, "services"> | null, ids: readonly string[], primary: PageLanguage, second: PageLanguage | null, contact: PatchInput["contact"]): ServiceCardPatch[] {
   const cards: ServiceCardPatch[] = [];
   for (const id of ids) {
     const entry = copy?.services?.find((item) => item.id === id);
@@ -105,15 +111,24 @@ function serviceCards(copy: BrandCopy | null, ids: readonly string[], primary: P
   return cards;
 }
 
-function labelsAndBookNow(input: PatchInput): Pick<ProfilePatch, "labels" | "bookNow"> {
+/** The main button as a ready choice: its label wording in the tone (calm or lively, in each page language) and where it sends the guest. */
+export function labelsAndBookNow(input: Pick<PatchInput, "cta" | "lively" | "primary" | "second" | "contact" | "otherLabels">): Pick<ProfilePatch, "labels" | "bookNow"> {
   if (!input.cta) return {};
-  const wording = CTA_WORDING[input.cta];
-  const text = (language: PageLanguage) => wording[input.lively ? "lively" : "calm"][language];
-  const id = wording.label;
-  const own = text(input.primary), other = input.second ? text(input.second) : null;
-  const fits = (value: string, language: PageLanguage | null) => passes(() => validateProfileLabels({ labels: language ? { i18n: { [language]: { [id]: value } } } : { [id]: value } }));
-  // the label's primary text and its other-language text stand or fall together, so the two pages stay in step
-  const labels = fits(own, null) && (!other || fits(other, input.second)) ? { [id]: own, ...(other && input.second ? { i18n: { [input.second]: { [id]: other } } } : {}) } as NonNullable<ProfilePatch["labels"]> : undefined;
+  const fits = (id: LabelId, value: string, language: PageLanguage | null) => passes(() => validateProfileLabels({ labels: language ? { i18n: { [language]: { [id]: value } } } : { [id]: value } }));
+  const wording = (cta: CtaId) => {
+    const entry = CTA_WORDING[cta], text = (language: PageLanguage) => entry[input.lively ? "lively" : "calm"][language];
+    const own = text(input.primary), other = input.second ? text(input.second) : null;
+    // a label's primary text and its other-language text stand or fall together, so the two pages stay in step
+    return fits(entry.label, own, null) && (!other || fits(entry.label, other, input.second)) ? { id: entry.label, own, other } : null;
+  };
+  const own: Record<string, string> = {}, other: Record<string, string> = {};
+  for (const cta of [input.cta, ...(input.otherLabels ? (["view_menu", "directions"] as const) : [])]) {
+    const word = wording(cta);
+    if (!word || word.id in own) continue;
+    own[word.id] = word.own;
+    if (word.other) other[word.id] = word.other;
+  }
+  const labels = Object.keys(own).length ? { ...own, ...(input.second && Object.keys(other).length ? { i18n: { [input.second]: other } } : {}) } as NonNullable<ProfilePatch["labels"]> : undefined;
   const to: CtaTarget | null = input.cta === "whatsapp" || input.cta === "call" ? input.cta : input.cta === "book_table" ? input.contact : null;
   const bookNow: ProfileCta | undefined = to ? { to } : undefined;
   return { ...(labels ? { labels } : {}), ...(bookNow && passes(() => validateProfileCtas({ bookNow })) ? { bookNow } : {}) };
@@ -121,11 +136,11 @@ function labelsAndBookNow(input: PatchInput): Pick<ProfilePatch, "labels" | "boo
 
 /** The suggested page fields, each piece checked on its own against the page's validators, then the whole patch once more. */
 export function buildProfilePatch(input: PatchInput): { profilePatch: ProfilePatch; needsPhoto: string[] } {
-  const about = aboutPatch(input.copy, input.primary, input.second);
+  const about = input.about ?? aboutPatch(input.copy, input.primary, input.second);
   const services = serviceCards(input.copy, input.cards, input.primary, input.second, input.contact);
   const profilePatch: ProfilePatch = {
     ...(input.setLanguage ? { language: input.primary, languageSwitch: input.second !== null } : {}),
-    ...(about ? { about } : {}), ...labelsAndBookNow(input), ...(services.length ? { services } : {}),
+    ...(about ? { about } : {}), ...(input.button ?? labelsAndBookNow(input)), ...(services.length ? { services } : {}),
   };
   validateProfileLabels(profilePatch); validateProfileCtas(profilePatch); validateProfileTranslations(profilePatch);
   return { profilePatch, needsPhoto: services.map((service) => service.id) };

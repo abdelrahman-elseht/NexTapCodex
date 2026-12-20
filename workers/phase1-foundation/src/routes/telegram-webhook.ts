@@ -5,27 +5,13 @@ import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { parseUpdate } from "../bot/updates";
 import { handleBotEvent, replyAfterFailure, type BotDeps } from "../bot/conversation";
-import { telegramClient } from "../bot/telegram-api";
-import { makeCommandHandler } from "../bot/commands";
-import { publishPageNow, queuePublisher } from "../bot/publish-queue";
-import { botModels, usageLogMeter } from "../bot/model-config";
+import { buildBotDeps } from "../bot/bot-deps";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 
 /** Overridden by tests. Models stay unconfigured (buttons, patterns, exact names) until their keys are set. */
-export const botDepsFactory: { make: (env: Env) => BotDeps } = {
-  make: (env) => {
-    const telegram = telegramClient(env);
-    const now = () => new Date();
-    const usage = usageLogMeter();
-    const models = botModels(env, usage);
-    const handle = makeCommandHandler({ db: env.DB, telegram, publisher: queuePublisher(env, now), decision: models.decision, text: models.text, now,
-      publishNow: (person) => publishPageNow(env, { businessId: person.businessId, pageId: person.pageId, actorId: person.actor.identityId, now: now() }) });
-    // Models run only for a linked person's message, so the meter learns the business before any call.
-    return { db: env.DB, telegram, now, handleCommand: (person, event) => { usage.businessId = person.businessId; return handle(person, event); } };
-  },
-};
+export const botDepsFactory: { make: (env: Env) => BotDeps } = { make: (env) => buildBotDeps(env) };
 
 function sameSecret(given: string, expected: string): boolean {
   const a = new TextEncoder().encode(given);
