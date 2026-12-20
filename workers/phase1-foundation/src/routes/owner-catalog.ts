@@ -13,6 +13,7 @@ import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../do
 import { republishLivePage } from "../domain/schedule-republish";
 import { assertSlugRequestable, normalizeSlug } from "../domain/pages";
 import { DomainError } from "../domain/errors";
+import { addCatalogItem, editCatalogItem, type CatalogItemChange } from "../domain/catalog-item-edit";
 import { missingLanguageCount } from "../domain/localized-text";
 import { authorizeOwnerPreview, authorizeOwnerRoute, identifier, input, mediaAssetId, revision, type OwnerContext } from "./owner-route-helpers";
 
@@ -180,6 +181,47 @@ router.put(owner + "/catalog", async (context) => {
       ...(categoryIds ? { categoryIds } : {}), ...(customFields ? { customFields } : {}),
     })), businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "", updatedAt: new Date().toISOString() });
   return context.json(result);
+});
+
+const itemText = z.object({ en: z.string().max(200).optional(), ar: z.string().max(200).optional() }).strict();
+const itemChange = z.discriminatedUnion("field", [
+  z.object({ field: z.literal("price"), priceMinor: z.number().int().nonnegative() }).strict(),
+  z.object({ field: z.literal("option_price"), groupIndex: z.number().int().min(0).max(99), valueIndex: z.number().int().min(0).max(99),
+    priceMinor: z.number().int().nonnegative() }).strict(),
+  z.object({ field: z.literal("visible"), visible: z.boolean() }).strict(),
+  z.object({ field: z.literal("title"), title: itemText }).strict(),
+  z.object({ field: z.literal("description"), description: z.object({ en: z.string().max(2000).optional(), ar: z.string().max(2000).optional() }).strict() }).strict(),
+]);
+
+/** One item's price, a choice's price, shown or hidden, name or description, without sending the whole menu. Saves the
+ *  draft only; the owner publishes as before. */
+router.patch(owner + "/catalog/products/:productId", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const body = await input(context, z.object({ expectedRevision: revision, changes: z.array(itemChange).min(1).max(10) }).strict());
+  const result = await editCatalogItem(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
+    productId: context.req.param("productId") ?? "", changes: body.changes as CatalogItemChange[], expectedRevision: body.expectedRevision,
+    actorId: context.get("ownerActor")!.identityId, source: "owner_app", now: new Date() });
+  return context.json({ revision: result.catalog.revision, publishedRevision: result.catalog.publishedRevision,
+    product: result.catalog.products.find((product) => product.id === result.productId) });
+});
+
+/** One new item at the end of the menu (and of a category), saved to the draft. */
+router.post(owner + "/catalog/products", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireCatalogEntitlement(context);
+  const body = await input(context, z.object({ expectedRevision: revision, title: itemText,
+    description: z.object({ en: z.string().max(2000).optional(), ar: z.string().max(2000).optional() }).strict().optional(),
+    priceMinor: z.number().int().nonnegative().nullable(), categoryId: identifier.optional() }).strict());
+  const { expectedRevision, ...item } = body;
+  const result = await addCatalogItem(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "",
+    item: { title: item.title, priceMinor: item.priceMinor, ...(item.description ? { description: item.description } : {}),
+      ...(item.categoryId ? { categoryId: item.categoryId } : {}) },
+    expectedRevision, actorId: context.get("ownerActor")!.identityId, source: "owner_app", now: new Date() });
+  return context.json({ revision: result.catalog.revision, publishedRevision: result.catalog.publishedRevision,
+    product: result.catalog.products.find((product) => product.id === result.productId) }, 201);
 });
 
 /** "Sold out today" for one item: live at once (the live page is republished) and off again at 04:00 branch time. It is not

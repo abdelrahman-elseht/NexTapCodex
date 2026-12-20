@@ -204,6 +204,52 @@ describe("loyalty for guest orders and the guest's own card", () => {
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM order_book WHERE claim_key IS NOT NULL").first("n")).toBe(0);
   });
 
+  it("gives a stamp only for an order of at least the owner's minimum: its own total when priced, else staff's word", async () => {
+    const { cookie, mona } = await lockedPhone({ cooldownMinutes: 0, minOrderMinor: 15_000 });
+    expect((await json(await call(settings + "/settings"))).program).toMatchObject({ minOrderMinor: 15_000 });
+    // an owner app from before the minimum sends none: the saved minimum stays
+    expect((await call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني",
+      cooldownMinutes: 0, cashierDailyCap: 200 } })).status).toBe(200);
+    expect((await json(await call(settings + "/settings"))).program).toMatchObject({ minOrderMinor: 15_000 });
+
+    // a priced order under the minimum: no stamp, even if staff say the bill reached it; the order can be stamped later
+    expect((await order({ mode: "pickup", phone: "01012345678", details: "Today 17:30", customerName: "Mona" })).status).toBe(202);
+    const priced = await orderIdOf();
+    await DB.prepare("UPDATE order_book SET stamp_total_minor=12000 WHERE id=?").bind(priced).run();
+    for (const body of [{ idempotencyKey: "min-0001" }, { idempotencyKey: "min-0002", meetsMinimum: true }]) {
+      const under = await call(`${settings}/orders/${priced}/stamp`, { body });
+      expect(under.status).toBe(409);
+      expect(await json(under)).toEqual({ error: "below_minimum", minimumMinor: 15_000, totalMinor: 12_000 });
+    }
+    expect(await DB.prepare("SELECT claim_stamped_at FROM order_book WHERE id=?").bind(priced).first("claim_stamped_at")).toBeNull();
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events").first("n")).toBe(0);
+    await DB.prepare("UPDATE order_book SET stamp_total_minor=15000 WHERE id=?").bind(priced).run();
+    expect((await call(`${settings}/orders/${priced}/stamp`, { body: { idempotencyKey: "min-0003" } })).status).toBe(201);
+
+    // an order with no server total: the cashier confirms the bill reached the minimum
+    await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });
+    expect((await order({ mode: "pickup", phone: "01055555555", details: "Today 18:00", customerName: "Omar" })).status).toBe(202);
+    const unpriced = await orderIdOf();
+    const unknown = await call(`${counter}/orders/${unpriced}/stamp`, { body: { idempotencyKey: "min-0004" }, cookie });
+    expect(unknown.status).toBe(409);
+    expect(await json(unknown)).toEqual({ error: "minimum_confirm_required", minimumMinor: 15_000 });
+    expect((await call(`${counter}/orders/${unpriced}/stamp`, { body: { idempotencyKey: "min-0005", meetsMinimum: true }, cookie })).status).toBe(201);
+
+    // a stamp by number has no order total either
+    const byNumber = await call(counter + "/stamp", { body: { phone: "01066666666", idempotencyKey: "min-0006" }, cookie });
+    expect(byNumber.status).toBe(409);
+    expect((await json(byNumber)).error).toBe("minimum_confirm_required");
+    expect((await call(counter + "/stamp", { body: { phone: "01066666666", idempotencyKey: "min-0007", meetsMinimum: true }, cookie })).status).toBe(201);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM loyalty_events WHERE kind='stamp'").first("n")).toBe(3);
+
+    // turned off (0): every order is stamped again, with no confirmation
+    expect((await call(settings + "/settings", { method: "PUT", body: { enabled: true, stampsNeeded: 3, rewardEn: "A free drink", rewardAr: "مشروب مجاني",
+      cooldownMinutes: 0, cashierDailyCap: 200, minOrderMinor: 0 } })).status).toBe(200);
+    expect((await call(counter + "/stamp", { body: { phone: "01077777777", idempotencyKey: "min-0008" }, cookie })).status).toBe(201);
+    const audit = await DB.prepare("SELECT metadata_json AS meta FROM audit_events WHERE operation='loyalty_program_changed' ORDER BY rowid DESC LIMIT 1").first<{ meta: string }>();
+    expect(JSON.parse(audit!.meta)).toEqual({ by: "owner", before: { minOrderMinor: 15_000 }, after: { minOrderMinor: 0 } });
+  });
+
   it("gives counter guests a private card link without a stored row, and removing the guest empties it", async () => {
     const { cookie, mona } = await lockedPhone();
     await call(counter + "/sign-in", { body: { cashierId: mona, pin: "1234" }, cookie });

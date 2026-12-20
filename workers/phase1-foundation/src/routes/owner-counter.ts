@@ -185,7 +185,8 @@ router.post(counter + "/orders/scan", async (context) => {
   // With a number and loyalty on, the order's claim for the one-tap stamp goes on the order's own row.
   const stamp = phone && page.loyaltyOn === 1 ? await orderClaim(env, { businessId: lock.businessId, phone, name: order.customerName ?? "" }) : null;
   const orders = orderBook(env, lock.pageId);
-  const taken = await orders.takeScanned({ table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone });
+  const taken = await orders.takeScanned({ table: order.tableNumber, orderId, device: await deviceKey(lock.pageId, `staff:${lock.id}`, ""), claim: stamp, timeZone: page.timezone,
+    stampTotalMinor: priced ? priced.totalMinor - priced.deliveryFeeMinor : null });
   // A code the guest cancelled stops working: nothing is written or rung, and the waiter is told why.
   if (taken !== "taken") return context.json(taken === "cancelled" ? { already: true, cancelled: true } : { already: true });
   const result = await sendPager(env.DB, lock.pageId, { businessId: lock.businessId, pageId: lock.pageId, orderId, tableNumber: order.tableNumber,
@@ -209,7 +210,9 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
   if (denied) return denied;
   // A table order has no number: the cashier types the guest's WhatsApp number (`phone`) and the order's name goes on a
   // new card (domain/loyalty-guest.ts claimOrderByPhone).
-  const body = await input(context, z.object({ idempotencyKey: key, phone: phone.optional(), firstName: firstName.optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional() }).strict());
+  // meetsMinimum: the cashier confirmed the bill reached the owner's minimum, for an order with no server total
+  const body = await input(context, z.object({ idempotencyKey: key, phone: phone.optional(), firstName: firstName.optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional(),
+    meetsMinimum: z.boolean().optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   if (body.phone) {
@@ -220,7 +223,7 @@ router.post(counter + "/orders/:orderId/stamp", async (context) => {
   }
   const actor = actorOf(context);
   return context.json(await orderStampAnswer(context, await stampOrder(context.env.DB, orderBook(context.env, actor.pageId), loyaltyCardSecret(context.env), actor, orderId,
-    body.idempotencyKey, new Date(), body.group ?? 0)), 201);
+    body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true)), 201);
 });
 
 // The guest's card token (signed, nothing stored), for a private link to their card.
@@ -313,10 +316,11 @@ router.post(counter + "/lookup", async (context) => {
 router.post(counter + "/stamp", async (context) => {
   const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
-  const body = await input(context, z.object({ phone, firstName: firstName.optional(), idempotencyKey: key }).strict());
+  // meetsMinimum: a stamp by number has no order total, so with an owner's minimum the cashier confirms the bill reached it
+  const body = await input(context, z.object({ phone, firstName: firstName.optional(), idempotencyKey: key, meetsMinimum: z.boolean().optional() }).strict());
   const card = await cardKey(context, body.phone);
   const result = await stampCard(context.env.DB, actorOf(context), { key: card.key, last3: card.last3, idempotencyKey: body.idempotencyKey,
-    ...(body.firstName ? { firstName: body.firstName } : {}) }, new Date());
+    ...(body.meetsMinimum === true ? { meetsMinimum: true } : {}), ...(body.firstName ? { firstName: body.firstName } : {}) }, new Date());
   return context.json({ card: result.card, eventId: result.eventId }, result.replayed ? 200 : 201);
 });
 

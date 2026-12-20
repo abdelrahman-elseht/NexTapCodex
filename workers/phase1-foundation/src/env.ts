@@ -69,6 +69,21 @@ export interface Env {
   // Optional: signs the guests' private card tokens (domain/loyalty-keys.ts). Changing it switches off every token guests
   // hold, for example after one leaked; unset means the phone key signs them.
   LOYALTY_CARD_KEY?: string;
+  // Telegram operations bot (src/bot). Token and webhook secret (at least 32 characters, sent by Telegram in
+  // X-Telegram-Bot-Api-Secret-Token) are Worker secrets; unset means /telegram/webhook answers 404 and the owner app
+  // cannot make link codes. TELEGRAM_API replaces the public API (tests).
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
+  TELEGRAM_BOT_USERNAME?: string;
+  TELEGRAM_API?: Fetcher;
+  // The bot's and onboarding assistant's models through OpenRouter (bot/openrouter.ts). OPENROUTER_API_KEY is a Worker
+  // secret; real calls run only when AI_MODELS_ENABLED is "true" too, so setting the key alone spends nothing. Model ids
+  // default to liquid/d1.3-ultra (decision) and z-ai/glm-5.3-flash (text). OPENROUTER_API replaces the API (tests).
+  OPENROUTER_API_KEY?: string;
+  AI_MODELS_ENABLED?: string;
+  OPENROUTER_DECISION_MODEL?: string;
+  OPENROUTER_TEXT_MODEL?: string;
+  OPENROUTER_API?: Fetcher;
 }
 
 export interface StaffActor {

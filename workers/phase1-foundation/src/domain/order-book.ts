@@ -39,6 +39,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
   [`CREATE TABLE IF NOT EXISTS order_book (k INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, page_id TEXT NOT NULL, table_key TEXT NOT NULL,
     device_key TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, repeat_key TEXT, ip_key TEXT, closed_by TEXT, closed_at INTEGER,
     guest_cancelled INTEGER NOT NULL DEFAULT 0, group_members TEXT, claim_key TEXT, claim_last3 TEXT, claim_first_name TEXT, claim_stamped_at TEXT)`],
+  // 2: the order's total for the loyalty minimum (owner, Dec 19): the server's priced total without the delivery fee, in
+  // minor units; NULL when the order had no server price (an older guest page, items sent by name only).
+  ["ALTER TABLE order_book ADD COLUMN stamp_total_minor INTEGER"],
 ];
 export const ORDER_BOOK_SCHEMA_VERSION = MIGRATIONS.length;
 
@@ -47,7 +50,12 @@ export async function migrateOrderBook(sql: OrderSql): Promise<number> {
   await sql.run("CREATE TABLE IF NOT EXISTS order_book_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)");
   const found = Number((await sql.all<{ value: string }>("SELECT value FROM order_book_meta WHERE name='schema_version'"))[0]?.value ?? 0);
   for (let version = found; version < MIGRATIONS.length; version += 1) {
-    for (const statement of MIGRATIONS[version]!) await sql.run(statement);
+    for (const statement of MIGRATIONS[version]!) {
+      // Two first calls at once on D1 (no object to queue them) both run a step: an added column already there is that step done.
+      try { await sql.run(statement); } catch (error) {
+        if (!(/^ALTER TABLE \w+ ADD COLUMN/i.test(statement) && /duplicate column/i.test(String((error as Error)?.message ?? error)))) throw error;
+      }
+    }
     await sql.run("INSERT INTO order_book_meta (name,value) VALUES ('schema_version',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", String(version + 1));
   }
   return found;
@@ -67,18 +75,21 @@ export type GuardInput = {
   claim?: OrderClaim | null;
   /** The page's time zone, for the nightly totals. */
   timeZone?: string | null;
+  /** The server's priced total without the delivery fee (minor units), for the loyalty minimum; null when not priced. */
+  stampTotalMinor?: number | null;
 };
 /** What the guest's page is told: an order staff ignored reads 'ignored' (owner, 2026-12-14: the guest sees it and may call). */
 export type GuestOrderState = "waiting" | "confirmed" | "cancelled" | "ignored";
 export type CancelResult = { cancelled: { table: string } } | { state: GuestOrderState | null };
-export type TakeClaimResult = { claim: OrderClaim } | { refused: "already_stamped" | "order_cancelled" | "order_not_found" };
+/** totalMinor: the order's stampTotalMinor (null when the order had no server price, or was stored before Dec 19). */
+export type TakeClaimResult = { claim: OrderClaim; totalMinor: number | null } | { refused: "already_stamped" | "order_cancelled" | "order_not_found" };
 export type DayTotals = { day: string; orders: number; confirmed: number; cancelled: number; ignored: number; blocked: number; dineIn: number;
   delivery: number; pickup: number; stamped: number; byHour: number[]; medianConfirmSeconds: number | null };
 
 /** What every caller of one page's orders uses: the object's RPC stub and the class below have the same methods. */
 export interface OrderBookApi {
   guard(input: GuardInput): Promise<GuardResult>;
-  takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null }): Promise<"taken" | "already" | "cancelled">;
+  takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null }): Promise<"taken" | "already" | "cancelled">;
   release(orderId: string): Promise<void>;
   sentBy(orderId: string, by: { device: string } | { address: string }): Promise<boolean>;
   mark(orderId: string, action: "done" | "ignore", by?: string, now?: number): Promise<MarkResult>;
@@ -125,11 +136,12 @@ export class OrderBook implements OrderBookApi {
   }
 
   private async insert(now: number, values: { id: string; table: string; device: string; state: "waiting" | "blocked"; repeatKey?: string | null;
-    address?: string | null; groupMembers?: string | null; claim?: OrderClaim | null }): Promise<void> {
+    address?: string | null; groupMembers?: string | null; claim?: OrderClaim | null; stampTotalMinor?: number | null }): Promise<void> {
     const claim = values.claim ?? null;
-    await this.sql.run(`INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at,repeat_key,ip_key,group_members,claim_key,claim_last3,claim_first_name)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, await this.nextKey(now), values.id, this.pageId, values.table, values.device, values.state, now,
-    values.repeatKey ?? null, values.address ?? null, values.groupMembers ?? null, claim?.key ?? null, claim?.last3 ?? null, claim?.firstName ?? null);
+    const total = Number.isSafeInteger(values.stampTotalMinor) && values.stampTotalMinor! >= 0 ? values.stampTotalMinor! : null;
+    await this.sql.run(`INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at,repeat_key,ip_key,group_members,claim_key,claim_last3,claim_first_name,stamp_total_minor)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, await this.nextKey(now), values.id, this.pageId, values.table, values.device, values.state, now,
+    values.repeatKey ?? null, values.address ?? null, values.groupMembers ?? null, claim?.key ?? null, claim?.last3 ?? null, claim?.firstName ?? null, total);
   }
 
   /** The order limits and flags (domain/pager-order-guard.ts): one read of the page's last day, then the order or, at most
@@ -166,7 +178,7 @@ export class OrderBook implements OrderBookApi {
     }
     if (lastDevice === null && tableWaiting < tableWaitingMax) {
       await this.insert(now, { id: orderId, table, device: input.device, state: "waiting", repeatKey: input.repeatKey ?? null, address,
-        groupMembers: input.groupMembers ?? null, claim: input.claim ?? null });
+        groupMembers: input.groupMembers ?? null, claim: input.claim ?? null, stampTotalMinor: input.stampTotalMinor ?? null });
       await this.keepZone(input.timeZone);
       const flagged = ignored >= flagAfterIgnored || blocked >= flagAfterBlocked || addressIgnored >= flagAfterIgnored || addressBlocked >= flagAfterBlocked
         || cancelled >= flagAfterCancelled || addressCancelled >= flagAfterCancelled;
@@ -180,10 +192,11 @@ export class OrderBook implements OrderBookApi {
 
   /** A guest's order brought in by a waiter's scan: no limits, the first copy of an id wins ('already', or 'cancelled'
    * when the guest cancelled it). The claim, when the order carries a number, goes on the same row. */
-  async takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null }): Promise<"taken" | "already" | "cancelled"> {
+  async takeScanned(input: { table: string; device: string; orderId: string; now?: number; claim?: OrderClaim | null; timeZone?: string | null; stampTotalMinor?: number | null }): Promise<"taken" | "already" | "cancelled"> {
     const found = await this.sql.all<{ cancelled: number }>("SELECT guest_cancelled AS cancelled FROM order_book WHERE id=?", input.orderId);
     if (found.length) return Number(found[0]!.cancelled) === 1 ? "cancelled" : "already";
-    await this.insert(input.now ?? Date.now(), { id: input.orderId, table: tableKey(input.table), device: input.device, state: "waiting", claim: input.claim ?? null });
+    await this.insert(input.now ?? Date.now(), { id: input.orderId, table: tableKey(input.table), device: input.device, state: "waiting", claim: input.claim ?? null,
+      stampTotalMinor: input.stampTotalMinor ?? null });
     await this.keepZone(input.timeZone);
     return "taken";
   }
@@ -244,10 +257,11 @@ export class OrderBook implements OrderBookApi {
 
   /** Takes the order's claim for a stamp (one write, so two taps at once give one stamp), or says why not. */
   async takeClaim(orderId: string, sinceMs: number, at: string): Promise<TakeClaimResult> {
-    const taken = await this.sql.all<{ claim_key: string; claim_last3: string; claim_first_name: string | null }>(`UPDATE order_book SET claim_stamped_at=?
-      WHERE id=? AND page_id=? AND claim_key IS NOT NULL AND claim_stamped_at IS NULL AND created_at>=? RETURNING claim_key,claim_last3,claim_first_name`,
+    const taken = await this.sql.all<{ claim_key: string; claim_last3: string; claim_first_name: string | null; total: number | null }>(`UPDATE order_book SET claim_stamped_at=?
+      WHERE id=? AND page_id=? AND claim_key IS NOT NULL AND claim_stamped_at IS NULL AND created_at>=? RETURNING claim_key,claim_last3,claim_first_name,stamp_total_minor AS total`,
     at, orderId, this.pageId, sinceMs);
-    if (taken[0]) return { claim: { key: taken[0].claim_key, last3: taken[0].claim_last3, firstName: taken[0].claim_first_name } };
+    if (taken[0]) return { claim: { key: taken[0].claim_key, last3: taken[0].claim_last3, firstName: taken[0].claim_first_name },
+      totalMinor: taken[0].total === null || taken[0].total === undefined ? null : Number(taken[0].total) };
     const row = (await this.sql.all<{ stamped: string | null; cancelled: number; created_at: number }>(
       "SELECT claim_stamped_at AS stamped,guest_cancelled AS cancelled,created_at FROM order_book WHERE id=? AND page_id=?", orderId, this.pageId))[0];
     if (row?.stamped && Number(row.created_at) >= sinceMs) return { refused: "already_stamped" };

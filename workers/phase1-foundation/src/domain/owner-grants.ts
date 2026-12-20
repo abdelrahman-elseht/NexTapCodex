@@ -14,6 +14,10 @@ export const ownerDelegableCapabilities = {
   "leads:export": "wifi_leads",
   "leads:delete": "wifi_leads",
   "schedule:manage": "schedule",
+  // Loyalty program changes and guest count fixes for a collaborator (owner, Dec 19). Loyalty sits behind page editing
+  // (routes/owner-pager.ts branchAccess), so it is under the profile module and needs page:edit too; the tier check stays
+  // on the loyalty routes. Cashier PINs, cashier phones and removing a guest's card stay owner-only.
+  "loyalty:manage": "profile",
 } as const;
 
 export type OwnerDelegableCapability = keyof typeof ownerDelegableCapabilities;
@@ -62,6 +66,7 @@ export async function updateGrant(db: D1Database, input: UpdateOwnerGrantInput):
   const capabilities = [...new Set(input.capabilities)].sort() as OwnerDelegableCapability[];
   if (capabilities.length !== input.capabilities.length) throw new Error("invalid_grant_set");
   if (capabilities.length > 0 && !capabilities.includes("page:read")) throw new Error("page_read_required");
+  if (capabilities.includes("loyalty:manage") && !capabilities.includes("page:edit")) throw new Error("page_edit_required");
   for (const capability of capabilities) {
     const moduleId = ownerDelegableCapabilities[capability];
     const module = await db.prepare(`SELECT assigned FROM owner_page_module_assignments

@@ -4,6 +4,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 import { opaqueAvif } from "../fixtures/phase1-d1/avif-fixtures";
+import { republishLivePage } from "../../workers/phase1-foundation/src/domain/schedule-republish";
 
 const headers = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
 const publicFolder = new URL("../../workers/phase1-foundation/public", import.meta.url);
@@ -157,6 +158,28 @@ describe("publish skips photos that are already published", () => {
     const fixed = await rawPublic.get(wrongCopy!);
     expect(fixed!.size).toBe(avif.byteLength);
     expect(fixed!.customMetadata?.sha256).toBe(photos[0]!.split("_").at(-1));
+
+    // A republish of the live content (sold out, schedules, tier, the bot) skips the R2 checks of the live publication's
+    // photos (owner, Dec 19): 2 head() reads per photo fewer than the owner's own Publish of the same page.
+    const live = async (id: string) => {
+      for (const key of Object.keys(counts)) delete counts[key];
+      expect(await republishLivePage(env, { businessId: "skip-business", pageId: "skip-page", actorId: "test-admin", idempotencyKey: id }, "live")).not.toBeNull();
+      return { ...counts };
+    };
+    runs.ownerSame = (await publish("owner-same")).counts;
+    runs.liveSame = await live("live-same");
+    expect(runs.ownerSame!["public.head"]! - (runs.liveSame!["public.head"] ?? 0)).toBe(2 * photos.length);
+    expect(runs.liveSame!["private.get"] ?? 0).toBe(0);
+    // The cost of that: a live photo's copy deleted from R2 by mistake is not noticed by a live republish, and the owner's
+    // next Publish writes it again.
+    const lost = (await rawPublic.list({ prefix: "media/media_" })).objects.map((object) => object.key)
+      .find((key) => key.includes(encodeURIComponent(photos[1]!)));
+    await rawPublic.delete(lost!);
+    await live("live-after-loss");
+    expect(await rawPublic.head(lost!)).toBeNull();
+    runs.ownerRepair = (await publish("owner-repair")).counts;
+    expect(await rawPublic.head(lost!)).not.toBeNull();
+    expect(runs.ownerRepair!["private.get"] ?? 0).toBe(1);
 
     if (process.env.NEXTAP_PRINT_COUNTS) process.stderr.write(`${JSON.stringify(runs)}\n`);
     // Unchanged photos are not read from the private bucket again.

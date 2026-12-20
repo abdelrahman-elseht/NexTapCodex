@@ -32,5 +32,7 @@ export async function republishLivePage(env: PublicationEnv, input: {
   if (page.publication_version < 1) return null;
   const key = `${input.idempotencyKey}:${step}`;
   return publishPage(env, { businessId: input.businessId, pageId: input.pageId, actorId: input.actorId,
-    expectedDraftRevision: page.draft_revision, operationId: key, idempotencyKey: key, source: "live", ...(auditOperation ? { auditOperation } : {}) });
+    expectedDraftRevision: page.draft_revision, operationId: key, idempotencyKey: key, source: "live",
+    // photos the live publication holds are not checked in R2 again (domain/publication.ts trustLivePhotos)
+    trustLivePhotos: true, ...(auditOperation ? { auditOperation } : {}) });
 }

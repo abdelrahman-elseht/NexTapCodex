@@ -74,13 +74,19 @@ function soldOutValue(value: string): boolean | undefined {
   return undefined;
 }
 
-/** "Size:Small|Large;Sauce:Garlic" -> two option groups. Group titles are shared by EN and AR until the owner edits them. */
+/** "Size:Small|Large=10;Sauce:Garlic" -> two option groups. Group titles are shared by EN and AR until the owner edits them.
+ *  "Large=10" is a choice that costs 10 more than the item (the AI menu reader writes sizes this way); a choice whose
+ *  text after "=" is not a price stays plain text. */
 function parseOptions(value: string): CatalogProduct["options"] {
   return value.split(";").map((group) => group.trim()).filter(Boolean).map((group) => {
     const colon = group.indexOf(":");
     const title = (colon === -1 ? group : group.slice(0, colon)).trim();
     const choices = colon === -1 ? "" : group.slice(colon + 1);
-    const values = choices.split("|").map((choice) => choice.trim()).filter(Boolean);
+    const values = choices.split("|").map((choice) => choice.trim()).filter(Boolean).map((choice) => {
+      const equals = choice.lastIndexOf("=");
+      const extra = equals > 0 ? parseCatalogPriceMinor(choice.slice(equals + 1)) : undefined;
+      return typeof extra === "number" ? { label: choice.slice(0, equals).trim(), priceMinorDelta: extra } : choice;
+    });
     return { id: crypto.randomUUID(), title: { en: title, ar: title }, values };
   });
 }

@@ -43,7 +43,7 @@ export type OrderStampCard = { firstName: string | null; stamps: number; stampsN
 /** Stamps the order on the server with this retry key. `guest` is the number staff typed for a table order (it goes on a
  *  card with the order's name). `link` is the guest's private card address, when one could be made; `freeLink` the guest's
  *  free-item page, once a free item is ready. */
-export type StampPagerOrder = (orderId: string, idempotencyKey: string, guest?: { phone?: string; firstName?: string; group?: number }) => Promise<
+export type StampPagerOrder = (orderId: string, idempotencyKey: string, guest?: { phone?: string; firstName?: string; group?: number; meetsMinimum?: boolean }) => Promise<
   { ok: true; card: OrderStampCard; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | { ok: false; error: string; nextStampAt?: string | null }>;
 
 const newStampKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
@@ -161,6 +161,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
   const [stamping, setStamping] = useState(false);
   const [stamped, setStamped] = useState<{ card: OrderStampCard; link?: string | null | undefined; freeLink?: string | null | undefined; reward?: string | undefined; place?: string | undefined } | null>(null);
   const [stampError, setStampError] = useState("");
+  const [confirmMin, setConfirmMin] = useState(false);
   // The number staff type for a table order; after its stamp it is the number the WhatsApp button opens.
   const [guestPhone, setGuestPhone] = useState("");
   // A group order: how many of the other guests' cards staff approve (none until they count who is at the table).
@@ -186,11 +187,13 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
     if (answer === true) close(); else setAlready(answer);
   };
   const typed = latinDigits(guestPhone).replace(/[^\d+]/g, "");
-  const stamp = async () => {
+  // meetsMinimum: staff confirmed the bill reached the owner's minimum, after the Worker said this order has no total on file
+  const stamp = async (meetsMinimum = false) => {
     if (!order.id || !onStamp || stamping) return;
     if (order.stampByPhone && !/^\+?\d{7,15}$/.test(typed)) { setStampError(stampProblem("invalid_phone", ar)); return; }
-    setStamping(true); setStampError("");
-    const guest = { ...(order.stampByPhone ? { phone: typed, ...(order.name ? { firstName: order.name } : {}) } : {}), ...(group > 0 ? { group } : {}) };
+    setStamping(true); setStampError(""); setConfirmMin(false);
+    const guest = { ...(order.stampByPhone ? { phone: typed, ...(order.name ? { firstName: order.name } : {}) } : {}), ...(group > 0 ? { group } : {}),
+      ...(meetsMinimum ? { meetsMinimum: true } : {}) };
     const answer = await onStamp(order.id, stampKey.current, guest).catch(() => ({ ok: false as const, error: "offline" }));
     setStamping(false);
     // A dropped connection keeps the key, so a second tap still gives one stamp.
@@ -198,6 +201,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
     if (answer.ok) { setStamped(answer); markKeptOrder(order.id, "stamped"); markAnswered(order.id); setAnsweredAt(Date.now()); return; }
     // The guest cancelled it: the card says so and offers no stamp, as after Confirm (Dec 13)
     if (answer.error === "order_cancelled") { setAlready({ by: "", guestCancelled: true }); return; }
+    if (answer.error === "minimum_confirm_required") setConfirmMin(true);
     setStampError(stampProblem(answer.error, ar, "nextStampAt" in answer ? answer.nextStampAt : null));
   };
   // A guest-cancelled order offers no stamp (owner, Dec 13: staff tried to stamp one)
@@ -281,6 +285,9 @@ export function PagerOrderCard({ locale, onMark, onStamp, pageUrl }: { locale: "
         </div>
       ))}
       {stampError && <p role="alert" className="text-sm text-destructive">{stampError}</p>}
+      {confirmMin && !stamped && (
+        <Button type="button" size="sm" variant="secondary" className="justify-self-start" disabled={stamping} onClick={() => void stamp(true)}>
+          {ar ? "الفاتورة وصلت للحد الأدنى، اختم" : "The bill reached the minimum, stamp"}</Button>)}
       {failed && <p role="alert" className="text-sm text-destructive">{ar ? "لم يُحفظ. حاول مرة أخرى." : "Not saved. Try again."}</p>}
     </section>
   );
@@ -296,6 +303,9 @@ function stampProblem(error: string, ar: boolean, nextStampAt?: string | null): 
     loyalty_off: ["Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها."],
     invalid_phone: ["Check the number. Type it as the guest uses it on WhatsApp.", "تأكد من الرقم. اكتبه كما يستخدمه الضيف على واتساب."],
     order_cancelled: ["The guest cancelled this order, so it can't be stamped.", "ألغى الضيف هذا الطلب، لذلك لا يمكن ختمه."],
+    below_minimum: ["This order is under the minimum for a stamp, so no stamp is given.", "هذا الطلب أقل من الحد الأدنى للختم، فلا يُعطى ختم."],
+    minimum_confirm_required: ["This order has no total on file. Stamp it only if the bill reached your minimum for a stamp.",
+      "هذا الطلب ليس له إجمالي مسجل. اختمه فقط إذا وصلت الفاتورة للحد الأدنى للختم."],
     order_not_found: ["This order can no longer be stamped. Orders can be stamped for 24 hours.", "لم يعد ممكنًا ختم هذا الطلب. يمكن ختم الطلبات خلال 24 ساعة."],
     offline: ["No connection. Try again.", "لا يوجد اتصال. حاول مرة أخرى."],
   };

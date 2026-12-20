@@ -9,6 +9,7 @@ import { localDay, PROGRAM_SELECT, programFromRow, type LoyaltyCardView, type Lo
 import { addToDaily, flagIfFrequent, givenTodaySql, stampMark, stampMarksSet } from "./loyalty-history";
 import { cardTarget, stampCountSet } from "./loyalty-target";
 import { cardToken } from "./loyalty-keys";
+import { requireMinimum } from "./loyalty-minimum";
 import type { OrderBookApi } from "./order-book";
 
 type CardRow = { id: string; phone_last3: string; first_name: string | null; stamps: number; rewards_redeemed: number; last_stamp_at: string | null; stamps_target: number | null };
@@ -45,7 +46,7 @@ export type OrderStampResult = { card: LoyaltyCardView; last3: string; shareToke
  * same as stampOrder's: order_not_found, already_stamped, loyalty_off, too_soon, cashier_daily_cap.
  */
 export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, secret: string, actor: StampActor, orderId: string, idempotencyKey: string,
-  now: Date, sinceMs: number): Promise<OrderStampResult> {
+  now: Date, sinceMs: number, meetsMinimum = false): Promise<OrderStampResult> {
   const at = now.toISOString();
   // Take the order (one write in the page's order book, so a second tap at once finds it taken).
   const taken = await orders.takeClaim(orderId, sinceMs, at);
@@ -60,6 +61,8 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   const handBack = () => orders.handBack(orderId, at);
   const program = programFromRow(programRead?.results?.[0] as ProgramRow | undefined);
   if (!program.enabled) { await handBack(); throw new DomainError("loyalty_off", 409); }
+  // the owner's minimum: the order's own total when it had a server price, else staff's word (loyalty-minimum.ts)
+  try { requireMinimum(program, taken.totalMinor, meetsMinimum); } catch (error) { await handBack(); throw error; }
   const existing = (cardRead?.results?.[0] as CardRow | undefined) ?? null;
   const cutoff = new Date(now.getTime() - program.cooldownMinutes * 60_000).toISOString();
   if (existing?.last_stamp_at && program.cooldownMinutes > 0 && existing.last_stamp_at > cutoff) {

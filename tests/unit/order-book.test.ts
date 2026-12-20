@@ -47,8 +47,41 @@ describe("order book schema and keys", () => {
   it("keeps the schema version and runs each migration once", async () => {
     const sql = memorySql();
     expect(await migrateOrderBook(sql)).toBe(0);
+    expect(await migrateOrderBook(sql)).toBe(2);
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "2" });
+  });
+
+  it("survives two first migrations at once (D1 has no object to queue them)", async () => {
+    const sql = memorySql();
+    await expect(Promise.all([migrateOrderBook(sql), migrateOrderBook(sql)])).resolves.toHaveLength(2);
+    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "2" });
+  });
+
+  it("keeps a priced order's total for the loyalty minimum and gives it back with the claim; an unpriced or older order gives null", async () => {
+    const sql = memorySql();
+    await migrateOrderBook(sql);
+    const book = new OrderBook(sql, "p");
+    const claim = { key: "k".repeat(64), last3: "678", firstName: "Ali" };
+    await book.guard({ table: "1", device: "a".repeat(32), orderId: "priced", claim, stampTotalMinor: 15_000 });
+    await book.guard({ table: "2", device: "b".repeat(32), orderId: "unpriced", claim });
+    await book.takeScanned({ table: "3", device: "c".repeat(32), orderId: "scanned", claim, stampTotalMinor: 9_000 });
+    const at = new Date().toISOString();
+    expect(await book.takeClaim("priced", 0, at)).toEqual({ claim, totalMinor: 15_000 });
+    expect(await book.takeClaim("unpriced", 0, at)).toEqual({ claim, totalMinor: null });
+    expect(await book.takeClaim("scanned", 0, at)).toEqual({ claim, totalMinor: 9_000 });
+  });
+
+  it("adds the total column to a store made before it, and its old orders read as unpriced", async () => {
+    const sql = memorySql();
+    // a version 1 store, as objects made before Dec 19 have it
+    await sql.run("CREATE TABLE order_book_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    await sql.run(`CREATE TABLE order_book (k INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, page_id TEXT NOT NULL, table_key TEXT NOT NULL,
+      device_key TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, repeat_key TEXT, ip_key TEXT, closed_by TEXT, closed_at INTEGER,
+      guest_cancelled INTEGER NOT NULL DEFAULT 0, group_members TEXT, claim_key TEXT, claim_last3 TEXT, claim_first_name TEXT, claim_stamped_at TEXT)`);
+    await sql.run("INSERT INTO order_book_meta (name,value) VALUES ('schema_version','1')");
+    sql.file.prepare("INSERT INTO order_book (k,id,page_id,table_key,device_key,state,created_at,claim_key,claim_last3) VALUES (1,'old','p','1','d','waiting',?,'key','678')").run(Date.now());
     expect(await migrateOrderBook(sql)).toBe(1);
-    expect(sql.file.prepare("SELECT value FROM order_book_meta WHERE name='schema_version'").get()).toEqual({ value: "1" });
+    expect(await new OrderBook(sql, "p").takeClaim("old", 0, new Date().toISOString())).toEqual({ claim: { key: "key", last3: "678", firstName: null }, totalMinor: null });
   });
 
   it("seeds the key counter from the largest stored key, so a restart never reuses one", async () => {

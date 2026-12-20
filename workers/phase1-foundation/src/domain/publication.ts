@@ -7,7 +7,7 @@ import { readIdempotentResult, requestDigest } from "./operations";
 import { sha256Hex } from "./digests";
 import { getCatalogSnapshotByRevision } from "./catalog";
 import { applySoldOut, loadSoldOut } from "./catalog-sold-out";
-import { derivativeObjectKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
+import { derivativeObjectKey, liveMediaKey, publicDerivativeStatements, writeAndVerify, writePublicDerivatives } from "./publication-media/derivatives";
 import { applyScheduleEffectsToSnapshot, liveOffersOf, type ScheduleSnapshotEffect } from "./schedule-effects";
 import { getEntitlements, tierHasFeature } from "./entitlements";
 import { getProgram } from "./loyalty";
@@ -53,6 +53,12 @@ export interface PublishPageInput {
    * own Publish does, and the content published becomes the live content.
    */
   source?: "live";
+  /**
+   * With source "live": skip the R2 checks of photos the live publication already holds (owner, Dec 19, publish cost fix 1).
+   * Set by republishLivePage (sold out today, a cancelled schedule, a catalog republish, a tier change, and the bot).
+   * Timed schedule starts and ends and weekly hours leave it out, so they still copy back photos lost from R2 (an outage).
+   */
+  trustLivePhotos?: boolean;
   auditOperation?: "publication.activate" | "publication.plan_tier_republish";
 }
 
@@ -261,7 +267,9 @@ export async function publishPage(env: PublicationEnvironment, input: PublishPag
   if (catalogBytes && catalogKey && catalogSha) {
     await writeAndVerify(env.PUBLIC_OUTPUT, catalogKey, catalogBytes, catalogSha, "application/json");
   }
-  await writePublicDerivatives(env, media);
+  // A live republish that trusts the live photos (trustLivePhotos) skips their R2 checks; the owner's own Publish and timed
+  // schedule publishes still check every photo (owner, Dec 19).
+  await writePublicDerivatives(env, media, input.source === "live" && input.trustLivePhotos ? await livePublicationMedia(env.DB, page.id) : undefined);
   const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
   const manifestSha = await sha256Hex(manifestBytes);
   const manifestKey = `${manifestPrefix}/${manifestSha}.json`;
@@ -288,6 +296,14 @@ async function loadPage(db: D1Database, input: PublishPageInput): Promise<PageRo
     .bind(input.pageId, input.businessId).first<PageRow>();
   if (!page) throw new DomainError("page_not_found", 404);
   return page;
+}
+
+/** The photos of the page's live publication (one D1 read by the publication's key), as liveMediaKey values. */
+async function livePublicationMedia(db: D1Database, pageId: string): Promise<Set<string>> {
+  const rows = await db.prepare(`SELECT pm.media_asset_id AS id, pm.sha256, pm.byte_length AS bytes FROM business_pages p
+    JOIN publication_media pm ON pm.publication_id = p.published_publication_id WHERE p.id = ?`)
+    .bind(pageId).all<{ id: string; sha256: string; bytes: number }>();
+  return new Set((rows.results ?? []).map((row) => liveMediaKey(row.id, row.sha256, Number(row.bytes))));
 }
 
 /** The profile content to publish: the draft, or with live the content last published by the owner (a page published

@@ -116,7 +116,7 @@ describe("staging Workers' config", () => {
     }
     expect(owner.vars.OWNER_INVITATION_URL_TEMPLATE).toBe("https://nextap-staging-owner.team.workers.dev/owner/invitations/{{token}}");
     expect(owner.vars.PUBLIC_PROFILE_ORIGIN).toBe("https://nextap-staging-staff.team.workers.dev");
-    expect(staff.triggers?.crons).toEqual(["*/5 * * * *", "0 * * * *"]);
+    expect(staff.triggers?.crons).toEqual(["*/5 * * * *", "0 * * * *", "* * * * *"]);
     expect("triggers" in owner).toBe(false);
   });
 

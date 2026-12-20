@@ -113,6 +113,10 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
     ...(settings.publicHost ? { PUBLIC_PROFILE_ORIGIN: `https://${settings.publicHost}` } : {}),
     ...(settings.publicHost && settings.cacheZoneId ? { CACHE_PURGE_ZONE_ID: settings.cacheZoneId } : {}),
     ...(settings.resendFrom ? { RESEND_FROM: settings.resendFrom } : {}),
+    // The bot's and onboarding assistant's models (bot/openrouter.ts): on in staging (owner's yes 2026-12-20). They also
+    // need the secret OPENROUTER_API_KEY on the Worker; without it nothing is called. A deploy replaces dashboard
+    // variables, so the switch lives here.
+    AI_MODELS_ENABLED: "true",
   };
   const config = {
     name: stagingWorkerName(app),
@@ -157,7 +161,7 @@ export function stagingWranglerConfig(app, { date, configDir, settings }) {
       : { name: "ORDER_BOOK", class_name: "OrderBookObject", script_name: stagingWorkerName("staff") }] },
     ...(app === "staff" ? { migrations: [{ tag: "order-book-v1", new_sqlite_classes: ["OrderBookObject"] }] } : {}),
     // Scheduled work runs once per database: on the staff Worker only (app-host.ts ignores it elsewhere too).
-    ...(app === "staff" ? { triggers: { crons: ["*/5 * * * *", "0 * * * *"] } } : {}),
+    ...(app === "staff" ? { triggers: { crons: ["*/5 * * * *", "0 * * * *", "* * * * *"] } } : {}),
   };
   assertStagingOnly(config);
   return config;

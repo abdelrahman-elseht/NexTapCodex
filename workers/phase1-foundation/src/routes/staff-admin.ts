@@ -15,11 +15,13 @@ import { roleCapabilities } from "../security/capabilities";
 import { updateBusinessDetails, setBusinessArchived } from "../domain/staff-lifecycle";
 import presentationRoutes from "./staff-presentation";
 import qrRoutes from "./staff-qr";
+import aiCheckRoutes from "./staff-ai-check";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 router.route("/", presentationRoutes);
 router.route("/", qrRoutes);
+router.route("/", aiCheckRoutes);
 const business = "/admin/businesses/:businessId";
 const page = business + "/pages/:pageId";
 

@@ -14,11 +14,12 @@ import { orderBook } from "../domain/order-book";
 import { publicPageUrl } from "../domain/public-page-url";
 import { loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, normalizePin, phoneKey } from "../domain/loyalty-keys";
 import { DomainError } from "../domain/errors";
+import { MAX_MIN_ORDER_MINOR } from "../domain/loyalty-minimum";
 import { authorizeBranch, branchAccess } from "./owner-pager";
 import { tierHasFeature, type PlanFeature } from "../domain/entitlements";
 import { formatTableList, parseTableList } from "../domain/pager-tables";
 import { pagerTableCount } from "../domain/pager-subscriptions";
-import { input, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
+import { input, ownerOrGrant, requireBusinessOwner, type OwnerContext } from "./owner-route-helpers";
 import { setCounterCookie } from "./owner-counter";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -42,11 +43,16 @@ async function staffTables(context: OwnerContext, raw: string | null | undefined
   return formatTableList(parsed.tables);
 }
 const businessOf = (context: { req: { param(name: string): string | undefined } }) => context.req.param("businessId") ?? "";
-/** The program, cashier PINs, other phones' cashier mode and guests' counts are the owner's alone; a collaborator with page
- * access can still read the settings, stamp orders and send card links. */
+/** Cashier PINs, other phones' cashier mode and removing a guest's card are the owner's alone; a collaborator with page
+ * access can still read the settings, stamp orders and send card links. The program and fixing a guest's count are the
+ * owner's or a collaborator's the owner gave "loyalty:manage" (owner, Dec 19; authorizeLoyaltyManager). */
 // Loyalty is tier 4 (domain/entitlements.ts). One cashier PIN phone comes with tier 3; more staff, tables and phones are tier 4.
 const requireOwnerOnlyAnyTier = async (context: OwnerContext) => (await authorizeBranch(context)) ?? requireBusinessOwner(context);
 const authorizeOwnerOnly = async (context: OwnerContext, feature: PlanFeature = "loyalty") => (await authorizeBranch(context, feature)) ?? requireBusinessOwner(context);
+async function authorizeLoyaltyManager(context: OwnerContext): Promise<{ denied: Response } | { role: "owner" | "collaborator" }> {
+  const denied = await authorizeBranch(context, "loyalty");
+  return denied ? { denied } : ownerOrGrant(context, "loyalty:manage");
+}
 /** Cashier PINs and the counter phone start at tier 3 (cashierRing): one cashier, one manager and one phone, no waiter tables;
  *  tier 4 staff extras lift those limits (domain/counter.ts BASIC_STAFF). `basic` is true below tier 4. */
 async function staffAccess(context: OwnerContext, ownerOnly: boolean): Promise<{ denied: Response } | { basic: boolean }> {
@@ -65,11 +71,13 @@ router.get(owner + "/settings", async (context) => {
 });
 
 router.put(owner + "/settings", async (context) => {
-  const denied = await authorizeOwnerOnly(context);
-  if (denied) return denied;
+  const access = await authorizeLoyaltyManager(context);
+  if ("denied" in access) return access.denied;
   const body = await input(context, z.object({ enabled: z.boolean(), stampsNeeded: z.number().int().min(2).max(20), rewardEn: oneLine(60), rewardAr: oneLine(60),
     cooldownMinutes: z.number().int().min(0).max(43200), cashierDailyCap: z.number().int().min(1).max(9999),
     undoMinutes: z.number().int().min(1).max(120).optional(),
+    // the smallest order that earns a stamp, minor units of the page's currency, 0 off; an older owner app sends none (kept)
+    minOrderMinor: z.number().int().min(0).max(MAX_MIN_ORDER_MINOR).optional(),
     // the line under the guest's optional number at checkout: the program's default text, the owner's own (both languages), or none
     lineMode: z.enum(["default", "custom", "off"]).default("default"), lineEn: lineText.default(""), lineAr: lineText.default(""),
     // a group order (guests' items sent by QR to one phone): stamp only the guest who placed it, or each guest who added a number too
@@ -78,11 +86,12 @@ router.put(owner + "/settings", async (context) => {
     existingCards: z.enum(["reward", "cap"]).default("reward") }).strict()
     .refine((program) => program.lineMode !== "custom" || (program.lineEn !== "" && program.lineAr !== ""), { path: ["lineEn"], message: "required" }));
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- sent by older owner apps, ignored (see below)
-  const { existingCards, undoMinutes, ...rest } = body;
+  const { existingCards, undoMinutes, minOrderMinor, ...rest } = body;
   const before = await getProgram(context.env.DB, businessOf(context));
   // an older owner app sends no undoMinutes: the saved value stays
-  const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes };
-  await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString());
+  const program = { ...rest, undoMinutes: undoMinutes ?? before.undoMinutes, minOrderMinor: minOrderMinor ?? before.minOrderMinor };
+  await saveProgram(context.env.DB, businessOf(context), program, new Date().toISOString(),
+    { actor: { identityId: context.get("ownerActor")!.identityId, role: access.role }, before });
   // A change of the stamps needed rewrites no card: each card moves to the new number at its next real stamp, keeping its
   // free items and carrying its progress, so a guest past a lowered number gets the free item with that stamp (owner,
   // Dec 15, job 7 item 12; domain/loyalty-target.ts). existingCards is still accepted from older owner apps and ignored.
@@ -185,14 +194,14 @@ router.post(owner + "/guest-card", async (context) => {
 });
 
 router.post(owner + "/fix-count", async (context) => {
-  const denied = await authorizeOwnerOnly(context);
-  if (denied) return denied;
+  const access = await authorizeLoyaltyManager(context);
+  if ("denied" in access) return access.denied;
   const body = await input(context, z.object({ phone: z.string().min(1).max(40), stamps: z.number().int().min(0).max(200) }).strict());
   const phone = normalizePhone(body.phone);
   if (!phone) throw new DomainError("invalid_phone", 422);
   const businessId = businessOf(context);
   const result = await setStampCount(context.env.DB, { businessId, key: await phoneKey(loyaltyPhoneSecret(context.env), businessId, phone),
-    stamps: body.stamps, actor: context.get("ownerActor")!.identityId }, new Date());
+    stamps: body.stamps, actor: context.get("ownerActor")!.identityId, role: access.role }, new Date());
   return context.json({ before: result.before, after: result.after });
 });
 
@@ -203,7 +212,9 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
   if (denied) return denied;
   // A table order has no number: staff type the guest's WhatsApp number (`phone`) and the order's name goes on a new card.
   const body = await input(context, z.object({ idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), phone: z.string().min(1).max(40).optional(),
-    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional() }).strict());
+    firstName: z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u).optional(), group: z.number().int().min(0).max(MAX_GROUP_MEMBERS).optional(),
+    // staff confirmed the bill reached the owner's minimum, for an order with no server total (domain/loyalty-minimum.ts)
+    meetsMinimum: z.boolean().optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   if (body.phone) {
@@ -214,7 +225,7 @@ router.post(owner + "/orders/:orderId/stamp", async (context) => {
       firstName: body.firstName?.split(/\s+/)[0]?.slice(0, 40) ?? null }, new Date());
   }
   const result = await stampOrder(context.env.DB, orderBook(context.env, context.req.param("pageId") ?? ""), loyaltyCardSecret(context.env), { businessId: businessOf(context), pageId: context.req.param("pageId") ?? "", cashierId: null, cashierName: "Owner app" },
-    orderId, body.idempotencyKey, new Date(), body.group ?? 0);
+    orderId, body.idempotencyKey, new Date(), body.group ?? 0, body.meetsMinimum === true);
   return context.json(await orderStampAnswer(context, result), 201);
 });
 

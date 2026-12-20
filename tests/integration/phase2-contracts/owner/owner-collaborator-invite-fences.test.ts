@@ -87,6 +87,26 @@ describe("owner collaborator invitations keep working after the first invite", (
     expect(next.status).toBe(201);
   });
 
+  it("gives a collaborator loyalty stamps only together with page editing (owner, Dec 19)", async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO business_pages(id,business_id,title,slug,language,created_at,updated_at) VALUES('p','b','Page','page','en','now','now')"),
+      env.DB.prepare("INSERT INTO owner_identities(id,issuer,subject,verified_email,email_key,created_at,updated_at) VALUES('si','https://owner.cloudflareaccess.com','staff-subject','Staff@example.test','Staff@example.test','now','now')"),
+      env.DB.prepare("INSERT INTO owner_memberships(id,identity_id,business_id,membership_kind,grant_revision,created_at,updated_at) VALUES('sm','si','b','staff',1,'now','now')"),
+      env.DB.prepare("INSERT INTO owner_page_assignment_state(page_id,revision,updated_at) VALUES('p',4,'now')"),
+      env.DB.prepare("INSERT INTO owner_page_module_assignments(page_id,module_id,assigned,revision,updated_at) VALUES('p','profile',1,5,'now')"),
+    ]);
+    const grants = (key: string, capabilities: string[]) => app.request("/owner/businesses/b/collaborators/sm/grants", { method: "PUT",
+      headers: { ...owner, "x-owner-grant-revision": "3", "x-expected-grant-revision": "1", "idempotency-key": key },
+      body: JSON.stringify({ pageId: "p", expectedMembershipRevision: 1, capabilities }) }, env);
+    const refused = await grants("grant-no-edit", ["page:read", "loyalty:manage"]);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "page_edit_required" });
+    const given = await grants("grant-loyalty", ["page:read", "page:edit", "loyalty:manage"]);
+    expect(given.status).toBe(200);
+    expect(await given.json()).toMatchObject({ capabilities: ["loyalty:manage", "page:edit", "page:read"] });
+    expect(await env.DB.prepare("SELECT active FROM owner_page_grants WHERE membership_id='sm' AND page_id='p' AND capability='loyalty:manage'").first("active")).toBe(1);
+  });
+
   it("answers an old access revision with stale_revision, not forbidden, so the app refreshes and retries", async () => {
     expect((await invite("3", "1", "invite-1", "one@example.test")).status).toBe(201);
     const stale = await app.request("/owner/businesses/b/collaborators", { headers: { ...owner, "x-owner-grant-revision": "3" } }, env);

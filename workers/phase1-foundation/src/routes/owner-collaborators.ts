@@ -59,7 +59,7 @@ router.put(ownerBusiness + "/collaborators/:membershipId/grants", async (context
   if (denied) return denied;
   const capabilitySchema = z.enum(Object.keys(ownerDelegableCapabilities) as [keyof typeof ownerDelegableCapabilities, ...(keyof typeof ownerDelegableCapabilities)[]]);
   const body = await input(context, z.object({ pageId: identifier, expectedMembershipRevision: revision,
-    capabilities: z.array(capabilitySchema).max(12) }).strict());
+    capabilities: z.array(capabilitySchema).max(Object.keys(ownerDelegableCapabilities).length) }).strict());
   const expectedGrantRevision = readRevision(context.req.header("x-expected-grant-revision"));
   const idempotencyKey = context.req.header("idempotency-key");
   if (expectedGrantRevision === null || !idempotencyKey || idempotencyKey.length > 200) return context.json({ error: "revision_or_idempotency_key_required" }, 400);
@@ -94,7 +94,7 @@ router.delete(ownerBusiness + "/collaborator-invitations/:invitationId", async (
   }));
 });
 
-async function authorizeOwnerBusinessRoute(context: APIContext): Promise<Response | null> {
+export async function authorizeOwnerBusinessRoute(context: APIContext): Promise<Response | null> {
   const actor = context.get("ownerActor");
   if (!actor) return context.json({ error: "unauthorized" }, 401);
   if (actor.isLocalDemoOwner && context.req.param("businessId") !== localOwnerDemo.businessId) return context.json({ error: "forbidden" }, 403);
@@ -183,7 +183,7 @@ function invitationResponseError(context: APIContext, error: unknown): Response 
   const code = /^(?:RESEND_|OWNER_INVITATION_URL_TEMPLATE_|INVITATION_TOKEN_ENCRYPTION_KEY_)/.test(raw) ? "invitation_delivery_unavailable" : raw;
   const status = ({ invalid_email: 400, revision_conflict: 409, idempotency_conflict: 409, forbidden: 403,
     invitation_invalid: 404, membership_invalid: 404, page_invalid: 404, invalid_grant_set: 400,
-    page_read_required: 400, module_unassigned: 409, invalid_operation: 400,
+    page_read_required: 400, page_edit_required: 400, module_unassigned: 409, invalid_operation: 400,
     invitation_delivery_unavailable: 503 } as Record<string, number>)[code] ?? 500;
   return context.json({ error: status === 500 ? "invitation_failed" : code }, status as 400 | 403 | 404 | 409 | 500 | 503);
 }

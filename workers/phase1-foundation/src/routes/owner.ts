@@ -20,11 +20,14 @@ import { quoteCsvCell } from "./csv";
 import { getBusinessPlanUsage } from "../domain/entitlements";
 import collaboratorsRoutes from "./owner-collaborators";
 import catalogRoutes from "./owner-catalog";
+import telegramRoutes from "./owner-telegram";
+import onboardingRoutes from "./owner-onboarding";
 import scheduleRoutes from "./owner-schedules";
 import pagerRoutes from "./owner-pager";
 import loyaltyRoutes from "./owner-loyalty";
 import counterRoutes from "./owner-counter";
 import mediaRoutes from "./owner-media";
+import orderHoursRoutes from "./owner-order-hours";
 import { input, identifier, revision, authorizeOwnerRoute, authorizeOwnerPreview, isBusinessOwner } from "./owner-route-helpers";
 import { chooseOwnerPalette, listProfilePalettes } from "../domain/palettes";
 import { chooseOwnerSiteTemplate } from "../domain/site-template-choice";
@@ -71,6 +74,9 @@ router.route("/", pagerRoutes);
 router.route("/", loyaltyRoutes);
 router.route("/", counterRoutes);
 router.route("/", mediaRoutes);
+router.route("/", telegramRoutes);
+router.route("/", onboardingRoutes);
+router.route("/", orderHoursRoutes);
 
 router.get("/owner/businesses/:businessId/plan-usage", async (context) => {
   context.header("cache-control", "private, no-store");

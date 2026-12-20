@@ -34,8 +34,10 @@ Generated, dependency, tool-state, build, and temporary folders are intentionall
 | `workers/phase1-foundation/public/profile-assets` | [INDEX.md](workers/phase1-foundation/public/profile-assets/INDEX.md) |
 | `workers/phase1-foundation/public/profile-assets/site` | [INDEX.md](workers/phase1-foundation/public/profile-assets/site/INDEX.md) |
 | `workers/phase1-foundation/src` | [INDEX.md](workers/phase1-foundation/src/INDEX.md) |
+| `workers/phase1-foundation/src/bot` | [INDEX.md](workers/phase1-foundation/src/bot/INDEX.md) |
 | `workers/phase1-foundation/src/browser-media` | [INDEX.md](workers/phase1-foundation/src/browser-media/INDEX.md) |
 | `workers/phase1-foundation/src/domain` | [INDEX.md](workers/phase1-foundation/src/domain/INDEX.md) |
+| `workers/phase1-foundation/src/onboarding` | [INDEX.md](workers/phase1-foundation/src/onboarding/INDEX.md) |
 | `workers/phase1-foundation/src/profile-ui` | [INDEX.md](workers/phase1-foundation/src/profile-ui/INDEX.md) |
 | `workers/phase1-foundation/src/routes` | [INDEX.md](workers/phase1-foundation/src/routes/INDEX.md) |
 | `workers/phase1-foundation/src/security` | [INDEX.md](workers/phase1-foundation/src/security/INDEX.md) |
