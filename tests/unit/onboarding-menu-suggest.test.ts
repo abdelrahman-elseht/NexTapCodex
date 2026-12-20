@@ -16,6 +16,39 @@ const vision = (over: Partial<VisionTextModel> = {}): VisionTextModel => ({ extr
 const body = (over: Record<string, unknown> = {}) => menuSuggestSchema.parse({ categories: [{ key: "c0", title: "ساندوتشات", items: [
   { key: "0", name: "شاورما فراخ" }, { key: "1", name: "كفتة", optionsBytes: 8190, optionLabels: ["بطاطس"] }] }], ...over });
 
+describe("a large menu", () => {
+  const menu = (sections: number, perSection: number) => ({ categories: Array.from({ length: sections }, (_, section) => ({ key: `c${section}`, title: `قسم ${section}`,
+    items: Array.from({ length: perSection }, (_, item) => ({ key: `${section}-${item}`, name: `صنف ${section} ${item}` })) })) });
+
+  it("takes 300 items in 30 sections in one request and refuses more", () => {
+    expect(menuSuggestSchema.safeParse(menu(30, 10)).success).toBe(true);
+    expect(menuSuggestSchema.safeParse(menu(30, 11)).success).toBe(false);
+    expect(menuSuggestSchema.safeParse(menu(31, 1)).success).toBe(false);
+    expect(menuSuggestSchema.safeParse(menu(3, 100)).success).toBe(true);
+  });
+
+  it("makes one guard call, asks add-ons for up to 12 sections a call and descriptions for up to 40 items a call, and answers for every section", async () => {
+    const { model, calls } = decision();
+    const addOnCalls: string[][] = [], descriptionCalls: number[] = [];
+    const result = await suggestMenuExtras({ decision: model, vision: vision({
+      suggestAddOns: async (categories) => { addOnCalls.push(categories.map((entry) => entry.key)); return categories.map((entry) => ({ key: entry.key, groups: [{ titleAr: "إضافات", names: [{ ar: "كول سلو" }, { ar: "جبنة" }] }] })); },
+      suggestDescriptions: async (items) => { descriptionCalls.push(items.length); return items.map((item) => ({ key: item.key, ar: `وصف ${item.name}` })); } }),
+    }, menuSuggestSchema.parse(menu(30, 10)), "ar");
+    if (result.refused) throw new Error("refused");
+    expect(calls).toHaveLength(1);
+    expect(addOnCalls.map((keys) => keys.length)).toEqual([12, 12, 6]);
+    expect(descriptionCalls).toEqual([40, 40, 40, 40, 40, 40, 40, 20]);
+    expect(new Set(result.addOns.map((entry) => entry.categoryKey)).size).toBe(30);
+    expect(result.descriptions).toHaveLength(300);
+  });
+
+  it("takes up to 300 description picks in the finish step", () => {
+    const pick = (count: number) => ({ descriptions: Array.from({ length: count }, (_, index) => ({ itemKey: `i${index}`, text: "وصف" })) });
+    expect(menuFinishSchema.safeParse(pick(300)).success).toBe(true);
+    expect(menuFinishSchema.safeParse(pick(301)).success).toBe(false);
+  });
+});
+
 describe("add-on suggestions", () => {
   it("offers up to 3 multi-select groups of names only, marked suggested, with no price, and says which items they fit", async () => {
     const { model, calls } = decision();

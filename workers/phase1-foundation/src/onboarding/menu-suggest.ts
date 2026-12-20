@@ -16,7 +16,9 @@ import { localize, plainText, type PageLanguage } from "./menu-options";
 import type { VisionTextModel } from "./models";
 
 export const ADD_ON_NOTE = { en: "Suggested, not on your menu", ar: "مقترح، مش على المنيو بتاعك" } as const;
-const MAX_CATEGORIES = 12, MAX_GROUPS = 3, MAX_NAMES = 8, MAX_DESCRIPTION = 2000;
+/** A request names up to 300 items in 30 sections (a read menu can hold more than a catalog's 100 products): the guard is one call, the add-ons are asked in calls of 12 sections (what the writer takes), the descriptions in calls of 40 items. */
+const MAX_CATEGORIES = 30, MAX_GROUPS = 3, MAX_NAMES = 8, MAX_DESCRIPTION = 2000;
+const SECTIONS_PER_ADD_ON_CALL = 12, ITEMS_PER_DESCRIPTION_CALL = 40, MAX_DESCRIBED = 300;
 
 const key = z.string().min(1).max(100);
 const item = z.object({ key, name: z.string().max(240), hasDescription: z.boolean().default(false),
@@ -24,8 +26,8 @@ const item = z.object({ key, name: z.string().max(240), hasDescription: z.boolea
   optionsBytes: z.number().int().min(2).max(CATALOG_OPTIONS_MAX_BYTES).default(2),
   /** Names of choices the item already has, so a suggestion never repeats them. */ optionLabels: z.array(z.string().max(200)).max(60).default([]) }).strict();
 const category = z.object({ key, title: z.string().max(240), items: z.array(item).min(1).max(100) }).strict();
-/** A catalog holds at most 100 products (a product can sit in two sections), so a body naming more items than 150 is not a catalog. */
-const MAX_ITEMS = 150;
+/** Items in one request. The catalog's 100-product cap applies when the owner saves (assertCatalogProductCount), not to a read menu's rows, which this route only words suggestions for. */
+const MAX_ITEMS = 300;
 export const menuSuggestSchema = z.object({ categories: z.array(category).min(1).max(MAX_CATEGORIES).refine((list) => list.reduce((sum, entry) => sum + entry.items.length, 0) <= MAX_ITEMS), languages: z.array(z.enum(["ar", "en"])).min(1).max(2).optional(),
   addOns: z.boolean().default(true), descriptions: z.boolean().default(true), batch: z.boolean().default(true) }).strict();
 export type MenuSuggestBody = z.infer<typeof menuSuggestSchema>;
@@ -71,7 +73,9 @@ export async function suggestMenuExtras(models: { decision: DecisionModel; visio
   const batch = { batch: body.batch };
   const addOns: AddOnSuggestion[] = [], descriptions: DescriptionSuggestion[] = [];
   if (body.addOns) {
-    const proposed = await models.vision.suggestAddOns(body.categories.map((entry) => ({ key: entry.key, title: entry.title, items: entry.items.map((product) => product.name).slice(0, 12) })), languages, batch);
+    const asked = body.categories.map((entry) => ({ key: entry.key, title: entry.title, items: entry.items.map((product) => product.name).slice(0, 12) }));
+    const calls = Array.from({ length: Math.ceil(asked.length / SECTIONS_PER_ADD_ON_CALL) }, (_, index) => asked.slice(index * SECTIONS_PER_ADD_ON_CALL, (index + 1) * SECTIONS_PER_ADD_ON_CALL));
+    const proposed = (await Promise.all(calls.map((part) => models.vision.suggestAddOns(part, languages, batch)))).flat();
     for (const entry of proposed) {
       const owned = body.categories.find((candidate) => candidate.key === entry.key);
       if (!owned) continue;
@@ -97,11 +101,10 @@ export async function suggestMenuExtras(models: { decision: DecisionModel; visio
   if (body.descriptions) {
     const bare = body.categories.flatMap((entry) => entry.items.filter((product) => !product.hasDescription).map((product) => ({ key: product.key, name: product.name, section: entry.title })));
     const wanted = new Set(bare.map((product) => product.key));
-    for (let start = 0; start < Math.min(bare.length, 120); start += 40) {
-      for (const written of await models.vision.suggestDescriptions(bare.slice(start, start + 40), languages, batch)) {
-        const text: CatalogLocalizedText = { ...(plainText(written.ar, 160) ? { ar: plainText(written.ar, 160)! } : {}), ...(plainText(written.en, 160) ? { en: plainText(written.en, 160)! } : {}) };
-        if (wanted.has(written.key) && text[language]) { wanted.delete(written.key); descriptions.push({ itemKey: written.key, text, suggested: true }); }
-      }
+    const parts = Array.from({ length: Math.ceil(Math.min(bare.length, MAX_DESCRIBED) / ITEMS_PER_DESCRIPTION_CALL) }, (_, index) => bare.slice(index * ITEMS_PER_DESCRIPTION_CALL, (index + 1) * ITEMS_PER_DESCRIPTION_CALL));
+    for (const written of (await Promise.all(parts.map((part) => models.vision.suggestDescriptions(part, languages, batch)))).flat()) {
+      const text: CatalogLocalizedText = { ...(plainText(written.ar, 160) ? { ar: plainText(written.ar, 160)! } : {}), ...(plainText(written.en, 160) ? { en: plainText(written.en, 160)! } : {}) };
+      if (wanted.has(written.key) && text[language]) { wanted.delete(written.key); descriptions.push({ itemKey: written.key, text, suggested: true }); }
     }
   }
   return { refused: false, addOns, descriptions };
@@ -112,7 +115,7 @@ const shortName = z.string().max(60);
 export const menuFinishSchema = z.object({
   addOns: z.array(z.object({ categoryKey: key, title: z.string().max(60).optional(), names: z.array(shortName).min(1).max(MAX_NAMES),
     items: z.array(z.object({ key, optionsBytes: z.number().int().min(2).max(CATALOG_OPTIONS_MAX_BYTES).default(2) }).strict()).max(100).default([]) }).strict()).max(MAX_CATEGORIES).default([]),
-  descriptions: z.array(z.object({ itemKey: key, text: z.string().max(MAX_DESCRIPTION) }).strict()).max(100).default([]),
+  descriptions: z.array(z.object({ itemKey: key, text: z.string().max(MAX_DESCRIPTION) }).strict()).max(MAX_ITEMS).default([]),
 }).strict();
 export type MenuFinishBody = z.infer<typeof menuFinishSchema>;
 export type MenuRejection = { part: "addOn" | "description"; ref: string; reason: "instructions" | "unrelated" | "not_plain_text" | "too_long" | "empty" | "invalid" };

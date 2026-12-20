@@ -62,6 +62,20 @@ describe("product photos against the saved catalog", () => {
     expect(result.reviewed).toBe(false);
   });
 
+  it("reads what a photo shows at the looser kind gate (live d1: 0.72 to 0.90 on real photos), while the item still needs the default gate to match automatically", async () => {
+    const category: LoadedTarget = { kind: "catalog", categoryId: "bakery", menu: { items: items.filter((item) => item.sectionIds[0] === "bakery"), sections: [] } };
+    const target = { kind: "catalog" as const, categoryId: "bakery" };
+    const lowKind = (kind: string, confidence: number, ...item: Array<[string, number]>) => [answer("guard", ["clean", 0.98]), answer("kind", [kind, confidence], ["other", 0.1]), answer("quality", ["clear", 0.95]), answer("item", ...item)];
+    const photoOf = async (script: ClosedAnswer[]) => (await run(() => script, category, [photo("p")], target)).result.photos[0];
+    expect(await photoOf(lowKind("drink", 0.6, ["item:b25", 0.93]))).toMatchObject({ status: "ok", kind: "drink", match: "auto", itemId: "b25" });
+    // a kind d1 is unsure of even at the looser gate never matches
+    expect(await photoOf(lowKind("drink", 0.45, ["item:b25", 0.93]))).toMatchObject({ status: "unsure", match: "none" });
+    // the item keeps the default gate: not sure of the item is a suggestion for the owner to accept, never automatic
+    expect(await photoOf(lowKind("item", 0.6, ["item:b25", 0.7], ["none", 0.2]))).toMatchObject({ status: "ok", kind: "item", match: "suggested", itemId: "b25" });
+    // a kind that is not a product never reaches the item step
+    expect(await photoOf(lowKind("place", 0.6, ["item:b25", 0.99]))).toMatchObject({ kind: "place", match: "none" });
+  });
+
   it("does not match a menu page, a logo or (for the catalog) a place photo to an item, and says what it shows", async () => {
     for (const kind of ["menu_page", "logo", "place"]) {
       const { calls, result } = await run(() => shows(kind), whole);

@@ -13,8 +13,9 @@ export const minor = (value: unknown) => typeof value === "number" && Number.isF
 
 /** Every menu page the reader sees: a page of up to 150 rows with options can need many tokens, and GLM's mandatory reasoning counts inside max_tokens (see BRAND_LIMITS). */
 export const MENU_LIMITS = { maxTokens: 16000, reasoningEffort: "low" } as const;
-export const MENU_ROWS_PROMPT = 'Reply {"rows":[{"section"?:string,"nameAr"?:string,"nameEn"?:string,"descriptionAr"?:string,"descriptionEn"?:string,"price"?:number,"sizes"?:[{"label":string,"price":number}],'
+export const MENU_ROWS_PROMPT = 'Reply {"rows":[{"section"?:{"ar"?:string,"en"?:string},"nameAr"?:string,"nameEn"?:string,"descriptionAr"?:string,"descriptionEn"?:string,"price"?:number,"sizes"?:[{"label":string,"price":number}],'
   + '"options"?:[{"title"?:string,"multi"?:boolean,"choices":[{"label":string,"plus"?:number}]}],"tags"?:[string],"includes"?:[string],"facts"?:[{"label":string,"value":string}]}]} with every item printed on this menu page, prices in EGP as printed. '
+  + '"section" is the heading the item is printed under, on every row (the last heading above it, also when a page starts with items of the section before): "ar" the heading\'s Arabic text and "en" its English text, each only if printed, never both languages in one string. '
   + '"sizes": the sizes of an item with the price printed for each size. "options": other choices printed for the item: extras with a price printed next to them ("بالجبنة +10" is {"title":"إضافات","multi":true,"choices":[{"label":"جبنة","plus":10}]}, "plus" is only the amount added), '
   + 'and choices with no price (sauce, spice level, "multi" false). "tags", "includes" and "facts" only when the menu prints them for the item. Copy only what is printed: add no description, option, price or tag the page does not show, and the same option printed for a whole section goes on each of its items. ';
 
@@ -24,7 +25,11 @@ export function parseMenuRows(json: unknown): RawMenuRow[] {
   return rowsOf.slice(0, 150).flatMap((entry): RawMenuRow[] => {
     const row = entry as Record<string, unknown>;
     const result: RawMenuRow = {};
-    for (const [key, max] of [["section", 80], ["nameAr", 120], ["nameEn", 120], ["descriptionAr", 400], ["descriptionEn", 400]] as const) {
+    // The section is {ar, en}, or one string from an older answer; the two parts stay in one string, "ar en" (onboarding/section-names.ts splits them again by script).
+    const heading = row.section && typeof row.section === "object" ? row.section as Record<string, unknown> : undefined;
+    const section = heading ? [named(heading.ar, "ar", 40), named(heading.en, "en", 40)].filter(Boolean).join(" ") : text(row.section, 80);
+    if (section) result.section = section;
+    for (const [key, max] of [["nameAr", 120], ["nameEn", 120], ["descriptionAr", 400], ["descriptionEn", 400]] as const) {
       const value = text(row[key], max);
       if (value) result[key] = value;
     }

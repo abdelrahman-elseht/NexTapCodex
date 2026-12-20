@@ -128,6 +128,66 @@ describe("menu pages only", () => {
   });
 });
 
+describe("menu page gate", () => {
+  const vision: VisionTextModel = { extractMenuRows: async () => rows(2), writeBrandCopy: async () => ({ options: [] }), ...noExtras };
+  const run = async (readable: ClosedAnswer, prices = answer("prices", ["yes", 0.94]), alwaysRead = false) => {
+    const decision: DecisionModel = { classify: async (input) => isReview(input) ? input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95])) : [answer("guard", ["clean", 0.98]), answer("kind", ["menu_page", 0.95]), readable, prices] };
+    return readMenu({ decision, vision }, { images: [photo("p")], sections: [], batch: false, ...(alwaysRead ? { alwaysRead } : {}) });
+  };
+
+  it("reads a clear page d1 answers yes at 0.78 (live d1 gave 0.75 to 0.85), with clean rows", async () => {
+    const result = await run(answer("readable", ["yes", 0.78], ["partly", 0.15]));
+    expect(result.images).toEqual([{ imageId: "p", status: "menu_read", rows: 2 }]);
+    expect(result.rows.map((row) => row.unsure)).toEqual([[], []]);
+  });
+
+  it.each([
+    ["is only partly sure it can be read", answer("readable", ["partly", 0.7], ["yes", 0.2]), answer("prices", ["yes", 0.94])],
+    ["is not sure at all about it", answer("readable", ["yes", 0.4], ["partly", 0.35]), answer("prices", ["yes", 0.94])],
+    ["is not sure the page shows prices", answer("readable", ["yes", 0.9]), answer("prices", ["yes", 0.6], ["no", 0.4])],
+    ["answers no below the default gate", answer("readable", ["no", 0.7], ["yes", 0.2]), answer("prices", ["yes", 0.94])],
+  ])("still reads the page and marks its rows when d1 %s", async (_name, readable, prices) => {
+    const result = await run(readable, prices);
+    expect(result.images).toEqual([{ imageId: "p", status: "read_unsure", rows: 2, skipped: "menu_not_readable" }]);
+    expect(result.rows.map((row) => row.unsure)).toEqual([["name EN", "price"], ["name EN", "price"]]);
+  });
+
+  it("drops a page only when d1 is confident it is not a menu, not readable, or shows no prices", async () => {
+    for (const readable of [answer("readable", ["not_menu", 0.93]), answer("readable", ["no", 0.9])]) {
+      expect((await run(readable)).images).toEqual([{ imageId: "p", status: "menu_not_readable", rows: 0 }]);
+    }
+    expect((await run(answer("readable", ["yes", 0.9]), answer("prices", ["no", 0.92]))).images).toEqual([{ imageId: "p", status: "menu_not_readable", rows: 0 }]);
+    // the staff check's alwaysRead reads even those, marked
+    expect((await run(answer("readable", ["no", 0.9]), undefined, true)).images).toEqual([{ imageId: "p", status: "read_unsure", rows: 2, skipped: "menu_not_readable" }]);
+  });
+
+  it("marks an unsure page's rows even when the review cannot run", async () => {
+    const decision: DecisionModel = { classify: async (input) => { if (isReview(input)) throw new ModelUnavailableError("decision"); return [answer("guard", ["clean", 0.98]), answer("kind", ["menu_page", 0.95]), answer("readable", ["partly", 0.7]), answer("prices", ["yes", 0.94])]; } };
+    const result = await readMenu({ decision, vision }, { images: [photo("p")], sections: [], batch: false });
+    expect(result.reviewed).toBe(false);
+    expect(result.rows.map((row) => row.unsure)).toEqual([["name EN", "price"], ["name EN", "price"]]);
+  });
+});
+
+describe("section names across pages", () => {
+  it("asks d1 one option for each section: bilingual, Arabic-only and reversed spellings are one section, and rows with no heading take the one above them", async () => {
+    const pages: Record<string, Array<Record<string, string | number>>> = {
+      a: [{ section: "المشروبات الساخنة Hot Drinks", nameEn: "Latte", priceMinor: 4500 }, { nameEn: "Mocha", priceMinor: 5000 }],
+      b: [{ section: "المشروبات الساخنة", nameEn: "Cortado", priceMinor: 4000 }, { section: "الإفطار وجبات", nameEn: "Eggs", priceMinor: 6000 }, { section: "وجبات الإفطار Breakfast", nameEn: "Ful", priceMinor: 3000 }],
+    };
+    const vision: VisionTextModel = { extractMenuRows: async (image) => pages[Buffer.from(image.bytes).toString()] as never, writeBrandCopy: async () => ({ options: [] }), ...noExtras };
+    const sectionOptions: string[][] = [];
+    const decision: DecisionModel = { classify: async (input) => {
+      if (!isReview(input)) return menuPage;
+      sectionOptions.push(...input.questions.filter((question) => question.id.endsWith(":section")).map((question) => question.options.map((option) => option.label)));
+      return input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95]));
+    } };
+    const result = await readMenu({ decision, vision }, { images: [photo("a"), photo("b")], sections: [], batch: false });
+    expect(new Set(sectionOptions.map((labels) => labels.join("|")))).toEqual(new Set(["المشروبات الساخنة Hot Drinks|وجبات الإفطار Breakfast"]));
+    expect(result.rows.map((row) => row.values.section)).toEqual(Array(5).fill("المشروبات الساخنة Hot Drinks"));
+  });
+});
+
 describe("options on the rows", () => {
   const row = { section: "Sandwiches", nameAr: "شاورما فراخ", priceMinor: 4500, sizes: [{ label: "صغير", priceMinor: 4500 }, { label: "كبير", priceMinor: 6500 }],
     options: [{ title: "إضافات", multi: true, choices: [{ label: "جبنة", plusMinor: 1000 }, { label: "بطاطس" }] }, { title: "الصوص", choices: [{ label: "ثوم" }, { label: "حار" }] }] };

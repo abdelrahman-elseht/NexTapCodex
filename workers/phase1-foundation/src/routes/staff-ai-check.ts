@@ -5,7 +5,9 @@
 // reads it even when d1 did not pass it, marked read_unsure; the rows come back with their options and details, then add-on and description
 // suggestions as tappable picks (staff-ai-check-menu.ts), and a product-photos section matches photos to a staging page's saved catalog, services,
 // branches or gallery (staff-ai-check-photos.ts). A second form runs the brand step on texts, links and photos
-// (staff-ai-check-brand.ts) and a chat box talks to the Telegram bot for a chosen page (staff-ai-check-bot.ts, real actions). It saves nothing and spends only when pressed.
+// (staff-ai-check-brand.ts) and a chat box talks to the Telegram bot for a chosen page (staff-ai-check-bot.ts, real actions). Apart from the bot chat and the
+// trial below, it saves nothing and spends only when pressed. A "full onboarding trial" runs the whole onboarding on a NEW throwaway business and publishes its page
+// (staff-ai-check-trial.ts, onboarding/trial.ts), lists the earlier trials and archives one.
 // Refused in production and while AI_MODELS_ENABLED is off. Excludes the bot and the owner app.
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
@@ -18,6 +20,8 @@ import { BRAND_SCRIPT, brandForm, runBrandCheck, runBrandFinish } from "./staff-
 import { BOT_SCRIPT, botForm, listCheckPages, runBotTurn } from "./staff-ai-check-bot";
 import { MENU_SCRIPT, renderMenuRows, runMenuFinish, runMenuSuggest } from "./staff-ai-check-menu";
 import { PHOTOS_SCRIPT, photosForm, runPhotoCheck } from "./staff-ai-check-photos";
+import { TRIAL_SCRIPT, runTrial, runTrialArchive, trialForm } from "./staff-ai-check-trial";
+import { listTrials } from "../onboarding/trial-list";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -40,6 +44,7 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 <p><button type="submit">جرّب</button></p></form>
 <div id="menuextras"></div>
 ${brandForm()}
+<!--TRIAL-->
 <!--PHOTOS-->
 <!--BOT-->
 <pre id="out" dir="ltr" style="white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:8px"></pre>
@@ -113,6 +118,7 @@ document.getElementById("check").addEventListener("submit", async (event) => {
 ${MENU_SCRIPT}
 ${PHOTOS_SCRIPT}
 ${BRAND_SCRIPT}
+${TRIAL_SCRIPT}
 ${BOT_SCRIPT}</body></html>`;
 
 function available(context: { env: Env }): boolean {
@@ -124,7 +130,8 @@ router.get("/admin/ai-check", async (context) => {
   if (denied) return denied;
   if (!available(context)) return context.json({ error: "ai_not_configured" }, 503);
   const pages = await listCheckPages(context.env.DB);
-  return context.html(PAGE.replace("<!--PHOTOS-->", () => photosForm(pages)).replace("<!--BOT-->", () => botForm(pages)), 200, { "cache-control": "no-store" });
+  const trials = await listTrials(context.env);
+  return context.html(PAGE.replace("<!--TRIAL-->", () => trialForm(trials)).replace("<!--PHOTOS-->", () => photosForm(pages)).replace("<!--BOT-->", () => botForm(pages)), 200, { "cache-control": "no-store" });
 });
 
 router.post("/admin/ai-check", async (context) => {
@@ -132,6 +139,11 @@ router.post("/admin/ai-check", async (context) => {
   if (denied) return denied;
   if (!available(context)) return context.json({ error: "ai_not_configured" }, 503);
   const form = await context.req.parseBody({ all: true });
+  if (form.kind === "trial" || form.kind === "trialarchive") {
+    const subject = context.get("actor").subject;
+    const trial = form.kind === "trial" ? await runTrial(context.env, form, subject) : await runTrialArchive(context.env, form, subject);
+    return "error" in trial ? context.json({ error: trial.error }, trial.status) : context.json(trial, 200, { "cache-control": "no-store" });
+  }
   if (form.kind === "bot") {
     const turn = await runBotTurn(context.env, form);
     return "error" in turn ? context.json({ error: turn.error }, turn.status) : context.json(turn, 200, { "cache-control": "no-store" });
