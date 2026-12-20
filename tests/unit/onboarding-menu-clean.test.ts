@@ -223,7 +223,7 @@ describe("the trimmed Griffin café read", () => {
 });
 
 describe("menu reading with the clean-up", () => {
-  const noExtras = { readProfileFields: async () => ({}), suggestArabicName: async () => null, suggestAddOns: async () => [], suggestDescriptions: async () => [], writeBrandCopy: async () => ({ options: [] }) };
+  const noExtras = { readProfileFields: async () => ({}), suggestArabicName: async () => null, suggestAddOns: async () => [], suggestDescriptions: async () => [], writeOtherLanguage: async () => [], writeBrandCopy: async () => ({ options: [] }) };
   const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedAnswer => ({ questionId, ranked: ranked.map(([optionId, confidence]) => ({ optionId, confidence })) });
   const page = [answer("guard", ["clean", 0.98]), answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])];
   const photo = (id: string) => ({ id, name: `${id}.jpg`, mimeType: "image/jpeg", bytes: new TextEncoder().encode(id).buffer as ArrayBuffer });

@@ -138,6 +138,22 @@ describe("OpenRouter models", () => {
     expect(calls[0]?.body).toMatchObject({ max_tokens: 4500, reasoning: { effort: "low" } });
   });
 
+  it("writes the other language of one-language menu names through GLM: keeps only the opposite script of the keys sent, with the page's tone, and asks once more when an answer holds nothing", async () => {
+    const entries = [{ key: "i0", kind: "item" as const, name: { lang: "en" as const, text: "SPANISH LATTE" } }, { key: "s0", kind: "section" as const, name: { lang: "ar" as const, text: "ساخن" } }];
+    const { calls, env } = fakeApi({ items: [{ key: "i0", name: "سبانش لاتيه" }, { key: "s0", name: "ساخن" }, { key: "zz", name: "ع" }] });
+    expect(await openRouterTextModel(env).writeOtherLanguage(entries, { tone: "premium" }, { batch: false })).toEqual([{ key: "i0", name: "سبانش لاتيه" }]);
+    expect(calls).toHaveLength(1);
+    expect(JSON.stringify(calls[0]?.body)).toContain("Egyptian cafés");
+    expect(JSON.stringify(calls[0]?.body)).toContain("The page's tone is premium");
+    expect(calls[0]?.body).toMatchObject({ max_tokens: 9000, reasoning: { effort: "low" } });
+    const usage: UsageEntry[] = [];
+    const empty = fakeApi("not json");
+    expect(await openRouterTextModel(empty.env, { record: (entry) => usage.push(entry) }).writeOtherLanguage(entries, {}, { batch: false })).toEqual([]);
+    expect(empty.calls).toHaveLength(2);
+    expect(usage.filter((entry) => entry.error?.startsWith("other language")).length).toBe(2);
+    await expect(openRouterTextModel(fakeApi({}, 500).env).writeOtherLanguage(entries, {}, { batch: false })).rejects.toBeInstanceOf(ModelUnavailableError);
+  });
+
   it("records a metered error when the brand writer's answer holds no usable text", async () => {
     const usage: UsageEntry[] = [];
     const input = { businessName: "N", tones: ["friendly"], languages: ["ar"] as Array<"ar" | "en">, amenities: [], ownerText: ["x"], about: true, services: [], limits: { aboutHeading: 40, aboutBody: 500, serviceTitle: 32, serviceDescription: 125, actionLabel: 18 } };

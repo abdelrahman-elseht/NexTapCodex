@@ -12,7 +12,7 @@ const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedA
 const clean = [answer("guard", ["clean", 0.98])];
 function decision(reply: ClosedAnswer[] = clean) { const calls: DecisionInput[] = []; const model: DecisionModel = { classify: async (input) => { calls.push(input); return reply; } }; return { calls, model }; }
 const vision = (over: Partial<VisionTextModel> = {}): VisionTextModel => ({ readProfileFields: async () => ({}), suggestArabicName: async () => null, extractMenuRows: async () => [], writeBrandCopy: async () => ({ options: [] }),
-  suggestAddOns: async () => [], suggestDescriptions: async () => [], ...over });
+  suggestAddOns: async () => [], suggestDescriptions: async () => [], writeOtherLanguage: async () => [], ...over });
 const body = (over: Record<string, unknown> = {}) => menuSuggestSchema.parse({ categories: [{ key: "c0", title: "ساندوتشات", items: [
   { key: "0", name: "شاورما فراخ" }, { key: "1", name: "كفتة", optionsBytes: 8190, optionLabels: ["بطاطس"] }] }], ...over });
 

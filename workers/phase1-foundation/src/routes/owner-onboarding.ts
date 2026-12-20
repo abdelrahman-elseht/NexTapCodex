@@ -17,7 +17,7 @@ import { readMenu } from "../onboarding/menu";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../onboarding/menu-suggest";
 import { loadPhotoTarget } from "../onboarding/photo-targets";
 import { matchProductPhotos, photoTargetSchema, PHOTOS_PER_BATCH } from "../onboarding/product-photos";
-import { suggestBrand } from "../onboarding/brand";
+import { LANGUAGE_STYLES, suggestBrand, TONES } from "../onboarding/brand";
 import { prefillProfile } from "../onboarding/profile-prefill";
 import wizardRoutes from "./owner-onboarding-wizard";
 import { brandFinishSchema, finishBrand } from "../onboarding/brand-finish";
@@ -72,14 +72,18 @@ router.post(owner + "/menu", async (context) => {
   if (denied) return denied;
   await requireAiTier(context);
   const body = await input(context, z.object({ images: z.array(image).max(20).default([]), pdfText: z.string().max(60_000).optional(),
-    batch: z.boolean().default(true) }).strict());
+    batch: z.boolean().default(true),
+    // The brand step's tone and language style, when the owner app has them: the other-language writer follows them (default: an Egyptian café's own menu style).
+    tone: z.enum(TONES).optional(), languageStyle: z.enum(LANGUAGE_STYLES).optional() }).strict());
   if (!body.images.length && !body.pdfText?.trim()) return context.json({ error: "nothing_to_read" }, 400);
   const businessId = context.req.param("businessId") ?? "";
   const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
   const page = await brandPage(context);
-  const result = await readMenu(modelsOf(context), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
+  const result = await readMenu(modelsOf(context), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.tone ? { tone: body.tone } : {}), ...(body.languageStyle ? { languageStyle: body.languageStyle } : {}), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })),
     sections: (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean) });
+  // Counts only: never a name, a description or a photo.
+  if (result.written.asked) console.log(JSON.stringify({ event: "ai.menu_other_language", businessId: context.req.param("businessId") ?? "unknown", pageId: context.req.param("pageId") ?? "unknown", ...result.written }));
   if (!result.reviewed && body.images.length && !body.pdfText) return aiUnavailable(context, "/menu");
   return context.json(result);
 });

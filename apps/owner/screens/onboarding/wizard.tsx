@@ -24,7 +24,7 @@ import { MenuStep } from "./steps/menu";
 import { OffersStep } from "./steps/offers";
 import { OptionsStep } from "./steps/options";
 import { PageStep } from "./steps/page";
-import { PublishStep } from "./steps/publish";
+import { PublishStep, pendingSteps } from "./steps/publish";
 import { QuickStep } from "./steps/quick";
 import { ServicesStep } from "./steps/services";
 import { WelcomeStep, type Uploads } from "./steps/welcome";
@@ -53,6 +53,8 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [extrasState, setExtras] = useState<QuickExtras | null>(null);
   const [cartState, setCart] = useState<CartForm | null>(null);
+  /** Rows the menu step has read and not imported yet. */
+  const [menuPending, setMenuPending] = useState(0);
   const aiAvailable = ob.progress?.aiAvailable ?? false;
   const language = model.language === "en" ? "en" : "ar";
   const ctx: EditorContext = useMemo(() => ({ businessId, pageId, locale }), [businessId, pageId, locale]);
@@ -85,11 +87,11 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const busy = ob.busy || options.saving || offers.saving;
   const footer = footerModel({
     t, step, steps: ob.steps, name: ob.personName, reading: intake.reading, pageReds: ob.pageReds.length, quickReds: ob.quickReds.length,
-    templateReady: Boolean(ob.templateChosen || ob.picked), templateChosen: ob.templateChosen, cartBad: cartProblem(cart, ob.orderModes) !== null, basicsMet: contactMinimumMet(model), busy,
+    templateReady: Boolean(ob.templateChosen || ob.picked), templateChosen: ob.templateChosen, cartBad: cartProblem(cart, ob.orderModes) !== null, basicsMet: contactMinimumMet(model), busy, menuPending,
   });
   const pageUrl = ob.draft.liveUrl ?? ob.pageUrl;
   const shownUrl = pageUrl ? pageUrl.replace(/^https?:\/\//, "") : "";
-  const pending = ob.skipped.filter((item): item is Step => (stepper as readonly string[]).includes(item)) as Step[];
+  const pending = pendingSteps(ob.skipped, stepper, ob.catalog ? ob.catalog.products.length : null);
   const styles = styleOrder(ob.suggested);
 
   const uploads: Uploads = {
@@ -145,7 +147,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
         {step === "services" && <ServicesStep t={t} locale={locale} model={model} options={ob.suggestion?.serviceOptions ?? []} writing={services.writing} failed={services.failed}
           onTick={(option) => void services.tick(option)} onAdd={() => void services.addCustom()} onChange={services.change} onRemove={services.remove} />}
         {checkpoint && <Checkpoint t={t} kind={checkpoint} target={target} nonce={preview.nonce} ready={preview.ready} hasItems={(ob.catalog?.products.length ?? 0) > 0} />}
-        {step === "menu" && <MenuStep t={t} ctx={ctx} aiAvailable={aiAvailable} waiting={intake.menuWaiting} onSaved={() => { ob.setMenuReading(null); ob.refreshCatalog(); ob.next(); }}
+        {step === "menu" && <MenuStep t={t} ctx={ctx} aiAvailable={aiAvailable} waiting={intake.menuWaiting} language={language} onPending={setMenuPending} onSaved={() => { ob.setMenuReading(null); ob.refreshCatalog(); ob.next(); }}
           upload={ob.menuReading ? { reading: ob.menuReading, names: intake.menu.map((item) => item.name) } : null} />}
         {step === "media" && <MediaStep t={t} ctx={ctx} aiAvailable={aiAvailable} model={model} products={ob.catalog?.products ?? null} onModel={(next) => ob.update(() => next)} onProductsChanged={ob.refreshCatalog} />}
         {step === "options" && <OptionsStep t={t} phase={options.phase} cards={options.cards} sections={options.sections} saving={options.saving} error={options.error} canAdd={options.sections.length > 0}

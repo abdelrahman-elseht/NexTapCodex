@@ -7,9 +7,10 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { ownerPath, ownerRequest } from "@/apps/owner/api";
 import { prepareOwnerPhoto } from "@/apps/owner/media-upload";
 import {
-  assignPhoto, attachPhotoAssets, categoriesWithImported, matchPhotos, parseCsvCells, previewImport, rowsFromCells, saveImportBatches, searchProducts,
-  templateCsv, templateRows, type ImportPreviewRow, type PhotoPick,
+  assignPhoto, attachPhotoAssets, categoriesWithImported, matchPhotos, parseCsvCells, previewImport, previewRead, rowsFromCells, saveImportBatches, searchProducts,
+  templateCsv, templateRows, unattachedAddOns, type ImportPreviewRow, type MenuRead, type PhotoPick,
 } from "./catalog-import";
+import { ImportPreview } from "./catalog-import-preview";
 import { loadCatalog, saveCatalog, type CatalogState } from "./catalog-api";
 import { MAX_XLSX_BYTES, readXlsxRows } from "./xlsx-reader";
 import { buildXlsx } from "./xlsx-writer";
@@ -17,8 +18,12 @@ import { SpreadsheetReadError } from "./xlsx-zip";
 import type { EditorContext } from "./photo-picker";
 import { pick } from "../copy";
 
-/** `initialCsv`: rows already read from menu photos, shown in the same preview as a chosen spreadsheet. */
-type Props = { ctx: EditorContext; onSaved: () => void; onCancel: () => void; initialCsv?: string };
+/**
+ * `initialRead`: rows already read from menu photos, shown in the same preview as a chosen spreadsheet, with their sizes and options, unsure marks and the menu's add-on groups
+ * (`initialCsv` is the fallback for rows that carry only text). `language`: the page's language, which a name or description must be given in (the other language is optional).
+ * `cards`: one card per row instead of the table (the phone wizard). `onPending`: how many rows are in the list and not saved yet, each time that changes.
+ */
+type Props = { ctx: EditorContext; onSaved: () => void; onCancel: () => void; initialCsv?: string; initialRead?: MenuRead; language?: "en" | "ar"; cards?: boolean; onPending?: (rows: number) => void };
 type PhotoItem = { file: File; name: string } & PhotoPick;
 
 function downloadFile(file: Blob, name: string) {
@@ -30,11 +35,13 @@ function downloadFile(file: Blob, name: string) {
   URL.revokeObjectURL(url);
 }
 
-export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Props) {
+export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv, initialRead, language, cards = false, onPending }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [rows, setRows] = useState<ImportPreviewRow[]>([]);
+  /** The menu reading the rows came from; a chosen spreadsheet replaces the rows and so drops it. */
+  const [read, setRead] = useState<MenuRead | null>(initialRead ?? null);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [chooserIndex, setChooserIndex] = useState<number | null>(null);
   const [photoQuery, setPhotoQuery] = useState("");
@@ -44,10 +51,13 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Prop
   useEffect(() => {
     loadCatalog(ctx).then((loaded) => {
       setCatalog(loaded);
-      if (initialCsv?.trim()) setRows(previewImport(rowsFromCells(parseCsvCells(initialCsv)), loaded));
+      if (initialRead?.rows.length) setRows(previewRead(initialRead, loaded, language));
+      else if (initialCsv?.trim()) setRows(previewImport(rowsFromCells(parseCsvCells(initialCsv)), loaded, language));
     }).catch(() => setMessage(pick(ctx.locale, "The catalog could not be loaded.", "تعذر تحميل الكتالوج.")));
     // Load once per opened editor; each CSV read reloads the draft so its revision is current.
   }, []);
+  // Reported once the list could be built (or after a first row), so a catalog that failed to load leaves the reader's own count in charge.
+  useEffect(() => { if (catalog || rows.length) onPending?.(rows.length); }, [rows.length, catalog !== null]);
 
   async function readSheet(file: File) {
     setMessage("");
@@ -66,7 +76,8 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Prop
         : parseCsvCells(await file.text());
       const current = await loadCatalog(ctx);
       setCatalog(current);
-      setRows(previewImport(rowsFromCells(cells), current));
+      setRead(null);
+      setRows(previewImport(rowsFromCells(cells), current, language));
     } catch (error) {
       if (error instanceof SpreadsheetReadError) setMessage(pick(ctx.locale, error.en, error.ar));
       else setMessage(pick(ctx.locale, "The file could not be read.", "تعذر قراءة الملف."));
@@ -93,11 +104,19 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Prop
     }).finally(() => setBusy(false));
     const savedIds = new Set(run.saved.map((product) => product.id));
     setCatalog(current);
-    setRows(rows.filter((row) => !row.product || !savedIds.has(row.product.id)));
+    const remaining = rows.filter((row) => !row.product || !savedIds.has(row.product.id));
+    setRows(remaining);
     if (run.failure) {
       setMessage(pick(ctx.locale,
         `${run.saved.length} products imported. ${run.pending.length} rows were not saved and stay in the list: ${run.failure}`,
         `تم استيراد ${run.saved.length} منتج. لم يُحفظ ${run.pending.length} صف وما زال في القائمة: ${run.failure}`));
+      return;
+    }
+    // Rows that were not valid stay in the list, so the owner sees what was left out instead of moving on without it.
+    if (remaining.length) {
+      setMessage(pick(ctx.locale,
+        `${run.saved.length} products imported. ${remaining.length} rows need fixing and were not imported.`,
+        `تم استيراد ${run.saved.length} منتج. ${remaining.length} صف يحتاج إلى إصلاح ولم يُستورد.`));
       return;
     }
     setMessage(pick(ctx.locale, `${run.saved.length} products imported.`, `تم استيراد ${run.saved.length} منتج.`));
@@ -168,12 +187,21 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Prop
     const product = catalog?.products.find((entry) => entry.id === productId);
     return product ? product.title[ctx.locale] : null;
   };
-  const columns = rows[0] ? Object.keys(rows[0].values) : [];
+  const addOnsNote = () => {
+    if (!read?.addOns?.length || !rows.length) return "";
+    const items = rows.reduce((sum, row) => sum + (row.addOnsAttached > 0 ? 1 : 0), 0);
+    const left = unattachedAddOns(rows, read.addOns).length;
+    return [
+      items ? pick(ctx.locale, `${read.addOns.length - left} add-on groups from the menu's extras go on ${items} items.`, `${read.addOns.length - left} مجموعة إضافات من قسم الإضافات تُضاف إلى ${items} صنف.`) : "",
+      left ? pick(ctx.locale, `${left} add-on groups match no item and are left out.`, `${left} مجموعة إضافات لا تطابق أي صنف وتُترك.`) : "",
+    ].filter(Boolean).join(" ");
+  };
+  const addOnNote = addOnsNote();
   const assignedCount = photos.filter((photo) => photo.productId !== null).length;
   return <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 py-4">
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={() => void downloadTemplate("xlsx")}><Download />{pick(ctx.locale, "Template (.xlsx)", "النموذج (.xlsx)")}</Button>
-      <Button type="button" variant="outline" onClick={() => void downloadTemplate("csv")}><Download />{pick(ctx.locale, "Template (.csv)", "النموذج (.csv)")}</Button>
+      <Button type="button" variant="outline" onClick={() => void downloadTemplate("xlsx")}><Download /><span>{pick(ctx.locale, "Template", "النموذج")} <bdi dir="ltr">(.xlsx)</bdi></span></Button>
+      <Button type="button" variant="outline" onClick={() => void downloadTemplate("csv")}><Download /><span>{pick(ctx.locale, "Template", "النموذج")} <bdi dir="ltr">(.csv)</bdi></span></Button>
       <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}><Upload />{pick(ctx.locale, "Choose spreadsheet", "اختيار ملف الجدول")}</Button>
       <Input ref={input} className="hidden" type="file" accept=".xlsx,.csv,.xls,text/csv" onChange={(event) => {
         const file = event.currentTarget.files?.[0];
@@ -182,21 +210,8 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Prop
       }} />
     </div>
 
-    {rows.length > 0 && <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full text-sm">
-        <thead><tr>{["#", ...columns, pick(ctx.locale, "Status", "الحالة")].map((head) => <th className="border-b px-2 py-2 text-start" key={head}>{head}</th>)}</tr></thead>
-        <tbody>{rows.map((row) => <tr key={row.row}>
-          <td className="px-2 py-2">{row.row}</td>
-          {columns.map((key) => {
-            const error = row.errors.find((entry) => entry.column === key);
-            return <td className="px-2 py-2" key={key}>{row.values[key as keyof typeof row.values]}
-              {error && <span className="block text-xs text-destructive">{pick(ctx.locale, error.message.en, error.message.ar)}</span>}
-            </td>;
-          })}
-          <td className="px-2 py-2">{row.errors.length ? pick(ctx.locale, "Fix row", "أصلح الصف") : pick(ctx.locale, "Ready", "جاهز")}</td>
-        </tr>)}</tbody>
-      </table>
-    </div>}
+    <ImportPreview rows={rows} locale={ctx.locale} cards={cards} />
+    {addOnNote && <p role="status" className="text-sm text-muted-foreground">{addOnNote}</p>}
     {rows.length > 0 && <div className="flex justify-end gap-2">
       <Button type="button" disabled={busy || !rows.some((row) => row.product)} onClick={() => void importRows()}>{pick(ctx.locale, "Import valid rows", "استيراد الصفوف الصحيحة")}</Button>
     </div>}

@@ -83,13 +83,28 @@ export function duplicateProduct(product: CatalogProduct, ids = new Set<string>(
   };
 }
 
-export function validateCatalogDraft(draft: CatalogDraft, locale: Locale): Record<string, string> {
+/** The page's own language from its draft (the profile-view section's `language`), or undefined when the draft does not say. */
+export function pageLanguageOfDraft(draft: { sections?: Array<{ kind?: string; content?: { language?: unknown } }> } | null | undefined): Locale | undefined {
+  const language = draft?.sections?.find((section) => section.kind === "profile-view")?.content?.language;
+  return language === "ar" || language === "en" ? language : undefined;
+}
+
+/**
+ * The server's rule (domain/catalog-validation.ts): the page's language title is required, the other language is optional. `pageLanguage` is the page's language;
+ * when the screen does not know it, at least one title is required (an item with none is refused whichever language the page has).
+ */
+export function validateCatalogDraft(draft: CatalogDraft, locale: Locale, pageLanguage?: Locale): Record<string, string> {
   const errors: Record<string, string> = {};
   draft.products.forEach((product) => {
     // Items made in the page editor may have no title in the other language (filledText drops a blank one): read it as
-    // empty so the box asks for it, instead of throwing (e2e Dec 15: .trim() of a missing Arabic title blanked the Products screen).
-    if (!product.title.en?.trim()) errors[`${product.id}:title.en`] = locale === "en" ? "English title is required." : "العنوان بالإنجليزية مطلوب.";
-    if (!product.title.ar?.trim()) errors[`${product.id}:title.ar`] = locale === "en" ? "Arabic title is required." : "العنوان بالعربية مطلوب.";
+    // empty so a missing one is not an error unless the page needs it (e2e Dec 15: .trim() of a missing Arabic title blanked the Products screen).
+    const filled = { en: Boolean(product.title.en?.trim()), ar: Boolean(product.title.ar?.trim()) };
+    if (pageLanguage) {
+      if (!filled[pageLanguage]) errors[`${product.id}:title.${pageLanguage}`] = pageLanguage === "en" ? (locale === "en" ? "English title is required." : "العنوان بالإنجليزية مطلوب.") : (locale === "en" ? "Arabic title is required." : "العنوان بالعربية مطلوب.");
+    } else if (!filled.en && !filled.ar) {
+      const message = locale === "en" ? "Enter a title in English or Arabic." : "أدخل عنوانًا بالإنجليزية أو بالعربية.";
+      errors[`${product.id}:title.en`] = message; errors[`${product.id}:title.ar`] = message;
+    }
     if (product.priceMinor !== null && (!Number.isInteger(product.priceMinor) || product.priceMinor < 0)) {
       errors[`${product.id}:priceMinor`] = locale === "en" ? "Price must be at least 0." : "يجب ألا يقل السعر عن 0.";
     }

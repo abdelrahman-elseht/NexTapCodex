@@ -22,7 +22,7 @@ export function validateCatalogInputForLanguage(
   const categoryIds = new Set<string>();
   for (const category of categories) {
     if (!category.id.trim() || categoryIds.has(category.id)) throw new DomainError("invalid_catalog_category", 400);
-    validateLocalized(category.title, language, "invalid_catalog_localized_text", 200);
+    validateCatalogTitle(category.title, language);
     if (category.imageAssetId !== undefined && category.imageAssetId !== null &&
       (typeof category.imageAssetId !== "string" || !category.imageAssetId.trim() || category.imageAssetId.length > MEDIA_ASSET_ID_MAX_LENGTH)) {
       throw new DomainError("invalid_catalog_media", 400);
@@ -36,12 +36,8 @@ export function validateCatalogInputForLanguage(
     if (product.priceMinor !== null && (!Number.isSafeInteger(product.priceMinor) || product.priceMinor < 0)) {
       throw new DomainError("invalid_catalog_price", 400);
     }
-    validateLocalized(product.title, language, "invalid_catalog_localized_text", 200);
-    if (product.description !== undefined && (Object.keys(product.description).some((key) => key !== "en" && key !== "ar") ||
-      Object.keys(product.description).length > 0 && !product.description[language]?.trim() ||
-      Object.values(product.description).some((description) => typeof description !== "string" || !description.trim() || description.length > 2000))) {
-      throw new DomainError("invalid_catalog_description", 400);
-    }
+    validateCatalogTitle(product.title, language);
+    if (product.description !== undefined) validateCatalogDescription(product.description, language);
     validateOptions(product.options, language);
     validateDetails(product.details, language);
     validateStatusLabels(product.statusLabels ?? {});
@@ -54,6 +50,20 @@ export function validateCatalogInputForLanguage(
     }
     ids.add(product.id);
     codes.add(product.productCode);
+  }
+}
+
+/** A product or category title: the page's language is required, the other is optional, each non-blank and within 200 characters. Throws `invalid_catalog_localized_text`. */
+export function validateCatalogTitle(title: Record<string, string>, language: "en" | "ar"): void {
+  validateLocalized(title, language, "invalid_catalog_localized_text", 200);
+}
+
+/** A product description: only en and ar keys, the page's language present when any is, each non-blank and within 2000 characters. Throws `invalid_catalog_description`. */
+export function validateCatalogDescription(description: Record<string, string>, language: "en" | "ar"): void {
+  if (Object.keys(description).some((key) => key !== "en" && key !== "ar") ||
+    Object.keys(description).length > 0 && !description[language]?.trim() ||
+    Object.values(description).some((text) => typeof text !== "string" || !text.trim() || text.length > 2000)) {
+    throw new DomainError("invalid_catalog_description", 400);
   }
 }
 

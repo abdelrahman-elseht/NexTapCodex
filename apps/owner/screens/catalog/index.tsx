@@ -9,7 +9,7 @@ import { asError, Frame, labels, PageHeader } from "../../ui";
 import { FeatureGate } from "../../plan-features";
 import type { ContextProps } from "../../types";
 import { CategoriesPanel } from "./categories-panel";
-import { addSuggestedFieldRequest, duplicateProduct, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
+import { addSuggestedFieldRequest, duplicateProduct, parseCatalogPriceMinor, reorder, saveCatalogDraftRequest, pageLanguageOfDraft, validateCatalogDraft, validateOwnerCatalog, type CatalogDraft, type CatalogProduct, type CustomField, type Locale, type OptionGroup } from "./catalog-model";
 import { ProductCard } from "./product-card";
 import { SuggestedFields, type FieldSuggestion } from "./suggested-fields";
 import { decimalText } from "@/apps/owner/number-text";
@@ -29,6 +29,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [definitions, setDefinitions] = useState<Definitions>(emptyDefinitions);
   const [suggestions, setSuggestions] = useState<FieldSuggestion[]>([]);
+  const [pageLanguage, setPageLanguage] = useState<Locale | undefined>(undefined);
   const [newProduct, setNewProduct] = useState({ code: "", titleEn: "", titleAr: "", price: "", categoryId: "" });
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,10 +43,10 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
       const [value, defs, page, presetList] = await Promise.all([
         ownerGet<CatalogResponse>(businessId, pageId, "/catalog"),
         ownerGet<Definitions>(businessId, pageId, "/catalog/definitions"),
-        ownerGet<{ businessTypePresetId?: string }>(businessId, pageId, "/draft"),
+        ownerGet<{ businessTypePresetId?: string; sections?: Array<{ kind?: string; content?: { language?: unknown } }> }>(businessId, pageId, "/draft"),
         ownerBusinessRequest<{ presets: Array<{ id: string; fieldSuggestions: FieldSuggestion[] }> }>(businessId, "/business-type-presets"),
       ]);
-      setCatalog(value); setDefinitions(defs);
+      setCatalog(value); setDefinitions(defs); setPageLanguage(pageLanguageOfDraft(page));
       setSuggestions(presetList.presets.find((preset) => preset.id === page.businessTypePresetId)?.fieldSuggestions ?? []);
     } catch (reason) { setError(asError(reason)); }
     finally { setLoading(false); }
@@ -59,7 +60,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
   }
 
   async function saveDraft(next: CatalogResponse, focusProductId?: string): Promise<boolean> {
-    const issues = validateCatalogDraft(next, locale);
+    const issues = validateCatalogDraft(next, locale, pageLanguage);
     setValidationErrors(issues);
     if (Object.keys(issues).length) return false;
     const invalidCustomField = validateOwnerCatalog(next, definitions, locale);
@@ -111,7 +112,7 @@ function CatalogEditor({ businessId, pageId, locale }: ContextProps) {
           onChange={(updated) => setCatalog((current) => {
             if (!current) return current;
             const next = { ...current, products: current.products.map((item) => item.id === updated.id ? updated : item) };
-            setValidationErrors(validateCatalogDraft(next, locale));
+            setValidationErrors(validateCatalogDraft(next, locale, pageLanguage));
             return next;
           })}
           onSave={() => void saveDraft(catalog!, product.id)}

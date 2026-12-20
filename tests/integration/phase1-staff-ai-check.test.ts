@@ -94,10 +94,10 @@ describe("staff AI check", () => {
     expect(result.voice.gated).toMatchObject({ guard: { decided: true, optionId: "normal" }, intent: { decided: true, optionId: "sold_out" }, item: { decided: true, optionId: "item:2" } });
     expect(JSON.stringify(calls[0]?.state)).toContain('"format":"ogg"');
     expect(result.menu.rows).toEqual([expect.objectContaining({ "name AR": "لاتيه", price: "75", unsure: [] })]);
-    expect(calls.map((call) => call.model)).toEqual(["liquid/d1.3-ultra", "liquid/d1.3-ultra", "z-ai/glm-5.3-flash", "liquid/d1.3-ultra"]);
+    expect(calls.map((call) => call.model)).toEqual(["liquid/d1.3-ultra", "liquid/d1.3-ultra", "z-ai/glm-5.3-flash", "liquid/d1.3-ultra", "z-ai/glm-5.3-flash", "z-ai/glm-5.3-flash"]);
     expect(calls.filter((call) => call.model === "z-ai/glm-5.3-flash").every((call) => (call.usage as { include?: boolean })?.include === true)).toBe(true);
-    expect(result.usage).toHaveLength(4);
-    expect(result.totalCostUsd).toBe(0.0004);
+    expect(result.usage).toHaveLength(8);
+    expect(result.totalCostUsd).toBe(0.0006);
   });
 
   it("still lets GLM read a photo d1 is unsure of, marked, and shows d1's own answers", async () => {
