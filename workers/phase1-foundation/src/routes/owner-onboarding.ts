@@ -1,10 +1,11 @@
 // Owns the owner app's AI onboarding routes (tiers 3 and 4): the menu reader (photos and a PDF's text into rows for the
-// existing CSV importer, nothing saved) and the brand assistant (tone, templates, palettes, buttons, services, short copy
-// as suggestions, nothing applied). Excludes the pipelines (src/onboarding) and saving (the importer and page editor).
+// existing CSV importer, nothing saved) and the brand assistant (page fields for the About, buttons and service cards, templates, palettes,
+// order types and the Wi-Fi quick action as suggestions checked by the page's validators, nothing applied). Excludes the pipelines (src/onboarding) and saving (the importer and page editor).
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { getBusinessEntitlements } from "../domain/entitlements";
+import { getBusinessEntitlements, getEntitlements } from "../domain/entitlements";
+import { getBusinessTypePreset } from "../domain/profile-presentation";
 import { getCatalog } from "../domain/catalog";
 import { listProfilePalettes } from "../domain/palettes";
 import { DomainError } from "../domain/errors";
@@ -59,6 +60,11 @@ router.post(owner + "/menu", async (context) => {
   return context.json(result);
 });
 
+/** The page's own language in the draft (`language`), "en" when the draft has none or is unreadable. */
+function pageLanguageOf(content: string | null): "ar" | "en" {
+  try { return (JSON.parse(content ?? "{}") as { language?: unknown }).language === "ar" ? "ar" : "en"; } catch { return "en"; }
+}
+
 router.post(owner + "/brand", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");
   if (denied) return denied;
@@ -66,11 +72,15 @@ router.post(owner + "/brand", async (context) => {
   const body = await input(context, z.object({ images: z.array(image).max(6).default([]), texts: z.array(z.string().max(2000)).max(3).default([]),
     links: z.array(z.string().max(300)).max(10).default([]), batch: z.boolean().default(true) }).strict());
   const businessId = context.req.param("businessId") ?? "";
-  const business = await context.env.DB.prepare("SELECT name FROM businesses WHERE id=?").bind(businessId).first<{ name: string }>();
+  const page = await context.env.DB.prepare(`SELECT b.name AS name, b.plan_tier AS planTier, p.business_type_preset_id AS presetId, s.content_json AS content
+    FROM business_pages p JOIN businesses b ON b.id=p.business_id LEFT JOIN page_sections s ON s.page_id=p.id AND s.section_kind='profile-view'
+    WHERE p.id=? AND p.business_id=? AND p.deleted_at IS NULL`).bind(context.req.param("pageId") ?? "", businessId)
+    .first<{ name: string; planTier: string | null; presetId: string | null; content: string | null }>();
+  if (!page) throw new DomainError("page_not_found", 404);
   const palettes = (await listProfilePalettes(context.env.DB, true)).map((palette) => ({ id: palette.id, nameEn: palette.nameEn, primary: palette.primaryColor, secondary: palette.secondaryColor }));
   try {
-    return context.json(await suggestBrand(onboardingModelsFactory.make(context.env), { businessName: business?.name ?? "", batch: body.batch, links: body.links,
-      texts: body.texts, palettes, images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
+    return context.json(await suggestBrand(onboardingModelsFactory.make(context.env), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), batch: body.batch, links: body.links,
+      preset: getBusinessTypePreset(page.presetId), cartEntitled: getEntitlements(page.planTier).cart, texts: body.texts, palettes, images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
   } catch (error) {
     if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
     throw error;

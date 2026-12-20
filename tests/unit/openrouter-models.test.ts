@@ -115,6 +115,28 @@ describe("OpenRouter models", () => {
       .toEqual({ nameAr: "حمص شام", nameEn: undefined, priceMinor: 4000 });
   });
 
+  it("reads the brand writer's About and service cards per language, in the language's own script, for the listed services only", async () => {
+    const input = { businessName: "Northside", tone: "friendly", languages: ["ar", "en"] as Array<"ar" | "en">, amenities: ["free Wi-Fi"], ownerText: ["bio"],
+      services: [{ id: "events", name: "events" }], limits: { aboutHeading: 40, aboutBody: 500, serviceTitle: 32, serviceDescription: 125, actionLabel: 18 } };
+    const { calls, env } = fakeApi({ about: { ar: { heading: "عن المكان", body: "مكان هادئ" }, en: { heading: "—", body: "A quiet place" }, fr: { body: "x" } },
+      services: [{ id: "events", ar: { title: "Live", description: "وصف", actionLabel: "احجز" }, en: { title: "Live nights", description: "Music", actionLabel: "Book" } },
+        { id: "invented", en: { title: "Pool", description: "Swim" } }] });
+    const copy = await openRouterTextModel(env).writeBrandCopy(input, { batch: true });
+    expect(copy).toEqual({ about: { ar: { heading: "عن المكان", body: "مكان هادئ" }, en: { body: "A quiet place" } },
+      services: [{ id: "events", ar: { description: "وصف", actionLabel: "احجز" }, en: { title: "Live nights", description: "Music", actionLabel: "Book" } }] });
+    expect(JSON.stringify(calls[0]?.body)).toContain("under 500 characters");
+    expect(JSON.stringify(calls[0]?.body)).toMatch(/Add no adjectives[^"]*no free/);
+    // GLM's reasoning is mandatory and counts inside max_tokens: low effort and room for it, or the answer is cut off empty (live 2026-12-20)
+    expect(calls[0]?.body).toMatchObject({ max_tokens: 3000, reasoning: { effort: "low" } });
+  });
+
+  it("records a metered error when the brand writer's answer holds no usable text", async () => {
+    const usage: UsageEntry[] = [];
+    const input = { businessName: "N", tone: "friendly", languages: ["ar"] as Array<"ar" | "en">, amenities: [], ownerText: ["x"], services: [], limits: { aboutHeading: 40, aboutBody: 500, serviceTitle: 32, serviceDescription: 125, actionLabel: 18 } };
+    expect(await openRouterTextModel(fakeApi("{}").env, { record: (entry) => usage.push(entry) }).writeBrandCopy(input, { batch: false })).toEqual({});
+    expect(usage.at(-1)?.error).toMatch(/brand copy/);
+  });
+
   it("meters the bot's models: one decision call is one logged entry with the business id and no message text", async () => {
     const { env } = fakeApi(null, 200, { q0: { type: "choice", choice: "o0", probabilities: { o0: 0.9, o1: 0.1 } } });
     const lines: string[] = [];

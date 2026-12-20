@@ -226,11 +226,11 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 
 ## Brand copy is effectively never generated
 
-- **Status:** Open (verified with live models 2026-12-20; not fixed).
+- **Status:** Reworked 2026-12-20 (not yet re-checked with live models).
 - **Symptom:** Brand suggestions return no copy in practice. `writeBrandCopy` is not reached for most real inputs.
 - **Verified findings:** `suggestBrand` (`onboarding/brand.ts`) calls `writeBrandCopy` only when the tone is decided. The tone is decided only when the gate passes at `GATE_MIN_CONFIDENCE` 0.85 with a `GATE_MIN_MARGIN` 0.2 lead (`bot/models.ts`). With live d1, text-only input gave "friendly" at 0.583. Averaging across inputs (`combine`) dilutes it further: a menu photo was voted "traditional", and language went from 0.96 to undecided in a combined run. `writeBrandCopy` (`bot/openrouter.ts`) works when called directly.
-- **Next step:** Not changed. Decide how brand tone should be gated before copy is written, then re-run the live check.
-- **Regression guard:** Pending: a test of `suggestBrand` with model answers shaped like the live results, asserting copy is produced when the inputs agree.
+- **Next step:** Re-run the live check. The brand step no longer waits for a decided tone (the likeliest tone, else `friendly`, is used and `tone` is listed in `unsure`), text-only tone, language, call to action and contact use a looser gate, and a one-choice question is averaged only over the inputs that can show it (menu photos are left out). The writer now writes the About and service cards from decided facts and the owner's text.
+- **Regression guard:** `tests/integration/phase1-ai-onboarding.test.ts` (menu photo ignored, text-only gate, per-input questions).
 
 ## d1 image-cost estimate overcounts, so imageIgnored is a false positive
 
