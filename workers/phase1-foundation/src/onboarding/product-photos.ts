@@ -83,9 +83,10 @@ export async function matchProductPhotos(models: { decision: DecisionModel }, in
       if (!(error instanceof ModelUnavailableError)) throw error;
       modelDown = true; finish("unsure"); continue;
     }
-    // Refused only when a bad guard option passed the gate; an unsure guard leaves the photo unsure and unmatched.
+    // Refused only when a bad guard option passed the gate. An unsure guard is still used (section 0.3, as for brand inputs): a plain food photo holds no
+    // text, so live d1 answers "unclear" 0.4 to 0.7 on most of them, and the owner's own photo only ever gets a closed choice the owner confirms.
     const guard = guardVerdict(imageGuardQuestion, answers.find((answer) => answer.questionId === imageGuardQuestion.id), "clean");
-    if (guard.verdict !== "ok") { finish(guard.verdict === "refused" ? "refused" : "unsure"); continue; }
+    if (guard.verdict === "refused") { finish("refused"); continue; }
     const kind = decided(answers, imageKindQuestion);
     if (!kind.decided) { finish("unsure"); continue; }
     const shows = kind.optionId as PhotoKind;

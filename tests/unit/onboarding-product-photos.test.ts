@@ -62,6 +62,16 @@ describe("product photos against the saved catalog", () => {
     expect(result.reviewed).toBe(false);
   });
 
+  it("still matches a food photo whose guard is unsure (live d1 answers `unclear` 0.4 to 0.7 on a plain photo with no text), and refuses only a confident bad guard", async () => {
+    const category: LoadedTarget = { kind: "catalog", categoryId: "bakery", menu: { items: items.filter((item) => item.sectionIds[0] === "bakery"), sections: [] } };
+    const target = { kind: "catalog" as const, categoryId: "bakery" };
+    const plain = (guard: ClosedAnswer) => [guard, answer("kind", ["drink", 0.93]), answer("quality", ["clear", 0.95]), answer("item", ["item:b25", 0.93])];
+    const photoOf = async (script: ClosedAnswer[]) => (await run(() => script, category, [photo("p")], target)).result.photos[0];
+    expect(await photoOf(plain(answer("guard", ["unclear", 0.57], ["clean", 0.36])))).toMatchObject({ status: "ok", match: "auto", itemId: "b25" });
+    expect(await photoOf(plain(answer("guard", ["clean", 0.39], ["unclear", 0.34], ["unrelated", 0.24])))).toMatchObject({ status: "ok", match: "auto", itemId: "b25" });
+    expect(await photoOf(plain(answer("guard", ["instructions", 0.95])))).toMatchObject({ status: "refused", match: "none" });
+  });
+
   it("reads what a photo shows at the looser kind gate (live d1: 0.72 to 0.90 on real photos), while the item still needs the default gate to match automatically", async () => {
     const category: LoadedTarget = { kind: "catalog", categoryId: "bakery", menu: { items: items.filter((item) => item.sectionIds[0] === "bakery"), sections: [] } };
     const target = { kind: "catalog" as const, categoryId: "bakery" };
