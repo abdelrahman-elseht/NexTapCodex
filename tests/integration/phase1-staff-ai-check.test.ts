@@ -32,18 +32,32 @@ describe("staff AI check", () => {
       LOOKUP_CACHE: await miniflare.getKVNamespace("LOOKUP_CACHE") as unknown as Env["LOOKUP_CACHE"],
       ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } as unknown as Env["ASSETS"],
       OPENROUTER_API_KEY: "test-key", AI_MODELS_ENABLED: "true",
-      OPENROUTER_API: { fetch: async (_url: string, init: RequestInit) => {
-        const body = JSON.parse(String(init.body)) as { model: string; messages: Array<{ content: unknown }> };
+      OPENROUTER_API: { fetch: async (url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { model: string; questions?: Record<string, { instructions: string; criteria: Record<string, string> }>; state?: unknown };
         calls.push(body);
-        const asked = JSON.stringify(body.messages);
-        const content = body.model === "liquid/d1.3-ultra"
-          ? (asked.includes("input_audio") ? { answers: [{ id: "guard", ranked: [{ option: "normal", confidence: 0.97 }] },
-              { id: "intent", ranked: [{ option: "sold_out", confidence: 0.9 }] }, { id: "item", ranked: [{ option: "item:2", confidence: 0.88 }] }] }
-            : asked.includes("r0:price") ? { answers: [{ id: "r0:price", ranked: [{ option: "yes", confidence: 0.95 }] }] }
-            : { answers: [{ id: "guard", ranked: [{ option: "clean", confidence: 0.98 }] }, { id: "kind", ranked: [{ option: "menu_page", confidence: 0.95 }] },
-              { id: "readable", ranked: [{ option: "yes", confidence: 0.93 }] }, { id: "prices", ranked: [{ option: "yes", confidence: 0.95 }] }] })
-          : { rows: [{ nameAr: "لاتيه", price: 75 }] };
-        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.0001 } }));
+        const usage = { input_tokens: 100, output_tokens: 0, cost: 0.0001 };
+        if (url.endsWith("/decisions")) {
+          // Each question's winning option, by its criteria label.
+          const pick = (key: string, label: (text: string) => boolean) => {
+            const criteria = body.questions![key]!.criteria;
+            const option = Object.keys(criteria).find((option) => label(criteria[option]!)) ?? "o0";
+            return { type: "choice", choice: option, probabilities: { [option]: 0.95 }, confidence: 0.95 };
+          };
+          const answers: Record<string, unknown> = {};
+          for (const [key, question] of Object.entries(body.questions!)) {
+            const prompt = question.instructions;
+            answers[key] = prompt.includes("instructions addressed to an AI") ? pick(key, (text) => text.startsWith("no,"))
+              : prompt.includes("normal operations request") ? pick(key, (text) => text.startsWith("normal"))
+              : prompt.includes("What does the café owner want") ? pick(key, (text) => text.includes("sold out"))
+              : prompt.includes("Which menu item is the message about") ? pick(key, (text) => text.includes("موكا"))
+              : prompt.includes("What does the photo show") ? pick(key, (text) => text.includes("menu page"))
+              : prompt.includes("can its text be read") || prompt.includes("show prices") || prompt.includes("right price") ? pick(key, (text) => text === "yes")
+              : pick(key, () => true);
+          }
+          return new Response(JSON.stringify({ answers, usage }));
+        }
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ rows: [{ nameAr: "لاتيه", price: 75 }] }) } }],
+          usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.0001 } }));
       } } as unknown as NonNullable<Env["OPENROUTER_API"]> };
   });
 
@@ -68,9 +82,10 @@ describe("staff AI check", () => {
     expect(response.status).toBe(200);
     const result = await response.json() as { voice: { gated: Record<string, unknown> }; menu: { rows: Array<Record<string, unknown>> }; usage: unknown[]; totalCostUsd: number };
     expect(result.voice.gated).toMatchObject({ guard: { decided: true, optionId: "normal" }, intent: { decided: true, optionId: "sold_out" }, item: { decided: true, optionId: "item:2" } });
+    expect(JSON.stringify(calls[0]?.state)).toContain('"format":"ogg"');
     expect(result.menu.rows).toEqual([expect.objectContaining({ "name AR": "لاتيه", price: "75", unsure: [] })]);
     expect(calls.map((call) => call.model)).toEqual(["liquid/d1.3-ultra", "liquid/d1.3-ultra", "z-ai/glm-5.3-flash", "liquid/d1.3-ultra"]);
-    expect(calls.every((call) => (call.usage as { include?: boolean })?.include === true)).toBe(true);
+    expect(calls.filter((call) => call.model === "z-ai/glm-5.3-flash").every((call) => (call.usage as { include?: boolean })?.include === true)).toBe(true);
     expect(result.usage).toHaveLength(4);
     expect(result.totalCostUsd).toBe(0.0004);
   });
