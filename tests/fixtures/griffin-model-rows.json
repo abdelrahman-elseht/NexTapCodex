@@ -1,0 +1,272 @@
+{
+ "notes": [
+  "Rows shaped like the vision model output (RawMenuRow: priceMinor in piastres, sizes, section) for the screenshots of the trimmed truth, with the mistakes a reader makes: app chrome, a NEW badge, an overlap repeat, a missing heading, split/duplicated/compound sizes, one price slip."
+ ],
+ "screenshots": [
+  {
+   "id": "b92c5a4b-image.png",
+   "rows": [
+    {
+     "nameEn": "5:06"
+    },
+    {
+     "section": "Speciality Coffee",
+     "nameEn": "V60",
+     "priceMinor": 11999
+    },
+    {
+     "section": "Speciality Coffee",
+     "nameEn": "COLD BREW",
+     "priceMinor": 7499
+    },
+    {
+     "section": "Speciality Coffee / Cortado Coffee",
+     "nameEn": "CLASSIC CORTO",
+     "priceMinor": 7999
+    },
+    {
+     "section": "Speciality Coffee / Cortado Coffee",
+     "nameEn": "CARAMEL CORTO",
+     "priceMinor": 8499
+    },
+    {
+     "section": "Speciality Coffee / Cortado Coffee",
+     "nameEn": "MOCHA CORTO",
+     "priceMinor": 84999
+    },
+    {
+     "section": "Hot Chocolate",
+     "nameEn": "HOT CHOCOLATE",
+     "priceMinor": 9999
+    },
+    {
+     "section": "Hot Chocolate",
+     "nameEn": "ORANGE HOT CHOCOLATE",
+     "priceMinor": 11999
+    },
+    {
+     "nameEn": "11 of 20"
+    }
+   ]
+  },
+  {
+   "id": "5ed0d58c-image.png",
+   "rows": [
+    {
+     "section": "Coffee Drinks",
+     "nameEn": "TURKISH COFFEE",
+     "sizes": [
+      {
+       "label": "S",
+       "priceMinor": 4999
+      },
+      {
+       "label": "D",
+       "priceMinor": 6499
+      }
+     ],
+     "priceMinor": 4999
+    },
+    {
+     "section": "Coffee Drinks",
+     "nameEn": "FRENCH COFFEE (S)",
+     "priceMinor": 6999
+    },
+    {
+     "section": "Coffee Drinks",
+     "nameEn": "FRENCH COFFEE (D)",
+     "priceMinor": 7999
+    },
+    {
+     "section": "Coffee Drinks",
+     "nameEn": "ESPRESSO",
+     "sizes": [
+      {
+       "label": "S",
+       "priceMinor": 4999
+      },
+      {
+       "label": "D",
+       "priceMinor": 6499
+      }
+     ],
+     "priceMinor": 4999
+    },
+    {
+     "section": "Coffee Drinks",
+     "nameEn": "CONPANA",
+     "priceMinor": 7499,
+     "sizes": [
+      {
+       "label": "S",
+       "priceMinor": 7499
+      },
+      {
+       "label": "D",
+       "priceMinor": 7499
+      }
+     ]
+    },
+    {
+     "section": "Coffee Drinks",
+     "nameEn": "AFFOGATO",
+     "priceMinor": 6999
+    },
+    {
+     "section": "Coffee Drinks",
+     "nameEn": "CAPPUCCINO",
+     "priceMinor": 9499,
+     "sizes": [
+      {
+       "label": "S/D",
+       "priceMinor": 9499
+      }
+     ]
+    },
+    {
+     "section": "Extras",
+     "nameEn": "EXTRA MOZZARELLA",
+     "priceMinor": 2499
+    },
+    {
+     "section": "Extras",
+     "nameEn": "GREEN SALAD",
+     "priceMinor": 7499
+    },
+    {
+     "section": "Extras",
+     "nameEn": "CHEESE SAUCE",
+     "priceMinor": 2999
+    },
+    {
+     "section": "Extras",
+     "nameEn": "EXTRA PASTRAMI",
+     "priceMinor": 2999
+    },
+    {
+     "section": "Extras",
+     "nameEn": "EXTRA TOAST",
+     "priceMinor": 1499
+    },
+    {
+     "section": "Extras",
+     "nameEn": "WEDGES POTATOES",
+     "priceMinor": 4999
+    },
+    {
+     "section": "Extras",
+     "nameEn": "FRENCH FRIES",
+     "priceMinor": 4999
+    },
+    {
+     "nameEn": "Ask Gemini"
+    }
+   ]
+  },
+  {
+   "id": "b73767fc-image.png",
+   "rows": [
+    {
+     "section": "Sourdough",
+     "nameEn": "PASTRAMI SCRAMBLE SOURDOUGH",
+     "priceMinor": 18000
+    },
+    {
+     "section": "Sourdough",
+     "nameEn": "OLIVE CHEESE SOURDOUGH",
+     "priceMinor": 20000
+    },
+    {
+     "section": "Breakfast",
+     "nameEn": "CLASSIC OMELETTE",
+     "priceMinor": 14999
+    },
+    {
+     "section": "Breakfast",
+     "nameEn": "JAPANESE BREAKFAST",
+     "priceMinor": 17999
+    }
+   ]
+  },
+  {
+   "id": "420321f8-image.png",
+   "rows": [
+    {
+     "nameEn": "JAPANESE BREAKFAST",
+     "priceMinor": 17999
+    },
+    {
+     "nameEn": "CHEESY OMELETTE",
+     "priceMinor": 18999
+    },
+    {
+     "nameEn": "CHEESE PLATTER",
+     "priceMinor": 18999
+    },
+    {
+     "section": "Club Sandwiches",
+     "nameEn": "CROQUE MADAME",
+     "priceMinor": 13999
+    },
+    {
+     "section": "Club Sandwiches",
+     "nameEn": "SMOKED ROCKET CLUB",
+     "priceMinor": 14499
+    }
+   ]
+  },
+  {
+   "id": "d1e5ea11-image.png",
+   "rows": [
+    {
+     "section": "Matcha & Soft Drinks",
+     "nameEn": "NEWUBE MATCHA",
+     "priceMinor": 12499
+    },
+    {
+     "section": "Crepe",
+     "nameEn": "FETTUCCINE PISTACHIO",
+     "priceMinor": 18444
+    },
+    {
+     "section": "Crepe",
+     "nameEn": "KONAFA PISTACHIO CREPE",
+     "priceMinor": 18499
+    },
+    {
+     "section": "Crepe",
+     "nameEn": "OREO SUCHI CREPE"
+    },
+    {
+     "nameEn": "Follow"
+    },
+    {
+     "nameEn": "Highlights"
+    },
+    {
+     "nameEn": "٢٣"
+    }
+   ]
+  },
+  {
+   "id": "c171d9c7-image.png",
+   "rows": [
+    {
+     "section": "Cold Drinks / Mojito",
+     "nameEn": "MINT MOJITO",
+     "priceMinor": 9999
+    },
+    {
+     "section": "Cold Drinks / Mojito",
+     "nameEn": "NEW COCONUT STRAWBERRY MOJITO",
+     "priceMinor": 11999
+    },
+    {
+     "section": "Cold Drinks / Mojito",
+     "nameEn": "APPLE CEDAR MOJITO",
+     "priceMinor": 11999
+    }
+   ]
+  }
+ ]
+}

@@ -86,7 +86,7 @@ export async function runOnboardingTrial(env: Env, models: OnboardingModels, inp
     });
     if (read) {
       result.menu = { images: read.images, rows: read.rows.length };
-      catalog = catalogFromRows(read.rows, input.language, token);
+      catalog = catalogFromRows(read.rows, input.language, token, read.addOns);
       result.catalog = { ...catalog, products: catalog.products.length, categories: catalog.categories.length };
     }
   }

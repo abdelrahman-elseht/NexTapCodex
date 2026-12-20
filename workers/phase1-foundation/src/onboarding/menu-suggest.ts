@@ -8,7 +8,7 @@
 // (a fresh id per product) and saves through the catalog draft. Excludes reading the menu (menu.ts) and the catalog rules (domain/catalog-validation.ts).
 import { z } from "zod";
 import type { DecisionModel } from "../bot/models";
-import type { CatalogLocalizedText, CatalogOptionGroup } from "../domain/catalog";
+import type { CatalogLocalizedText, CatalogOptionGroup, CatalogOptionValue } from "../domain/catalog";
 import { CATALOG_PRODUCT_LIMIT } from "../domain/catalog-limits";
 import { CATALOG_OPTIONS_MAX_BYTES, catalogOptionsBytes, validateOptions } from "../domain/catalog-validation";
 import { DomainError } from "../domain/errors";
@@ -19,6 +19,7 @@ import type { VisionTextModel } from "./models";
 export const ADD_ON_NOTE = { en: "Suggested, not on your menu", ar: "مقترح، مش على المنيو بتاعك" } as const;
 /** A request names up to the catalog's product limit of items in 30 sections (a read menu can hold more than a catalog's products): the guard is one call, the add-ons are asked in calls of 12 sections (what the writer takes), the descriptions in calls of 40 items. */
 const MAX_CATEGORIES = 30, MAX_GROUPS = 3, MAX_NAMES = 8, MAX_DESCRIPTION = 2000;
+export { MAX_NAMES as ADD_ON_MAX_NAMES };
 const SECTIONS_PER_ADD_ON_CALL = 12, ITEMS_PER_DESCRIPTION_CALL = 40, MAX_DESCRIBED = 300;
 
 const key = z.string().min(1).max(100);
@@ -54,8 +55,8 @@ function placement(items: readonly Item[], group: CatalogOptionGroup): { applyTo
   return { applyTo, tooBig };
 }
 
-/** A multi-select group of names, checked by the catalog's validators; null when it does not pass (or fewer than two names remain). */
-export function addOnGroup(id: string, title: CatalogLocalizedText, names: CatalogLocalizedText[], language: PageLanguage): CatalogOptionGroup | null {
+/** A multi-select group of names (or names with a printed price, `menu-extras.ts`), checked by the catalog's validators; null when it does not pass (or no name remains). */
+export function addOnGroup(id: string, title: CatalogLocalizedText, names: CatalogOptionValue[], language: PageLanguage): CatalogOptionGroup | null {
   const values = names.slice(0, MAX_NAMES);
   if (!title[language] || values.length < 1) return null;
   const group: CatalogOptionGroup = { id, title, values, selection: "multi", max: Math.min(values.length, 20) };

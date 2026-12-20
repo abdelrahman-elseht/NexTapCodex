@@ -2,7 +2,8 @@
 // "المشروبات الساخنة Hot Drinks", a reversed word order), and the rows of a page that carry none. This turns them into one name per
 // section, by fixed rules (no model): a heading is split into its Arabic and English parts by script, two headings are the same section
 // when their Arabic parts or their English parts match after folding case, diacritics, letter variants and word order, and a
-// row with no heading takes the heading of the row before it on the same photo. Pure. Excludes reading the rows (bot/openrouter-parse.ts)
+// row with no heading takes the heading of the row before it, also when that row is on the photo before (a menu runs on over several
+// screenshots; upload order). Pure. Excludes reading the rows (bot/openrouter-parse.ts)
 // and asking d1 which section a row belongs to (menu.ts).
 
 export interface SectionParts { ar: string; en: string }
@@ -22,11 +23,11 @@ export function sectionParts(heading: string): SectionParts {
 }
 
 const bareWords = (text: string) => text.replace(/[&/|\-–—·:,،+]+/g, " ").split(/\s+/).filter(Boolean);
-/** What two spellings of one Arabic or English heading share: no diacritics or tatweel, one form of alef, ya and ta marbuta, lower case, words in sorted order (an RTL heading often comes back reversed). */
-function foldKey(text: string): string {
-  return bareWords(text.normalize("NFKD").replace(/[\p{M}\u0640]/gu, "").toLowerCase()
-    .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")).sort().join(" ");
-}
+/** The words of a name with no diacritics or tatweel, one form of alef, ya and ta marbuta, lower case and no `& / | - :` marks, in printed order (menu-dedupe.ts compares item names with it). */
+export const foldWords = (text: string): string[] => bareWords(text.normalize("NFKD").replace(/[\p{M}\u0640]/gu, "").toLowerCase()
+  .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه"));
+/** What two spellings of one Arabic or English heading share: the folded words in sorted order (an RTL heading often comes back reversed). */
+const foldKey = (text: string): string => foldWords(text).sort().join(" ");
 
 interface Member { text: string; parts: SectionParts; known: boolean; count: number; both: boolean }
 
@@ -83,14 +84,14 @@ export function canonicalSections(headings: readonly string[], known: readonly s
 interface SectionedRow { row: { section?: string | undefined }; image?: object | undefined }
 
 /**
- * The rows of one read with one name for each section: a row with no heading takes the one of the row before it on the same photo
- * (reading order; the review still asks d1, which only a confident answer changes), then every heading is replaced by its canonical
- * name. Returns the rows and the sections in order of first use, the owner's own `known` ones first.
+ * The rows of one read with one name for each section: a row with no heading takes the one of the row before it (reading order, and on
+ * from the last row of the photo before, in upload order: a menu runs on over screenshots; a PDF's text and a photo do not carry into each
+ * other; the review still asks d1, which only a confident answer changes), then every heading is replaced by its canonical name. Returns the rows and the sections in order of first use, the owner's own `known` ones first.
  */
 export function normalizeSections<T extends SectionedRow>(raw: readonly T[], known: readonly string[]): { raw: T[]; sections: string[] } {
   let current: string | undefined, from: object | undefined;
   const headed = raw.map((entry) => {
-    if (entry.image !== from) { current = undefined; from = entry.image; }
+    if (entry.image !== from) { if (!entry.image || !from) current = undefined; from = entry.image; }
     if (entry.row.section) current = entry.row.section;
     return entry.row.section ?? current;
   });

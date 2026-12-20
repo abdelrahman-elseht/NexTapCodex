@@ -1,5 +1,5 @@
 // Covers the section names of a menu read (onboarding/section-names.ts): a bilingual heading is split by script, headings of one section merge when
-// their Arabic or English part matches after folding, the owner's own name wins, and a row with no heading takes the one before it on the same photo.
+// their Arabic or English part matches after folding, the owner's own name wins, and a row with no heading takes the one before it, on the same photo or the photo before.
 import { describe, expect, it } from "vitest";
 import { canonicalSections, normalizeSections, sectionParts } from "../../workers/phase1-foundation/src/onboarding/section-names";
 
@@ -26,12 +26,18 @@ describe("section names", () => {
     expect(names.get("المشروبات الساخنة Hot Drinks")).toBe("Hot Drinks");
   });
 
-  it("gives a row with no heading the heading of the row before it on the same photo only, and lists the sections in order", () => {
+  it("gives a row with no heading the heading of the row before it, from the photo before too (not from or into a PDF's text), and lists the sections in order", () => {
     const a = {}, b = {};
     const rows = [{ row: { section: "Hot Drinks" }, image: a }, { row: {}, image: a }, { row: { section: "المشروبات الباردة" }, image: a }, { row: {}, image: a },
       { row: {}, image: b }, { row: { section: "المشروبات الباردة Cold Drinks" }, image: b }, { row: {} }];
     const { raw, sections } = normalizeSections(rows, ["Desserts"]);
-    expect(raw.map((entry) => entry.row.section)).toEqual(["Hot Drinks", "Hot Drinks", "المشروبات الباردة Cold Drinks", "المشروبات الباردة Cold Drinks", undefined, "المشروبات الباردة Cold Drinks", undefined]);
+    expect(raw.map((entry) => entry.row.section)).toEqual(["Hot Drinks", "Hot Drinks", "المشروبات الباردة Cold Drinks", "المشروبات الباردة Cold Drinks", "المشروبات الباردة Cold Drinks", "المشروبات الباردة Cold Drinks", undefined]);
     expect(sections).toEqual(["Desserts", "Hot Drinks", "المشروبات الباردة Cold Drinks"]);
+  });
+
+  it("carries a section on to the first rows of the next screenshot that print no heading, but not between a PDF's text and a photo", () => {
+    const first = {}, second = {}, third = {};
+    const rows = [{ row: { section: "Breakfast" } }, { row: {}, image: first }, { row: { section: "Sourdough" }, image: first }, { row: {}, image: second }, { row: {}, image: third }];
+    expect(normalizeSections(rows, []).raw.map((entry) => entry.row.section)).toEqual(["Breakfast", undefined, "Sourdough", "Sourdough", "Sourdough"]);
   });
 });

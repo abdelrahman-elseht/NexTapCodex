@@ -11,7 +11,8 @@ const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedA
 const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
 const photo = (id: string) => ({ id, name: `${id}.jpg`, mimeType: "image/jpeg", bytes: bytes(id) });
 const menuPage = [answer("guard", ["clean", 0.98]), answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])];
-const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ nameEn: `Item ${index}`, priceMinor: 1000 + index }));
+/** Prices a menu prints (steps of .05, menu-prices.ts), and names that differ between photos (a name, section and price seen twice is an overlap, menu-dedupe.ts). */
+const rows = (count: number, name = "Item") => Array.from({ length: count }, (_, index) => ({ nameEn: `${name} ${index}`, priceMinor: 1000 + index * 5 }));
 /** The review says "unclear" for every price, so each row it answered carries a price mark. */
 const isReview = (input: DecisionInput) => input.questions[0]?.id === "r0:price";
 const reviewAnswers = (input: DecisionInput) => input.questions.map((question) => answer(question.id, ["unclear", 0.9]));
@@ -63,7 +64,7 @@ describe("price review sees the photo", () => {
   };
 
   it("sends each photo with its own rows (chunked per photo, up to 40 rows a call) and reviews PDF text rows without an image", async () => {
-    const vision: VisionTextModel = { extractMenuRows: async (image) => rows(Buffer.from(image.bytes).toString() === "a" ? 45 : 3), writeBrandCopy: async () => ({ options: [] }), ...noExtras };
+    const vision: VisionTextModel = { extractMenuRows: async (image) => Buffer.from(image.bytes).toString() === "a" ? rows(45) : rows(3, "Other"), writeBrandCopy: async () => ({ options: [] }), ...noExtras };
     const { reviews, result } = await run({ vision, images: [photo("a"), photo("b")], pdfText: "Hot\nLatte 75\nMocha 80" });
     expect(reviews).toEqual([{ image: null, rows: 2 }, { image: "a", rows: 40 }, { image: "a", rows: 5 }, { image: "b", rows: 3 }]);
     expect(result.rows).toHaveLength(2 + 45 + 3);
