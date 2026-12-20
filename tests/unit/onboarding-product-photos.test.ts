@@ -72,6 +72,18 @@ describe("product photos against the saved catalog", () => {
     expect(await photoOf(plain(answer("guard", ["instructions", 0.95])))).toMatchObject({ status: "refused", match: "none" });
   });
 
+  it("an unexpected failure on one photo makes only that photo unsure; the other photos of the batch are still matched", async () => {
+    const script = (input: DecisionInput): ClosedAnswer[] => {
+      if (Buffer.from(input.image!.bytes).toString() === "boom") throw new TypeError("unexpected");
+      return [...shows("item"), answer("section", ["section:bakery", 0.94]), answer("item", ["item:b25", 0.95])];
+    };
+    const original = console.error; console.error = () => undefined;
+    try {
+      const { result } = await run(script, whole, ["a", "boom", "c"].map((id) => photo(id)));
+      expect(result.photos.map((entry) => [entry.imageId, entry.status, entry.match])).toEqual([["a", "ok", "auto"], ["boom", "unsure", "none"], ["c", "ok", "auto"]]);
+    } finally { console.error = original; }
+  });
+
   it("reads what a photo shows at the looser kind gate (live d1: 0.72 to 0.90 on real photos), while the item still needs the default gate to match automatically", async () => {
     const category: LoadedTarget = { kind: "catalog", categoryId: "bakery", menu: { items: items.filter((item) => item.sectionIds[0] === "bakery"), sections: [] } };
     const target = { kind: "catalog" as const, categoryId: "bakery" };

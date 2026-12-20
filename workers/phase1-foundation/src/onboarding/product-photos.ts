@@ -80,7 +80,8 @@ export async function matchProductPhotos(models: { decision: DecisionModel }, in
     let answers: ClosedAnswer[];
     try { answers = await models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions }); } catch (error) {
       if (error instanceof ImageTooLargeError) { finish("too_large"); continue; }
-      if (!(error instanceof ModelUnavailableError)) throw error;
+      // One photo's failure is that photo's `unsure` (the owner app sends it again alone); it never fails the batch.
+      if (!(error instanceof ModelUnavailableError)) console.error(JSON.stringify({ code: "photo_match_failed", reason: error instanceof Error ? error.name : "unknown" }));
       modelDown = true; finish("unsure"); continue;
     }
     // Refused only when a bad guard option passed the gate. An unsure guard is still used (section 0.3, as for brand inputs): a plain food photo holds no
