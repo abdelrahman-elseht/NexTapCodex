@@ -13,6 +13,7 @@ import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profil
 const migrations = resolve("infra/cloudflare/d1/migrations");
 const staff = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
 const base = "/owner/businesses/nb/pages/np";
+const wizardSteps = ["welcome", "page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers", "cart", "final_check", "publish", "done"];
 const signedIn = { "content-type": "application/json", "x-local-test-owner": "owner-subject", "x-local-test-owner-email": "owner@example.test" };
 const owner = { ...signedIn, "x-owner-grant-revision": "3", "x-owner-service-revision": "1", "x-owner-assignment-revision": "1", "x-owner-module-revision": "1", "x-owner-page-grant-revision": "0" };
 
@@ -62,14 +63,14 @@ describe("owner onboarding wizard", () => {
           if (question.id === "guard") return answer("guard", ["clean", 0.98]);
           if (question.id === "kind") return answer("kind", [content.startsWith("logo") ? "logo" : content.startsWith("shop") ? "place" : "social", 0.9]);
           checkedValues.push(question.prompt);
-          if (question.id === "tagline:fit" || question.id === "hours:read") return answer(question.id, ["yes", 0.6], ["no", 0.1]); // below the gate
+          if (question.id === "area:fit" || question.id === "hours:read") return answer(question.id, ["yes", 0.6], ["no", 0.1]); // below the gate
           if (question.id === "address:fit") return answer(question.id, ["no", 0.95]); // d1 is sure it is not the address
           return answer(question.id, ["yes", 0.97]);
         });
       } },
       vision: { ...unconfiguredVisionModel, readProfileFields: async (source) => {
         const content = "image" in source ? Buffer.from(source.image.bytes).toString() : source.text; reads.push(content);
-        if (content === "insta") return { nameEn: "Nile Cafe", nameAr: "كافيه النيل", tagline: "Coffee and calm", phone: "+20 100 123 4567", whatsapp: "+20 100 123 4567", hours: "9am-11pm", address: "12 Nile St" };
+        if (content === "insta") return { nameEn: "Nile Cafe", nameAr: "كافيه النيل", tagline: "Coffee and calm", area: "Zamalek", phone: "+20 100 123 4567", whatsapp: "+20 100 123 4567", hours: "9am-11pm", address: "12 Nile St" };
         return {};
       } },
     });
@@ -113,28 +114,60 @@ describe("owner onboarding wizard", () => {
   describe("progress", () => {
     it("starts at welcome and resumes at the same step with the same field statuses and skipped steps", async () => {
       expect(await state()).toEqual({ step: "welcome", fields: {}, skipped: [], aiAvailable: true, completedAt: null, published: false, templateChosen: false });
-      const saved = await put(progress, { step: "page", fields: { nameEn: "ok", phone: "unsure", tagline: "empty" }, skipped: ["photos"] });
+      const saved = await put(progress, { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"] });
       expect(saved.status).toBe(200);
-      const expected = { step: "page", fields: { nameEn: "ok", phone: "unsure", tagline: "empty" }, skipped: ["photos"], aiAvailable: true, completedAt: null, published: false, templateChosen: false };
+      const expected = { step: "page", fields: { nameEn: "ok", phone: "unsure", area: "empty" }, skipped: ["menu"], aiAvailable: true, completedAt: null, published: false, templateChosen: false };
       expect(await saved.json()).toEqual(expected);
       expect(await state()).toEqual(expected);
       // the stored row holds statuses only, one row per page
-      expect(await env.DB.prepare("SELECT fields_json AS f,skipped_json AS s FROM owner_onboarding_progress WHERE business_id='nb' AND page_id='np'").first()).toEqual({ f: '{"nameEn":"ok","tagline":"empty","phone":"unsure"}', s: '["photos"]' });
+      expect(await env.DB.prepare("SELECT fields_json AS f,skipped_json AS s FROM owner_onboarding_progress WHERE business_id='nb' AND page_id='np'").first()).toEqual({ f: '{"nameEn":"ok","area":"empty","phone":"unsure"}', s: '["menu"]' });
+    });
+
+    it("refuses the retired tagline key on save, and loads a stored row that still has it, without that key", async () => {
+      expect((await put(progress, { step: "page", fields: { tagline: "ok" } })).status).toBe(400);
+      await put(progress, { step: "page", fields: { nameEn: "ok" } });
+      await env.DB.prepare("UPDATE owner_onboarding_progress SET fields_json=? WHERE business_id='nb' AND page_id='np'").bind('{"nameEn":"ok","tagline":"unsure","area":"unsure"}').run();
+      expect((await get(progress)).status).toBe(200);
+      expect((await state()).fields).toEqual({ nameEn: "ok", area: "unsure" });
     });
 
     it("takes every step of the wizard, keeps the skipped list when it is left out, dedupes it and replaces it when sent", async () => {
-      for (const step of ["welcome", "photos", "page", "contact", "menu", "media", "publish", "done"]) expect((await put(progress, { step, fields: {} })).status, step).toBe(200);
-      await put(progress, { step: "menu", fields: {}, skipped: ["media", "photos", "media"] });
-      expect((await state()).skipped).toEqual(["photos", "media"]);
-      await put(progress, { step: "contact", fields: {} });
-      expect((await state()).skipped).toEqual(["photos", "media"]);
-      await put(progress, { step: "contact", fields: {}, skipped: [] });
-      expect((await state()).skipped).toEqual([]);
+      expect(wizardSteps).toHaveLength(14);
+      for (const step of wizardSteps) expect((await put(progress, { step, fields: {} })).status, step).toBe(200);
+      await put(progress, { step: "menu", fields: {}, skipped: ["media", "welcome", "media"] });
+      expect((await state()).skipped).toEqual(["welcome", "media"]); // deduped, in step order
+      await put(progress, { step: "quick", fields: {} });
+      expect((await state()).skipped).toEqual(["welcome", "media"]); // left out keeps it
+      await put(progress, { step: "quick", fields: {}, skipped: [] });
+      expect((await state()).skipped).toEqual([]); // sent replaces it
+    });
+
+    it("takes every step as skipped (the cap is the step count), and refuses one more entry than that", async () => {
+      expect((await put(progress, { step: "publish", fields: {}, skipped: [...wizardSteps] })).status).toBe(200);
+      expect((await state()).skipped).toEqual(wizardSteps);
+      expect((await put(progress, { step: "publish", fields: {}, skipped: Array(wizardSteps.length).fill("menu") })).status).toBe(200); // repeats count against the cap, then dedupe
+      expect((await state()).skipped).toEqual(["menu"]);
+      expect((await put(progress, { step: "publish", fields: {}, skipped: Array(wizardSteps.length + 1).fill("menu") })).status).toBe(400);
+      expect((await state()).skipped).toEqual(["menu"]); // the refused body saved nothing
+    });
+
+    it.each(["photos", "contact"])("refuses the retired step %s on save (strict enum), as the step and in the skipped list", async (retired) => {
+      expect((await put(progress, { step: retired, fields: {} })).status).toBe(400);
+      expect((await put(progress, { step: "page", fields: {}, skipped: [retired] })).status).toBe(400);
+      expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_onboarding_progress").first()).toEqual({ n: 0 });
+    });
+
+    it("reads the retired step names in a stored skipped list as their successors, and drops unknown ones; the step column only holds current steps", async () => {
+      await put(progress, { step: "page", fields: {} });
+      await env.DB.prepare("UPDATE owner_onboarding_progress SET skipped_json=? WHERE business_id='nb' AND page_id='np'").bind(JSON.stringify(["contact", "photos", "menu", "nowhere"])).run();
+      expect(await state()).toMatchObject({ step: "page", skipped: ["welcome", "quick", "menu"] });
+      // migration 0053's check refuses a retired name in `step`, so an old step value is covered by the unit test of currentStep
+      await expect(env.DB.prepare("UPDATE owner_onboarding_progress SET step=? WHERE business_id='nb' AND page_id='np'").bind("photos").run()).rejects.toThrow(/CHECK constraint failed/);
     });
 
     it("validates the step, the field keys, the statuses and the skipped steps, and is parameterized", async () => {
       const bad = [{ step: "nowhere", fields: {} }, { step: "page", fields: { website: "ok" } }, { step: "page", fields: { nameEn: "great" } }, { step: "page", fields: { nameEn: "ok" }, extra: 1 },
-        { step: "page", fields: [] }, { step: "page", fields: {}, skipped: ["nowhere"] }, { step: "page", fields: {}, skipped: Array(9).fill("photos") }, { step: "page", fields: { "x'); DROP TABLE owner_onboarding_progress;--": "ok" } }, {}];
+        { step: "page", fields: [] }, { step: "page", fields: {}, skipped: ["nowhere"] }, { step: "page", fields: {}, skipped: ["photos"] }, { step: "page", fields: { "x'); DROP TABLE owner_onboarding_progress;--": "ok" } }, {}];
       for (const body of bad) expect((await put(progress, body)).status, JSON.stringify(body)).toBe(400);
       expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_onboarding_progress").first()).toEqual({ n: 0 });
       expect((await put(progress, { step: "page" })).status).toBe(200); // fields default to {}
@@ -186,9 +219,9 @@ describe("owner onboarding wizard", () => {
       expect(result).toEqual({
         fields: {
           nameAr: { value: "كافيه النيل", status: "ok", source: { imageIndex: 2 } }, nameEn: { value: "Nile Cafe", status: "ok", source: { imageIndex: 2 } },
-          tagline: { value: "Coffee and calm", status: "unsure", source: { imageIndex: 2 } }, phone: { value: "+201001234567", status: "unsure", source: { imageIndex: 2 } },
+          area: { value: "Zamalek", status: "unsure", source: { imageIndex: 2 } }, phone: { value: "+201001234567", status: "unsure", source: { imageIndex: 2 } },
           whatsapp: { value: "+201001234567", status: "unsure", source: { imageIndex: 2 } }, hours: { value: "9am-11pm", status: "unsure", source: { imageIndex: 2 } },
-        }, // no address (d1 sure it is wrong), no area (nothing read)
+        }, // no address (d1 sure it is wrong), no tagline (the reader no longer asks for one)
         logoCandidate: { imageIndex: 0 }, coverCandidate: { imageIndex: 1 }, skipped: [] });
       expect(reads.sort()).toEqual(["insta", "logo", "shop"]);
       expect(checkedValues.some((prompt) => prompt.includes('"Nile Cafe"'))).toBe(true);
