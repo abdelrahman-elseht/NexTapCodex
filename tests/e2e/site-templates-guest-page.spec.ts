@@ -1,4 +1,4 @@
-// What a guest sees on the template pages: all 16 templates in EN and AR at 390x844 (32 named screenshots, colour, fonts, caps,
+// What a guest sees on the template pages: all 37 templates in EN and AR at 390x844 (74 named screenshots, colour, fonts, caps,
 // trim, overflow), prices that never split from their currency at 320 and 390 (home and catalog panels), and the quick-action row
 // sitting below the gold "Add to contacts" band when the page has no update text. Read-only: it changes no business state.
 // The pages come from the owner preview route (every template, both languages) and the seeded published page /b/synthetic-profile.
@@ -23,9 +23,9 @@ async function settle(page: Page) {
   await page.waitForTimeout(500);
 }
 
-test("all 16 templates, EN and AR, 390x844: 32 screenshots; colour, fonts, caps, trim and no horizontal overflow checked on each", async ({ page }) => {
+test("all 37 templates, EN and AR, 390x844: 74 screenshots; colour, fonts, caps, trim and no horizontal overflow checked on each", async ({ page }) => {
   const findings = observe(page);
-  const shots = evidenceDir("guest-all-16");
+  const shots = evidenceDir("guest-all-37");
   await page.setViewportSize({ width: 390, height: 844 });
   await withOwnerIdentity(page);
   const rows: Array<Record<string, unknown>> = [];
@@ -59,13 +59,13 @@ test("all 16 templates, EN and AR, 390x844: 32 screenshots; colour, fonts, caps,
     }
   }
   const adjusted = rows.filter((row) => row.adjustedForReadability === true && row.requested === "en").map((row) => `${row.id}: catalog ${row.catalogMain} -> shown ${row.onScreenPrimary}`);
-  saveJson("guest-all-16", "primary-catalog-vs-screen", { count: rows.length, templatesAdjustedByReadablePalette: adjusted, rows });
-  expect(rows.length, "captures taken").toBe(32);
+  saveJson("guest-all-37", "primary-catalog-vs-screen", { count: rows.length, templatesAdjustedByReadablePalette: adjusted, rows });
+  expect(rows.length, "captures taken").toBe(BRIEF_ORDER.length * 2);
   expectNoFindings(findings);
 });
 
 for (const width of [320, 390]) {
-  test(`Arabic prices stay on one line with their currency at ${width}px (home and catalog panels, all 16 templates, plus the seeded /ar page)`, async ({ page }) => {
+  test(`Arabic prices stay on one line with their currency at ${width}px (home and catalog panels, all 37 templates, plus the seeded /ar page)`, async ({ page }) => {
     const findings = observe(page);
     const shots = evidenceDir("guest-prices");
     await page.setViewportSize({ width, height: 700 });

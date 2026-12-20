@@ -40,7 +40,7 @@ export function BrandSettingsEditor({ value, businessId, locale, onStatus, onSav
   return <form className="grid gap-4" onSubmit={save}><label className="grid gap-1.5 text-sm font-medium" htmlFor="business-site-template">{ar ? "قالب الصفحة" : "Page template"}
     <select id="business-site-template" className="h-11 rounded-md border bg-background px-3 text-sm font-normal" value={siteTemplateId ?? "classic"} onChange={(event) => setSiteTemplateId(event.target.value === "classic" ? null : event.target.value)} disabled={pending}>
       <option value="classic">{ar ? "كلاسيكي" : "Classic"}</option>
-      {templatesByGroup.map(([group, templates]) => <optgroup key={group} label={groupNames[group][locale]}>{templates.map((template) => <option key={template.id} value={template.id}>{ar ? template.nameAr : template.nameEn}</option>)}</optgroup>)}
+      {templatesByGroup.map(([group, templates]) => <optgroup key={group} label={groupNames[group][locale]}>{templates.map((template) => <option key={template.id} value={template.id} dir="ltr">{template.nameEn}</option>)}</optgroup>)}
     </select>
   </label>
   {value.ownerTemplateChosenAt && <p className="text-xs text-muted-foreground">{ar ? `اختار المالك في ${formatStaffDate(value.ownerTemplateChosenAt, locale)}` : `Owner picked on ${formatStaffDate(value.ownerTemplateChosenAt, locale)}`}</p>}

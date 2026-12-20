@@ -28,7 +28,7 @@ const paletteRadio = (html: string) => html.match(/<input[^>]*name="brand-palett
 describe("staff business page template settings", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("renders Classic first, then the four ordered groups with 15 templates", () => {
+  it("renders Classic first, then the four ordered groups with 36 templates", () => {
     const html = render();
     const classic = html.indexOf(">Classic</option>");
     const groupLabels = ["Calm &amp; classic", "Playful &amp; bold", "Street &amp; poster", "Bright &amp; blue"];
@@ -36,13 +36,14 @@ describe("staff business page template settings", () => {
     const groupPositions = groupLabels.map((label) => html.indexOf(`<optgroup label="${label}">`));
     expect(groupPositions.every((position) => position > classic)).toBe(true);
     expect(groupPositions).toEqual([...groupPositions].sort((a, b) => a - b));
-    expect(siteTemplates.filter((template) => template.id !== "classic")).toHaveLength(15);
-    expect((html.match(/<option value="(?!classic)[^"]+"/g) ?? []).length).toBe(15);
+    expect(siteTemplates.filter((template) => template.id !== "classic")).toHaveLength(36);
+    expect((html.match(/<option value="(?!classic)[^"]+"/g) ?? []).length).toBe(36);
   });
 
-  it("renders Arabic template and group labels in Arabic locale", () => {
+  it("renders English template names and Arabic group labels in Arabic locale", () => {
     const html = render("ar");
-    expect(html).toContain(siteTemplates.find((template) => template.id === "espresso")?.nameAr);
+    // Template names are English in every language, kept left-to-right inside the Arabic page.
+    expect(html).toContain('<option value="espresso" dir="ltr">Espresso</option>');
     expect(html).toContain("قالب الصفحة");
     expect(html).toContain("هادئ وكلاسيكي");
     expect(html).toContain("مرح وجريء");

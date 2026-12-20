@@ -46,10 +46,10 @@ function GroupTabs({ locale, active, onChange, idPrefix }: { locale: Locale; act
   </div>;
 }
 
-function Swatches({ locale, group, selected, onSelect, idPrefix, openerRef, horizontal = false }: { locale: Locale; group: SiteTemplateGroup; selected: string; onSelect: (template: SiteTemplate, button: HTMLButtonElement) => void; idPrefix: string; openerRef?: React.MutableRefObject<HTMLButtonElement | null>; horizontal?: boolean }) {
+function Swatches({ group, selected, onSelect, idPrefix, openerRef, horizontal = false }: { group: SiteTemplateGroup; selected: string; onSelect: (template: SiteTemplate, button: HTMLButtonElement) => void; idPrefix: string; openerRef?: React.MutableRefObject<HTMLButtonElement | null>; horizontal?: boolean }) {
   return <div id={`${idPrefix}-${group}-panel`} role="tabpanel" aria-labelledby={`${idPrefix}-${group}-tab`} className={horizontal ? "flex gap-2" : "grid grid-cols-2 gap-2"}>
     {siteTemplates.filter((template) => template.group === group).map((template) => <button key={template.id} type="button" data-template={template.id} aria-pressed={selected === template.id} className={`flex min-h-11 items-center gap-2 rounded-lg border p-2.5 text-start text-sm hover:border-primary aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${horizontal ? "shrink-0" : "w-full"}`} onClick={(event) => { if (openerRef) openerRef.current = event.currentTarget; onSelect(template, event.currentTarget); }}>
-      <span aria-hidden="true" className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse"><span className="inline-block size-6 rounded-full border-2 border-background" style={{ backgroundColor: template.colors.main }} /><span className="inline-block size-6 rounded-full border-2 border-background" style={{ backgroundColor: template.colors.accent }} /></span><span className="min-w-0 truncate">{locale === "ar" ? template.nameAr : template.nameEn}</span>
+      <span aria-hidden="true" className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse"><span className="inline-block size-6 rounded-full border-2 border-background" style={{ backgroundColor: template.colors.main }} /><span className="inline-block size-6 rounded-full border-2 border-background" style={{ backgroundColor: template.colors.accent }} /></span><bdi className="min-w-0 truncate">{template.nameEn}</bdi>
     </button>)}
   </div>;
 }
@@ -57,7 +57,7 @@ function Swatches({ locale, group, selected, onSelect, idPrefix, openerRef, hori
 export function TemplateChoices({ locale, selected, disabled = false, onSelect }: { locale: Locale; selected: string; disabled?: boolean; onSelect: (template: SiteTemplate) => void }) {
   const selectedTemplate = siteTemplates.find((item) => item.id === selected) ?? siteTemplates[0]!;
   const [group, setGroup] = useState(selectedTemplate.group);
-  return <><GroupTabs locale={locale} active={group} onChange={setGroup} idPrefix="picker" /><Swatches locale={locale} group={group} selected={selected} idPrefix="picker" onSelect={(template) => { if (!disabled) onSelect(template); }} /></>;
+  return <><GroupTabs locale={locale} active={group} onChange={setGroup} idPrefix="picker" /><Swatches group={group} selected={selected} idPrefix="picker" onSelect={(template) => { if (!disabled) onSelect(template); }} /></>;
 }
 
 export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; locale: Locale }) {
@@ -123,17 +123,17 @@ export function OwnerPlanTemplate({ businessId, locale }: { businessId: string; 
         {!options.canChooseTemplate && <p role="status" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>}
         {options.canChooseTemplate && <><h3 className="text-sm font-semibold">{t.heading}</h3><p className="text-sm text-muted-foreground">{t.hint}</p></>}
         <GroupTabs locale={locale} active={group} onChange={setGroup} idPrefix="picker" />
-        <Swatches locale={locale} group={group} selected={current} idPrefix="picker" onSelect={(template, button) => { opener.current = button; selectTemplate(template); }} />
+        <Swatches group={group} selected={current} idPrefix="picker" onSelect={(template, button) => { opener.current = button; selectTemplate(template); }} />
       </>}
     </CardContent>
-    <MorphDialog open={Boolean(selected)} origin={null} title={selected ? (locale === "ar" ? selected.nameAr : selected.nameEn) : t.title} locale={locale} onRequestClose={close} onClosed={() => { setLoadedPreview(null); opener.current?.focus(); }} dialogStyle={{ padding: 0 }} surfaceStyle={{ width: "min(390px, 100%)", height: "min(844px, 100dvh)", maxHeight: "100dvh", borderRadius: "0px" }}>
+    <MorphDialog open={Boolean(selected)} origin={null} title={selected ? <bdi>{selected.nameEn}</bdi> : t.title} locale={locale} onRequestClose={close} onClosed={() => { setLoadedPreview(null); opener.current?.focus(); }} dialogStyle={{ padding: 0 }} surfaceStyle={{ width: "min(390px, 100%)", height: "min(844px, 100dvh)", maxHeight: "100dvh", borderRadius: "0px" }}>
       {selected && <><div className="flex items-center justify-between gap-2 border-b px-3 py-2">
-        <span aria-live="polite" className="text-sm">{selectedIndex} {locale === "ar" ? "من" : "of"} 16</span>
+        <span aria-live="polite" className="text-sm">{selectedIndex} {locale === "ar" ? "من" : "of"} {displayOrder.length}</span>
         <div className="flex gap-1" dir={locale === "ar" ? "rtl" : "ltr"}><Button type="button" variant="ghost" size="touch-icon" aria-label={t.previous} disabled={!neighbourTemplate(selected.id, -1)} onClick={() => step(-1)}><ChevronLeft aria-hidden="true" style={{ transform: locale === "ar" ? "scaleX(-1)" : undefined }} /></Button><Button type="button" variant="ghost" size="touch-icon" aria-label={t.next} disabled={!neighbourTemplate(selected.id, 1)} onClick={() => step(1)}><ChevronRight aria-hidden="true" style={{ transform: locale === "ar" ? "scaleX(-1)" : undefined }} /></Button></div>
       </div><div ref={previewBox} aria-busy={previewLoading} className="relative min-h-0 flex-1 overflow-hidden" style={{ height: 0 }}><PreviewFrame src={previewSrc} title={locale === "ar" ? "معاينة قالب الصفحة" : "Page template preview"} onMessage={() => undefined} onLoaded={previewLoaded} />{previewLoading && <div className="pointer-events-none absolute inset-0 grid content-center bg-background p-4"><LoadingState label={t.loading} /></div>}</div>
       <div className="grid shrink-0 gap-1 border-t" onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { if (touchStartX.current === null) return; const endX = event.changedTouches[0]?.clientX ?? touchStartX.current; const delta = endX - touchStartX.current; if (Math.abs(delta) > 40) step((delta < 0 ? 1 : -1) * (locale === "ar" ? -1 : 1)); touchStartX.current = null; }}>
         <GroupTabs locale={locale} active={group} onChange={(value) => { setGroup(value); const first = siteTemplates.find((item) => item.group === value); if (first) selectTemplate(first); }} idPrefix="dialog" />
-        <div className="overflow-x-auto px-3 py-2"><Swatches locale={locale} group={group} selected={selected.id} idPrefix="dialog" onSelect={selectTemplate} horizontal /></div>
+        <div className="overflow-x-auto px-3 py-2"><Swatches group={group} selected={selected.id} idPrefix="dialog" onSelect={selectTemplate} horizontal /></div>
       </div><div className="shrink-0 border-t p-3">{error && <Alert variant="destructive" className="mb-2 text-start">{error}</Alert>}{options?.canChooseTemplate ? <Button type="button" size="touch" disabled={saving} onClick={() => void choose()}>{saving ? t.saving : t.use}</Button> : <p role="status" className="text-sm text-muted-foreground">{templateContactNote(locale)}</p>}</div></>}
     </MorphDialog>
   </Card>;

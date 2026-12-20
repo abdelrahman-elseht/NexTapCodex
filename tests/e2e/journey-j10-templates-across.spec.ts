@@ -1,5 +1,6 @@
-// Journey J10: the guest journey on every kind of page template: classic and one template from each group (calm: olive,
-// bold: neon, street: records, bright: sky). Per template: home, menu, cart, sent receipt with its order code, the waiter page and
+// Journey J10: the guest journey on every kind of page template: classic, one template from each group (calm: olive,
+// bold: neon, street: records, bright: sky) and one for each newer feature (a new trim line: garden zigzag, grape drip; a script
+// heading: menublue; plain labels: tangerine). Per template: home, menu, cart, sent receipt with its order code, the waiter page and
 // the free-item page are on screen and readable (contrast numbers recorded, nothing hidden, no sideways scroll, tap targets).
 // Contrast is measured on text over flat colours, and for the product card's text over its photo against the pixels behind it. Evidence: ...\product-s7\journey-j10-templates-across\.
 import { expect, test } from "@playwright/test";
@@ -11,6 +12,7 @@ import { waitForPushes } from "./journey-push";
 const SPEC = "journey-j10-templates-across";
 const TEMPLATES: Array<{ id: string; group: string }> = [
   { id: "classic", group: "calm" }, { id: "olive", group: "calm" }, { id: "neon", group: "bold" }, { id: "records", group: "street" }, { id: "sky", group: "bright" },
+  { id: "garden", group: "bold" }, { id: "grape", group: "bright" }, { id: "menublue", group: "calm" }, { id: "tangerine", group: "street" },
 ];
 
 test.use({ viewport: MOBILE, hasTouch: true, isMobile: true, reducedMotion: "no-preference" });
