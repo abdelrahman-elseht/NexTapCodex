@@ -41,9 +41,12 @@ export const SECTION_NONE = "none";
 export const SECTION_UNCLEAR = "unclear";
 /** Option id of a menu section: `section:<id>`. */
 export const sectionOptionId = (id: string) => `section:${id}`;
-/** Which menu section a message (or photo) is about: the first of the two steps that pick an item (item-choice.ts). */
+/** Which menu section a message (or photo) is about: the first of the two steps that pick an item (item-choice.ts). It has its
+ *  own, looser gate: a section alone changes nothing, the item step after it stays at the default, and a wrong section
+ *  makes the item step answer none, which falls back to the nearest-items question. */
+export const SECTION_GATE = { minConfidence: 0.5, minMargin: 0.2 } as const;
 export function sectionQuestion(sections: readonly SearchSection[], subject: "message" | "photo" = "message"): ClosedQuestion {
-  return { id: "section", prompt: subject === "photo" ? "Which menu section does the item in the photo belong to?" : "Which menu section is the message about?", options: [
+  return { id: "section", gate: SECTION_GATE, prompt: subject === "photo" ? "Which menu section does the item in the photo belong to?" : "Which menu section is the message about?", options: [
     ...sections.map((section) => ({ id: sectionOptionId(section.id), label: [section.title.ar, section.title.en].filter(Boolean).join(" / ") })),
     { id: SECTION_NONE, label: "none of these sections" }, { id: SECTION_UNCLEAR, label: "unclear" },
   ] };

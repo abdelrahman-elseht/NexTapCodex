@@ -80,15 +80,15 @@ describe("Telegram bot commands", () => {
     publishCatalog: async (_person, urgency) => { publishes.push(urgency); return { status: "published" }; },
     republishLive: async () => { publishes.push("live"); return { status: "published" }; },
   };
-  const deps = (model: DecisionModel = decision) => {
+  const deps = (model: DecisionModel = decision, voiceNotes = true) => {
     const telegram = { sendMessage: async (_chat: string, text: string, buttons?: TelegramButton[][]) => { sent.push({ text, ...(buttons ? { buttons } : {}) }); },
       answerCallback: async () => undefined, downloadFile: async () => { downloads += 1; return new ArrayBuffer(8); } };
     const now = () => new Date();
-    return { db: env.DB, telegram, now, handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher, decision: model, text: textModel, now,
+    return { db: env.DB, telegram, now, handleCommand: makeCommandHandler({ db: env.DB, telegram, publisher, decision: model, text: textModel, now, voiceNotes,
       publishNow: async () => { publishes.push("now"); return { status: "published" }; } }) };
   };
-  const send = (event: Omit<BotEvent, "userId" | "chatId"> & Record<string, unknown>, model?: DecisionModel) =>
-    handleBotEvent(deps(model), { userId: "555", chatId: "555", ...event } as BotEvent);
+  const send = (event: Omit<BotEvent, "userId" | "chatId"> & Record<string, unknown>, model?: DecisionModel, voiceNotes = true) =>
+    handleBotEvent(deps(model, voiceNotes), { userId: "555", chatId: "555", ...event } as BotEvent);
   const say = (text: string, model?: DecisionModel) => send({ kind: "text", text }, model);
   const press = (label: string) => {
     const button = sent.at(-1)?.buttons?.flat().find((entry) => entry.text === label);
@@ -158,7 +158,7 @@ describe("Telegram bot commands", () => {
     expect(await refusals()).toEqual({ n: 0 });
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM catalog_sold_out WHERE page_id='np'").first()).toEqual({ n: 0 });
 
-    script = () => [answer("guard", ["off_topic", 0.6], ["normal", 0.4]), answer("intent", ["price", 0.6], ["unclear", 0.3]), answer("item", ["item:mocha", 0.95])];
+    script = () => [answer("guard", ["off_topic", 0.6], ["normal", 0.4]), answer("intent", ["unclear", 0.6], ["analytics", 0.3]), answer("item", ["item:mocha", 0.95])];
     await say("البنية الساقعة بقت بكام");
     expect(last()).toBe(botText.guardUnsure);
     expect(await refusals()).toEqual({ n: 0 });
@@ -174,6 +174,26 @@ describe("Telegram bot commands", () => {
     expect(last()).toBe(botText.refused);
     expect(await refusals()).toEqual({ n: 1 });
     expect(await env.DB.prepare("SELECT json_extract(metadata_json,'$.reason') AS reason FROM audit_events WHERE operation='telegram.refused'").first()).toEqual({ reason: "off_topic" });
+  });
+
+  it("shows the intent buttons when the guard is unsure and the intent does not decide but has an action candidate (live: رجع الفلافل)", async () => {
+    script = () => [answer("guard", ["normal", 0.7], ["off_topic", 0.1]), answer("intent", ["back", 0.82], ["unclear", 0.1]), answer("item", ["item:croissant", 0.95])];
+    await say("رجع الفلافل");
+    expect(last()).not.toBe(botText.guardUnsure);
+    expect(sent.at(-1)?.buttons?.flat().map((button) => button.text)).toEqual(["صنف رجع"]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE operation='telegram.refused'").first()).toEqual({ n: 0 });
+    script = () => [answer("guard", ["normal", 0.7]), answer("intent", ["unclear", 0.5], ["analytics", 0.3]), answer("item", ["none", 0.9])];
+    await say("رجع الفلافل");
+    expect(last()).toBe(botText.guardUnsure);
+  });
+
+  it("offers two or three real item buttons, not one, when none tops the item question (live: الكرواسون خلص)", async () => {
+    script = () => [normal, answer("intent", ["sold_out", 0.93]), answer("item", ["none", 0.55], ["item:croissant", 0.3])];
+    await say("الحاجة الطرية دي خلصت");
+    expect(sent.at(-1)?.buttons?.flat().map((button) => button.text)).toEqual(["لاتيه", "موكا مثلجة", "كرواسون"]); // catalog order, three of three
+    script = () => [normal, answer("intent", ["sold_out", 0.93]), answer("item", ["none", 0.95])];
+    await say("الحاجة الطرية دي خلصت");
+    expect(last()).toBe(botText.itemNotFound);
   });
 
   it("applies the same guard rule to a typed new-item name and to a voice note", async () => {
@@ -272,6 +292,15 @@ describe("Telegram bot commands", () => {
     const button = list?.buttons?.flat().find((entry) => entry.text === "كرواسون");
     await send({ kind: "button", callbackId: "cb", data: button!.callbackData });
     expect(last()).toBe("خفيت كرواسون من المنيو، واتنشر.");
+  });
+
+  it("answers every voice note with a text-only reply while voice is off: no download, no model call", async () => {
+    for (const durationSeconds of [5, 31]) {
+      await send({ kind: "voice", fileId: "off", durationSeconds }, undefined, false);
+      expect(last()).toBe(botText.voiceOff);
+    }
+    expect(downloads).toBe(0);
+    expect(decisionCalls).toHaveLength(0);
   });
 
   it("keeps voice to 30 seconds, asks to repeat, then for text, and reads a price from a closed list", async () => {

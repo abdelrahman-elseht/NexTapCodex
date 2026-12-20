@@ -29,14 +29,15 @@ export const guardOf = (answers: ClosedAnswer[]): GuardVerdict => guardVerdict(g
 const ACTION_INTENTS = new Set<Intent>(["sold_out", "back", "price", "hide_item", "new_item", "multiple", "undo", "help"]);
 
 /** Whether a bot text or voice message goes on: the guard is ok, or it is unsure while the same call's intent question is
- *  decided as a real action intent (not unclear, not an intent the bot does not do yet). Every action is a closed choice
- *  on the owner's own menu, a price or new item is confirmed first, and the rest can be undone, so an unsure guard
- *  alone must not stall an ordinary request. A refused guard never goes on. */
+ *  decided as a real action intent (not unclear, not an intent the bot does not do yet), or is undecided with real action
+ *  intents among its candidates (the owner then taps the intent buttons). Every action is a closed choice on the owner's
+ *  own menu, a price or new item is confirmed first, and the rest can be undone, so an unsure guard alone must not stall
+ *  an ordinary request. A refused guard never goes on. */
 export function guardAllows(guard: GuardVerdict, answers: ClosedAnswer[]): boolean {
   if (guard.verdict === "ok") return true;
   if (guard.verdict === "refused") return false;
   const intent = answerOf(answers, intentQuestion);
-  return intent.decided && ACTION_INTENTS.has(intent.optionId as Intent);
+  return (intent.decided ? [intent.optionId] : intent.candidates).some((id) => ACTION_INTENTS.has(id as Intent));
 }
 
 /** The guard alone, for free text the bot asked for. Model down: accepted (it is stored only as a validated name). */

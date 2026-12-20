@@ -60,9 +60,18 @@ function interpret(question: ClosedQuestion, answers: readonly ClosedAnswer[]): 
   const verdict = gate(question, answer);
   if (verdict.decided) return verdict.optionId.startsWith("item:") ? { kind: "item", id: verdict.optionId.slice(5) } : verdict.optionId === ITEM_SEVERAL ? { kind: "several" } : { kind: "none" };
   const listed = new Set(question.options.map((option) => option.id));
-  const best = [...(answer?.ranked ?? [])].filter((entry) => listed.has(entry.optionId) && Number.isFinite(entry.confidence)).sort((a, b) => b.confidence - a.confidence)[0];
-  return { kind: "candidates", ids: verdict.candidates.filter((id) => id.startsWith("item:")).map((id) => id.slice(5)),
-    ...(best?.optionId.startsWith("item:") ? { best: { id: best.optionId.slice(5), confidence: best.confidence } } : {}) };
+  const ranked = [...(answer?.ranked ?? [])].filter((entry) => listed.has(entry.optionId) && Number.isFinite(entry.confidence)).sort((a, b) => b.confidence - a.confidence);
+  const best = ranked[0];
+  // "none" or "several" on top leaves one item candidate or none; pad to 3 from the ranked items, then from the question's
+  // items (already the nearest first), so the owner always gets 2 or 3 real choices to tap.
+  const ids = verdict.candidates.filter((id) => id.startsWith("item:"));
+  if (ids.length < 2) {
+    for (const id of [...ranked.map((entry) => entry.optionId), ...question.options.map((option) => option.id)]) {
+      if (ids.length >= 3) break;
+      if (id.startsWith("item:") && !ids.includes(id)) ids.push(id);
+    }
+  }
+  return { kind: "candidates", ids: ids.map((id) => id.slice(5)), ...(best?.optionId.startsWith("item:") ? { best: { id: best.optionId.slice(5), confidence: best.confidence } } : {}) };
 }
 
 /** `answers`: the answers to plan.first. Asks at most one more call (item in the chosen section), or two when a lazy fallback is also needed. */

@@ -10,7 +10,7 @@ import type { BotPerson } from "./links";
 import type { Publisher, PublishOutcome } from "./publisher";
 import { ModelUnavailableError, type DecisionModel, type TextModel } from "./models";
 import { answerOf, askGuardOnly, classify, guardAllows, guardOf, loadMenu, menuItems, refuse } from "./understanding";
-import { understandVoice } from "./voice";
+import { understandVoice, VOICE_NOTES_ENABLED } from "./voice";
 import { INTENTS, OTHER_NUMBER, guardQuestion, intentQuestion, itemQuestion, optionPriceTargets, sectionQuestion, type Intent } from "./questions";
 import { exactMatches, nearestItems, normaliseName, type SearchItem } from "./item-search";
 import { planItemChoice, resolveItem } from "./item-choice";
@@ -32,6 +32,8 @@ export interface CommandDeps {
   decision: DecisionModel;
   text: TextModel;
   now: () => Date;
+  /** Voice notes on or off; default `VOICE_NOTES_ENABLED` (voice.ts), which is off. */
+  voiceNotes?: boolean;
 }
 
 const ITEM_INTENTS = new Set<Intent>(["sold_out", "back", "price", "hide_item"]);
@@ -82,7 +84,7 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
     const choice = buttonChoice(state, event.data);
     return choice ? applyChoice(ctx, state, choice) : state;
   }
-  if (event.kind === "voice") return understandVoice(deps.decision, ctx, state, event);
+  if (event.kind === "voice") return understandVoice(deps.decision, ctx, state, event, deps.voiceNotes ?? VOICE_NOTES_ENABLED);
   const text = event.text.trim().slice(0, 1000);
   if (state.draft && (state.awaiting === "confirm" || state.awaiting === "choice")) {
     if (YES.test(text)) {

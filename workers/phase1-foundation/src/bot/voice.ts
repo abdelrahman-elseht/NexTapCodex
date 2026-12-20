@@ -1,4 +1,4 @@
-// Owns understanding a voice note without speech-to-text: 30 seconds at most (checked before download), the decision
+// Owns understanding a voice note without speech-to-text (switched off by VOICE_NOTES_ENABLED until an audio-capable decision model is used): 30 seconds at most (checked before download), the decision
 // model's guard, intent and menu-section questions on the audio itself (the item inside the chosen section is a second
 // call with the audio again, item-choice.ts), a closed price list for a price, asked again once when unclear and then
 // text or buttons. Excludes the text path (commands.ts).
@@ -13,11 +13,17 @@ import type { DecisionModel } from "./models";
 import { botText } from "./texts";
 
 export const VOICE_MAX_SECONDS = 30;
+/** The one switch for voice notes, OFF (owner decision 2026-12-20): live d1 rejects audio (HTTP 400 "Liquid does not accept
+ *  input_audio parts", only text and image_url). While off, every voice note gets `voiceOff` with no download and no model
+ *  call. Turn it on (here, or per handler with CommandDeps.voiceNotes) only with a decision model that accepts audio; the
+ *  rest of this file (section first, then the item, price lists, misses) is kept ready for that. */
+export const VOICE_NOTES_ENABLED = false;
 /** Items per item question for a voice note (no text to rank them by, so menu order inside the chosen section). */
 const VOICE_ITEM_OPTIONS = 60;
 const ITEM_INTENTS = new Set<Intent>(["sold_out", "back", "price", "hide_item"]);
 
-export async function understandVoice(decision: DecisionModel, ctx: ActionContext, state: SessionState, event: Extract<BotEvent, { kind: "voice" }>): Promise<SessionState> {
+export async function understandVoice(decision: DecisionModel, ctx: ActionContext, state: SessionState, event: Extract<BotEvent, { kind: "voice" }>, enabled = VOICE_NOTES_ENABLED): Promise<SessionState> {
+  if (!enabled) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceOff); return state; }
   if (event.durationSeconds > VOICE_MAX_SECONDS) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceTooLong); return state; }
   const bytes = await ctx.telegram.downloadFile(event.fileId);
   if (!bytes) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.voiceRepeat); return state; }

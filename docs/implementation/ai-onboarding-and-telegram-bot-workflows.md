@@ -19,7 +19,7 @@ Scope / last verified: 2026-12-20, commit fdcce44 (ai-bot). Source root: `worker
 1. Options that the question does not list are dropped first. A model cannot introduce an id.
 2. The answer is decided only when the top option has confidence of at least 0.85 and leads the second option by at least 0.2.
 3. Otherwise it is undecided. The candidates are the top three options with confidence of at least 0.2. Callers show them as buttons.
-4. A question may carry its own gate (`ClosedQuestion.gate`: `minConfidence`, `minMargin`). Without one the defaults apply. Rule: only a question whose wrong answer cannot change the page may have its own gate. Every action question (intent, section, item, price and other values) stays on the default. No question sets one today.
+4. A question may carry its own gate (`ClosedQuestion.gate`: `minConfidence`, `minMargin`). Without one the defaults apply. Rule: only a question whose wrong answer cannot change the page may have its own gate. Every action question (intent, item, price and other values) stays on the default. The menu-section question (`SECTION_GATE`, 0.5 / 0.2) is the only one with its own gate: a wrong section only makes the item step answer `none`, which falls back to the nearest-items question.
 
 ### 0.3 Guard verdict
 
@@ -27,7 +27,7 @@ Scope / last verified: 2026-12-20, commit fdcce44 (ai-bot). Source root: `worker
 
 1. Refused: only when a non-ok option other than "unclear" itself passes the gate. The bot writes the `telegram.refused` audit row and replies `refused`.
 2. Ok: the ok option (`normal` or `clean`) passes the gate.
-3. Unsure: neither passes, or "unclear" passes. This is never a refusal and writes no audit row. Bot text and voice go on anyway when the same call's intent is decided as a real action intent (`guardAllows`, `bot/understanding.ts`: sold_out, back, price, hide_item, new_item, multiple, undo, help), because every action is a closed choice on the owner's own menu, prices and new items are confirmed, and the rest is undoable. Otherwise bot text and typed names reply `guardUnsure` (ask to rephrase; a typed name keeps waiting). Voice counts a miss (`voiceRepeat`, then `voiceUseText`). A menu photo is `unsure`. A brand input is left out of the suggestion.
+3. Unsure: neither passes, or "unclear" passes. This is never a refusal and writes no audit row. Bot text and voice go on anyway when the same call's intent is decided as a real action intent (`guardAllows`, `bot/understanding.ts`: sold_out, back, price, hide_item, new_item, multiple, undo, help), or when the intent is undecided with such an intent among its candidates (the intent buttons are shown), because every action is a closed choice on the owner's own menu, prices and new items are confirmed, and the rest is undoable. Otherwise bot text and typed names reply `guardUnsure` (ask to rephrase; a typed name keeps waiting). Voice counts a miss (`voiceRepeat`, then `voiceUseText`). A menu photo is `unsure`. A brand input is left out of the suggestion.
 
 ### 0.4 Two-step item choice
 
@@ -36,7 +36,7 @@ Scope / last verified: 2026-12-20, commit fdcce44 (ai-bot). Source root: `worker
 1. One question over the nearest items (as before) when the menu has at most `limit` items (15 for text and photos, 60 for voice) or fewer than two sections with items.
 2. Otherwise: which menu section (`section:<id>`, up to 40, plus an "other items" pseudo-section for items in none, plus `none` and `unclear`), then which item inside the decided section (nearest items up to the limit, plus `none`, plus `several` for the bot).
 3. Section `none` decided: no item. Section undecided or `unclear`, no items in it, or the item question answers `none`: the old nearest-items question decides. For text and photos that question is in the first call already (no extra call). For voice it is asked only then (one more call with the audio).
-4. An item question that does not decide returns its candidates (buttons in the bot, `suggested` for photos).
+4. An item question that does not decide returns its candidates, padded to three from the ranked items and then the question's nearest items when fewer than two remain (a decided `none` gives no buttons). Buttons in the bot, `suggested` for photos.
 
 ## 1. Owner AI onboarding (owner app routes)
 
@@ -187,6 +187,7 @@ Not yet: `new_offer`, `end_offer`, `hours`, `closed_today`, `announcement`, `loy
 
 ### 5.3 Voice (`understandVoice`, `bot/voice.ts`)
 
+0. **Off by default.** `VOICE_NOTES_ENABLED` (`bot/voice.ts`, overridable per handler with `CommandDeps.voiceNotes`) is false since 2026-12-20: live d1 rejects audio (HTTP 400, "accepts text and image_url"). Every voice note gets `voiceOff` ("ask in text") at once, with no download and no model call. Items 1 to 4 describe the kept logic for when an audio-capable decision model is switched on.
 1. Voice notes up to 30 seconds (`VOICE_MAX_SECONDS`), checked before download.
 2. One decision call with the audio: guard, intent and, for a menu over 60 items with two or more sections, the menu section. The item inside the chosen section is a second call with the audio again (up to `VOICE_ITEM_OPTIONS` = 60 items of that section in menu order). A small menu keeps one question over its items. d1 bills the audio per call, so an item intent costs two audio calls on a big menu.
 3. A miss (guard unsure, intent not decided or `unclear`, and similar) counts toward `voiceMisses`. The second miss replies `voiceUseText` and resets the counter.

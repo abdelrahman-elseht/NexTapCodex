@@ -100,6 +100,34 @@ describe("two-step item choice", () => {
     expect(await resolveItem(plan, [answer("section", ["section:bakery", 0.95])], async () => [answer("item", ["several", 0.96])])).toEqual({ kind: "several" });
   });
 
+  it("decides the section at 0.5 with a 0.2 lead (its own gate) while the item step keeps 0.85", async () => {
+    const plan = planItemChoice(menu, name("b", 5), kit, { limit: 15, eager: true });
+    expect(plan.sectionQ?.gate).toEqual({ minConfidence: 0.5, minMargin: 0.2 });
+    expect(plan.flat.gate).toBeUndefined();
+    const asked: ClosedQuestion[][] = [];
+    const ask = async (questions: ClosedQuestion[]) => { asked.push(questions); return [answer("item", ["item:b5", 0.9])]; };
+    expect(await resolveItem(plan, [answer("section", ["section:bakery", 0.6], ["section:hot", 0.3])], ask)).toEqual({ kind: "item", id: "b5" });
+    expect(asked).toHaveLength(1);
+    // Under 0.5, or leading by under 0.2: not decided, so the first call's nearest-items answer is used with no second call.
+    for (const sectionAnswer of [answer("section", ["section:bakery", 0.45]), answer("section", ["section:bakery", 0.6], ["section:hot", 0.5])]) {
+      expect(await resolveItem(plan, [sectionAnswer, answer("item", ["item:b5", 0.7])], ask)).toMatchObject({ kind: "candidates", best: { id: "b5" } });
+    }
+    expect(asked).toHaveLength(1);
+  });
+
+  it("pads lone candidates to three when none or several tops an undecided item question, but not when none is decided", async () => {
+    const plan = planItemChoice({ sections: [], items: items("c", 5) }, name("c", 2), kit, { limit: 15, eager: true });
+    const near = (await resolveItem(plan, [answer("item", ["none", 0.55], ["item:c2", 0.3], ["item:c4", 0.1])], async () => null)) as { ids: string[] };
+    expect(near.ids).toEqual(["c2", "c4", "c0"]); // the one candidate, the next ranked item, then the question's nearest
+    const lone = await resolveItem(plan, [answer("item", ["several", 0.6], ["item:c3", 0.25])], async () => null);
+    expect(lone).toMatchObject({ kind: "candidates" });
+    expect((lone as { ids: string[] }).ids).toHaveLength(3);
+    expect((lone as { ids: string[] }).ids[0]).toBe("c3");
+    expect(await resolveItem(plan, [answer("item", ["none", 0.95])], async () => null)).toEqual({ kind: "none" });
+    // two real candidates already: left as they are
+    expect(await resolveItem(plan, [answer("item", ["item:c1", 0.6], ["item:c2", 0.5])], async () => null)).toMatchObject({ ids: ["c1", "c2"] });
+  });
+
   it("offers at most 40 sections", () => {
     const many: MenuMap = { sections: Array.from({ length: 50 }, (_, index) => ({ id: `s${index}`, title: { en: `S${index}` } })),
       items: Array.from({ length: 100 }, (_, index) => ({ id: `i${index}`, title: { en: `I${index}` }, priceMinor: null, sectionIds: [`s${index % 50}`] })) };
