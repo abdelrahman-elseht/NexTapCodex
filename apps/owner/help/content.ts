@@ -57,6 +57,7 @@ const parts: PartPairs[] = [
           ["Until you confirm, the order waits on the guest's phone. After 5 minutes the guest's phone says it is not confirmed yet and offers to message or call you, so confirm it quickly.", "حتى تؤكد، يبقى الطلب في الانتظار على هاتف الضيف. بعد ٥ دقائق يظهر للضيف أن الطلب لم يُؤكد بعد ويمكنه مراسلتك أو الاتصال بك، فأكّده بسرعة."],
           ["The guest can cancel a waiting order in its first 10 minutes. If the order says the guest cancelled it, don't make it.", "يستطيع الضيف إلغاء الطلب المنتظر خلال أول ١٠ دقائق. إذا ظهر أن الضيف ألغى الطلب، لا تحضّره."],
           ["Delivery and pickup orders also wait on the guest's phone until you confirm them, even after the guest sends them on WhatsApp.", "طلبات التوصيل والاستلام أيضًا تنتظر على هاتف الضيف حتى تؤكدها، حتى بعد أن يرسلها الضيف على واتساب.", ["delivery"]],
+          ["If a confirmed order was never received, open it and tap Cancel order (not received) the same day. In the owner app it is in Order history, Today. On the cashier phone, tap Today's confirmed orders. Its loyalty stamp is taken back too, and the order still counts in your busiest hours.", "إذا لم يُستلم طلب مؤكد، افتحه واضغط إلغاء الطلب (لم يُستلم) في نفس اليوم. في تطبيق المالك تجده في سجل الطلبات، اليوم. على هاتف الكاشير اضغط طلبات اليوم المؤكدة. يُسحب ختم الولاء الخاص به أيضًا، ويبقى الطلب محسوبًا في أكثر ساعات الطلبات."],
         ],
         tips: [
           ["Delivery orders show the address and WhatsApp number. Tap the number to open the chat.", "طلبات التوصيل تعرض العنوان ورقم واتساب. اضغط الرقم لفتح المحادثة.", ["delivery"]],
@@ -87,15 +88,18 @@ const parts: PartPairs[] = [
         steps: [
           ["Open the order.", "افتح الطلب."],
           ["Check the WhatsApp number matches the guest's chat.", "تأكد أن رقم واتساب هو نفس رقم محادثة الضيف."],
-          ["Tap Stamp loyalty card. The screen shows how many stamps the guest has.", "اضغط ختم بطاقة الولاء. تظهر الشاشة عدد أختام الضيف."],
+          ["Tap Confirm order. An order with the guest's number gets its stamp at the same time, and the screen shows how many stamps the guest has.", "اضغط تأكيد الطلب. الطلب الذي فيه رقم الضيف يأخذ ختمه في نفس الوقت، وتظهر الشاشة عدد أختام الضيف."],
+          ["Tap WhatsApp to send the guest their count.", "اضغط واتساب لإرسال عدد الأختام للضيف."],
         ],
         careful: [
           ["One order gets one stamp. There is a wait between two stamps on the same card.", "كل طلب له ختم واحد. يوجد وقت انتظار بين ختمين على نفس البطاقة."],
           ["If the owner set a minimum order for a stamp, smaller orders get no stamp. When the order has no total, check the bill, then tap The bill reached the minimum, stamp. In cashier mode, tick The bill is ... or more before you stamp.", "إذا حدد المالك حدًا أدنى للطلب لإعطاء ختم، لا تأخذ الطلبات الأصغر ختمًا. إذا لم يكن للطلب إجمالي، راجع الفاتورة ثم اضغط الفاتورة وصلت للحد الأدنى، اختم. في وضع الكاشير، ضع علامة على الفاتورة ... أو أكثر قبل الختم."],
+          ["When the order gets no stamp, a short line under it says why, for example the guest got a stamp a short while ago. The order is still confirmed.", "إذا لم يأخذ الطلب ختمًا، يظهر تحته سطر قصير بالسبب، مثل أن الضيف أخذ ختمًا منذ قليل. ويبقى الطلب مؤكدًا."],
+          ["On the cashier phone, sign in with your name first, or the order is confirmed without a stamp and you tap Stamp loyalty card after signing in.", "على هاتف الكاشير، سجّل الدخول باسمك أولًا، وإلا يُؤكد الطلب بدون ختم وتضغط ختم بطاقة الولاء بعد تسجيل الدخول."],
         ],
         tips: [
           ["Only the last 3 digits of the guest's number are shown to you, to keep it private.", "يظهر لك آخر ٣ أرقام فقط من رقم الضيف للحفاظ على خصوصيته."],
-          ["A stamp also confirms the order, so you don't need to tap Confirm order after it.", "الختم يؤكد الطلب أيضًا، فلا داعي للضغط على تأكيد الطلب بعده."],
+          ["A table order with no number: type the guest's WhatsApp number and tap Stamp loyalty card. A group order: count the guests at the table, then tap Stamp loyalty card. Both also confirm the order.", "طلب طاولة بدون رقم: اكتب رقم واتساب الضيف واضغط ختم بطاقة الولاء. طلب جماعي: عدّ الضيوف على الطاولة ثم اضغط ختم بطاقة الولاء. الاثنان يؤكدان الطلب أيضًا."],
         ],
       },
       {
