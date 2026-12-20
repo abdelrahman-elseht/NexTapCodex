@@ -138,7 +138,7 @@ export async function finishBrand(models: { decision: DecisionModel; vision: Vis
   const cta: CtaId | null = body.cta && "id" in body.cta ? body.cta.id : null;
   const built = buildProfilePatch({ primary, second, setLanguage: lang.set, lively: ["friendly", "playful", "youthful"].includes(tone), cta, contact: body.contact,
     copy: toneCopy, cards: toneCopy?.services?.map((entry) => entry.id) ?? [], ...(about ? { about } : {}), ...(button ? { button } : {}), otherLabels: true });
-  const custom: ServiceCardPatch[] = customCards.map((card, index) => ({ id: `svc-custom-${index + 1}`, title: card.title!, description: card.description!, ...(card.actionLabel ? { actionLabel: card.actionLabel } : {}) }));
+  const custom: ServiceCardPatch[] = customCards.map((card, index) => ({ id: `svc-custom-${index + 1}`, title: card.title!, image: { src: "", alt: card.title! }, description: card.description!, ...(card.actionLabel ? { actionLabel: card.actionLabel } : {}) }));
   const profilePatch: ProfilePatch = { ...built.profilePatch, ...(built.profilePatch.services || custom.length ? { services: [...(built.profilePatch.services ?? []), ...custom] } : {}) };
   try { validateProfileLabels(profilePatch); validateProfileCtas(profilePatch); validateProfileTranslations(profilePatch); } catch (error) {
     if (error instanceof DomainError) return { ok: false, rejected: [{ part: "about", reason: "invalid" }] };

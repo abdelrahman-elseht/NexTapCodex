@@ -487,6 +487,21 @@ describe("AI onboarding routes", () => {
       expect(lastQuestions.map((question) => question.id)).toEqual(["guard"]);
     });
 
+    it("gives every service card the empty image of a card with no photo (alt the title), so the patch merged into the draft publishes as it is", async () => {
+      const { status, json } = await finish({ language: { primary: "ar", second: null, set: true }, about: { option: { heading: "عن المكان", body: "مكان هادئ." } },
+        services: { ids: ["events", "booking"], custom: [{ title: "كاترينج", description: "وصف الكاترينج" }] } });
+      expect(status).toBe(200);
+      const cards = json.profilePatch.services as unknown as Array<{ id: string; title: string; image: unknown }>;
+      expect(cards.map((card) => card.id)).toEqual(["svc-events", "svc-booking", "svc-custom-1"]);
+      for (const card of cards) expect(card.image).toEqual({ src: "", alt: card.title });
+      // merged into the page's profile-view as the owner would, then published: the renderer draws no photo for these cards and nothing fails
+      const content = { ...northsideDemoProfile, ...json.profilePatch };
+      expect((await app.request("/admin/businesses/nb/pages/np/sections/profile-view", { method: "PUT", headers: staff, body: JSON.stringify({ expectedRevision: 1, content }) }, env)).status).toBe(200);
+      const published = await app.request("/admin/businesses/nb/pages/np/publish", { method: "POST", headers: staff, body: JSON.stringify({ expectedDraftRevision: 2, operationId: "op-brand-cards", idempotencyKey: "key-brand-cards" }) }, env);
+      expect(published.status).toBe(200);
+      expect(await published.json()).toMatchObject({ version: 1 });
+    });
+
     it("asks the writer for nothing when only an About and a button are picked", async () => {
       const { json } = await finish({ cta: { id: "call" } });
       expect(copyCalls).toBe(0);
@@ -542,7 +557,7 @@ describe("AI onboarding routes", () => {
 
     it("adds the owner's own service as a card that needs a photo, typed text kept as written", async () => {
       const { json } = await finish({ services: { ids: [], custom: [{ title: "Open mic", description: "Every Friday night", actionLabel: "Join" }] } });
-      expect(json.profilePatch.services).toEqual([{ id: "svc-custom-1", title: "Open mic", description: "Every Friday night", actionLabel: "Join" }]);
+      expect(json.profilePatch.services).toEqual([{ id: "svc-custom-1", title: "Open mic", image: { src: "", alt: "Open mic" }, description: "Every Friday night", actionLabel: "Join" }]);
       expect(json.needsPhoto).toEqual(["svc-custom-1"]);
       expect(copyCalls).toBe(0);
     });
