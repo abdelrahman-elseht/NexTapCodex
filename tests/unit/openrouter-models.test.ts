@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel, type OpenRouterEnv, type UsageEntry } from "../../workers/phase1-foundation/src/bot/openrouter";
 import { gate, ModelUnavailableError } from "../../workers/phase1-foundation/src/bot/models";
+import { imageSize } from "../../workers/phase1-foundation/src/bot/image-size";
 import { botModels } from "../../workers/phase1-foundation/src/bot/model-config";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 
@@ -53,6 +54,34 @@ describe("OpenRouter models", () => {
     await expect(openRouterDecisionModel(fakeApi(null, 404).env, { record: (entry) => usage.push(entry) }).classify({ text: "x", questions: [question] }))
       .rejects.toBeInstanceOf(ModelUnavailableError);
     expect(usage[0]?.error).toBe("http 404: No endpoints found");
+  });
+
+  it("reads a photo's size, refuses one over d1's 10,000 patches, flags a photo d1 did not bill, and keeps d1's raw answers", async () => {
+    // A PNG header (IHDR) is enough for the size; the pixels are never decoded.
+    const png = (width: number, height: number) => {
+      const bytes = new Uint8Array(24); const view = new DataView(bytes.buffer);
+      view.setUint32(0, 0x89504e47); view.setUint32(4, 0x0d0a1a0a); view.setUint32(12, 0x49484452); view.setUint32(16, width); view.setUint32(20, height);
+      return bytes.buffer;
+    };
+    // A JPEG with an APP0 segment, then a baseline start-of-frame giving 1568 wide and 1176 high.
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x04, 0x98, 0x06, 0x20, 0x03]).buffer;
+    expect(imageSize(jpeg)).toEqual({ width: 1568, height: 1176 });
+    expect(imageSize(png(4032, 3024))).toEqual({ width: 4032, height: 3024 });
+    expect(imageSize(new Uint8Array([1, 2, 3]).buffer)).toBeNull();
+
+    const question = { id: "kind", prompt: "What?", options: [{ id: "menu_page", label: "a menu page" }, { id: "other", label: "other" }] };
+    const usage: UsageEntry[] = [];
+    const big = fakeApi(null, 200, {});
+    await expect(openRouterDecisionModel(big.env, { record: (entry) => usage.push(entry) }).classify({ image: { bytes: png(4032, 3024), mimeType: "image/png" }, questions: [question] }))
+      .rejects.toBeInstanceOf(ModelUnavailableError);
+    expect(big.calls).toHaveLength(0);
+    expect(usage[0]?.error).toBe("image 4032x3024 is 11970 patches; d1 reads up to 10000");
+
+    // 1568x1176 is 49x37 patches, 2720 tokens per question; the stand-in bills 300, so d1 did not read the photo.
+    const { env } = fakeApi(null, 200, { q0: { type: "choice", choice: "o1", probabilities: { o0: 0.4, o1: 0.6 } } });
+    await openRouterDecisionModel(env, { record: (entry) => usage.push(entry) }).classify({ image: { bytes: jpeg, mimeType: "image/jpeg" }, questions: [question] });
+    expect(usage[1]).toMatchObject({ image: { width: 1568, height: 1176, patches: 1813, expectedImageTokens: 2720 }, imageIgnored: true,
+      answers: { kind: { choice: "other", top: [{ option: "other", p: 0.6 }, { option: "menu_page", p: 0.4 }] } } });
   });
 
   it("uses the configured GLM id, validates its JSON and reports an API failure as unavailable", async () => {

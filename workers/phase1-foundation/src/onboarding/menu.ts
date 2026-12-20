@@ -9,9 +9,12 @@ import { pdfTextToRows, toImportCsv, toImportRow, type ImportColumn, type Review
 import type { RawMenuRow, VisionTextModel } from "./models";
 
 export interface OnboardingImage { id: string; name: string; mimeType: string; bytes: ArrayBuffer }
-export type ImageStatus = "menu_read" | "menu_not_readable" | "item_photo" | "place" | "logo" | "other" | "not_clear" | "refused" | "unsure";
-/** itemId: a menu item the page already has; rowIndex: a row read in this run (a new café). */
-export interface ImageFinding { imageId: string; status: ImageStatus; rows: number; itemId?: string; rowIndex?: number; itemMatch: "auto" | "suggested" | "none" }
+export type ImageStatus = "menu_read" | "menu_not_readable" | "item_photo" | "place" | "logo" | "other" | "not_clear" | "refused" | "unsure" | "read_unsure";
+/**
+ * itemId: a menu item the page already has; rowIndex: a row read in this run (a new café). read_unsure: the staff check's
+ * alwaysRead sent the photo to the vision model although d1 did not pass it; skipped says what d1's status would have been.
+ */
+export interface ImageFinding { imageId: string; status: ImageStatus; rows: number; itemId?: string; rowIndex?: number; itemMatch: "auto" | "suggested" | "none"; skipped?: ImageStatus }
 export interface MenuReadResult { rows: ReviewedRow[]; csv: string; images: ImageFinding[]; reviewed: boolean }
 
 const q = (id: string, prompt: string, options: Array<[string, string]>): ClosedQuestion => ({ id, prompt, options: options.map(([option, label]) => ({ id: option, label })) });
@@ -36,11 +39,26 @@ const top = (answers: ClosedAnswer[], question: ClosedQuestion) => {
 
 export async function readMenu(models: { decision: DecisionModel; vision: VisionTextModel }, input: {
   images: readonly OnboardingImage[]; pdfText?: string | undefined; existingItems: readonly SearchItem[]; sections: readonly string[]; batch: boolean;
+  /** Staff AI check only: a photo d1 did not pass (other than one it refused) still goes to the vision model, marked. */
+  alwaysRead?: boolean;
 }): Promise<MenuReadResult> {
   const raw: Array<{ row: RawMenuRow; source: ReviewedRow["source"] }> = (input.pdfText ? pdfTextToRows(input.pdfText) : []).map((row) => ({ row, source: "pdf_text" }));
   const findings: ImageFinding[] = [];
   const itemPhotos: OnboardingImage[] = [];
   let modelDown = false;
+  const readRows = async (image: OnboardingImage): Promise<RawMenuRow[] | null> => {
+    try { return (await models.vision.extractMenuRows({ bytes: image.bytes, mimeType: image.mimeType }, { batch: input.batch })).slice(0, 150); } catch (error) {
+      if (!(error instanceof ModelUnavailableError)) throw error;
+      return null;
+    }
+  };
+  // A photo d1 did not pass: in the staff check's alwaysRead the vision model reads it anyway and the finding says so.
+  const skip = async (image: OnboardingImage, status: ImageStatus): Promise<void> => {
+    if (!input.alwaysRead || status === "refused") { findings.push({ imageId: image.id, status, rows: 0, itemMatch: "none" }); return; }
+    const rows = await readRows(image);
+    raw.push(...(rows ?? []).map((row) => ({ row, source: "photo" as const })));
+    findings.push({ imageId: image.id, status: "read_unsure", rows: rows?.length ?? 0, itemMatch: "none", skipped: status });
+  };
   for (const image of input.images) {
     const candidates = nearestItems(image.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), input.existingItems);
     const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, menuReadableQuestion, menuPricesQuestion, languageQuestion,
@@ -49,34 +67,31 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
     try { answers = await models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions }); } catch (error) {
       if (!(error instanceof ModelUnavailableError)) throw error;
       modelDown = true;
-      findings.push({ imageId: image.id, status: "unsure", rows: 0, itemMatch: "none" });
+      await skip(image, "unsure");
       continue;
     }
     const guard = decided(answers, imageGuardQuestion);
-    if (!guard.decided || guard.optionId !== "clean") { findings.push({ imageId: image.id, status: guard.decided ? "refused" : "unsure", rows: 0, itemMatch: "none" }); continue; }
+    if (!guard.decided || guard.optionId !== "clean") { await skip(image, guard.decided ? "refused" : "unsure"); continue; }
     const kind = decided(answers, imageKindQuestion);
-    if (!kind.decided) { findings.push({ imageId: image.id, status: "unsure", rows: 0, itemMatch: "none" }); continue; }
+    if (!kind.decided) { await skip(image, "unsure"); continue; }
     if (kind.optionId === "menu_page") {
       const readable = decided(answers, menuReadableQuestion);
       const prices = decided(answers, menuPricesQuestion);
       // The vision model only sees a page the decision model is sure it can read and that shows prices.
       if (!(readable.decided && readable.optionId === "yes" && prices.decided && prices.optionId === "yes")) {
-        findings.push({ imageId: image.id, status: "menu_not_readable", rows: 0, itemMatch: "none" });
+        await skip(image, "menu_not_readable");
         continue;
       }
-      let rows: RawMenuRow[] = [];
-      try { rows = (await models.vision.extractMenuRows({ bytes: image.bytes, mimeType: image.mimeType }, { batch: input.batch })).slice(0, 150); } catch (error) {
-        if (!(error instanceof ModelUnavailableError)) throw error;
-        findings.push({ imageId: image.id, status: "menu_not_readable", rows: 0, itemMatch: "none" });
-        continue;
-      }
+      const rows = await readRows(image);
+      if (!rows) { findings.push({ imageId: image.id, status: "menu_not_readable", rows: 0, itemMatch: "none" }); continue; }
       raw.push(...rows.map((row) => ({ row, source: "photo" as const })));
       findings.push({ imageId: image.id, status: "menu_read", rows: rows.length, itemMatch: "none" });
       continue;
     }
     const quality = decided(answers, imageQualityQuestion);
-    if (quality.decided && quality.optionId !== "clear") { findings.push({ imageId: image.id, status: "not_clear", rows: 0, itemMatch: "none" }); continue; }
+    if (quality.decided && quality.optionId !== "clear") { await skip(image, "not_clear"); continue; }
     const status: ImageStatus = kind.optionId === "item" || kind.optionId === "drink" ? "item_photo" : kind.optionId === "place" ? "place" : kind.optionId === "logo" ? "logo" : "other";
+    if (input.alwaysRead) { await skip(image, status); continue; }
     const finding: ImageFinding = { imageId: image.id, status, rows: 0, itemMatch: "none" };
     if (status === "item_photo" && candidates.length) applyItemMatch(finding, answers, itemPhotoQuestion(candidates));
     else if (status === "item_photo") itemPhotos.push(image);

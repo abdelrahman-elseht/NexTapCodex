@@ -6,6 +6,7 @@
 import type { Env } from "../env";
 import { ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel, type NewItemDraft, type TextModel } from "./models";
 import type { BrandCopy, RawMenuRow, VisionTextModel } from "../onboarding/models";
+import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize } from "./image-size";
 
 export const DEFAULT_DECISION_MODEL = "liquid/d1.3-ultra";
 export const DEFAULT_TEXT_MODEL = "z-ai/glm-5.3-flash";
@@ -15,8 +16,16 @@ const TIMEOUT_MS = 20_000;
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "input_audio"; input_audio: { data: string; format: string } };
 export type OpenRouterEnv = Pick<Env, "OPENROUTER_API_KEY" | "OPENROUTER_API" | "AI_MODELS_ENABLED" | "OPENROUTER_DECISION_MODEL" | "OPENROUTER_TEXT_MODEL">;
 
-/** What each call used and cost, as OpenRouter reports it (usage accounting); for the staff AI check and cost checks. */
-export interface UsageEntry { model: string; promptTokens: number; completionTokens: number; costUsd: number | null; ms: number; error?: string }
+/**
+ * What each call used and cost, as OpenRouter reports it (usage accounting); for the staff AI check and cost checks. A d1
+ * call with a photo also carries the photo's size and the tokens it should have cost; far fewer tokens billed means d1
+ * did not read the photo (imageIgnored). answers are d1's choices per question with its most likely options.
+ */
+export interface UsageEntry {
+  model: string; promptTokens: number; completionTokens: number; costUsd: number | null; ms: number; error?: string;
+  image?: { width: number; height: number; patches: number; expectedImageTokens: number }; imageIgnored?: boolean;
+  answers?: Record<string, { choice: string | null; top: Array<{ option: string; p: number }> } | { refused: true }>;
+}
 export interface UsageMeter { record(entry: UsageEntry): void }
 
 /** Real models run only with a key and AI_MODELS_ENABLED=true, so setting the key alone spends nothing. */
@@ -35,7 +44,7 @@ const CHAT_ENDPOINT = ENDPOINT;
 const DECISIONS_ENDPOINT = "https://openrouter.ai/api/v1/decisions";
 
 /** One POST to OpenRouter; records tokens, cost and any error on the meter, and throws ModelUnavailableError on failure. */
-async function post(env: OpenRouterEnv, url: string, model: string, kind: "decision" | "text", payload: Record<string, unknown>, meter?: UsageMeter): Promise<Record<string, unknown>> {
+async function post(env: OpenRouterEnv, url: string, model: string, kind: "decision" | "text", payload: Record<string, unknown>, meter?: UsageMeter): Promise<{ body: Record<string, unknown>; entry: UsageEntry }> {
   const started = Date.now();
   const init: RequestInit = { method: "POST", signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { "content-type": "application/json", authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "x-title": "NexTap" },
@@ -56,13 +65,14 @@ async function post(env: OpenRouterEnv, url: string, model: string, kind: "decis
     return fail(`http ${response.status}${typeof message === "string" ? `: ${message}` : ""}`);
   }
   const usage = (body.usage ?? {}) as { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number; cost?: number };
-  meter?.record({ model, promptTokens: usage.prompt_tokens ?? usage.input_tokens ?? 0, completionTokens: usage.completion_tokens ?? usage.output_tokens ?? 0,
-    costUsd: typeof usage.cost === "number" ? usage.cost : null, ms: Date.now() - started });
-  return body;
+  const entry: UsageEntry = { model, promptTokens: usage.prompt_tokens ?? usage.input_tokens ?? 0, completionTokens: usage.completion_tokens ?? usage.output_tokens ?? 0,
+    costUsd: typeof usage.cost === "number" ? usage.cost : null, ms: Date.now() - started };
+  meter?.record(entry);
+  return { body, entry };
 }
 
 async function chat(env: OpenRouterEnv, model: string, system: string, parts: Part[], meter?: UsageMeter): Promise<unknown> {
-  const body = await post(env, CHAT_ENDPOINT, model, "text", { temperature: 0, response_format: { type: "json_object" }, usage: { include: true },
+  const { body } = await post(env, CHAT_ENDPOINT, model, "text", { temperature: 0, response_format: { type: "json_object" }, usage: { include: true },
     messages: [{ role: "system", content: system }, { role: "user", content: parts }] }, meter);
   const content = (body.choices as Array<{ message?: { content?: unknown } }> | undefined)?.[0]?.message?.content;
   if (typeof content !== "string") return null;
@@ -90,6 +100,14 @@ export function openRouterDecisionModel(env: OpenRouterEnv, meter?: UsageMeter):
   return {
     async classify(input: DecisionInput): Promise<ClosedAnswer[]> {
       if (input.image && !/^image\/(png|jpe?g)$/i.test(input.image.mimeType)) throw new ModelUnavailableError("decision");
+      const size = input.image ? imageSize(input.image.bytes) : null;
+      if (size && d1Patches(size) > D1_MAX_PATCHES) {
+        // d1 reads at most 10,000 patches; a bigger photo is refused here with its size rather than sent and dropped.
+        meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0,
+          image: { ...size, patches: d1Patches(size), expectedImageTokens: d1ImageTokens(size, input.questions.length) },
+          error: `image ${size.width}x${size.height} is ${d1Patches(size)} patches; d1 reads up to ${D1_MAX_PATCHES}` });
+        throw new ModelUnavailableError("decision");
+      }
       const questions: Record<string, unknown> = {};
       input.questions.forEach((question, index) => {
         questions[`q${index}`] = { type: "choice", instructions: question.prompt,
@@ -99,8 +117,14 @@ export function openRouterDecisionModel(env: OpenRouterEnv, meter?: UsageMeter):
       if (input.text !== undefined) state.push(input.text);
       if (input.audio) state.push({ type: "input_audio", input_audio: { data: base64(input.audio.bytes), format: audioFormat(input.audio.mimeType) } });
       if (input.image) state.push({ type: "image_url", image_url: { url: `data:${input.image.mimeType.toLowerCase().replace("jpg", "jpeg")};base64,${base64(input.image.bytes)}` } });
-      const body = await post(env, DECISIONS_ENDPOINT, model, "decision", { state: state.length === 1 && typeof state[0] === "string" ? state[0] : state, questions }, meter);
+      const { body, entry } = await post(env, DECISIONS_ENDPOINT, model, "decision", { state: state.length === 1 && typeof state[0] === "string" ? state[0] : state, questions }, meter);
       const answers = (body.answers ?? {}) as Record<string, { type?: unknown; probabilities?: unknown; choice?: unknown; confidence?: unknown }>;
+      if (size) {
+        const expected = d1ImageTokens(size, input.questions.length);
+        entry.image = { width: size.width, height: size.height, patches: d1Patches(size), expectedImageTokens: expected };
+        entry.imageIgnored = entry.promptTokens < expected / 2;
+      }
+      entry.answers = Object.fromEntries(input.questions.map((question, index) => [question.id, rawAnswer(answers[`q${index}`], question.options.map((option) => option.id))]));
       return input.questions.flatMap((question, index): ClosedAnswer[] => {
         const answer = answers[`q${index}`];
         if (!answer || answer.type !== "choice") return [{ questionId: question.id, ranked: [] }];
@@ -115,6 +139,15 @@ export function openRouterDecisionModel(env: OpenRouterEnv, meter?: UsageMeter):
       });
     },
   };
+}
+
+/** d1's answer to one question in our option ids, for the staff AI check: the choice and the three most likely options. */
+function rawAnswer(answer: { type?: unknown; probabilities?: unknown; choice?: unknown } | undefined, options: string[]): NonNullable<UsageEntry["answers"]>[string] {
+  if (!answer || answer.type !== "choice") return { refused: true };
+  const id = (key: unknown) => typeof key === "string" && /^o\d+$/.test(key) ? options[Number(key.slice(1))] ?? key : String(key);
+  const probabilities = answer.probabilities && typeof answer.probabilities === "object" ? Object.entries(answer.probabilities as Record<string, unknown>) : [];
+  return { choice: answer.choice === undefined ? null : id(answer.choice),
+    top: probabilities.flatMap(([key, value]) => typeof value === "number" ? [{ option: id(key), p: Math.round(value * 1000) / 1000 }] : []).sort((a, b) => b.p - a.p).slice(0, 3) };
 }
 
 const text = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim().slice(0, max) : undefined;

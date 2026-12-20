@@ -1,6 +1,8 @@
 // Owns the staff AI check (staging only, administrators): a page where an administrator records or uploads a real voice note and a
 // real menu photo and sees what the decision model (d1) understood from the voice, what the menu reader (d1 gate, then
-// GLM) read from the photo, and what each call cost on OpenRouter. It saves nothing and spends only when pressed.
+// GLM) read from the photo, d1's own answers and whether it read the photo, and what each call cost on OpenRouter. The
+// page makes the photo at most 1568 pixels on its long side before sending (d1 reads 10,000 patches at most), and GLM
+// reads it even when d1 did not pass it, marked read_unsure. It saves nothing and spends only when pressed.
 // Refused in production and while AI_MODELS_ENABLED is off. Excludes the bot and the owner app.
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
@@ -26,11 +28,23 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 كابتشينو
 موكا مثلجة
 كرواسون</textarea></label></p>
-<p><label>صورة المنيو (JPEG أو PNG)<br><input type="file" name="menu" accept="image/jpeg,image/png"></label></p>
+<p><label>صورة المنيو (بتتصغّر لـ 1568 بكسل قبل ما تتبعت)<br><input type="file" name="menu" accept="image/*"></label></p>
 <p><button type="submit">جرّب</button></p></form>
 <pre id="out" dir="ltr" style="white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:8px"></pre>
 <script>
-const MAX_SECONDS = 30;
+const MAX_SECONDS = 30, MAX_SIDE = 1568;
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale); canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+    return { blob, width: canvas.width, height: canvas.height, from: img.naturalWidth + "x" + img.naturalHeight };
+  } finally { URL.revokeObjectURL(url); }
+}
 let recorded = null, recorder = null, timer = null;
 const rec = document.getElementById("rec"), state = document.getElementById("recstate"), out = document.getElementById("out");
 function pickType() {
@@ -66,9 +80,19 @@ document.getElementById("check").addEventListener("submit", async (event) => {
     const ext = recorded.type.includes("ogg") ? "ogg" : recorded.type.includes("webm") ? "webm" : "m4a";
     form.set("voice", recorded, "recording." + ext);
   }
-  out.textContent = "بيجرّب...";
+  let sent = "";
+  const photo = form.get("menu");
+  if (photo && photo.size) {
+    out.textContent = "بيصغّر الصورة...";
+    try {
+      const small = await shrink(photo);
+      form.set("menu", small.blob, "menu.jpg");
+      sent = "الصورة: " + small.from + " اتبعتت " + small.width + "x" + small.height + " (" + Math.round(small.blob.size / 1024) + " KB)\n\n";
+    } catch { out.textContent = "مقدرتش أفتح الصورة دي، جربي JPEG أو PNG."; return; }
+  }
+  out.textContent = sent + "بيجرّب...";
   const response = await fetch(location.pathname, { method: "POST", body: form });
-  out.textContent = JSON.stringify(await response.json(), null, 2);
+  out.textContent = sent + JSON.stringify(await response.json(), null, 2);
 });
 </script></body></html>`;
 
@@ -117,8 +141,12 @@ router.post("/admin/ai-check", async (context) => {
     if (menu.size > MAX_PHOTO_BYTES) return context.json({ error: "photo_too_large" }, 400);
     try {
       const read = await readMenu({ decision, vision: text }, { images: [{ id: "menu", name: menu.name || "menu", mimeType: menu.type || "image/jpeg", bytes: await menu.arrayBuffer() }],
-        existingItems: [], sections: [], batch: false });
-      result.menu = { images: read.images, rows: read.rows.map((row) => ({ ...row.values, unsure: row.unsure })), reviewed: read.reviewed };
+        existingItems: [], sections: [], batch: false, alwaysRead: true });
+      // d1's own view of the photo: its size, whether the billed tokens show it read it, and its answer to each question.
+      const gateCall = usage.find((entry) => entry.image || (entry.answers && "kind" in entry.answers));
+      result.menu = { images: read.images,
+        d1: gateCall ? { image: gateCall.image ?? null, imageIgnored: gateCall.imageIgnored ?? null, answers: gateCall.answers ?? null, error: gateCall.error } : null,
+        rows: read.rows.map((row) => ({ ...row.values, unsure: row.unsure })), reviewed: read.reviewed };
     } catch (error) {
       result.menu = { error: error instanceof Error ? error.message : "failed" };
     }
