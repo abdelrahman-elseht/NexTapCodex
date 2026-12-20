@@ -8,7 +8,7 @@ const KEY = "nextap:sent:cafe";
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const order = (n: number, at: number) => ({ id: id(n), at, body: { tableNumber: "4", items: [{ name: `Item ${n}`, quantity: 1 }] } });
 
-function page(stored: unknown, states: Record<string, string>, ahead = true, reach = false) {
+function page(stored: unknown, states: Record<string, string | Record<string, unknown>>, ahead = true, reach = false) {
   const store = new Map<string, string>([[KEY, JSON.stringify(stored)]]);
   type Card = { innerHTML: string; removed: boolean; status: { textContent: string }; tap: (action: string) => void };
   const cards: Card[] = [];
@@ -39,7 +39,10 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
     fetch: async (url: string, init: { body: string }) => {
       const orderId = JSON.parse(init.body).orderId as string;
       posts.push(`${url.split("/").pop()}:${orderId}`);
-      const state = states[orderId] ?? "waiting";
+      const found = states[orderId] ?? "waiting";
+      // the guest's pager asks with v 2 and gets the order's whole view (an object here)
+      if (typeof found === "object") return { status: 200, json: async () => found };
+      const state = found;
       // a resend is a new order with a new id
       if (!url.endsWith("/cancel") && !url.endsWith("/status")) return { status: 202, json: async () => ({ orderId: id(9) }) };
       // the server cancels only a waiting order; a confirmed one answers 409 with its state, and one it keeps
@@ -47,7 +50,7 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
       if (url.endsWith("/cancel")) return state === "waiting" ? { status: 200, json: async () => ({ state: "cancelled" }) } : { status: 409, json: async () => ({ state: state === "kept" ? "waiting" : state }) };
       return { status: 200, json: async () => ({ state: state === "kept" ? "waiting" : state }) };
     },
-    setTimeout: () => 0, clearTimeout: () => undefined,
+    setTimeout: () => 0, clearTimeout: () => undefined, setInterval: () => 0, clearInterval: () => undefined, navigator: {},
     Date, JSON, Promise, crypto,
   });
   (context as { window?: unknown; globalThis?: unknown }).window = context;
@@ -59,15 +62,16 @@ function page(stored: unknown, states: Record<string, string>, ahead = true, rea
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 describe("sent orders: every unconfirmed order stays on the page", () => {
-  it("shows one card per waiting order, and a confirmed one goes without taking the others", async () => {
+  it("shows one card per waiting order, and a confirmed one stays as being prepared beside the others", async () => {
     const now = Date.now();
     const view = page([order(1, now - 60e3), order(2, now - 30e3)], { [id(1)]: "confirmed" });
     view.mount();
     expect(view.cards).toHaveLength(2);
     await settle();
-    expect(view.cards[0]!.innerHTML).toContain("Your order is confirmed");
+    // the guest's pager (owner, Dec 20): a confirmed order stays on the page until it is ready
+    expect(view.cards[0]!.innerHTML).toContain("Confirmed and being prepared");
     expect(view.cards[1]!.innerHTML).toContain("Item 2");
-    expect(view.kept().map(o => o.id)).toEqual([id(2)]);
+    expect(view.kept().map(o => o.id)).toEqual([id(1), id(2)]);
     // the table orders' codes are drawn ahead
     expect(view.ready).toContain(id(2));
   });
@@ -141,7 +145,7 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     expect(view.cards[0]!.status.textContent).toBe("Order cancelled");
     expect(view.kept().map(o => o.id)).toEqual([id(2)]);
 
-    // staff confirmed it first: the cancel answers 409 with the state, and the card shows it confirmed
+    // staff confirmed it first: the cancel answers 409 with the state, and the card shows it confirmed and being prepared
     const states: Record<string, string> = {};
     const late = page([order(3, now - 60e3)], states);
     late.mount();
@@ -150,7 +154,7 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     states[id(3)] = "confirmed";   // staff confirm between the guest's two taps
     late.cards[0]!.tap("drop");
     await settle();
-    expect(late.cards[0]!.innerHTML).toContain("Your order is confirmed");
+    expect(late.cards[0]!.innerHTML).toContain("Confirmed and being prepared");
     expect(late.cards[0]!.status.textContent).toBe("");
   });
 
@@ -208,5 +212,35 @@ describe("sent orders: every unconfirmed order stays on the page", () => {
     }
     expect(view.cards[0]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="hide">');
     expect(view.cards[1]!.innerHTML).toContain('<button class="so-btn so-alt so-drop" type="button" data-sent="drop">');
+  });
+
+  it("counts down a confirmed order from its confirm, then turns it green and keeps it when staff mark it ready", async () => {
+    const now = Date.now();
+    const states: Record<string, string | Record<string, unknown>> = { [id(1)]: { state: "confirmed", confirmedAt: now - 60e3, readyInMinutes: 12, orderNo: 7, now } };
+    const view = page([order(1, now - 90e3)], states);
+    view.mount();
+    await settle();
+    const card = view.cards[0]!;
+    expect(card.innerHTML).toContain("Your order #7");
+    expect(card.innerHTML).toContain("Confirmed and being prepared");
+    expect(card.innerHTML).toContain("so-clock");
+    expect(view.kept()[0]).toMatchObject({ id: id(1), made: now - 60e3, readyIn: 12, no: 7 });
+    states[id(1)] = { state: "ready", confirmedAt: now - 60e3, readyAt: now, readyInMinutes: 12, orderNo: 7, now };
+    card.tap("check");   // the next view: the live connection's message, or a check when there is none
+    await settle();
+    expect(card.innerHTML).toContain("Your order is ready");
+    expect((card as unknown as { className: string }).className).toContain("so-ready");
+    expect(card.innerHTML).not.toContain("so-clock");
+    expect(view.kept()[0]).toMatchObject({ id: id(1), ready: now, rang: 1 });
+  });
+
+  it("says when staff cancel a confirmed order, and forgets it", async () => {
+    const now = Date.now();
+    const view = page([order(1, now - 90e3)], { [id(1)]: { state: "cancelled", staffCancelled: true, confirmedAt: now - 60e3, now } }, true, true);
+    view.mount();
+    await settle();
+    expect(view.cards[0]!.innerHTML).toContain("The restaurant cancelled this order");
+    expect(view.cards[0]!.innerHTML).toContain("WhatsApp");
+    expect(view.kept()).toEqual([]);
   });
 });

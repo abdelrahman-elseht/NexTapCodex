@@ -11,7 +11,7 @@ import { operatingPageCondition } from "../domain/operating-pages";
 import { orderBook } from "../domain/order-book";
 import { requireFeature, type PlanFeature } from "../domain/entitlements";
 import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
-import { stampWithConfirm } from "./order-confirm";
+import { answerOrder, orderActions } from "./order-confirm";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const owner = "/owner/businesses/:businessId/pages/:pageId";
@@ -133,23 +133,19 @@ router.patch(owner + "/pager/subscriptions/:subscriptionId", async (context) => 
 // ("ignore", which flags the phone's next orders). The first confirm wins: a later one answers 200 with who confirmed it
 // (this phone's label, from deviceId, its pager subscription on this page) or that the guest cancelled it.
 // A confirm of an order with the guest's number also gives its loyalty stamp (owner, Dec 20; routes/order-confirm.ts),
-// recorded as "Owner app": 200 { stamp } or { noStamp: { error } }. 204 when no stamp was tried.
+// recorded as "Owner app": 200 { stamp } or { noStamp: { error } }. 204 when no stamp was tried. "ready" marks a confirmed
+// order ready and "done_ready" confirms and marks it ready at once (owner, Dec 20: the guest's pager; order-confirm.ts).
 router.post(owner + "/pager/orders/:orderId", async (context) => {
   const access = await branchAccess(context, "cashierRing");
   if ("denied" in access) return access.denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional() }).strict());
+  const body = await input(context, z.object({ action: z.enum(orderActions), deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional() }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const pageId = context.req.param("pageId") ?? "";
-  const label = body.action === "done" && body.deviceId ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?")
-    .bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
-  const orders = orderBook(context.env, pageId);
-  const result = await orders.mark(orderId, body.action, label?.label ?? "");
-  if (!result.ok) return context.notFound();
-  if ("already" in result) return context.json({ already: result.already });
-  const stamp = await stampWithConfirm(context, orders, orderId, result, access.planTier,
+  const label = (body.action === "done" || body.action === "done_ready") && body.deviceId
+    ? await context.env.DB.prepare("SELECT label FROM pager_push_subscriptions WHERE page_id=? AND id=?").bind(pageId, body.deviceId).first<{ label: string | null }>() : null;
+  return answerOrder(context, orderBook(context.env, pageId), orderId, body.action, label?.label ?? "", access.planTier,
     { businessId: context.req.param("businessId") ?? "", pageId, cashierId: null, cashierName: "Owner app" });
-  return stamp ? context.json(stamp) : context.body(null, 204);
 });
 
 // Staff cancel an order they confirmed (owner, Dec 20: a delivery the guest never took), within a day of it coming; its

@@ -1,5 +1,7 @@
-/* global importScripts, self, caches, profileSwRouting, Headers, Response, URL, AbortController, fetch, Request, setTimeout, clearTimeout, console */
-// Owns offline caching for published public profiles only; all private and application routes pass through.
+/* global importScripts, self, caches, profileSwRouting, Headers, Response, URL, AbortController, fetch, Request, setTimeout, clearTimeout, console, clients */
+// Owns offline caching for published public profiles only; all private and application routes pass through. Also the
+// guest's pager (owner, Dec 20): the "your order is ready" push (domain/guest-pager.ts) as a notification that opens the
+// guest's page, and a word to that page when it is open so its order card turns ready at once (sent-order.js).
 importScripts("/profile-assets/profile-sw-routing.js");
 
 const cacheName = "nextap-public-v1";
@@ -215,4 +217,31 @@ self.addEventListener("message", (event) => {
     await trimProfiles(cache);
     if (!waiter) await cacheOfflineExtras(cache, html, request.url);
   })().catch((error) => console.warn("Could not prepare this profile for offline use.", error)));
+});
+
+// The guest's pager: { v: 1, kind: "ready", p: page path, o: order id, n: number of the day }. Both languages, as the
+// worker does not know the page's; the order's number when it has one.
+self.addEventListener("push", (event) => {
+  let data = null;
+  try { data = event.data ? event.data.json() : null; } catch { data = null; }
+  if (!data || data.kind !== "ready" || typeof data.p !== "string" || !/^\/(?:b\/[A-Za-z0-9-]{1,120}\/?|local\/preview\/site)$/.test(data.p)) return;
+  const number = Number.isInteger(data.n) ? ` #${data.n}` : "";
+  event.waitUntil((async () => {
+    for (const client of await clients.matchAll({ type: "window", includeUncontrolled: true })) client.postMessage({ type: "nextap-ready", o: data.o });
+    await self.registration.showNotification(`طلبك جاهز${number} · Your order is ready${number}`, {
+      body: "تفضل باستلامه · Please pick it up", tag: `nextap-ready-${data.o || ""}`, renotify: true, requireInteraction: true,
+      vibrate: [300, 150, 300, 150, 600], data: { url: data.p } });
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  const path = event.notification.data?.url;
+  event.notification.close();
+  if (typeof path !== "string" || !path.startsWith("/")) return;
+  event.waitUntil((async () => {
+    for (const client of await clients.matchAll({ type: "window", includeUncontrolled: true })) {
+      if (new URL(client.url).pathname === path && "focus" in client) return client.focus();
+    }
+    return clients.openWindow(path);
+  })());
 });

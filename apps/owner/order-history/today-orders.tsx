@@ -1,6 +1,7 @@
 // Today's confirmed orders on a cashier phone (which has no Order history screen): a folded list read from this phone's
 // kept orders (store.ts), each with Open, which shows the order's card again, where a confirmed order of today can be
-// cancelled (owner, Dec 20: a delivery the guest never took). Nothing here talks to a server.
+// cancelled (owner, Dec 20: a delivery the guest never took). A confirmed order not yet ready has Ready, with the guest's
+// countdown when it has one (the guest's pager, owner Dec 20; `onReady` is the cashier route).
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge } from "@/apps/shared/components/ui/badge";
@@ -8,11 +9,22 @@ import { Button } from "@/apps/shared/components/ui/button";
 import { pagerOrderHash } from "../screens/pager-order";
 import { orderHeading } from "../screens/order-lines";
 import { listKeptOrders, type KeptOrder } from "./store";
+import { noteReadyMark, readyMark } from "./ready-marks";
+import { ReadyCountdown } from "../screens/order-ready";
 
 const startOfToday = () => { const start = new Date(); start.setHours(0, 0, 0, 0); return start.getTime(); };
 
-export function TodayOrders({ ar, pageId }: { ar: boolean; pageId: string }) {
+export function TodayOrders({ ar, pageId, onReady }: { ar: boolean; pageId: string; onReady?: (orderId: string) => Promise<boolean> }) {
   const navigate = useNavigate();
+  const [readyIds, setReadyIds] = useState<Record<string, boolean>>({});
+  const [busyId, setBusyId] = useState("");
+  const markReady = async (order: KeptOrder) => {
+    if (!order.id || !onReady || busyId) return;
+    setBusyId(order.id);
+    const ok = await onReady(order.id).catch(() => false);
+    setBusyId("");
+    if (ok) { noteReadyMark(order.id, { readyAt: Date.now() }); setReadyIds((ids) => ({ ...ids, [order.id!]: true })); }
+  };
   const [orders, setOrders] = useState<KeptOrder[] | null>(null);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -39,7 +51,13 @@ export function TodayOrders({ ar, pageId }: { ar: boolean; pageId: string }) {
                 <span className="font-medium">{orderHeading(order, ar ? "ar" : "en")}</span>
                 <span className="text-xs text-muted-foreground" dir="ltr">{new Date(order.receivedAt).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</span>
                 <Badge variant="secondary">{state(order)}</Badge>
-                <Button type="button" size="sm" variant="outline" className="ms-auto" onClick={() => navigate({ hash: pagerOrderHash(order) })}>{ar ? "فتح" : "Open"}</Button>
+                {order.id && order.state !== "cancelled" && (readyIds[order.id] || readyMark(order.id).readyAt)
+                  ? <Badge className="bg-emerald-700 text-white">{ar ? "جاهز" : "Ready"}</Badge>
+                  : order.id && order.state !== "cancelled" ? <ReadyCountdown ar={ar} order={order} mark={readyMark(order.id)} /> : null}
+                {onReady && order.id && order.state !== "cancelled" && !readyIds[order.id] && !readyMark(order.id).readyAt && (
+                  <Button type="button" size="sm" className="ms-auto bg-emerald-700 text-white hover:bg-emerald-800" disabled={busyId === order.id}
+                    onClick={() => void markReady(order)}>{ar ? "جاهز" : "Ready"}</Button>)}
+                <Button type="button" size="sm" variant="outline" className={onReady ? "" : "ms-auto"} onClick={() => navigate({ hash: pagerOrderHash(order) })}>{ar ? "فتح" : "Open"}</Button>
               </li>
             ))}
           </ul>

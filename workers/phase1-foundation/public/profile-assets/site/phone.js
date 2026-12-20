@@ -147,6 +147,7 @@
       globalThis.SiteOrderSending = fetch(endpoint, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
         .then(response => response.json().then(reply => {
           if (typeof reply.cardToken === 'string') write(CARD_KEY, reply.cardToken);
+          try { if (typeof reply.pushKey === 'string') localStorage.setItem('nextap:push-key', reply.pushKey); } catch { /* storage is optional */ }   // the guest's pager (sent-order.js)
           globalThis.SiteCartSent?.(reply.orderId, body);   // only a saved order (202) has an id
         }))
         .catch(() => {});

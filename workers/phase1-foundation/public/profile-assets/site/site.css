@@ -1871,6 +1871,20 @@ html { font-synthesis: none; background: var(--primary); }  /* any area the page
   .so-alt svg { color: currentColor; }
   /* Cancel order and Remove from my screen: a full-width outlined pill, a step smaller than the rest (owner, Dec 13) */
   .so-drop { grid-column: 1 / -1; height: var(--control-md); font-size: var(--fs-small); }
+  /* the guest's pager (owner, Dec 20; sent-order.js): being prepared with a countdown, red and negative once it runs out;
+     ready turns the whole card green with big words; the stamp and the reward's QR under the status */
+  .cart-card.so-prep { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent); }
+  .cart-card.so-ready { background: #1b7f45; color: #fff; box-shadow: 0 8px 24px rgba(27, 127, 69, 0.35); }
+  .cart-card.so-ready :is(.cart-card-title, .pay-note, .cart-status) { color: #fff; }
+  .cart-card.so-ready .so-btn { background: #fff; color: #1b7f45; }
+  .so-big { font: 700 var(--fs-h2)/1.2 'Poppins', sans-serif; margin: var(--space-2) 0; }
+  .so-clock { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: var(--space-2) 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
+  .so-clock b { font: 700 var(--fs-h2)/1 'Poppins', sans-serif; font-variant-numeric: tabular-nums; color: var(--primary); direction: ltr; }
+  .so-clock.so-late b { color: #c62828; }
+  .so-stamp { font-weight: 600; }
+  .so-reward { display: grid; justify-items: center; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3); border-radius: var(--radius-card); background: color-mix(in srgb, var(--accent) 14%, transparent); text-align: center; }
+  .so-qr { width: 200px; height: 200px; padding: 8px; border-radius: 12px; background: #fff; }
+  .so-qr canvas { width: 100%; height: 100%; }
   .cf-steps-title { margin: 0; font: 600 var(--fs-small)/1.3 'Poppins', sans-serif; }
   .cf-hint { margin: var(--space-1) 0 0; font: 400 var(--fs-small)/1.3 'Open Sans', sans-serif; color: var(--small-txt); }
   /* countdown banner: pinned to the top of the screen so it is the first thing the customer sees */

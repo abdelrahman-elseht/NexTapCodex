@@ -8,7 +8,8 @@ import { DomainError } from "./errors";
 import { localDay, PROGRAM_SELECT, programFromRow, type LoyaltyCardView, type LoyaltyProgram, type ProgramRow, type StampActor } from "./loyalty";
 import { addToDaily, flagIfFrequent, givenTodaySql, stampMark, stampMarksSet } from "./loyalty-history";
 import { cardTarget, stampCountSet } from "./loyalty-target";
-import { cardToken } from "./loyalty-keys";
+import { cardToken, rewardToken } from "./loyalty-keys";
+import type { GuestStampView } from "./guest-pager";
 import { requireMinimum } from "./loyalty-minimum";
 import type { OrderBookApi } from "./order-book";
 
@@ -31,6 +32,17 @@ function cardView(card: CardRow, program: LoyaltyProgram, lastStampEventId: stri
 async function viewOf(db: D1Database, businessId: string, key: string, card: CardRow, program: LoyaltyProgram, now: Date): Promise<LoyaltyCardView> {
   const last = await db.prepare(LAST_UNDOABLE).bind(businessId, key, new Date(now.getTime() - program.undoMinutes * 60_000).toISOString()).first<{ id: string }>();
   return cardView(card, program, last?.id ?? null, now);
+}
+
+/**
+ * The stamp as the guest's order page shows it (domain/guest-pager.ts): stamps toward the next free item, the stamps it
+ * needs, free items ready and the reward's wording, and, while a free item is ready, the one-time reward code the cashier
+ * scans (loyalty-keys.ts rewardToken, for the free items given so far). Owner, Dec 20.
+ */
+export async function guestStampView(secret: string, businessId: string, key: string, card: LoyaltyCardView, program: Pick<LoyaltyProgram, "rewardEn" | "rewardAr">): Promise<GuestStampView> {
+  const toward = Math.max(0, card.stamps - card.rewardsReady * card.stampsNeeded);
+  return { stamps: toward, stampsNeeded: card.stampsNeeded, rewardsReady: card.rewardsReady, rewardEn: program.rewardEn, rewardAr: program.rewardAr,
+    rewardCode: card.rewardsReady > 0 ? await rewardToken(secret, businessId, key, card.rewardsRedeemed) : null };
 }
 
 /** Why an order could not be taken for a stamp (domain/order-book.ts takeClaim): stamped already, cancelled by the guest
@@ -101,9 +113,11 @@ export async function stampSingleOrder(db: D1Database, orders: OrderBookApi, sec
   const card = (results[3]?.results?.[0] as CardRow | undefined) ?? null;
   if (card && results[4]?.results?.length) {
     const last = (results[5]?.results?.[0] as { id: string } | undefined)?.id ?? null;
-    // Stamped: the order is done and its group guests' claims go (no group was approved), in one write.
-    await orders.finishStamp(orderId, actor.cashierName, now.getTime());
-    return { card: cardView(card, program, last, now), last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
+    // Stamped: the order is done and its group guests' claims go (no group was approved), in one write. The stamp goes to
+    // the guest's order page on its live connection with the same call (order-book-object.ts).
+    const view = cardView(card, program, last, now);
+    await orders.finishStamp(orderId, actor.cashierName, now.getTime(), await guestStampView(secret, actor.businessId, key, view, program));
+    return { card: view, last3: claim.phone_last3, shareToken: await cardToken(secret, actor.businessId, key),
       rewardEn: program.rewardEn, rewardAr: program.rewardAr, groupStamped: 0 };
   }
   // Not stamped. Find out why, with the same answers stampCard gives. A stamp already given with this key (a retry)

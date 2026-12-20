@@ -132,6 +132,39 @@ export async function cardTokenValid(secret: string, businessId: string, token: 
   return valid;
 }
 
+/**
+ * The one-time reward code (owner, Dec 20): shown on the guest's order page when its stamp completed a free item, for the
+ * cashier to scan. The card's phone key (32 bytes), 16 bytes of HMAC over the business, the key and the free items already
+ * given, and that count (3 bytes): 68 base64url characters. Nothing is stored for it. Giving a free item raises the count,
+ * and the redeem route only gives one while the count still matches (domain/loyalty.ts redeemReward), so the code works for
+ * this one free item and never for a later one. Unlike the card token it never shows the card.
+ */
+export async function rewardToken(secret: string, businessId: string, phoneKeyHex: string, redeemedBefore: number): Promise<string> {
+  const count = Math.max(0, Math.min(0xffffff, Math.floor(redeemedBefore)));
+  const key = Uint8Array.from(phoneKeyHex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+  const token = new Uint8Array(51);
+  token.set(key, 0);
+  token.set(await rewardMac(secret, businessId, phoneKeyHex, count), 32);
+  token.set([count >> 16, (count >> 8) & 0xff, count & 0xff], 48);
+  return base64url(token);
+}
+
+const rewardMac = async (secret: string, businessId: string, phoneKeyHex: string, count: number) =>
+  new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`reward\n${businessId}\n${phoneKeyHex}\n${count}`))).slice(0, 16);
+
+/** The card key and free-item count a reward code carries, when it was signed for this business with this secret. */
+export async function rewardTokenParts(secret: string, businessId: string, token: string): Promise<{ key: string; redeemedBefore: number } | null> {
+  if (!/^[A-Za-z0-9_-]{68}$/.test(token)) return null;
+  const bytes = Uint8Array.from(atob(token.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+  if (bytes.length !== 51) return null;
+  const key = hex(bytes.slice(0, 32));
+  const count = (bytes[48]! << 16) | (bytes[49]! << 8) | bytes[50]!;
+  const expected = await rewardToken(secret, businessId, key, count);
+  let difference = expected.length ^ token.length;
+  for (let index = 0; index < expected.length; index += 1) difference |= expected.charCodeAt(index) ^ token.charCodeAt(index);
+  return difference === 0 ? { key, redeemedBefore: count } : null;
+}
+
 /** A new cashier-mode cookie value and the hash stored for it. */
 export async function newCounterToken(): Promise<{ token: string; tokenHash: string }> {
   const bytes = crypto.getRandomValues(new Uint8Array(32));

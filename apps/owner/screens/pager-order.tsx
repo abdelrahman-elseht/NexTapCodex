@@ -20,6 +20,8 @@ import { OrderLines, orderHeading } from "./order-lines";
 import { isLate, useLateMinutes, useLateTick } from "../counter-ring/late";
 import { LateBadge } from "../counter-ring/late-badge";
 import { counterRingWanted } from "../counter-ring/flag";
+import { ReadyControls } from "./order-ready";
+import { noteReadyMark, readyMark, type ReadyMark } from "../order-history/ready-marks";
 
 /** A priced order's line (routes/pager.ts): `p` its price for the quantity in minor units, or `x` why the page no longer offers it. */
 export type PagerOrderItem = { n: string; q: number; o?: string[]; p?: number; x?: "gone" | "sold_out" | "option" | "not_on_menu" };
@@ -38,7 +40,9 @@ export type PagerOrder = { table: string; name: string; items: PagerOrderItem[];
   /** The guest's delivery instructions (gate code, landmark), kept apart from the address. */ instructions?: string;
   /** Staff can stamp this order with one tap (loyalty was on when it came). */ stamp?: boolean;
   /** A table order with no number, loyalty on: staff can type the guest's WhatsApp number to stamp it. */ stampByPhone?: boolean;
-  /** A group order: its stamp also stamps this many other guests' cards (names never come to staff). */ groupStamps?: number };
+  /** A group order: its stamp also stamps this many other guests' cards (names never come to staff). */ groupStamps?: number;
+  /** The order's number of the day (`n`), to call out (owner, Dec 20). */ orderNo?: number;
+  /** The guest's countdown after a confirm, in minutes (`ri`): the longest item preparation time plus the owner's buffer. */ readyInMinutes?: number };
 /** Another phone closed the order first: who confirmed it, or the guest said a waiter took it by hand, or staff cancelled it. */
 export type MarkAlready = { by: string; guestCancelled: boolean; staffCancelled?: boolean };
 export type OrderStampCard = { firstName: string | null; stamps: number; stampsNeeded: number; rewardsReady: number };
@@ -47,7 +51,7 @@ export type StampDone = { card: OrderStampCard; link?: string | null | undefined
  *  Empty when the confirm tried no stamp (no number, a group order, no cashier signed in, an older Worker). */
 export type MarkAnswer = { already?: MarkAlready; stamp?: StampDone; noStamp?: { error: string; nextStampAt?: string | null } };
 /** Marks the order on the server; false when it did not work. The owner app and the cashier screen each pass their own route. */
-export type MarkPagerOrder = (orderId: string, action: "done" | "ignore") => Promise<false | MarkAnswer>;
+export type MarkPagerOrder = (orderId: string, action: "done" | "ignore" | "ready" | "done_ready") => Promise<false | MarkAnswer>;
 /** Cancels a confirmed order on the server (routes: .../orders/<id>/cancel) and says how many of its stamps went back. */
 export type CancelPagerOrder = (orderId: string) => Promise<{ ok: true; stampsRemoved: number; stampsKept: number } | { ok: false; error: string }>;
 /** Stamps the order on the server with this retry key. `guest` is the number staff typed for a table order (it goes on a
@@ -131,7 +135,9 @@ export function cleanPagerOrder(raw: Record<string, unknown>): PagerOrder {
     ...(mode ? { mode } : {}), ...(phone ? { phone } : {}), ...(details ? { details } : {}), ...(building ? { building } : {}), ...(instructions ? { instructions } : {}), ...(phone && id && raw.stamp === true ? { stamp: true } : {}), ...(offers.length ? { offers } : {}),
     ...(offerMinors ? { offerMinors } : {}), ...(prices ? { prices } : {}),
     ...(!mode && !phone && id && raw.stampByPhone === true ? { stampByPhone: true } : {}),
-    ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) <= 30 ? { groupStamps: raw.groupStamps as number } : {}) };
+    ...(!mode && id && Number.isInteger(raw.groupStamps) && (raw.groupStamps as number) > 0 && (raw.groupStamps as number) <= 30 ? { groupStamps: raw.groupStamps as number } : {}),
+    ...(id && Number.isInteger(raw.orderNo) && (raw.orderNo as number) > 0 && (raw.orderNo as number) < 100000 ? { orderNo: raw.orderNo as number } : {}),
+    ...(id && Number.isInteger(raw.readyInMinutes) && (raw.readyInMinutes as number) > 0 && (raw.readyInMinutes as number) <= 240 ? { readyInMinutes: raw.readyInMinutes as number } : {}) };
 }
 
 /** The `#order=` part for an order kept on this phone, so order history can open its card again (Done, Stamp). */
@@ -170,6 +176,9 @@ export function PagerOrderCard({ locale, onMark, onStamp, onCancel, pageUrl }: {
   const [failed, setFailed] = useState(false);
   const [already, setAlready] = useState<MarkAlready | null>(null);
   useEffect(() => { setOrder(readPagerOrder(location.hash)); setFailed(false); setAlready(null); }, [location.hash]);
+  // The guest's pager on this phone: when it confirmed the order (the countdown) and marked it ready (owner, Dec 20).
+  const [readyState, setReadyState] = useState<ReadyMark>({});
+  useEffect(() => { const id = readPagerOrder(location.hash)?.id; setReadyState(id ? readyMark(id) : {}); }, [location.hash]);
   // Late: the order is unanswered (not marked on this phone, not just answered here) and waited past the owner's minutes.
   const [answeredAt, setAnsweredAt] = useState<number | undefined>(undefined);
   // This phone's mark for the order (order history), so a card opened again knows it was confirmed or cancelled.
@@ -211,13 +220,19 @@ export function PagerOrderCard({ locale, onMark, onStamp, onCancel, pageUrl }: {
   const ar = locale === "ar";
   const close = () => { setOrder(null); navigate(`${location.pathname}${location.search}`, { replace: true }); };
   // Done frees the table's place under the 3-waiting limit; Ignore marks it fake, tells the guest's page it was not accepted, and flags that phone's next orders.
-  const mark = async (action: "done" | "ignore") => {
+  // "done_ready" (Ready now): confirmed and ready at once, for an order made on the spot (owner, Dec 20)
+  const mark = async (action: "done" | "ignore" | "done_ready") => {
     if (!order.id || !onMark || busy) return;
     setBusy(true); setFailed(false);
     const answer = await onMark(order.id, action).catch(() => false as const);
     setBusy(false);
     if (answer === false) { setFailed(true); return; }
-    markKeptOrder(order.id, answer.stamp ? "stamped" : action === "done" ? "done" : "ignored");
+    markKeptOrder(order.id, answer.stamp ? "stamped" : action === "ignore" ? "ignored" : "done");
+    if (action !== "ignore" && !answer.already) {
+      const at = Date.now();
+      const next = { confirmedAt: at, ...(action === "done_ready" ? { readyAt: at } : {}) };
+      noteReadyMark(order.id, next); setReadyState(next);
+    }
     markAnswered(order.id);
     setAnsweredAt(Date.now());
     // First tap wins: a later phone is told who confirmed it instead of closing silently.
@@ -230,9 +245,19 @@ export function PagerOrderCard({ locale, onMark, onStamp, onCancel, pageUrl }: {
       if (answer.noStamp.error === "minimum_confirm_required") setConfirmMin(true);
       return;
     }
-    // No stamp tried: the card stays only when staff can still stamp it by hand.
-    if (onStamp && (order.stamp || order.stampByPhone)) { setConfirmed(true); return; }
+    // No stamp tried: the card stays when staff can still stamp it by hand, or when the order has a countdown, so Ready is
+    // at hand (the guest's pager, owner Dec 20).
+    if ((onStamp && (order.stamp || order.stampByPhone)) || (order.readyInMinutes && action === "done")) { setConfirmed(true); return; }
     close();
+  };
+  // Ready: the guest's page turns green and their phone is notified (routes/order-confirm.ts answerOrder)
+  const ready = async () => {
+    if (!order.id || !onMark) return false;
+    const answer = await onMark(order.id, "ready").catch(() => false as const);
+    if (answer === false) return false;
+    const next = { ...readyState, readyAt: Date.now() };
+    noteReadyMark(order.id, next); setReadyState(next);
+    return true;
   };
   const cancelOrder = async () => {
     if (!order.id || !onCancel || cancelStep === "sending") return;
@@ -280,6 +305,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, onCancel, pageUrl }: {
         <div className="grid gap-0.5">
           <h2 id="pager-order-title" className="flex flex-wrap items-center gap-2 text-base font-semibold">
             {orderHeading(order, locale)}
+            {order.orderNo ? <span className="rounded bg-muted px-1.5 text-sm tabular-nums" dir="ltr">#{order.orderNo}</span> : null}
             {lateOrder && isLate(lateOrder, minutesOf(lateUrl)) && <LateBadge locale={locale} />}
           </h2>
           <p className="text-xs text-muted-foreground">{ar ? `وصل الساعة ${time}` : `Received at ${time}`}</p>
@@ -309,6 +335,7 @@ export function PagerOrderCard({ locale, onMark, onStamp, onCancel, pageUrl }: {
       {order.id && onMark && !stamped && !already && !confirmed && !cancelled && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" disabled={busy} onClick={() => void mark("done")}>{ar ? "تأكيد الطلب" : "Confirm order"}</Button>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void mark("done_ready")}>{ar ? "جاهز على طول" : "Ready now"}</Button>
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void mark("ignore")}>{ar ? "تجاهل (طلب وهمي)" : "Ignore (fake order)"}</Button>
         </div>
       )}
@@ -326,6 +353,8 @@ export function PagerOrderCard({ locale, onMark, onStamp, onCancel, pageUrl }: {
           </div>
         </div>
       ) : null}
+      {order.id && onMark && isConfirmed && !cancelled && (confirmed || stamped || kept === "done" || kept === "stamped") && (
+        <ReadyControls ar={ar} order={order} mark={readyState} onReady={ready} />)}
       {noStamp && !stamped && !cancelled && (
         <p role="status" className="rounded-md bg-muted p-2 text-sm">{(ar ? "تم تأكيد الطلب بدون ختم. " : "Order confirmed, no stamp. ")
           + stampProblem(noStamp.error, ar, noStamp.nextStampAt)}</p>)}

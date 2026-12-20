@@ -1,10 +1,10 @@
 // Owns D1 persistence of the per-business counter settings (table business_counter_settings, migrations 0032 and 0036):
-// the late-order wait, and the two guest-order limits (orders a table can have waiting, minutes between two orders from one
+// the late-order wait, the buffer of the guest's countdown (migration 0052), and the two guest-order limits (orders a table can have waiting, minutes between two orders from one
 // phone). Each save touches only its own columns, so saving one setting never resets another. Rules and limits:
 // domain/late-order.ts and domain/order-limits.ts; HTTP: routes/owner-late-orders.ts and routes/owner-order-limits.ts. The
 // order route reads the limits with the page (routes/pager.ts), not through here.
 import type { D1Database } from "@cloudflare/workers-types";
-import { lateMinutesOrDefault } from "./late-order";
+import { lateMinutesOrDefault, readyBufferOrDefault } from "./late-order";
 import { orderLimitsOrDefault, type OrderLimits } from "./order-limits";
 
 /** The business's wait in minutes; the default while the owner never saved one. */
@@ -30,4 +30,15 @@ export async function setOrderLimits(db: D1Database, businessId: string, limits:
   await db.prepare(`INSERT INTO business_counter_settings (business_id, table_waiting_max, phone_gap_minutes, updated_at) VALUES (?,?,?,?)
     ON CONFLICT(business_id) DO UPDATE SET table_waiting_max=excluded.table_waiting_max, phone_gap_minutes=excluded.phone_gap_minutes, updated_at=excluded.updated_at`)
     .bind(businessId, limits.tableWaitingMax, limits.phoneGapMinutes, now).run();
+}
+
+/** The business's countdown buffer in minutes (the guest's pager); the default while the owner never saved one. */
+export async function getReadyBuffer(db: D1Database, businessId: string): Promise<number> {
+  const row = await db.prepare("SELECT ready_buffer_minutes AS minutes FROM business_counter_settings WHERE business_id=?").bind(businessId).first<{ minutes: number }>();
+  return readyBufferOrDefault(row?.minutes);
+}
+
+export async function setReadyBuffer(db: D1Database, businessId: string, minutes: number, now: string): Promise<void> {
+  await db.prepare(`INSERT INTO business_counter_settings (business_id, ready_buffer_minutes, updated_at) VALUES (?,?,?)
+    ON CONFLICT(business_id) DO UPDATE SET ready_buffer_minutes=excluded.ready_buffer_minutes, updated_at=excluded.updated_at`).bind(businessId, minutes, now).run();
 }

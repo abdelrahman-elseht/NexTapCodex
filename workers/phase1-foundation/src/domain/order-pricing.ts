@@ -16,7 +16,7 @@ type Text = string | { en?: string; ar?: string } | undefined;
 type Choice = { label?: Text; priceMinorDelta?: number; soldOut?: boolean; productId?: string } | Text;
 type Group = { title?: Text; values?: Choice[] };
 type Product = { id: string; title?: Text; productCode?: string; options?: unknown; categoryIds?: string[]; priceMinor?: number | null; visible?: boolean; priceVisible?: boolean;
-  offer?: LiveProductOffer; soldOutUntilUtc?: string };
+  offer?: LiveProductOffer; soldOutUntilUtc?: string; details?: { prepMinutes?: unknown } };
 type LiveProductOffer = { priceMinorBefore?: number; priceMinorAfter?: number; discount?: { type: "percent" | "fixed"; value: number }; endsAtUtc: string };
 type Bundle = { productIds: string[]; title?: string; priceMinor: number; endsAtUtc: string; options?: unknown };
 export type PricingSource = { products: Product[]; categories: Array<{ id: string }>; offers: Bundle[]; liveOffers: { products?: Record<string, LiveProductOffer>; offers?: Bundle[] } | null;
@@ -30,6 +30,29 @@ export type PricedOrder = { lines: PricedLine[]; offers: Array<{ id: string; lab
 
 const isArray = <T>(value: unknown): value is T[] => Array.isArray(value);
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * The order's preparation time (owner, Dec 20: the guest's countdown): the longest of its items' times in minutes
+ * (catalog details.prepMinutes; a bundle takes its longest item), on the idea that the kitchen makes them side by side.
+ * Items with no time are left out; null when none has one. Quantity does not change it: the owner's buffer covers that.
+ */
+export function orderPrepMinutes(source: PricingSource, items: readonly PricingItem[]): number | null {
+  const byId = new Map(source.products.map((product) => [product.id, product]));
+  const bundles = (source.liveOffers ? source.liveOffers.offers : source.offers) ?? [];
+  const prep = (product: Product | undefined) => {
+    const value = product?.details?.prepMinutes;
+    return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= maxPrepMinutes ? value : 0;
+  };
+  let longest = 0;
+  for (const item of items) {
+    const bundleIndex = item.id ? /^__bundle_offer_(\d{1,3})$/.exec(item.id)?.[1] : undefined;
+    const members = bundleIndex === undefined ? [item.id ? byId.get(item.id) : undefined] : (bundles[Number(bundleIndex)]?.productIds ?? []).map((id) => byId.get(id));
+    for (const member of members) longest = Math.max(longest, prep(member));
+  }
+  return longest || null;
+}
+/** The longest preparation time an item can have (catalog-validation.ts checks the same). */
+export const maxPrepMinutes = 120;
 
 /** The pricing parts from D1's json_extract array (PRICING_PATHS), or null when the page has no catalog to price from. */
 export function pricingSource(raw: string | null | undefined): PricingSource | null {

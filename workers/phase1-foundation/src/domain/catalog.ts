@@ -25,7 +25,8 @@ export interface CatalogProductInput {
 }
 
 export type CatalogLocalizedText = Partial<Record<"en" | "ar", string>>;
-export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart }
+export interface CatalogProductDetails { tags?: CatalogLocalizedText[]; facts?: { label: CatalogLocalizedText; value: CatalogLocalizedText }[]; includes?: CatalogLocalizedText[]; sizeChart?: SizeChart;
+  /** Preparation time in whole minutes (1 to 120), for the guest's countdown after a confirm (order-pricing.ts orderPrepMinutes). */ prepMinutes?: number }
 export type CatalogOptionValue = string | CatalogLocalizedText | { label: string | CatalogLocalizedText; priceMinorDelta?: number; soldOut?: boolean; productId?: string; imageAssetId?: string; imageContentType?: "image/avif" | "image/webp" };
 /** Every photo a product uses: its own and its choices' (a choice's photo, such as Cheesy fries, shows in the item window when picked). */
 export function productImageIds(product: { imageAssetId?: string | null; options?: unknown[] }): string[] {

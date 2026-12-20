@@ -46,6 +46,8 @@ async function answerFromList(order: CounterOrder, action: "done" | "ignore"): P
       .then((data) => ({ ok: true, stamped: Boolean(data?.stamp) }), () => ({ ok: false, stamped: false }));
   if (!answer.ok) return false;
   markOrderAnswered(id);
+  // the guest's countdown on this phone starts at its confirm (order-history/ready-marks.ts)
+  if (action === "done") void import("../order-history/ready-marks").then((marks) => marks.noteReadyMark(id, { confirmedAt: Date.now() })).catch(() => undefined);
   void import("../order-history/store").then((history) => history.markKeptOrder(id, answer.stamped ? "stamped" : action === "done" ? "done" : "ignored")).catch(() => undefined);
   return true;
 }

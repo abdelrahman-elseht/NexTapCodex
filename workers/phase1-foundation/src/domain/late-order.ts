@@ -1,6 +1,7 @@
 // Owns the rule for a "Late" order on the cashier screen and the limits of the owner's setting (minutes an incoming order
 // may wait for an answer). Pure: no storage, no clock of its own. Persistence is domain/late-order-settings.ts; the cashier
-// screen only renders what isLateOrder says (apps/owner/counter-ring/).
+// screen only renders what isLateOrder says (apps/owner/counter-ring/). Also the owner's buffer for the guest's countdown
+// after a confirm (readyBufferOrDefault).
 
 /** Used when the business never saved a value. */
 export const LATE_MINUTES_DEFAULT = 5;
@@ -23,3 +24,13 @@ export function isLateOrder(input: { arrivedAt: number; answeredAt: number | nul
   if (input.answeredAt !== null) return false;
   return input.now >= lateDueAt(input.arrivedAt, input.minutes);
 }
+
+/** The guest's countdown (owner, Dec 20): minutes the owner adds to an order's longest item preparation time. */
+export const READY_BUFFER_DEFAULT = 5;
+export const READY_BUFFER_MIN = 0;
+export const READY_BUFFER_MAX = 60;
+/** The owner's buffer when it is a whole number from 0 to 60, else the default (no row yet, a NULL from a LEFT JOIN). */
+export const readyBufferOrDefault = (value: unknown): number =>
+  typeof value === "number" && Number.isInteger(value) && value >= READY_BUFFER_MIN && value <= READY_BUFFER_MAX ? value : READY_BUFFER_DEFAULT;
+/** The guest's countdown in minutes: the order's longest preparation time plus the buffer; null when no item has a time. */
+export const readyInMinutes = (prepMinutes: number | null, buffer: unknown): number | null => prepMinutes ? prepMinutes + readyBufferOrDefault(buffer) : null;

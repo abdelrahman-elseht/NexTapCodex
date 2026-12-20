@@ -20,7 +20,8 @@ export function isPricedChoice(choice: OptionChoice): choice is Extract<OptionCh
 // Legacy string and localized choices stay valid alongside priced choices.
 export type CatalogOption = { id: string; title: Partial<Localized>; values: OptionChoice[]; defaultValue?: string | undefined; selection?: "single" | "multi"; max?: number | undefined; required?: boolean };
 /** sizeChart: a clothing product's size table (workers/.../domain/size-chart.ts), kept as the owner built it. */
-export type CatalogDetails = { tags?: Partial<Localized>[]; facts?: Array<{ label: Partial<Localized>; value: Partial<Localized> }> | undefined; includes?: Partial<Localized>[]; sizeChart?: SizeChart };
+export type CatalogDetails = { tags?: Partial<Localized>[]; facts?: Array<{ label: Partial<Localized>; value: Partial<Localized> }> | undefined; includes?: Partial<Localized>[]; sizeChart?: SizeChart;
+  /** Preparation time in whole minutes (1 to 120): the guest's countdown after a confirm (owner, Dec 20). */ prepMinutes?: number };
 export type CatalogProduct = {
   id: string;
   productCode: string;
@@ -112,7 +113,7 @@ export function toCatalogPayload(draft: CatalogDraft) {
     categories: draft.categories.map(({ id, title, imageAssetId }) => ({ id, title: filledText(title), ...(imageAssetId ? { imageAssetId } : {}) })),
     products: draft.products.map(({ id, productCode, title, description, options, details, priceMinor, visible, priceVisible, statusLabels, imageAssetId, categoryIds, customFields }) => ({
       id, productCode, title: filledText(title), ...(description ? { description: filledText(description) } : {}), options: options.map(storedOption), priceMinor, visible, priceVisible,
-      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}) } } : {}),
+      ...(details ? { details: { ...(details.tags ? { tags: details.tags.map(filledText) } : {}), ...(details.facts ? { facts: details.facts.map((fact) => ({ label: filledText(fact.label), value: filledText(fact.value) })) } : {}), ...(details.includes ? { includes: details.includes.map(filledText) } : {}), ...(details.sizeChart ? { sizeChart: details.sizeChart } : {}), ...(details.prepMinutes ? { prepMinutes: details.prepMinutes } : {}) } } : {}),
       ...(statusLabels ? { statusLabels } : {}),
       ...(imageAssetId !== undefined ? { imageAssetId } : {}),
       ...(categoryIds ? { categoryIds } : {}),
@@ -190,7 +191,8 @@ function validDetails(value: unknown, locale: Locale): boolean {
   if (value === undefined) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const details = value as Record<string, unknown>;
-  return Object.keys(details).every((key) => ["tags", "facts", "includes", "sizeChart"].includes(key)) &&
+  return Object.keys(details).every((key) => ["tags", "facts", "includes", "sizeChart", "prepMinutes"].includes(key)) &&
+    (details.prepMinutes === undefined || Number.isInteger(details.prepMinutes) && (details.prepMinutes as number) >= 1 && (details.prepMinutes as number) <= 120) &&
     (details.sizeChart === undefined || sizeChartOk(details.sizeChart)) &&
     (details.tags === undefined || Array.isArray(details.tags) && details.tags.length <= 6 && details.tags.every((tag) => validLocalized(tag, locale, 40))) &&
     (details.facts === undefined || Array.isArray(details.facts) && details.facts.length <= 6 && details.facts.every((fact) => Boolean(fact && typeof fact === "object" && !Array.isArray(fact) && Object.keys(fact).every((key) => key === "label" || key === "value") && validLocalized((fact as {label?: unknown}).label, locale, 40) && validLocalized((fact as {value?: unknown}).value, locale, 40)))) &&

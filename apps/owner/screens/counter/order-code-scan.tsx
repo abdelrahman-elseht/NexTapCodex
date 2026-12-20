@@ -11,7 +11,7 @@
 import { useState } from "react";
 import { Button } from "@/apps/shared/components/ui/button";
 import { counterCall } from "./counter-api";
-import { FreeCodeScanner, canScanFreeCodes } from "./free-code-scan";
+import { FreeCodeScanner, canDetectCodes } from "./free-code-scan";
 import { orderCodeProblem } from "@/workers/phase1-foundation/src/domain/order-code-age";
 import { cleanPagerOrder, type PagerOrder } from "../pager-order";
 import { OrderLines } from "../order-lines";
@@ -94,7 +94,7 @@ export function OrderCodeScan({ ar, base, onSignedOut }: { ar: boolean; base: st
   const [note, setNote] = useState("");
   // the server's prices for the order on the card; null until they come, or when the page has none
   const [view, setView] = useState<PagerOrder | null>(null);
-  if (!canScanFreeCodes()) return null;
+  if (!canDetectCodes()) return null;
   const flagged = Boolean(view?.items.some((item) => item.x));
 
   const timeWords = (problem: "no_time" | "old" | "ahead") => problem === "ahead"

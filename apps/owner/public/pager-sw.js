@@ -162,7 +162,10 @@ self.addEventListener("push", (event) => {
     ...(mode === "delivery" && typeof payload.bu === "string" && payload.bu ? { building: clipWords(payload.bu, 100) } : {}),
     ...(mode === "delivery" && typeof payload.di === "string" && payload.di ? { instructions: payload.di } : {}), ...(payload.s === 1 ? { stamp: true } : {}), ...(!mode && payload.l === 1 ? { stampByPhone: true } : {}),
     // `g`: a group order; its stamp also stamps this many other guests' cards (their names never come to staff)
-    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}) };
+    ...(!mode && Number.isInteger(payload.g) && payload.g > 0 && payload.g < 10 ? { groupStamps: payload.g } : {}),
+    // `n`: the order's number of the day, to call out; `ri`: the guest's countdown minutes after a confirm (owner, Dec 20)
+    ...(Number.isInteger(payload.n) && payload.n > 0 && payload.n < 100000 ? { orderNo: payload.n } : {}),
+    ...(Number.isInteger(payload.ri) && payload.ri > 0 && payload.ri <= 240 ? { readyInMinutes: payload.ri } : {}) };
   const where = mode ? words[mode] : `${words.table} ${table}`;
   const title = isTest ? words.test : `${flagged ? "⚠ " : ""}${where}${name ? ` · ${name}` : ""}`;
   // One notification per order: two orders from the same table, or ten that arrive in the same millisecond, must not

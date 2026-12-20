@@ -30,7 +30,7 @@ export const guardRetentionMs = 2 * 24 * 60 * 60_000;
 export const repeatWindowMs = 10 * 60_000;
 
 export type GuardResult =
-  | { ok: true; orderId: string; flagged: boolean; repeat: boolean }
+  | { ok: true; orderId: string; flagged: boolean; repeat: boolean; orderNo?: number }
   | { ok: false; reason: "device" | "table"; retryAfterSeconds: number }
   // the guest's phone names its order (its idempotency key): an id already taken is the same order sent twice
   // (a double tap, a retry, or the waiter scanning the guest's order code), answered as already received
@@ -66,7 +66,8 @@ export async function repeatKey(pageId: string, table: string, lines: Array<{ na
 export type ClosedBefore = { by: string; guestCancelled: boolean; staffCancelled?: boolean };
 /** `claim` on a fresh confirm: the order holds a guest's number not yet stamped (group: it has group guests too), so the
  * route can stamp it with the confirm (routes/order-confirm.ts). */
-export type MarkResult = { ok: true; claim?: { group: boolean } } | { ok: true; already: ClosedBefore } | { ok: false };
+/** `push` on a "Ready now" confirm (confirm and ready in one write): the guest's push subscription to notify, or null. */
+export type MarkResult = { ok: true; claim?: { group: boolean }; push?: string | null } | { ok: true; already: ClosedBefore } | { ok: false };
 
 /** The page a public slug names (the guest's status and cancel calls carry the slug), or null. One D1 read. */
 export async function pageOfSlug(db: D1Database, slug: string): Promise<string | null> {

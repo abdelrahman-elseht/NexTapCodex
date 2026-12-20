@@ -25,7 +25,9 @@ import { subscribeThisPhone } from "../../pager-devices";
 type Locale = "en" | "ar";
 type Props = { locale: Locale; setLocale: (value: Locale) => void; onLeave: () => void };
 /** A card found by phone number, or by a scanned free-item code (`token`, no number: only the free item can be given). */
-type Found = { phone: string; last3: string; card: CardView | null; token?: string };
+type Found = { phone: string; last3: string; card: CardView | null; token?: string;
+  /** A one-time reward code from the guest's sent order (Dec 20): the cashier checks the last 3 digits; used once given. */
+  rewardCode?: { redeemedBefore: number; used: boolean } };
 
 const clock = (iso: string, ar: boolean) => new Date(iso).toLocaleTimeString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -300,13 +302,14 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
         }} />
       <OrderCodeScan ar={ar} base={base} onSignedOut={onSignedOut} />
       {/* today's confirmed orders kept on this phone: Open shows the card, where one can be cancelled (Dec 20) */}
-      <TodayOrders ar={ar} pageId={decodeURIComponent(/\/pages\/([^/]+)\/counter$/.exec(base)?.[1] ?? "")} />
+      <TodayOrders ar={ar} pageId={decodeURIComponent(/\/pages\/([^/]+)\/counter$/.exec(base)?.[1] ?? "")}
+        onReady={async (orderId) => (await counterCall<unknown>(`${base}/orders/${encodeURIComponent(orderId)}`, { action: "ready" })).ok} />
       {loyalty && !state.program.enabled && <p role="status" className="rounded-lg border p-3 text-sm">{tr("Loyalty stamps are off. The owner can turn them on.", "أختام الولاء متوقفة. يمكن للمالك تشغيلها.")}</p>}
       {!loyalty ? null : !found && scanning ? (
         <FreeCodeScanner ar={ar} onCancel={() => setScanning(false)} onCode={(token) => {
           setScanning(false);
-          void run<{ card: CardView; last3: string }>("/lookup-token", { token }, (data) => {
-            tap(); setFound({ phone: "", last3: data.last3, card: data.card, token }); setFirstName(data.card.firstName ?? "");
+          void run<{ card: CardView; last3: string; rewardCode?: { redeemedBefore: number; used: boolean } }>("/lookup-token", { token }, (data) => {
+            tap(); setFound({ phone: "", last3: data.last3, card: data.card, token, ...(data.rewardCode ? { rewardCode: data.rewardCode } : {}) }); setFirstName(data.card.firstName ?? "");
           });
         }} />
       ) : !found ? (
@@ -353,18 +356,22 @@ function StampPanel({ ar, base, state, onSignedOut, onLeave }: { ar: boolean; ba
           {confirming ? (
             <div className="grid gap-2 rounded-lg border p-3">
               <p className="text-sm font-medium">{tr(`Give 1 ${reward} to ${card?.firstName ?? "this guest"}?`, `تسليم ${reward} إلى ${card?.firstName ?? "هذا الضيف"}؟`)}</p>
+              {found.rewardCode && <p className="text-sm">{tr("Ask the guest for the last 3 digits of their phone number:", "اسأل الضيف عن آخر 3 أرقام من رقم هاتفه:")}{" "}
+                <strong className="text-2xl tabular-nums" dir="ltr">{found.last3}</strong></p>}
               <div className="grid grid-cols-2 gap-2">
                 <Button type="button" variant="outline" onClick={() => setConfirming(false)}>{tr("Cancel", "إلغاء")}</Button>
                 <Button type="button" disabled={busy} onClick={() => void run<{ card: CardView }>(found.token ? "/redeem-token" : "/redeem",
                   { ...(found.token ? { token: found.token } : { phone: found.phone }), expectedRewardsRedeemed: card?.rewardsRedeemed ?? 0, idempotencyKey: redeemKey.current },
-                  (data) => { tap(); setFound({ ...found, card: data.card }); setConfirming(false); setDone(tr(`${reward} given.`, `تم تسليم ${reward}.`)); }, redeemKey)}>
-                  {tr("Give it", "سلّم")}
+                  (data) => { tap(); setFound({ ...found, card: data.card, ...(found.rewardCode ? { rewardCode: { ...found.rewardCode, used: true } } : {}) }); setConfirming(false); setDone(tr(`${reward} given.`, `تم تسليم ${reward}.`)); }, redeemKey)}>
+                  {found.rewardCode ? tr("Checked, give it", "تأكدت، سلّم الهدية") : tr("Give it", "سلّم")}
                 </Button>
               </div>
             </div>
           ) : byCode ? (
-            // Found by the guest's free-item code: no phone number here, so only the free item can be given.
-            card && card.rewardsReady > 0 ? (
+            // Found by the guest's free-item code: no phone number here, so only the free item can be given. A one-time
+            // reward code that was already given says so (the server would refuse it too).
+            found.rewardCode?.used ? <p role="status" className="text-sm">{tr("This reward code was already used.", "كود الهدية هذا استُخدم من قبل.")}</p>
+            : card && card.rewardsReady > 0 ? (
               <Button type="button" variant="secondary" className="h-12 text-base" disabled={busy} onClick={() => { setDone(""); setConfirming(true); }}>
                 {tr(`Give ${reward}`, `سلّم ${reward}`)}
               </Button>

@@ -57,10 +57,11 @@ export function freeItemAddress(pageUrl: string | null | undefined, token: strin
   }
 }
 
-/** The token in a scanned free-item code: the raw 64-character token, or a free-item address carrying `#t=<token>`. */
+/** The token in a scanned free-item code: the raw 64-character card token, the 68-character one-time reward code shown on
+ * the guest's sent order (Dec 20), or a free-item address carrying `#t=<token>`. */
 export function freeCodeToken(raw: string): string | null {
   const value = raw.trim();
-  if (/^[A-Za-z0-9_-]{64}$/.test(value)) return value;
+  if (/^[A-Za-z0-9_-]{64}(?:[A-Za-z0-9_-]{4})?$/.test(value)) return value;
   const hash = value.indexOf("#");
   if (hash < 0) return null;
   return /(?:^|&)t=([A-Za-z0-9_-]{64})(?:&|$)/.exec(value.slice(hash + 1))?.[1] ?? null;

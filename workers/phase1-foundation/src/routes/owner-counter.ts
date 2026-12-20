@@ -10,7 +10,7 @@ import type { AppVariables, Env } from "../env";
 import { basicStaffIds, checkPin, findLock, linkStaffPhonePush, listCashiers, revokeLock, signInCashier } from "../domain/counter";
 import { upsertPagerSubscription } from "../domain/pager-subscriptions";
 import { subscriptionInput } from "./owner-pager";
-import { cardTokenKey, cardTokenValid, counterTokenHash, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
+import { cardTokenKey, cardTokenValid, counterTokenHash, rewardTokenParts, loyaltyCardSecret, loyaltyPhoneSecret, normalizePhone, phoneKey } from "../domain/loyalty-keys";
 import { getProgram, lookupCard, redeemReward, renameCard, stampCard, undoStamp } from "../domain/loyalty";
 import { featureMinimumTier, tierHasFeature } from "../domain/entitlements";
 import { DomainError } from "../domain/errors";
@@ -28,7 +28,7 @@ import { orderCodeProblem } from "../domain/order-code-age";
 import { pricingSource, PRICING_PATHS } from "../domain/order-pricing";
 import { priceOrderCode } from "../domain/order-code-pricing";
 import { cancelConfirmedOrder } from "../domain/order-staff-cancel";
-import { stampWithConfirm } from "./order-confirm";
+import { answerOrder, orderActions } from "./order-confirm";
 
 type App = { Bindings: Env; Variables: AppVariables };
 export const COUNTER_COOKIE = "nextap_counter";
@@ -88,18 +88,25 @@ async function cardKey(context: OwnerContext, rawPhone: string): Promise<{ key: 
   return { key: await phoneKey(loyaltyPhoneSecret(context.env), context.req.param("businessId") ?? "", phone), last3: phone.slice(-3) };
 }
 
-/** The card a scanned free-item code names: the guest's signed card token, checked against this phone's business. A token
- * signed for another business, with an older key, or only for viewing (the one an order answers with, for any typed
- * number) is refused like an unknown card. */
-async function tokenCardKey(context: OwnerContext, token: string): Promise<string> {
+/** The card a scanned free-item code names, checked against this phone's business: the guest's card code (64 characters,
+ * sent to their WhatsApp) or the one-time reward code from the guest's order page (68 characters, owner Dec 20;
+ * loyalty-keys.ts rewardToken), which also names the free item it is for. A code signed for another business, with an
+ * older key, or only for viewing (the one an order answers with, for any typed number) is refused like an unknown card. */
+async function scannedCode(context: OwnerContext, token: string): Promise<{ key: string; redeemedBefore?: number }> {
   const businessId = context.get("counterLock")!.businessId;
+  const secret = loyaltyCardSecret(context.env);
+  if (token.length === 68) {
+    const reward = await rewardTokenParts(secret, businessId, token);
+    if (!reward) throw new DomainError("card_code_invalid", 404);
+    return reward;
+  }
   const key = cardTokenKey(token);
-  if (!key || !await cardTokenValid(loyaltyCardSecret(context.env), businessId, token)) throw new DomainError("card_code_invalid", 404);
-  return key;
+  if (!key || !await cardTokenValid(secret, businessId, token)) throw new DomainError("card_code_invalid", 404);
+  return { key };
 }
 
 const phone = z.string().min(1).max(40);
-const cardCode = z.string().regex(/^[A-Za-z0-9_-]{64}$/);
+const cardCode = z.string().regex(/^[A-Za-z0-9_-]{64}(?:[A-Za-z0-9_-]{4})?$/);
 const firstName = z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u);
 const key = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 const pin = z.string().min(4).max(12);
@@ -115,16 +122,12 @@ const actorOf = (context: OwnerContext) => {
 router.post(counter + "/orders/:orderId{[0-9a-f-]{36}}", async (context) => {
   const denied = await requireCounter(context, "phone");
   if (denied) return denied;
-  const body = await input(context, z.object({ action: z.enum(["done", "ignore"]) }).strict());
+  const body = await input(context, z.object({ action: z.enum(orderActions) }).strict());
   const orderId = context.req.param("orderId") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(orderId)) return context.notFound();
   const lock = context.get("counterLock")!;
-  const orders = orderBook(context.env, lock.pageId);
-  const result = await orders.mark(orderId, body.action, lock.cashierName ?? lock.label ?? "");
-  if (!result.ok) return context.notFound();
-  if ("already" in result) return context.json({ already: result.already });
-  const stamp = await stampWithConfirm(context, orders, orderId, result, context.get("counterPlanTier") ?? null, lock.cashierId ? actorOf(context) : null);
-  return stamp ? context.json(stamp) : context.body(null, 204);
+  return answerOrder(context, orderBook(context.env, lock.pageId), orderId, body.action, lock.cashierName ?? lock.label ?? "",
+    context.get("counterPlanTier") ?? null, lock.cashierId ? actorOf(context) : null);
 });
 
 // A cashier phone cancels an order of its page that staff confirmed (routes/owner-pager.ts has the owner app's), and takes
@@ -364,10 +367,13 @@ router.post(counter + "/lookup-token", async (context) => {
   const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ token: cardCode }).strict());
-  const key = await tokenCardKey(context, body.token);
-  const result = await lookupCard(context.env.DB, context.req.param("businessId") ?? "", key, new Date());
+  const code = await scannedCode(context, body.token);
+  const result = await lookupCard(context.env.DB, context.req.param("businessId") ?? "", code.key, new Date());
   if (!result.card) throw new DomainError("card_not_found", 404);
-  return context.json({ card: result.card, last3: result.card.last3 });
+  // A reward code: the cashier checks the guest's last 3 digits before giving it (owner, Dec 20); `rewardCode` names the
+  // free item it is for, so a code whose item was already given reads as used.
+  return context.json({ card: result.card, last3: result.card.last3,
+    ...(code.redeemedBefore === undefined ? {} : { rewardCode: { redeemedBefore: code.redeemedBefore, used: result.card.rewardsRedeemed > code.redeemedBefore } }) });
 });
 
 // Gives the free item for a scanned code, with /redeem's rules: a screenshot shown again after the item was given is
@@ -376,8 +382,9 @@ router.post(counter + "/redeem-token", async (context) => {
   const denied = await requireCounter(context, "loyalty");
   if (denied) return denied;
   const body = await input(context, z.object({ token: cardCode, expectedRewardsRedeemed: z.number().int().min(0).max(1_000_000), idempotencyKey: key }).strict());
-  const cardKeyHex = await tokenCardKey(context, body.token);
-  return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: cardKeyHex, expectedRewardsRedeemed: body.expectedRewardsRedeemed,
+  const code = await scannedCode(context, body.token);
+  // a reward code gives only the free item it was made for: its own count, whatever the screen sent
+  return context.json({ card: await redeemReward(context.env.DB, actorOf(context), { key: code.key, expectedRewardsRedeemed: code.redeemedBefore ?? body.expectedRewardsRedeemed,
     idempotencyKey: body.idempotencyKey }, new Date()) });
 });
 

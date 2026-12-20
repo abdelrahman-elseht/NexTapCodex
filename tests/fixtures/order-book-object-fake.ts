@@ -36,6 +36,10 @@ export type FakeOrderBook = {
   objects: Map<string, OrderBookObject>;
 };
 
+/** The runtime's ping/pong pair, which the object sets in its constructor; Node has none. */
+const runtime = globalThis as { WebSocketRequestResponsePair?: unknown };
+runtime.WebSocketRequestResponsePair ??= class { constructor(readonly request: string, readonly response: string) {} };
+
 export function fakeOrderBook(db: D1Database): FakeOrderBook {
   const written: Written = { rowsWritten: 0 };
   const alarms = new Map<string, number>();
@@ -60,6 +64,10 @@ export function fakeOrderBook(db: D1Database): FakeOrderBook {
             deleteAlarm: async () => { alarms.delete(id); },
           },
           blockConcurrencyWhile: <T>(work: () => Promise<T>) => { const running = work(); starting.set(id, running); return running; },
+          // the guest's live connections (Hibernation API): none in Node; tests of the connection use their own stand-in
+          setWebSocketAutoResponse: () => undefined,
+          getWebSockets: () => [],
+          acceptWebSocket: () => undefined,
         };
         object = new OrderBookObject(ctx as never, { DB: db });
         objects.set(id, object);

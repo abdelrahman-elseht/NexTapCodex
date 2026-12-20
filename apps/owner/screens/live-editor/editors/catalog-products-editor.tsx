@@ -75,6 +75,8 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
   const [options, setOptions] = useState<OptionDraft[]>([]);
   const [tags, setTags] = useState<ProductTag[]>([]);
   const [sizeChart, setSizeChart] = useState<SizeChart | null>(null);
+  // the guest's countdown (owner, Dec 20): whole minutes, empty for none
+  const [prepText, setPrepText] = useState("");
   const [chartShared, setChartShared] = useState(false);
   const [visible, setVisible] = useState(true);
   const [offer, setOffer] = useState<OfferChoice>(NO_OFFER);
@@ -101,6 +103,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
         setOptions(optionDraftsFrom(product.options, locale));
         setTags(productTagsFrom(product.details));
         setSizeChart(product.details?.sizeChart ?? null);
+        setPrepText(product.details?.prepMinutes ? String(product.details.prepMinutes) : "");
         setVisible(product.visible);
         setOffer(choice);
         setInitialOffer(choice);
@@ -128,6 +131,8 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     if (!productOptions) return setError(pick(locale, "Each option needs a name and at least one choice.", "يحتاج كل خيار إلى اسم وخيار واحد على الأقل."));
     const chartProblem = sizeChartProblem(sizeChart, locale);
     if (chartProblem) return setError(chartProblem);
+    const prep = prepText.trim() ? Number(prepText.trim()) : null;
+    if (prep !== null && (!Number.isInteger(prep) || prep < 1 || prep > 120)) return setError(pick(locale, "Enter the preparation time in whole minutes, from 1 to 120.", "أدخل وقت التحضير بالدقائق، من 1 إلى 120."));
     let offerDraft;
     let offerWindow: Partial<OfferWindow> = {};
     try {
@@ -140,7 +145,7 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
     const text = description.trim();
     const product: CatalogProduct = {
       ...base, title: { ...base.title, [locale]: name, [locale === "en" ? "ar" : "en"]: otherTitle.trim() }, description: { ...base.description, [locale]: text }, priceMinor, visible, categoryIds, options: productOptions, imageAssetId,
-      details: withSizeChart(withProductTags(base.details, tags), sizeChart),
+      details: withPrepMinutes(withSizeChart(withProductTags(base.details, tags), sizeChart), prep),
     };
     const edited = isNew ? [...catalog.products, product] : catalog.products.map((entry) => (entry.id === productId ? product : entry));
     // "Use this chart on all products in the same categories": every product sharing a category gets the same chart
@@ -223,6 +228,11 @@ export function CatalogProductsEditor({ ctx, item, context, onSaved, onCancel }:
           onToggle={(id) => setCategoryIds(categoryIds.includes(id) ? categoryIds.filter((entry) => entry !== id) : [...categoryIds, id])}
         />
         {categorySelectionError(categoryIds, locale) && <p role="status" className="text-sm text-destructive">{pick(locale, "Choose at least one category before saving.", "اختر فئة واحدة على الأقل قبل الحفظ.")}</p>}
+        <Field id="product-prep" label={pick(locale, "Preparation time (minutes)", "وقت التحضير (بالدقائق)")}
+          hint={pick(locale, "Optional. After you confirm an order, the customer sees a countdown: the longest time in the order plus your extra minutes.",
+            "اختياري. بعد تأكيد الطلب يرى العميل عدًّا تنازليًا: أطول وقت في الطلب مع الدقائق الإضافية التي تحددها.")}>
+          <Input id="product-prep" inputMode="numeric" value={prepText} onChange={(event) => setPrepText(event.target.value.replace(/[^\d\u0660-\u0669]/g, "").replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).slice(0, 3))} className="min-h-11 tabular-nums" />
+        </Field>
         <ProductTagsPicker locale={locale} tags={tags} onChange={setTags} />
         {(ctx.presetId === "clothing" || sizeChart) && (
           <SizeChartEditor locale={locale} chart={sizeChart} onChange={setSizeChart} shared={chartShared} onShared={setChartShared} />
@@ -252,5 +262,13 @@ function withSizeChart(details: CatalogDetails | undefined, chart: SizeChart | n
   const next: CatalogDetails = { ...(details ?? {}) };
   if (chart) next.sizeChart = chart;
   else delete next.sizeChart;
+  return next;
+}
+
+/** The product's details with its preparation time set, or taken off. */
+function withPrepMinutes(details: CatalogDetails, minutes: number | null): CatalogDetails {
+  const next: CatalogDetails = { ...details };
+  if (minutes) next.prepMinutes = minutes;
+  else delete next.prepMinutes;
   return next;
 }

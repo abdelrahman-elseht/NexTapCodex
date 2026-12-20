@@ -9,9 +9,9 @@ import { DomainError } from "./errors";
 import { getProgram, stampCard, type LoyaltyCardView, type StampActor } from "./loyalty";
 import { requireMinimum } from "./loyalty-minimum";
 import { stampGroupCards } from "./loyalty-group-stamps";
-import { cardToken, cardTokenKey, cardTokenValid } from "./loyalty-keys";
+import { cardToken, cardTokenKey, cardTokenValid, rewardToken } from "./loyalty-keys";
 import { cardTarget } from "./loyalty-target";
-import { stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
+import { guestStampView, stampRefusal, stampSingleOrder } from "./loyalty-order-stamp";
 import type { OrderBookApi, OrderClaim } from "./order-book";
 import type { ProfileImage } from "../profile-ui/profile-view-model";
 import { tierHasFeature } from "./entitlements";
@@ -107,7 +107,7 @@ export async function stampOrder(db: D1Database, orders: OrderBookApi, secret: s
   }
   // The group guests staff did not approve can never be stamped now: the order's own claim is stamped, and every later
   // tap stops there. The same write that marks the order done drops them.
-  await orders.finishStamp(orderId, actor.cashierName, now.getTime());
+  await orders.finishStamp(orderId, actor.cashierName, now.getTime(), await guestStampView(secret, actor.businessId, claim.key, result.card, result.program));
   return { card: result.card, last3: claim.last3, shareToken: await cardToken(secret, actor.businessId, claim.key),
     rewardEn: result.program.rewardEn, rewardAr: result.program.rewardAr, groupStamped };
 }
@@ -142,19 +142,22 @@ export async function createCardLink(db: D1Database, secret: string, businessId:
 }
 
 /** What the guest's page shows. `pending`: no stamp yet on this card (the order's stamp may still come), keep the token. */
-export type GuestCard = { state: "card"; stamps: number; stampsNeeded: number; rewardsReady: number; rewardEn: string; rewardAr: string }
+export type GuestCard = { state: "card"; stamps: number; stampsNeeded: number; rewardsReady: number; rewardEn: string; rewardAr: string; rewardCode?: string }
   | { state: "pending" } | { state: "off" } | { state: "none" };
 
-type CardRow = { business_id: string; plan_tier: string | null; stamps: number | null; stamps_target: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
+type CardRow = { business_id: string; page_id: string; rewards_redeemed: number | null; plan_tier: string | null; stamps: number | null; stamps_target: number | null; enabled: number | null; stamps_needed: number | null; reward_en: string | null; reward_ar: string | null };
 
 /**
  * The card a signed token opens on this public page (its slug), one D1 read. `none` when the token is malformed, was
  * signed for another business or with an older key: the guest's phone then forgets it.
  */
-export async function guestCard(db: D1Database, secret: string, slug: string, token: string): Promise<GuestCard> {
+export async function guestCard(db: D1Database, secret: string, slug: string, token: string,
+  /** The guest's order page asks with the order whose stamp it saw (owner, Dec 20): true when that order on this page holds
+   * this card's stamp, and the answer then carries the one-time reward code while a free item is ready. */
+  stampedOrder?: (pageId: string, cardKey: string) => Promise<boolean>): Promise<GuestCard> {
   const key = cardTokenKey(token);
   if (!key) return { state: "none" };
-  const card = await db.prepare(`SELECT bp.business_id, b.plan_tier, c.stamps, c.stamps_target, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
+  const card = await db.prepare(`SELECT bp.business_id, bp.id AS page_id, c.rewards_redeemed, b.plan_tier, c.stamps, c.stamps_target, p.enabled, p.stamps_needed, p.reward_en, p.reward_ar
     FROM slug_registry s JOIN business_pages bp ON bp.id=s.page_id JOIN businesses b ON b.id=bp.business_id
     LEFT JOIN loyalty_cards c ON c.business_id=bp.business_id AND c.phone_key=?
     LEFT JOIN loyalty_programs p ON p.business_id=bp.business_id
@@ -165,8 +168,11 @@ export async function guestCard(db: D1Database, secret: string, slug: string, to
   if (card.stamps === null) return { state: "pending" };
   // The card's own number until its next stamp (loyalty-target.ts).
   const needed = cardTarget(card, card.stamps_needed);
-  return { state: "card", stamps: card.stamps % needed, stampsNeeded: needed,
-    rewardsReady: Math.floor(card.stamps / needed), rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "" };
+  const rewardsReady = Math.floor(card.stamps / needed);
+  const rewardCode = rewardsReady > 0 && stampedOrder && await stampedOrder(card.page_id, key)
+    ? await rewardToken(secret, card.business_id, key, card.rewards_redeemed ?? 0) : null;
+  return { state: "card", stamps: card.stamps % needed, stampsNeeded: needed, rewardsReady, rewardEn: card.reward_en ?? "", rewardAr: card.reward_ar ?? "",
+    ...(rewardCode ? { rewardCode } : {}) };
 }
 
 /** What the free-item page (`/b/<slug>/free`) shows before it reads the guest's token: business-level facts only. */

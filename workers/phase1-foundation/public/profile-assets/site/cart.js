@@ -892,6 +892,7 @@
               saved = reply.orderId || body.idempotencyKey;   // an answer cut short still names this order: one id, one card (job 7 item 9)
               paid = reply.totals?.totalMinor;
               if (phoneText) SitePhone.remember(phoneText, reply);   // the number for next time, and the private card token
+              try { if (typeof reply.pushKey === 'string') localStorage.setItem('nextap:push-key', reply.pushKey); } catch { /* storage is optional */ }   // the guest's pager (sent-order.js)
             }
           }
         } catch { /* a failed request still shows the waiter fallback receipt */ }

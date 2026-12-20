@@ -1,4 +1,5 @@
 // Owns catalog input validation against a page's primary language; persistence stays in catalog.ts.
+import { maxPrepMinutes } from "./order-pricing";
 import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
 import { validateSizeChart } from "./size-chart";
@@ -139,8 +140,11 @@ export function validateDetails(details: unknown, language: "en" | "ar"): void {
   if (details === undefined) return;
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_details", 400);
   const record = details as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
+  if (Object.keys(record).some((key) => !["tags", "facts", "includes", "sizeChart", "prepMinutes"].includes(key))) throw new DomainError("invalid_catalog_details", 400);
   if (record.sizeChart !== undefined) validateSizeChart(record.sizeChart);
+  // The item's preparation time in whole minutes, for the guest's countdown (owner, Dec 20; order-pricing.ts orderPrepMinutes).
+  if (record.prepMinutes !== undefined && (typeof record.prepMinutes !== "number" || !Number.isInteger(record.prepMinutes)
+    || record.prepMinutes < 1 || record.prepMinutes > maxPrepMinutes)) throw new DomainError("invalid_catalog_details", 400);
   const localized = (value: unknown, max: number): boolean => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false;
     const item = value as Record<string, unknown>;
