@@ -10,6 +10,7 @@ import { Chips, Field, Segmented } from "./controls";
 import { OrderDealsEditor } from "./order-deals-editor";
 import { CURRENCY_CHOICES, CURRENCY_NAMES, currencyLabel, pageCurrency, withCurrency } from "./currency";
 import type { EditorProps } from "./types";
+import { HelpInline } from "../../../help/help-inline";
 
 type Mode = "onsite" | "delivery" | "pickup";
 type Texts = { tax: string; service: string; deliveryFee: string };
@@ -150,6 +151,7 @@ export function OrderChargesEditor(props: EditorProps) {
 
   return (
     <div className="grid gap-4">
+      <HelpInline topic="order-charges" locale={locale} />
       <Field id="page-currency" label={pick(locale, "Currency", "العملة")} hint={pick(locale, "Used for every price on your page. Amounts are not converted.", "تُستخدم لكل الأسعار في صفحتك. لا يتم تحويل المبالغ.")}>
         <select
           id="page-currency"

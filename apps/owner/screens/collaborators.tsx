@@ -164,6 +164,7 @@ export default function Collaborators({ businessId, pageId, locale }: ContextPro
     <div data-testid="owner-main" data-page="owner-collaborators">
       <PageHeader
         title={labels[locale].collaborators}
+        help={{ topic: "people", locale }}
         description={
           locale === "en"
             ? "Invite people to help with your business. After they join, choose which pages they can use."

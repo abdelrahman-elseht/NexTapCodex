@@ -73,6 +73,7 @@ export default function UrlRequests({ businessId, pageId, locale }: ContextProps
     <div data-testid="owner-main" data-page="owner-requests">
       <PageHeader
         title={labels[locale].requests}
+        help={{ topic: "page-link", locale }}
         description={
           locale === "en"
             ? "Ask for a new web address for your page. Your current link keeps working until NexTap approves it."

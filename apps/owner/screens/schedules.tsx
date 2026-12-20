@@ -186,6 +186,7 @@ export default function Schedules({ businessId, pageId, locale }: ContextProps) 
     <div data-testid="owner-main" data-page="owner-schedules">
       <PageHeader
         title={labels[locale].schedules}
+        help={{ topic: "planned-changes", locale }}
         description={
           locale === "en"
             ? "Plan changes to your page ahead of time, so they go live on their own."

@@ -7,6 +7,7 @@ import { pick } from "../copy";
 import { Chips } from "./controls";
 import { EditorFooter } from "./editor-footer";
 import type { EditorContext } from "./photo-picker";
+import { HelpInline } from "../../../help/help-inline";
 
 type OrderMode = "onsite" | "pickup" | "delivery";
 type OrderModes = { draftRevision: number; presetOrderModes: OrderMode[]; orderModes: OrderMode[] };
@@ -70,6 +71,7 @@ export function OrderModesEditor({ ctx, onDraftRevision, onSaved, onCancel }: Pr
   return (
     <>
       <div className="grid gap-3 px-4 py-4">
+        <HelpInline topic="order-types" locale={locale} />
         {offered.length === 0 ? (
           <p className="text-sm text-muted-foreground">{pick(locale, "This business type offers no order types.", "لا يقدم نوع النشاط هذا أنواع طلب.")}</p>
         ) : (

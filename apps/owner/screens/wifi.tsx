@@ -15,6 +15,7 @@ export default function WifiSettings({ businessId, pageId, locale }: ContextProp
     <div data-testid="owner-main" data-page="owner-wifi">
       <PageHeader
         title={labels[locale].wifi}
+        help={{ topic: "wifi", locale }}
         description={en
           ? "Set the guest network and the details visitors fill in before they see the password."
           : "اضبط شبكة الضيوف والبيانات التي يملؤها الزائر قبل أن يرى كلمة المرور."}

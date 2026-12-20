@@ -49,10 +49,19 @@ const parts: PartPairs[] = [
         steps: [
           ["The phone rings or shows a notification.", "يرن الهاتف أو يظهر إشعار."],
           ["Tap it. The order opens with each item on its own line.", "اضغط عليه. يفتح الطلب وكل صنف في سطر."],
+          ["Tap Confirm order. The guest's phone then shows that the order is confirmed.", "اضغط تأكيد الطلب. يظهر على هاتف الضيف أن الطلب تم تأكيده."],
           ["Prepare the order.", "جهّز الطلب."],
-          ["Tap Done when it is handed over. Tap Ignore only for a fake order: the guest's page then says it was not accepted.", "اضغط تم عند التسليم. اضغط تجاهل فقط لطلب وهمي، وستظهر للضيف رسالة أن الطلب لم يُقبل."],
+          ["Tap Ignore (fake order) only for an order that is not real. The guest's page then says it was not accepted.", "اضغط تجاهل (طلب وهمي) فقط لطلب غير حقيقي. وستظهر للضيف رسالة أن الطلب لم يُقبل."],
         ],
-        tips: [["Delivery orders show the address and WhatsApp number. Tap the number to open the chat.", "طلبات التوصيل تعرض العنوان ورقم واتساب. اضغط الرقم لفتح المحادثة.", ["delivery"]]],
+        careful: [
+          ["Until you confirm, the order waits on the guest's phone. After 5 minutes the guest's phone says it is not confirmed yet and offers to message or call you, so confirm it quickly.", "حتى تؤكد، يبقى الطلب في الانتظار على هاتف الضيف. بعد ٥ دقائق يظهر للضيف أن الطلب لم يُؤكد بعد ويمكنه مراسلتك أو الاتصال بك، فأكّده بسرعة."],
+          ["The guest can cancel a waiting order in its first 10 minutes. If the order says the guest cancelled it, don't make it.", "يستطيع الضيف إلغاء الطلب المنتظر خلال أول ١٠ دقائق. إذا ظهر أن الضيف ألغى الطلب، لا تحضّره."],
+          ["Delivery and pickup orders also wait on the guest's phone until you confirm them, even after the guest sends them on WhatsApp.", "طلبات التوصيل والاستلام أيضًا تنتظر على هاتف الضيف حتى تؤكدها، حتى بعد أن يرسلها الضيف على واتساب.", ["delivery"]],
+        ],
+        tips: [
+          ["Delivery orders show the address and WhatsApp number. Tap the number to open the chat.", "طلبات التوصيل تعرض العنوان ورقم واتساب. اضغط الرقم لفتح المحادثة.", ["delivery"]],
+          ["Every connected phone gets the order. The first phone to confirm it counts, and the others see who confirmed it.", "كل هاتف مربوط يستقبل الطلب. أول هاتف يؤكده هو المعتمد، والباقي يرون من أكّده."],
+        ],
       },
       {
         id: "ring",
@@ -80,8 +89,14 @@ const parts: PartPairs[] = [
           ["Check the WhatsApp number matches the guest's chat.", "تأكد أن رقم واتساب هو نفس رقم محادثة الضيف."],
           ["Tap Stamp loyalty card. The screen shows how many stamps the guest has.", "اضغط ختم بطاقة الولاء. تظهر الشاشة عدد أختام الضيف."],
         ],
-        careful: [["One order gets one stamp. There is a wait between two stamps on the same card.", "كل طلب له ختم واحد. يوجد وقت انتظار بين ختمين على نفس البطاقة."]],
-        tips: [["Only the last 3 digits of the guest's number are shown to you, to keep it private.", "يظهر لك آخر ٣ أرقام فقط من رقم الضيف للحفاظ على خصوصيته."]],
+        careful: [
+          ["One order gets one stamp. There is a wait between two stamps on the same card.", "كل طلب له ختم واحد. يوجد وقت انتظار بين ختمين على نفس البطاقة."],
+          ["If the owner set a minimum order for a stamp, smaller orders get no stamp. When the order has no total, check the bill, then tap The bill reached the minimum, stamp. In cashier mode, tick The bill is ... or more before you stamp.", "إذا حدد المالك حدًا أدنى للطلب لإعطاء ختم، لا تأخذ الطلبات الأصغر ختمًا. إذا لم يكن للطلب إجمالي، راجع الفاتورة ثم اضغط الفاتورة وصلت للحد الأدنى، اختم. في وضع الكاشير، ضع علامة على الفاتورة ... أو أكثر قبل الختم."],
+        ],
+        tips: [
+          ["Only the last 3 digits of the guest's number are shown to you, to keep it private.", "يظهر لك آخر ٣ أرقام فقط من رقم الضيف للحفاظ على خصوصيته."],
+          ["A stamp also confirms the order, so you don't need to tap Confirm order after it.", "الختم يؤكد الطلب أيضًا، فلا داعي للضغط على تأكيد الطلب بعده."],
+        ],
       },
       {
         id: "pin",
@@ -143,6 +158,31 @@ const parts: PartPairs[] = [
         tips: [["Connect every phone that should get orders. Each phone is connected on its own.", "اربط كل هاتف يجب أن يستقبل الطلبات. كل هاتف يُربط وحده."]],
       },
       {
+        id: "loyalty-setup",
+        needs: ["orders"],
+        title: ["Set up loyalty stamps", "إعداد أختام الولاء"],
+        steps: [
+          ["Open Loyalty stamps.", "افتح أختام الولاء."],
+          ["Tick Stamps are on.", "ضع علامة على الأختام مفعّلة."],
+          ["Type how many stamps give one free item, from 2 to 20.", "اكتب عدد الأختام لكل هدية، من ٢ إلى ٢٠."],
+          ["Write the free item in English and in Arabic.", "اكتب الهدية بالإنجليزية وبالعربية."],
+          ["To stamp only bigger orders, type a Minimum order for a stamp. Leave it empty or 0 for every order.", "لختم الطلبات الأكبر فقط، اكتب الحد الأدنى للطلب لإعطاء ختم. اتركه فارغًا أو ٠ لكل الطلبات."],
+          ["Tap Save program. Stamps start only after you save.", "اضغط حفظ البرنامج. لا تبدأ الأختام إلا بعد الحفظ."],
+          ["Then add your cashiers, as in Add cashiers and turn on cashier mode.", "ثم أضف الكاشير، كما في إضافة الكاشير وتشغيل وضع الكاشير."],
+        ],
+        careful: [
+          ["When stamps are on, your page asks guests for their WhatsApp number at checkout. Turning stamps off hides that box.", "عند تفعيل الأختام، تطلب صفحتك رقم واتساب الضيف عند الطلب. إيقاف الأختام يخفي هذا المربع."],
+          ["Wait between stamps on one card stops one visit getting two stamps. Set it in minutes, hours or days. 0 means no wait.", "المدة بين ختمين لنفس البطاقة تمنع ختم الزيارة مرتين. اضبطها بالدقائق أو الساعات أو الأيام. ٠ تعني بلا انتظار."],
+          ["An order from your page is checked against the minimum on its total without delivery.", "الطلب من صفحتك يُقارن بالحد الأدنى على إجماليه بدون التوصيل."],
+          ["Loyalty stamps come with tier 4. On tier 3 this screen shows only the cashier phone.", "أختام الولاء متوفرة في الباقة ٤. في الباقة ٣ تعرض هذه الشاشة هاتف الكاشير فقط."],
+        ],
+        tips: [
+          ["Most stamps one cashier can give a day limits mistakes and misuse.", "أقصى أختام لكاشير في اليوم يحدّ من الأخطاء وسوء الاستخدام."],
+          ["To fix a guest's stamps, or to delete a guest's card when they ask, use Fix a guest's stamps and Remove a guest at the bottom of Loyalty stamps.", "لتصحيح أختام ضيف، أو حذف بطاقته عند طلبه، استخدم تصحيح أختام ضيف وحذف ضيف أسفل أختام الولاء."],
+          ["A team member can change the program and fix a guest's count if you give them that in People & access. Cashier PINs and removing a guest stay yours.", "يستطيع أحد فريقك تعديل البرنامج وتصحيح أختام ضيف إذا منحته ذلك من الأشخاص والصلاحيات. الأرقام السرية للكاشير وحذف الضيف تبقى لك."],
+        ],
+      },
+      {
         id: "cashiers",
         // cashier mode starts at tier 3 (one cashier and one manager there), stamps or not (owner, Dec 16)
         needs: ["orders"],
@@ -189,6 +229,101 @@ const parts: PartPairs[] = [
           ["Tap Publish. Guests see the change after publishing.", "اضغط نشر. يرى الضيوف التغيير بعد النشر."],
         ],
         tips: [["An offer can have a start and an end date, so it switches on and off by itself.", "يمكن للعرض أن يكون له تاريخ بداية ونهاية، فيبدأ وينتهي وحده.", ["catalog"]]],
+      },
+      {
+        id: "order-types",
+        needs: ["catalog"],
+        title: ["Choose how guests get their order", "اختيار طريقة استلام الضيف لطلبه"],
+        steps: [
+          ["Open Pages.", "افتح الصفحات."],
+          ["Tap the cart icon at the bottom of your page.", "اضغط أيقونة السلة أسفل صفحتك."],
+          ["Tap the box where guests choose how to get their order.", "اضغط المربع الذي يختار فيه الضيف طريقة استلام طلبه."],
+          ["Tick On-site, Delivery or Pickup. Keep at least one on.", "اختر في المكان أو توصيل أو استلام. أبقِ نوعًا واحدًا على الأقل."],
+          ["Tap Done, then Publish.", "اضغط تم، ثم نشر."],
+        ],
+        tips: [["Some business types offer only some order types.", "بعض أنواع النشاط تقدم بعض أنواع الطلب فقط."]],
+      },
+      {
+        id: "order-charges",
+        needs: ["catalog"],
+        title: ["Currency, tax, service and delivery fee", "العملة والضريبة والخدمة ورسوم التوصيل"],
+        steps: [
+          ["Open Pages.", "افتح الصفحات."],
+          ["Tap the cart icon at the bottom of your page, then tap the totals box.", "اضغط أيقونة السلة أسفل صفحتك، ثم اضغط مربع الإجمالي."],
+          ["Pick your currency. It is used for every price on your page.", "اختر عملتك. تُستخدم لكل الأسعار في صفحتك."],
+          ["Type the tax and pick the order types it applies to.", "اكتب الضريبة واختر أنواع الطلب التي تُطبَّق عليها."],
+          ["Type the on-site service as a percent or as an amount.", "اكتب خدمة المكان كنسبة أو كمبلغ."],
+          ["Type the delivery fee.", "اكتب رسوم التوصيل.", ["delivery"]],
+          ["Tap Done, then Publish.", "اضغط تم، ثم نشر."],
+        ],
+        careful: [["Changing the currency does not change your numbers: 100 stays 100. Check your prices after you change it.", "تغيير العملة لا يغيّر أرقامك: ١٠٠ تبقى ١٠٠. راجع أسعارك بعد تغييرها."]],
+        tips: [
+          ["Leave a box empty if you don't charge it.", "اترك الخانة فارغة إذا لم تكن تحصّلها."],
+          ["The window shows the total of a 100 order for each order type, so you can check it before you publish.", "تعرض النافذة إجمالي طلب بقيمة ١٠٠ لكل نوع طلب، لتراجعه قبل النشر."],
+          ["Under the charges, Offers at checkout adds offers such as free delivery or a percent off above a minimum order. Tap Add an offer.", "تحت الرسوم، تضيف عروض الطلب عروضًا مثل التوصيل المجاني أو خصم نسبة فوق حد أدنى للطلب. اضغط أضف عرضًا."],
+        ],
+      },
+      {
+        id: "whatsapp-messages",
+        needs: ["catalog"],
+        title: ["Change the button messages", "تغيير رسائل الأزرار"],
+        steps: [
+          ["Open Pages.", "افتح الصفحات."],
+          ["Tap Customer view and add any item to the cart.", "اضغط عرض العميل وأضف أي صنف إلى السلة."],
+          ["Tap Edit, tap the cart icon, then tap the button that sends the order.", "اضغط تعديل، ثم أيقونة السلة، ثم الزر الذي يرسل الطلب."],
+          ["The Button messages window opens. Type your own words in any box. Leave a box empty to keep the words shown in it.", "تفتح نافذة رسائل الأزرار. اكتب كلماتك في أي خانة. اترك الخانة فارغة للإبقاء على النص الظاهر فيها."],
+          ["Check the examples under the boxes, then tap Done and Publish.", "راجع الأمثلة تحت الخانات، ثم اضغط تم ونشر."],
+        ],
+        careful: [["The messages are written in your page's language. Guests see them before they press send.", "الرسائل تُكتب بلغة صفحتك. يراها الضيف قبل أن يضغط إرسال."]],
+        tips: [
+          ["Under Book now on services, choose where the Book now button sends guests: WhatsApp, a call, SMS, email or a booking link. Each service can change this in its own card.", "تحت زر الحجز في الخدمات، اختر أين يرسل زر الحجز الضيف: واتساب أو مكالمة أو رسالة نصية أو بريد أو رابط حجز. يمكن لكل خدمة تغيير ذلك من بطاقتها."],
+          ["In the Book now message, tap a word under the box to add your business name or the service the guest picked.", "في رسالة الحجز، اضغط كلمة تحت الخانة لإضافة اسم نشاطك أو الخدمة التي اختارها الضيف."],
+        ],
+      },
+      {
+        id: "wifi",
+        title: ["Share your guest Wi-Fi", "مشاركة واي فاي الضيوف"],
+        steps: [
+          ["Open Wi-Fi setup.", "افتح إعداد Wi-Fi."],
+          ["Type the network name and the password, or tick Open network (no password).", "اكتب اسم الشبكة وكلمة المرور، أو اختر شبكة مفتوحة (بلا كلمة مرور)."],
+          ["To ask visitors for details first, turn on Ask visitors for details and tap Add field for each box they fill in.", "لطلب بيانات الزوار أولًا، فعّل طلب بيانات الزوار واضغط إضافة حقل لكل خانة يملؤونها."],
+          ["Tap Done, then publish the page.", "اضغط تم، ثم انشر الصفحة."],
+        ],
+        careful: [["Visitor details are deleted after the days you choose in Keep visitor data, from 1 to 7.", "تُحذف بيانات الزوار بعد الأيام التي تختارها في الاحتفاظ ببيانات الزوار، من ١ إلى ٧."]],
+        tips: [["People who fill in the form appear in Wi-Fi sign-ups.", "من يملأ النموذج يظهر في تسجيلات الواي فاي."]],
+      },
+      {
+        id: "planned-changes",
+        title: ["Plan a change ahead of time", "جدولة تغيير مسبقًا"],
+        steps: [
+          ["Open Planned changes.", "افتح تغييرات مجدولة."],
+          ["Tap New schedule and choose what changes.", "اضغط جدول جديد واختر ما سيتغير."],
+          ["Pick when it starts and when it ends.", "اختر وقت البداية ووقت النهاية."],
+          ["Tap Publish schedule. It goes live on its own at that time.", "اضغط نشر الجدول. يظهر وحده في وقته."],
+        ],
+        tips: [["Save draft keeps it without publishing. Cancel schedule takes it off the live page.", "حفظ المسودة يحتفظ به دون نشر. إلغاء الجدول يزيله من الصفحة المنشورة."]],
+      },
+      {
+        id: "people",
+        title: ["Invite someone to help", "دعوة شخص للمساعدة"],
+        steps: [
+          ["Open People & access.", "افتح الأشخاص والصلاحيات."],
+          ["Type their email address and tap Send invitation.", "اكتب بريده الإلكتروني واضغط إرسال الدعوة."],
+          ["After they accept, tick what they can do on each page, then tap Save page access. Always tick See this page.", "بعد قبوله الدعوة، اختر ما يمكنه فعله في كل صفحة، ثم اضغط حفظ صلاحيات الصفحة. اختر دائمًا رؤية هذه الصفحة."],
+        ],
+        tips: [
+          ["If the email did not arrive, tap Resend. Tap Revoke to cancel an invitation.", "إذا لم يصل البريد، اضغط إعادة الإرسال. اضغط إلغاء لإلغاء الدعوة."],
+          ["Change loyalty stamps and fix a guest's count also needs Edit the page.", "تعديل أختام الولاء وتصحيح أختام ضيف يحتاج أيضًا تعديل الصفحة.", ["orders"]],
+        ],
+      },
+      {
+        id: "page-link",
+        title: ["Change your page link", "تغيير رابط صفحتك"],
+        steps: [
+          ["Open Change page link.", "افتح تغيير رابط الصفحة."],
+          ["Type the new link name and the reason, then tap Send request.", "اكتب اسم الرابط الجديد والسبب، ثم اضغط إرسال الطلب."],
+        ],
+        careful: [["Your current link keeps working until NexTap approves the new one. Print new QR codes after it changes.", "يبقى رابطك الحالي يعمل حتى توافق NexTap على الجديد. اطبع رموز QR جديدة بعد تغييره."]],
       },
       {
         id: "share",

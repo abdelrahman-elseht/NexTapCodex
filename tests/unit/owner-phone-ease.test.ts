@@ -57,6 +57,21 @@ describe("How to use guide", () => {
     expect(undo.steps.join(" ")).not.toMatch(/Pager devices|cashier mode/);
     const noLoyalty = helpParts("ar", (feature) => feature !== "loyalty");
     expect(noLoyalty.find((part) => part.id === "cashier")!.topics.map((topic) => topic.id)).toEqual(["new-order", "ring"]);
-    expect(helpParts("en", (feature) => feature !== "delivery")[0]!.topics[0]!.tips ?? []).toEqual([]);
+    const newOrder = helpParts("en", (feature) => feature !== "delivery")[0]!.topics[0]!;
+    expect([...(newOrder.tips ?? []), ...(newOrder.careful ?? [])].join(" ")).not.toMatch(/delivery/i);
+    for (const id of ["loyalty-setup", "order-types", "order-charges", "whatsapp-messages"]) expect(ids).not.toContain(id);
+  });
+
+  it("has a topic, in both languages, for every owner screen and editor that links one", () => {
+    const linked = ["pager", "history", "loyalty-setup", "sold-out", "share", "wifi", "planned-changes", "people", "page-link", "order-types", "order-charges", "whatsapp-messages"];
+    const [en, ar] = (["en", "ar"] as const).map((locale) => helpParts(locale).flatMap((part) => part.topics));
+    for (const id of linked) {
+      const pair = [en!.find((topic) => topic.id === id), ar!.find((topic) => topic.id === id)];
+      expect(pair[0]?.steps.length, id).toBeGreaterThan(0);
+      expect(pair[1]?.steps.length, id).toBe(pair[0]?.steps.length);
+    }
+    const order = en!.find((topic) => topic.id === "new-order")!;
+    expect(order.steps.join(" ")).toContain("Confirm order");
+    expect(order.careful!.join(" ")).toMatch(/Delivery and pickup orders also wait/);
   });
 });

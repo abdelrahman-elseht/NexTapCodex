@@ -14,6 +14,7 @@ import { currencyLabel, pageCurrency } from "./currency";
 import { ORDER_PARTS, exampleOrder, withPart, wordsFor, type MessagePart } from "./visitor-messages";
 import { CtaFields } from "./cta-fields";
 import type { ProfileCta } from "./cta";
+import { HelpInline } from "../../../help/help-inline";
 
 export function VisitorMessagesEditor({ ctx, model, onChange }: EditorProps) {
   const { locale } = ctx;
@@ -57,6 +58,7 @@ export function VisitorMessagesEditor({ ctx, model, onChange }: EditorProps) {
 
   return (
     <div className="grid gap-5">
+      <HelpInline topic="whatsapp-messages" locale={locale} />
       <p className="text-sm text-muted-foreground">
         {pick(locale, "Leave a box empty to use the wording shown in it.", "اترك الخانة فارغة لاستخدام النص الظاهر فيها.")}
       </p>
