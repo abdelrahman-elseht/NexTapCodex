@@ -47,9 +47,8 @@ const OPEN_CHOICES = new Set(["tone", "language", "cta", "contact"]);
 /** What the writer is told about a service: a neutral word that adds no claim ("wifi", not "free Wi-Fi"). dine_in is left out: seating is never given as a fact. */
 const FACT_WORDS: Record<string, string> = { outdoor: "outdoor seating", takeaway: "takeaway", delivery: "delivery", wifi: "wifi", breakfast: "breakfast",
   specialty_coffee: "specialty coffee", desserts: "desserts", kids: "kids area", work: "work or study", events: "events", parking: "parking", booking: "bookings", catering: "catering" };
-/** Questions whose plain "does the café offer X" would mislead the model. */
+/** Questions whose plain "does the café offer X" would mislead the model. Delivery keeps the plain question on purpose: any mention of delivery means the business's own (the platform has a catalog with WhatsApp or Instagram confirmation, pickup and delivery, and most businesses deliver themselves; owner decision 2026-12-20). */
 const SERVICE_QUESTIONS: Record<string, string> = {
-  delivery: "Does the café itself deliver orders, or take orders for delivery (its own delivery or ordering)? Delivery only through a delivery app such as Talabat does not count.",
   dine_in: "Does the input explicitly say or show indoor seating or a dining room (tables and chairs inside)? Outdoor or garden seating alone does not count, and neither does the word café.",
 };
 
@@ -135,6 +134,21 @@ function topThree(question: ClosedQuestion, answer: ClosedAnswer): string[] {
   return answer.ranked.filter((entry) => allowed.has(entry.optionId) && entry.optionId !== NOT_MENTIONED && entry.confidence >= 0.2).sort((a, b) => b.confidence - a.confidence).slice(0, 3).map((entry) => entry.optionId);
 }
 
+/** Delivery apps are never named on the page unless the owner asks for it (owner decision 2026-12-20): the writer is told so, and these names are also taken out of the
+ * owner's words it is given, unless a sentence names one and asks for it to be written ("اكتب إننا بنوصل عن طريق طلبات", "mention we deliver via Talabat"). */
+const DELIVERY_APP = new RegExp([
+  "(?:\\b(?:via|through|on|with|by|using)\\s+)?\\b(?:talabat|elmenus|breadfast|instashop|mrsool|glovo|uber\\s*eats|noon\\s*food|delivery\\s+apps?)\\b",
+  "(?:(?:عن طريق|من خلال|عبر|على|علي|مع)\\s+|تطبيق\\s+)طلبات",
+  "(?:(?:عن طريق|من خلال|عبر|على|علي|مع)\\s+)?(?:بريدفاست|مرسول|جلوفو|انستاشوب|إنستاشوب|نون فود|المنيوز|تطبيقات التوصيل|تطبيق التوصيل)", "(?<!\\p{L})بطلبات",
+].join("|"), "giu");
+const ASKS_TO_WRITE = /(?<!\p{L})(?:اكتب|حط|ضيف|اذكر)|\b(?:write|mention|add|put|say|include)\b/iu;
+export function withoutDeliveryApps(text: string): string {
+  return text.split(/(?<=[.!?؟\n])/u).map((sentence) => {
+    if (ASKS_TO_WRITE.test(sentence)) return sentence;
+    return sentence.replace(DELIVERY_APP, "").replace(/\s+(?:and|و)(?=\s*[,.،؟!?]|$)/giu, "").replace(/\s{2,}/g, " ").replace(/\s+([,.،؟!?])/g, "$1");
+  }).join("").trim();
+}
+
 export function cleanSocialLinks(links: readonly string[]): string[] {
   const kept: string[] = [];
   for (const link of links.slice(0, 10)) {
@@ -162,7 +176,7 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
     // Only an input a bad guard option confidently claims stops the whole suggestion: nothing of it reaches the copy. An unsure guard
     // (live d1 gave clean 0.79 to a plain Arabic bio) is still used: this is the owner's own content and everything here is reviewed.
     if (guard.verdict === "refused") return emptySuggestions(input.links, true, skipped);
-    if ("text" in item) { used.push({ kind: "text", answers }); ownerText.push(item.text.slice(0, 600)); continue; }
+    if ("text" in item) { used.push({ kind: "text", answers }); ownerText.push(withoutDeliveryApps(item.text.slice(0, 600))); continue; }
     const kind = gate({ ...kindQuestion, gate: KIND_GATE }, answers.find((answer) => answer.questionId === "kind"));
     if (!kind.decided) skipped.push("unclear_photo"); // not knowing what the photo is, a different matter from the guard
     else if (kind.optionId === "menu") skipped.push("menu_photo"); // a menu shows prices and dishes, not the café's brand: never part of tone, look or services

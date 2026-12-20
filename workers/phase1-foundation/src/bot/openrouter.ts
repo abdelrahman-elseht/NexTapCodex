@@ -208,7 +208,7 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter): Tex
         + `Each listed service gets a title under ${limits.serviceTitle}, a description under ${limits.serviceDescription} and, only if useful, a button label under ${limits.actionLabel} characters. `
         + "The only facts are what the owner's own words (ownerText) state plus the amenity names listed; an amenity name is a label, not a claim. "
         + "Mention only those facts. Add no adjectives, quality or price claims (no free, cozy, comfortable, best, fast), no neighbourhood or city, no history or years, no seating, "
-        + "no reservations or bookings beyond a listed service, and no names, prices, hours or numbers. If the facts are few, write less.",
+        + "no reservations or bookings beyond a listed service, and no names, prices, hours or numbers. Never name a delivery app or platform (Talabat, Elmenus, Breadfast, any app) unless ownerText explicitly asks you to write it; say only \"delivery\". If the facts are few, write less.",
       [{ type: "text", text: JSON.stringify({ name: input.businessName, ownerText: input.ownerText, amenities: input.amenities, services: input.services }) }], BRAND_LIMITS) as Record<string, unknown> | null;
       const copy: BrandCopy = {};
       const record = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;

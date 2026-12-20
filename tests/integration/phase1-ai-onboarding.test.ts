@@ -34,6 +34,7 @@ const contentOf = (input: DecisionInput) => input.image ? Buffer.from(input.imag
 function brandAnswers(content: string): ClosedAnswer[] | null {
   const guard = answer("guard", ["clean", content.includes("brandshaabi") ? 0.794 : content.includes("brandunsureplace") ? 0.843 : 0.99]); // live d1: plain Arabic bio 0.794, place photo 0.843
   const yes = (...ids: string[]) => ids.map((id) => answer(`svc:${id}`, ["yes", 0.95]));
+  if (content.includes("branddelivery")) return [guard, answer("tone", ["friendly", 0.8]), answer("language", ["english", 0.9]), answer("svc:delivery", ["yes", 0.9]), answer("svc:outdoor", ["yes", 0.95])];
   if (content.includes("brandshaabi")) return [guard, answer("tone", ["traditional", 0.7], ["friendly", 0.2]), answer("language", ["arabic", 0.9]), answer("svc:wifi", ["yes", 0.838], ["unclear", 0.1]),
     answer("svc:dine_in", ["yes", 0.95]), answer("svc:events", ["yes", 0.9]), answer("svc:delivery", ["no", 0.8])];
   if (content.includes("brandunsureplace")) return [guard, answer("kind", ["place", 0.9]), answer("tone", ["premium", 0.9]), answer("template", ["ember", 0.9])];
@@ -253,10 +254,27 @@ describe("AI onboarding routes", () => {
     expect((await brand({ texts: ["brandshaabi كافيه شعبي"] })).unsure).not.toContain("copy");
   });
 
-  it("asks delivery as the café's own delivery (a delivery app does not count) and dine-in only when seating is shown or said", async () => {
+  it("takes any mention of delivery as the business's own delivery, and keeps delivery apps off the page unless the owner asks for one", async () => {
+    await env.DB.prepare("UPDATE business_pages SET business_type_preset_id='restaurant' WHERE id='np'").run();
+    const viaApp = await brand({ texts: ["branddelivery Cozy spot, outdoor seating, delivery via Talabat and Breadfast, we cater small events."] });
+    expect(viaApp.orderModes).toEqual({ modes: ["delivery"], note: null }); // still limited by the page's type and reviewed by the owner
+    expect(viaApp.detected).toContainEqual(expect.objectContaining({ id: "delivery", sure: true }));
+    expect(copyInputs[0]?.ownerText.join(" ")).not.toMatch(/talabat|breadfast/i);
+    expect(copyInputs[0]?.ownerText.join(" ")).toMatch(/delivery/);
+    // an app named in Arabic, and an ordinary use of the word "orders"
+    await brand({ texts: ["branddelivery بنوصل عن طريق طلبات وبنستقبل طلبات كتير"] });
+    expect(copyInputs[1]?.ownerText[0]).toBe("branddelivery بنوصل وبنستقبل طلبات كتير");
+    // an explicit request to write it allows the name
+    await brand({ texts: ["branddelivery اكتب إننا بنوصل عن طريق طلبات"] });
+    expect(copyInputs[2]?.ownerText[0]).toMatch(/عن طريق طلبات/);
+    await brand({ texts: ["branddelivery Please mention that we deliver via Talabat."] });
+    expect(copyInputs[3]?.ownerText[0]).toMatch(/Talabat/);
+  });
+
+  it("asks dine-in only when indoor seating is shown or said, and delivery as a plain question", async () => {
     await brand({ texts: ["brandshaabi"] });
     const prompt = (id: string) => lastQuestions.find((question) => question.id === id)?.prompt ?? "";
-    expect(prompt("svc:delivery")).toMatch(/Talabat does not count/);
+    expect(prompt("svc:delivery")).toBe("Does the café offer delivery?");
     expect(prompt("svc:dine_in")).toMatch(/Outdoor or garden seating alone does not count/);
   });
 
