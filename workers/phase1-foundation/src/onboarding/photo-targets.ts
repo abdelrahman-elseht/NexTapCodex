@@ -7,8 +7,8 @@ import { DomainError } from "../domain/errors";
 import type { Env } from "../env";
 import type { PhotoCard, PhotoTarget } from "./product-photos";
 
-/** What a catalog target knows about its items beyond their titles: the menu description (`about`) and whether the item already holds a photo in the draft (`taken`). */
-export type ItemNotes = ReadonlyMap<string, { about?: string; taken?: boolean }>;
+/** What a catalog target knows about its items beyond their titles: whether the item already holds a photo in the draft (`taken`). */
+export type ItemNotes = ReadonlyMap<string, { taken?: boolean }>;
 export type LoadedTarget = { kind: "catalog"; menu: MenuMap; categoryId?: string; /** The section's name, when one section is loaded. */ sectionTitle?: string; notes?: ItemNotes } | { kind: "services" | "branches"; cards: PhotoCard[] } | { kind: "gallery" };
 
 const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -23,13 +23,8 @@ export async function loadPhotoTarget(db: Env["DB"], scope: { businessId: string
     if (target.categoryId && !catalog.categories.some((category) => category.id === target.categoryId)) throw new DomainError("category_not_found", 404);
     const items = catalog.products.filter((product) => !target.categoryId || product.categoryIds.includes(target.categoryId))
       .map((product) => ({ id: product.id, title: product.title as Record<string, string>, priceMinor: product.priceMinor, sectionIds: product.categoryIds }));
-    const notes: ItemNotes = new Map(catalog.products.filter((product) => !target.categoryId || product.categoryIds.includes(target.categoryId)).map((product) => {
-      const about = text([product.description?.ar, product.description?.en].filter(Boolean).join(" / "), 240);
-      return [product.id, { ...(about ? { about } : {}), ...(product.imageAssetId ? { taken: true } : {}) }] as const;
-    }));
-    const section = target.categoryId ? catalog.categories.find((category) => category.id === target.categoryId) : undefined;
-    const sectionTitle = (section?.title as Record<string, string> | undefined)?.en ?? (section?.title as Record<string, string> | undefined)?.ar;
-    return { kind: "catalog", notes, ...(sectionTitle ? { sectionTitle } : {}), menu: { items, sections: target.categoryId ? [] : catalog.categories.map((category) => ({ id: category.id, title: category.title as Record<string, string> })) },
+    const notes: ItemNotes = new Map(catalog.products.filter((product) => !target.categoryId || product.categoryIds.includes(target.categoryId)).map((product) => [product.id, product.imageAssetId ? { taken: true } : {}] as const));
+    return { kind: "catalog", notes, menu: { items, sections: target.categoryId ? [] : catalog.categories.map((category) => ({ id: category.id, title: category.title as Record<string, string> })) },
       ...(target.categoryId ? { categoryId: target.categoryId } : {}) };
   }
   if (target.kind === "services") {

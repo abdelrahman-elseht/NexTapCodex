@@ -2,9 +2,8 @@
 // these", each level is gated with the default 0.85 / 0.2, and a photo is placed `auto` only when every level decided. At the first undecided level with
 // two or three candidates, the vision text model describes the photo in a few words (no guessed name) and the description is matched to the candidates'
 // labels by their distinctive words, or by one text-only closed question over those labels; still undecided, the walk goes on greedily only to suggest
-// (never `auto`). An item the walk decided among look-alikes (it sat inside a group) or only the description picked is then checked by one more d1 question over the
-// photo ("Does the photo show <its look>?", `verifyItem`): `auto` only on a decided yes; a decided no demotes it; "not sure" calls the description (GLM) as the last resort.
-// An item decided at the top level alone has no look-alike and needs no check. Pure apart from the `ask` calls the caller supplies; excludes building the tree and the batch (product-photos.ts).
+// (never `auto`). A walk that ends undecided reports the group it ended in, for the batch's elimination round (`eliminationQuestion`: the items of that group not yet
+// given a photo, asked again alone). Pure apart from the `ask` calls the caller supplies; excludes building the tree and the batch (product-photos.ts).
 import { gate, type ClosedAnswer, type ClosedQuestion } from "../bot/models";
 import { leaves, optionId, type PhotoNode } from "./photo-groups";
 
@@ -16,12 +15,16 @@ export interface TreeAsk {
   text?(text: string, questions: ClosedQuestion[]): Promise<ClosedAnswer[] | null>;
 }
 export type TreeOutcome =
-  | { kind: "item"; id: string; /** The decided probabilities multiplied. */ confidence: number; /** It sat inside a group of look-alikes. */ lookalike: boolean; /** Only the description decided it (d1 did not). */ viaDescription: boolean; /** Likely look-alikes, best first. */ others: string[] }
+  | { kind: "item"; id: string; /** The decided probabilities multiplied. */ confidence: number; /** Likely look-alikes, best first. */ others: string[] }
   | { kind: "none" }
-  | { kind: "suggest"; best?: { id: string; confidence: number }; ids: string[] };
+  | { kind: "suggest"; best?: { id: string; confidence: number }; ids: string[]; /** The items of the last level d1 gave at least CONTENDER_MIN: the only ones the elimination round may pick. */ contenders: string[]; /** The group the walk ended in (its last answer pointed into it); absent when it never entered one. */ group?: Extract<PhotoNode, { kind: "group" }> };
 
 /** Inside a picked group the siblings differ only in flavour, topping or filling, where live d1 was confidently wrong (a Spanish latte photo as "Cappuccino" at 0.89),
  * so those levels are gated tighter than the default 0.85 / 0.2: a stricter gate only turns an `auto` into a `suggested`. */
+/** A runner-up group is asked about only when it is at least this likely. */
+const RIVAL_MIN = 0.25;
+/** An item d1 gave at least this much at the last level it was asked is a contender for the elimination round. */
+const CONTENDER_MIN = 0.1;
 export const SIBLING_GATE = { minConfidence: 0.9, minMargin: 0.3 } as const;
 
 /** One level's question: the siblings' labels and "none of these". `parent` is the group already picked (its short name is in the prompt). */
@@ -52,12 +55,20 @@ const rankedOf = (question: ClosedQuestion, answer: ClosedAnswer | undefined) =>
 
 /** `answer`: d1's answer to `question` (the root level, asked in the photo's first call). */
 export async function resolveTree(root: readonly PhotoNode[], question: ClosedQuestion, answer: ClosedAnswer | undefined, ask: TreeAsk, subject: string): Promise<TreeOutcome> {
-  let level: readonly PhotoNode[] = root, parent: PhotoNode | undefined, current = question, given = answer;
-  let auto = true, path = 1, described: string | null | undefined, viaDescription = false;
-  const descend = async (group: Extract<PhotoNode, { kind: "group" }>): Promise<boolean> => {
+  let level: readonly PhotoNode[] = root, parent: Extract<PhotoNode, { kind: "group" }> | undefined, current = question, given = answer;
+  let rivalAsked = false, auto = true, path = 1, described: string | null | undefined, viaDescription = false;
+  /** The runner-up group's likeliest item, asked in the same call as the top group's level when the walk first stops being sure (only to offer it as a candidate). */
+  let rival: string[] = [];
+  const descend = async (group: Extract<PhotoNode, { kind: "group" }>, runnerUp?: Extract<PhotoNode, { kind: "group" }>): Promise<boolean> => {
     const next = levelQuestion(group.children, subject, group);
-    const answers = await ask.photo([next]);
+    const other = runnerUp ? { ...levelQuestion(runnerUp.children, subject, runnerUp), id: `rival:${runnerUp.id}` } : undefined;
+    const answers = await ask.photo(other ? [next, other] : [next]);
     if (!answers) return false;
+    if (other) {
+      const first = rankedOf(other, answers.find((entry) => entry.questionId === other.id)).find((entry) => entry.optionId.startsWith("item:"));
+      const node = first ? runnerUp!.children.find((child) => optionId(child) === first.optionId) : undefined;
+      rival = node ? [node.id] : [];
+    }
     level = group.children; parent = group; current = next; given = answers.find((entry) => entry.questionId === next.id);
     return true;
   };
@@ -69,9 +80,10 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     for (const entry of ranked) { const node = byOption.get(entry.optionId); if (node?.kind === "item") add(node.id); }
     for (const node of level) if (node.kind === "item") add(node.id);
     for (const id of parent ? leaves(parent) : []) add(id);
-    return ids;
+    return max > 3 ? ids : [...new Set([...ids.slice(0, 2), ...rival, ...ids.slice(2)])].slice(0, max);
   };
-  const stop = (ranked: ReadonlyArray<{ optionId: string }>, best?: { id: string; confidence: number }): TreeOutcome => ({ kind: "suggest", ...(best ? { best } : {}), ids: nearby(ranked) });
+  const stop = (ranked: ReadonlyArray<{ optionId: string; confidence?: number }>, best?: { id: string; confidence: number }): TreeOutcome => ({ kind: "suggest", ...(best ? { best } : {}), ids: nearby(ranked),
+    contenders: ranked.flatMap((entry) => { const node = level.find((candidate) => optionId(candidate) === entry.optionId); return node?.kind === "item" && (entry.confidence ?? 0) >= CONTENDER_MIN ? [node.id] : []; }), ...(parent ? { group: parent } : {}) });
   for (;;) {
     const byOption = new Map(level.map((node) => [optionId(node), node]));
     const ranked = rankedOf(current, given);
@@ -97,7 +109,7 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
           }
         }
       }
-      if (picked?.kind === "item") return { kind: "item", id: picked.id, confidence: viaDescription ? Math.min(path, 0.5) : path, lookalike: parent !== undefined, viaDescription, others: nearby(ranked, 4).filter((id) => id !== picked.id).slice(0, 3) };
+      if (picked?.kind === "item") return { kind: "item", id: picked.id, confidence: viaDescription ? Math.min(path, 0.5) : path, others: nearby(ranked, 4).filter((id) => id !== picked.id).slice(0, 3) };
       if (picked) { if (await descend(picked)) continue; return stop([]); }
       auto = false;
     }
@@ -106,37 +118,17 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
     if (!top || !node) return stop(ranked);
     path *= top.confidence;
     if (node.kind === "item") return stop(ranked, { id: node.id, confidence: path });
-    if (!(await descend(node))) return stop([]);
+    // The first level that is not sure: a close second group is asked about in the same call, so its likeliest item can be offered too.
+    const second = !rivalAsked && ranked[1]?.confidence !== undefined && ranked[1].confidence >= RIVAL_MIN ? byOption.get(ranked[1].optionId) : undefined;
+    rivalAsked = true;
+    if (!(await descend(node, second?.kind === "group" ? second : undefined))) return stop([]);
   }
 }
 
-/** The check's own gate: a yes is a yes/no/unsure answer, so its probability runs lower than a choice among many (live 2026-12-20: a right pick got yes 0.83, a wrong one no 0.54), and the wide margin keeps "not sure" from passing. */
-export const CHECK_GATE = { minConfidence: 0.75, minMargin: 0.5 } as const;
-/** The check question: one yes / no / not sure about the picked item's look. */
-export const CHECK_YES = "yes", CHECK_NO = "no", CHECK_UNSURE = "not_sure";
-export function checkQuestion(look: string): ClosedQuestion {
-  return { id: "check", gate: CHECK_GATE, prompt: `Does the photo show this: ${look}?`,
-    options: [{ id: CHECK_YES, label: "yes, it shows this" }, { id: CHECK_NO, label: "no, it shows something else" }, { id: CHECK_UNSURE, label: "not sure" }] };
-}
-
-/** `confirmed`: the check said yes (or, on "not sure", the description named this item); `rejected`: it said no; `open`: undecided (the item stays a suggestion). */
-export type Verdict = "confirmed" | "rejected" | "open";
-/** Checks a decided pick with one more d1 call over the photo; only on "not sure" (and only when the description did not already decide the pick) the description is called as the last resort. `texts(id)` is the item's name with its look. */
-export async function verifyItem(pick: { id: string; look: string; viaDescription: boolean; others: readonly string[] }, texts: (id: string) => string, ask: TreeAsk): Promise<Verdict> {
-  const question = checkQuestion(pick.look);
-  const answers = await ask.photo([question]);
-  if (!answers) return "open";
-  const verdict = gate(question, answers.find((entry) => entry.questionId === question.id));
-  if (verdict.decided && verdict.optionId === CHECK_YES) return "confirmed";
-  if (verdict.decided && verdict.optionId === CHECK_NO) return "rejected";
-  if (pick.viaDescription || !ask.description) return "open";
-  const said = await ask.description();
-  if (!said) return "open";
-  const options = [pick.id, ...pick.others].slice(0, 4).map((id) => ({ id, text: texts(id) }));
-  if (matchDescription(said, options) === pick.id) return "confirmed";
-  if (!ask.text) return "open";
-  const asked: ClosedQuestion = { id: "described", prompt: "Which of these does the description of the photo match?", options: [...options.map((option) => ({ id: option.id, label: option.text })), { id: NONE, label: "none of these" }] };
-  const reply = await ask.text(`Description of the photo: ${said}`, [asked]);
-  const second = reply ? gate(asked, reply.find((entry) => entry.questionId === asked.id)) : undefined;
-  return second?.decided && second.optionId === pick.id ? "confirmed" : "open";
+/** The elimination round's question for one undecided photo: the items of its group that no photo has taken yet (1 to 4), asked alone, or the one left against "none of these".
+ * Gated like any level inside a group (SIBLING_GATE). `group` is the group the photo's walk ended in. */
+export function eliminationQuestion(group: Extract<PhotoNode, { kind: "group" }>, left: readonly string[], subject: string): ClosedQuestion {
+  const nodes = group.children.flatMap(function items(node): PhotoNode[] { return node.kind === "item" ? (left.includes(node.id) ? [node] : []) : node.children.flatMap(items); });
+  const base = levelQuestion(nodes, subject, group);
+  return { ...base, id: `left:${group.id}`, prompt: nodes.length === 1 ? `The photo shows ${group.short}. Does it show ${nodes[0]!.label}?` : `The photo shows ${group.short}. Which one exactly does it show? Only these are left.` };
 }

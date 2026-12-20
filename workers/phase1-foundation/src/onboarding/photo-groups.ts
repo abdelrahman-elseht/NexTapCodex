@@ -1,10 +1,10 @@
 // Owns the tree of small questions a product photo is matched through (workflow 1.6): the items of one catalog section grouped by what the dish
-// looks like (dish first, then its flavour, topping or filling), so the decision model never sees more than MAX_OPTIONS choices at once. The
-// grouping is asked once per section from the vision text model (text only) and validated strictly (every item exactly once, no invented id,
-// a bounded depth); when it fails or is unavailable a deterministic grouping by the words the names share is used. Cached per section by a hash of
-// the item ids, titles, menu descriptions and section name. The same pass asks (in parallel, text only) for a short visual description of each item from its
-// name, menu description and section; they are validated strictly (exactly one per item, no invented id, a bounded length), kept in the cache entry with the
-// tree, and the short form is added to each item's label so d1 sees what the dish looks like. Pure apart from the cache and the one model call; excludes asking d1 (photo-tree.ts) and the batch (product-photos.ts).
+// looks like (dish first, then its flavour, topping or filling), so the decision model never sees more than MAX_OPTIONS choices at once. The grouping
+// is deterministic first: items that share a word or phrase of their names (Arabic or English, normalised) form a group ("San Sebastian", "Waffle",
+// "Muffin", "Latte"), repeated inside a group on the words that are left. Only the items left single go to the vision text model (text only) to be
+// grouped, validated strictly (every item exactly once, no invented id, a bounded depth); when that fails or is unavailable they stay single, so the
+// rules alone are a valid tree. The model's raw answer is frozen per section (cached by a hash of the items, in memory and, when a store is given,
+// beyond this isolate), so reruns give the same tree. Pure apart from the cache, the store and the one model call; excludes asking d1 (photo-tree.ts) and the batch (product-photos.ts).
 import type { VisionTextModel } from "./models";
 
 /** Most choices in one question (plus "none of these"). */
@@ -13,9 +13,10 @@ const MAX_DEPTH = 4;
 
 /** `label` is what d1 reads (Arabic and English, or a visual description for a group); `short` is one plain phrase for wording a bucket. */
 export type PhotoNode = { kind: "item"; id: string; label: string; short: string } | { kind: "group"; id: string; label: string; short: string; children: PhotoNode[] };
-/** An item of the section: `label` as d1 is shown it; `en` / `ar` the titles the grouping reads; `about` its menu description (Arabic or English), `section` its section's name. */
-export interface GroupItem { id: string; label: string; en?: string | undefined; ar?: string | undefined; about?: string | undefined; section?: string | undefined }
-export type GroupSource = "model" | "fallback";
+/** An item of the section: `label` as d1 is shown it; `en` / `ar` the titles the grouping reads. */
+export interface GroupItem { id: string; label: string; en?: string | undefined; ar?: string | undefined }
+/** `rules`: the shared words of the names alone; `model`: the model also grouped the items the rules left single. */
+export type GroupSource = "rules" | "model";
 
 export const optionId = (node: PhotoNode) => node.kind === "item" ? `item:${node.id}` : `group:${node.id}`;
 export const leaves = (node: PhotoNode): string[] => node.kind === "item" ? [node.id] : node.children.flatMap(leaves);
@@ -29,7 +30,7 @@ function withMembers(title: string, children: readonly PhotoNode[]): string {
 }
 
 /** More than MAX_OPTIONS siblings are split into balanced buckets, labelled by the first names they hold, until every level fits. */
-function limitWidth(nodes: PhotoNode[], next: () => string): PhotoNode[] {
+export function limitWidth(nodes: PhotoNode[], next: () => string): PhotoNode[] {
   let level = nodes;
   while (level.length > MAX_OPTIONS) {
     const buckets = Math.ceil(level.length / MAX_OPTIONS), size = Math.ceil(level.length / buckets);
@@ -47,11 +48,11 @@ function limitWidth(nodes: PhotoNode[], next: () => string): PhotoNode[] {
  * `{ label, labelAr?, children: [entries] }`. Every item must appear once, no unknown id, no empty group, depth at most MAX_DEPTH. A group with one
  * child is that child; a level over MAX_OPTIONS is split into buckets (`limitWidth`).
  */
-export function validateGroups(raw: unknown, items: readonly GroupItem[]): PhotoNode[] | null {
+export function validateGroups(raw: unknown, items: readonly GroupItem[], idPrefix = "g"): PhotoNode[] | null {
   const byId = new Map(items.map((item) => [item.id, item]));
   const seen = new Set<string>();
   let counter = 0;
-  const next = () => `g${++counter}`;
+  const next = () => `${idPrefix}${++counter}`;
   const entries = (value: unknown, depth: number): PhotoNode[] | null => {
     if (!Array.isArray(value) || depth > MAX_DEPTH) return null;
     const nodes: PhotoNode[] = [];
@@ -76,75 +77,102 @@ export function validateGroups(raw: unknown, items: readonly GroupItem[]): Photo
   return root && seen.size === items.length ? limitWidth(root, next) : null;
 }
 
-const STOP = new Set(["with", "and", "the", "of", "من", "مع"]);
-const words = (text: string | undefined) => (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").split(" ").filter((word) => word.length > 1 && !STOP.has(word));
-const grams = (list: string[]) => [...new Set([...list, ...list.slice(1).map((word, index) => `${list[index]} ${word}`)])];
 
-/** Without the model: items sharing a word or two-word phrase in their names are one group ("san sebastian", "muffin"), repeated inside a group
- * on the words that are left; the rest stay single. Labels are the shared phrase. */
-export function fallbackGroups(items: readonly GroupItem[]): PhotoNode[] {
+// ---- the rules: shared words of the names, Arabic and English
+/** Words that name a flavour, topping, size or temperature, never a dish: a group is never headed by one ("Chocolate" holds a muffin and a brookie). */
+const NOT_A_DISH = new Set(["chocolate", "vanilla", "strawberry", "blueberry", "blubberry", "berry", "caramel", "salted", "plain", "mix", "mixed", "cheese", "chesse", "honey", "nutella", "nuttella", "kinder", "lotus", "pistachio", "oreo", "mango", "banana", "hazelnut", "small", "large", "medium", "big", "hot", "iced", "cold", "double", "single", "extra", "special", "classic", "original", "fresh", "new",
+  "شوكولاته", "شيكولاته", "شوكولا", "فانيليا", "فراوله", "توت", "كراميل", "مملح", "سادهه", "ساده", "جبنه", "جبن", "عسل", "نوتيلا", "كيندر", "لوتس", "فستق", "اوريو", "مانجو", "موز", "بندق", "صغير", "كبير", "وسط", "ساخن", "بارد", "مثلج", "دبل", "سنجل", "اكسترا", "ميكس", "مشكل"]);
+const STOP = new Set(["with", "and", "the", "of", "من", "مع", "و", "في", "بال", "ب"]);
+const MARKS = /[\u064B-\u065F\u0670\u0640]/g;
+/** One word as a comparison key: lower case, Arabic marks and letter variants folded (أ إ آ ا; ى ي; ة ه), the Arabic "ال" and a plural "s" dropped. */
+function keyOf(word: string): string {
+  let key = word.toLowerCase().replace(MARKS, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
+  if (/^[a-z]+$/.test(key)) key = key.length > 4 && key.endsWith("ies") ? `${key.slice(0, -3)}y` : key.length > 3 && key.endsWith("s") && !key.endsWith("ss") ? key.slice(0, -1) : key;
+  else if (key.length > 4 && key.startsWith("ال")) key = key.slice(2);
+  return key;
+}
+interface Gram { key: string; surface: string; words: string[] }
+/** The words and adjacent two-word phrases of one name, each as a key (what is compared) and the surface the owner wrote (what is shown). */
+function gramsOf(text: string | undefined): Gram[] {
+  const words = (text ?? "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().split(" ").filter((word) => word.length > 1 && !/^\d+$/.test(word))
+    .map((surface) => ({ surface, key: keyOf(surface) })).filter((word) => !STOP.has(word.key));
+  return [...words.map((word): Gram => ({ key: word.key, surface: word.surface, words: [word.key] })),
+    ...words.slice(1).map((word, index): Gram => ({ key: `${words[index]!.key} ${word.key}`, surface: `${words[index]!.surface} ${word.surface}`, words: [words[index]!.key, word.key] }))];
+}
+const ownGrams = (item: GroupItem): Gram[] => { const seen = new Set<string>(); return [...gramsOf(item.en), ...gramsOf(item.ar)].filter((gram) => !seen.has(gram.key) && seen.add(gram.key)); };
+
+/** The rules alone: items whose names share a word or two-word phrase (not a flavour word) form a group, the biggest first, repeated inside a group on the words that are left;
+ * every other item stays single. Independent of the model, and of the order the items come in for which group wins a tie. */
+export function ruleGroups(items: readonly GroupItem[]): PhotoNode[] {
   let counter = 0;
-  const next = () => `g${++counter}`;
+  const next = () => `r${++counter}`;
   const leaf = (item: GroupItem): PhotoNode => ({ kind: "item", id: item.id, label: item.label, short: item.en ?? item.ar ?? item.label });
   const split = (list: readonly GroupItem[], banned: ReadonlySet<string>): PhotoNode[] => {
-    const tokens = new Map(list.map((item) => [item.id, grams(words(item.en ?? item.ar)).filter((gram) => !gram.split(" ").some((word) => banned.has(word)))]));
-    const counts = new Map<string, number>();
-    for (const own of tokens.values()) for (const gram of own) counts.set(gram, (counts.get(gram) ?? 0) + 1);
-    const best = [...counts].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1] || b[0].split(" ").length - a[0].split(" ").length)[0];
+    const own = new Map(list.map((item) => [item.id, ownGrams(item).filter((gram) => !gram.words.some((word) => banned.has(word) || NOT_A_DISH.has(word)))]));
+    const counts = new Map<string, { count: number; gram: Gram }>();
+    for (const grams of own.values()) for (const gram of grams) { const seen = counts.get(gram.key); counts.set(gram.key, { count: (seen?.count ?? 0) + 1, gram: seen?.gram ?? gram }); }
+    const best = [...counts.values()].filter((entry) => entry.count >= 2)
+      .sort((a, b) => b.count - a.count || b.gram.words.length - a.gram.words.length || (a.gram.key < b.gram.key ? -1 : 1))[0];
     if (!best) return list.map(leaf);
-    const [gram] = best;
-    const inside = list.filter((item) => tokens.get(item.id)!.includes(gram)), rest = list.filter((item) => !tokens.get(item.id)!.includes(gram));
-    const wider = new Set([...banned, ...gram.split(" ")]);
+    const { gram } = best;
+    const has = (item: GroupItem) => own.get(item.id)!.some((entry) => entry.key === gram.key);
+    const inside = list.filter(has), rest = list.filter((item) => !has(item));
+    const wider = new Set([...banned, ...gram.words]);
     if (!rest.length) return split(inside, wider);
     const children = limitWidth(split(inside, wider), next);
-    const title = gram.replace(/^./, (letter) => letter.toUpperCase());
-    return [children.length === 1 ? children[0]! : { kind: "group", id: next(), label: withMembers(`${title} (similar items)`, children), short: title, children }, ...split(rest, banned)];
+    const title = gram.surface.replace(/^./, (letter) => letter.toUpperCase());
+    return [children.length === 1 ? children[0]! : { kind: "group", id: next(), label: withMembers(title, children), short: title, children }, ...split(rest, banned)];
   };
-  return limitWidth(split(items, new Set()), next);
+  return split(items, new Set());
 }
 
-const MAX_LOOK = 160, SHORT_LOOK = 70;
-/** The item's looks as `Map<id, look>`, or null unless it is exactly one non-empty look for each item (no invented id, none twice, none over MAX_LOOK characters). */
-export function validateLooks(raw: unknown, items: readonly GroupItem[]): Map<string, string> | null {
-  if (!Array.isArray(raw)) return null;
-  const known = new Set(items.map((item) => item.id)), looks = new Map<string, string>();
-  for (const entry of raw) {
-    const row = entry && typeof entry === "object" ? entry as { id?: unknown; look?: unknown } : null;
-    const look = clean(row?.look, MAX_LOOK + 1);
-    if (typeof row?.id !== "string" || !known.has(row.id) || looks.has(row.id) || !look || look.length > MAX_LOOK) return null;
-    looks.set(row.id, look);
-  }
-  return looks.size === items.length ? looks : null;
-}
-/** The look cut to a few words for a label. */
-export const shortLook = (look: string): string => look.length <= SHORT_LOOK ? look : `${look.slice(0, SHORT_LOOK).replace(/\s+\S*$/, "")}...`;
+// ---- freezing
+/** Where the model's raw grouping is kept beyond one isolate (a KV namespace in the Worker). Optional: without it the freeze lasts as long as the isolate. */
+export interface GroupStore { get(key: string): Promise<string | null>; put(key: string, value: string): Promise<void> }
+
+/** A Worker KV namespace as the store, each grouping kept for 30 days. */
+export const kvGroupStore = (kv: { get(key: string): Promise<string | null>; put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }): GroupStore =>
+  ({ get: (key) => kv.get(key), put: (key, value) => kv.put(key, value, { expirationTtl: 60 * 60 * 24 * 30 }) });
 
 async function hashOf(items: readonly GroupItem[]): Promise<string> {
-  const text = JSON.stringify(items.map((item) => [item.id, item.en ?? "", item.ar ?? "", item.about ?? "", item.section ?? ""]).sort((a, b) => a[0]! < b[0]! ? -1 : 1));
+  const text = `v3|${JSON.stringify(items.map((item) => [item.id, item.en ?? "", item.ar ?? ""]).sort((a, b) => a[0]! < b[0]! ? -1 : 1))}`;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 const CACHE_LIMIT = 100;
-/** `looks`: the validated visual descriptions by item id (empty when none could be had). */
-type Grouped = { tree: PhotoNode[]; source: GroupSource; looks: ReadonlyMap<string, string> };
+type Grouped = { tree: PhotoNode[]; source: GroupSource };
 const cache = new Map<string, Grouped>();
 export const clearGroupCache = () => cache.clear();
 
-/** The section's tree and the items' looks, from the cache when its items are unchanged. The model failing, answering nothing usable or being absent gives the fallback tree and no looks (cached too, so one batch asks once). */
-export async function groupSection(items: readonly GroupItem[], vision: Pick<VisionTextModel, "groupMenuItems" | "describeMenuItems"> | undefined): Promise<Grouped & { cached: boolean }> {
+const stored = async (store: GroupStore | undefined, key: string): Promise<unknown> => {
+  try { const text = await store?.get(`photo-groups:${key}`); return text ? JSON.parse(text) : null; } catch { return null; }
+};
+
+/**
+ * The section's tree: the rules' groups, then (when two or more items stayed single) the model's groups of those items, then the single ones; a level over MAX_OPTIONS is split.
+ * Frozen per section by a hash of the items: from the cache, else the stored raw answer, else one model call; the model failing or answering something invalid leaves those items single (the rules alone are valid, and are cached too).
+ */
+export async function groupSection(items: readonly GroupItem[], vision: Pick<VisionTextModel, "groupMenuItems"> | undefined, store?: GroupStore): Promise<Grouped & { cached: boolean }> {
   const key = await hashOf(items);
   const hit = cache.get(key);
   if (hit) return { ...hit, cached: true };
-  const asked = <T>(call: (() => Promise<T>) | undefined) => call ? call().catch(() => null) : Promise.resolve(null);
-  const [raw, rawLooks] = await Promise.all([
-    items.length > 1 ? asked(vision?.groupMenuItems && (() => vision.groupMenuItems!(items.map((item) => ({ id: item.id, ...(item.en ? { en: item.en } : {}), ...(item.ar ? { ar: item.ar } : {}) })), { batch: false }))) : null,
-    asked(vision?.describeMenuItems && (() => vision.describeMenuItems!(items.map((item) => ({ id: item.id, ...(item.en ? { en: item.en } : {}), ...(item.ar ? { ar: item.ar } : {}), ...(item.about ? { about: item.about } : {}) })), items[0]?.section, { batch: false }))),
-  ]);
-  const looks = validateLooks(rawLooks, items) ?? new Map<string, string>();
-  const labelled = items.map((item) => looks.has(item.id) ? { ...item, label: `${item.label} (${shortLook(looks.get(item.id)!)})` } : item);
-  const tree = raw ? validateGroups(raw, labelled) : null;
-  const found: Grouped = tree ? { tree, source: "model", looks } : { tree: fallbackGroups(labelled), source: "fallback", looks };
+  const rules = ruleGroups(items);
+  const left = rules.flatMap((node) => node.kind === "item" ? items.filter((item) => item.id === node.id) : []);
+  let model: PhotoNode[] | null = null;
+  if (left.length > 1) {
+    const frozen = await stored(store, key);
+    model = frozen ? validateGroups(frozen, left, "m") : null;
+    if (!model && vision?.groupMenuItems) {
+      const raw = await vision.groupMenuItems(left.map((item) => ({ id: item.id, ...(item.en ? { en: item.en } : {}), ...(item.ar ? { ar: item.ar } : {}) })), { batch: false }).catch(() => null);
+      model = validateGroups(raw, left, "m");
+      if (model) await store?.put(`photo-groups:${key}`, JSON.stringify(raw)).catch(() => undefined);
+    }
+  }
+  let counter = 0;
+  const grouped = model && model.some((node) => node.kind === "group");
+  const root = grouped ? [...rules.filter((node) => node.kind === "group"), ...model!] : rules;
+  const found: Grouped = { tree: limitWidth(root, () => `b${++counter}`), source: grouped ? "model" : "rules" };
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
   cache.set(key, found);
   return { ...found, cached: false };

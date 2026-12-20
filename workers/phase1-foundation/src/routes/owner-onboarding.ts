@@ -15,6 +15,7 @@ import { usageLogMeter } from "../bot/model-config";
 import { openRouterEnabled } from "../bot/openrouter";
 import { readMenu } from "../onboarding/menu";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../onboarding/menu-suggest";
+import { kvGroupStore } from "../onboarding/photo-groups";
 import { loadPhotoTarget } from "../onboarding/photo-targets";
 import { prepTimesSchema, suggestPrepTimes } from "../onboarding/prep-times";
 import { matchProductPhotos, photoTargetSchema, PHOTOS_PER_BATCH } from "../onboarding/product-photos";
@@ -139,7 +140,7 @@ router.post(owner + "/photos", async (context) => {
   await requireAiTier(context);
   const body = await input(context, z.object({ images: z.array(image).min(1).max(PHOTOS_PER_BATCH), target: photoTargetSchema.default({ kind: "catalog" }) }).strict());
   const loaded = await loadPhotoTarget(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, body.target);
-  const result = await matchProductPhotos(modelsOf(context), { target: body.target, loaded,
+  const result = await matchProductPhotos({ ...modelsOf(context), groupStore: kvGroupStore(context.env.LOOKUP_CACHE) }, { target: body.target, loaded,
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) });
   if (!result.reviewed && result.photos.every((photo) => photo.status === "unsure")) return aiUnavailable(context, "/photos");
   return context.json(result);

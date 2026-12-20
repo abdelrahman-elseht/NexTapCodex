@@ -72,8 +72,6 @@ export interface VisionTextModel {
   writeOtherLanguage(entries: MenuLanguageEntry[], style: MenuLanguageStyle, options: { batch: boolean }): Promise<WrittenMenuLanguage[]>;
   /** Photo step, text only: the items of one menu section grouped by what the dish looks like (dish, then flavour, topping or filling), as a raw tree for onboarding/photo-groups.ts to validate strictly. Optional: without it the photo step groups by the shared words of the names. */
   groupMenuItems?(items: Array<{ id: string; en?: string; ar?: string }>, options: { batch: boolean }): Promise<unknown>;
-  /** Photo step, text only: a short visual description (what the finished dish looks like in a photo) of each item of ONE section, from its name, its menu description (`about`, Arabic or English) and the section's name; photo-groups.ts validates and caches them. Optional. */
-  describeMenuItems?(items: Array<{ id: string; en?: string; ar?: string; about?: string }>, section: string | undefined, options: { batch: boolean }): Promise<Array<{ id: string; look: string }>>;
   /** Photo step: one short description of what ONE photo visibly shows (dish and visible topping or flavour, never a guessed menu name); null when there is none. Optional. */
   describePhoto?(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<string | null>;
   /** For each wanted tone, the About section (heading and body) and the text of service cards from the facts above, in each wanted language. */

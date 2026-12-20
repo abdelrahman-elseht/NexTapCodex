@@ -1,13 +1,15 @@
 // Owns the later photo step of AI onboarding (owner decisions 2026-12-20): a batch of up to 20 reading-copy photos is matched to what the
 // owner has already saved, guided by a target the owner picks (a catalog section: only its items, no section question; the whole catalog:
 // the menu section first, then the item in it; the services cards; the branches; or the gallery: no match, only what the photo shows).
-// Per photo, call 1 asks guard, kind, quality and the top question of the section's tree of small questions (photo-groups.ts: the items grouped by
-// what the dish looks like, never more than 6 choices in one question); the later levels are asked one call each inside the picked group
-// (photo-tree.ts, which also holds the check and the description fallback). A photo is matched `auto` only when every level is decided and, for an item among
-// look-alikes, one more d1 question ("does the photo show <its look>?") says yes; GLM describes the photo only as the last resort (that question unsure, or a level
-// undecided between 2 to 3 look-alikes). Otherwise `suggested` when the likeliest item has 0.5 confidence or more, else `none`, with up to 3 candidates to tap.
-// After the whole batch is matched, photo-assign.ts gives each item at most one photo (the stronger match wins; an item already holding a photo in the draft is
-// never filled automatically). The items' visual descriptions (photo-groups.ts) are in the labels d1 reads. The file name is never used: real files are named IMG_1234.
+// Per photo, call 1 asks guard, kind, quality and the top question of the section's tree of small questions (photo-groups.ts: the items grouped by shared words of
+// their names, never more than 6 choices in one question); the later levels are asked one call each inside the picked group (photo-tree.ts, which also holds the description
+// fallback). A photo is `auto` only when every level is decided (each level gated; inside a group tighter); GLM describes the photo only as the last resort (a level undecided between 2 to 3
+// look-alikes). Otherwise `suggested` when the likeliest item has 0.5 confidence or more, else `none`, with up to 3 candidates to tap.
+// After the whole batch is matched, an ELIMINATION ROUND (no new model) goes back to the photos that stayed undecided inside a group: the items of that group that no photo has
+// taken (confident autos of this batch, items that already hold a photo in the draft) are asked again alone, one call per photo at most (1 left: that item or "none of these", only for one
+// undecided photo; 2 to 4 left: the leaf question over those). Then photo-assign.ts gives each item at most one photo (the stronger match wins); a photo decided for an item that already has
+// one is `suggested` for the same item with reason "extra_photo" (the owner adds or skips it), and an item already holding a photo in the draft is never filled automatically.
+// The file name is never used: real files are named IMG_1234.
 // Stateless and saves nothing: the owner app uploads each photo through its normal preparePhoto/media path and attaches it in the catalog draft; an
 // unmatched item simply stays without a photo, so the step can be skipped and resumed with a later batch.
 // Excludes the questions' wording shared with the menu reader (menu.ts) and reading the saved things (photo-targets.ts).
@@ -18,10 +20,10 @@ import { itemsOfSection } from "../bot/item-choice";
 import { sectionOptionId, sectionQuestion, SECTION_NONE, SECTION_UNCLEAR } from "../bot/questions";
 import { imageGuardQuestion, imageKindQuestion, imageQualityQuestion, type OnboardingImage } from "./menu";
 import type { VisionTextModel } from "./models";
-import { groupSection, MAX_OPTIONS, type GroupItem } from "./photo-groups";
+import { groupSection, leaves, MAX_OPTIONS, type GroupItem, type GroupStore, type PhotoNode } from "./photo-groups";
 import { assignBatch, type Claim } from "./photo-assign";
-import { levelQuestion, resolveTree, verifyItem, type TreeAsk, type TreeOutcome } from "./photo-tree";
-import type { ItemNotes, LoadedTarget } from "./photo-targets";
+import { eliminationQuestion, levelQuestion, resolveTree, type TreeOutcome } from "./photo-tree";
+import type { LoadedTarget } from "./photo-targets";
 
 /** What the owner is attaching photos to. `categoryId` limits a catalog batch to one section's items. */
 export const photoTargetSchema = z.union([
@@ -36,20 +38,18 @@ export type PhotoStatus = "ok" | "refused" | "unsure" | "not_clear" | "too_large
 export type PhotoKind = "item" | "drink" | "place" | "menu_page" | "logo" | "other";
 export interface PhotoCandidate { id: string; title: string }
 /** `gallery`: for the gallery target, what the photo shows (food, place or other). */
-export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other" }
+export interface PhotoResult { imageId: string; status: PhotoStatus; kind?: PhotoKind; match: "auto" | "suggested" | "none"; itemId?: string; candidates: PhotoCandidate[]; gallery?: "food" | "place" | "other"; /** `extra_photo`: suggested for an item that already has a photo, to add or skip. `group`: for a suggestion, the dish group it points into (the owner app lists suggestions by it). */ reason?: "extra_photo"; group?: string }
 export interface PhotoMatchResult { target: PhotoTarget; photos: PhotoResult[]; reviewed: boolean }
 
 const label = (title: Record<string, string>) => [title.ar, title.en].filter(Boolean).join(" / ");
 const SECTIONS_PER_QUESTION = 40;
 export const PHOTOS_PER_BATCH = 20;
+/** Photos of one batch matched at the same time. */
+const CONCURRENCY = 5;
 
 /** What a photo is matched against: one flat list of things (a section's items, the services cards or the branches), grouped into a tree of small questions; the whole catalog asks the section first. */
 interface Plan { subject: string; things: GroupItem[]; titles: Map<string, string>; sections?: { question: ClosedQuestion; things: (sectionId: string) => GroupItem[] } }
-type Notes = ItemNotes | undefined;
-const itemOf = (notes: Notes, section: string | undefined) => (item: SearchItem): GroupItem => {
-  const about = notes?.get(item.id)?.about;
-  return { id: item.id, label: label(item.title), en: item.title.en, ar: item.title.ar, ...(about ? { about } : {}), ...(section ? { section } : {}) };
-};
+const itemOf = (item: SearchItem): GroupItem => ({ id: item.id, label: label(item.title), en: item.title.en, ar: item.title.ar });
 
 function planFor(target: LoadedTarget): Plan | null {
   if (target.kind === "gallery") return null;
@@ -57,12 +57,11 @@ function planFor(target: LoadedTarget): Plan | null {
     const { menu } = target;
     if (!menu.items.length) return null;
     const titles = new Map(menu.items.map((item) => [item.id, label(item.title)]));
-    if (target.categoryId) return { subject: "menu item", things: menu.items.map(itemOf(target.notes, target.sectionTitle)), titles };
+    if (target.categoryId) return { subject: "menu item", things: menu.items.map(itemOf), titles };
     const sections = menu.sections.filter((section) => itemsOfSection(menu, section.id).length > 0).slice(0, SECTIONS_PER_QUESTION);
     // A small catalog (or one section) is one tree; the section question only narrows a catalog that needs it.
-    if (sections.length < 2 || menu.items.length <= MAX_OPTIONS) return { subject: "menu item", things: menu.items.map(itemOf(target.notes, undefined)), titles };
-    const titleOf = (id: string) => { const title = sections.find((section) => section.id === id)?.title; return title?.en ?? title?.ar; };
-    return { subject: "menu item", things: [], titles, sections: { question: sectionQuestion(sections, "photo"), things: (id) => itemsOfSection(menu, id).map(itemOf(target.notes, titleOf(id))) } };
+    if (sections.length < 2 || menu.items.length <= MAX_OPTIONS) return { subject: "menu item", things: menu.items.map(itemOf), titles };
+    return { subject: "menu item", things: [], titles, sections: { question: sectionQuestion(sections, "photo"), things: (id) => itemsOfSection(menu, id).map(itemOf) } };
   }
   if (!target.cards.length) return null;
   const things = target.cards.map((card): GroupItem => ({ id: card.id, en: card.title, label: card.description ? `${card.title}: ${card.description}` : card.title }));
@@ -72,64 +71,88 @@ function planFor(target: LoadedTarget): Plan | null {
 const galleryOf = (kind: PhotoKind): "food" | "place" | "other" => kind === "item" || kind === "drink" ? "food" : kind === "place" ? "place" : "other";
 const decided = (answers: ClosedAnswer[], question: ClosedQuestion) => gate(question, answers.find((answer) => answer.questionId === question.id));
 
-/** What the walk found as a claim on ids: decided (and, among look-alikes, confirmed by the d1 check): auto (its look-alikes ride along as the alternatives the owner can change to); decided but unconfirmed: the item first, then its look-alikes, as a suggestion;
- * the check said no: the next candidates first; the likeliest item at 0.5 or more but not decided: suggested; less: none (the candidates stay to tap). */
-async function claimOf(outcome: TreeOutcome, titles: ReadonlyMap<string, string>, looks: ReadonlyMap<string, string>, ask: TreeAsk): Promise<Claim> {
+/** What the walk found as a claim on ids: every level decided: auto (its look-alikes ride along as the alternatives the owner can change to); the likeliest item at 0.5 or more but not decided: suggested; less: none (the candidates stay to tap). */
+function claimOf(outcome: TreeOutcome, titles: ReadonlyMap<string, string>): Claim {
   const known = (ids: readonly string[]) => ids.filter((id) => titles.has(id));
-  if (outcome.kind === "item") {
-    if (!titles.has(outcome.id)) return { match: "none", candidates: [], confidence: 0 };
-    const verdict = outcome.lookalike || outcome.viaDescription
-      ? await verifyItem({ id: outcome.id, look: looks.get(outcome.id) ?? titles.get(outcome.id)!, viaDescription: outcome.viaDescription, others: known(outcome.others) }, (id) => `${titles.get(id)}${looks.has(id) ? `: ${looks.get(id)}` : ""}`, ask) : "confirmed";
-    const others = known(outcome.others);
-    if (verdict === "confirmed") return { match: "auto", itemId: outcome.id, candidates: [outcome.id, ...others].slice(0, 3), confidence: outcome.confidence };
-    if (verdict === "rejected") return others.length ? { match: "suggested", itemId: others[0], candidates: [...others, outcome.id].slice(0, 3), confidence: outcome.confidence / 2 } : { match: "none", candidates: [outcome.id], confidence: 0 };
-    return { match: "suggested", itemId: outcome.id, candidates: [outcome.id, ...others].slice(0, 3), confidence: outcome.confidence / 2 };
-  }
+  if (outcome.kind === "item") return titles.has(outcome.id) ? { match: "auto", itemId: outcome.id, candidates: [outcome.id, ...known(outcome.others)].slice(0, 3), confidence: outcome.confidence } : { match: "none", candidates: [], confidence: 0 };
   if (outcome.kind !== "suggest") return { match: "none", candidates: [], confidence: 0 };
   const best = outcome.best && outcome.best.confidence >= 0.5 && titles.has(outcome.best.id) ? outcome.best : null;
   const candidates = known([...(best ? [best.id] : []), ...outcome.ids]).filter((id, index, all) => all.indexOf(id) === index).slice(0, 3);
   return best ? { match: "suggested", itemId: best.id, candidates, confidence: best.confidence } : { match: "none", candidates, confidence: 0 };
 }
 
-export type PhotoModels = { decision: DecisionModel; vision?: Pick<VisionTextModel, "groupMenuItems" | "describeMenuItems" | "describePhoto"> | undefined };
+const ELIMINATION_MAX = 4;
+/** A photo still waiting for the batch's assignment: its claim, how the walk ended, and where it can be asked again. */
+interface Pending { index: number; claim: Claim; outcome: TreeOutcome; treeKey: string; image: OnboardingImage }
+
+/** The elimination round: for each group that holds undecided photos, the items nobody has taken (`confident`: autos of this batch and items already holding a photo) are asked again alone.
+ * One left: asked only when exactly one photo is undecided in the group (that item or "none of these"); 2 to 4 left: each undecided photo gets the leaf question over those. At most one call per photo.
+ * Only a decided answer changes a claim (it becomes auto for that item); anything else leaves the photo as the walk found it. Returns how many calls were made and how many decided. */
+async function eliminate(pending: Pending[], assigned: readonly Claim[], confident: ReadonlySet<string>, titles: ReadonlyMap<string, string>, subject: string, classify: (image: OnboardingImage, question: ClosedQuestion) => Promise<ClosedAnswer[] | null>): Promise<{ asked: number; decided: number }> {
+  const groups = new Map<string, { group: Extract<PhotoNode, { kind: "group" }>; entries: Pending[] }>();
+  pending.forEach((entry, position) => {
+    if (entry.outcome.kind !== "suggest" || !entry.outcome.group || assigned[position]!.match === "auto") return;
+    // A photo whose likeliest item already has a photo is most likely that item's extra photo, not another item: it is not forced onto the items that are left.
+    const likeliest = entry.outcome.best?.id ?? entry.outcome.contenders[0];
+    if (likeliest && confident.has(likeliest)) return;
+    const key = `${entry.treeKey}|${entry.outcome.group.id}`;
+    groups.set(key, { group: entry.outcome.group, entries: [...(groups.get(key)?.entries ?? []), entry] });
+  });
+  const stats = { asked: 0, decided: 0 };
+  await Promise.all([...groups.values()].flatMap(({ group, entries }) => {
+    const left = leaves(group).filter((id) => titles.has(id) && !confident.has(id));
+    if (!left.length || left.length > ELIMINATION_MAX || (left.length === 1 && entries.length !== 1)) return [];
+    const question = eliminationQuestion(group, left, subject);
+    return entries.map(async (entry) => {
+      stats.asked++;
+      const answer = (await classify(entry.image, question))?.find((candidate) => candidate.questionId === question.id);
+      const verdict = gate(question, answer);
+      const picked = verdict.decided && left.find((id) => verdict.optionId === `item:${id}` && entry.outcome.kind === "suggest" && entry.outcome.contenders.includes(id));
+      if (!picked) return;
+      stats.decided++;
+      entry.claim = { match: "auto", itemId: picked, candidates: [picked, ...left.filter((id) => id !== picked)].slice(0, 3), confidence: Math.max(0, ...(answer?.ranked ?? []).filter((ranked) => ranked.optionId === verdict.optionId).map((ranked) => ranked.confidence)) };
+    });
+  }));
+  return stats;
+}
+
+export type PhotoModels = { decision: DecisionModel; vision?: Pick<VisionTextModel, "groupMenuItems" | "describePhoto"> | undefined; /** Keeps the model's grouping of a section beyond one isolate. */ groupStore?: GroupStore | undefined };
 
 export async function matchProductPhotos(models: PhotoModels, input: { images: readonly OnboardingImage[]; target: PhotoTarget; loaded: LoadedTarget }): Promise<PhotoMatchResult> {
   const photos: PhotoResult[] = [];
   let modelDown = false;
   const plan = planFor(input.loaded);
   // The tree is built once per section (and cached by its items), before the first photo that needs it.
-  // Only menu items get written looks (a service card or a branch is not a dish).
-  const forItems = plan?.subject === "menu item" ? models.vision : models.vision?.groupMenuItems ? { groupMenuItems: models.vision.groupMenuItems.bind(models.vision) } : undefined;
   const trees = new Map<string, ReturnType<typeof groupSection>>();
-  const treeOf = (key: string, things: GroupItem[]) => { if (!trees.has(key)) trees.set(key, groupSection(things, forItems)); return trees.get(key)!; };
+  const treeOf = (key: string, things: GroupItem[]) => { if (!trees.has(key)) trees.set(key, groupSection(things, models.vision, models.groupStore)); return trees.get(key)!; };
   const root = plan && !plan.sections ? await treeOf("all", plan.things) : null;
   const rootTree = root?.tree ?? null;
   // Matched photos wait for the batch's assignment (one photo per item) before they are final.
-  const pending: Array<{ index: number; claim: Claim }> = [];
-  for (const image of input.images.slice(0, PHOTOS_PER_BATCH)) {
+  const pending: Pending[] = [];
+  const one = async (image: OnboardingImage, index: number): Promise<void> => {
     const rootQuestion = plan?.sections?.question ?? (plan && rootTree ? levelQuestion(rootTree, plan.subject) : null);
     const questions = [imageGuardQuestion, imageKindQuestion, imageQualityQuestion, ...(rootQuestion ? [rootQuestion] : [])];
-    const finish = (status: PhotoStatus, rest: Partial<PhotoResult> = {}) => photos.push({ imageId: image.id, status, match: "none", candidates: [], ...rest });
+    const finish = (status: PhotoStatus, rest: Partial<PhotoResult> = {}) => { photos[index] = { imageId: image.id, status, match: "none", candidates: [], ...rest }; };
     const send = (more: ClosedQuestion[]) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: more });
     let answers: ClosedAnswer[];
     try { answers = await send(questions); } catch (error) {
-      if (error instanceof ImageTooLargeError) { finish("too_large"); continue; }
+      if (error instanceof ImageTooLargeError) { finish("too_large"); return; }
       // One photo's failure is that photo's `unsure` (the owner app sends it again alone); it never fails the batch.
       if (!(error instanceof ModelUnavailableError)) console.error(JSON.stringify({ code: "photo_match_failed", reason: error instanceof Error ? error.name : "unknown" }));
-      modelDown = true; finish("unsure"); continue;
+      modelDown = true; finish("unsure"); return;
     }
     // Refused only when a bad guard option passed the gate. An unsure guard is still used (section 0.3, as for brand inputs): a plain food photo holds no
     // text, so live d1 answers "unclear" 0.4 to 0.7 on most of them, and the owner's own photo only ever gets a closed choice the owner confirms.
     const guard = guardVerdict(imageGuardQuestion, answers.find((answer) => answer.questionId === imageGuardQuestion.id), "clean");
-    if (guard.verdict === "refused") { finish("refused"); continue; }
+    if (guard.verdict === "refused") { finish("refused"); return; }
     const kind = decided(answers, imageKindQuestion);
-    if (!kind.decided) { finish("unsure"); continue; }
+    if (!kind.decided) { finish("unsure"); return; }
     const shows = kind.optionId as PhotoKind;
     const quality = decided(answers, imageQualityQuestion);
-    if (quality.decided && quality.optionId !== "clear") { finish("not_clear", { kind: shows }); continue; }
-    if (input.loaded.kind === "gallery") { finish("ok", { kind: shows, gallery: galleryOf(shows) }); continue; }
+    if (quality.decided && quality.optionId !== "clear") { finish("not_clear", { kind: shows }); return; }
+    if (input.loaded.kind === "gallery") { finish("ok", { kind: shows, gallery: galleryOf(shows) }); return; }
     // A menu page or a logo is never an item's, a service's or a branch's photo; the owner app can offer it elsewhere.
-    if (!plan || !rootQuestion || shows === "menu_page" || shows === "logo" || (input.loaded.kind === "catalog" && shows !== "item" && shows !== "drink")) { finish("ok", { kind: shows }); continue; }
+    if (!plan || !rootQuestion || shows === "menu_page" || shows === "logo" || (input.loaded.kind === "catalog" && shows !== "item" && shows !== "drink")) { finish("ok", { kind: shows }); return; }
     try {
       // A call that finds the model down is that photo's `unsure` match: it stays unmatched and the batch goes on.
       const down = () => { modelDown = true; return null; };
@@ -140,34 +163,47 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
       const ask = { photo: photoAsk,
         ...(describe ? { description: () => described ??= describe.call(models.vision, { bytes: image.bytes, mimeType: image.mimeType }, { batch: false }).catch(() => null) } : {}),
         text: async (text: string, more: ClosedQuestion[]) => { try { return await models.decision.classify({ text, questions: more }); } catch (error) { if (error instanceof ModelUnavailableError) return null; throw error; } } };
-      let tree = rootTree, looks: ReadonlyMap<string, string> = root?.looks ?? new Map(), question = rootQuestion, answer = answers.find((entry) => entry.questionId === rootQuestion.id);
+      let tree = rootTree, treeKey = "all", question = rootQuestion, answer = answers.find((entry) => entry.questionId === rootQuestion.id);
       if (plan.sections) {
         const section = gate(rootQuestion, answer);
         const sectionId = section.decided && section.optionId !== SECTION_NONE && section.optionId !== SECTION_UNCLEAR ? section.optionId.slice(sectionOptionId("").length) : null;
         const things = sectionId ? plan.sections.things(sectionId) : [];
-        if (!things.length) { finish("ok", { kind: shows }); continue; }
+        if (!things.length) { finish("ok", { kind: shows }); return; }
         const grouped = await treeOf(`section:${sectionId}`, things);
-        tree = grouped.tree; looks = grouped.looks;
+        tree = grouped.tree; treeKey = `section:${sectionId}`;
         question = levelQuestion(tree, plan.subject);
         const second = await photoAsk([question]);
-        if (!second) { finish("ok", { kind: shows }); continue; }
+        if (!second) { finish("ok", { kind: shows }); return; }
         answer = second.find((entry) => entry.questionId === question.id);
       }
       const outcome = await resolveTree(tree!, question, answer, ask, plan.subject);
-      const claim = await claimOf(outcome, plan.titles, looks, ask);
+      const claim = claimOf(outcome, plan.titles);
       finish("ok", { kind: shows });
-      pending.push({ index: photos.length - 1, claim });
+      pending.push({ index, claim, outcome, treeKey, image });
     } catch (error) {
       console.error(JSON.stringify({ code: "photo_match_failed", reason: error instanceof Error ? error.name : "unknown" }));
       finish("unsure");
     }
+  };
+  // A few photos at a time (the order of the results is the order sent).
+  let nextIndex = 0;
+  const queue = input.images.slice(0, PHOTOS_PER_BATCH);
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => { while (nextIndex < queue.length) { const index = nextIndex++; await one(queue[index]!, index); } }));
+  pending.sort((a, b) => a.index - b.index);
+  // Elimination round, then one photo per item: the stronger match wins; a photo decided for an item that already holds one is suggested as its extra photo.
+  const taken = new Set([...(input.loaded.kind === "catalog" ? input.loaded.notes ?? [] : [])].flatMap(([id, note]) => note.taken ? [id] : []));
+  const titles = plan?.titles ?? new Map<string, string>();
+  let assigned = assignBatch(pending.map((entry) => entry.claim), taken);
+  if (plan && pending.length) {
+    const confident = new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]);
+    const classify = async (image: OnboardingImage, question: ClosedQuestion) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: [question] }).catch(() => null);
+    const stats = await eliminate(pending, assigned, confident, titles, plan.subject, classify);
+    if (stats.decided) assigned = assignBatch(pending.map((entry) => entry.claim), taken);
   }
-  // One photo per item: the stronger match wins, the loser falls back to its next candidate (suggested) or none; items that already hold a photo are never filled automatically.
-  const taken = input.loaded.kind === "catalog" ? input.loaded.notes : undefined;
-  const assigned = assignBatch(pending.map((entry) => entry.claim), new Set([...(taken ?? [])].flatMap(([id, note]) => note.taken ? [id] : [])));
   pending.forEach((entry, position) => {
-    const final = assigned[position]!, titles = plan!.titles;
-    photos[entry.index] = { ...photos[entry.index]!, match: final.match, ...(final.itemId ? { itemId: final.itemId } : {}),
+    const final = assigned[position]!;
+    photos[entry.index] = { ...photos[entry.index]!, match: final.match, ...(final.itemId ? { itemId: final.itemId } : {}), ...(final.reason ? { reason: final.reason } : {}),
+      ...(final.match !== "auto" && entry.outcome.kind === "suggest" && entry.outcome.group ? { group: entry.outcome.group.short } : {}),
       candidates: final.candidates.filter((id) => id !== final.itemId || final.match !== "auto").flatMap((id) => titles.has(id) ? [{ id, title: titles.get(id)! }] : []) };
   });
   return { target: input.target, photos, reviewed: !modelDown };

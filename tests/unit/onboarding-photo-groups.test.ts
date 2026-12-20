@@ -1,7 +1,8 @@
 // Covers the photo step's grouping (onboarding/photo-groups.ts): the model's tree is accepted only when it is exactly the section's items (each once, no invented id),
-// no level offers more than MAX_OPTIONS choices, a single-child group collapses, the deterministic fallback groups by shared words, and the result is cached per section.
+// no level offers more than MAX_OPTIONS choices, a single-child group collapses; the rules group by the words the names share (English and Arabic, normalised) and the model
+// only groups what the rules leave single; the result is frozen per section (memory and an optional store) and the rules alone are a valid tree.
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearGroupCache, fallbackGroups, groupSection, leaves, MAX_OPTIONS, validateGroups, validateLooks, shortLook, type GroupItem, type PhotoNode } from "../../workers/phase1-foundation/src/onboarding/photo-groups";
+import { clearGroupCache, groupSection, leaves, MAX_OPTIONS, ruleGroups, validateGroups, type GroupItem, type GroupStore, type PhotoNode } from "../../workers/phase1-foundation/src/onboarding/photo-groups";
 
 const item = (id: string, en: string): GroupItem => ({ id, en, label: en });
 const cakes = ["Blueberry San Sebastian", "Kinder San Sebastian", "Lotus San Sebastian", "Muffin Chocolate", "Muffin Vanilla", "Tiramisu", "Honey Cake"].map((name, index) => item(`c${index}`, name));
@@ -46,81 +47,99 @@ describe("validating the model's grouping", () => {
   });
 });
 
-describe("the deterministic fallback grouping", () => {
-  it("groups by the words the names share, repeated inside a group, and leaves the rest single", () => {
-    const tree = fallbackGroups(cakes);
+const treeOf = (nodes: readonly PhotoNode[]) => nodes.map((node) => node.kind === "group" ? [node.short, leaves(node).sort()] : node.id);
+
+describe("the rules: shared words of the names", () => {
+  it("group by the words the names share, repeated inside a group, and leave the rest single", () => {
+    const tree = ruleGroups(cakes);
     const sebastian = tree.find((node) => node.kind === "group" && leaves(node).includes("c0"))!;
+    expect(sebastian).toMatchObject({ short: "San Sebastian" });
     expect(leaves(sebastian).sort()).toEqual(["c0", "c1", "c2"]);
-    expect(tree.find((node) => node.kind === "group" && leaves(node).includes("c3"))).toBeDefined();
+    expect(tree.find((node) => node.kind === "group" && leaves(node).includes("c3"))).toMatchObject({ short: "Muffin" });
     expect(tree.filter((node) => node.kind === "item").map((node) => node.id)).toEqual(expect.arrayContaining(["c5", "c6"]));
     expect(tree.flatMap(leaves).sort()).toEqual(cakes.map((entry) => entry.id).sort());
   });
 
-  it("splits a section where every name shares a word on the words that are left, within 6 choices", () => {
-    const waffles = ["Blueberry", "Kinder", "Nutella", "Lotus", "Caramel", "Chocolate", "Four Season", "Pistachio", "Strawberry"].map((flavour, index) => item(`w${index}`, `${flavour} Waffle`));
-    const tree = fallbackGroups(waffles);
-    expect(widest(tree)).toBeLessThanOrEqual(MAX_OPTIONS);
-    expect(tree.flatMap(leaves).sort()).toEqual(waffles.map((entry) => entry.id).sort());
+  it("never heads a group with a flavour word: Chocolate in a muffin and a brookie does not make them a group", () => {
+    const tree = ruleGroups([item("a", "Chocolate Brookies"), item("b", "Molten Chocolate"), item("c", "Muffin Chocolate"), item("d", "Muffin Vanilla")]);
+    expect(treeOf(tree)).toEqual([["Muffin", ["c", "d"]], "a", "b"]);
+  });
+
+  it("groups Arabic names the same way, ignoring marks, hamza and ta marbuta, a plural s and the English or Arabic side of a bilingual name", () => {
+    const arabic = [{ id: "a", ar: "وافل فراولة", label: "a" }, { id: "b", ar: "وافِل بلوبيري", label: "b" }, { id: "c", ar: "الوافل بالنوتيلا", label: "c" }, { id: "d", ar: "تيراميسو", label: "d" }];
+    expect(treeOf(ruleGroups(arabic))).toEqual([["وافل", ["a", "b", "c"]], "d"]);
+    const mixed = [{ id: "a", en: "Strawberry Waffle", ar: "وافل فراولة", label: "a" }, { id: "b", en: "Lotus Waffles", label: "b" }, { id: "c", ar: "وافل لوتس", label: "c" }, { id: "d", ar: "وافل كراميل", label: "d" }];
+    expect(treeOf(ruleGroups(mixed))).toEqual([["وافل", ["a", "c", "d"]], "b"]);
+    const english = [{ id: "a", en: "Strawberry Waffle", ar: "وافل فراولة", label: "a" }, { id: "b", en: "Lotus Waffles", label: "b" }, { id: "c", en: "Tiramisu", label: "c" }];
+    expect(treeOf(ruleGroups(english))).toEqual([["Waffle", ["a", "b"]], "c"]);
+  });
+
+  it("gives the same groups whatever order the items come in", () => {
+    const groups = (list: GroupItem[]) => treeOf(ruleGroups(list)).filter(Array.isArray).sort();
+    expect(groups([...cakes].reverse())).toEqual(groups(cakes));
   });
 });
 
 describe("grouping a section once", () => {
-  it("uses the model's valid tree, asks once per section even for many calls, and caches by the items", async () => {
+  const sebastian = (nodes: readonly PhotoNode[]) => nodes.find((node) => node.kind === "group" && leaves(node).includes("c0"));
+
+  it("splits a section where every name shares a word on the words that are left, within 6 choices", async () => {
+    const waffles = ["Blueberry", "Kinder", "Nutella", "Lotus", "Caramel", "Chocolate", "Four Season", "Pistachio", "Strawberry"].map((flavour, index) => item(`w${index}`, `${flavour} Waffle`));
+    const { tree, source } = await groupSection(waffles, undefined);
+    expect(source).toBe("rules");
+    expect(widest(tree)).toBeLessThanOrEqual(MAX_OPTIONS);
+    expect(tree.flatMap(leaves).sort()).toEqual(waffles.map((entry) => entry.id).sort());
+  });
+
+  it("asks the model only about the items the rules left single, keeps the rules' groups, and adds the model's groups", async () => {
+    const asked: string[][] = [];
+    const vision = { groupMenuItems: async (list: Array<{ id: string }>) => { asked.push(list.map((entry) => entry.id)); return [group("layered desserts", "c5", "c6")]; } };
+    const { tree, source } = await groupSection(cakes, vision);
+    expect(asked).toEqual([["c5", "c6"]]);
+    expect(source).toBe("model");
+    expect(sebastian(tree)).toMatchObject({ short: "San Sebastian" });
+    expect(tree.find((node) => node.kind === "group" && leaves(node).includes("c5"))).toMatchObject({ short: "layered desserts" });
+    expect(tree.flatMap(leaves).sort()).toEqual(cakes.map((entry) => entry.id).sort());
+  });
+
+  it("freezes the tree per section: asked once for many calls, whatever the order, until the items change", async () => {
     let calls = 0;
-    const vision = { groupMenuItems: async () => { calls += 1; return [group("San Sebastian cheesecake", "c0", "c1", "c2"), group("muffin", "c3", "c4"), "c5", "c6"]; } };
+    const vision = { groupMenuItems: async () => { calls += 1; return [group("layered desserts", "c5", "c6")]; } };
     const first = await groupSection(cakes, vision);
-    expect(first).toMatchObject({ source: "model", cached: false });
+    expect(first.cached).toBe(false);
     const second = await groupSection([...cakes].reverse(), vision);
-    expect(second).toMatchObject({ source: "model", cached: true });
+    expect(second.cached).toBe(true);
+    expect(second.tree).toEqual(first.tree);
     expect(calls).toBe(1);
     await groupSection(cakes.map((entry) => ({ ...entry, en: `${entry.en}!` })), vision);
     expect(calls).toBe(2);
   });
 
-  it("falls back to the shared-words grouping when the model answers something invalid, throws, or is absent", async () => {
-    for (const vision of [{ groupMenuItems: async () => ["c0", "invented"] }, { groupMenuItems: async () => { throw new Error("down"); } }, {}, undefined]) {
-      clearGroupCache();
-      const result = await groupSection(cakes, vision);
-      expect(result.source).toBe("fallback");
-      expect(result.tree.flatMap(leaves)).toHaveLength(cakes.length);
-    }
-  });
-});
-
-describe("the items' visual descriptions", () => {
-  const two = [item("x", "Lotus San Sebastian"), item("y", "Tiramisu")];
-  it("accepts exactly one non-empty look per item", () => {
-    expect([...validateLooks([{ id: "x", look: "burnt-top cheesecake with Lotus crumbs" }, { id: "y", look: "layered coffee dessert dusted with cocoa" }], two)!.keys()]).toEqual(["x", "y"]);
-  });
-  it("rejects an invented id, a repeated item, a missing item, an empty look, a look over 160 characters and a non-list", () => {
-    const ok = { id: "y", look: "layered dessert" };
-    expect(validateLooks([{ id: "x", look: "a" }, ok, { id: "nope", look: "a" }], two)).toBeNull();
-    expect(validateLooks([{ id: "x", look: "a" }, { id: "x", look: "b" }], two)).toBeNull();
-    expect(validateLooks([{ id: "x", look: "a" }], two)).toBeNull();
-    expect(validateLooks([{ id: "x", look: "  " }, ok], two)).toBeNull();
-    expect(validateLooks([{ id: "x", look: "w".repeat(161) }, ok], two)).toBeNull();
-    expect(validateLooks({ items: [] }, two)).toBeNull();
-  });
-  it("shortens a long look at a word for the label", () => {
-    expect(shortLook("short")).toBe("short");
-    expect(shortLook("a very long description of a dish ".repeat(5)).length).toBeLessThanOrEqual(75);
-  });
-  it("is written once per section, put into the labels d1 reads, and cached with the grouping (changed menu description: asked again)", async () => {
+  it("with a store, the model's raw answer is kept: a fresh isolate (empty cache) gives the same tree without asking again", async () => {
+    const kept = new Map<string, string>();
+    const store: GroupStore = { get: async (key) => kept.get(key) ?? null, put: async (key, value) => { kept.set(key, value); } };
     let calls = 0;
-    const vision = { groupMenuItems: async () => ["x", "y"], describeMenuItems: async (list: Array<{ id: string }>) => { calls += 1; return list.map((entry) => ({ id: entry.id, look: `look of ${entry.id}` })); } };
-    const first = await groupSection(two, vision);
-    expect(first.looks.get("x")).toBe("look of x");
-    expect(first.tree.map((node) => node.label)).toEqual(["Lotus San Sebastian (look of x)", "Tiramisu (look of y)"]);
-    expect((await groupSection(two, vision)).cached).toBe(true);
+    const first = await groupSection(cakes, { groupMenuItems: async () => { calls += 1; return [group("layered desserts", "c5", "c6")]; } }, store);
+    expect(kept.size).toBe(1);
+    clearGroupCache();
+    const again = await groupSection(cakes, { groupMenuItems: async () => { calls += 1; return [group("something else", "c6", "c5")]; } }, store);
     expect(calls).toBe(1);
-    await groupSection([{ ...two[0]!, about: "كريمة" }, two[1]!], vision);
+    expect(again.tree).toEqual(first.tree);
+    kept.set([...kept.keys()][0]!, "not json");
+    clearGroupCache();
+    expect((await groupSection(cakes, { groupMenuItems: async () => { calls += 1; return [group("layered desserts", "c5", "c6")]; } }, store)).source).toBe("model");
     expect(calls).toBe(2);
   });
-  it("an unusable answer (or none) leaves the names alone and the tree is still built", async () => {
-    const bad = await groupSection(two, { groupMenuItems: async () => ["x", "y"], describeMenuItems: async () => [{ id: "x", look: "only one" }] });
-    expect(bad.looks.size).toBe(0);
-    expect(bad.tree.map((node) => node.label)).toEqual(["Lotus San Sebastian", "Tiramisu"]);
+
+  it("the rules alone are a valid tree when the model answers something invalid, throws, is absent, or the store fails", async () => {
+    const broken: GroupStore = { get: async () => { throw new Error("kv"); }, put: async () => { throw new Error("kv"); } };
+    for (const [vision, store] of [[{ groupMenuItems: async () => ["c5", "invented"] }, undefined], [{ groupMenuItems: async () => { throw new Error("down"); } }, undefined], [{}, undefined], [undefined, undefined], [{ groupMenuItems: async () => [group("layered", "c5", "c6")] }, broken]] as const) {
+      clearGroupCache();
+      const result = await groupSection(cakes, vision, store);
+      expect(result.tree.flatMap(leaves).sort()).toEqual(cakes.map((entry) => entry.id).sort());
+      expect(sebastian(result.tree)).toMatchObject({ short: "San Sebastian" });
+    }
     clearGroupCache();
-    expect((await groupSection(two, { groupMenuItems: async () => ["x", "y"], describeMenuItems: async () => { throw new Error("down"); } })).looks.size).toBe(0);
+    expect((await groupSection(cakes, { groupMenuItems: async () => ["c5", "invented"] })).source).toBe("rules");
   });
 });

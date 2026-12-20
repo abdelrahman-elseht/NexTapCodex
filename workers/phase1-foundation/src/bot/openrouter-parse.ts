@@ -189,12 +189,6 @@ export const GROUP_ITEMS_PROMPT = 'Reply {"groups":[entry]} where an entry is ei
   + 'Group the café menu items of ONE section by what the dish or drink LOOKS like in a photo: items that are the same dish and differ only in flavour, topping, filling or colour (Blueberry, Kinder, Lotus San Sebastian; Chocolate, Vanilla Muffin) form one group; a dish that looks different stays a single item number. '
   + '"label" is a short concrete visual description in English (the dish and how it looks, e.g. "San Sebastian cheesecake (burnt top, creamy)", "muffin", "waffle with toppings"), "labelAr" the same in Arabic. '
   + 'No group and no level may have more than 6 entries: when there would be more, nest groups of visually similar dishes (for coffee, e.g. espresso-based drinks by look, turkish coffee, cold drinks). Every item number appears exactly once; never invent a number; never change a name. Prices and names are not looks.';
-/** The photo step's visual description of each item of ONE section (text only, from the name, the menu description and the section). Items are sent as short numbers ("i1"); the answer repeats them. */
-export const ITEM_LOOKS_LIMITS = { maxTokens: 6000, reasoningEffort: "low" } as const;
-export const ITEM_LOOKS_PROMPT = 'Reply {"items":[{"n":string,"look":string}]} with one entry for each item number given. "look" is ONE short English phrase (at most 18 words) saying what the finished dish or drink looks like in a photo: '
-  + 'the kind of dish, its shape, toppings, fillings, sauces, colours, and the cup or plate. Use only what the name and the menu description (Arabic or English) say or clearly imply, and what that dish normally looks like; add no price, brand or taste words. '
-  + 'Make each look differ from its section neighbours by what is visible (topping, colour, filling). Every item number appears exactly once; never invent a number.';
-
 export const PHOTO_DESCRIBE_PROMPT = 'Reply {"description":string}: one short sentence (at most 25 words) saying what this café photo visibly shows: the kind of dish or drink and what can be seen on it or in it (topping, filling, colour, cup or plate). '
   + 'Describe only what is visible. Do not guess a menu name, brand or flavour you cannot see.';
 export const PHOTO_DESCRIBE_LIMITS = { maxTokens: 1500, reasoningEffort: "low" } as const;
@@ -209,15 +203,4 @@ export function fromNumbers(json: unknown, ids: readonly string[]): unknown {
   };
   const groups = (json as { groups?: unknown } | null)?.groups;
   return Array.isArray(groups) ? groups.map((entry) => walk(entry, 1)) : null;
-}
-
-/** The answer's looks as `[{ id, look }]` with item numbers replaced by ids (unknown numbers are dropped; photo-groups.ts validates the rest). */
-export function looksFromNumbers(json: unknown, ids: readonly string[]): Array<{ id: string; look: string }> {
-  const list = (json as { items?: unknown } | null)?.items;
-  return Array.isArray(list) ? list.flatMap((entry) => {
-    const row = entry && typeof entry === "object" ? entry as Record<string, unknown> : null;
-    const match = typeof row?.n === "string" ? /^i(\d+)$/.exec(row.n.trim()) : null;
-    const id = match ? ids[Number(match[1]) - 1] : undefined;
-    return id && typeof row?.look === "string" ? [{ id, look: row.look }] : [];
-  }) : [];
 }

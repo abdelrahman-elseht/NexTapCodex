@@ -1,5 +1,5 @@
-// Covers giving a batch's photos their items (onboarding/photo-assign.ts): no item twice, the stronger match wins, a loser falls back to its next candidate
-// or to none, an item that already holds a photo is never filled automatically, and suggestions never offer an item an auto photo took.
+// Covers giving a batch's photos their items (onboarding/photo-assign.ts): no item twice, the stronger match wins, a loser (or a photo for an item that already holds one in
+// the draft) is suggested for the same item as an extra photo, never auto, and a suggestion for an item that has a photo is marked the same way.
 import { describe, expect, it } from "vitest";
 import { assignBatch, type Claim } from "../../workers/phase1-foundation/src/onboarding/photo-assign";
 
@@ -11,25 +11,26 @@ describe("one photo per item", () => {
     expect(assignBatch([auto("a", 0.9), auto("b", 0.8)], new Set()).map((claim) => [claim.match, claim.itemId])).toEqual([["auto", "a"], ["auto", "b"]]);
   });
 
-  it("gives a contested item to the stronger photo; the other falls to its next candidate as a suggestion, or to none", () => {
+  it("gives a contested item to the stronger photo; the other is suggested for the same item as its extra photo, keeping its other candidates", () => {
     const out = assignBatch([auto("a", 0.8, "b"), auto("a", 0.95), auto("c", 0.7, "a")], new Set());
-    expect(out.map((claim) => [claim.match, claim.itemId])).toEqual([["suggested", "b"], ["auto", "a"], ["auto", "c"]]);
-    const lonely = assignBatch([auto("a", 0.5), auto("a", 0.9)], new Set());
-    expect(lonely[0]).toMatchObject({ match: "none", candidates: [] });
+    expect(out.map((claim) => [claim.match, claim.itemId, claim.reason])).toEqual([["suggested", "a", "extra_photo"], ["auto", "a", undefined], ["auto", "c", undefined]]);
+    expect(out[0]!.candidates).toEqual(["a", "b"]);
   });
 
-  it("an earlier batch's item is taken: its photo is a suggestion, never auto", () => {
-    expect(assignBatch([auto("a", 0.99, "b")], new Set(["a"]))[0]).toMatchObject({ match: "suggested", itemId: "a" });
+  it("an earlier batch's item is taken: its photo is a suggested extra photo for it, never auto", () => {
+    expect(assignBatch([auto("a", 0.99, "b")], new Set(["a"]))[0]).toMatchObject({ match: "suggested", itemId: "a", reason: "extra_photo", candidates: ["a", "b"] });
   });
 
-  it("a suggestion never offers an item an auto photo took, and moves to its next candidate", () => {
-    const out = assignBatch([auto("a", 0.9), suggested("a", "b", "c")], new Set());
-    expect(out[1]).toMatchObject({ match: "suggested", itemId: "b", candidates: ["b", "c"] });
-    expect(assignBatch([auto("a", 0.9), suggested("a")], new Set())[1]).toMatchObject({ match: "none" });
+  it("a suggestion for an item that has a photo (in this batch or the draft) is marked as an extra photo and keeps all its candidates; others are left alone", () => {
+    const out = assignBatch([auto("a", 0.9), suggested("a", "b", "c"), suggested("b", "c"), suggested("t", "u")], new Set(["t"]));
+    expect(out[1]).toMatchObject({ match: "suggested", itemId: "a", reason: "extra_photo", candidates: ["a", "b", "c"] });
+    expect(out[2]).toMatchObject({ match: "suggested", itemId: "b", candidates: ["b", "c"] });
+    expect(out[2]!.reason).toBeUndefined();
+    expect(out[3]).toMatchObject({ itemId: "t", reason: "extra_photo" });
   });
 
-  it("leaves a none as none and keeps its candidates (minus taken ones)", () => {
+  it("leaves a none as none and keeps its candidates", () => {
     const out = assignBatch([auto("a", 0.9), { match: "none", candidates: ["a", "b"], confidence: 0 }], new Set());
-    expect(out[1]).toMatchObject({ match: "none", candidates: ["b"] });
+    expect(out[1]).toMatchObject({ match: "none", candidates: ["a", "b"] });
   });
 });
