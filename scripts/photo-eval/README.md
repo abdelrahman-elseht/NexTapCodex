@@ -21,6 +21,6 @@ Per quality and section: `auto ok`, `WRONG auto` (must be 0), `suggested right-i
 
 ## Targets and history (fair set, exact photos)
 
-Targets: 0 wrong auto, the right item among the candidates for every photo that is not auto, about $0.0003 and 1.2 s per photo. Version 1: 14 correct auto, 0 wrong, $0.00029, 1.2 s. Version 2: 8 correct auto, 0 wrong, $0.00039, 1.7 s. Version 3 numbers are in section 1.6 of `docs/implementation/ai-onboarding-and-telegram-bot-workflows.md`.
+Targets: 0 wrong auto, the right item among the candidates for every photo that is not auto, about $0.0003 and 1.2 s per photo. Version 1: 14 correct auto, 0 wrong, $0.00029, 1.2 s. Version 2: 8 correct auto, 0 wrong, $0.00039, 1.7 s. Version 4 adds a GLM second opinion (`TRACE=1` also writes the top three options of every d1 question to the output JSON; `NO_DESCRIBE=1` turns the description fallback off; the report prints GLM calls and the cost by model). Versions 3 and 4 numbers are in section 1.6 of `docs/implementation/ai-onboarding-and-telegram-bot-workflows.md`.
 
 The photos are fetched from the Pexels image CDN at 1200 px wide, so their bytes can differ a little from the ones the numbers above were measured on. Pexels pages for every photo are in `sources.json`. The older 37-photo set has no public sources and stays outside the repository.

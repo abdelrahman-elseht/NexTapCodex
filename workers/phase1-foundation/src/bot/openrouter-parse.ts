@@ -193,6 +193,19 @@ export const PHOTO_DESCRIBE_PROMPT = 'Reply {"description":string}: one short se
   + 'Describe only what is visible. Do not guess a menu name, brand or flavour you cannot see.';
 export const PHOTO_DESCRIBE_LIMITS = { maxTokens: 1500, reasoningEffort: "low" } as const;
 
+/** The photo step's second opinion: the same closed choice d1 answered (a few menu items and "none"), asked of the vision model, which answers a number and how sure it is. */
+export const PHOTO_CHOICE_PROMPT = 'Reply {"choice":number,"confidence":number}. The photo is from a café, and the dish or drink in it may well NOT be on the list. The numbered list holds the only menu items it may match. '
+  + '"choice" is the number of the one item the photo shows exactly (same dish, same topping, filling, flavour and colour), or 0 when it is a different dish, when it is only similar to a listed item, or when you cannot tell which one. '
+  + '"confidence" is how sure you are, from 0 to 1, that the photo shows exactly that listed item and no other. Judge only what is visible (shape, colour, topping, filling, cup, plate); the list order means nothing.';
+export const PHOTO_CHOICE_LIMITS = { maxTokens: 1500, reasoningEffort: "low" } as const;
+/** The chosen position (0-based) and the confidence, or null for "none of them" and for any answer that is not a whole number inside the list. */
+export function parsePhotoChoice(json: unknown, count: number): { index: number | null; confidence: number } | null {
+  const answer = json && typeof json === "object" ? json as { choice?: unknown; confidence?: unknown } : null;
+  if (!answer || typeof answer.choice !== "number" || !Number.isInteger(answer.choice) || answer.choice < 0 || answer.choice > count) return null;
+  const confidence = typeof answer.confidence === "number" && answer.confidence >= 0 && answer.confidence <= 1 ? answer.confidence : 0;
+  return { index: answer.choice === 0 ? null : answer.choice - 1, confidence };
+}
+
 /** The answer's tree with item numbers replaced by ids (an unknown number is left as is, so validation rejects it). */
 export function fromNumbers(json: unknown, ids: readonly string[]): unknown {
   const walk = (entry: unknown, depth: number): unknown => {

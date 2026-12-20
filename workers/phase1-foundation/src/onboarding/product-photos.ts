@@ -7,7 +7,9 @@
 // look-alikes). Otherwise `suggested` when the likeliest item has 0.5 confidence or more, else `none`, with up to 3 candidates to tap.
 // After the whole batch is matched, an ELIMINATION ROUND (no new model) goes back to the photos that stayed undecided inside a group: the items of that group that no photo has
 // taken (confident autos of this batch, items that already hold a photo in the draft) are asked again alone, one call per photo at most (1 left: that item or "none of these", only for one
-// undecided photo; 2 to 4 left: the leaf question over those). Then photo-assign.ts gives each item at most one photo (the stronger match wins); a photo decided for an item that already has
+// undecided photo; 2 to 4 left: the leaf question over those); an answer there is only a suggestion. A SECOND OPINION then goes to the vision model (GLM, a different model, so independent evidence)
+// for the photos still undecided (the likeliest item at 0.5 or more but below the gate, or an elimination answer): the same closed choice (their 2 to 4 candidates and "none"); the photo becomes `auto`
+// only when GLM picks the same item and is confident, otherwise it stays `suggested`; decided photos and clear rejections are never asked. Then photo-assign.ts gives each item at most one photo (the stronger match wins); a photo decided for an item that already has
 // one is `suggested` for the same item with reason "extra_photo" (the owner adds or skips it), and an item already holding a photo in the draft is never filled automatically.
 // The file name is never used: real files are named IMG_1234.
 // Stateless and saves nothing: the owner app uploads each photo through its normal preparePhoto/media path and attaches it in the catalog draft; an
@@ -82,12 +84,12 @@ function claimOf(outcome: TreeOutcome, titles: ReadonlyMap<string, string>): Cla
 }
 
 const ELIMINATION_MAX = 4;
-/** A photo still waiting for the batch's assignment: its claim, how the walk ended, and where it can be asked again. */
-interface Pending { index: number; claim: Claim; outcome: TreeOutcome; treeKey: string; image: OnboardingImage }
+/** A photo still waiting for the batch's assignment: its claim, how the walk ended, and where it can be asked again. `asked`: the items of its elimination question (the second opinion's choices). */
+interface Pending { index: number; claim: Claim; outcome: TreeOutcome; treeKey: string; image: OnboardingImage; asked?: string[] }
 
 /** The elimination round: for each group that holds undecided photos, the items nobody has taken (`confident`: autos of this batch and items already holding a photo) are asked again alone.
  * One left: asked only when exactly one photo is undecided in the group (that item or "none of these"); 2 to 4 left: each undecided photo gets the leaf question over those. At most one call per photo.
- * Only a decided answer changes a claim (it becomes auto for that item); anything else leaves the photo as the walk found it. Returns how many calls were made and how many decided. */
+ * Only a decided answer changes a claim, and only to `suggested` for that item (the second opinion confirms it); anything else leaves the photo as the walk found it. Returns how many calls were made and how many decided. */
 async function eliminate(pending: Pending[], assigned: readonly Claim[], confident: ReadonlySet<string>, titles: ReadonlyMap<string, string>, subject: string, classify: (image: OnboardingImage, question: ClosedQuestion) => Promise<ClosedAnswer[] | null>): Promise<{ asked: number; decided: number }> {
   const groups = new Map<string, { group: Extract<PhotoNode, { kind: "group" }>; entries: Pending[] }>();
   pending.forEach((entry, position) => {
@@ -110,13 +112,48 @@ async function eliminate(pending: Pending[], assigned: readonly Claim[], confide
       const picked = verdict.decided && left.find((id) => verdict.optionId === `item:${id}` && entry.outcome.kind === "suggest" && entry.outcome.contenders.includes(id));
       if (!picked) return;
       stats.decided++;
-      entry.claim = { match: "auto", itemId: picked, candidates: [picked, ...left.filter((id) => id !== picked)].slice(0, 3), confidence: Math.max(0, ...(answer?.ranked ?? []).filter((ranked) => ranked.optionId === verdict.optionId).map((ranked) => ranked.confidence)) };
+      entry.asked = [picked, ...left.filter((id) => id !== picked)];
+      entry.claim = { match: "suggested", itemId: picked, candidates: entry.asked.slice(0, 3), confidence: Math.max(0, ...(answer?.ranked ?? []).filter((ranked) => ranked.optionId === verdict.optionId).map((ranked) => ranked.confidence)) };
     });
   }));
   return stats;
 }
 
-export type PhotoModels = { decision: DecisionModel; vision?: Pick<VisionTextModel, "groupMenuItems" | "describePhoto"> | undefined; /** Keeps the model's grouping of a section beyond one isolate. */ groupStore?: GroupStore | undefined };
+/** GLM must be at least this sure of the item d1 picked for the second opinion to make the photo `auto`. */
+const SECOND_MIN_CONFIDENCE = 0.9;
+/** An elimination answer (d1 made to choose among the items nobody took, where live it picked a look-alike of an item missing from the menu at 0.95) needs GLM to be surer still. */
+const SECOND_MIN_ELIMINATED = 0.95;
+/** A walk that ended undecided with its likeliest item between this and the 0.5 of a suggestion is still put to the second opinion (below it the photo is left as none). */
+const SECOND_BAND_MIN = 0.3;
+const SECOND_MAX_OPTIONS = 4;
+/** What the second opinion did in one batch: photos asked, GLM picking d1's item (confident), and everything else (another item, none, unsure, no answer). */
+export interface SecondOpinionStats { asked: number; agreed: number; disagreed: number }
+
+/** The second opinion: each photo that is still only `suggested` (not an extra photo of a taken item) is put to GLM as the same closed choice d1 answered; `auto` only when GLM picks d1's item with confidence.
+ * The photos of one item are asked one after the other (strongest first) and the asking stops at the first that agrees, so an item takes at most one `auto` and the rest are extra photos. */
+async function secondOpinion(pending: Pending[], confident: ReadonlySet<string>, titles: ReadonlyMap<string, string>, choose: ((image: OnboardingImage, options: Array<{ id: string; label: string }>) => Promise<{ id: string | null; confidence: number } | null>) | undefined): Promise<SecondOpinionStats> {
+  const stats: SecondOpinionStats = { asked: 0, agreed: 0, disagreed: 0 };
+  const byItem = new Map<string, Pending[]>();
+  for (const entry of pending) {
+    // d1's pick: the suggested item, or the likeliest item of a walk that ended undecided just under a suggestion. An item that already holds a photo is that photo's extra, never asked.
+    const best = entry.claim.match === "suggested" ? entry.claim.itemId : entry.claim.match === "none" && entry.outcome.kind === "suggest" && entry.outcome.best && entry.outcome.best.confidence >= SECOND_BAND_MIN ? entry.outcome.best.id : undefined;
+    if (!choose || !best || !titles.has(best) || confident.has(best)) continue;
+    byItem.set(best, [...(byItem.get(best) ?? []), entry]);
+  }
+  await Promise.all([...byItem.entries()].map(async ([itemId, entries]) => {
+    const strength = (entry: Pending) => entry.claim.match === "none" && entry.outcome.kind === "suggest" ? entry.outcome.best?.confidence ?? 0 : entry.claim.confidence;
+    for (const entry of entries.sort((a, b) => strength(b) - strength(a) || a.index - b.index)) {
+      const ids = [...new Set([itemId, ...(entry.asked ?? []), ...entry.claim.candidates, ...(entry.outcome.kind === "suggest" ? entry.outcome.ids : [])])].filter((id) => titles.has(id)).slice(0, SECOND_MAX_OPTIONS);
+      stats.asked++;
+      const answer = await Promise.resolve().then(() => choose!(entry.image, ids.map((id) => ({ id, label: titles.get(id)! })))).catch(() => null);
+      if (answer?.id === itemId && answer.confidence >= (entry.asked ? SECOND_MIN_ELIMINATED : SECOND_MIN_CONFIDENCE)) { stats.agreed++; entry.claim = { match: "auto", itemId, candidates: [itemId, ...ids.filter((id) => id !== itemId)].slice(0, 3), confidence: strength(entry) }; return; }
+      stats.disagreed++;
+    }
+  }));
+  return stats;
+}
+
+export type PhotoModels = { decision: DecisionModel; vision?: Pick<VisionTextModel, "groupMenuItems" | "describePhoto" | "choosePhotoItem"> | undefined; /** Keeps the model's grouping of a section beyond one isolate. */ groupStore?: GroupStore | undefined };
 
 export async function matchProductPhotos(models: PhotoModels, input: { images: readonly OnboardingImage[]; target: PhotoTarget; loaded: LoadedTarget }): Promise<PhotoMatchResult> {
   const photos: PhotoResult[] = [];
@@ -199,6 +236,9 @@ export async function matchProductPhotos(models: PhotoModels, input: { images: r
     const classify = async (image: OnboardingImage, question: ClosedQuestion) => models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions: [question] }).catch(() => null);
     const stats = await eliminate(pending, assigned, confident, titles, plan.subject, classify);
     if (stats.decided) assigned = assignBatch(pending.map((entry) => entry.claim), taken);
+    const choose = models.vision?.choosePhotoItem && ((image: OnboardingImage, options: Array<{ id: string; label: string }>) => models.vision!.choosePhotoItem!({ bytes: image.bytes, mimeType: image.mimeType }, options, { batch: false }));
+    const second = await secondOpinion(pending, new Set([...taken, ...assigned.flatMap((claim) => claim.match === "auto" && claim.itemId ? [claim.itemId] : [])]), titles, choose);
+    if (second.agreed) assigned = assignBatch(pending.map((entry) => entry.claim), taken);
   }
   pending.forEach((entry, position) => {
     const final = assigned[position]!;

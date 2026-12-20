@@ -6,7 +6,7 @@
 import type { Env } from "../env";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel, type NewItemDraft, type TextModel } from "./models";
 import type { BrandCopy, BrandServiceText, RawMenuRow, ToneCopy, VisionTextModel } from "../onboarding/models";
-import { addOnsPrompt, ARABIC_NAME_PROMPT, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
+import { addOnsPrompt, ARABIC_NAME_PROMPT, descriptionsPrompt, fromNumbers, GROUP_ITEMS_LIMITS, GROUP_ITEMS_PROMPT, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseArabicName, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, parsePhotoChoice, PHOTO_CHOICE_LIMITS, PHOTO_CHOICE_PROMPT, PHOTO_DESCRIBE_LIMITS, PHOTO_DESCRIBE_PROMPT, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
 
 export const DEFAULT_DECISION_MODEL = "liquid/d1.3-ultra";
@@ -197,6 +197,13 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter): Tex
     async describePhoto(image) {
       const json = await ask(PHOTO_DESCRIBE_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType.toLowerCase().replace("jpg", "jpeg")};base64,${base64(image.bytes)}` } }], PHOTO_DESCRIBE_LIMITS) as { description?: unknown } | null;
       return text(json?.description, 300) ?? null;
+    },
+    async choosePhotoItem(image, options) {
+      const listed = options.slice(0, 5);
+      const list = listed.map((option, index) => `${index + 1}. ${option.label.slice(0, 120)}`).join("\n");
+      const json = await ask(PHOTO_CHOICE_PROMPT, [{ type: "text", text: list }, { type: "image_url", image_url: { url: `data:${image.mimeType.toLowerCase().replace("jpg", "jpeg")};base64,${base64(image.bytes)}` } }], PHOTO_CHOICE_LIMITS);
+      const choice = parsePhotoChoice(json, listed.length);
+      return choice ? { id: choice.index === null ? null : listed[choice.index]!.id, confidence: choice.confidence } : null;
     },
     async writeOtherLanguage(entries, style) {
       const sent = entries.slice(0, 100);

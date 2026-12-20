@@ -25,6 +25,8 @@ export type TreeOutcome =
 const RIVAL_MIN = 0.25;
 /** An item d1 gave at least this much at the last level it was asked is a contender for the elimination round. */
 const CONTENDER_MIN = 0.1;
+/** A level where "none of these" leads but under this is not a rejection: the walk goes on into the best real option, only to offer its items as candidates (the confidences multiplied keep it from being suggested). */
+const NONE_SOFT = 0.6;
 export const SIBLING_GATE = { minConfidence: 0.9, minMargin: 0.3 } as const;
 
 /** One level's question: the siblings' labels and "none of these". `parent` is the group already picked (its short name is in the prompt). */
@@ -109,17 +111,19 @@ export async function resolveTree(root: readonly PhotoNode[], question: ClosedQu
           }
         }
       }
-      if (picked?.kind === "item") return { kind: "item", id: picked.id, confidence: viaDescription ? Math.min(path, 0.5) : path, others: nearby(ranked, 4).filter((id) => id !== picked.id).slice(0, 3) };
+      // A pick that rests on the description is only a suggestion (the batch's second opinion may confirm it): matching words is weaker evidence than a decided answer.
+      if (picked?.kind === "item") return viaDescription ? stop(ranked, { id: picked.id, confidence: Math.min(path, 0.5) }) : { kind: "item", id: picked.id, confidence: path, others: nearby(ranked, 4).filter((id) => id !== picked.id).slice(0, 3) };
       if (picked) { if (await descend(picked)) continue; return stop([]); }
       auto = false;
     }
     // From the first undecided level the walk only suggests: the likeliest option each level, the confidences multiplied.
-    const top = ranked[0], node = top ? byOption.get(top.optionId) : undefined;
+    const live = ranked[0]?.optionId === NONE && ranked[0].confidence < NONE_SOFT ? ranked.slice(1) : ranked;
+    const top = live[0], node = top ? byOption.get(top.optionId) : undefined;
     if (!top || !node) return stop(ranked);
     path *= top.confidence;
     if (node.kind === "item") return stop(ranked, { id: node.id, confidence: path });
     // The first level that is not sure: a close second group is asked about in the same call, so its likeliest item can be offered too.
-    const second = !rivalAsked && ranked[1]?.confidence !== undefined && ranked[1].confidence >= RIVAL_MIN ? byOption.get(ranked[1].optionId) : undefined;
+    const second = !rivalAsked && live[1]?.confidence !== undefined && live[1].confidence >= RIVAL_MIN ? byOption.get(live[1].optionId) : undefined;
     rivalAsked = true;
     if (!(await descend(node, second?.kind === "group" ? second : undefined))) return stop([]);
   }

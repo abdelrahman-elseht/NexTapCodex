@@ -1,7 +1,7 @@
 // Covers the photo step (onboarding/product-photos.ts) with stand-in models and already-loaded targets: a category's items are asked as a tree of small questions
 // (never more than 6 options): call 1 holds the guard, kind, quality and the top question, later calls one level each inside the picked group; decided at every level
 // is auto, an undecided level falls back to the description (GLM) and then only suggests; the elimination round re-asks undecided photos over the items nobody has taken
-// (1 left, 2 to 4 left, none left); a photo for an item that already has one is a suggested extra photo; the file name is never used; the whole catalog asks the section
+// (1 left, 2 to 4 left, none left) and only suggests; the second opinion (GLM, the same closed choice) turns a suggestion into auto only when it picks the same item with confidence; a photo for an item that already has one is a suggested extra photo; the file name is never used; the whole catalog asks the section
 // first; a refused or unsure guard matches nothing; a menu page or place photo is not an item's; services, branches and the gallery; nothing is saved.
 import { beforeEach, describe, expect, it } from "vitest";
 import { matchProductPhotos, type PhotoModels } from "../../workers/phase1-foundation/src/onboarding/product-photos";
@@ -21,13 +21,16 @@ const inCategory = { kind: "catalog" as const, categoryId: "bakery" };
 const whole: LoadedTarget = { kind: "catalog", menu: { items: [...hot, ...bakery], sections: [{ id: "hot", title: { en: "Hot" } }, { id: "bakery", title: { en: "Bakery" } }] } };
 /** The names' shared words group San Sebastian (r1: b1 to b3) and Muffin (r2: b4, b5); b6, b7, b8 stay single, so the stand-in model is asked only about those three. */
 let described: string | null, groupCalls: number, describeCalls: number, grouped: unknown[];
-const vision = (): NonNullable<PhotoModels["vision"]> => ({ groupMenuItems: async (items) => { groupCalls += 1; grouped = items.map((entry) => entry.id); return grouped; }, describePhoto: async () => { describeCalls += 1; return described; } });
+/** The second opinion's stand-in: what the vision model answers for a photo (by default no usable answer), and the options each call was given. */
+let opinion: (photoId: string, options: string[]) => { id: string | null; confidence: number } | null, opinions: Array<{ photo: string; options: string[] }>;
+const vision = (): NonNullable<PhotoModels["vision"]> => ({ groupMenuItems: async (items) => { groupCalls += 1; grouped = items.map((entry) => entry.id); return grouped; }, describePhoto: async () => { describeCalls += 1; return described; },
+  choosePhotoItem: async (image, options) => { const photoId = Buffer.from(image.bytes).toString(); opinions.push({ photo: photoId, options: options.map((option) => option.id) }); return opinion(photoId, options.map((option) => option.id)); } });
 function run(script: (input: DecisionInput) => ClosedAnswer[], loaded: LoadedTarget = category, images = [photo("p")], target: Parameters<typeof matchProductPhotos>[1]["target"] = inCategory, withVision: PhotoModels["vision"] = vision()) {
   const calls: DecisionInput[] = [];
   const decision: DecisionModel = { classify: async (input) => { calls.push(input); return script(input); } };
   return matchProductPhotos({ decision, vision: withVision }, { images, target, loaded }).then((result) => ({ calls, result }));
 }
-beforeEach(() => { clearGroupCache(); described = null; groupCalls = 0; describeCalls = 0; grouped = []; });
+beforeEach(() => { clearGroupCache(); opinion = () => null; opinions = []; described = null; groupCalls = 0; describeCalls = 0; grouped = []; });
 
 describe("product photos against the saved catalog", () => {
   it("asks the guard, kind, quality and the top question first, then one question per level inside the picked group, each with at most 6 options plus none", async () => {
@@ -76,12 +79,12 @@ describe("product photos against the saved catalog", () => {
     expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b1" });
   });
 
-  it("when the top level does not decide between two or three groups, describes the photo (once) and goes on with the group its words name, then auto when the level below decides", async () => {
+  it("when the top level does not decide between two or three groups, describes the photo (once) and goes on with the group its words name; a pick that rests on the description is only suggested (the second opinion may confirm it)", async () => {
     described = "A chocolate muffin with a cream swirl on a white plate";
     const { calls, result } = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.5], ["group:r2", 0.45])] : [answer("pick:r2", ["item:b4", 0.97])]);
     expect(describeCalls).toBe(1);
-    expect(calls.map(ids)).toEqual([["guard", "kind", "quality", "pick"], ["pick:r2"]]);
-    expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "b4" });
+    expect(calls.map(ids).filter((list) => !list[0]!.startsWith("left:"))).toEqual([["guard", "kind", "quality", "pick"], ["pick:r2"]]);
+    expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b4" });
   });
 
   it("when the description names none of the candidates, one text-only closed question over those labels decides; undecided there it stays a suggestion", async () => {
@@ -91,7 +94,7 @@ describe("product photos against the saved catalog", () => {
     expect(decided.calls.find((call) => call.text)).toMatchObject({ text: expect.stringContaining("creamy") });
     expect(decided.calls.find((call) => call.text)!.image).toBeUndefined();
     expect(decided.calls.find((call) => call.text)!.questions[0]!.options.map((option) => option.id)).toEqual(["group:r1", "group:r2", "none"]);
-    expect(decided.result.photos[0]).toMatchObject({ match: "auto", itemId: "b5" });
+    expect(decided.result.photos[0]).toMatchObject({ match: "suggested", itemId: "b5" });
     const unsure = await run((input) => input.text ? [answer("described", ["group:r1", 0.5], ["group:r2", 0.45])] : ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.6], ["group:r2", 0.35])] : [answer("pick:r1", ["item:b1", 0.97])]);
     expect(unsure.result.photos[0]).toMatchObject({ match: "suggested", itemId: "b1" });
   });
@@ -241,12 +244,12 @@ describe("the elimination round", () => {
   const withTaken = (...taken: string[]): LoadedTarget => ({ ...category, notes: new Map(taken.map((id) => [id, { taken: true }])) }) as LoadedTarget;
   const leftCalls = (calls: DecisionInput[]) => calls.filter((call) => ids(call)[0] === "left:r1");
 
-  it("one item left for one undecided photo: one closed question, that item against none of these, and a decided yes is auto", async () => {
+  it("one item left for one undecided photo: one closed question, that item against none of these, and a decided yes is only a suggestion", async () => {
     const { calls, result } = await run(undecided([["item:b2", 0.6], ["item:b1", 0.2]], () => [answer("left:r1", ["item:b2", 0.97], ["none", 0.02])]), withTaken("b1", "b3"));
     expect(leftCalls(calls)).toHaveLength(1);
     const question = leftCalls(calls)[0]!.questions[0]!;
     expect(question.options.map((option) => option.id)).toEqual(["item:b2", "none"]);
-    expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "b2" });
+    expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b2" });
   });
 
   it("one item left: an unsure answer, or none of these, leaves the photo as the first pass found it (a suggestion, never auto)", async () => {
@@ -261,11 +264,11 @@ describe("the elimination round", () => {
     expect(leftCalls(calls)).toHaveLength(0);
   });
 
-  it("two to four left: the leaf question is asked again with only those items, and a decided answer is auto", async () => {
+  it("two to four left: the leaf question is asked again with only those items, and a decided answer is only a suggestion", async () => {
     const { calls, result } = await run(undecided([["item:b2", 0.55], ["item:b3", 0.4]], () => [answer("left:r1", ["item:b3", 0.97], ["item:b2", 0.01])]), withTaken("b1"));
     expect(leftCalls(calls)).toHaveLength(1);
     expect(leftCalls(calls)[0]!.questions[0]!.options.map((option) => option.id)).toEqual(["item:b2", "item:b3", "none"]);
-    expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "b3" });
+    expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b3" });
   });
 
   it("an item the first pass auto-placed in the same batch is removed too, and each undecided photo gets at most one extra call", async () => {
@@ -278,7 +281,7 @@ describe("the elimination round", () => {
     const { calls, result } = await run(script, category, [photo("sure"), photo("u1"), photo("u2")]);
     expect(leftCalls(calls)).toHaveLength(2);
     expect(leftCalls(calls)[0]!.questions[0]!.options.map((option) => option.id)).toEqual(["item:b2", "item:b3", "none"]);
-    expect(result.photos.map((entry) => [entry.match, entry.itemId, entry.reason])).toEqual([["auto", "b1", undefined], ["auto", "b3", undefined], ["suggested", "b3", "extra_photo"]]);
+    expect(result.photos.map((entry) => [entry.match, entry.itemId, entry.reason])).toEqual([["auto", "b1", undefined], ["suggested", "b3", undefined], ["suggested", "b3", undefined]]);
   });
 
   it("nothing left (every item of the group already has a photo): no call, and the photo stays a suggestion", async () => {
@@ -299,5 +302,68 @@ describe("the elimination round", () => {
   it("an answer for an item the first pass never considered (under 0.1) is not trusted: the photo stays a suggestion", async () => {
     const { result } = await run(undecided([["item:b2", 0.6], ["item:b1", 0.2]], () => [answer("left:r1", ["item:b3", 0.97])]), withTaken("b1"));
     expect(result.photos[0]!.match).not.toBe("auto");
+  });
+});
+
+describe("the second opinion (the vision model, the same closed choice)", () => {
+  const withTaken = (...taken: string[]): LoadedTarget => ({ ...category, notes: new Map(taken.map((id) => [id, { taken: true }])) }) as LoadedTarget;
+  /** The first pass ends undecided inside San Sebastian: the group is decided, the leaf gives b2 0.6 against b3 0.3 (a suggestion: 0.92 x 0.6 = 0.55, not decided). */
+  const undecided = (input: DecisionInput): ClosedAnswer[] => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.92], ["none", 0.05])] : ids(input)[0] === "pick:r1" ? [answer("pick:r1", ["item:b2", 0.6], ["item:b3", 0.3])] : [answer("left:r1", ["item:b2", 0.5], ["item:b3", 0.4])];
+
+  it("agrees: the same item with confidence makes the suggestion auto, and the question is the candidates plus none", async () => {
+    opinion = () => ({ id: "b2", confidence: 0.95 });
+    const { result } = await run(undecided);
+    expect(opinions).toEqual([{ photo: "p", options: ["b2", "b3", "b1"] }]);
+    expect(result.photos[0]).toMatchObject({ match: "auto", itemId: "b2" });
+  });
+
+  it("disagrees (another item, none, not confident enough, or no answer): the photo stays suggested", async () => {
+    for (const reply of [{ id: "b3", confidence: 0.99 }, { id: null, confidence: 0.99 }, { id: "b2", confidence: 0.7 }, null]) {
+      opinion = () => reply;
+      const { result } = await run(undecided);
+      expect(result.photos[0]).toMatchObject({ match: "suggested", itemId: "b2" });
+    }
+    opinion = () => { throw new ModelUnavailableError("text"); };
+    expect((await run(undecided)).result.photos[0]).toMatchObject({ match: "suggested", itemId: "b2" });
+    const noVision = await run(undecided, category, [photo("p")], inCategory, { groupMenuItems: async () => [], describePhoto: async () => null });
+    expect(noVision.result.photos[0]).toMatchObject({ match: "suggested", itemId: "b2" });
+  });
+
+  it("a walk that ended just under a suggestion (likeliest item 0.3 to 0.5) is asked too: auto when it agrees, else it stays none with its candidates", async () => {
+    const weak = (input: DecisionInput): ClosedAnswer[] => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.7], ["none", 0.3])] : [answer("pick:r1", ["item:b2", 0.6], ["item:b3", 0.3])];
+    opinion = () => ({ id: "b2", confidence: 0.95 });
+    expect((await run(weak)).result.photos[0]).toMatchObject({ match: "auto", itemId: "b2" });
+    opinion = () => ({ id: null, confidence: 0.95 });
+    expect((await run(weak)).result.photos[0]).toMatchObject({ match: "none" });
+    const hopeless = (input: DecisionInput): ClosedAnswer[] => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.4], ["none", 0.35])] : [answer("pick:r1", ["item:b2", 0.5], ["item:b3", 0.3])];
+    opinions = [];
+    await run(hopeless);
+    expect(opinions).toEqual([]);
+  });
+
+  it("is skipped for a photo decided at every level, for a clear none, and for a photo whose item already has a photo (its extra)", async () => {
+    opinion = () => ({ id: "b2", confidence: 0.99 });
+    await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.94])] : [answer("pick:r1", ["item:b2", 0.97])]);
+    await run(() => [...shows("item"), answer("pick", ["none", 0.96])]);
+    const extra = await run((input) => ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.92], ["none", 0.05])] : [answer("pick:r1", ["item:b2", 0.62], ["item:b3", 0.2])], withTaken("b2"));
+    expect(opinions).toEqual([]);
+    expect(extra.result.photos[0]).toMatchObject({ match: "suggested", itemId: "b2", reason: "extra_photo" });
+  });
+
+  it("an elimination answer is confirmed by the second opinion or stays a suggestion", async () => {
+    const script = (input: DecisionInput) => ids(input)[0] === "left:r1" ? [answer("left:r1", ["item:b3", 0.97], ["item:b2", 0.01])] : [...(ids(input)[0] === "guard" ? [...shows("item"), answer("pick", ["group:r1", 0.7], ["none", 0.3])] : [answer("pick:r1", ["item:b2", 0.55], ["item:b3", 0.4])])];
+    opinion = () => ({ id: "b3", confidence: 0.95 });
+    expect((await run(script, withTaken("b1"))).result.photos[0]).toMatchObject({ match: "auto", itemId: "b3" });
+    opinion = () => ({ id: "b3", confidence: 0.9 });
+    expect((await run(script, withTaken("b1"))).result.photos[0]).toMatchObject({ match: "suggested", itemId: "b3" });
+    opinion = () => ({ id: "b2", confidence: 0.95 });
+    expect((await run(script, withTaken("b1"))).result.photos[0]).toMatchObject({ match: "suggested", itemId: "b3" });
+  });
+
+  it("two photos of the same item are asked one after the other and only the first that agrees is auto (the other is its extra photo)", async () => {
+    opinion = () => ({ id: "b2", confidence: 0.95 });
+    const { result } = await run(undecided, category, [photo("p1"), photo("p2")]);
+    expect(opinions).toHaveLength(1);
+    expect(result.photos.map((entry) => [entry.match, entry.reason])).toEqual([["auto", undefined], ["suggested", "extra_photo"]]);
   });
 });

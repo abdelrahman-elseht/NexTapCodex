@@ -74,6 +74,8 @@ export interface VisionTextModel {
   groupMenuItems?(items: Array<{ id: string; en?: string; ar?: string }>, options: { batch: boolean }): Promise<unknown>;
   /** Photo step: one short description of what ONE photo visibly shows (dish and visible topping or flavour, never a guessed menu name); null when there is none. Optional. */
   describePhoto?(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<string | null>;
+  /** Photo step, the second opinion: the same closed choice d1 answered (2 to 4 menu items; `id` null is "none of them"), asked of this model for ONE photo, with how sure it is (0 to 1); null when it gave no usable answer. Optional. */
+  choosePhotoItem?(image: { bytes: ArrayBuffer; mimeType: string }, options: Array<{ id: string; label: string }>, settings: { batch: boolean }): Promise<{ id: string | null; confidence: number } | null>;
   /** For each wanted tone, the About section (heading and body) and the text of service cards from the facts above, in each wanted language. */
   writeBrandCopy(input: BrandCopyInput, options: { batch: boolean }): Promise<BrandCopy>;
 }

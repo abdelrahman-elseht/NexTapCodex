@@ -16,15 +16,21 @@ const groupStore = storeFile ? { get: async (name) => kept[name] ?? null, put: a
 const key = JSON.parse(readFileSync(keyFile, "utf8"));
 const slug = (section, name) => `${section.toLowerCase().replace(/[^a-z]+/g, "-")}-${name.toLowerCase().replace(/[^a-z]+/g, "-")}`;
 const costs = [];
-const meter = { record: (entry) => { costs.push(entry.costUsd ?? 0); } };
+const errors = {};
+const byModel = {};
+const meter = { record: (entry) => { costs.push(entry.costUsd ?? 0); const m = byModel[entry.model] ??= { calls: 0, cost: 0, prompt: 0, completion: 0 }; m.calls++; m.cost += entry.costUsd ?? 0; m.prompt += entry.promptTokens ?? 0; m.completion += entry.completionTokens ?? 0; if (entry.error) { const kind = String(entry.error).replace(/\d{4,}/g, "#").slice(0, 60); errors[kind] = (errors[kind] ?? 0) + 1; } } };
 const env = { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY ?? "proxy-injected", AI_MODELS_ENABLED: "true" };
 const d1 = openRouterDecisionModel(env, meter), glm = openRouterTextModel(env, meter);
-const count = { d1: 0, glmPhoto: 0, glmText: 0 };
+const count = { d1: 0, glmPhoto: 0, glmText: 0, glmChoice: 0, glmAgree: 0 };
+const opinions = [];
 const eliminations = [];
+// TRACE=1: the top three options d1 gave to every question of every photo, written next to the output (for diagnosing a photo).
+const trace = process.env.TRACE ? [] : null;
 let fileOf = new Map();
 const decision = { classify: async (input) => {
   count.d1++;
   const answers = await d1.classify(input);
+  if (trace) trace.push({ file: input.image ? fileOf.get(input.image.bytes) : "text", answers: answers.map((a) => ({ q: a.questionId, top: [...a.ranked].sort((x, y) => y.confidence - x.confidence).slice(0, 3).map((r) => `${r.optionId}=${r.confidence.toFixed(2)}`) })) });
   const question = input.questions.find((entry) => entry.id.startsWith("left:"));
   if (question && input.questions.length === 1) {
     const verdict = gate(question, answers.find((answer) => answer.questionId === question.id));
@@ -34,9 +40,14 @@ const decision = { classify: async (input) => {
   return answers;
 } };
 const vision = new Proxy(glm, { get: (target, prop) => {
+  if (prop === "describePhoto" && process.env.NO_DESCRIBE) return undefined;
   const fn = target[prop];
   if (typeof fn !== "function") return fn;
-  return (...args) => { if (prop === "describePhoto") count.glmPhoto++; else if (prop === "groupMenuItems") count.glmText++; return fn.apply(target, args); };
+  return (...args) => {
+    if (prop === "describePhoto") count.glmPhoto++; else if (prop === "groupMenuItems") count.glmText++;
+    if (prop === "choosePhotoItem") { count.glmChoice++; return fn.apply(target, args).then((answer) => { opinions.push({ file: fileOf.get(args[0].bytes), options: args[1].map((o) => o.id), answer }); return answer; }); }
+    return fn.apply(target, args);
+  };
 } });
 
 const rows = [];
@@ -56,7 +67,7 @@ for (const [section, names] of Object.entries(key.sections)) {
     for (const photo of result.photos) { photos.push(photo); if (photo.match === "auto" && photo.itemId) notes.set(photo.itemId, { taken: true }); }
   }
   const title = (id) => id ? names.find((name) => slug(section, name) === id) ?? null : null;
-  perCategory[section] = { photos: files.length, ms: Date.now() - started, cost: costs.slice(costBefore).reduce((a, b) => a + b, 0), d1: count.d1 - before.d1, glmPhoto: count.glmPhoto - before.glmPhoto, glmText: count.glmText - before.glmText };
+  perCategory[section] = { photos: files.length, ms: Date.now() - started, cost: costs.slice(costBefore).reduce((a, b) => a + b, 0), d1: count.d1 - before.d1, glmPhoto: count.glmPhoto - before.glmPhoto, glmText: count.glmText - before.glmText, glmChoice: count.glmChoice - before.glmChoice };
   for (const photo of photos) {
     const expected = key.photos[photo.imageId];
     rows.push({ file: photo.imageId, section, quality: expected.quality, item: expected.item, accept: expected.accept, status: photo.status, match: photo.match, reason: photo.reason ?? null, got: title(photo.itemId), candidates: photo.candidates.map((entry) => title(entry.id)) });
@@ -64,7 +75,9 @@ for (const [section, names] of Object.entries(key.sections)) {
   console.log(`${section}: ${files.length} photos ${(Date.now() - started) / 1000}s`);
 }
 const elimination = eliminations.map((entry) => { const row = rows.find((candidate) => candidate.file === entry.file); const picked = entry.picked && Object.entries(key.sections).flatMap(([section, names]) => names.map((name) => [slug(section, name), name])).find(([id]) => id === entry.picked)?.[1]; return { ...entry, quality: row?.quality, right: picked ? row.accept.includes(picked) : null }; });
-writeFileSync(outFile, JSON.stringify({ rows, perCategory, elimination }, null, 1));
+const nameOf = (id) => Object.entries(key.sections).flatMap(([section, names]) => names.map((name) => [slug(section, name), name])).find(([slugged]) => slugged === id)?.[1] ?? null;
+const second = opinions.map((entry) => { const row = rows.find((candidate) => candidate.file === entry.file); const picked = nameOf(entry.answer?.id); return { file: entry.file, quality: row?.quality, item: row?.item, picked, confidence: entry.answer?.confidence ?? null, right: picked ? row.accept.includes(picked) : null, final: row?.match }; });
+writeFileSync(outFile, JSON.stringify({ rows, perCategory, elimination, second, opinions, ...(trace ? { trace } : {}) }, null, 1));
 
 // ---- report
 const tally = (filter) => {
@@ -94,4 +107,7 @@ console.log(`\nitems given two auto photos (should be 0): ${[...autoCounts].filt
 console.log(`elimination round: ${elimination.length} calls, decided ${elimination.filter((entry) => entry.picked).length}, right ${elimination.filter((entry) => entry.right).length}, wrong ${elimination.filter((entry) => entry.picked && entry.right === false).length}`);
 const all = Object.values(perCategory), sum = (pick) => all.reduce((a, c) => a + pick(c), 0), total = sum((c) => c.photos);
 console.log(`\ncalls/photo: d1 ${(sum((c) => c.d1) / total).toFixed(2)}, GLM photo-description ${(sum((c) => c.glmPhoto) / total).toFixed(2)} (${sum((c) => c.glmPhoto)} of ${total} photos), GLM section text calls ${sum((c) => c.glmText)} total`);
+console.log(`GLM second opinion: ${sum((c) => c.glmChoice)} calls on ${new Set(opinions.map((entry) => entry.file)).size} of ${total} photos (${(100 * new Set(opinions.map((entry) => entry.file)).size / total).toFixed(0)}%); final auto from it: ${rows.filter((row) => row.match === "auto" && second.some((entry) => entry.file === row.file)).length}; GLM picked something and was right ${second.filter((entry) => entry.right).length}, wrong ${second.filter((entry) => entry.picked && entry.right === false).length}`);
 console.log(`time/photo ${(sum((c) => c.ms) / total / 1000).toFixed(2)}s, cost/photo $${(sum((c) => c.cost) / total).toFixed(5)} (section calls included), total $${sum((c) => c.cost).toFixed(4)}`);
+console.log(`model call errors: ${Object.keys(errors).length ? JSON.stringify(errors) : "none"}`);
+for (const [model, m] of Object.entries(byModel)) console.log(`cost by model ${model}: ${m.calls} calls, $${m.cost.toFixed(4)} ($${(m.cost / m.calls).toFixed(5)}/call), tokens in ${(m.prompt / m.calls).toFixed(0)} out ${(m.completion / m.calls).toFixed(0)} per call`);
