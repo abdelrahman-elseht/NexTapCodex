@@ -5,5 +5,8 @@ This index includes open or recurring issues relevant to the clean Cloudflare re
 - [Cloudflare setup, provisioning, bindings, and environment failures](known-issues/cloudflare-setup.md)
 - [Delayed catalog repair can replace a newer publication pointer](known-issues/cloudflare-setup.md#delayed-catalog-repair-can-replace-a-newer-publication-pointer)
 - [Owner-service authorization, schedules, and recovery issues](known-issues/owner-service.md)
+- [Brand copy is effectively never generated](known-issues/owner-service.md#brand-copy-is-effectively-never-generated)
+- [d1 image-cost estimate overcounts, so imageIgnored is a false positive](known-issues/owner-service.md#d1-image-cost-estimate-overcounts-so-imageignored-is-a-false-positive)
+- [Bot guard is near its threshold for ordinary item names](known-issues/owner-service.md#bot-guard-is-near-its-threshold-for-ordinary-item-names)
 - [Customer site (demo) issues, including the category-switch photo blink](known-issues/customer-site.md)
 - [Local tooling and agent sandbox issues](known-issues/local-tooling.md)
