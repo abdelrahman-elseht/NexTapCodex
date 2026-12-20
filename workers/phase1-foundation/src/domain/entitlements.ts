@@ -12,13 +12,13 @@ export type PlanTier = "T1" | "T2" | "T3" | "T4";
  * tier feature (owner decision 2026-12-15): the owner picks it once on any tier, then staff change it (domain/palettes.ts).
  */
 export const planFeatures = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack",
-  "loyalty", "staffExtras"] as const;
+  "loyalty", "staffExtras", "aiOnboarding"] as const;
 export type PlanFeature = typeof planFeatures[number];
 
 /** The lowest tier that includes each feature; every tier above it has it too. */
 const featureFromTier: Record<PlanFeature, 1 | 2 | 3 | 4> = {
   catalog: 2, cart: 2, offers: 2, groupOrders: 2, waiterScan: 2,
-  cashierRing: 3, analyticsPack: 3,
+  cashierRing: 3, analyticsPack: 3, aiOnboarding: 3,
   loyalty: 4, staffExtras: 4,
 };
 

@@ -43,7 +43,13 @@ export interface ToneCopy {
 }
 export interface BrandCopy { options: ToneCopy[] }
 
+/** The business facts the vision text model reads from one social screenshot, logo, photo or owner text, strings as printed (the parser keeps only these keys). Never a guess. */
+export type RawProfileFieldId = "nameAr" | "nameEn" | "tagline" | "area" | "phone" | "whatsapp" | "address" | "hours";
+export type RawProfileFields = Partial<Record<RawProfileFieldId, string>>;
+
 export interface VisionTextModel {
+  /** The business's own name, tagline, area, phone, WhatsApp, address and hours exactly as printed in ONE image or ONE owner text (strict JSON, only what is shown; nothing is looked up or invented). */
+  readProfileFields(source: { image: { bytes: ArrayBuffer; mimeType: string } } | { text: string }, options: { batch: boolean }): Promise<RawProfileFields>;
   /** Rows of one menu page photo (only photos the decision model passed as readable with prices). Fixed JSON, no tools. */
   extractMenuRows(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<RawMenuRow[]>;
   /** Up to 3 add-on groups (names only, no prices) for each section where add-ons are common (sandwiches: coleslaw, fries); a section with none common is left out. */
@@ -55,6 +61,7 @@ export interface VisionTextModel {
 }
 
 export const unconfiguredVisionModel: VisionTextModel = {
+  readProfileFields: async () => { throw new ModelUnavailableError("text"); },
   extractMenuRows: async () => { throw new ModelUnavailableError("text"); },
   suggestAddOns: async () => { throw new ModelUnavailableError("text"); },
   suggestDescriptions: async () => { throw new ModelUnavailableError("text"); },
@@ -62,6 +69,9 @@ export const unconfiguredVisionModel: VisionTextModel = {
 };
 
 export interface OnboardingModels { decision: DecisionModel; vision: VisionTextModel }
+
+/** True when both models are real (not the stand-ins): the key is set and AI_MODELS_ENABLED is "true" (or, in tests, a fake pair replaced `make`). */
+export const onboardingModelsConfigured = (models: OnboardingModels): boolean => models.decision !== unconfiguredDecisionModel && models.vision !== unconfiguredVisionModel;
 
 /** OpenRouter once the key is set and AI_MODELS_ENABLED is "true" (bot/openrouter.ts); the stand-ins otherwise. Tests replace make. */
 export const onboardingModelsFactory: { make: (env: Env) => OnboardingModels } = {

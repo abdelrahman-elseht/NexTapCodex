@@ -6,7 +6,7 @@
 import type { Env } from "../env";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel, type NewItemDraft, type TextModel } from "./models";
 import type { BrandCopy, BrandServiceText, RawMenuRow, ToneCopy, VisionTextModel } from "../onboarding/models";
-import { addOnsPrompt, descriptionsPrompt, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, parseAddOns, parseDescriptions, parseMenuRows, text } from "./openrouter-parse";
+import { addOnsPrompt, descriptionsPrompt, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, parseAddOns, parseDescriptions, parseMenuRows, parseProfileFields, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
 
 export const DEFAULT_DECISION_MODEL = "liquid/d1.3-ultra";
@@ -173,6 +173,10 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter): Tex
     async translateName(name, to) {
       const json = await ask(`Reply {"name":string}: this café menu item name in ${to === "ar" ? "Egyptian Arabic as cafés write it" : "English"}.`, [{ type: "text", text: name.slice(0, 120) }]) as { name?: unknown } | null;
       return named(json?.name, to, 120) ?? null;
+    },
+    async readProfileFields(source) {
+      const part: Part = "image" in source ? { type: "image_url", image_url: { url: `data:${source.image.mimeType};base64,${base64(source.image.bytes)}` } } : { type: "text", text: source.text.slice(0, 2000) };
+      return parseProfileFields(await ask(PROFILE_FIELDS_PROMPT, [part], PROFILE_LIMITS));
     },
     async extractMenuRows(image): Promise<RawMenuRow[]> {
       return parseMenuRows(await ask(MENU_ROWS_PROMPT, [{ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${base64(image.bytes)}` } }], MENU_LIMITS));

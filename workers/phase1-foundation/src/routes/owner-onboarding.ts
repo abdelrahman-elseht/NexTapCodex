@@ -1,11 +1,11 @@
 // Owns the owner app's AI onboarding routes (tiers 3 and 4): the menu reader (menu pages as photos, or a PDF's text, into rows with options
 // for the existing CSV importer, nothing saved), the menu suggestions (add-ons per section, descriptions) and the owner's picks on them, the later
-// product-photo matching against the saved catalog (services, branches and gallery too), and the brand assistant (page fields for the About, buttons and service cards, templates, palettes,
-// order types and the Wi-Fi quick action as suggestions checked by the page's validators, nothing applied). Excludes the pipelines (src/onboarding) and saving (the importer and page editor).
+// product-photo matching against the saved catalog (services, branches and gallery too), the wizard's profile prefill (page step: name, tagline, area, phone, address and hours read from screenshots, logo and cover; nothing saved), and the brand assistant (page fields for the About, buttons and service cards, templates, palettes,
+// order types and the Wi-Fi quick action as suggestions checked by the page's validators, nothing applied). The wizard's own state (name, progress) is in owner-onboarding-wizard.ts, mounted here. Excludes the pipelines (src/onboarding) and saving (the importer and page editor).
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppVariables, Env } from "../env";
-import { getBusinessEntitlements, getEntitlements } from "../domain/entitlements";
+import { featureMinimumTier, getBusinessEntitlements, getEntitlements } from "../domain/entitlements";
 import { getBusinessTypePreset } from "../domain/profile-presentation";
 import { getCatalog } from "../domain/catalog";
 import { DomainError } from "../domain/errors";
@@ -16,6 +16,8 @@ import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras
 import { loadPhotoTarget } from "../onboarding/photo-targets";
 import { matchProductPhotos, photoTargetSchema, PHOTOS_PER_BATCH } from "../onboarding/product-photos";
 import { suggestBrand } from "../onboarding/brand";
+import { prefillProfile } from "../onboarding/profile-prefill";
+import wizardRoutes from "./owner-onboarding-wizard";
 import { brandFinishSchema, finishBrand } from "../onboarding/brand-finish";
 import { brandPalettes } from "../onboarding/brand-input";
 import { AI_IMAGE_MAX_BYTES, AI_IMAGE_TYPES } from "../domain/ai-image-limits";
@@ -24,9 +26,10 @@ import { authorizeOwnerRoute, identifier, input, type OwnerContext } from "./own
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
 const owner = "/owner/businesses/:businessId/pages/:pageId/onboarding";
+router.route("/", wizardRoutes);
 
 /** Tiers 3 and 4 (AI design 2026-12-19). A plan feature once the owner app shows the assistant. */
-export const AI_ONBOARDING_MIN_TIER = 3;
+export const AI_ONBOARDING_MIN_TIER = featureMinimumTier("aiOnboarding");
 /** Photos are the owner's browser-made reading copies; AI_IMAGE_MAX_BYTES keeps one request inside the Worker's memory, and
  * AI_IMAGE_TYPES are the only types the decision model reads (openrouter.ts): anything else would turn every photo into "unsure". */
 const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.string().max(100),
@@ -138,6 +141,25 @@ router.post(owner + "/brand", async (context) => {
   try {
     return context.json(await suggestBrand(onboardingModelsFactory.make(context.env), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), batch: body.batch, links: body.links,
       preset: getBusinessTypePreset(page.presetId), cartEntitled: getEntitlements(page.planTier).cart, texts: body.texts, palettes, logoColors: body.logoColors, ...(body.logo && !body.logoColors.length ? { logo: { mimeType: body.logo.mimeType, bytes: bytesOf(body.logo.dataBase64, body.logo.mimeType) } } : {}), images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
+  } catch (error) {
+    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    throw error;
+  }
+});
+
+/** The wizard's page step: the page's name, tagline, area, phone, WhatsApp, address and hours read from social screenshots, a logo, a cover photo and pasted text, each `ok` or `unsure` with the image it came from,
+ * and which photo looks like the logo and the cover. Phone and WhatsApp are always unsure. Saves nothing; 422 `{ refused: true, reason }` when the guard refuses an input. */
+router.post(owner + "/profile", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "page:edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const body = await input(context, z.object({ images: z.array(image).max(6).default([]), texts: z.array(z.string().max(2000)).max(3).default([]), batch: z.boolean().default(false) }).strict());
+  if (!body.images.length && !body.texts.some((text) => text.trim())) return context.json({ error: "nothing_to_read" }, 400);
+  try {
+    const result = await prefillProfile(onboardingModelsFactory.make(context.env), { batch: body.batch, texts: body.texts,
+      images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) });
+    if (result.refused) return context.json({ refused: true, reason: result.reason }, 422);
+    return context.json({ fields: result.fields, logoCandidate: result.logoCandidate, coverCandidate: result.coverCandidate, skipped: result.skipped });
   } catch (error) {
     if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
     throw error;

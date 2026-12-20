@@ -133,6 +133,7 @@ describe("AI onboarding routes", () => {
         return [answer("guard", ["clean", 0.98])];
       } },
       vision: {
+        readProfileFields: async () => ({}),
         extractMenuRows: async (image) => { visionCalls.push(Buffer.from(image.bytes).toString());
           return [{ section: "Hot", nameEn: "Latte", nameAr: "لاتيه", priceMinor: 7500 }, { section: "Hot", nameEn: "Mocha", priceMinor: 8000 }]; },
         writeBrandCopy: async (input) => { copyCalls += 1; copyInputs.push(input); return copyReply(input); },
