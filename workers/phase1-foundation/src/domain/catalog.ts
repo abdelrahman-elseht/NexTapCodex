@@ -3,7 +3,7 @@ import type { SizeChart } from "./size-chart";
 import { DomainError } from "./errors";
 import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
-import { CATALOG_SNAPSHOT_MAX_BYTES } from "./catalog-limits";
+import { CATALOG_DESCRIPTION_MAX_LENGTH, CATALOG_SNAPSHOT_MAX_BYTES, CATALOG_STATUS_LABEL_MAX_LENGTH } from "./catalog-limits";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
 import { validateCustomFieldValues } from "./catalog-custom-fields";
@@ -104,14 +104,23 @@ export async function getCatalog(db: D1Database, scope: { businessId: string; pa
     categoryIds.set(mapping.product_id, [...(categoryIds.get(mapping.product_id) ?? []), mapping.category_id]);
   }
   return { pageId: scope.pageId, revision: target.revision, publishedRevision: target.publishedRevision,
-    categories: (categories.results ?? []).map((category) => {
+    categories: (categories.results ?? []).flatMap((category) => readable("category", category.id, () => {
       const title = parseLocalizedText(category.title_json);
       if (!category.id.trim() || !Number.isInteger(category.position) || category.position < 0 || !Object.keys(title).length) {
         throw new DomainError("invalid_catalog_record", 500);
       }
       return { id: category.id, title, position: category.position, ...(category.image_asset_id ? { imageAssetId: category.image_asset_id } : {}) };
-    }),
-    products: (rows.results ?? []).map((row) => ({ ...mapProduct(row), categoryIds: categoryIds.get(row.id) ?? [] })) };
+    })),
+    products: (rows.results ?? []).flatMap((row) => readable("product", row.id, () => ({ ...mapProduct(row), categoryIds: categoryIds.get(row.id) ?? [] }))) };
+}
+
+/** One stored record that fails read validation is skipped and logged, so it cannot take the whole catalog down (the owner could never load it again). */
+function readable<T>(kind: "product" | "category", id: string, read: () => T): T[] {
+  try { return [read()]; }
+  catch (error) {
+    console.error(JSON.stringify({ code: "catalog_record_skipped", kind, id, reason: error instanceof DomainError ? error.code : error instanceof Error ? error.name : "unknown" }));
+    return [];
+  }
 }
 
 export async function getPublicCatalog(db: D1Database, scope: { businessId: string; pageId: string }): Promise<PublicCatalogProduct[] | null> {
@@ -308,6 +317,7 @@ export async function saveCatalog(db: D1Database, input: CatalogInput, requested
   const effectivePageId = await getEffectiveCatalogPageId(db, input.businessId, input.pageId);
   if (effectivePageId !== input.pageId) return saveCatalog(db, { ...input, pageId: effectivePageId }, language);
   validateCatalogInputForLanguage(input, language);
+  assertReadsBack(input.products);
   const entitlement = await requireCatalog(db, input.businessId);
   await validateCustomFieldValues(db, input.businessId, input.products);
   await validateImageOwnership(db, input.businessId, input.pageId, catalogImageIds(input), entitlement.maxPageImages);
@@ -387,11 +397,19 @@ export async function getEffectiveCatalogPageId(db: D1Database, businessId: stri
   return row?.sourcePageId ?? pageId;
 }
 
+/** Whatever the batch is about to store must pass the read mapper, so a saved menu can never become unreadable. Runs before any write. */
+function assertReadsBack(products: CatalogProductInput[]): void {
+  products.forEach((product, position) => mapProduct({ id: product.id, product_code: product.productCode, title_json: JSON.stringify(product.title),
+    description_json: JSON.stringify(product.description ?? {}), details_json: JSON.stringify(product.details ?? {}), options_json: JSON.stringify(product.options),
+    price_minor: product.priceMinor, visible: Number(product.visible), price_visible: Number(product.priceVisible), position,
+    status_labels_json: JSON.stringify(product.statusLabels ?? {}), image_asset_id: product.imageAssetId ?? null, custom_fields_json: JSON.stringify(product.customFields ?? {}) }));
+}
+
 function mapProduct(row: ProductRow): CatalogProduct {
   const title = parseLocalizedText(row.title_json);
-  const description = parseLocalizedText(row.description_json);
+  const description = parseLocalizedText(row.description_json, CATALOG_DESCRIPTION_MAX_LENGTH);
   const details: unknown = JSON.parse(row.details_json ?? "{}");
-  const statusLabels = parseLocalizedText(row.status_labels_json);
+  const statusLabels = parseLocalizedText(row.status_labels_json, CATALOG_STATUS_LABEL_MAX_LENGTH);
   const options: unknown = JSON.parse(row.options_json);
   if (!row.id.trim() || !row.product_code.trim() || !Array.isArray(options) || !Number.isInteger(row.position) || row.position < 0 ||
       (row.price_minor !== null && (!Number.isSafeInteger(row.price_minor) || row.price_minor < 0))) {
@@ -399,10 +417,7 @@ function mapProduct(row: ProductRow): CatalogProduct {
   }
   validateLocalizedRecord(title);
   if (!details || typeof details !== "object" || Array.isArray(details)) throw new DomainError("invalid_catalog_record", 500);
-  if (Object.keys(description).some((language) => language !== "en" && language !== "ar") || Object.values(description).some((value) => value.length > 2000)) {
-    throw new DomainError("invalid_catalog_record", 500);
-  }
-  if (Object.keys(statusLabels).length > 2 || Object.values(statusLabels).some((label) => !label.trim() || label.length > 40)) {
+  if (Object.keys(statusLabels).length > 2) {
     throw new DomainError("invalid_catalog_record", 500);
   }
   validateStoredOptions(options);

@@ -4,3 +4,7 @@
 export const CATALOG_PRODUCT_LIMIT = 300;
 /** The published catalog JSON (`catalog_publications.snapshot_json` CHECK and the public R2 artifact) may not exceed this many bytes. */
 export const CATALOG_SNAPSHOT_MAX_BYTES = 262144;
+/** Text limits shared by the write validators (catalog-validation.ts) and the read parsers (catalog-records.ts): a record the write side accepts must read back. */
+export const CATALOG_TITLE_MAX_LENGTH = 200;
+export const CATALOG_DESCRIPTION_MAX_LENGTH = 2000;
+export const CATALOG_STATUS_LABEL_MAX_LENGTH = 40;

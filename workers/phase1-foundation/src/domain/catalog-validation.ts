@@ -1,5 +1,5 @@
 // Owns catalog input validation against a page's primary language; persistence stays in catalog.ts.
-import { CATALOG_PRODUCT_LIMIT } from "./catalog-limits";
+import { CATALOG_DESCRIPTION_MAX_LENGTH, CATALOG_PRODUCT_LIMIT, CATALOG_STATUS_LABEL_MAX_LENGTH, CATALOG_TITLE_MAX_LENGTH } from "./catalog-limits";
 import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
 import { validateSizeChart } from "./size-chart";
@@ -55,14 +55,14 @@ export function validateCatalogInputForLanguage(
 
 /** A product or category title: the page's language is required, the other is optional, each non-blank and within 200 characters. Throws `invalid_catalog_localized_text`. */
 export function validateCatalogTitle(title: Record<string, string>, language: "en" | "ar"): void {
-  validateLocalized(title, language, "invalid_catalog_localized_text", 200);
+  validateLocalized(title, language, "invalid_catalog_localized_text", CATALOG_TITLE_MAX_LENGTH);
 }
 
 /** A product description: only en and ar keys, the page's language present when any is, each non-blank and within 2000 characters. Throws `invalid_catalog_description`. */
 export function validateCatalogDescription(description: Record<string, string>, language: "en" | "ar"): void {
   if (Object.keys(description).some((key) => key !== "en" && key !== "ar") ||
     Object.keys(description).length > 0 && !description[language]?.trim() ||
-    Object.values(description).some((text) => typeof text !== "string" || !text.trim() || text.length > 2000)) {
+    Object.values(description).some((text) => typeof text !== "string" || !text.trim() || text.length > CATALOG_DESCRIPTION_MAX_LENGTH)) {
     throw new DomainError("invalid_catalog_description", 400);
   }
 }
@@ -77,7 +77,7 @@ function validateLocalized(value: Record<string, string>, language: "en" | "ar",
 function validateStatusLabels(labels: Record<string, string>): void {
   if (Object.keys(labels).length !== 0 && Object.keys(labels).length !== 2) throw new DomainError("invalid_catalog_status_labels", 400);
   for (const [language, label] of Object.entries(labels)) {
-    if ((language !== "en" && language !== "ar") || !label.trim() || label.length > 40) {
+    if ((language !== "en" && language !== "ar") || !label.trim() || label.length > CATALOG_STATUS_LABEL_MAX_LENGTH) {
       throw new DomainError("invalid_catalog_status_labels", 400);
     }
   }
