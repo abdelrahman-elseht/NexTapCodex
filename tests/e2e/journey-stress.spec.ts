@@ -1,6 +1,6 @@
 // Stress journeys S-a to S-e: a big menu, a burst of orders, rapid taps, odd input, and two people editing or answering at once.
 // Every number measured is appended to results.jsonl; thresholds are generous and stated in the assertion text.
-// The catalog holds at most 100 products (catalog_product_limit); S-a records that limit instead of pretending to hold 120.
+// The catalog holds at most 300 products (catalog_product_limit, CATALOG_PRODUCT_LIMIT); S-a measures a 100-item menu and records that the 301st is refused.
 // Evidence: ...\product-s7\journey-stress\ and results.jsonl.
 import { expect, test } from "@playwright/test";
 import {
@@ -9,6 +9,7 @@ import {
 import { armRing, counterApi, createLiveCafe, createStaff, deliverToCounter, lockCounterPhone, openCounterPhone, setLoyalty, signInCashier } from "./journey-cashier";
 import { cartBadge, openGuest, openItem, sendGuestOrder, stampText, tab, waitReady } from "./journey-guest";
 import { waitForPushes } from "./journey-push";
+import { CATALOG_PRODUCT_LIMIT } from "../../workers/phase1-foundation/src/domain/catalog-limits";
 
 const SPEC = "journey-stress";
 
@@ -21,12 +22,12 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
-test("S-a 100 products in 12 categories: 20 added in the owner screen, the editor opens fast, the guest page paints on Slow 3G, search and a 50-line cart work, the 101st product is refused", async ({ page, request, browser }) => {
+test("S-a 100 products in 12 categories: 20 added in the owner screen, the editor opens fast, the guest page paints on Slow 3G, search and a 50-line cart work, the 301st product is refused", async ({ page, request, browser }) => {
   test.setTimeout(900_000);
   const cafe = await createCafe(request, { tier: 4, menu: false, tables: 8, name: `Big Menu ${uid()}` });
   const photoIds: string[] = [];
   for (const file of CARD_PHOTOS) photoIds.push(await uploadPhoto(request, cafe, file));
-  // 80 through the API first, so the 20 added in the owner screen land on top and the total is the 100 limit
+  // 80 through the API first, so the 20 added in the owner screen land on top and the total is 100
   const menu = menuDraft(80, 12, photoIds, "s");
   const saved = await saveCatalog(request, cafe, menu);
   expect(saved.status, saved.text).toBeLessThan(300);
@@ -52,9 +53,9 @@ test("S-a 100 products in 12 categories: 20 added in the owner screen, the edito
   const count = await ownerApi(request, cafe).get<{ products: unknown[] }>("/catalog");
   expect(count.json.products.length).toBe(100);
 
-  // the 101st product is refused with the limit, and the 100 stay
-  const tooMany = await saveCatalog(request, cafe, menuDraft(101, 12, photoIds, "x"));
-  record(SPEC, "s-a-limit", { limit: 100, attempted: 101, status: tooMany.status, body: tooMany.text.slice(0, 120) });
+  // the 301st product is refused with the limit, and the 100 stay
+  const tooMany = await saveCatalog(request, cafe, menuDraft(CATALOG_PRODUCT_LIMIT + 1, 12, photoIds, "x"));
+  record(SPEC, "s-a-limit", { limit: CATALOG_PRODUCT_LIMIT, attempted: CATALOG_PRODUCT_LIMIT + 1, status: tooMany.status, body: tooMany.text.slice(0, 120) });
   expect(tooMany.status).toBe(400);
   expect(tooMany.text).toContain("catalog_product_limit");
   expect((await ownerApi(request, cafe).get<{ products: unknown[] }>("/catalog")).json.products.length).toBe(100);

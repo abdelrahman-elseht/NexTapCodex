@@ -1,13 +1,14 @@
 // Owns catalog input validation against a page's primary language; persistence stays in catalog.ts.
+import { CATALOG_PRODUCT_LIMIT } from "./catalog-limits";
 import { DomainError } from "./errors";
 import { MEDIA_ASSET_ID_MAX_LENGTH } from "./media-slots";
 import { validateSizeChart } from "./size-chart";
 import type { CatalogCategoryInput, CatalogProductInput } from "./catalog";
 
-/** A catalog holds at most 100 products. Routes call this on the raw body before their schema, so a 101st product answers
+/** A catalog holds at most CATALOG_PRODUCT_LIMIT products. Routes call this on the raw body before their schema, so one product over answers
  *  catalog_product_limit (which the owner editor explains) and not the schema's generic invalid_request. */
 export function assertCatalogProductCount(count: number): void {
-  if (count > 100) throw new DomainError("catalog_product_limit", 400);
+  if (count > CATALOG_PRODUCT_LIMIT) throw new DomainError("catalog_product_limit", 400);
 }
 
 export function validateCatalogInputForLanguage(

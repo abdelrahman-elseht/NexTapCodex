@@ -7,6 +7,7 @@ import { mediaContentTypes } from "../domain/publication-media";
 import { publishCatalogArtifact, rollbackCatalogArtifact } from "../domain/catalog-publication";
 import { getCatalog, getDraftCatalogPreview, saveCatalog, saveCatalogCustomField, saveCatalogOptionGroup, type CatalogProductInput } from "../domain/catalog";
 import { getBusinessEntitlements } from "../domain/entitlements";
+import { CATALOG_PRODUCT_LIMIT } from "../domain/catalog-limits";
 import { assertCatalogProductCount } from "../domain/catalog-validation";
 import { applyOfferEffectsToCatalog, loadLiveOfferEffects } from "../domain/schedule-effects";
 import { loadSoldOut, applySoldOut, setProductSoldOut, withSoldOut } from "../domain/catalog-sold-out";
@@ -170,7 +171,7 @@ router.put(owner + "/catalog", async (context) => {
       options: z.array(z.unknown()).max(100), priceMinor: z.number().int().nonnegative().nullable(), visible: z.boolean(), priceVisible: z.boolean(),
       statusLabels: z.record(z.string(), z.string().max(100)).optional(), imageAssetId: mediaAssetId.nullable().optional(),
       categoryIds: z.array(identifier).max(100).optional(), customFields: z.record(z.string(), z.unknown()).optional(),
-    })).max(100),
+    })).max(CATALOG_PRODUCT_LIMIT),
   }).strict());
   const result = await saveCatalog(context.env.DB, { expectedRevision: body.expectedRevision,
     ...(body.categories === undefined ? {} : { categories: body.categories.map(({ imageAssetId, ...category }) => ({ ...category, ...(imageAssetId ? { imageAssetId } : {}) })) }),

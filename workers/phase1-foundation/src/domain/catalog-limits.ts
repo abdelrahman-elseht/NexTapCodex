@@ -1,0 +1,6 @@
+// Owns the catalog's size limits as plain constants (no imports), so the Worker routes, the onboarding trial and the owner and staff apps share one number.
+/** A catalog holds at most this many products (owner decision 2026-12-20, raised from 100: real café menus have about 215 items).
+ *  Enforced by `assertCatalogProductCount`, the two catalog PUT routes' schemas and `TRIAL_PRODUCT_LIMIT`; D1 has no cross-row count constraint. */
+export const CATALOG_PRODUCT_LIMIT = 300;
+/** The published catalog JSON (`catalog_publications.snapshot_json` CHECK and the public R2 artifact) may not exceed this many bytes. */
+export const CATALOG_SNAPSHOT_MAX_BYTES = 262144;

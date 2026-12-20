@@ -3,6 +3,7 @@
 // a failed purge leaves the reconciliation row and the cron repairs it (scheduled-work.ts).
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { activateCatalogPublication, catalogImageIds, prepareCatalogPublication } from "./catalog";
+import { CATALOG_SNAPSHOT_MAX_BYTES } from "./catalog-limits";
 import { sha256Hex } from "./digests";
 import { DomainError } from "./errors";
 import { verifyR2Object } from "./operations";
@@ -35,7 +36,7 @@ export async function publishCatalogArtifact(env: CatalogPublicationEnvironment,
   const sources = sourceRows.filter((asset) => imageIds.has(asset.id));
   const publicCatalog = transformCatalogMedia(candidate, new Map(sources.map((asset) => [asset.id, asset])));
   const bytes = new TextEncoder().encode(JSON.stringify(publicCatalog));
-  if (bytes.byteLength > 262144) throw new DomainError("catalog_snapshot_too_large", 400);
+  if (bytes.byteLength > CATALOG_SNAPSHOT_MAX_BYTES) throw new DomainError("catalog_snapshot_too_large", 400);
   const sha256 = await sha256Hex(bytes);
   const artifactKey = catalogArtifactKey(input.pageId, sha256);
   await writePublicDerivatives(env, sources);

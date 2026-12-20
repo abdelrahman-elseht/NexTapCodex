@@ -9,6 +9,7 @@
 import { z } from "zod";
 import type { DecisionModel } from "../bot/models";
 import type { CatalogLocalizedText, CatalogOptionGroup } from "../domain/catalog";
+import { CATALOG_PRODUCT_LIMIT } from "../domain/catalog-limits";
 import { CATALOG_OPTIONS_MAX_BYTES, catalogOptionsBytes, validateOptions } from "../domain/catalog-validation";
 import { DomainError } from "../domain/errors";
 import { guarded } from "./brand-finish";
@@ -16,7 +17,7 @@ import { localize, plainText, type PageLanguage } from "./menu-options";
 import type { VisionTextModel } from "./models";
 
 export const ADD_ON_NOTE = { en: "Suggested, not on your menu", ar: "مقترح، مش على المنيو بتاعك" } as const;
-/** A request names up to 300 items in 30 sections (a read menu can hold more than a catalog's 100 products): the guard is one call, the add-ons are asked in calls of 12 sections (what the writer takes), the descriptions in calls of 40 items. */
+/** A request names up to the catalog's product limit of items in 30 sections (a read menu can hold more than a catalog's products): the guard is one call, the add-ons are asked in calls of 12 sections (what the writer takes), the descriptions in calls of 40 items. */
 const MAX_CATEGORIES = 30, MAX_GROUPS = 3, MAX_NAMES = 8, MAX_DESCRIPTION = 2000;
 const SECTIONS_PER_ADD_ON_CALL = 12, ITEMS_PER_DESCRIPTION_CALL = 40, MAX_DESCRIBED = 300;
 
@@ -26,8 +27,8 @@ const item = z.object({ key, name: z.string().max(240), hasDescription: z.boolea
   optionsBytes: z.number().int().min(2).max(CATALOG_OPTIONS_MAX_BYTES).default(2),
   /** Names of choices the item already has, so a suggestion never repeats them. */ optionLabels: z.array(z.string().max(200)).max(60).default([]) }).strict();
 const category = z.object({ key, title: z.string().max(240), items: z.array(item).min(1).max(100) }).strict();
-/** Items in one request. The catalog's 100-product cap applies when the owner saves (assertCatalogProductCount), not to a read menu's rows, which this route only words suggestions for. */
-const MAX_ITEMS = 300;
+/** Items in one request: a whole full catalog. The product cap applies when the owner saves (assertCatalogProductCount), not to a read menu's rows, which this route only words suggestions for. */
+const MAX_ITEMS = CATALOG_PRODUCT_LIMIT;
 export const menuSuggestSchema = z.object({ categories: z.array(category).min(1).max(MAX_CATEGORIES).refine((list) => list.reduce((sum, entry) => sum + entry.items.length, 0) <= MAX_ITEMS), languages: z.array(z.enum(["ar", "en"])).min(1).max(2).optional(),
   addOns: z.boolean().default(true), descriptions: z.boolean().default(true), batch: z.boolean().default(true) }).strict();
 export type MenuSuggestBody = z.infer<typeof menuSuggestSchema>;

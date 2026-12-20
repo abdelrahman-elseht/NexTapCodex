@@ -471,14 +471,18 @@ describe("staff AI check", () => {
       expect(await count("SELECT COUNT(*) AS n FROM businesses")).toBe(2);
     });
 
-    it("saves the first 100 products and reports the rest as over the catalog limit; unsure rows are kept and listed", async () => {
-      withModels(Array.from({ length: 105 }, (_, index) => ({ section: "قسم", nameAr: index === 104 ? `صنف ${evil}` : `صنف ${index + 1}`, price: 10 + index })));
-      const run = await (await trial()).json() as Trial;
+    it("saves the first 300 products and reports the rest as over the catalog limit; unsure rows are kept and listed", async () => {
+      // the reader takes at most 150 rows from one photo, so three photos of a 150-row menu give 450 named rows
+      withModels(Array.from({ length: 150 }, (_, index) => ({ section: "قسم", nameAr: index === 149 ? `صنف ${evil}` : `صنف ${index + 1}`, price: 10 + index })));
+      const run = await (await trial({ menu: [menuPhoto(), menuPhoto(), menuPhoto()] })).json() as Trial;
       expect(run.result.steps.find((step) => step.step === "catalog")).toEqual({ step: "catalog", status: "ok" });
-      expect(run.result.saved.products).toBe(100);
-      expect(run.result.catalog).toMatchObject({ products: 100, overLimit: ["صنف 101", "صنف 102", "صنف 103", "صنف 104", `صنف ${evil}`] });
-      expect(await count("SELECT COUNT(*) AS n FROM catalog_products WHERE page_id=?", run.result.created!.pageId)).toBe(100);
-      expect(run.html).toContain("over the catalog limit: صنف &lt;script&gt;");
+      expect(run.result.saved.products).toBe(300);
+      expect(run.result.catalog).toMatchObject({ products: 300 });
+      expect(run.result.catalog!.overLimit).toHaveLength(150);
+      expect(run.result.catalog!.overLimit).toContain(`صنف ${evil}`);
+      expect(await count("SELECT COUNT(*) AS n FROM catalog_products WHERE page_id=?", run.result.created!.pageId)).toBe(300);
+      expect(run.html).toContain("over the catalog limit: ");
+      expect(run.html).toContain("صنف &lt;script&gt;");
       expect(run.html).not.toContain(evil);
     });
 

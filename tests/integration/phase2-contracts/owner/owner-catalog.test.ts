@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../../../workers/phase1-foundation/src/index";
 import type { Env } from "../../../../workers/phase1-foundation/src/env";
+import { CATALOG_PRODUCT_LIMIT, CATALOG_SNAPSHOT_MAX_BYTES } from "../../../../workers/phase1-foundation/src/domain/catalog-limits";
+import { siteCatalogData } from "../../../../workers/phase1-foundation/src/profile-ui/site/site-data";
+import { publishCatalog } from "../../../../workers/phase1-foundation/src/domain/catalog";
 import { updateBusinessBrandSettings } from "../../../../workers/phase1-foundation/src/domain/staff-brand";
 
 const migrations = resolve("infra/cloudflare/d1/migrations");
@@ -48,17 +51,53 @@ describe("owner catalog definitions and custom fields contract", () => {
 
   afterEach(async () => miniflare?.dispose());
 
-  it("refuses a 101st product with catalog_product_limit and keeps the saved 100", async () => {
+  it("accepts 300 products, refuses a 301st with catalog_product_limit and keeps the saved 300", async () => {
     const path = "/owner/businesses/b/pages/p/catalog";
     const products = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `item-${index + 1}`,
       productCode: `P${index + 1}`, title: { en: `Item ${index + 1}` }, options: [], priceMinor: 100, visible: true, priceVisible: true }));
-    const hundred = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 1, products: products(100) }) }, env);
-    expect(hundred.status).toBe(200);
-    const tooMany = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 2, products: products(101) }) }, env);
+    const full = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 1, products: products(CATALOG_PRODUCT_LIMIT) }) }, env);
+    expect(full.status).toBe(200);
+    const tooMany = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 2, products: products(CATALOG_PRODUCT_LIMIT + 1) }) }, env);
     expect(tooMany.status).toBe(400);
     expect(await tooMany.json()).toEqual({ error: "catalog_product_limit" });
     expect(await (await app.request(path, { headers }, env)).json()).toMatchObject({ revision: 2, products: expect.any(Array) });
-    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM catalog_products WHERE page_id='p'").first()).toMatchObject({ count: 100 });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM catalog_products WHERE page_id='p'").first()).toMatchObject({ count: 300 });
+  });
+
+  // Griffin's real menu is about 215 items in 26 sections. The published snapshot is capped at CATALOG_SNAPSHOT_MAX_BYTES (D1 CHECK and the
+  // public R2 artifact), and 300 items fill it quickly: a description and add-on groups on most items do not fit, so the sizes are printed.
+  const snapshotBytes = async (shape: { description: [number, number]; withDescription: (index: number) => boolean; groups: (index: number) => number[] }) => {
+    const path = "/owner/businesses/b/pages/p/catalog";
+    const sections = 26;
+    const text = (en: number, ar: number, index: number) => ({ en: `Fresh espresso drink ${index} `.repeat(Math.ceil(en / 20)).slice(0, en).trim(),
+      ar: `مشروب قهوة طازج ${index} `.repeat(Math.ceil(ar / 14)).slice(0, ar).trim() });
+    const group = (index: number, values: number) => ({ id: `g-${index}-${values}`, title: { en: "Add-ons", ar: "إضافات" }, selection: "multi", max: values,
+      values: Array.from({ length: values }, (_, value) => ({ label: { en: `Extra shot ${value + 1}`, ar: `إضافة ${value + 1}` }, priceMinorDelta: 500 * (value + 1) })) });
+    const categories = Array.from({ length: sections }, (_, index) => ({ id: `cat-${index + 1}`, title: text(18, 16, index) }));
+    const products = Array.from({ length: CATALOG_PRODUCT_LIMIT }, (_, index) => ({ id: `item-${index + 1}`, productCode: `P${index + 1}`,
+      title: text(24, 20, index), ...(shape.withDescription(index) ? { description: text(...shape.description, index) } : {}), priceMinor: 4500 + index,
+      visible: true, priceVisible: true, categoryIds: [`cat-${(index % sections) + 1}`],
+      options: shape.groups(index).map((values) => group(index, values)) }));
+    const saved = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ expectedRevision: 1, categories, products }) }, env);
+    expect(saved.status).toBe(200);
+    const published = await publishCatalog(env.DB, { businessId: "b", pageId: "p", expectedRevision: 2, actorId: "catalog-owner", publishedAt: "2026-12-20T00:00:00.000Z" });
+    // the guest page carries its catalog as embedded JSON, so this is what its HTML grows by
+    const embedded = new TextEncoder().encode(JSON.stringify(siteCatalogData(published, undefined, "/media", "en"))).byteLength;
+    const row = await env.DB.prepare("SELECT length(CAST(snapshot_json AS BLOB)) AS bytes FROM catalog_publications WHERE page_id='p'").first<{ bytes: number }>();
+    // a photo adds `"imageAssetId":"<uuid>",` (56 bytes) to a product
+    return { bytes: row!.bytes, withPhotos: row!.bytes + CATALOG_PRODUCT_LIMIT * 56, embedded };
+  };
+
+  it("publishes a 300-item bilingual menu with short descriptions, one add-on group on a fifth of the items and a photo on every item", async () => {
+    const sizes = await snapshotBytes({ description: [60, 55], withDescription: (index) => index % 5 !== 0, groups: (index) => (index % 5 === 0 ? [4] : []) });
+    console.info(`300 items, short descriptions, 20% add-ons: ${sizes.bytes} bytes, ${sizes.withPhotos} with a photo on every item, limit ${CATALOG_SNAPSHOT_MAX_BYTES}; embedded in the guest page: ${sizes.embedded} bytes`);
+    expect(sizes.withPhotos).toBeLessThan(CATALOG_SNAPSHOT_MAX_BYTES);
+  });
+
+  it("measures a heavy 300-item menu (long descriptions on every item, add-ons on a third)", async () => {
+    const sizes = await snapshotBytes({ description: [120, 110], withDescription: () => true, groups: (index) => (index % 10 === 0 ? [5, 4] : index % 3 === 0 ? [5] : []) });
+    console.info(`300 items, long descriptions, 33% add-ons: ${sizes.bytes} bytes, ${sizes.withPhotos} with a photo on every item, limit ${CATALOG_SNAPSHOT_MAX_BYTES}; embedded in the guest page: ${sizes.embedded} bytes`);
+    expect(sizes.bytes).toBeLessThan(CATALOG_SNAPSHOT_MAX_BYTES);
   });
 
   it("accepts option-backed typed product fields, returns definitions and rejects invalid or missing required values atomically", async () => {

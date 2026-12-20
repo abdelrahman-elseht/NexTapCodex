@@ -1,13 +1,15 @@
 // Owns the options step's rules: the catalog sent to POST .../onboarding/menu/suggest (sections and item names, never prices), an
 // add-on group the owner ticks or edits as a card, and applying the ticked groups to the items of their section as option groups.
 // The AI names the choices; the owner sets every price (a price is optional: no price means included). Pure: no DOM, no network.
+import { CATALOG_PRODUCT_LIMIT } from "@/workers/phase1-foundation/src/domain/catalog-limits";
 import type { CatalogDraft, CatalogOption, CatalogProduct, Locale, OptionChoice } from "@/apps/owner/screens/catalog/catalog-model";
 import { parseCatalogPriceMinor } from "@/apps/owner/screens/catalog/catalog-model";
 import type { AddOnGroup, AddOnSuggestion, MenuSuggestInput, OwnAddOn } from "./api";
 
 /** Items with no section are one group under this key. */
 export const NO_SECTION = "none";
-const ITEMS_PER_REQUEST = 300;
+/** The suggest route takes a whole full catalog in one call (menu-suggest.ts MAX_ITEMS). */
+const ITEMS_PER_REQUEST = CATALOG_PRODUCT_LIMIT;
 
 const titleOf = (title: { ar?: string; en?: string }, locale: Locale) => (locale === "ar" ? title.ar || title.en : title.en || title.ar) ?? "";
 export const optionLabelsOf = (product: CatalogProduct, locale: Locale): string[] =>

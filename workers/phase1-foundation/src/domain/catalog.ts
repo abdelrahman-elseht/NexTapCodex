@@ -3,6 +3,7 @@ import type { SizeChart } from "./size-chart";
 import { DomainError } from "./errors";
 import { COUNTED_IMAGE_SQL, assertImageLimit, getBusinessEntitlements } from "./entitlements";
 import { localizedText } from "./localized-text";
+import { CATALOG_SNAPSHOT_MAX_BYTES } from "./catalog-limits";
 import { validateCatalogInputForLanguage } from "./catalog-validation";
 import { parseCustomFieldValues, parseLocalizedText, validateLocalizedRecord, validateStoredOptions } from "./catalog-records";
 import { validateCustomFieldValues } from "./catalog-custom-fields";
@@ -193,7 +194,7 @@ export async function prepareCatalogPublication(db: D1Database, input: {
   if (existing?.revision === input.expectedRevision) return existing;
   const snapshot = await catalogSnapshotFromDraft(db, draft, input);
   const encoded = JSON.stringify(snapshot);
-  if (new TextEncoder().encode(encoded).byteLength > 262144) throw new DomainError("catalog_snapshot_too_large", 400);
+  if (new TextEncoder().encode(encoded).byteLength > CATALOG_SNAPSHOT_MAX_BYTES) throw new DomainError("catalog_snapshot_too_large", 400);
   return { pageId: input.pageId, revision: input.expectedRevision, ...snapshot };
 }
 

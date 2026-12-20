@@ -269,13 +269,13 @@ Symptom: publishing a fresh profile showed an empty list of sections to complete
 - **Decision:** No palette is made from the logo. The brand step instead ranks the guest templates by colour distance from the logo's dominant colours. Source: [the brand step decisions](../implementation/ai-onboarding-and-telegram-bot-workflows.md) (`suggestBrand`).
 - **Regression guard:** None (nothing built).
 
-## Catalog cap of 100 products is below real menus of about 200 items (product decision pending)
+## Catalog cap of 100 products was below real menus of about 215 items (resolved)
 
-- **Status:** Open; product decision pending. The cap is unchanged (verified 2026-12-20).
-- **Symptom:** A menu of about 200 items cannot be saved in full. The staff trial (`onboarding/trial-catalog.ts`) saves the first 100 named rows in reading order and lists the rest as "over the catalog limit, not saved". The owner editor refuses a 101st product with `catalog_product_limit`. The menu reader and suggestions accept up to 300 items.
-- **Verified cause:** The cap is global, not per plan tier. `assertCatalogProductCount` in `workers/phase1-foundation/src/domain/catalog-validation.ts` refuses a count above 100 with `catalog_product_limit`. It is also enforced at `routes/owner-catalog.ts` and `routes/domain.ts`. [docs/DATA_MODEL.md](../DATA_MODEL.md) says the limit is service-enforced because D1 has no cross-row count constraint. No rationale for the number 100 is documented.
-- **Next step:** Product decision on the limit. Do not change the cap without it.
-- **Regression guard:** `tests/integration/phase2-contracts/owner/owner-catalog.test.ts` (101st product refused, 100 kept), `tests/integration/phase1-entitlements.test.ts`, `tests/integration/phase1-staff-ai-check.test.ts` (first 100 saved, rest reported).
+- **Status:** Resolved 2026-12-20. Owner decision: raise the cap from 100 to 300 products.
+- **Symptom (before):** A menu of about 215 items (Griffin: 26 sections) could not be saved in full. The staff trial saved the first 100 named rows and listed the rest as "over the catalog limit, not saved"; the owner editor refused a 101st product with `catalog_product_limit`.
+- **Solution:** One constant, `CATALOG_PRODUCT_LIMIT` (300) in `workers/phase1-foundation/src/domain/catalog-limits.ts`, is read by `assertCatalogProductCount` (`domain/catalog-validation.ts`), the two catalog PUT schemas (`routes/owner-catalog.ts`, `routes/domain.ts`), `TRIAL_PRODUCT_LIMIT` (`onboarding/trial-catalog.ts`), the menu-suggest request cap (`onboarding/menu-suggest.ts`, `apps/owner/screens/onboarding/options.ts`) and the owner and staff `catalog_product_limit` messages. The error shape is unchanged (`{ "error": "catalog_product_limit" }`, HTTP 400). D1 has no cross-row count constraint, so no migration.
+- **Size limit to watch:** The published catalog snapshot is capped at 262,144 bytes (`CATALOG_SNAPSHOT_MAX_BYTES`; the `catalog_publications.snapshot_json` CHECK and the public artifact, error `catalog_snapshot_too_large`). 300 items with long bilingual descriptions on every item and add-on groups on a third measured 241,345 bytes (about 258,000 with a photo on each item); 300 items with short descriptions and add-ons on a fifth measured 139,956 bytes. The guest page embeds the same data, so its HTML grows by the same amount. Raising the snapshot cap needs a forward-only migration; not done.
+- **Regression guard:** `tests/unit/phase1-catalog.test.ts` (300 accepted, 301 refused), `tests/integration/phase2-contracts/owner/owner-catalog.test.ts` (300 saved, 301 refused with 300 kept; snapshot sizes of a typical and a heavy 300-item menu), `tests/integration/phase1-entitlements.test.ts` (staff route), `tests/integration/phase1-staff-ai-check.test.ts` (first 300 saved, rest reported).
 
 ## Guest template fonts may be Modified Versions of fonts with Reserved Font Names (renaming pending)
 
