@@ -1,7 +1,7 @@
 // Owns the AI menu reader (tiers 3 and 4), menu pages only: each uploaded photo gets one decision-model call of closed questions
 // (guard, kind, quality, readable, prices, language), a menu page goes to the vision model for rows (with the options, extras and
-// item-window details the page prints) unless d1 is confident it is not a menu, not readable or shows no prices (when d1 is only
-// unsure the page is read and its rows are marked), a PDF's text is read by fixed patterns, section names are made one per section
+// item-window details the page prints) unless the guard refuses it or d1 is confident it is not a menu, not readable or shows no prices (when d1 is only
+// unsure, about the guard, the kind, readable or prices, and a menu page is the likeliest kind, the page is read and its rows are marked), a PDF's text is read by fixed patterns, section names are made one per section
 // (section-names.ts), and every row is
 // reviewed with closed questions (a photo's rows together with that photo, its option prices in the same call). The result is
 // rows in the owner app's CSV importer columns with unsure cells marked, plus the same rows as catalog options and details
@@ -21,7 +21,7 @@ import type { ReadAddOn } from "./menu-extras";
 export interface OnboardingImage { id: string; name: string; mimeType: string; bytes: ArrayBuffer }
 export type ImageStatus = "menu_read" | "menu_not_readable" | "item_photo" | "place" | "logo" | "other" | "not_clear" | "refused" | "unsure" | "too_large" | "read_unsure";
 /**
- * read_unsure: the photo went to the vision model although d1 did not pass it (a menu page d1 is not sure it can read, or the staff
+ * read_unsure: the photo went to the vision model although d1 did not pass it (a menu page d1 is not sure about: the guard, the kind or whether it can be read; or the staff
  * check's alwaysRead); skipped says what d1's status would have been. too_large: the photo is bigger than d1 reads; only that photo is skipped, the model is not marked down.
  * note: an item, place or logo photo is not read here; product photos are matched to the saved catalog in the photo step.
  */
@@ -52,6 +52,11 @@ export const menuPricesQuestion = q("prices", "Does it show prices?", [["yes", "
 export const languageQuestion = q("language", "Which language is the text in?", [["ar", "Arabic"], ["en", "English"], ["both", "both"], ["none", "no text"]]);
 
 const decided = (answers: ClosedAnswer[], question: ClosedQuestion) => gate(question, answers.find((answer) => answer.questionId === question.id));
+/** The option d1 finds likeliest for a question, whether or not it passes the gate (undefined when it gave no listed option). */
+const topOption = (answer: ClosedAnswer | undefined, question: ClosedQuestion): string | undefined => {
+  const allowed = new Set(question.options.map((option) => option.id));
+  return (answer?.ranked ?? []).filter((entry) => allowed.has(entry.optionId) && Number.isFinite(entry.confidence)).sort((a, b) => b.confidence - a.confidence)[0]?.optionId;
+};
 
 export async function readMenu(models: { decision: DecisionModel; vision: VisionTextModel }, input: {
   images: readonly OnboardingImage[]; pdfText?: string | undefined; sections: readonly string[]; batch: boolean;
@@ -86,12 +91,16 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
       await skip(image, "unsure");
       continue;
     }
-    // Refused only when a bad option passed the gate; an unsure guard leaves the photo unsure.
+    // Refused only when a bad option passed the gate. An unsure guard (live d1 put "clean" at 0.70 to 0.79 on real menu screenshots, under the 0.85 gate) or an
+    // undecided kind does not stop a page that looks like a menu: it is read and marked (below); anything else that is unsure stays unsure.
     const guard = guardVerdict(imageGuardQuestion, answers.find((answer) => answer.questionId === imageGuardQuestion.id), "clean");
-    if (guard.verdict !== "ok") { await skip(image, guard.verdict === "refused" ? "refused" : "unsure"); continue; }
+    if (guard.verdict === "refused") { await skip(image, "refused"); continue; }
     const kind = decided(answers, imageKindQuestion);
-    if (!kind.decided) { await skip(image, "unsure"); continue; }
-    if (kind.optionId === "menu_page") {
+    const likeliest = (question: ClosedQuestion) => topOption(answers.find((answer) => answer.questionId === question.id), question);
+    const looksLikeMenu = kind.decided ? kind.optionId === "menu_page"
+      : likeliest(imageKindQuestion) === "menu_page" || (likeliest(menuReadableQuestion) === "yes" && likeliest(menuPricesQuestion) === "yes");
+    if (guard.verdict !== "ok" && !looksLikeMenu) { await skip(image, "unsure"); continue; }
+    if (looksLikeMenu) {
       const readable = decided(answers, menuReadableQuestion);
       const prices = decided(answers, menuPricesQuestion);
       // Only a confident "not a menu", "not readable" or "no prices" (the default gate, not the looser one for "yes") drops the page; when d1 is not sure,
@@ -101,13 +110,17 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
         await skip(image, "menu_not_readable");
         continue;
       }
-      const clear = readable.decided && readable.optionId === "yes" && prices.decided && prices.optionId === "yes";
+      const clear = guard.verdict === "ok" && kind.decided && readable.decided && readable.optionId === "yes" && prices.decided && prices.optionId === "yes";
       const rows = await readRows(image);
       if (!rows) { findings.push({ imageId: image.id, status: "menu_not_readable", rows: 0 }); continue; }
-      raw.push(...rows.map((row) => ({ row, source: "photo" as const, image, ...(clear ? {} : { pageUnsure: true }) })));
-      findings.push(clear ? { imageId: image.id, status: "menu_read", rows: rows.length } : { imageId: image.id, status: "read_unsure", rows: rows.length, skipped: "menu_not_readable" });
+      // Only the guard was unsure, and its likeliest option is still "clean" while the kind is a decided menu page and readable and prices lean yes: the page is read
+      // and nothing is marked up front, so the per-row review decides the marks as for a clear page (live Griffin: marking every cell made 160 correct prices yellow).
+      const guardOnly = guard.verdict !== "ok" && kind.decided && kind.optionId === "menu_page" && likeliest(imageGuardQuestion) === "clean" && likeliest(menuReadableQuestion) === "yes" && likeliest(menuPricesQuestion) === "yes";
+      raw.push(...rows.map((row) => ({ row, source: "photo" as const, image, ...(clear || guardOnly ? {} : { pageUnsure: true }) })));
+      findings.push(clear ? { imageId: image.id, status: "menu_read", rows: rows.length } : { imageId: image.id, status: "read_unsure", rows: rows.length, skipped: guard.verdict !== "ok" || !kind.decided ? "unsure" : "menu_not_readable" });
       continue;
     }
+    if (!kind.decided) { await skip(image, "unsure"); continue; }
     const quality = decided(answers, imageQualityQuestion);
     if (quality.decided && quality.optionId !== "clear") { await skip(image, "not_clear"); continue; }
     const status: ImageStatus = kind.optionId === "item" || kind.optionId === "drink" ? "item_photo" : kind.optionId === "place" ? "place" : kind.optionId === "logo" ? "logo" : "other";

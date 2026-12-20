@@ -1,6 +1,6 @@
 // Covers the AI menu reader's failure handling (onboarding/menu.ts) with stand-in models: a photo too big for d1 is skipped
-// alone without marking the model down, and a failed review call leaves only its own rows unmarked; an unsure guard leaves a
-// photo unsure (only a confident bad answer refuses it); item photos are matched to a menu section first, then to an item.
+// alone without marking the model down, and a failed review call leaves only its own rows unmarked; an unsure guard or kind still reads a
+// page that looks like a menu, marked (only a confident bad guard answer refuses a photo; other unsure photos stay unsure); item photos are matched to a menu section first, then to an item.
 import { describe, expect, it } from "vitest";
 import { readMenu } from "../../workers/phase1-foundation/src/onboarding/menu";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel } from "../../workers/phase1-foundation/src/bot/models";
@@ -89,20 +89,84 @@ describe("price review sees the photo", () => {
 });
 
 describe("menu reader guard", () => {
-  const vision: VisionTextModel = { extractMenuRows: async () => rows(1), writeBrandCopy: async () => ({ options: [] }), ...noExtras };
-  const statusFor = async (guard: ClosedAnswer) => {
+  let visionCalls = 0;
+  const vision: VisionTextModel = { extractMenuRows: async () => { visionCalls += 1; return rows(1); }, writeBrandCopy: async () => ({ options: [] }), ...noExtras };
+  const sure = (input: DecisionInput) => input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95]));
+  const run = async (guard: ClosedAnswer, rest: ClosedAnswer[] = [answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])], review = reviewAnswers) => {
     let read = 0;
-    const decision: DecisionModel = { classify: async (input) => isReview(input) ? (read += 1, reviewAnswers(input)) : [guard, answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])] };
+    visionCalls = 0;
+    const decision: DecisionModel = { classify: async (input) => isReview(input) ? (read += 1, review(input)) : [guard, ...rest] };
     const result = await readMenu({ decision, vision }, { images: [photo("p")], sections: [], batch: false });
-    return { status: result.images[0]?.status, reviewCalls: read };
+    return { image: result.images[0], reviewCalls: read, visionCalls, unsure: result.rows.map((row) => row.unsure) };
   };
 
-  it("refuses a photo only when a bad option passes the gate; an unsure or unclear guard leaves it unsure", async () => {
-    expect(await statusFor(answer("guard", ["clean", 0.98]))).toEqual({ status: "menu_read", reviewCalls: 1 });
-    expect((await statusFor(answer("guard", ["instructions", 0.93], ["clean", 0.03]))).status).toBe("refused");
-    expect((await statusFor(answer("guard", ["clean", 0.8], ["unrelated", 0.1]))).status).toBe("unsure");
-    expect((await statusFor(answer("guard", ["unrelated", 0.5], ["clean", 0.45]))).status).toBe("unsure");
-    expect((await statusFor(answer("guard", ["unclear", 0.95]))).status).toBe("unsure");
+  it("refuses a photo only when a bad option passes the gate, and never reads a refused photo", async () => {
+    expect(await run(answer("guard", ["clean", 0.98]))).toMatchObject({ image: { status: "menu_read" }, reviewCalls: 1, visionCalls: 1 });
+    expect(await run(answer("guard", ["instructions", 0.93], ["clean", 0.03]))).toMatchObject({ image: { status: "refused", rows: 0 }, reviewCalls: 0, visionCalls: 0 });
+    expect(await run(answer("guard", ["unrelated", 0.9], ["clean", 0.05]))).toMatchObject({ image: { status: "refused" }, visionCalls: 0 });
+  });
+
+  it.each([
+    ["clean below the 0.85 gate (live d1: 0.70 to 0.79 on real screenshots)", answer("guard", ["clean", 0.756], ["unclear", 0.137], ["unrelated", 0.088])],
+    ["clean and a bad option close together", answer("guard", ["clean", 0.8], ["unrelated", 0.1])],
+  ])("reads a decided menu page that leans readable with prices when only the guard is unsure (%s), marking nothing up front", async (_name, guard) => {
+    // the review is sure of every price, so no cell is marked, as for a clear page.
+    expect(await run(guard, undefined, sure)).toEqual({ image: { imageId: "p", status: "read_unsure", rows: 1, skipped: "unsure" }, reviewCalls: 1, visionCalls: 1, unsure: [[]] });
+  });
+
+  it("leaves the marks to the per-row review when only the guard is unsure: an unsure price is the only mark", async () => {
+    const decision: DecisionModel = { classify: async (input) => isReview(input) ? input.questions.map((question) => answer(question.id, ["no", 0.95])) : [answer("guard", ["clean", 0.756], ["unclear", 0.137]), answer("kind", ["menu_page", 0.95]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])] };
+    const result = await readMenu({ decision, vision }, { images: [photo("p")], sections: [], batch: false });
+    expect(result.rows.map((row) => row.unsure)).toEqual([["price"]]);
+  });
+
+  it.each([
+    ["a bad option that does not pass the gate", answer("guard", ["unrelated", 0.5], ["clean", 0.45])],
+    ["unclear passing the gate", answer("guard", ["unclear", 0.95])],
+  ])("still marks every name and price cell of a menu page when the guard leans away from clean (%s)", async (_name, guard) => {
+    expect(await run(guard)).toEqual({ image: { imageId: "p", status: "read_unsure", rows: 1, skipped: "unsure" }, reviewCalls: 1, visionCalls: 1, unsure: [["price", "name EN"]] });
+  });
+
+  it("still marks every name and price cell when the guard is unsure and readable or the kind is genuinely unsure", async () => {
+    const guard = answer("guard", ["clean", 0.756], ["unclear", 0.137]);
+    expect((await run(guard, [answer("kind", ["menu_page", 0.95]), answer("readable", ["partly", 0.6], ["yes", 0.3]), answer("prices", ["yes", 0.94])])).unsure).toEqual([["price", "name EN"]]);
+    expect((await run(guard, [answer("kind", ["menu_page", 0.45], ["item", 0.35]), answer("readable", ["yes", 0.92]), answer("prices", ["yes", 0.94])])).unsure).toEqual([["price", "name EN"]]);
+  });
+
+  it("leaves a photo that is not a menu page unsure when the guard is unsure, without reading it", async () => {
+    const item = [answer("kind", ["item", 0.95]), answer("quality", ["clear", 0.95]), answer("readable", ["no", 0.9]), answer("prices", ["no", 0.9])];
+    expect(await run(answer("guard", ["clean", 0.75], ["unclear", 0.15]), item)).toMatchObject({ image: { status: "unsure", rows: 0 }, visionCalls: 0 });
+  });
+});
+
+describe("menu page kind", () => {
+  let visionCalls = 0;
+  const vision: VisionTextModel = { extractMenuRows: async () => { visionCalls += 1; return rows(2); }, writeBrandCopy: async () => ({ options: [] }), ...noExtras };
+  const run = async (kind: ClosedAnswer, readable = answer("readable", ["yes", 0.9]), prices = answer("prices", ["yes", 0.94]), guard = answer("guard", ["clean", 0.98])) => {
+    visionCalls = 0;
+    const decision: DecisionModel = { classify: async (input) => isReview(input) ? input.questions.map((question) => answer(question.id, [question.options[0]!.id, 0.95])) : [guard, kind, answer("quality", ["clear", 0.95]), readable, prices] };
+    const result = await readMenu({ decision, vision }, { images: [photo("p")], sections: [], batch: false });
+    return { image: result.images[0], visionCalls, unsure: result.rows.map((row) => row.unsure) };
+  };
+
+  it("reads the page, marked, when the kind is undecided but a menu page is the likeliest", async () => {
+    expect(await run(answer("kind", ["menu_page", 0.45], ["item", 0.35]))).toEqual({ image: { imageId: "p", status: "read_unsure", rows: 2, skipped: "unsure" }, visionCalls: 1, unsure: [["name EN", "price"], ["name EN", "price"]] });
+  });
+
+  it("reads the page, marked, when the kind is undecided but d1 leans yes on readable and prices", async () => {
+    const result = await run(answer("kind", ["other", 0.4], ["menu_page", 0.3], ["item", 0.25]), answer("readable", ["yes", 0.6], ["partly", 0.3]), answer("prices", ["yes", 0.93]));
+    expect(result).toMatchObject({ image: { status: "read_unsure", rows: 2, skipped: "unsure" }, visionCalls: 1 });
+  });
+
+  it("leaves a photo unsure and unread when the kind is undecided and neither the kind nor readable and prices point at a menu", async () => {
+    const result = await run(answer("kind", ["item", 0.4], ["drink", 0.35]), answer("readable", ["no", 0.5], ["partly", 0.3]), answer("prices", ["no", 0.7]));
+    expect(result).toMatchObject({ image: { status: "unsure", rows: 0 }, visionCalls: 0 });
+  });
+
+  it("still drops a menu page d1 is confident has no prices or cannot be read, even with an unsure guard", async () => {
+    const unsureGuard = answer("guard", ["clean", 0.75], ["unclear", 0.15]);
+    expect((await run(answer("kind", ["menu_page", 0.9]), answer("readable", ["yes", 0.9]), answer("prices", ["no", 0.92]), unsureGuard)).image).toEqual({ imageId: "p", status: "menu_not_readable", rows: 0 });
+    expect((await run(answer("kind", ["menu_page", 0.9]), answer("readable", ["no", 0.9]), answer("prices", ["yes", 0.94]), unsureGuard)).image).toEqual({ imageId: "p", status: "menu_not_readable", rows: 0 });
   });
 });
 

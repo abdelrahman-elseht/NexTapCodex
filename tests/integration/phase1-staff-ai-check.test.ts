@@ -392,7 +392,8 @@ describe("staff AI check", () => {
     const defaultRows: Row[] = [shawarma, { section: "ساندوتشات", nameAr: "كفتة", price: 60 }, { nameEn: "Tea", price: 20 }];
     const tones = ["friendly", "premium", "traditional"];
     /** The decision stand-in answers option 0 (as the brand tests); GLM writes About and cards for every tone when asked, else returns the menu rows. `refuseText` makes the guard refuse a call that holds it. */
-    const withModels = (rows: Row[] = defaultRows, refuseText?: string) => {
+    const withModels = (rows: Row[] | ((call: number) => Row[]) = defaultRows, refuseText?: string) => {
+      let readCalls = 0; // `rows` as a function gets the 0-based number of the menu read, so each photo can return other rows
       const inner = env.OPENROUTER_API!.fetch as unknown as (url: string, init: RequestInit) => Promise<Response>;
       env = { ...env, OPENROUTER_API: { fetch: async (url: string, init: RequestInit) => {
         const sent = JSON.parse(String(init.body)) as { messages?: unknown; questions?: Record<string, { instructions: string; criteria: Record<string, string> }> };
@@ -407,7 +408,7 @@ describe("staff AI check", () => {
           return new Response(JSON.stringify(body));
         }
         const reply = (content: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 100, completion_tokens: 50, cost: 0.0002 } }));
-        if (!JSON.stringify(sent.messages).includes("amenities")) return reply({ rows });
+        if (!JSON.stringify(sent.messages).includes("amenities")) return reply({ rows: typeof rows === "function" ? rows(readCalls++) : rows });
         return reply({ options: tones.map((tone) => ({ tone, about: { ar: { heading: "عن المكان", body: `كافيه ${tone} هادي للشغل.` } },
           services: [{ id: "events", ar: { title: "إيفنتات", description: "وصف الإيفنت", actionLabel: "احجز" } }] })) });
       } } as unknown as NonNullable<Env["OPENROUTER_API"]> };
@@ -472,8 +473,9 @@ describe("staff AI check", () => {
     });
 
     it("saves the first 300 products and reports the rest as over the catalog limit; unsure rows are kept and listed", async () => {
-      // the reader takes at most 150 rows from one photo, so three photos of a 150-row menu give 450 named rows
-      withModels(Array.from({ length: 150 }, (_, index) => ({ section: "قسم", nameAr: index === 149 ? `صنف ${evil}` : `صنف ${index + 1}`, price: 10 + index })));
+      // the reader takes at most 150 rows from one photo, so three photos of 150 rows give 450 named rows. Each photo has its own prices: the same name, section and
+      // price in two photos is one item (menu-dedupe.ts), the same name at another price stays.
+      withModels((call) => Array.from({ length: 150 }, (_, index) => ({ section: "قسم", nameAr: index === 149 ? `صنف ${evil}` : `صنف ${index + 1}`, price: 10 + index + call * 200 })));
       const run = await (await trial({ menu: [menuPhoto(), menuPhoto(), menuPhoto()] })).json() as Trial;
       expect(run.result.steps.find((step) => step.step === "catalog")).toEqual({ step: "catalog", status: "ok" });
       expect(run.result.saved.products).toBe(300);
