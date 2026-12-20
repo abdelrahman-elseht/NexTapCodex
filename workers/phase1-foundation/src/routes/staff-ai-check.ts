@@ -1,4 +1,4 @@
-// Owns the staff AI check (staging only, administrators): a page where an administrator uploads a real voice note and a
+// Owns the staff AI check (staging only, administrators): a page where an administrator records or uploads a real voice note and a
 // real menu photo and sees what the decision model (d1) understood from the voice, what the menu reader (d1 gate, then
 // GLM) read from the photo, and what each call cost on OpenRouter. It saves nothing and spends only when pressed.
 // Refused in production and while AI_MODELS_ENABLED is off. Excludes the bot and the owner app.
@@ -18,15 +18,59 @@ const MAX_PHOTO_BYTES = 1_500_000;
 const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI check</title><body style="font-family:system-ui;max-width:640px;margin:24px auto;padding:0 16px">
 <h1>تجربة الموديلات (staging)</h1>
-<p>ارفعي فويس مصري (ogg من تيليجرام أو واتساب، أقل من 30 ثانية) وصورة منيو حقيقية. كل ضغطة بتعمل طلبات بفلوس قليلة على OpenRouter، ومفيش حاجة بتتحفظ.</p>
-<form method="post" enctype="multipart/form-data">
-<p><label>الفويس<br><input type="file" name="voice" accept="audio/*"></label></p>
+<p>سجّلي فويس من هنا (30 ثانية بالكتير) أو ارفعي ملف، وارفعي صورة منيو. كل ضغطة على "جرّب" بتعمل طلبات بفلوس قليلة على OpenRouter، ومفيش حاجة بتتحفظ.</p>
+<form id="check">
+<p><button type="button" id="rec">🎙️ سجّل</button> <span id="recstate"></span></p>
+<p><label>أو ملف فويس<br><input type="file" name="voice" accept="audio/*"></label></p>
 <p><label>أصناف المنيو اللي الفويس ممكن يتكلم عنها، صنف في كل سطر<br><textarea name="items" rows="6" style="width:100%">لاتيه
 كابتشينو
 موكا مثلجة
 كرواسون</textarea></label></p>
-<p><label>صورة المنيو<br><input type="file" name="menu" accept="image/*"></label></p>
-<p><button type="submit">جرّب</button></p></form></body></html>`;
+<p><label>صورة المنيو (JPEG أو PNG)<br><input type="file" name="menu" accept="image/jpeg,image/png"></label></p>
+<p><button type="submit">جرّب</button></p></form>
+<pre id="out" dir="ltr" style="white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:8px"></pre>
+<script>
+const MAX_SECONDS = 30;
+let recorded = null, recorder = null, timer = null;
+const rec = document.getElementById("rec"), state = document.getElementById("recstate"), out = document.getElementById("out");
+function pickType() {
+  for (const type of ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/mp4", "audio/webm"]) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(type)) return type;
+  }
+  return "";
+}
+async function start() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) { state.textContent = "المتصفح ده مبيسجّلش، ارفعي ملف."; return; }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const type = pickType();
+  recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  const chunks = [];
+  recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+  recorder.onstop = () => {
+    stream.getTracks().forEach((track) => track.stop());
+    recorded = new Blob(chunks, { type: recorder.mimeType || type || "audio/mp4" });
+    state.textContent = "اتسجّل (" + Math.round(recorded.size / 1024) + " KB)، دوسي جرّب.";
+    rec.textContent = "🎙️ سجّل تاني"; clearInterval(timer);
+  };
+  recorder.start();
+  let seconds = 0;
+  rec.textContent = "⏹️ وقّف";
+  state.textContent = "بيسجّل... 0 / " + MAX_SECONDS;
+  timer = setInterval(() => { seconds += 1; state.textContent = "بيسجّل... " + seconds + " / " + MAX_SECONDS; if (seconds >= MAX_SECONDS) recorder.stop(); }, 1000);
+}
+rec.addEventListener("click", () => { if (recorder && recorder.state === "recording") recorder.stop(); else start().catch(() => { state.textContent = "مفيش إذن للمايك."; }); });
+document.getElementById("check").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  if (recorded && !(form.get("voice") && form.get("voice").size)) {
+    const ext = recorded.type.includes("ogg") ? "ogg" : recorded.type.includes("webm") ? "webm" : "m4a";
+    form.set("voice", recorded, "recording." + ext);
+  }
+  out.textContent = "بيجرّب...";
+  const response = await fetch(location.pathname, { method: "POST", body: form });
+  out.textContent = JSON.stringify(await response.json(), null, 2);
+});
+</script></body></html>`;
 
 function available(context: { env: Env }): boolean {
   return context.env.APP_ENV !== "production" && openRouterEnabled(context.env);
@@ -58,7 +102,7 @@ router.post("/admin/ai-check", async (context) => {
     const itemQ = itemQuestion(items);
     const questions = [guardQuestion, intentQuestion, itemQ, newItemPriceQuestion()];
     try {
-      const answers = await decision.classify({ audio: { bytes: await voice.arrayBuffer(), mimeType: "audio/ogg" }, questions });
+      const answers = await decision.classify({ audio: { bytes: await voice.arrayBuffer(), mimeType: voice.type || "audio/ogg" }, questions });
       result.voice = { file: { type: voice.type || "unknown", bytes: voice.size },
         gated: Object.fromEntries(questions.map((question) => [question.id, gate(question, answers.find((answer) => answer.questionId === question.id))])),
         items: Object.fromEntries(items.map((item) => [`item:${item.id}`, item.title.ar])),

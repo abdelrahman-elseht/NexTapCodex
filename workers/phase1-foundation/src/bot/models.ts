@@ -10,7 +10,7 @@ export interface ClosedAnswer { questionId: string; ranked: Array<{ optionId: st
 
 /** Input to the decision model: one message (text, voice note or image) and the independent questions about it, asked in
  *  one call so the message is counted once. */
-export interface DecisionInput { text?: string; audio?: { bytes: ArrayBuffer; mimeType: "audio/ogg" }; image?: { bytes: ArrayBuffer; mimeType: string }; questions: ClosedQuestion[] }
+export interface DecisionInput { text?: string; audio?: { bytes: ArrayBuffer; mimeType: string }; image?: { bytes: ArrayBuffer; mimeType: string }; questions: ClosedQuestion[] }
 
 export interface DecisionModel { classify(input: DecisionInput): Promise<ClosedAnswer[]> }
 
