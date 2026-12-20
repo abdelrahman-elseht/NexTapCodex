@@ -27,3 +27,24 @@ describe("AI reading copy size", () => {
     expect(AI_IMAGE_TYPES).toEqual(["image/jpeg", "image/png"]);
   });
 });
+
+describe("AI PDF pages (browser-media/ai-pdf-pages.ts)", () => {
+  it("draws a PDF page with its long side at the AI limit, small or large, and keeps the shape", async () => {
+    const { pdfRenderScale } = await import("../../workers/phase1-foundation/src/browser-media/ai-pdf-pages");
+    for (const [width, height] of [[595, 842], [842, 595], [200, 100], [3000, 4000]] as const) {
+      const scale = pdfRenderScale(width, height);
+      expect(Math.round(Math.max(width, height) * scale)).toBe(AI_IMAGE_MAX_SIDE);
+      expect(d1Patches({ width: Math.floor(width * scale), height: Math.floor(height * scale) })).toBeLessThanOrEqual(D1_MAX_PATCHES);
+    }
+  });
+
+  it("reads at most 20 pages and says when it left some out", async () => {
+    const { pdfPagesToRead, AI_PDF_MAX_PAGES } = await import("../../workers/phase1-foundation/src/browser-media/ai-pdf-pages");
+    expect(AI_PDF_MAX_PAGES).toBe(20);
+    expect(pdfPagesToRead(3)).toEqual({ count: 3, truncated: false });
+    expect(pdfPagesToRead(20)).toEqual({ count: 20, truncated: false });
+    expect(pdfPagesToRead(35)).toEqual({ count: 20, truncated: true });
+    expect(pdfPagesToRead(35, 5)).toEqual({ count: 5, truncated: true });
+    expect(pdfPagesToRead(0)).toEqual({ count: 0, truncated: false });
+  });
+});

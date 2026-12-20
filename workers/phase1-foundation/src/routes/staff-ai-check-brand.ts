@@ -105,7 +105,7 @@ type Failure = { error: string; status: 400 | 502 };
 export type BrandCheck = { brand: BrandSuggestions; usage: UsageEntry[]; totalCostUsd: number | null; html: string };
 export type FinishCheck = { result: BrandFinish; validators: Record<string, string>; usage: UsageEntry[]; totalCostUsd: number | null; html: string };
 
-const costOf = (usage: readonly UsageEntry[]) => {
+export const costOf = (usage: readonly UsageEntry[]) => {
   const known = usage.filter((entry) => entry.costUsd !== null);
   return known.length ? Number(known.reduce((sum, entry) => sum + entry.costUsd!, 0).toFixed(6)) : null;
 };
@@ -167,13 +167,13 @@ export async function runBrandFinish(env: Env, form: Record<string, unknown>): P
   return { result, validators, usage, totalCostUsd, html: renderFinish(result, validators, usage, totalCostUsd, palettes) };
 }
 
-const block = (title: string, body: string) => `<section style="border:1px solid #ddd;border-radius:10px;padding:10px 12px;margin:10px 0"><h3 style="margin:0 0 6px;font-size:16px">${esc(title)}</h3>${body}</section>`;
-const line = (text: string) => `<div dir="auto" style="margin:4px 0;overflow-wrap:anywhere">${esc(text)}</div>`;
-const tag = (text: string, color = "#eee") => `<span dir="auto" style="display:inline-block;background:${color};border-radius:6px;padding:2px 8px;margin:2px;font-size:14px">${esc(text)}</span>`;
+export const block = (title: string, body: string) => `<section style="border:1px solid #ddd;border-radius:10px;padding:10px 12px;margin:10px 0"><h3 style="margin:0 0 6px;font-size:16px">${esc(title)}</h3>${body}</section>`;
+export const line = (text: string) => `<div dir="auto" style="margin:4px 0;overflow-wrap:anywhere">${esc(text)}</div>`;
+export const tag = (text: string, color = "#eee") => `<span dir="auto" style="display:inline-block;background:${color};border-radius:6px;padding:2px 8px;margin:2px;font-size:14px">${esc(text)}</span>`;
 const lang = (code: string) => `<small style="color:#666">${esc(code)}</small>`;
-const input = "box-sizing:border-box;width:100%;font-size:16px;padding:8px;margin-top:4px";
+export const input = "box-sizing:border-box;width:100%;font-size:16px;padding:8px;margin-top:4px";
 /** One tappable choice: a card with a radio or checkbox; the label is the whole card so a tap anywhere picks it. */
-const choice = (type: "radio" | "checkbox", name: string, value: string, body: string, checked = false) =>
+export const choice = (type: "radio" | "checkbox", name: string, value: string, body: string, checked = false) =>
   `<label style="display:block;border:1px solid #ccc;border-radius:10px;padding:10px;margin:8px 0"><input type="${type}" name="${name}" value="${esc(value)}"${checked ? " checked" : ""} style="width:20px;height:20px;vertical-align:middle;margin-inline-end:8px">${body}</label>`;
 const aboutBlock = (about: { heading?: string; body?: string }) => `${about.heading ? `<b dir="auto">${esc(about.heading)}</b>` : ""}${about.body ? line(about.body) : ""}`;
 const labelLines = (labels: Record<string, unknown> | undefined) => Object.entries(labels ?? {}).filter(([id]) => id !== "i18n").map(([id, text]) => line(`${id}: ${String(text)}`)).join("");
@@ -212,7 +212,7 @@ export function renderBrand(brand: BrandSuggestions, usage: readonly UsageEntry[
   return out.join("");
 }
 
-function costBlock(usage: readonly UsageEntry[], totalCostUsd: number | null): string {
+export function costBlock(usage: readonly UsageEntry[], totalCostUsd: number | null): string {
   return block(`التكلفة: ${totalCostUsd === null ? "—" : `$${totalCostUsd}`} (${usage.length} طلبات)`, `<table dir="ltr" style="font-size:13px;border-collapse:collapse;width:100%">`
     + usage.map((entry) => `<tr><td>${esc(entry.model)}</td><td>${entry.ms} ms</td><td>${entry.promptTokens}/${entry.completionTokens}</td><td>${entry.costUsd === null ? "—" : `$${entry.costUsd}`}</td>`
       + `<td>${entry.error ? esc(entry.error) : ""}</td></tr>`).join("") + `</table>`);

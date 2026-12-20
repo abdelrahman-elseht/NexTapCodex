@@ -2,7 +2,9 @@
 // real menu photo and sees what the decision model (d1) understood from the voice, what the menu reader (d1 gate, then
 // GLM) read from the photo, d1's own answers and whether it read the photo, and what each call cost on OpenRouter. The
 // page makes the photo at most 1568 pixels on its long side before sending (d1 reads 10,000 patches at most), and GLM
-// reads it even when d1 did not pass it, marked read_unsure. A second form runs the brand step on texts, links and photos
+// reads it even when d1 did not pass it, marked read_unsure; the rows come back with their options and details, then add-on and description
+// suggestions as tappable picks (staff-ai-check-menu.ts), and a product-photos section matches photos to a staging page's saved catalog, services,
+// branches or gallery (staff-ai-check-photos.ts). A second form runs the brand step on texts, links and photos
 // (staff-ai-check-brand.ts) and a chat box talks to the Telegram bot for a chosen page (staff-ai-check-bot.ts, real actions). It saves nothing and spends only when pressed.
 // Refused in production and while AI_MODELS_ENABLED is off. Excludes the bot and the owner app.
 import { Hono } from "hono";
@@ -14,6 +16,8 @@ import { guardQuestion, intentQuestion, itemQuestion, newItemPriceQuestion } fro
 import { readMenu } from "../onboarding/menu";
 import { BRAND_SCRIPT, brandForm, runBrandCheck, runBrandFinish } from "./staff-ai-check-brand";
 import { BOT_SCRIPT, botForm, listCheckPages, runBotTurn } from "./staff-ai-check-bot";
+import { MENU_SCRIPT, renderMenuRows, runMenuFinish, runMenuSuggest } from "./staff-ai-check-menu";
+import { PHOTOS_SCRIPT, photosForm, runPhotoCheck } from "./staff-ai-check-photos";
 
 type App = { Bindings: Env; Variables: AppVariables };
 const router = new Hono<App>();
@@ -32,8 +36,11 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 موكا مثلجة
 كرواسون</textarea></label></p>
 <p><label>صورة المنيو (بتتصغّر لـ 1568 بكسل قبل ما تتبعت)<br><input type="file" name="menu" accept="image/*"></label></p>
+<p><label>لغة الصفحة (للخيارات والوصف)<select name="language" style="display:block;font-size:16px;padding:8px"><option value="ar">ar</option><option value="en">en</option></select></label></p>
 <p><button type="submit">جرّب</button></p></form>
+<div id="menuextras"></div>
 ${brandForm()}
+<!--PHOTOS-->
 <!--BOT-->
 <pre id="out" dir="ltr" style="white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:8px"></pre>
 <script>window.addEventListener("error", (event) => { document.getElementById("out").textContent = "خطأ في الصفحة: " + event.message; });</script>
@@ -98,9 +105,13 @@ document.getElementById("check").addEventListener("submit", async (event) => {
   }
   out.textContent = sent + "بيجرّب...";
   const response = await fetch(location.pathname, { method: "POST", body: form });
-  out.textContent = sent + JSON.stringify(await response.json(), null, 2);
+  const data = await response.json();
+  out.textContent = sent + JSON.stringify(data, null, 2);
+  if (window.menuShow) window.menuShow(data);
 });
 </script>
+${MENU_SCRIPT}
+${PHOTOS_SCRIPT}
 ${BRAND_SCRIPT}
 ${BOT_SCRIPT}</body></html>`;
 
@@ -113,7 +124,7 @@ router.get("/admin/ai-check", async (context) => {
   if (denied) return denied;
   if (!available(context)) return context.json({ error: "ai_not_configured" }, 503);
   const pages = await listCheckPages(context.env.DB);
-  return context.html(PAGE.replace("<!--BOT-->", () => botForm(pages)), 200, { "cache-control": "no-store" });
+  return context.html(PAGE.replace("<!--PHOTOS-->", () => photosForm(pages)).replace("<!--BOT-->", () => botForm(pages)), 200, { "cache-control": "no-store" });
 });
 
 router.post("/admin/ai-check", async (context) => {
@@ -124,6 +135,14 @@ router.post("/admin/ai-check", async (context) => {
   if (form.kind === "bot") {
     const turn = await runBotTurn(context.env, form);
     return "error" in turn ? context.json({ error: turn.error }, turn.status) : context.json(turn, 200, { "cache-control": "no-store" });
+  }
+  if (form.kind === "menusuggest" || form.kind === "menufinish") {
+    const step = form.kind === "menusuggest" ? await runMenuSuggest(context.env, form) : await runMenuFinish(context.env, form);
+    return "error" in step ? context.json({ error: step.error }, step.status) : context.json(step, 200, { "cache-control": "no-store" });
+  }
+  if (form.kind === "photos") {
+    const photos = await runPhotoCheck(context.env, form);
+    return "error" in photos ? context.json({ error: photos.error }, photos.status) : context.json(photos, 200, { "cache-control": "no-store" });
   }
   if (form.kind === "brand") {
     const brand = await runBrandCheck(context.env, form);
@@ -162,12 +181,12 @@ router.post("/admin/ai-check", async (context) => {
     if (menu.size > MAX_PHOTO_BYTES) return context.json({ error: "photo_too_large" }, 400);
     try {
       const read = await readMenu({ decision, vision: text }, { images: [{ id: "menu", name: menu.name || "menu", mimeType: menu.type || "image/jpeg", bytes: await menu.arrayBuffer() }],
-        existingItems: [], sections: [], batch: false, alwaysRead: true });
+        sections: [], batch: false, alwaysRead: true, language: form.language === "en" ? "en" : "ar" });
       // d1's own view of the photo: its size, whether the billed tokens show it read it, and its answer to each question.
       const gateCall = usage.find((entry) => entry.image || (entry.answers && "kind" in entry.answers));
       result.menu = { images: read.images,
         d1: gateCall ? { image: gateCall.image ?? null, imageIgnored: gateCall.imageIgnored ?? null, answers: gateCall.answers ?? null, error: gateCall.error } : null,
-        rows: read.rows.map((row) => ({ ...row.values, unsure: row.unsure })), reviewed: read.reviewed };
+        rows: read.rows.map((row) => ({ ...row.values, unsure: row.unsure, options: row.options, details: row.details, notes: row.notes })), reviewed: read.reviewed, html: renderMenuRows(read) };
     } catch (error) {
       result.menu = { error: error instanceof Error ? error.message : "failed" };
     }

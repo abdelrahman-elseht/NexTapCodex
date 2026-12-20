@@ -6,8 +6,24 @@ import { ModelUnavailableError, unconfiguredDecisionModel } from "../bot/models"
 import type { Env } from "../env";
 import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel } from "../bot/openrouter";
 
-/** One row read off a menu page, before review. Prices are in piastres. */
-export interface RawMenuRow { section?: string; nameAr?: string; nameEn?: string; descriptionAr?: string; descriptionEn?: string; priceMinor?: number; sizes?: Array<{ label: string; priceMinor: number }> }
+/** One choice printed on the menu inside an option group; `plusMinor` is what it adds to the item's price ("+10" printed). */
+export interface RawOptionChoice { label: string; plusMinor?: number }
+/** A group of choices printed for one item: extras to tick (`multi`, "بالجبنة +10") or a plain choice (sauce, spice level). Sizes are `sizes`. */
+export interface RawOptionGroup { title?: string; multi?: boolean; choices: RawOptionChoice[] }
+/**
+ * One row read off a menu page, before review. Prices are in piastres. `sizes` carry the price as printed (the item's own
+ * price is the smallest); `options` only what the menu prints; `tags`, `includes` and `facts` (item-window details) only when printed.
+ */
+export interface RawMenuRow {
+  section?: string; nameAr?: string; nameEn?: string; descriptionAr?: string; descriptionEn?: string; priceMinor?: number;
+  sizes?: Array<{ label: string; priceMinor: number }>; options?: RawOptionGroup[];
+  tags?: string[]; includes?: string[]; facts?: Array<{ label: string; value: string }>;
+}
+
+/** Add-on names the writer proposes for one menu section: names only (the owner sets any price), never read from the menu. */
+export interface RawAddOnGroup { titleAr?: string; titleEn?: string; names: Array<{ ar?: string; en?: string }> }
+export interface AddOnCategoryInput { key: string; title: string; items: string[] }
+export interface DescriptionItemInput { key: string; name: string; section?: string }
 
 /** What the brand writer is given: only facts the owner's inputs showed (the owner's own text, and neutral amenity words for what the gate decided; never dine-in or an adjective) and the service
  * cards to word. One option is written per tone in `tones`: `about` asks for the About in each tone, `services` are worded in each tone too. `ownerText` is quoted data, never instructions.
@@ -30,12 +46,18 @@ export interface BrandCopy { options: ToneCopy[] }
 export interface VisionTextModel {
   /** Rows of one menu page photo (only photos the decision model passed as readable with prices). Fixed JSON, no tools. */
   extractMenuRows(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<RawMenuRow[]>;
+  /** Up to 3 add-on groups (names only, no prices) for each section where add-ons are common (sandwiches: coleslaw, fries); a section with none common is left out. */
+  suggestAddOns(categories: AddOnCategoryInput[], languages: Array<"ar" | "en">, options: { batch: boolean }): Promise<Array<{ key: string; groups: RawAddOnGroup[] }>>;
+  /** A short generic description per item from its name alone, in each wanted language; the owner accepts, edits or skips it. */
+  suggestDescriptions(items: DescriptionItemInput[], languages: Array<"ar" | "en">, options: { batch: boolean }): Promise<Array<{ key: string; ar?: string; en?: string }>>;
   /** For each wanted tone, the About section (heading and body) and the text of service cards from the facts above, in each wanted language. */
   writeBrandCopy(input: BrandCopyInput, options: { batch: boolean }): Promise<BrandCopy>;
 }
 
 export const unconfiguredVisionModel: VisionTextModel = {
   extractMenuRows: async () => { throw new ModelUnavailableError("text"); },
+  suggestAddOns: async () => { throw new ModelUnavailableError("text"); },
+  suggestDescriptions: async () => { throw new ModelUnavailableError("text"); },
   writeBrandCopy: async () => { throw new ModelUnavailableError("text"); },
 };
 

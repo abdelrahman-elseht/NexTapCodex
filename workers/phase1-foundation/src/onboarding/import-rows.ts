@@ -1,27 +1,31 @@
 // Owns the onboarding assistant's output: rows in the owner app's CSV importer columns (apps/owner/screens/live-editor/
 // editors/catalog-import.ts IMPORT_COLUMNS, checked equal by tests), with the cells the review was unsure of marked so the
-// importer's preview can show them yellow, and a menu PDF's text read into rows by fixed patterns (no model).
+// importer's preview can show them yellow, the same rows as catalog options and details (menu-options.ts), and a menu PDF's text read into rows by fixed patterns (no model).
+import type { CatalogOptionGroup, CatalogProductDetails } from "../domain/catalog";
+import { optionsCell, readDetails, readOptionGroups, type PageLanguage, type RowNote } from "./menu-options";
 import type { RawMenuRow } from "./models";
 
 export const IMPORT_COLUMNS = ["section", "name EN", "name AR", "description EN", "description AR", "price", "original price", "tags", "option groups", "sold out"] as const;
 export type ImportColumn = typeof IMPORT_COLUMNS[number];
 
-export interface ReviewedRow { values: Record<ImportColumn, string>; unsure: ImportColumn[]; source: "pdf_text" | "photo" }
+export interface ReviewedRow { values: Record<ImportColumn, string>; unsure: ImportColumn[]; source: "pdf_text" | "photo"; options: CatalogOptionGroup[]; details?: CatalogProductDetails; notes: RowNote[] }
 
 const digits = (text: string) => text.replace(/[٠-٩]/g, (char) => String(char.charCodeAt(0) - 0x0660)).replace(/٫/g, ".");
 const pounds = (minor: number) => (Number.isInteger(minor / 100) ? String(minor / 100) : (minor / 100).toFixed(2));
 
-/** The importer's option groups cell for sizes, "Size:Small=0|Large=10" (the importer reads "=10" as 10 more). */
-function sizesCell(row: RawMenuRow): string {
-  if (!row.sizes?.length || row.priceMinor === undefined) return "";
-  const base = row.priceMinor;
-  return `Size:${row.sizes.map((size) => `${size.label.replace(/[|=:;,]/g, " ").trim()}=${pounds(Math.max(0, size.priceMinor - base))}`).join("|")}`;
-}
-
-export function toImportRow(row: RawMenuRow, source: ReviewedRow["source"], unsure: ImportColumn[] = []): ReviewedRow {
-  return { source, unsure, values: { section: row.section ?? "", "name EN": row.nameEn ?? "", "name AR": row.nameAr ?? "",
+/**
+ * `options` and `details` are the same row as the catalog stores it (menu-options.ts: validated, within the 8192-byte options cap), the
+ * "option groups" cell is that row's options as far as the importer's cell can say them, and `notes` says what the cell could not hold or
+ * what was dropped. The owner app should use `options` and `details` when it can; the CSV is the fallback the importer reads.
+ */
+export function toImportRow(row: RawMenuRow, source: ReviewedRow["source"], unsure: ImportColumn[] = [], language: PageLanguage = "en"): ReviewedRow {
+  const { groups, notes: optionNotes } = readOptionGroups(row, language);
+  const { details, notes: detailNotes } = readDetails(row, language);
+  const { cell, lossy } = optionsCell(groups, language);
+  const notes: RowNote[] = [...optionNotes, ...detailNotes, ...(lossy ? ["options_csv_lossy" as const] : [])];
+  return { source, unsure, options: groups, ...(details ? { details } : {}), notes, values: { section: row.section ?? "", "name EN": row.nameEn ?? "", "name AR": row.nameAr ?? "",
     "description EN": row.descriptionEn ?? "", "description AR": row.descriptionAr ?? "", price: row.priceMinor === undefined ? "" : pounds(row.priceMinor),
-    "original price": "", tags: "", "option groups": sizesCell(row), "sold out": "" } };
+    "original price": "", tags: "", "option groups": cell, "sold out": "" } };
 }
 
 function csvCell(value: string): string {

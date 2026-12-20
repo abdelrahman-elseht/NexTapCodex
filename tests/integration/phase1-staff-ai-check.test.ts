@@ -266,4 +266,104 @@ describe("staff AI check", () => {
       expect((await chat({ text: "x" }, as("test-admin"), { ...env, APP_ENV: "production" })).status).not.toBe(200);
     });
   });
+  describe("menu options, suggestions and product photos", () => {
+    const staffJson = { "content-type": "application/json", "x-local-test-staff": "test-admin" };
+    const evil = "<img src=x onerror=alert(1)>";
+    /** GLM stand-in: the menu page has a row with sizes, extras and markup in a title; add-ons and descriptions come by the prompt. */
+    const withGlm = (drink = false) => {
+      const inner = env.OPENROUTER_API!.fetch as unknown as (url: string, init: RequestInit) => Promise<Response>;
+      env = { ...env, OPENROUTER_API: { fetch: async (url: string, init: RequestInit) => {
+        const prompt = JSON.stringify((JSON.parse(String(init.body)) as { messages?: unknown }).messages ?? "");
+        if (drink && url.endsWith("/decisions")) {
+          // the photo shows a drink (the base stand-in says "a menu page" to that question)
+          const response = await inner(url, init);
+          const body = await response.json() as { answers: Record<string, unknown>; usage: unknown };
+          for (const [key, question] of Object.entries((JSON.parse(String(init.body)) as { questions: Record<string, { instructions: string; criteria: Record<string, string> }> }).questions)) {
+            if (question.instructions.includes("What does the photo show")) { const option = Object.keys(question.criteria).find((id) => question.criteria[id] === "a drink")!; body.answers[key] = { type: "choice", choice: option, probabilities: { [option]: 0.95 } }; }
+          }
+          return new Response(JSON.stringify(body));
+        }
+        const reply = (content: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.0001 } }));
+        if (url.endsWith("/decisions") || !prompt.includes("Reply")) return inner(url, init);
+        if (prompt.includes("add-on")) return reply({ categories: [{ key: "c0", groups: [{ titleAr: "إضافات", names: [{ ar: "كول سلو" }, { ar: "بطاطس" }, { ar: evil }] }] }] });
+        if (prompt.includes("short, plain description")) return reply({ items: [{ key: "0", ar: "ساندوتش شاورما" }] });
+        return reply({ rows: [{ section: "ساندوتشات", nameAr: `شاورما ${evil}`, price: 45, sizes: [{ label: "صغير", price: 45 }, { label: "كبير", price: 65 }],
+          options: [{ title: "إضافات", multi: true, choices: [{ label: "جبنة", plus: 10 }, { label: "بطاطس" }] }] }] });
+      } } as unknown as NonNullable<Env["OPENROUTER_API"]> };
+    };
+    const post = (fields: Record<string, string | File>, headers = as("test-admin"), e: Env = env) => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(fields)) form.set(key, value);
+      return app.request("/admin/ai-check", { method: "POST", headers, body: form }, e);
+    };
+
+    it("shows the rows with their options escaped, then add-on picks and descriptions, then the validated result of the owner's picks", async () => {
+      withGlm();
+      const read = await (await post({ menu: new File([new Uint8Array([1, 2, 3])], "menu.jpg", { type: "image/jpeg" }), language: "ar" })).json() as { menu: { html: string; rows: Array<{ options: unknown[] }> } };
+      expect(read.menu.rows[0]!.options).toHaveLength(2);
+      expect(read.menu.html).toContain("الحجم");
+      expect(read.menu.html).toContain("جبنة +10");
+      expect(read.menu.html).not.toContain(evil);
+      expect(read.menu.html).toContain('id="menusuggest"');
+      const payload = JSON.stringify({ categories: [{ key: "c0", title: "ساندوتشات", items: [{ key: "0", name: `شاورما ${evil}`, optionsBytes: 300 }, { key: "1", name: "كفتة", optionsBytes: 8190 }] }] });
+      const suggested = await (await post({ kind: "menusuggest", language: "ar", payload })).json() as { html: string; result: { addOns: Array<{ group: { values: unknown[] }; applyTo: string[]; tooBig: string[] }>; descriptions: unknown[] } };
+      expect(suggested.result.addOns).toHaveLength(1);
+      // the name with markup is not a plain name, so the group keeps two names
+      expect(suggested.result.addOns[0]!.group.values).toEqual([{ ar: "كول سلو" }, { ar: "بطاطس" }]);
+      expect(suggested.result.addOns[0]).toMatchObject({ applyTo: ["0"], tooBig: ["1"] });
+      expect(suggested.html).toContain('type="radio" name="addon:c0"');
+      expect(suggested.html).toContain("مقترح، مش على المنيو بتاعك");
+      expect(suggested.html).not.toContain(evil);
+      expect(suggested.html).toContain("&lt;img");
+      const finished = await (await post({ kind: "menufinish", language: "ar", payload: JSON.stringify({ addOns: [{ categoryKey: "c0", title: "إضافات", names: ["كول سلو", evil] }], descriptions: [{ itemKey: "0", text: "ساندوتش شاورما" }] }) })).json() as { html: string; result: { rejected: unknown[]; addOns: unknown[]; descriptions: unknown[] } };
+      expect(finished.result.addOns).toHaveLength(0);
+      expect(finished.result.rejected).toEqual([{ part: "addOn", ref: "c0", reason: "not_plain_text" }]);
+      expect(finished.result.descriptions).toHaveLength(1);
+      expect(finished.html).not.toContain(evil);
+      expect((await post({ kind: "menusuggest", payload: "{no" })).status).toBe(400);
+      expect((await post({ kind: "menufinish", payload: JSON.stringify({ addOns: [], extra: 1 }) })).status).toBe(400);
+    });
+
+    it("matches product photos to a staging page's saved catalog, by section or all of it, and for services, branches and the gallery", async () => {
+      withGlm(true);
+      await app.request("/admin/businesses", { method: "POST", headers: staffJson, body: JSON.stringify({ businessId: "nb", name: "Test Café", imagePlanTier: "T3" }) }, env);
+      await app.request("/admin/businesses/nb/pages", { method: "POST", headers: staffJson, body: JSON.stringify({ pageId: "np", title: "Main", slug: "test-cafe", language: "ar",
+        templateId: "profile-default", initialProfile: northsideDemoProfile }) }, env);
+      expect((await app.request("/admin/businesses/nb/pages/np/catalog", { method: "PUT", headers: staffJson, body: JSON.stringify({ expectedRevision: 1, categories: [{ id: "hot", title: { ar: "مشروبات <b>ساخنة", en: "Hot" } }],
+        products: [{ id: "latte", productCode: "latte", title: { ar: "لاتيه", en: "Latte" }, categoryIds: ["hot"], options: [], priceMinor: 7500, visible: true, priceVisible: true }] }) }, env)).status).toBe(200);
+      const page = await (await app.request("/admin/ai-check", { headers: as("test-admin") }, env)).text();
+      expect(page).toContain('id="photos"');
+      expect(page).toContain('id="menuextras"');
+      const file = (name: string) => new File([new Uint8Array([1, 2, 3])], name, { type: "image/jpeg" });
+      const run = async (fields: Record<string, string>, files = [file("latte.jpg")]) => {
+        const form = new FormData(); form.set("kind", "photos"); form.set("pageId", "np");
+        for (const [key, value] of Object.entries(fields)) form.set(key, value);
+        for (const entry of files) form.append("photos", entry);
+        return app.request("/admin/ai-check", { method: "POST", headers: as("test-admin"), body: form }, env);
+      };
+      const all = await run({ target: "catalog" });
+      expect(all.status).toBe(200);
+      const body = await all.json() as { html: string; result: { photos: Array<{ status: string; match: string; itemId?: string }> } };
+      expect(body.result.photos[0]).toMatchObject({ status: "ok", match: "auto", itemId: "latte" });
+      expect(body.html).toContain("لاتيه");
+      expect((await (await run({ target: "catalog", category: "hot" })).json() as { result: { photos: unknown[] } }).result.photos).toHaveLength(1);
+      const unknown = await run({ target: "catalog", category: "nope" });
+      expect(unknown.status).toBe(404);
+      expect(await unknown.json()).toEqual({ error: "category_not_found" });
+      for (const target of ["services", "branches", "gallery"]) expect((await run({ target })).status).toBe(200);
+      expect((await run({ target: "catalog" }, [])).status).toBe(400);
+      expect((await run({ target: "catalog" }, Array.from({ length: 21 }, (_, index) => file(`p${index}.jpg`)))).status).toBe(400);
+      expect((await run({ target: "catalog" }, [new File([new Uint8Array([1])], "a.gif", { type: "image/gif" })])).status).toBe(400);
+      expect((await run({ target: "catalog", pageId: "missing" })).status).toBe(404);
+    });
+
+    it("is off for editors, in production and without the switch for every new step", async () => {
+      const kinds: Array<Record<string, string>> = [{ kind: "menusuggest", payload: "{}" }, { kind: "menufinish", payload: "{}" }, { kind: "photos", pageId: "np" }];
+      for (const fields of kinds) {
+        expect((await post(fields, as("test-editor"))).status).toBe(403);
+        expect((await post(fields, as("test-admin"), { ...env, AI_MODELS_ENABLED: "false" })).status).toBe(503);
+        expect((await post(fields, as("test-admin"), { ...env, APP_ENV: "production" })).status).not.toBe(200);
+      }
+    });
+  });
 });

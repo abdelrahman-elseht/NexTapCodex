@@ -1,5 +1,6 @@
-// Owns the owner app's AI onboarding routes (tiers 3 and 4): the menu reader (photos and a PDF's text into rows for the
-// existing CSV importer, nothing saved) and the brand assistant (page fields for the About, buttons and service cards, templates, palettes,
+// Owns the owner app's AI onboarding routes (tiers 3 and 4): the menu reader (menu pages as photos, or a PDF's text, into rows with options
+// for the existing CSV importer, nothing saved), the menu suggestions (add-ons per section, descriptions) and the owner's picks on them, the later
+// product-photo matching against the saved catalog (services, branches and gallery too), and the brand assistant (page fields for the About, buttons and service cards, templates, palettes,
 // order types and the Wi-Fi quick action as suggestions checked by the page's validators, nothing applied). Excludes the pipelines (src/onboarding) and saving (the importer and page editor).
 import { Hono } from "hono";
 import { z } from "zod";
@@ -11,6 +12,9 @@ import { DomainError } from "../domain/errors";
 import { ModelUnavailableError } from "../bot/models";
 import { onboardingModelsFactory } from "../onboarding/models";
 import { readMenu } from "../onboarding/menu";
+import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../onboarding/menu-suggest";
+import { loadPhotoTarget } from "../onboarding/photo-targets";
+import { matchProductPhotos, photoTargetSchema, PHOTOS_PER_BATCH } from "../onboarding/product-photos";
 import { suggestBrand } from "../onboarding/brand";
 import { brandFinishSchema, finishBrand } from "../onboarding/brand-finish";
 import { brandPalettes } from "../onboarding/brand-input";
@@ -52,12 +56,58 @@ router.post(owner + "/menu", async (context) => {
   if (!body.images.length && !body.pdfText?.trim()) return context.json({ error: "nothing_to_read" }, 400);
   const businessId = context.req.param("businessId") ?? "";
   const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
-  const result = await readMenu(onboardingModelsFactory.make(context.env), { batch: body.batch, ...(body.pdfText ? { pdfText: body.pdfText } : {}),
+  const page = await brandPage(context);
+  const result = await readMenu(onboardingModelsFactory.make(context.env), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })),
-    existingItems: (catalog?.products ?? []).map((product) => ({ id: product.id, title: product.title, priceMinor: product.priceMinor, sectionIds: product.categoryIds })),
-    existingSections: (catalog?.categories ?? []).map((category) => ({ id: category.id, title: category.title })),
     sections: (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean) });
   if (!result.reviewed && body.images.length && !body.pdfText) return context.json({ error: "ai_not_configured" }, 503);
+  return context.json(result);
+});
+
+/** Suggestions on the rows read (or the saved items): add-on groups per section and short descriptions, each marked suggested; nothing saved. 422 `refused` when the guard refuses the names sent. */
+router.post(owner + "/menu/suggest", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const body = await input(context, menuSuggestSchema);
+  const page = await brandPage(context);
+  try {
+    const result = await suggestMenuExtras(onboardingModelsFactory.make(context.env), body, pageLanguageOf(page.content));
+    return context.json(result, result.refused ? 422 : 200);
+  } catch (error) {
+    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    throw error;
+  }
+});
+
+/** The owner's own add-on names (validators only, no model) and own descriptions (the guard first) as groups and texts the owner app can apply. */
+router.post(owner + "/menu/finish", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const body = await input(context, menuFinishSchema);
+  const page = await brandPage(context);
+  try {
+    const result = await finishMenuPicks(onboardingModelsFactory.make(context.env), body, pageLanguageOf(page.content));
+    return context.json(result, result.rejected.length && !result.addOns.length && !result.descriptions.length ? 422 : 200);
+  } catch (error) {
+    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    throw error;
+  }
+});
+
+/** The photo step, after the catalog is saved: up to 20 reading-copy photos matched to the saved catalog (a section, or all of it), the services cards, the branches, or the gallery. Saves nothing. */
+router.post(owner + "/photos", async (context) => {
+  // Catalog photos are catalog edits; services, branches and gallery are page edits.
+  const peek = await context.req.json().catch(() => null) as { target?: { kind?: unknown } } | null;
+  const denied = await authorizeOwnerRoute(context, ["services", "branches", "gallery"].includes(String(peek?.target?.kind)) ? "page:edit" : "catalog:products_edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const body = await input(context, z.object({ images: z.array(image).min(1).max(PHOTOS_PER_BATCH), target: photoTargetSchema.default({ kind: "catalog" }) }).strict());
+  const loaded = await loadPhotoTarget(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, body.target);
+  const result = await matchProductPhotos(onboardingModelsFactory.make(context.env), { target: body.target, loaded,
+    images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) });
+  if (!result.reviewed && result.photos.every((photo) => photo.status === "unsure")) return context.json({ error: "ai_not_configured" }, 503);
   return context.json(result);
 });
 

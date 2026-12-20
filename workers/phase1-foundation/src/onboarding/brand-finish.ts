@@ -59,7 +59,7 @@ function clean(value: string | undefined, max: number): string | undefined | nul
 }
 
 /** The guard on one set of owner texts in one call. Only a confident bad answer refuses; a model outage propagates (503 for the caller). */
-async function guarded(decision: DecisionModel, texts: string[]): Promise<Rejection["reason"] | null> {
+export async function guarded(decision: DecisionModel, texts: string[]): Promise<Rejection["reason"] | null> {
   if (!texts.length) return null;
   const answers = await decision.classify({ text: texts.join("\n\n"), questions: [guardQuestion] });
   const verdict = guardVerdict(guardQuestion, answers.find((answer) => answer.questionId === guardQuestion.id), "clean");
