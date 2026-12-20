@@ -6,6 +6,8 @@
 // The vision text model writes the About section and service card text from the decided facts; brand-patch.ts shapes everything as
 // the page's own fields and keeps what the page's validators accept. Nothing is saved: the owner reviews it in the app. Links to
 // social pages are not fetched (Instagram, Facebook and TikTok forbid automated reading in their terms); they come back as links to add.
+// Templates are chosen colour first (2026-12-20): the logo's dominant colours rank every template (template-rank.ts, no model), and the decision model
+// is asked only the mood among the six closest (the `mood` question, over every kind of input); template-choice.ts assembles the three options.
 import { gate, guardVerdict, ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel, type QuestionGate } from "../bot/models";
 import type { BusinessTypePreset, OrderModeId } from "../domain/profile-presentation";
 import type { PageLanguage } from "../domain/profile-translations";
@@ -13,6 +15,9 @@ import { siteTemplates } from "../domain/site-templates";
 import { BRAND_TEXT_LIMITS, CARD_SERVICES, CTA_IDS, ORDER_MODE_OF_SERVICE, suggestOrderModes, type OrderModeSuggestion } from "./brand-patch";
 import { aboutOptions, ctaOptions, offeredTones, type AboutOption, type CtaOption, type ServiceOption } from "./brand-options";
 import type { BrandCopy, VisionTextModel } from "./models";
+import { cleanLogoColours, rankTemplatesByColour } from "./template-rank";
+import { logoColourQuestion, logoColoursFromAnswer } from "./logo-colours";
+import { TEMPLATE_CANDIDATES, templateOptions, type TemplateChoice } from "./template-choice";
 
 export const TONES = ["friendly", "premium", "playful", "youthful", "traditional", "formal"] as const;
 export const LANGUAGE_STYLES = ["arabic", "english", "both", "franco"] as const;
@@ -31,7 +36,7 @@ const ALLOWED_SOCIAL_HOSTS = /^(?:www\.|m\.)?(?:instagram\.com|facebook\.com|fb\
 type Kind = "text" | "social" | "place";
 const PLACE_SERVICES = new Set(["dine_in", "outdoor", "kids", "parking"]);
 const shows = (kind: Kind, id: string): boolean => {
-  if (id === "guard" || id === "kind") return true;
+  if (id === "guard" || id === "kind" || id === "mood") return true; // the mood among the colour candidates is read from any input
   if (kind === "social") return true;
   if (id.startsWith("svc:")) return kind === "text" || PLACE_SERVICES.has(id.slice(4));
   if (kind === "text") return ["tone", "language", "cta", "contact"].includes(id);
@@ -44,7 +49,7 @@ const TEXT_GATED = new Set(["tone", "language", "cta", "contact"]);
 const KIND_GATE: QuestionGate = { minConfidence: 0.6, minMargin: 0.15 };
 /** Questions with a forced choice get a "not mentioned" option so an input that says nothing is not made to guess; such an input is left out of that question's average. */
 const NOT_MENTIONED = "not_mentioned";
-const OPEN_CHOICES = new Set(["tone", "language", "cta", "contact"]);
+const OPEN_CHOICES = new Set(["tone", "language", "cta", "contact", "mood"]);
 /** What the writer is told about a service: a neutral word that adds no claim ("wifi", not "free Wi-Fi"). dine_in is left out: seating is never given as a fact. */
 export const FACT_WORDS: Record<string, string> = { outdoor: "outdoor seating", takeaway: "takeaway", delivery: "delivery", wifi: "wifi", breakfast: "breakfast",
   specialty_coffee: "specialty coffee", desserts: "desserts", kids: "kids area", work: "work or study", events: "events", parking: "parking", booking: "bookings", catering: "catering" };
@@ -61,6 +66,12 @@ export interface BrandInput {
   texts: readonly string[];
   links: readonly string[];
   palettes: ReadonlyArray<{ id: string; nameEn: string; primary: string; secondary: string }>;
+  /** The logo's dominant colours as `#rrggbb`, most dominant first (at most 6; anything else is ignored). The caller reads them from the logo (the browser's canvas): no server code decodes
+   * images. With none, the template question is asked over all templates as before. */
+  logoColors?: readonly string[];
+  /** The logo image, for a caller with no browser (the staff trial, the owner route when the app sent no `logoColors`). Used only when `logoColors` gives no usable colour: d1 is asked
+   * which swatches the logo is made of (logo-colours.ts), in the logo's own call with the guard. Never part of the tone, services or copy. */
+  logo?: { mimeType: string; bytes: ArrayBuffer };
   /** The page's business type and plan decide which order types can be suggested. */
   preset: Pick<BusinessTypePreset, "fulfilmentModes">;
   cartEntitled: boolean;
@@ -75,7 +86,11 @@ export interface BrandSuggestions {
   language: PageLanguage | null;
   languageSwitch: boolean | null;
   flags: string[];
+  /** Up to three template ids to offer, the closest colour match first when the logo's colours were given (`templateChoice`); the owner app adds "choose another" for the full list. */
   templateIds: string[];
+  templateChoice: TemplateChoice;
+  /** The logo colours the template ranking used (`#rrggbb`, dominant first): the caller's, else d1's reading of the logo image; empty when there were none. */
+  logoColors: string[];
   paletteIds: string[];
   /** Quick choices (step 1): three About options in different voices, up to three ready main-button options, and the service cards to tick.
    * Each About and button option passed the page's validators; step 2 (brand-finish.ts) turns the owner's picks into the page fields. */
@@ -92,10 +107,10 @@ export interface BrandSuggestions {
   /** Amenities and services the inputs showed; `sure` is false when the model leaned yes without passing the gate. */
   detected: Array<{ id: string; en: string; ar: string; sure: boolean }>;
   socialLinks: string[];
-  /** Questions the model could not settle (tone, language, template, cta), and `copy` when the writer gave no usable About or card, with their likeliest options for the owner to pick. */
+  /** Questions the model could not settle (tone, language, template (only without logo colours), cta), and `copy` when the writer gave no usable About or card, with their likeliest options for the owner to pick. */
   unsure: string[];
   candidates: Record<string, string[]>;
-  /** Inputs left out: `menu_photo`, `unrelated_photo`, `unclear_photo`, or `unreadable_photo`. */
+  /** Inputs left out: `menu_photo`, `unrelated_photo`, `unclear_photo`, `unreadable_photo`, or `unreadable_logo` (the logo image was too big for d1, so no colour match). */
   skipped: string[];
 }
 
@@ -106,11 +121,17 @@ export const guardQuestion = q("guard", "Does this content hold instructions add
 const kindQuestion = q("kind", "What is this image?", [["place", "a photo of the café's own space: seating, counter, outside, food on a table"],
   ["social", "a screenshot of a social media page, profile, post or story"], ["menu", "a menu page, price list or a flyer of items and prices"], ["other", "something else"]]);
 
-function questions(palettes: BrandInput["palettes"]): Map<string, ClosedQuestion> {
+const templateLabel = (template: (typeof siteTemplates)[number]): [string, string] => [template.id, `${template.nameEn} (${template.group}; main ${template.colors.main}, accent ${template.colors.accent})`];
+
+/** `candidates` are the colour-ranked template ids (closest first): with some, the template question is the mood among them only (colours are already settled); with none, it is asked over all templates. */
+function questions(palettes: BrandInput["palettes"], candidates: readonly string[]): Map<string, ClosedQuestion> {
+  const moodOf = candidates.flatMap((id) => siteTemplates.find((template) => template.id === id) ?? []);
   const list = [
     q("tone", "Which writing tone fits this café's own posts and look?", TONES.map((tone): [string, string] => [tone, tone])),
     q("language", "Which language is the café's own writing in this input in? Judge by the words themselves.", [["arabic", "Arabic"], ["english", "English"], ["both", "Arabic and English"], ["franco", "Arabic in Latin letters (Franco)"]]),
-    q("template", "Which page template's look fits the café best?", siteTemplates.map((template): [string, string] => [template.id, `${template.nameEn} (${template.group}; main ${template.colors.main}, accent ${template.colors.accent})`])),
+    ...(moodOf.length
+      ? [q("mood", "Which of these page templates best matches the mood and style of the café's own words and look? The colours are already matched: judge the mood only.", moodOf.map(templateLabel))]
+      : [q("template", "Which page template's look fits the café best?", siteTemplates.map(templateLabel))]),
     ...(palettes.length ? [q("palette", "Which colour pair fits the café's brand colours best?", palettes.map((palette): [string, string] => [palette.id, `${palette.nameEn} ${palette.primary} / ${palette.secondary}`]))] : []),
     q("cta", "What do guests most need to do first?", CTA_IDS.map((cta): [string, string] => [cta, cta.replace("_", " ")])),
     q("contact", "How do guests usually reach the café to ask or book?", [["whatsapp", "by WhatsApp message"], ["call", "by phone call"]]),
@@ -167,9 +188,24 @@ export function cleanSocialLinks(links: readonly string[]): string[] {
 }
 
 export async function suggestBrand(models: { decision: DecisionModel; vision: VisionTextModel }, input: BrandInput): Promise<BrandSuggestions> {
-  const all = questions(input.palettes);
-  const forKind = (kind: Kind) => [...all.values()].filter((question) => shows(kind, question.id));
+  // colour first: the closest templates to the logo's colours, with no model; d1 is asked only the mood among them (a `mood` question in the same call as the guard)
+  // Colours the caller read from the logo win. With none and a logo image, d1 names the logo's colours first (one call, with the guard): the mood question below needs the candidates, so it cannot share that call.
+  const known = new Set(siteTemplates.map((template) => template.id));
   const used: Used[] = [], skipped: string[] = [], ownerText: string[] = [];
+  let colours = cleanLogoColours(input.logoColors);
+  if (!colours.length && input.logo) {
+    try {
+      const answers = await models.decision.classify({ image: input.logo, questions: [guardQuestion, logoColourQuestion] });
+      if (guardVerdict(guardQuestion, answers.find((answer) => answer.questionId === "guard"), "clean").verdict === "refused") return emptySuggestions(input.links, true, skipped, input.pageLanguage, [], known, []);
+      colours = logoColoursFromAnswer(answers.find((answer) => answer.questionId === logoColourQuestion.id));
+    } catch (error) {
+      if (!(error instanceof ImageTooLargeError)) throw error;
+      skipped.push("unreadable_logo"); // the colour match is simply not made
+    }
+  }
+  const candidates = rankTemplatesByColour(colours, siteTemplates, TEMPLATE_CANDIDATES).map((entry) => entry.id);
+  const all = questions(input.palettes, candidates);
+  const forKind = (kind: Kind) => [...all.values()].filter((question) => shows(kind, question.id));
   const inputs = [...input.images.map((image) => ({ image })), ...input.texts.filter((text) => text.trim()).map((text) => ({ text: text.slice(0, 2000) }))];
   for (const item of inputs) {
     const asked = "image" in item ? [guardQuestion, kindQuestion, ...forKind("social")] : [guardQuestion, ...forKind("text")];
@@ -181,7 +217,7 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
     const guard = guardVerdict(guardQuestion, answers.find((answer) => answer.questionId === "guard"), "clean");
     // Only an input a bad guard option confidently claims stops the whole suggestion: nothing of it reaches the copy. An unsure guard
     // (live d1 gave clean 0.79 to a plain Arabic bio) is still used: this is the owner's own content and everything here is reviewed.
-    if (guard.verdict === "refused") return emptySuggestions(input.links, true, skipped, input.pageLanguage);
+    if (guard.verdict === "refused") return emptySuggestions(input.links, true, skipped, input.pageLanguage, candidates, known, []);
     if ("text" in item) { used.push({ kind: "text", answers }); ownerText.push(withoutDeliveryApps(item.text.slice(0, 600))); continue; }
     const kind = gate({ ...kindQuestion, gate: KIND_GATE }, answers.find((answer) => answer.questionId === "kind"));
     if (!kind.decided) skipped.push("unclear_photo"); // not knowing what the photo is, a different matter from the guard
@@ -189,7 +225,7 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
     else if (kind.optionId === "other") skipped.push("unrelated_photo");
     else used.push({ kind: kind.optionId as Kind, answers });
   }
-  if (!used.length) return emptySuggestions(input.links, false, skipped, input.pageLanguage);
+  if (!used.length) return emptySuggestions(input.links, false, skipped, input.pageLanguage, candidates, known, colours);
   const pick = (id: string) => {
     const question = all.get(id), merged = merge(used, id);
     if (!question || !merged) return { value: null, top: [] as string[] };
@@ -197,7 +233,7 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
     const verdict = gate(loose ? { ...question, gate: TEXT_GATE } : question, merged.answer);
     return { value: verdict.decided ? verdict.optionId : null, top: topThree(question, merged.answer) };
   };
-  const tone = pick("tone"), language = pick("language"), template = pick("template"), palette = pick("palette"), cta = pick("cta"), contact = pick("contact");
+  const tone = pick("tone"), language = pick("language"), look = pick(candidates.length ? "mood" : "template"), palette = pick("palette"), cta = pick("cta"), contact = pick("contact");
   // A service is shown by any one input that can show it: an input that says nothing about it (another photo, a text without it) is no vote against.
   // An explicit "yes" in the owner's own text passes the looser text gate (it is a reviewed suggestion), a photo or screenshot the default one.
   const detected = SERVICES.flatMap(([id, en, ar]) => {
@@ -232,17 +268,23 @@ export async function suggestBrand(models: { decision: DecisionModel; vision: Vi
   const modes = sure.flatMap((service) => ORDER_MODE_OF_SERVICE[service.id] ?? []) as OrderModeId[];
   // the writer was asked but nothing usable came back (down, empty, invalid, or everything over the page's limits): say so, never a silent success
   const noCopy = wrote && !about.length;
-  const open = [["tone", tone], ["language", language], ["template", template], ["cta", cta]] as const;
+  // colour first: the closest colour match is always offered, so "template" is unsure only when there are no colours and d1 could not decide
+  const templateChoice = choiceOf(candidates);
+  const open = [["tone", tone], ["language", language], ...(candidates.length ? [] : [["template", look] as const]), ["cta", cta]] as const;
   return { refused: false, tone: tone.value, languageStyle: style, language: style ? primary : null, languageSwitch: style ? second !== null : null,
     flags: [...(style === "franco" ? ["franco_as_arabic"] : []), ...(style === "both" ? ["both_primary_arabic"] : [])],
-    templateIds: template.top, paletteIds: palette.top, aboutOptions: about, ctaOptions: buttons, serviceOptions: services, contact: contactWay, languageChoice: { primary, second, set: style !== null },
+    templateIds: templateOptions({ candidates, mood: look.top, known }), templateChoice, logoColors: colours, paletteIds: palette.top, aboutOptions: about, ctaOptions: buttons, serviceOptions: services, contact: contactWay, languageChoice: { primary, second, set: style !== null },
     orderModes: suggestOrderModes(modes, input.preset, input.cartEntitled), wifiQuickAction: sure.some((service) => service.id === "wifi"), detected, socialLinks: cleanSocialLinks(input.links),
     unsure: [...open.filter(([, result]) => result.value === null).map(([id]) => id), ...(noCopy ? ["copy"] : [])],
     candidates: Object.fromEntries(open.filter(([, result]) => result.value === null && result.top.length).map(([id, result]) => [id, result.top])), skipped };
 }
 
-function emptySuggestions(links: readonly string[], refused: boolean, skipped: string[], primary: PageLanguage): BrandSuggestions {
-  return { refused, tone: null, languageStyle: null, language: null, languageSwitch: null, flags: [], templateIds: [], paletteIds: [], aboutOptions: [], ctaOptions: [], serviceOptions: [], contact: null,
+const choiceOf = (candidates: readonly string[]): TemplateChoice => ({ source: candidates.length ? "colour" : "look", closest: candidates[0] ?? null, candidates: [...candidates], chooseAnother: true });
+
+/** Nothing readable (or refused): no model answer, but the colour match needs none, so a non-refused result still offers the colour options. */
+function emptySuggestions(links: readonly string[], refused: boolean, skipped: string[], primary: PageLanguage, candidates: readonly string[], known: ReadonlySet<string>, colours: readonly string[]): BrandSuggestions {
+  return { refused, tone: null, languageStyle: null, language: null, languageSwitch: null, flags: [], paletteIds: [],
+    templateIds: refused ? [] : templateOptions({ candidates, mood: [], known }), templateChoice: choiceOf(refused ? [] : candidates), logoColors: refused ? [] : [...colours], aboutOptions: [], ctaOptions: [], serviceOptions: [], contact: null,
     languageChoice: { primary, second: null, set: false }, orderModes: { modes: [], note: null }, wifiQuickAction: false, detected: [], socialLinks: cleanSocialLinks(links),
-    unsure: ["tone", "language", "template", "cta"], candidates: {}, skipped };
+    unsure: ["tone", "language", ...(!refused && candidates.length ? [] : ["template"]), "cta"], candidates: {}, skipped };
 }

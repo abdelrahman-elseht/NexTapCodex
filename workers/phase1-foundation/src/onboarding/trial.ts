@@ -35,6 +35,8 @@ export interface TrialStep { step: TrialStepName; status: "ok" | "failed" | "ski
 export interface TrialInput {
   actorId: string; businessName: string; presetId: BusinessTypePresetId; language: PageLanguage; phone: string;
   menuImages: OnboardingImage[]; texts: string[]; links: string[]; brandImages: Array<{ mimeType: string; bytes: ArrayBuffer }>;
+  /** The logo image, if staff gave one: d1 names its colours for the template ranking (brand.ts, logo-colours.ts); the trial never saves it. */
+  logo?: { mimeType: string; bytes: ArrayBuffer };
 }
 export interface TrialPicks { tone: string; about: boolean; cta: string | null; services: string[]; template: string | null; palette: string | null }
 export interface TrialResult {
@@ -93,7 +95,7 @@ export async function runOnboardingTrial(env: Env, models: OnboardingModels, inp
   const palettes = await brandPalettes(env.DB);
   if (!input.texts.length && !input.brandImages.length) done("brand", "skipped", "no_brand_inputs");
   else result.brand = await attempt("brand", () => suggestBrand(models, { businessName: input.businessName, pageLanguage: input.language, batch: false, links: input.links,
-    texts: input.texts, palettes, preset, cartEntitled, images: input.brandImages }));
+    texts: input.texts, palettes, preset, cartEntitled, images: input.brandImages, ...(input.logo ? { logo: input.logo } : {}) }));
   const brand = result.brand;
   if (brand) {
     const option = brand.aboutOptions[0];

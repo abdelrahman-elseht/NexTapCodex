@@ -165,6 +165,23 @@ describe("staff AI check", () => {
       expect(result.totalCostUsd).toBeGreaterThan(0);
     });
 
+    it("takes the logo's colours from the form, shows the closest template first, marked, and the full list under choose another", async () => {
+      withWriter(() => ({ options: [] }));
+      const response = await send({ businessName: "Griffin", pageLanguage: "en", preset: "restaurant", text: ["a calm cafe", "", ""], logoColors: "#1f3d2b, #c9a24a nonsense" });
+      expect(response.status).toBe(200);
+      const result = await response.json() as { brand: { templateIds: string[]; templateChoice: { source: string; closest: string; candidates: string[]; chooseAnother: boolean } }; html: string };
+      expect(result.brand.templateChoice).toMatchObject({ source: "colour", chooseAnother: true });
+      expect(result.brand.templateChoice.candidates).toHaveLength(6);
+      expect(result.brand.templateIds).toHaveLength(3);
+      expect(result.brand.templateIds[0]).toBe(result.brand.templateChoice.closest);
+      expect(result.html).toContain("الأقرب بالألوان");
+      expect(result.html).toContain("choose another");
+      expect(result.html).toContain(`<option value="${result.brand.templateIds[0]}">`);
+      // without colours the old behaviour: no colour candidates
+      const plain = await (await send({ businessName: "Griffin", pageLanguage: "en", preset: "restaurant", text: ["a calm cafe", "", ""] })).json() as { brand: { templateChoice: { source: string } } };
+      expect(plain.brand.templateChoice.source).toBe("look");
+    });
+
     it("runs step 2 on the picks: the final fields with their validators, a refused custom text without its words, and the same body the owner route takes", async () => {
       const finish = async (payload: unknown, fields: Record<string, string> = {}) => {
         const form = new FormData();

@@ -47,6 +47,7 @@ export function trialForm(trials: readonly TrialListItem[]): string {
 <p><textarea name="text" rows="3" dir="auto" placeholder="نص تاني" style="${field}"></textarea></p>
 <p><textarea name="text" rows="3" dir="auto" placeholder="نص تالت" style="${field}"></textarea></p>
 <p><label>لينكات السوشيال (لينك في كل سطر، مش بتتفتح)<textarea name="links" rows="3" dir="ltr" style="${field}"></textarea></label></p>
+<p><label>صورة اللوجو (اختياري، JPEG أو PNG؛ d1 بيقرا ألوانها عشان يرتّب الـ templates)<input type="file" name="logo" accept="image/jpeg,image/png" style="${field}"></label></p>
 <p><label>صور البراند (لحد 6: سكرينشوت سوشيال أو صور المكان، مش المنيو)<input type="file" name="photos" accept="image/jpeg,image/png" multiple style="${field}"></label></p>
 <p><button type="submit" style="font-size:16px;padding:10px 20px">اعمل الصفحة (trial)</button></p></form>
 <div id="trialout" style="margin-top:12px"></div>
@@ -66,10 +67,12 @@ document.getElementById("trial").addEventListener("submit", async (event) => {
   const form = new FormData(event.target);
   form.set("kind", "trial");
   const menu = form.getAll("menu").filter((file) => file && file.size).slice(0, 10), photos = form.getAll("photos").filter((file) => file && file.size).slice(0, 6);
-  form.delete("menu"); form.delete("photos");
+  const logo = form.get("logo");
+  form.delete("menu"); form.delete("photos"); form.delete("logo");
   box.textContent = "بيصغّر الصور...";
   try {
     for (const [index, file] of menu.entries()) form.append("menu", (await shrink(file)).blob, "menu" + index + ".jpg");
+    if (logo && logo.size) form.append("logo", (await shrink(logo)).blob, "logo.jpg");
     for (const [index, file] of photos.entries()) form.append("photos", (await shrink(file)).blob, "photo" + index + ".jpg");
   } catch { box.textContent = "مقدرتش أفتح صورة، جربي JPEG أو PNG."; return; }
   box.textContent = "بيشغّل الـ onboarding كله... (ممكن ياخد دقيقة أو أكتر)";
@@ -86,11 +89,11 @@ document.getElementById("triallist").addEventListener("click", async (event) => 
 </script>`;
 
 /** The posted form as the trial's input: 400 for bad input (mirrors the brand and menu forms' limits). */
-export function parseTrialForm(form: Record<string, unknown>, actorId: string): { input: TrialInput; menu: File[]; brand: File[] } | Failure {
-  const menu = files(form.menu), brand = files(form.photos);
+export function parseTrialForm(form: Record<string, unknown>, actorId: string): { input: TrialInput; menu: File[]; brand: File[]; logo: File | null } | Failure {
+  const menu = files(form.menu), brand = files(form.photos), logo = files(form.logo)[0] ?? null;
   if (menu.length > MAX_MENU_PHOTOS || brand.length > MAX_BRAND_PHOTOS) return { error: "too_many_photos", status: 400 };
-  if ([...menu, ...brand].some((file) => file.size > MAX_PHOTO_BYTES)) return { error: "photo_too_large", status: 400 };
-  if ([...menu, ...brand].some((file) => !AI_IMAGE_TYPES.includes((file.type || "image/jpeg").toLowerCase()))) return { error: "unsupported_image_type", status: 400 };
+  if ([...menu, ...brand, ...(logo ? [logo] : [])].some((file) => file.size > MAX_PHOTO_BYTES)) return { error: "photo_too_large", status: 400 };
+  if ([...menu, ...brand, ...(logo ? [logo] : [])].some((file) => !AI_IMAGE_TYPES.includes((file.type || "image/jpeg").toLowerCase()))) return { error: "unsupported_image_type", status: 400 };
   const texts = asList(form.text).filter((value): value is string => typeof value === "string" && value.trim() !== "").slice(0, 3);
   if (!menu.length && !brand.length && !texts.length) return { error: "nothing_to_read", status: 400 };
   const businessName = String(form.businessName ?? "").trim();
@@ -98,7 +101,7 @@ export function parseTrialForm(form: Record<string, unknown>, actorId: string): 
   const phone = String(form.phone ?? "").trim();
   if (!businessName || businessName.length > 100) return { error: "invalid_business_name", status: 400 };
   if (phone && !/^\+?[0-9 ()-]{6,24}$/.test(phone)) return { error: "invalid_phone", status: 400 };
-  return { menu, brand, input: { actorId, businessName, presetId, language: form.pageLanguage === "en" ? "en" : "ar", phone, menuImages: [], texts, brandImages: [],
+  return { menu, brand, logo, input: { actorId, businessName, presetId, language: form.pageLanguage === "en" ? "en" : "ar", phone, menuImages: [], texts, brandImages: [],
     links: String(form.links ?? "").split(/\r?\n/).map((entry) => entry.trim()).filter(Boolean).slice(0, 10) } };
 }
 
@@ -111,7 +114,9 @@ export async function runTrial(env: Env, form: Record<string, unknown>, actorId:
   const read = async (list: File[]) => Promise.all(list.map(async (file) => ({ mimeType: (file.type || "image/jpeg").toLowerCase(), bytes: await file.arrayBuffer(), name: file.name })));
   const menuImages = (await read(parsed.menu)).map((image, index) => ({ id: `menu-${index + 1}`, name: image.name || `menu-${index + 1}`, mimeType: image.mimeType, bytes: image.bytes }));
   const brandImages = (await read(parsed.brand)).map(({ mimeType, bytes }) => ({ mimeType, bytes }));
-  const result = await runOnboardingTrial(env, { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) }, { ...parsed.input, menuImages, brandImages });
+  const logo = parsed.logo ? (await read([parsed.logo]))[0] : undefined;
+  const result = await runOnboardingTrial(env, { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) },
+    { ...parsed.input, menuImages, brandImages, ...(logo ? { logo: { mimeType: logo.mimeType, bytes: logo.bytes } } : {}) });
   const totalCostUsd = costOf(usage);
   return { result, usage, totalCostUsd, html: renderTrial(result, usage, totalCostUsd), trialsHtml: renderTrialList(await listTrials(env)) };
 }
