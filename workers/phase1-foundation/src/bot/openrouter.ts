@@ -4,7 +4,7 @@
 // Model ids come from config. Nothing here decides what to do with an answer; unknown option ids are dropped by the
 // gate (models.ts), and every text answer is validated before use. The key never leaves the Authorization header.
 import type { Env } from "../env";
-import { ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel, type NewItemDraft, type TextModel } from "./models";
+import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel, type NewItemDraft, type TextModel } from "./models";
 import type { BrandCopy, RawMenuRow, VisionTextModel } from "../onboarding/models";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize } from "./image-size";
 
@@ -106,7 +106,7 @@ export function openRouterDecisionModel(env: OpenRouterEnv, meter?: UsageMeter):
         meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0,
           image: { ...size, patches: d1Patches(size), expectedImageTokens: d1ImageTokens(size, input.questions.length) },
           error: `image ${size.width}x${size.height} is ${d1Patches(size)} patches; d1 reads up to ${D1_MAX_PATCHES}` });
-        throw new ModelUnavailableError("decision");
+        throw new ImageTooLargeError(d1Patches(size), D1_MAX_PATCHES);
       }
       const questions: Record<string, unknown> = {};
       input.questions.forEach((question, index) => {

@@ -20,7 +20,7 @@ const owner = { "content-type": "application/json", "x-local-test-owner": "owner
 
 const answer = (questionId: string, ...ranked: Array<[string, number]>): ClosedAnswer => ({ questionId, ranked: ranked.map(([optionId, confidence]) => ({ optionId, confidence })) });
 const b64 = (text: string) => Buffer.from(text).toString("base64");
-const imageOf = (id: string, name: string) => ({ id, name, mimeType: "image/webp", dataBase64: b64(`bytes-of-${id}`) });
+const imageOf = (id: string, name: string) => ({ id, name, mimeType: "image/jpeg", dataBase64: b64(`bytes-of-${id}`) });
 const contentOf = (input: DecisionInput) => input.image ? Buffer.from(input.image.bytes).toString() : input.text ?? "";
 
 describe("AI onboarding routes", () => {
@@ -112,6 +112,21 @@ describe("AI onboarding routes", () => {
     expect(await pdf.json()).toMatchObject({ reviewed: false, rows: [{ values: { "name EN": "Latte", price: "75" } }, { values: { "name EN": "Mocha", price: "80" } }] });
     expect((await post("menu", { images: [imageOf("p1", "page.jpg")] })).status).toBe(503);
     expect((await post("brand", { texts: ["brand"] })).status).toBe(503);
+  });
+
+  it("refuses photo types the decision model cannot read with a 400, before any model call", async () => {
+    let modelCalls = 0;
+    const inner = onboardingModelsFactory.make;
+    onboardingModelsFactory.make = (e) => { const models = inner(e); return { ...models, decision: { classify: async (input) => { modelCalls += 1; return models.decision.classify(input); } } }; };
+    for (const mimeType of ["image/avif", "image/webp"]) {
+      for (const path of ["menu", "brand"]) {
+        const response = await post(path, { images: [{ ...imageOf("p1", "page.jpg"), mimeType }] });
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error: "unsupported_image_type" });
+      }
+    }
+    expect(modelCalls).toBe(0);
+    expect((await post("menu", { images: [{ ...imageOf("menu1", "page1.jpg"), mimeType: "image/png" }] })).status).toBe(200);
   });
 
   it("suggests tone, templates, palettes, buttons, services and short copy, and returns social links unfetched", async () => {

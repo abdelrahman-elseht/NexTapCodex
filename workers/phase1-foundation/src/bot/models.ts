@@ -28,6 +28,11 @@ export class ModelUnavailableError extends Error {
   constructor(readonly model: "decision" | "text") { super(`${model}_model_unavailable`); this.name = "ModelUnavailableError"; }
 }
 
+/** One photo is bigger than the decision model reads (D1_MAX_PATCHES). Not an outage: the model is fine, only this photo is skipped. */
+export class ImageTooLargeError extends Error {
+  constructor(readonly patches: number, readonly maxPatches: number) { super("image_too_large"); this.name = "ImageTooLargeError"; }
+}
+
 /** Until keys are provided (or while the provider is down) the bot runs on buttons, number patterns and exact names. */
 export const unconfiguredDecisionModel: DecisionModel = { classify: async () => { throw new ModelUnavailableError("decision"); } };
 export const unconfiguredTextModel: TextModel = {

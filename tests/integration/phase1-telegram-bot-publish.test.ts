@@ -178,4 +178,28 @@ describe("Telegram bot publishing and Undo", () => {
     await say("/undo");
     expect(last()).toBe(botText.undoNothing);
   });
+
+  it("undoes from the typed Arabic word, with or without punctuation, but not from a longer word", async () => {
+    await confirmPrice("سعر الكرواسون 45");
+    await say("تراجعت");
+    expect(last()).toBe(botText.notUnderstood);
+    expect(await price("croissant")).toBe(4500);
+    await say("تراجع");
+    expect(last()).toContain("رجّعت كرواسون زي ما كان");
+    expect(await price("croissant")).toBe(4000);
+
+    clock += 1000; // typed undo takes the newest change, so each change needs its own second
+    await confirmPrice("سعر الموكا المثلجة 85");
+    await say("تراجع!");
+    expect(last()).toContain("رجّعت موكا مثلجة زي ما كان");
+    expect(await price("mocha")).toBe(8000);
+
+    clock += 1000;
+    await confirmPrice("سعر اللاتيه 80");
+    await say("undone");
+    expect(last()).toBe(botText.notUnderstood);
+    await say("/undo@NexTapBot");
+    expect(last()).toContain("رجّعت لاتيه زي ما كان");
+    expect(await price("latte")).toBe(7500);
+  });
 });

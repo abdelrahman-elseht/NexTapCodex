@@ -45,7 +45,8 @@ const KEYWORDS: Array<[Intent, RegExp]> = [
   ["price", /(سعر|بقى\s*ب|بقت\s*ب|price)/i],
   ["hide_item", /(اخفي|اخفى|إخفاء|شيل|امسح|hide|remove)/i],
   ["new_item", /(ضيف|اضف|أضف|زود\s*صنف|صنف\s*جديد|add\s)/i],
-  ["undo", /^(\/undo|تراجع|undo)\b/i],
+  // No \b after Arabic: it is ASCII-only, so it never ends "تراجع". The word ends where a letter, mark or digit would continue it.
+  ["undo", /^(\/undo(@\w+)?|تراجع|undo)(?![\p{L}\p{M}\p{N}_])/iu],
   ["help", /^(\/help|مساعده|مساعدة|help|بتعمل\s*ايه)/i],
 ];
 
@@ -83,7 +84,13 @@ async function handle(deps: CommandDeps, ctx: ActionContext, state: SessionState
   if (event.kind === "voice") return understandVoice(deps.decision, ctx, state, event);
   const text = event.text.trim().slice(0, 1000);
   if (state.draft && (state.awaiting === "confirm" || state.awaiting === "choice")) {
-    if (YES.test(text)) return applyChoice(ctx, state, state.choices?.includes("yes") ? "yes" : "publish_all");
+    if (YES.test(text)) {
+      // A typed yes answers only a question that has a yes: "yes", or the publish-everything button of a dirty-menu confirm.
+      // Item, intent, size and price lists have no yes, so the buttons stay pending and nothing is run.
+      const yes = state.choices?.includes("yes") ? "yes" : state.choices?.includes("publish_all") ? "publish_all" : null;
+      if (!yes) { await ctx.telegram.sendMessage(ctx.person.chatId, botText.useButtons); return state; }
+      return applyChoice(ctx, state, yes);
+    }
     if (NO.test(text)) return applyChoice(ctx, state, "no");
   }
   if (state.draft && state.awaiting && state.awaiting !== "confirm" && state.awaiting !== "choice") {

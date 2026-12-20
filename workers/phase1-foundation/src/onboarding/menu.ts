@@ -3,16 +3,17 @@
 // vision model for rows, a PDF's text is read by fixed patterns, every row is reviewed with closed questions, and the
 // result is rows in the owner app's CSV importer columns with unsure cells marked. Excludes saving: the owner reviews and
 // saves in the existing importer. Photos arrive already compressed by the owner's browser; the server never re-encodes.
-import { gate, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
+import { gate, ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type ClosedQuestion, type DecisionModel } from "../bot/models";
 import { nearestItems, type SearchItem } from "../bot/item-search";
 import { pdfTextToRows, toImportCsv, toImportRow, type ImportColumn, type ReviewedRow } from "./import-rows";
 import type { RawMenuRow, VisionTextModel } from "./models";
 
 export interface OnboardingImage { id: string; name: string; mimeType: string; bytes: ArrayBuffer }
-export type ImageStatus = "menu_read" | "menu_not_readable" | "item_photo" | "place" | "logo" | "other" | "not_clear" | "refused" | "unsure" | "read_unsure";
+export type ImageStatus = "menu_read" | "menu_not_readable" | "item_photo" | "place" | "logo" | "other" | "not_clear" | "refused" | "unsure" | "too_large" | "read_unsure";
 /**
  * itemId: a menu item the page already has; rowIndex: a row read in this run (a new café). read_unsure: the staff check's
  * alwaysRead sent the photo to the vision model although d1 did not pass it; skipped says what d1's status would have been.
+ * too_large: the photo is bigger than d1 reads; only that photo is skipped, the model is not marked down.
  */
 export interface ImageFinding { imageId: string; status: ImageStatus; rows: number; itemId?: string; rowIndex?: number; itemMatch: "auto" | "suggested" | "none"; skipped?: ImageStatus }
 export interface MenuReadResult { rows: ReviewedRow[]; csv: string; images: ImageFinding[]; reviewed: boolean }
@@ -65,6 +66,7 @@ export async function readMenu(models: { decision: DecisionModel; vision: Vision
       ...(candidates.length ? [itemPhotoQuestion(candidates)] : [])];
     let answers: ClosedAnswer[];
     try { answers = await models.decision.classify({ image: { bytes: image.bytes, mimeType: image.mimeType }, questions }); } catch (error) {
+      if (error instanceof ImageTooLargeError) { await skip(image, "too_large"); continue; }
       if (!(error instanceof ModelUnavailableError)) throw error;
       modelDown = true;
       await skip(image, "unsure");
@@ -132,7 +134,8 @@ function applyItemMatch(finding: ImageFinding, answers: ClosedAnswer[], question
 const ROWS_PER_CALL = 40;
 
 /** Closed questions per row (price right as read, section, what kind), in calls of up to 40 rows. A cell the review is
- *  not sure of is marked for the owner; nothing is changed by the model except picking a listed section. */
+ *  not sure of is marked for the owner; nothing is changed by the model except picking a listed section. A call that fails
+ *  leaves its own rows unmarked and makes modelDown true; rows of the calls that succeeded keep their marks. */
 async function reviewRows(decision: DecisionModel, raw: ReadonlyArray<{ row: RawMenuRow; source: ReviewedRow["source"] }>, knownSections: readonly string[]): Promise<{ rows: ReviewedRow[]; modelDown: boolean }> {
   const sections = [...new Set([...knownSections, ...raw.map(({ row }) => row.section).filter((section): section is string => Boolean(section))])].slice(0, 40);
   const reviewed: ReviewedRow[] = [];
@@ -147,9 +150,11 @@ async function reviewRows(decision: DecisionModel, raw: ReadonlyArray<{ row: Raw
       ];
     });
     let answers: ClosedAnswer[] = [];
+    let chunkDown = false;
     try { answers = await decision.classify({ text: chunk.map(({ row }, index) => `${index}. ${[row.section, row.nameAr, row.nameEn, row.priceMinor === undefined ? "" : row.priceMinor / 100].filter((part) => part !== undefined && part !== "").join(" | ")}`).join("\n"), questions }); } catch (error) {
       if (!(error instanceof ModelUnavailableError)) throw error;
       modelDown = true;
+      chunkDown = true;
     }
     chunk.forEach(({ row, source }, index) => {
       const unsure: ImportColumn[] = [];
@@ -163,7 +168,7 @@ async function reviewRows(decision: DecisionModel, raw: ReadonlyArray<{ row: Raw
         if (verdict.decided) section = sections[Number(verdict.optionId.slice(1))];
         else unsure.push("section");
       }
-      reviewed.push(toImportRow({ ...row, ...(section ? { section } : {}) }, source, modelDown ? [] : unsure));
+      reviewed.push(toImportRow({ ...row, ...(section ? { section } : {}) }, source, chunkDown ? [] : unsure));
     });
   }
   return { rows: reviewed, modelDown };

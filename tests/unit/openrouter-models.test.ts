@@ -3,7 +3,7 @@
 // answers are cut to size. No real call is made.
 import { describe, expect, it } from "vitest";
 import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel, type OpenRouterEnv, type UsageEntry } from "../../workers/phase1-foundation/src/bot/openrouter";
-import { gate, ModelUnavailableError } from "../../workers/phase1-foundation/src/bot/models";
+import { gate, ImageTooLargeError, ModelUnavailableError } from "../../workers/phase1-foundation/src/bot/models";
 import { imageSize } from "../../workers/phase1-foundation/src/bot/image-size";
 import { botModels } from "../../workers/phase1-foundation/src/bot/model-config";
 import type { Env } from "../../workers/phase1-foundation/src/env";
@@ -73,7 +73,7 @@ describe("OpenRouter models", () => {
     const usage: UsageEntry[] = [];
     const big = fakeApi(null, 200, {});
     await expect(openRouterDecisionModel(big.env, { record: (entry) => usage.push(entry) }).classify({ image: { bytes: png(4032, 3024), mimeType: "image/png" }, questions: [question] }))
-      .rejects.toBeInstanceOf(ModelUnavailableError);
+      .rejects.toBeInstanceOf(ImageTooLargeError);
     expect(big.calls).toHaveLength(0);
     expect(usage[0]?.error).toBe("image 4032x3024 is 11970 patches; d1 reads up to 10000");
 

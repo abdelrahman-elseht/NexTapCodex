@@ -149,6 +149,25 @@ describe("Telegram bot commands", () => {
       .toEqual({ outcome: "denied", metadata_json: JSON.stringify({ kind: "text", reason: "change_bot" }) });
   });
 
+  it("does not treat a typed yes as an answer to a list of items, and the buttons keep working", async () => {
+    script = () => [normal, answer("intent", ["hide_item", 0.95]), answer("item", ["item:latte", 0.6], ["item:croissant", 0.55])];
+    await say("شيل الحاجة دي من المنيو");
+    const list = sent.at(-1);
+    const publishesBefore = publishes.length;
+    const revisionBefore = await env.DB.prepare("SELECT revision FROM page_catalogs WHERE page_id='np'").first<{ revision: number }>();
+    for (const word of ["تمام", "ok"]) {
+      await say(word);
+      expect(last()).toBe(botText.useButtons);
+    }
+    expect(publishes.length).toBe(publishesBefore);
+    expect(await env.DB.prepare("SELECT revision FROM page_catalogs WHERE page_id='np'").first<{ revision: number }>()).toEqual(revisionBefore);
+    expect((await product("croissant"))?.visible).toBe(true);
+
+    const button = list?.buttons?.flat().find((entry) => entry.text === "كرواسون");
+    await send({ kind: "button", callbackId: "cb", data: button!.callbackData });
+    expect(last()).toBe("خفيت كرواسون من المنيو، واتنشر.");
+  });
+
   it("keeps voice to 30 seconds, asks to repeat, then for text, and reads a price from a closed list", async () => {
     await send({ kind: "voice", fileId: "f1", durationSeconds: 31 });
     expect(last()).toBe(botText.voiceTooLong);

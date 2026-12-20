@@ -22,7 +22,9 @@ const owner = "/owner/businesses/:businessId/pages/:pageId/onboarding";
 export const AI_ONBOARDING_MIN_TIER = 3;
 /** Photos are the owner's browser-compressed copies; the cap keeps one request inside the Worker's memory. */
 const MAX_IMAGE_BYTES = 600_000;
-const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
+/** The only types the decision model reads (openrouter.ts); anything else would turn every photo into "unsure", so it is refused here. */
+const IMAGE_TYPES: readonly string[] = ["image/jpeg", "image/png"];
+const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.string().max(100),
   dataBase64: z.string().max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4) }).strict();
 
 async function requireAiTier(context: OwnerContext): Promise<void> {
@@ -30,7 +32,8 @@ async function requireAiTier(context: OwnerContext): Promise<void> {
   if (Number(String(planTier ?? "T0").slice(1)) < AI_ONBOARDING_MIN_TIER) throw new DomainError("feature_not_entitled", 403, "feature_not_entitled", { feature: "aiOnboarding", requiredTier: `T${AI_ONBOARDING_MIN_TIER}` });
 }
 
-function bytesOf(base64: string): ArrayBuffer {
+function bytesOf(base64: string, mimeType: string): ArrayBuffer {
+  if (!IMAGE_TYPES.includes(mimeType.toLowerCase())) throw new DomainError("unsupported_image_type", 400);
   let binary: string;
   try { binary = atob(base64); } catch { throw new DomainError("invalid_image", 400); }
   if (binary.length === 0 || binary.length > MAX_IMAGE_BYTES) throw new DomainError("invalid_image", 400);
@@ -49,7 +52,7 @@ router.post(owner + "/menu", async (context) => {
   const businessId = context.req.param("businessId") ?? "";
   const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
   const result = await readMenu(onboardingModelsFactory.make(context.env), { batch: body.batch, ...(body.pdfText ? { pdfText: body.pdfText } : {}),
-    images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64) })),
+    images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })),
     existingItems: (catalog?.products ?? []).map((product) => ({ id: product.id, title: product.title, priceMinor: product.priceMinor })),
     sections: (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean) });
   if (!result.reviewed && body.images.length && !body.pdfText) return context.json({ error: "ai_not_configured" }, 503);
@@ -67,7 +70,7 @@ router.post(owner + "/brand", async (context) => {
   const palettes = (await listProfilePalettes(context.env.DB, true)).map((palette) => ({ id: palette.id, nameEn: palette.nameEn, primary: palette.primaryColor, secondary: palette.secondaryColor }));
   try {
     return context.json(await suggestBrand(onboardingModelsFactory.make(context.env), { businessName: business?.name ?? "", batch: body.batch, links: body.links,
-      texts: body.texts, palettes, images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64) })) }));
+      texts: body.texts, palettes, images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
   } catch (error) {
     if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
     throw error;
