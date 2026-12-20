@@ -10,7 +10,7 @@ ALTER TABLE owner_identities ADD COLUMN display_name TEXT CHECK (display_name IS
 CREATE TABLE IF NOT EXISTS owner_onboarding_progress (
   business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
   page_id TEXT NOT NULL REFERENCES business_pages(id) ON DELETE CASCADE,
-  step TEXT NOT NULL CHECK (step IN ('welcome','photos','page','contact','menu','media','publish','done')),
+  step TEXT NOT NULL CHECK (step IN ('welcome','page','quick','services','home_check','menu','media','catalog_check','options','offers','cart','final_check','publish','done')),
   fields_json TEXT NOT NULL DEFAULT '{}' CHECK (length(CAST(fields_json AS BLOB)) <= 2048),
   skipped_json TEXT NOT NULL DEFAULT '[]' CHECK (length(CAST(skipped_json AS BLOB)) <= 256),
   completed_at TEXT,

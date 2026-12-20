@@ -2,10 +2,22 @@
 // Excludes requests (api.ts) and the pure field rules (fields.ts).
 export type Locale = "en" | "ar";
 
-export const STEPS = ["welcome", "photos", "page", "contact", "menu", "media", "publish", "done"] as const;
+export const STEPS = ["welcome", "page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers", "cart", "final_check", "publish", "done"] as const;
 export type Step = (typeof STEPS)[number];
-/** The steps the top stepper shows, in order (welcome and done sit outside it). */
-export const STEPPER_STEPS = ["photos", "page", "contact", "menu", "media", "publish"] as const satisfies readonly Step[];
+/** Step names an earlier build stored: the photos moved onto the welcome step, `contact` became the quick actions. */
+const RENAMED_STEPS: Readonly<Record<string, Step>> = { photos: "welcome", contact: "quick" };
+export const currentStep = (value: unknown): Step | null => (STEPS.includes(value as Step) ? (value as Step) : typeof value === "string" ? RENAMED_STEPS[value] ?? null : null);
+
+/** The page follows the guest page's own order: Home page, Catalog, Cart. Each group's steps are what the top bar counts; welcome, the final preview, publish and done sit outside it. */
+export const GROUPS = [
+  { id: "home", steps: ["page", "quick", "services", "home_check"] },
+  { id: "catalog", steps: ["menu", "media", "catalog_check", "options", "offers"] },
+  { id: "cart", steps: ["cart"] },
+] as const satisfies ReadonlyArray<{ id: string; steps: readonly Step[] }>;
+export type GroupId = (typeof GROUPS)[number]["id"];
+/** A preview of the page as built so far: the owner looks, then carries on. It has nothing to fill, so it is never skipped. */
+export const CHECKPOINTS = ["home_check", "catalog_check", "final_check"] as const satisfies readonly Step[];
+export const isCheckpoint = (step: Step): boolean => (CHECKPOINTS as readonly Step[]).includes(step);
 
 export const FIELD_KEYS = ["nameAr", "nameEn", "tagline", "area", "phone", "whatsapp", "address", "hours", "logo", "cover"] as const;
 export type FieldKey = (typeof FIELD_KEYS)[number];
@@ -13,7 +25,7 @@ export type FieldStatus = "ok" | "unsure" | "empty";
 export type FieldStatuses = Record<FieldKey, FieldStatus>;
 
 /** The text fields the owner types in (the number box covers both phone and whatsapp). */
-export type TextFieldKey = "nameAr" | "nameEn" | "tagline" | "area" | "phone" | "address" | "hours";
+export type TextFieldKey = "nameAr" | "nameEn" | "tagline" | "area" | "hours" | "phone" | "whatsapp" | "address";
 
 export type Progress = {
   step: Step;
@@ -35,17 +47,23 @@ export type ProfileReading = {
   skipped?: Array<{ imageIndex: number; reason: "unreadable_photo" | "unrelated_photo" }>;
 };
 
-/** What POST .../onboarding/brand says about templates: up to three ids and the colour-or-look choice. */
+/** A service card the brand assistant offers to tick (`events`, `booking`, `catering`), in both languages. */
+export type ServiceOption = { id: string; en: string; ar: string; source: "detected" | "suggested" };
+/** What POST .../onboarding/brand says: up to three template ids and the colour-or-look choice, and what the services step needs (the tone, how guests reach the business, the language choice, the service cards to tick). */
 export type BrandSuggestion = {
   templateIds: string[];
   templateChoice?: { source: "colour" | "look"; closest: string | null; candidates: string[]; chooseAnother: true };
+  tone?: string | null;
+  contact?: "whatsapp" | "call" | null;
+  languageChoice?: { primary: "ar" | "en"; second: "ar" | "en" | null; set: boolean };
+  serviceOptions?: ServiceOption[];
 };
 
 /** A photo sent to the AI: a JPEG reading copy, never stored. */
 export type ReadingImage = { id: string; name: string; mimeType: string; dataBase64: string };
 
 export type PhotoState = "reading" | "used" | "unusable" | "ready";
-export type PhotoTileKey = "social" | "logo" | "cover";
+export type PhotoTileKey = "social" | "logo" | "cover" | "menu";
 
 export function emptyStatuses(): FieldStatuses {
   return Object.fromEntries(FIELD_KEYS.map((key) => [key, "empty"])) as FieldStatuses;
@@ -53,11 +71,10 @@ export function emptyStatuses(): FieldStatuses {
 
 /** A progress answer with every field present, so a short or older answer never leaves a key undefined. */
 export function normalizeProgress(raw: Partial<Progress> | null | undefined): Progress {
-  const step = STEPS.includes(raw?.step as Step) ? (raw!.step as Step) : "welcome";
   return {
-    step,
+    step: currentStep(raw?.step) ?? "welcome",
     fields: { ...emptyStatuses(), ...(raw?.fields ?? {}) },
-    skipped: Array.isArray(raw?.skipped) ? raw!.skipped.filter((item): item is string => typeof item === "string") : [],
+    skipped: Array.isArray(raw?.skipped) ? [...new Set(raw!.skipped.flatMap((item) => currentStep(item) ?? []))] : [],
     aiAvailable: raw?.aiAvailable === true,
     completedAt: raw?.completedAt ?? null,
     published: raw?.published === true,

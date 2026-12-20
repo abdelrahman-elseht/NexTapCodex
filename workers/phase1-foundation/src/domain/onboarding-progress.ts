@@ -5,7 +5,9 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { tierHasFeature } from "./entitlements";
 
-export const ONBOARDING_STEPS = ["welcome", "photos", "page", "contact", "menu", "media", "publish", "done"] as const;
+export const ONBOARDING_STEPS = ["welcome", "page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers", "cart", "final_check", "publish", "done"] as const;
+/** Step names an earlier build of the wizard stored (the photos moved onto the welcome step, `contact` became the quick actions): read as their successors. */
+const RENAMED_STEPS: Readonly<Record<string, OnboardingStep>> = { photos: "welcome", contact: "quick" };
 export const ONBOARDING_FIELDS = ["nameAr", "nameEn", "tagline", "area", "phone", "whatsapp", "address", "hours", "logo", "cover"] as const;
 export const FIELD_STATUSES = ["ok", "unsure", "empty"] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
@@ -32,8 +34,16 @@ function readFields(json: string): FieldStatuses {
     return Object.fromEntries(ONBOARDING_FIELDS.flatMap((key) => known(FIELD_STATUSES, parsed[key]) ? [[key, parsed[key]]] : [])) as FieldStatuses;
   } catch { return {}; }
 }
+/** A stored step name as today's step: a current name stays, an old one maps to its successor, anything else is unknown (null). */
+export function currentStep(value: unknown): OnboardingStep | null {
+  if (known(ONBOARDING_STEPS, value)) return value;
+  return typeof value === "string" ? RENAMED_STEPS[value] ?? null : null;
+}
 function readSkipped(json: string): OnboardingStep[] {
-  try { return ONBOARDING_STEPS.filter((step) => (JSON.parse(json) as unknown[]).includes(step)); } catch { return []; }
+  try {
+    const stored = (JSON.parse(json) as unknown[]).map(currentStep);
+    return ONBOARDING_STEPS.filter((step) => stored.includes(step));
+  } catch { return []; }
 }
 
 /** The stored progress, or the start (`welcome`, nothing filled) when there is no row. `aiAvailable` needs the tier (aiOnboarding) and the models configured, which the caller knows. */
@@ -44,7 +54,7 @@ export async function getOnboardingProgress(db: D1Database, ids: { businessId: s
       (SELECT owner_template_chosen_at IS NOT NULL FROM business_brand_settings WHERE business_id=b.id) AS chosen
     FROM business_pages p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=?`)
     .bind(ids.pageId, ids.businessId).first<{ planTier: string | null; published: number; chosen: number | null }>();
-  return { step: row && known(ONBOARDING_STEPS, row.step) ? row.step : "welcome", fields: row ? readFields(row.fields) : {}, skipped: row ? readSkipped(row.skipped) : [],
+  return { step: currentStep(row?.step) ?? "welcome", fields: row ? readFields(row.fields) : {}, skipped: row ? readSkipped(row.skipped) : [],
     aiAvailable: tierHasFeature(page?.planTier, "aiOnboarding") && modelsConfigured, completedAt: row?.completedAt ?? null,
     published: page?.published === 1, templateChosen: page?.chosen === 1 };
 }

@@ -1,0 +1,99 @@
+// Owns the quick-actions step: the ways guests reach the business, in short sections. The first mobile number and the main WhatsApp
+// number (the page's Call and WhatsApp buttons, and what every WhatsApp "Book now" uses) are red until the owner confirms them; the rest
+// are rows added with "+ أضف": more mobiles, a landline, more WhatsApp numbers, InstaPay links, Vodafone Cash, links, and the address.
+// Excludes where each way is stored (quick-actions.ts) and saving (the screen).
+import { X } from "lucide-react";
+import { Input } from "@/apps/shared/components/ui/input";
+import type { OnboardingCopy } from "../copy";
+import { FieldRow } from "../field-row";
+import { statusOf } from "../fields";
+import { isVodafoneNumber, type QuickExtras } from "../quick-actions";
+import type { FieldStatuses, TextFieldKey } from "../types";
+
+type ListKey = "mobiles" | "landlines" | "extraWhatsapp" | "instapay" | "links";
+const EMPTY_LOOK = "border-2 border-dashed border-yellow-600 bg-yellow-50";
+
+function Rows({ label, values, always, inputMode, placeholder, remove, onChange }: {
+  label: string; values: string[]; always: boolean; inputMode: "tel" | "url"; placeholder?: string; remove: string; onChange: (values: string[]) => void;
+}) {
+  const shown = always && values.length === 0 ? [""] : values;
+  const set = (index: number, value: string) => onChange(shown.map((item, position) => (position === index ? value : item)));
+  return (
+    <>
+      {shown.map((value, index) => (
+        <div key={index} className="flex gap-2" data-row>
+          <Input aria-label={label} dir="auto" inputMode={inputMode} value={value} placeholder={placeholder} autoComplete="off"
+            className={`h-12 min-w-0 flex-1 rounded-[10px] px-3 text-base ${value.trim() ? "border border-input bg-background" : EMPTY_LOOK}`} onChange={(event) => set(index, event.target.value)} />
+          {(!always || shown.length > 1 || value) && (
+            <button type="button" aria-label={remove} onClick={() => onChange(shown.filter((_, position) => position !== index))} className="flex size-12 shrink-0 items-center justify-center rounded-[10px] border text-muted-foreground">
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+const AddButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="flex min-h-11 w-full items-center justify-center rounded-[10px] border-2 border-dashed border-yellow-600 bg-yellow-50 px-3 text-sm font-semibold">{label}</button>
+);
+
+type Props = {
+  t: OnboardingCopy; values: Record<TextFieldKey, string>; fields: FieldStatuses; aiFilled: ReadonlySet<TextFieldKey>; extras: QuickExtras;
+  onExtras: (extras: QuickExtras) => void; onEdit: (key: TextFieldKey, value: string) => void; onConfirm: (key: TextFieldKey) => void;
+};
+
+export function QuickStep({ t, values, fields, aiFilled, extras, onExtras, onEdit, onConfirm }: Props) {
+  const q = t.quick;
+  const field = (key: TextFieldKey, label: string, inputMode?: "tel", index?: number) => (
+    <FieldRow id={`ob-${key}`} label={label} value={values[key]} status={statusOf(fields, key)} tags={t.page.tags} fromPhotos={aiFilled.has(key)} index={aiFilled.has(key) ? index : undefined}
+      confirmLabel={t.confirmField} {...(inputMode ? { inputMode } : {})} {...(key === "address" ? { placeholder: q.addressPlaceholder } : {})} onChange={(value) => onEdit(key, value)} onConfirm={() => onConfirm(key)} />
+  );
+  const list = (key: ListKey, label: string, add: string, options: { always?: boolean; inputMode: "tel" | "url"; placeholder?: string }) => {
+    const items = extras[key];
+    const show = items.length > 0 || options.always;
+    return (
+      <div className="grid gap-2" data-list={key}>
+        {show && <Rows label={label} values={items} always={Boolean(options.always)} inputMode={options.inputMode} {...(options.placeholder ? { placeholder: options.placeholder } : {})} remove={t.remove}
+          onChange={(next) => onExtras({ ...extras, [key]: next })} />}
+        {(!options.always || items.length > 0) && <AddButton label={add} onClick={() => onExtras({ ...extras, [key]: [...items, ""] })} />}
+      </div>
+    );
+  };
+  const vodafoneBad = extras.vodafone.trim() !== "" && !isVodafoneNumber(extras.vodafone.trim());
+  return (
+    <div className="grid gap-5">
+      <h1 className="text-xl font-semibold leading-snug">{q.title}</h1>
+      <section className="grid gap-3" aria-label={q.sections.calls}>
+        <h2 className="text-[15px] font-semibold">{q.sections.calls}</h2>
+        {field("phone", q.fields.mobile, "tel", 0)}
+        {list("mobiles", q.fields.mobile, q.more.mobile, { inputMode: "tel" })}
+        {list("landlines", q.fields.landline, q.more.landline, { inputMode: "tel" })}
+      </section>
+      <section className="grid gap-3" aria-label={q.sections.whatsapp}>
+        <h2 className="text-[15px] font-semibold">{q.sections.whatsapp}</h2>
+        {field("whatsapp", q.fields.whatsapp, "tel", 1)}
+        {list("extraWhatsapp", q.fields.extraWhatsapp, q.more.whatsapp, { inputMode: "tel" })}
+      </section>
+      <section className="grid gap-3" aria-label={q.sections.pay}>
+        <h2 className="text-[15px] font-semibold">{q.sections.pay}</h2>
+        <div className="grid gap-1.5"><span className="text-sm font-semibold">{q.fields.instapay}</span>{list("instapay", q.fields.instapay, q.more.instapay, { always: true, inputMode: "url", placeholder: q.linkPlaceholder })}</div>
+        <div className="grid gap-1.5">
+          <label htmlFor="ob-vodafone" className="text-sm font-semibold">{q.fields.vodafone}</label>
+          <Input id="ob-vodafone" dir="auto" inputMode="tel" value={extras.vodafone} aria-invalid={vodafoneBad} onChange={(event) => onExtras({ ...extras, vodafone: event.target.value })}
+            className={`h-12 rounded-[10px] px-3 text-base ${vodafoneBad ? "border-2 border-red-600 bg-red-50" : extras.vodafone.trim() ? "border border-input bg-background" : EMPTY_LOOK}`} />
+          {vodafoneBad && <p role="status" className="text-xs text-red-800">{q.vodafoneBad}</p>}
+        </div>
+      </section>
+      <section className="grid gap-3" aria-label={q.sections.web}>
+        <h2 className="text-[15px] font-semibold">{q.sections.web}</h2>
+        <div className="grid gap-1.5"><span className="text-sm font-semibold">{q.fields.link}</span>{list("links", q.fields.link, q.more.link, { always: true, inputMode: "url", placeholder: q.linkPlaceholder })}</div>
+      </section>
+      <section className="grid gap-3" aria-label={q.sections.where}>
+        <h2 className="text-[15px] font-semibold">{q.sections.where}</h2>
+        {field("address", q.fields.address, undefined, 2)}
+      </section>
+    </div>
+  );
+}

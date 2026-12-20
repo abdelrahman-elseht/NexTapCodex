@@ -32,6 +32,7 @@ function downloadFile(file: Blob, name: string) {
 
 export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [rows, setRows] = useState<ImportPreviewRow[]>([]);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
@@ -201,12 +202,12 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Prop
     </div>}
 
     <section className="grid gap-2 border-t pt-4">
-      <label className="grid gap-1 text-sm">{pick(ctx.locale, "Product photos (named after the product)", "صور المنتجات (باسم المنتج)")}
-        <Input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" multiple disabled={busy || !catalog} onChange={(event) => {
-          addPhotos(event.currentTarget.files);
-          event.currentTarget.value = "";
-        }} />
-      </label>
+      <span className="text-sm">{pick(ctx.locale, "Product photos (named after the product)", "صور المنتجات (باسم المنتج)")}</span>
+      <Input ref={photoInput} className="hidden" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" multiple disabled={busy || !catalog} onChange={(event) => {
+        addPhotos(event.currentTarget.files);
+        event.currentTarget.value = "";
+      }} />
+      <Button type="button" variant="outline" size="touch" disabled={busy || !catalog} onClick={() => photoInput.current?.click()}><Upload />{pick(ctx.locale, "Choose photos", "اختيار الصور")}</Button>
       {photos.length > 0 && <ul className="grid gap-2">{photos.map((photo, index) => <li className="grid gap-2 rounded-md border p-2 text-sm" key={`${photo.name}-${index}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-medium">{photo.name}</span>
@@ -236,8 +237,8 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Prop
     </section>
 
     {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
-    <div className="flex justify-end gap-2">
-      <Button type="button" variant="outline" onClick={onCancel}>{pick(ctx.locale, "Cancel", "إلغاء")}</Button>
+    <div className="grid gap-2">
+      <Button type="button" variant="outline" size="touch" onClick={onCancel}>{pick(ctx.locale, "Cancel", "إلغاء")}</Button>
     </div>
   </div>;
 }

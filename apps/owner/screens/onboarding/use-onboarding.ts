@@ -1,42 +1,52 @@
 // Owns the wizard's state: progress (step, field statuses, skipped steps) saved as the owner goes, the profile-view draft
-// (through the live editor's useProfileDraft), the page's template, the catalog and the page address.
+// (through the live editor's useProfileDraft), the page's template, the AI's suggestions, the catalog, whether the plan has a cart and the page address.
 // Excludes the screens (steps/*.tsx), the AI reading of photos (use-photo-intake.ts) and publishing rules (live-editor/publish.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chooseOwnerTemplate, ownerBusinessRequest, ownerGet, type OwnerBusinessBrand, type OwnerProfilePalettes } from "@/apps/owner/api";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { useProfileDraft } from "@/apps/owner/screens/live-editor/use-profile-draft";
 import { asError } from "@/apps/owner/ui";
-import { getProgress, loadPersonName, putProgress, savePersonName } from "./api";
+import { getProgress, loadCartAccess, loadOrderModes, loadPersonName, putProgress, savePersonName, type MenuReading, type OrderMode } from "./api";
 import {
-  allRedKeys, clearRedFields, PAGE_FIELDS, CONTACT_FIELDS, readField, redKeys, statusAfterEdit, statusOf, withStatus, writeBookingWay, writeField, type BookingWay,
+  allRedKeys, clearRedFields, PAGE_FIELDS, QUICK_FIELDS, readField, redKeys, statusAfterEdit, statusOf, withStatus, writeField,
   applyReading,
 } from "./fields";
 import type { IntakeResult } from "./use-photo-intake";
-import { emptyStatuses, STEPPER_STEPS, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type Locale, type Progress, type Step, type TextFieldKey } from "./types";
+import { emptyStatuses, GROUPS, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type GroupId, type Locale, type Progress, type Step, type TextFieldKey } from "./types";
 
-type CatalogLite = { products: Array<{ imageAssetId?: string | null }> };
+/** What the wizard needs of the saved catalog: its sections and each item's name, section and photo. */
+export type CatalogLite = {
+  categories?: Array<{ id: string; title: { ar?: string; en?: string } }>;
+  products: Array<{ id?: string; title?: { ar?: string; en?: string }; categoryIds?: string[]; imageAssetId?: string | null }>;
+};
 
-/** The steps this owner passes through, in order: no photos step without AI, no menu step without a catalog. */
-export function visibleSteps(aiAvailable: boolean, catalogAvailable: boolean): Step[] {
-  return STEPS.filter((step) => (step !== "photos" || aiAvailable) && (step !== "menu" || catalogAvailable));
+/** The steps this owner passes through, in order: the catalog part only with a catalog, the cart only with ordering (and a catalog to order from). */
+export function visibleSteps(catalogAvailable: boolean, cartAvailable: boolean): Step[] {
+  const catalogOnly: Step[] = ["menu", "media", "catalog_check", "options", "offers"];
+  return STEPS.filter((step) => (!catalogOnly.includes(step) || catalogAvailable) && (step !== "cart" || (cartAvailable && catalogAvailable)));
 }
-export const stepperSteps = (steps: readonly Step[]) => STEPPER_STEPS.filter((step) => steps.includes(step));
+/** The stepper's groups that still have steps, each with the steps this owner passes through. */
+export const stepGroups = (steps: readonly Step[]): Array<{ id: GroupId; steps: Step[] }> =>
+  GROUPS.map((group) => ({ id: group.id, steps: group.steps.filter((step) => steps.includes(step)) })).filter((group) => group.steps.length > 0);
 
 export function useOnboarding({ businessId, pageId, locale }: { businessId: string; pageId: string; locale: Locale }) {
   const draft = useProfileDraft({ businessId, pageId, locale });
   const [progress, setProgress] = useState<Progress | null>(null);
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [step, setStepState] = useState<Step>("welcome");
+  const [rawStep, setStepState] = useState<Step>("welcome");
   const [fields, setFields] = useState<FieldStatuses>(emptyStatuses);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [aiFilled, setAiFilled] = useState<ReadonlySet<TextFieldKey>>(new Set());
   const [personName, setPersonName] = useState("");
   const [brand, setBrand] = useState<OwnerBusinessBrand | null>(null);
-  const [suggested, setSuggested] = useState<string[]>([]);
+  const [suggestion, setSuggestion] = useState<BrandSuggestion | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<CatalogLite | null>(null);
   const [catalogChecked, setCatalogChecked] = useState(false);
+  const [cartAccess, setCartAccess] = useState(false);
+  const [orderModes, setOrderModes] = useState<OrderMode[]>(["onsite", "delivery", "pickup"]);
+  const [menuReading, setMenuReading] = useState<MenuReading | null>(null);
   const [pageUrl, setPageUrl] = useState<string | null>(null);
   const [readingFailed, setReadingFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,10 +73,12 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
       ownerBusinessRequest<OwnerProfilePalettes>(businessId, "/profile-palettes").then((value) => value.brand).catch(() => null),
       ownerGet<CatalogLite>(businessId, pageId, "/catalog").catch(() => null),
       ownerGet<{ page?: { url?: string | null } }>(businessId, pageId, "/share").then((value) => value.page?.url ?? null).catch(() => null),
-    ]).then(([saved, name, palette, products, url]) => {
+      loadCartAccess(businessId),
+      loadOrderModes(businessId, pageId),
+    ]).then(([saved, name, palette, products, url, cart, modes]) => {
       if (!current) return;
       setProgress(saved); setStepState(saved.step === "done" ? "publish" : saved.step); setFields(saved.fields); setSkipped(saved.skipped);
-      setPersonName(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url);
+      setPersonName(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url); setCartAccess(cart); setOrderModes(modes);
     }).catch((failure) => { if (current) setLoadError(asError(failure)); });
     return () => { current = false; };
   }, [businessId, pageId, attempt]);
@@ -77,9 +89,13 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     if (reconciled.current || !draft.model || !progress) return;
     reconciled.current = true;
     const model = draft.model;
-    setFields((current) => [...PAGE_FIELDS, ...CONTACT_FIELDS].reduce((next, key) => (statusOf(next, key) === "empty" && readField(model, key).trim() ? withStatus(next, key, "ok") : next), current));
+    setFields((current) => [...PAGE_FIELDS, ...QUICK_FIELDS].reduce((next, key) => (statusOf(next, key) === "empty" && readField(model, key).trim() ? withStatus(next, key, "ok") : next), current));
     ready.current = true;
   }, [draft.model, progress]);
+
+  const steps = useMemo(() => visibleSteps(catalog !== null || !catalogChecked, cartAccess), [catalog, catalogChecked, cartAccess]);
+  // A saved step this plan has no part for (the cart without ordering) opens at the page step.
+  const step: Step = steps.includes(rawStep) ? rawStep : "page";
 
   // Progress is saved shortly after every change; a failed save is retried by the next change.
   useEffect(() => {
@@ -88,7 +104,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     return () => window.clearTimeout(timer);
   }, [businessId, pageId, step, fields, skipped]);
 
-  const steps = useMemo(() => visibleSteps(progress?.aiAvailable ?? false, catalog !== null || !catalogChecked), [progress?.aiAvailable, catalog, catalogChecked]);
+  const suggested = useMemo(() => (suggestion ? templateIdsOf(suggestion) : []), [suggestion]);
   const templateChosen = Boolean(progress?.templateChosen || brand?.ownerTemplateChosenAt);
   const chosenTemplate = templateChosen ? brand?.siteTemplateId ?? null : null;
   const activeTemplate = chosenTemplate ?? picked ?? suggested[0] ?? null;
@@ -111,21 +127,19 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   }, [update]);
   const confirmField = useCallback((key: TextFieldKey) => setFields((current) => withStatus(current, key, "ok")), []);
 
-  const setBooking = useCallback((way: BookingWay) => update((model) => writeBookingWay(model, way, pageUrl)), [update, pageUrl]);
-
   const saveName = useCallback(async (name: string) => {
     setPersonName(name);
     await savePersonName(name.trim()).catch(() => undefined);
   }, []);
 
   const applyIntake = useCallback(({ reading, suggestion }: IntakeResult) => {
-    if (!reading) setReadingFailed(true);
-    if (suggestion) setSuggested(templateIdsOf(suggestion));
+    if (!reading && !suggestion) setReadingFailed(true);
+    if (suggestion) setSuggestion(suggestion);
     if (!reading || !liveModel.current) return;
     const outcome = applyReading(liveModel.current, fields, reading);
     update(() => outcome.model);
     setFields(outcome.fields);
-    setAiFilled(new Set([...PAGE_FIELDS, ...CONTACT_FIELDS].filter((key) => statusOf(fields, key) === "empty" && statusOf(outcome.fields, key) !== "empty")));
+    setAiFilled(new Set([...PAGE_FIELDS, ...QUICK_FIELDS].filter((key) => statusOf(fields, key) === "empty" && statusOf(outcome.fields, key) !== "empty")));
   }, [update, fields]);
 
   /** The one-time template choice; resolves to true when the server took it. */
@@ -167,9 +181,9 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const model = draft.model;
   return {
     loading: (!progress && !loadError) || draft.loading, loadError: loadError ?? draft.loadError, retry: () => { setAttempt((value) => value + 1); void draft.reload(); },
-    progress, step, steps, fields, skipped, aiFilled, personName, setPersonName, model, draft, brand, suggested, picked, setPicked, templateChosen, chosenTemplate, activeTemplate,
-    catalog, refreshCatalog, pageUrl, readingFailed, busy, error, reds: allRedKeys(fields), pageReds: redKeys(fields, PAGE_FIELDS), contactReds: redKeys(fields, CONTACT_FIELDS),
-    go, next, skip, back, update, editField, confirmField, setBooking, saveName, applyIntake, confirmTemplate, publish, finish,
+    progress, step, steps, fields, skipped, aiFilled, personName, setPersonName, model, draft, brand, suggestion, suggested, picked, setPicked, templateChosen, chosenTemplate, activeTemplate,
+    catalog, refreshCatalog, cartAccess, orderModes, menuReading, setMenuReading, pageUrl, readingFailed, busy, error, reds: allRedKeys(fields), pageReds: redKeys(fields, PAGE_FIELDS), quickReds: redKeys(fields, QUICK_FIELDS),
+    flush: draft.flush, go, next, skip, back, update, editField, confirmField, saveName, applyIntake, confirmTemplate, publish, finish,
   };
 }
 

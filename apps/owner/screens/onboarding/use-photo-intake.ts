@@ -1,43 +1,55 @@
-// Owns the photos step's work: the three tiles (social screenshots, logo, cover), uploading the logo and cover, and reading
-// the screenshots with the AI (profile fields and template suggestions) while each photo's status moves.
-// Excludes the draft and progress (use-onboarding.ts, which receives the results) and the tile layout (steps/photos.tsx).
+// Owns the welcome step's uploads: four tiles (social screenshots, logo, cover, menu photos), uploading the logo and cover, and the AI
+// reading that starts by itself as photos arrive (tier 3 and up): the screenshots give the page fields and, with the logo's colours, the
+// style suggestions and service cards; the menu photos give the menu's rows. Each photo's status moves as it is read. Below tier 3 the
+// logo and cover still save and nothing is read. Excludes the draft and progress (use-onboarding.ts receives the results) and the layout (steps/welcome.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logoColoursOf } from "@/workers/phase1-foundation/src/browser-media/logo-colours-canvas";
-import { PROFILE_IMAGES, readingImage, readProfile, suggestTemplates } from "./api";
+import { PROFILE_IMAGES, readMenuPhotos, readingImage, readProfile, suggestTemplates, type MenuReading } from "./api";
 import { profileImageOf, uploadSlotPhoto } from "./upload-photo";
 import type { ProfileImage } from "@/apps/owner/screens/live-editor/profile-model";
 import type { BrandSuggestion, PhotoState, ProfileReading, ReadingImage } from "./types";
 
-export type PhotoItem = { id: string; name: string; file: File; url: string; state: PhotoState; reason?: "unreadable" | "unrelated" | "nothing" | "logoPicked" | "coverPicked" | undefined };
+export type PhotoItem = { id: string; name: string; file: File; url: string; state: PhotoState; rows?: number | undefined; reason?: "unreadable" | "unrelated" | "nothing" | "logoPicked" | "coverPicked" | undefined };
 export type IntakePhase = "idle" | "reading" | "done" | "failed";
 export type IntakeResult = { reading: ProfileReading | null; suggestion: BrandSuggestion | null };
 
 type Options = {
-  businessId: string; pageId: string; businessAlt: string;
+  businessId: string; pageId: string; businessAlt: string; ai: boolean;
   onLogo: (image: ProfileImage) => void; onCover: (image: ProfileImage) => void;
-  onResult: (result: IntakeResult) => void;
+  onResult: (result: IntakeResult) => void; onMenu: (reading: MenuReading | null) => void;
 };
 
+/** Wait a moment after the last photo so a burst of picks is one reading. */
+const SETTLE_MS = 700;
 let counter = 0;
 const itemOf = (file: File, state: PhotoState): PhotoItem => ({ id: `p${++counter}`, name: file.name, file, url: URL.createObjectURL(file), state });
 const patch = (items: PhotoItem[], id: string, change: Partial<PhotoItem>) => items.map((item) => (item.id === id ? { ...item, ...change } : item));
 
-export function usePhotoIntake({ businessId, pageId, businessAlt, onLogo, onCover, onResult }: Options) {
+export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, onCover, onResult, onMenu }: Options) {
   const [social, setSocial] = useState<PhotoItem[]>([]);
+  const [menu, setMenu] = useState<PhotoItem[]>([]);
   const [logo, setLogo] = useState<PhotoItem | null>(null);
   const [cover, setCover] = useState<PhotoItem | null>(null);
   const [phase, setPhase] = useState<IntakePhase>("idle");
+  const [menuPhase, setMenuPhase] = useState<IntakePhase>("idle");
   const colours = useRef<string[]>([]);
   const urls = useRef<string[]>([]);
   const alive = useRef(true);
+  const latest = useRef({ social, menu, logo, cover });
+  latest.current = { social, menu, logo, cover };
+  const callbacks = useRef({ onLogo, onCover, onResult, onMenu });
+  callbacks.current = { onLogo, onCover, onResult, onMenu };
   useEffect(() => { alive.current = true; return () => { alive.current = false; urls.current.forEach((url) => URL.revokeObjectURL(url)); }; }, []);
   const track = (item: PhotoItem) => { urls.current.push(item.url); return item; };
 
-  const addSocial = useCallback((files: FileList | File[] | null) => {
+  const addMany = useCallback((files: FileList | File[] | null, set: React.Dispatch<React.SetStateAction<PhotoItem[]>>) => {
     const added = Array.from(files ?? []).filter((file) => file.type.startsWith("image/")).map((file) => track(itemOf(file, "ready")));
-    if (added.length) { setSocial((current) => [...current, ...added]); setPhase("idle"); }
+    if (added.length) set((current) => [...current, ...added]);
   }, []);
+  const addSocial = useCallback((files: FileList | File[] | null) => addMany(files, setSocial), [addMany]);
+  const addMenu = useCallback((files: FileList | File[] | null) => addMany(files, setMenu), [addMany]);
   const removeSocial = useCallback((id: string) => setSocial((current) => current.filter((item) => item.id !== id)), []);
+  const removeMenu = useCallback((id: string) => setMenu((current) => current.filter((item) => item.id !== id)), []);
 
   const addSingle = useCallback(async (file: File | undefined, kind: "logo" | "cover") => {
     if (!file || !file.type.startsWith("image/")) return;
@@ -48,19 +60,19 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, onLogo, onCove
       if (kind === "logo") colours.current = await logoColoursOf(file);
       const asset = await uploadSlotPhoto(businessId, pageId, file, kind);
       if (!alive.current) return;
-      (kind === "logo" ? onLogo : onCover)(profileImageOf(asset, businessAlt));
+      (kind === "logo" ? callbacks.current.onLogo : callbacks.current.onCover)(profileImageOf(asset, businessAlt));
       set({ ...item, state: "ready" });
     } catch {
       if (alive.current) set({ ...item, state: "unusable", reason: "unreadable" });
     }
-  }, [businessId, pageId, businessAlt, onLogo, onCover]);
-
+  }, [businessId, pageId, businessAlt]);
   const clearSingle = useCallback((kind: "logo" | "cover") => (kind === "logo" ? setLogo(null) : setCover(null)), []);
 
-  /** Reads every screenshot: the profile fields and, with the logo's colours, the template suggestions. */
-  const read = useCallback(async () => {
-    const files = social;
-    if (!files.length) { setPhase("done"); return; }
+  /** Reads the screenshots (page fields) and, with the logo's colours, asks for the style and service suggestions. */
+  const readSocial = useCallback(async () => {
+    const { social: files, logo: logoItem, cover: coverItem } = latest.current;
+    const withColours = logoItem?.state === "ready" && colours.current.length > 0;
+    if (!files.length && !withColours) return;
     setPhase("reading");
     setSocial((current) => current.map((item) => ({ ...item, state: "reading", reason: undefined })));
     const images: ReadingImage[] = [];
@@ -69,8 +81,7 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, onLogo, onCove
       try { images.push(await readingImage(item.file, index)); sent.push(item); }
       catch { if (alive.current) setSocial((current) => patch(current, item.id, { state: "unusable", reason: "unreadable" })); }
     }
-    if (!images.length) { setPhase("failed"); onResult({ reading: null, suggestion: null }); return; }
-    const [profile, brand] = await Promise.allSettled([readProfile(businessId, pageId, images), suggestTemplates(businessId, pageId, images, colours.current)]);
+    const [profile, brand] = await Promise.allSettled([images.length ? readProfile(businessId, pageId, images) : Promise.resolve(null), suggestTemplates(businessId, pageId, images, colours.current)]);
     if (!alive.current) return;
     const reading = profile.status === "fulfilled" ? profile.value : null;
     const suggestion = brand.status === "fulfilled" ? brand.value : null;
@@ -82,19 +93,70 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, onLogo, onCove
     if (coverPick !== undefined) usedIndexes.add(coverPick);
     setSocial((current) => current.map((item) => {
       const index = sent.findIndex((entry) => entry.id === item.id);
-      if (index < 0) return { ...item, state: "ready" };
-      if (!reading) return { ...item, state: "ready" };
+      if (index < 0 || !reading) return item.state === "unusable" ? item : { ...item, state: "ready" };
       const skippedWhy = reading.skipped?.find((entry) => entry.imageIndex === index)?.reason;
       if (skippedWhy) return { ...item, state: "unusable", reason: skippedWhy === "unrelated_photo" ? "unrelated" : "unreadable" };
       if (!usedIndexes.has(index)) return { ...item, state: "unusable", reason: "nothing" };
-      return { ...item, state: "used", ...(index === logoPick && !logo ? { reason: "logoPicked" as const } : index === coverPick && !cover ? { reason: "coverPicked" as const } : {}) };
+      return { ...item, state: "used", ...(index === logoPick && !logoItem ? { reason: "logoPicked" as const } : index === coverPick && !coverItem ? { reason: "coverPicked" as const } : {}) };
     }));
     // A screenshot the AI picked as the logo or cover fills that tile when the owner added none.
-    if (reading && logoPick !== undefined && !logo && sent[logoPick]) void addSingle(sent[logoPick]!.file, "logo");
-    if (reading && coverPick !== undefined && !cover && sent[coverPick]) void addSingle(sent[coverPick]!.file, "cover");
-    setPhase(reading ? "done" : "failed");
-    onResult({ reading, suggestion });
-  }, [social, logo, cover, businessId, pageId, addSingle, onResult]);
+    if (reading && logoPick !== undefined && !logoItem && sent[logoPick]) void addSingle(sent[logoPick]!.file, "logo");
+    if (reading && coverPick !== undefined && !coverItem && sent[coverPick]) void addSingle(sent[coverPick]!.file, "cover");
+    setPhase(reading || suggestion ? "done" : "failed");
+    callbacks.current.onResult({ reading, suggestion });
+  }, [businessId, pageId, addSingle]);
 
-  return { social, logo, cover, phase, addSocial, removeSocial, addLogo: (file?: File) => addSingle(file, "logo"), addCover: (file?: File) => addSingle(file, "cover"), clearSingle, read };
+  /** Reads the menu photos into rows for the menu step's review. */
+  const readMenu = useCallback(async () => {
+    const files = latest.current.menu;
+    if (!files.length) { callbacks.current.onMenu(null); setMenuPhase("idle"); return; }
+    setMenuPhase("reading");
+    setMenu((current) => current.map((item) => ({ ...item, state: "reading", reason: undefined, rows: undefined })));
+    try {
+      const images = await Promise.all(files.slice(0, 20).map((item, index) => readingImage(item.file, index)));
+      const result = await readMenuPhotos(businessId, pageId, images);
+      if (!alive.current) return;
+      setMenu((current) => current.map((item) => {
+        const finding = result.images[files.findIndex((entry) => entry.id === item.id)];
+        return finding?.rows ? { ...item, state: "used" as const, rows: finding.rows } : { ...item, state: "unusable" as const, reason: "nothing" as const };
+      }));
+      setMenuPhase("done");
+      callbacks.current.onMenu(result.csv?.trim() ? result : null);
+    } catch {
+      if (!alive.current) return;
+      setMenu((current) => current.map((item) => ({ ...item, state: "ready" as const })));
+      setMenuPhase("failed");
+      callbacks.current.onMenu(null);
+    }
+  }, [businessId, pageId]);
+
+  // Reading starts by itself a moment after the photos change; one that arrives during a reading starts the next one after it.
+  const running = useRef({ social: false, menu: false });
+  const again = useRef({ social: false, menu: false });
+  const run = useCallback(async (kind: "social" | "menu") => {
+    if (running.current[kind]) { again.current[kind] = true; return; }
+    running.current[kind] = true;
+    try { await (kind === "social" ? readSocial() : readMenu()); } finally {
+      running.current[kind] = false;
+      if (again.current[kind] && alive.current) { again.current[kind] = false; void run(kind); }
+    }
+  }, [readSocial, readMenu]);
+  const socialKey = `${social.map((item) => item.id).join(",")}|${logo?.state === "ready" ? logo.id : ""}`;
+  const menuKey = menu.map((item) => item.id).join(",");
+  useEffect(() => {
+    if (!ai) return;
+    const timer = window.setTimeout(() => void run("social"), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [ai, socialKey, run]);
+  useEffect(() => {
+    if (!ai) return;
+    const timer = window.setTimeout(() => void run("menu"), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [ai, menuKey, run]);
+
+  const reading = phase === "reading" || menuPhase === "reading" || logo?.state === "reading" || cover?.state === "reading" || social.some((item) => item.state === "reading") || menu.some((item) => item.state === "reading");
+  return {
+    social, menu, logo, cover, phase, menuPhase, reading, addSocial, addMenu, removeSocial, removeMenu, clearSingle,
+    addLogo: (file?: File) => addSingle(file, "logo"), addCover: (file?: File) => addSingle(file, "cover"),
+  };
 }

@@ -1,6 +1,6 @@
 // Owns the wizard's requests: progress, the owner's name, and the AI reads (profile, brand, menu, photo matching).
 // Excludes the draft (live-editor/use-profile-draft.ts), the template choice (apps/owner/api.ts chooseOwnerTemplate) and publishing.
-import { ownerGet, ownerPost, ownerPut, ownerRequest } from "@/apps/owner/api";
+import { ownerBusinessPath, ownerGet, ownerPost, ownerPut, ownerRequest } from "@/apps/owner/api";
 import { makeAiReadingCopy } from "@/workers/phase1-foundation/src/browser-media/ai-reading-copy";
 import { normalizeProgress, type BrandSuggestion, type FieldStatuses, type ProfileReading, type Progress, type ReadingImage, type Step } from "./types";
 
@@ -52,10 +52,45 @@ export function readMenuPhotos(businessId: string, pageId: string, images: Readi
   return ownerPost<MenuReading>(businessId, pageId, "/onboarding/menu", { images: images.slice(0, 20), batch: true });
 }
 
-export type PhotoTarget = { kind: "catalog" } | { kind: "services" | "gallery" };
+export type PhotoTarget = { kind: "catalog"; categoryId?: string } | { kind: "services" | "gallery" };
 export type PhotoMatch = { imageId: string; status: "ok" | "refused" | "unsure" | "not_clear" | "too_large"; match: "auto" | "suggested" | "none"; itemId?: string; candidates: Array<{ id: string; title: string }> };
 
 export async function matchPhotos(businessId: string, pageId: string, images: ReadingImage[], target: PhotoTarget): Promise<PhotoMatch[]> {
   const result = await ownerPost<{ photos: PhotoMatch[] }>(businessId, pageId, "/onboarding/photos", { images: images.slice(0, 20), target });
   return result.photos ?? [];
+}
+
+/** The services step's one card, worded by the brand assistant's second step (`profilePatch.services`); the route answers 422 when it refuses. */
+export type WrittenService = { id: string; title: string; description: string; actionLabel?: string; cta?: { to?: string }; i18n?: unknown; image: { src: ""; alt: string } };
+export async function finishBrandCard(businessId: string, pageId: string, body: unknown): Promise<WrittenService | null> {
+  const result = await ownerPost<{ ok: boolean; profilePatch?: { services?: WrittenService[] } }>(businessId, pageId, "/onboarding/brand/finish", body);
+  return result.ok ? result.profilePatch?.services?.[0] ?? null : null;
+}
+
+/** The menu's suggested add-on groups per section (POST .../menu/suggest); descriptions are not asked for here. */
+export type AddOnGroup = { id: string; title: { ar?: string; en?: string }; values: Array<{ ar?: string; en?: string }>; selection: "multi"; max: number };
+export type AddOnSuggestion = { categoryKey: string; group: AddOnGroup; applyTo: string[]; tooBig: string[]; needsPrice: true };
+export type MenuSuggestInput = { categories: Array<{ key: string; title: string; items: Array<{ key: string; name: string; hasDescription: boolean; optionsBytes: number; optionLabels: string[] }> }>; languages: Array<"ar" | "en"> };
+export async function suggestAddOns(businessId: string, pageId: string, body: MenuSuggestInput): Promise<AddOnSuggestion[]> {
+  const result = await ownerPost<{ refused: boolean; addOns?: AddOnSuggestion[] }>(businessId, pageId, "/onboarding/menu/suggest", { ...body, addOns: true, descriptions: false });
+  return result.refused ? [] : result.addOns ?? [];
+}
+
+/** The owner's own add-on names, checked by the menu finish route (names through the validators, never a model). */
+export type OwnAddOn = { categoryKey: string; title: string; names: string[]; items: Array<{ key: string; optionsBytes: number }> };
+export async function finishAddOns(businessId: string, pageId: string, addOns: OwnAddOn[]): Promise<Array<{ categoryKey: string; group: AddOnGroup; applyTo: string[]; tooBig: string[] }>> {
+  const result = await ownerPost<{ addOns?: Array<{ categoryKey: string; group: AddOnGroup; applyTo: string[]; tooBig: string[] }> }>(businessId, pageId, "/onboarding/menu/finish", { addOns, descriptions: [] });
+  return result.addOns ?? [];
+}
+
+/** Whether the plan includes ordering (the cart): the cart step exists only then. */
+export async function loadCartAccess(businessId: string): Promise<boolean> {
+  const plan = await ownerRequest<{ entitlements: { cart?: boolean } | null }>(ownerBusinessPath(businessId, "/plan-usage")).catch(() => null);
+  return plan?.entitlements?.cart === true;
+}
+
+export type OrderMode = "onsite" | "delivery" | "pickup";
+export async function loadOrderModes(businessId: string, pageId: string): Promise<OrderMode[]> {
+  const result = await ownerGet<{ orderModes: OrderMode[] }>(businessId, pageId, "/order-modes").catch(() => null);
+  return result?.orderModes ?? ["onsite", "delivery", "pickup"];
 }

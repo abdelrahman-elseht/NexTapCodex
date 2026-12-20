@@ -1,0 +1,55 @@
+// Owns the cart step's rules over the profile-view `orderCharges` (the page's tax, on-site service charge and delivery fee, the same
+// shape the live editor's order charges editor and the Worker's domain/order-charges.ts use): the form with its Egyptian defaults (14% tax, 12%
+// service charge when the owner wants one), reading the saved charges back, and writing the form for the order types the page offers.
+// Dine-in-only pages are never asked about delivery. Pure: no DOM, no network.
+import type { OrderCharges } from "@/workers/phase1-foundation/src/domain/order-charges";
+import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import type { OrderMode } from "./api";
+
+export const DEFAULT_TAX = 14;
+export const DEFAULT_SERVICE = 12;
+export type TaxChoice = "keep" | "edit" | "none";
+export type CartForm = { tax: TaxChoice; taxPercent: string; service: boolean; servicePercent: string; deliveryFee: string };
+
+export const defaultCart = (): CartForm => ({ tax: "keep", taxPercent: String(DEFAULT_TAX), service: false, servicePercent: String(DEFAULT_SERVICE), deliveryFee: "" });
+
+export function readCart(model: ProfileModel): CartForm {
+  const charges = model.orderCharges as OrderCharges | undefined;
+  if (!charges || !Object.keys(charges).length) return defaultCart();
+  const tax = [charges.onsite, charges.delivery, charges.pickup].map((mode) => mode?.taxPercent).find((value) => value !== undefined);
+  const service = charges.onsite?.servicePercent;
+  const fee = charges.delivery?.deliveryFeeMinor;
+  return { tax: tax === undefined ? "none" : tax === DEFAULT_TAX ? "keep" : "edit", taxPercent: String(tax ?? DEFAULT_TAX),
+    service: service !== undefined, servicePercent: String(service ?? DEFAULT_SERVICE), deliveryFee: fee === undefined ? "" : String(fee / 100) };
+}
+
+/** A percent in 0.01 to 100 with at most two decimals, as the Worker takes it; null when the text is not one. */
+const percentOf = (text: string): number | null => { const value = Number(text); return text.trim() !== "" && Number.isFinite(value) && value >= 0.01 && value <= 100 && Math.round(value * 100) === value * 100 ? value : null; };
+const feeOf = (text: string): number | null | undefined => { if (!text.trim()) return undefined; const value = Number(text); return Number.isFinite(value) && value > 0 && value <= 1_000_000 ? Math.round(value * 100) : null; };
+
+export type CartProblem = "tax" | "service" | "delivery";
+export function cartProblem(form: CartForm, modes: readonly OrderMode[]): CartProblem | null {
+  if (form.tax === "edit" && percentOf(form.taxPercent) === null) return "tax";
+  if (form.service && modes.includes("onsite") && percentOf(form.servicePercent) === null) return "service";
+  if (modes.includes("delivery") && feeOf(form.deliveryFee) === null) return "delivery";
+  return null;
+}
+
+/** The charges for the order types the page offers: tax on each of them, service on-site only, the fee on delivery only. */
+export function chargesOf(form: CartForm, modes: readonly OrderMode[]): OrderCharges {
+  const tax = form.tax === "none" ? undefined : form.tax === "keep" ? DEFAULT_TAX : percentOf(form.taxPercent) ?? undefined;
+  const service = form.service ? percentOf(form.servicePercent) ?? undefined : undefined;
+  const fee = feeOf(form.deliveryFee) ?? undefined;
+  const charges: OrderCharges = {};
+  if (modes.includes("onsite") && (tax !== undefined || service !== undefined)) charges.onsite = { ...(tax !== undefined ? { taxPercent: tax } : {}), ...(service !== undefined ? { servicePercent: service } : {}) };
+  if (modes.includes("delivery") && (tax !== undefined || fee !== undefined)) charges.delivery = { ...(tax !== undefined ? { taxPercent: tax } : {}), ...(fee !== undefined ? { deliveryFeeMinor: fee } : {}) };
+  if (modes.includes("pickup") && tax !== undefined) charges.pickup = { taxPercent: tax };
+  return charges;
+}
+
+/** The model with the form's charges; unchanged while the form has a problem. */
+export function writeCart(model: ProfileModel, form: CartForm, modes: readonly OrderMode[]): ProfileModel {
+  return cartProblem(form, modes) ? model : { ...model, orderCharges: chargesOf(form, modes) };
+}
+export const asksService = (modes: readonly OrderMode[]) => modes.includes("onsite");
+export const asksDelivery = (modes: readonly OrderMode[]) => modes.includes("delivery");

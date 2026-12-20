@@ -158,5 +158,5 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
     onDraftChangedRef.current?.();
   }, [conflict, applyDraft]);
 
-  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision };
+  return { draft, model, loading, loadError, status, notice, liveUrl, dismissNotice, conflict: conflict !== null, keepMine, takeLatest, publishing, publishIssue, reload: load, commit, publish, adoptDraftRevision, flush: () => queueRef.current };
 }

@@ -299,7 +299,9 @@ router.get(owner + "/preview", async (context) => {
     const showSecond = second !== null && context.req.query("lang") === second;
     const shown = showSecond ? translatedProfile(guest, second) : withoutTranslations(guest);
     if (second) shown.languageSwitchHref = showSecond ? "?view=customer#lang" : `?view=customer&lang=${second}#lang`;
-    return context.html(template.renderProfile(shown, { editor: !customer, catalog, siteTemplateId: presentation.siteTemplate ?? null }), 200, { "cache-control": "private, no-store" });
+    // ?template=<id>: the same draft in another page style, for the setup wizard's style cards and full-screen preview; nothing is saved.
+    const styled = siteTemplates.find((entry) => entry.id === context.req.query("template"))?.id;
+    return context.html(template.renderProfile(shown, { editor: !customer, catalog, siteTemplateId: styled ?? presentation.siteTemplate ?? null }), 200, { "cache-control": "private, no-store" });
   } catch {
     return context.json({ error: "invalid_profile_view" }, 422);
   }
