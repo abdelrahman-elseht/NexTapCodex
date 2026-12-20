@@ -5,7 +5,7 @@ import { Input } from "@/apps/shared/components/ui/input";
 import { Button } from "@/apps/shared/components/ui/button";
 import type { FieldStatus } from "./types";
 
-const LOOK: Record<FieldStatus, { input: string; tag: string }> = {
+export const LOOK: Record<FieldStatus, { input: string; tag: string }> = {
   ok: { input: "border border-input bg-background", tag: "bg-green-50 text-green-800" },
   unsure: { input: "border-2 border-red-600 bg-red-50", tag: "bg-red-50 text-red-800" },
   empty: { input: "border-2 border-dashed border-yellow-600 bg-yellow-50", tag: "bg-yellow-100 text-yellow-900" },

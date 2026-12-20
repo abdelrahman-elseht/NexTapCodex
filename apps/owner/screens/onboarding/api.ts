@@ -2,14 +2,15 @@
 // Excludes the draft (live-editor/use-profile-draft.ts), the template choice (apps/owner/api.ts chooseOwnerTemplate) and publishing.
 import { ownerBusinessPath, ownerGet, ownerPost, ownerPut, ownerRequest } from "@/apps/owner/api";
 import { makeAiReadingCopy } from "@/workers/phase1-foundation/src/browser-media/ai-reading-copy";
-import { normalizeProgress, type BrandSuggestion, type FieldStatuses, type ProfileReading, type Progress, type ReadingImage, type Step } from "./types";
+import { normalizeProgress, STEPS, type BrandSuggestion, type FieldStatuses, type ProfileReading, type Progress, type ReadingImage, type Step } from "./types";
 
 export async function getProgress(businessId: string, pageId: string): Promise<Progress> {
   return normalizeProgress(await ownerGet<Partial<Progress>>(businessId, pageId, "/onboarding/progress"));
 }
 
 export function putProgress(businessId: string, pageId: string, body: { step: Step; fields: FieldStatuses; skipped: string[] }): Promise<unknown> {
-  return ownerPut(businessId, pageId, "/onboarding/progress", body);
+  // the Worker refuses more entries than there are steps; a skipped list is a set of steps, so it never has more
+  return ownerPut(businessId, pageId, "/onboarding/progress", { ...body, skipped: [...new Set(body.skipped)].slice(0, STEPS.length) });
 }
 
 /** The owner's own name (shown in greetings); discovery returns it as `displayName`. */
@@ -87,6 +88,12 @@ export async function finishAddOns(businessId: string, pageId: string, addOns: O
 export async function loadCartAccess(businessId: string): Promise<boolean> {
   const plan = await ownerRequest<{ entitlements: { cart?: boolean } | null }>(ownerBusinessPath(businessId, "/plan-usage")).catch(() => null);
   return plan?.entitlements?.cart === true;
+}
+
+/** Whether the plan includes visitor Wi-Fi: the Wi-Fi quick action is offered only then (the Worker's own Wi-Fi save refuses a plan without it). */
+export async function loadWifiEntitled(businessId: string, pageId: string): Promise<boolean> {
+  const network = await ownerGet<{ entitled?: boolean }>(businessId, pageId, "/wifi-network").catch(() => null);
+  return network?.entitled === true;
 }
 
 export type OrderMode = "onsite" | "delivery" | "pickup";

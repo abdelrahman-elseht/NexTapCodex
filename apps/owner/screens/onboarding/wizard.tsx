@@ -28,6 +28,7 @@ import { QuickStep } from "./steps/quick";
 import { ServicesStep } from "./steps/services";
 import { WelcomeStep, type Uploads } from "./steps/welcome";
 import { styleOrder } from "./template-cards";
+import { readWifi, writeWifi } from "./wifi";
 import { StylePreview } from "./template-preview";
 import { TopBar } from "./top-bar";
 import { stepperSteps, type Onboarding } from "./use-onboarding";
@@ -127,10 +128,11 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
         onToggleLocale={() => setLocale(locale === "ar" ? "en" : "ar")} brand={brand} />
       <main className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3 pt-3.5">
         {step === "welcome" && <WelcomeStep t={t} name={ob.personName} onName={ob.setPersonName} uploads={uploads} />}
-        {step === "page" && <PageStep t={t} locale={locale} values={values} fields={ob.fields} aiFilled={ob.aiFilled} personName={ob.personName} foundByAi={ob.aiFilled.size > 0} templateId={ob.activeTemplate}
-          logoUrl={imageUrl(ctx, model.logo.mediaAssetId ? model.logo : null)} coverUrl={imageUrl(ctx, model.cover.mediaAssetId ? model.cover : null)} target={target} nonce={preview.nonce}
-          suggested={ob.suggested} closest={ob.suggestion?.templateChoice?.closest ?? null} picked={ob.picked} fixed={ob.chosenTemplate} onEdit={ob.editField} onConfirm={ob.confirmField} onPick={ob.setPicked} onPreview={setPreviewId} />}
-        {step === "quick" && <QuickStep t={t} values={values} fields={ob.fields} aiFilled={ob.aiFilled} extras={extras} onEdit={ob.editField} onConfirm={ob.confirmField}
+        {step === "page" && <PageStep t={t} locale={locale} model={model} values={values} fields={ob.fields} aiFilled={ob.aiFilled} personName={ob.personName} foundByAi={ob.aiFilled.size > 0} hoursHint={ob.hoursHint}
+          templateId={ob.activeTemplate} target={target} nonce={preview.nonce} ready={preview.ready} suggested={ob.suggested} closest={ob.suggestion?.templateChoice?.closest ?? null} picked={ob.picked} fixed={ob.chosenTemplate}
+          onEdit={ob.editField} onConfirm={ob.confirmField} onHours={ob.editHours} onModel={ob.update} onPick={ob.setPicked} onPreview={setPreviewId} />}
+        {step === "quick" && <QuickStep t={t} values={values} fields={ob.fields} aiFilled={ob.aiFilled} extras={extras} wifi={ob.wifiEntitled ? readWifi(model) : null}
+          onWifi={(form) => ob.update((current) => writeWifi(current, form))} onEdit={ob.editField} onConfirm={ob.confirmField}
           onExtras={(next) => { setExtras(next); ob.update((current) => writeExtras(current, next)); }} />}
         {step === "services" && <ServicesStep t={t} locale={locale} model={model} options={ob.suggestion?.serviceOptions ?? []} writing={services.writing} failed={services.failed}
           onTick={(option) => void services.tick(option)} onAdd={() => void services.addCustom()} onChange={services.change} onRemove={services.remove} />}

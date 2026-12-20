@@ -44,11 +44,11 @@ export interface ToneCopy {
 export interface BrandCopy { options: ToneCopy[] }
 
 /** The business facts the vision text model reads from one social screenshot, logo, photo or owner text, strings as printed (the parser keeps only these keys). Never a guess. */
-export type RawProfileFieldId = "nameAr" | "nameEn" | "tagline" | "area" | "phone" | "whatsapp" | "address" | "hours";
+export type RawProfileFieldId = "nameAr" | "nameEn" | "area" | "phone" | "whatsapp" | "address" | "hours";
 export type RawProfileFields = Partial<Record<RawProfileFieldId, string>>;
 
 export interface VisionTextModel {
-  /** The business's own name, tagline, area, phone, WhatsApp, address and hours exactly as printed in ONE image or ONE owner text (strict JSON, only what is shown; nothing is looked up or invented). */
+  /** The business's own name, area, phone, WhatsApp, address and hours exactly as printed in ONE image or ONE owner text (strict JSON, only what is shown; nothing is looked up or invented). */
   readProfileFields(source: { image: { bytes: ArrayBuffer; mimeType: string } } | { text: string }, options: { batch: boolean }): Promise<RawProfileFields>;
   /** Rows of one menu page photo (only photos the decision model passed as readable with prices). Fixed JSON, no tools. */
   extractMenuRows(image: { bytes: ArrayBuffer; mimeType: string }, options: { batch: boolean }): Promise<RawMenuRow[]>;

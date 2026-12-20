@@ -1,5 +1,7 @@
 // Owns the onboarding wizard's shared types: steps, field keys and statuses, and the Worker's progress and reading shapes.
 // Excludes requests (api.ts) and the pure field rules (fields.ts).
+import type { AboutOption } from "./about";
+
 export type Locale = "en" | "ar";
 
 export const STEPS = ["welcome", "page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers", "cart", "final_check", "publish", "done"] as const;
@@ -21,13 +23,13 @@ export type StepperStep = (typeof GROUPS)[number]["steps"][number];
 export const CHECKPOINTS = ["home_check", "catalog_check", "final_check"] as const satisfies readonly Step[];
 export const isCheckpoint = (step: Step): boolean => (CHECKPOINTS as readonly Step[]).includes(step);
 
-export const FIELD_KEYS = ["nameAr", "nameEn", "tagline", "area", "phone", "whatsapp", "address", "hours", "logo", "cover"] as const;
+export const FIELD_KEYS = ["nameAr", "nameEn", "area", "phone", "whatsapp", "address", "hours", "logo", "cover"] as const;
 export type FieldKey = (typeof FIELD_KEYS)[number];
 export type FieldStatus = "ok" | "unsure" | "empty";
 export type FieldStatuses = Record<FieldKey, FieldStatus>;
 
 /** The text fields the owner types in (the number box covers both phone and whatsapp). */
-export type TextFieldKey = "nameAr" | "nameEn" | "tagline" | "area" | "hours" | "phone" | "whatsapp" | "address";
+export type TextFieldKey = "nameAr" | "nameEn" | "area" | "hours" | "phone" | "whatsapp" | "address";
 
 export type Progress = {
   step: Step;
@@ -42,7 +44,7 @@ export type Progress = {
 /** One field of POST .../onboarding/profile: where it came from is the screenshot's index. */
 export type ReadField = { value: string; status: "ok" | "unsure"; source: { imageIndex: number } | null };
 export type ProfileReading = {
-  fields: Partial<Record<"nameAr" | "nameEn" | "tagline" | "area" | "phone" | "whatsapp" | "address" | "hours", ReadField>>;
+  fields: Partial<Record<"nameAr" | "nameEn" | "area" | "phone" | "whatsapp" | "address" | "hours", ReadField>>;
   logoCandidate: { imageIndex: number } | null;
   coverCandidate: { imageIndex: number } | null;
   /** Screenshots the Worker could not use, and why. */
@@ -59,6 +61,8 @@ export type BrandSuggestion = {
   contact?: "whatsapp" | "call" | null;
   languageChoice?: { primary: "ar" | "en"; second: "ar" | "en" | null; set: boolean };
   serviceOptions?: ServiceOption[];
+  /** The About the brand assistant wrote, one per voice (the decided `tone` first when it wrote one), the second language in `i18n`. */
+  aboutOptions?: AboutOption[];
 };
 
 /** A photo sent to the AI: a JPEG reading copy, never stored. */
@@ -75,7 +79,8 @@ export function emptyStatuses(): FieldStatuses {
 export function normalizeProgress(raw: Partial<Progress> | null | undefined): Progress {
   return {
     step: currentStep(raw?.step) ?? "welcome",
-    fields: { ...emptyStatuses(), ...(raw?.fields ?? {}) },
+    // a key this build has no field for (the retired tagline) is dropped, never carried back to the Worker
+    fields: { ...emptyStatuses(), ...Object.fromEntries(Object.entries(raw?.fields ?? {}).filter(([key]) => (FIELD_KEYS as readonly string[]).includes(key))) },
     skipped: Array.isArray(raw?.skipped) ? [...new Set(raw!.skipped.flatMap((item) => currentStep(item) ?? []))] : [],
     aiAvailable: raw?.aiAvailable === true,
     completedAt: raw?.completedAt ?? null,

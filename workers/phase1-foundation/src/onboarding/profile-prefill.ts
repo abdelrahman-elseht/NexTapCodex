@@ -1,5 +1,5 @@
 // Owns the AI prefill of the owner wizard's page step (owner decisions 2026-12-20): from the owner's social-media screenshots, logo, cover photo and pasted
-// text, it fills the page's name (Arabic and English), tagline, area, phone, WhatsApp, address and hours, each with a status, and names which photo looks like the logo
+// text, it fills the page's name (Arabic and English), area, phone, WhatsApp, address and hours, each with a status, and names which photo looks like the logo
 // and which like the cover. Order of work: 1) the decision model's guard on every image and every text, and what each image is, before anything is read (a confident bad
 // answer refuses everything, an unsure one does not); 2) the vision text model (GLM) only READS the free text of each image or text into a fixed JSON shape, one source at a time
 // so every value keeps its source; 3) the decision model (d1) checks every read value against its own source with closed questions (is this the business's phone? is it clearly
@@ -12,7 +12,7 @@ import { guardQuestion } from "./brand";
 import { IMAGE_KIND_GATE } from "./menu";
 import type { RawProfileFieldId, RawProfileFields, VisionTextModel } from "./models";
 
-export const PREFILL_FIELDS: readonly RawProfileFieldId[] = ["nameAr", "nameEn", "tagline", "area", "phone", "whatsapp", "address", "hours"];
+export const PREFILL_FIELDS: readonly RawProfileFieldId[] = ["nameAr", "nameEn", "area", "phone", "whatsapp", "address", "hours"];
 /** The owner must confirm a number, whatever the models say. */
 const ALWAYS_UNSURE: ReadonlySet<RawProfileFieldId> = new Set(["phone", "whatsapp"]);
 export const MAX_PREFILL_TEXTS = 3;
@@ -36,7 +36,7 @@ const kindQuestion: ClosedQuestion = { id: "kind", prompt: "What is this image?"
   { id: "other", label: "something else" }] };
 
 const WHAT: Record<RawProfileFieldId, string> = { nameAr: "the business's own name, written in Arabic", nameEn: "the business's own name, written in English",
-  tagline: "the business's own short slogan or bio line", area: "the neighbourhood or city where the business is", phone: "a phone number of this business for calls",
+  area: "the neighbourhood or city where the business is", phone: "a phone number of this business for calls",
   whatsapp: "a WhatsApp number of this business", address: "the street address of this business", hours: "the opening hours of this business" };
 const choice = (id: string, prompt: string, options: Array<[string, string]>): ClosedQuestion => ({ id, prompt, options: options.map(([option, label]) => ({ id: option, label })) });
 const fitQuestion = (field: RawProfileFieldId, value: string) => choice(`${field}:fit`, `Is ${JSON.stringify(value)} ${WHAT[field]}, as this content shows it?`, [["yes", "yes"], ["no", "no"], ["unclear", "not sure"]]);

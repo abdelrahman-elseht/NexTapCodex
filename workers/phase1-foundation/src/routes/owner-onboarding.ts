@@ -1,6 +1,6 @@
 // Owns the owner app's AI onboarding routes (tiers 3 and 4): the menu reader (menu pages as photos, or a PDF's text, into rows with options
 // for the existing CSV importer, nothing saved), the menu suggestions (add-ons per section, descriptions) and the owner's picks on them, the later
-// product-photo matching against the saved catalog (services, branches and gallery too), the wizard's profile prefill (page step: name, tagline, area, phone, address and hours read from screenshots, logo and cover; nothing saved), and the brand assistant (page fields for the About, buttons and service cards, templates, palettes,
+// product-photo matching against the saved catalog (services, branches and gallery too), the wizard's profile prefill (page step: name, area, phone, address and hours read from screenshots, logo and cover; nothing saved), and the brand assistant (page fields for the About, buttons and service cards, templates, palettes,
 // order types and the Wi-Fi quick action as suggestions checked by the page's validators, nothing applied). The wizard's own state (name, progress) is in owner-onboarding-wizard.ts, mounted here. Excludes the pipelines (src/onboarding) and saving (the importer and page editor).
 import { Hono } from "hono";
 import { z } from "zod";
@@ -147,7 +147,7 @@ router.post(owner + "/brand", async (context) => {
   }
 });
 
-/** The wizard's page step: the page's name, tagline, area, phone, WhatsApp, address and hours read from social screenshots, a logo, a cover photo and pasted text, each `ok` or `unsure` with the image it came from,
+/** The wizard's page step: the page's name, area, phone, WhatsApp, address and hours read from social screenshots, a logo, a cover photo and pasted text, each `ok` or `unsure` with the image it came from,
  * and which photo looks like the logo and the cover. Phone and WhatsApp are always unsure. Saves nothing; 422 `{ refused: true, reason }` when the guard refuses an input. */
 router.post(owner + "/profile", async (context) => {
   const denied = await authorizeOwnerRoute(context, "page:edit");

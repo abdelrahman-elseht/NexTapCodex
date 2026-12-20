@@ -36,18 +36,25 @@ describe("wizard fields in the draft", () => {
     expect(readField(model, "nameEn")).toBe("Cafe");
   });
 
-  it("writes the tagline, area, number, hours and address where the page shows them", () => {
-    let model = writeField(fresh(), "tagline", "قهوة مختصة");
-    model = writeField(model, "area", "الزمالك");
+  it("writes the area, number, hours and address where the page shows them, and never touches the About heading", () => {
+    let model = writeField(fresh(), "area", "الزمالك");
     model = writeField(model, "phone", "01000000000");
     model = writeField(model, "hours", "كل يوم ٨ص – ١٢م");
     model = writeField(model, "address", "١ شارع النيل");
-    expect(model.about.heading).toBe("قهوة مختصة");
+    expect(model.about.heading).toBe("");
     expect(model.location).toBe("الزمالك");
     expect(model.contact.phone).toBe("01000000000");
     expect(readField(writeField(model, "whatsapp", "01011111111"), "whatsapp")).toBe("01011111111");
     expect(writeField(model, "whatsapp", "01011111111").contact.phone).toBe("01000000000");
-    expect(model.openingHours).toEqual([{ day: "", hours: "كل يوم ٨ص – ١٢م" }]);
+    // hours become the week the page works "Open now" out from, with a row per day
+    expect(model.openingWeek?.intervals).toHaveLength(7);
+    expect(model.openingWeek?.intervals[0]).toMatchObject({ startMinute: 480, endMinute: 0, allDay: false });
+    expect(model.openingHours).toHaveLength(7);
+    expect(model.openingHours[0]).toEqual({ day: "الاثنين", hours: "08:00–00:00" });
+    expect(writeField(model, "hours", "text it cannot read").openingWeek).toEqual(model.openingWeek);
+    const cleared = writeField(model, "hours", "");
+    expect(cleared.openingHours).toEqual([]);
+    expect(cleared.openingWeek).toBeUndefined();
     expect(model.actions.directions).toContain("https://www.google.com/maps/search/?api=1&query=");
     expect(readField(model, "address")).toBe("١ شارع النيل");
     expect(readField(writeField(model, "address", "https://maps.app.goo.gl/x"), "address")).toBe("https://maps.app.goo.gl/x");
@@ -81,25 +88,38 @@ describe("AI reading", () => {
     const outcome = applyReading(owner, fields, reading({
       nameAr: { value: "من الصور", status: "ok", source: { imageIndex: 0 } },
       nameEn: { value: "Griffin", status: "ok", source: { imageIndex: 0 } },
-      tagline: { value: "قهوة", status: "unsure", source: null },
+      area: { value: "الزمالك", status: "unsure", source: null },
       whatsapp: { value: "01012345678", status: "ok", source: { imageIndex: 1 } },
-      hours: { value: "كل يوم", status: "unsure", source: null },
+      hours: { value: "من 10 الصبح لـ 2 بالليل", status: "ok", source: null },
     }));
     expect(readField(outcome.model, "nameAr")).toBe("اسمي");
-    expect(outcome.fields).toMatchObject({ nameAr: "ok", nameEn: "ok", tagline: "unsure", phone: "unsure", whatsapp: "unsure", hours: "unsure", area: "empty", address: "empty" });
+    expect(outcome.fields).toMatchObject({ nameAr: "ok", nameEn: "ok", area: "unsure", phone: "unsure", whatsapp: "unsure", hours: "unsure", address: "empty" });
+    // the read hours become the week, red until the owner confirms them
+    expect(outcome.model.openingWeek?.intervals[0]).toMatchObject({ startMinute: 600, endMinute: 120 });
+    expect(outcome.hoursHint).toBe("");
     expect(outcome.model.contact.whatsapp).toBe("01012345678");
+  });
+
+  it("hours text it cannot read is a hint: the week stays empty and the field stays empty", () => {
+    const outcome = applyReading(fresh(), emptyStatuses(), reading({ hours: { value: "open late on match days", status: "ok", source: null } }));
+    expect(outcome.hoursHint).toBe("open late on match days");
+    expect(outcome.fields.hours).toBe("empty");
+    expect(outcome.model.openingWeek).toBeUndefined();
+    expect(outcome.model.openingHours).toEqual([]);
   });
 
   it("clears every red field's value and status, and leaves the confirmed ones", () => {
     const outcome = applyReading(fresh(), emptyStatuses(), reading({
-      nameAr: { value: "كافيه", status: "ok", source: null }, tagline: { value: "قهوة", status: "unsure", source: null }, phone: { value: "010", status: "ok", source: null },
+      nameAr: { value: "كافيه", status: "ok", source: null }, area: { value: "الزمالك", status: "unsure", source: null }, phone: { value: "010", status: "ok", source: null },
+      hours: { value: "10 AM - 12 AM", status: "ok", source: null },
     }));
     // a number printed once fills both boxes, each red until confirmed
-    expect(allRedKeys(outcome.fields)).toEqual(["tagline", "phone", "whatsapp"]);
+    expect(allRedKeys(outcome.fields)).toEqual(["area", "hours", "phone", "whatsapp"]);
     const cleared = clearRedFields(outcome.model, outcome.fields);
     expect(allRedKeys(cleared.fields)).toEqual([]);
-    expect(cleared.fields).toMatchObject({ tagline: "empty", phone: "empty", whatsapp: "empty", nameAr: "ok" });
-    expect(cleared.model.about.heading).toBe("");
+    expect(cleared.fields).toMatchObject({ area: "empty", hours: "empty", phone: "empty", whatsapp: "empty", nameAr: "ok" });
+    expect(cleared.model.location).toBe("");
+    expect(cleared.model.openingWeek).toBeUndefined();
     expect(cleared.model.contact).toMatchObject({ phone: "", whatsapp: "" });
     expect(cleared.model.businessName).toBe("كافيه");
     expect(contactMinimumMet(cleared.model)).toBe(false);

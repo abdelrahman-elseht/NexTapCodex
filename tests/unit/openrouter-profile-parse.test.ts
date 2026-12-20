@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseProfileFields, phoneNumber } from "../../workers/phase1-foundation/src/bot/openrouter-parse";
-// Covers the profile reader's parser (bot/openrouter-parse.ts): only the eight fixed fields, names in their own script, phones as plain digits, everything cut to its limit.
+// Covers the profile reader's parser (bot/openrouter-parse.ts): only the seven fixed fields (no tagline), names in their own script, phones as plain digits, everything cut to its limit.
 
 describe("profile field parser", () => {
   it("keeps the fixed fields only, with names in their own script", () => {
     expect(parseProfileFields({ nameAr: "كافيه النيل", nameEn: "Nile Cafe", tagline: "  Coffee   and calm ", area: "Zamalek", address: "12 Nile St", hours: "9am-11pm", website: "https://x.test", rating: 5 }))
-      .toEqual({ nameAr: "كافيه النيل", nameEn: "Nile Cafe", tagline: "Coffee and calm", area: "Zamalek", address: "12 Nile St", hours: "9am-11pm" });
-    expect(parseProfileFields({ nameAr: "Nile Cafe", nameEn: "كافيه", tagline: 5, area: "", phone: "none" })).toEqual({});
+      .toEqual({ nameAr: "كافيه النيل", nameEn: "Nile Cafe", area: "Zamalek", address: "12 Nile St", hours: "9am-11pm" });
+    expect(parseProfileFields({ nameAr: "Nile Cafe", nameEn: "كافيه", tagline: "Coffee and calm", area: "", phone: "none" })).toEqual({});
     expect(parseProfileFields("garbage")).toEqual({});
     expect(parseProfileFields(null)).toEqual({});
   });
@@ -21,6 +21,6 @@ describe("profile field parser", () => {
   });
 
   it("cuts long values to their limits", () => {
-    expect(parseProfileFields({ tagline: "x".repeat(500), hours: "y".repeat(500) })).toMatchObject({ tagline: "x".repeat(120), hours: "y".repeat(160) });
+    expect(parseProfileFields({ area: "x".repeat(500), hours: "y".repeat(500) })).toMatchObject({ area: "x".repeat(80), hours: "y".repeat(160) });
   });
 });

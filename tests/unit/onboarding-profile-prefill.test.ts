@@ -42,9 +42,9 @@ describe("profile prefill", () => {
   it("reads each image, checks every value against its image, and gates ok at 0.85", async () => {
     const fake = models({
       kind: { logo: answer("kind", ["logo", 0.9]), shop: answer("kind", ["place", 0.8], ["food", 0.1]), insta: answer("kind", ["social", 0.9]) },
-      read: { insta: { nameEn: "Nile Cafe", nameAr: "كافيه النيل", tagline: "Coffee and calm", phone: "+20 100 123 4567", address: "12 Nile St" }, logo: { nameEn: "Nile Cafe" } },
+      read: { insta: { nameEn: "Nile Cafe", nameAr: "كافيه النيل", area: "Zamalek", phone: "+20 100 123 4567", address: "12 Nile St" }, logo: { nameEn: "Nile Cafe" } },
       checks: { insta: {
-        "tagline:read": answer("tagline:read", ["yes", 0.6], ["partly", 0.3]), // below the gate: unsure
+        "area:read": answer("area:read", ["yes", 0.6], ["partly", 0.3]), // below the gate: unsure
         "address:fit": answer("address:fit", ["no", 0.95]), // d1 is sure it is not the address: not offered
         "phone:fit": answer("phone:fit", ["yes", 0.99]), "phone:read": answer("phone:read", ["yes", 0.99]),
       } } });
@@ -54,7 +54,7 @@ describe("profile prefill", () => {
     expect(result.fields).toEqual({
       nameEn: { value: "Nile Cafe", status: "ok", source: { imageIndex: 0 } }, // the logo and the screenshot agree; the better-checked one wins
       nameAr: { value: "كافيه النيل", status: "ok", source: { imageIndex: 2 } },
-      tagline: { value: "Coffee and calm", status: "unsure", source: { imageIndex: 2 } },
+      area: { value: "Zamalek", status: "unsure", source: { imageIndex: 2 } },
       phone: { value: "+201001234567", status: "unsure", source: { imageIndex: 2 } }, // always unsure
     });
     expect(result.logoCandidate).toEqual({ imageIndex: 0 });

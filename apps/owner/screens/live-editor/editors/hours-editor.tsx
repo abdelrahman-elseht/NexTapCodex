@@ -22,7 +22,7 @@ function overnightNote(locale: Locale, start: string, end: string): string {
   return end < start ? pick(locale, "Closes after midnight", "يغلق بعد منتصف الليل") : "";
 }
 
-function TimePair({ locale, label, start, end, onChange }: { locale: Locale; label: string; start: string; end: string; onChange: (patch: { start?: string; end?: string }) => void }) {
+export function TimePair({ locale, label, start, end, onChange }: { locale: Locale; label: string; start: string; end: string; onChange: (patch: { start?: string; end?: string }) => void }) {
   const note = overnightNote(locale, start, end);
   return (
     <div className="grid gap-1">

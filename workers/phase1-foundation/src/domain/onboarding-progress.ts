@@ -8,7 +8,7 @@ import { tierHasFeature } from "./entitlements";
 export const ONBOARDING_STEPS = ["welcome", "page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers", "cart", "final_check", "publish", "done"] as const;
 /** Step names an earlier build of the wizard stored (the photos moved onto the welcome step, `contact` became the quick actions): read as their successors. */
 const RENAMED_STEPS: Readonly<Record<string, OnboardingStep>> = { photos: "welcome", contact: "quick" };
-export const ONBOARDING_FIELDS = ["nameAr", "nameEn", "tagline", "area", "phone", "whatsapp", "address", "hours", "logo", "cover"] as const;
+export const ONBOARDING_FIELDS = ["nameAr", "nameEn", "area", "phone", "whatsapp", "address", "hours", "logo", "cover"] as const;
 export const FIELD_STATUSES = ["ok", "unsure", "empty"] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 export type OnboardingField = (typeof ONBOARDING_FIELDS)[number];

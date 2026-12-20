@@ -21,6 +21,8 @@ import { MediaStep } from "@/apps/owner/screens/onboarding/steps/media";
 import { MenuStep } from "@/apps/owner/screens/onboarding/steps/menu";
 import { OffersStep } from "@/apps/owner/screens/onboarding/steps/offers";
 import { OptionsStep } from "@/apps/owner/screens/onboarding/steps/options";
+import { everyDay, withWeek } from "@/apps/owner/screens/onboarding/hours-week";
+import { HoursField } from "@/apps/owner/screens/onboarding/steps/hours-field";
 import { PageStep } from "@/apps/owner/screens/onboarding/steps/page";
 import { PublishStep } from "@/apps/owner/screens/onboarding/steps/publish";
 import { QuickStep } from "@/apps/owner/screens/onboarding/steps/quick";
@@ -34,10 +36,10 @@ import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-
 const noop = () => undefined;
 const locales: Locale[] = ["ar", "en"];
 const render = (node: React.ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
-const values: Record<TextFieldKey, string> = { nameAr: "جريفين كافيه", nameEn: "Griffin Café", tagline: "قهوة مختصة", area: "", phone: "01000000000", whatsapp: "01000000000", address: "", hours: "" };
+const values: Record<TextFieldKey, string> = { nameAr: "جريفين كافيه", nameEn: "Griffin Café", area: "", phone: "01000000000", whatsapp: "01000000000", address: "", hours: "" };
 const target = { businessId: "b1", pageId: "p1" };
 const serviceOptions: ServiceOption[] = [{ id: "events", en: "Events", ar: "مناسبات", source: "detected" }, { id: "catering", en: "Catering", ar: "تموين", source: "suggested" }];
-const fields = (change: Partial<FieldStatuses> = {}): FieldStatuses => ({ ...emptyStatuses(), nameAr: "ok", nameEn: "ok", tagline: "unsure", phone: "unsure", whatsapp: "unsure", ...change });
+const fields = (change: Partial<FieldStatuses> = {}): FieldStatuses => ({ ...emptyStatuses(), nameAr: "ok", nameEn: "ok", phone: "unsure", whatsapp: "unsure", ...change });
 const model = () => normalizeProfileModel({ businessName: "Cafe", language: "ar" }, "rtl");
 const base: Omit<FooterInput, "t" | "step"> = {
   steps: visibleSteps(true, true), name: "Mona", reading: false, pageReds: 0, quickReds: 0, templateReady: true, templateChosen: false, cartBad: false, basicsMet: true, busy: false,
@@ -45,6 +47,10 @@ const base: Omit<FooterInput, "t" | "step"> = {
 const uploads = (change: Partial<Uploads> = {}): Uploads => ({
   ai: true, reading: false, phase: "idle", menuPhase: "idle", social: [], menu: [], logo: null, cover: null,
   onSocial: noop, onMenu: noop, onRemoveSocial: noop, onRemoveMenu: noop, onLogo: noop, onCover: noop, onClear: noop, ...change,
+});
+const pageProps = (locale: Locale): React.ComponentProps<typeof PageStep> => ({
+  t: copyFor(locale), locale, model: model(), values, fields: fields(), aiFilled: new Set<TextFieldKey>(), personName: "Mona", foundByAi: false, hoursHint: "", templateId: "olive", target, nonce: 1, ready: true,
+  suggested: [], closest: null, picked: null, fixed: null, onEdit: noop, onConfirm: noop, onHours: noop, onModel: noop, onPick: noop, onPreview: noop,
 });
 const FORBIDDEN = [/set by the NexTap team/i, /written by the team/i, /locked/i, /الفريق/, /مقفول/, /team when your account/i];
 
@@ -57,9 +63,9 @@ describe("wizard steps render in Arabic and English", () => {
     const withService = normalizeProfileModel({ businessName: "Cafe", language: "ar", services: [cardFor(serviceOptions[0]!, "ar")] }, "rtl");
     const html = [
       render(<WelcomeStep t={t} name="Mona" onName={noop} uploads={uploads()} />),
-      render(<PageStep t={t} locale={locale} values={values} fields={fields()} aiFilled={new Set<TextFieldKey>(["nameAr"])} personName="Mona" foundByAi templateId="olive" logoUrl="" coverUrl=""
-        target={target} nonce={1} suggested={["olive", "ember", "freshprep"]} closest="olive" picked={null} fixed={null} onEdit={noop} onConfirm={noop} onPick={noop} onPreview={noop} />),
-      render(<QuickStep t={t} values={values} fields={fields()} aiFilled={new Set()} extras={{ mobiles: [], landlines: [], extraWhatsapp: [], instapay: [], vodafone: "", links: [] }} onExtras={noop} onEdit={noop} onConfirm={noop} />),
+      render(<PageStep t={t} locale={locale} model={model()} values={values} fields={fields()} aiFilled={new Set<TextFieldKey>(["nameAr"])} personName="Mona" foundByAi hoursHint="" templateId="olive"
+        target={target} nonce={1} ready suggested={["olive", "ember", "freshprep"]} closest="olive" picked={null} fixed={null} onEdit={noop} onConfirm={noop} onHours={noop} onModel={noop} onPick={noop} onPreview={noop} />),
+      render(<QuickStep t={t} values={values} fields={fields()} aiFilled={new Set()} extras={{ instapay: [], vodafone: "", links: [] }} wifi={{ ssid: "", password: "" }} onWifi={noop} onExtras={noop} onEdit={noop} onConfirm={noop} />),
       render(<ServicesStep t={t} locale={locale} model={withService} options={serviceOptions} writing={new Set()} failed={new Set()} onTick={noop} onAdd={noop} onChange={noop} onRemove={noop} />),
       render(<Checkpoint t={t} kind="home" target={target} nonce={1} ready hasItems />),
       render(<MenuStep t={t} ctx={ctx} aiAvailable onSaved={noop} />),
@@ -209,17 +215,73 @@ describe("field statuses", () => {
     expect(html).not.toContain(">تمام<");
   });
   it("the page step shows each field by its status", () => {
-    const t = copyFor("ar");
-    const html = render(<PageStep t={t} locale="ar" values={values} fields={fields({ area: "empty", tagline: "unsure" })} aiFilled={new Set()} personName="" foundByAi={false} templateId={null}
-      logoUrl="" coverUrl="" target={target} nonce={0} suggested={[]} closest={null} picked={null} fixed={null} onEdit={noop} onConfirm={noop} onPick={noop} onPreview={noop} />);
-    // name in Arabic and English are ok, the tagline is red, the area and the opening hours are empty
+    const html = render(<PageStep {...pageProps("ar")} fields={fields({ area: "unsure" })} />);
+    // name in Arabic and English are ok, the area is red, the opening hours are empty
     expect(html.match(/data-field-status="unsure"/g)).toHaveLength(1);
-    expect(html.match(/data-field-status="empty"/g)).toHaveLength(2);
+    expect(html.match(/data-field-status="empty"/g)).toHaveLength(1);
     expect(html.match(/data-field-status="ok"/g)).toHaveLength(2);
+  });
+  it("the page step has no tagline, shows the top of the real page, the hours editor and the About section", () => {
+    for (const locale of locales) {
+      const t = copyFor(locale);
+      const html = render(<PageStep {...pageProps(locale)} />);
+      expect(JSON.stringify(t.page.fields)).not.toMatch(/tagline|جملة تعريفية/i);
+      expect(html).toContain('data-testid="hero-preview"');
+      expect(html).toContain("/preview?view=customer&amp;template=olive");
+      expect(html).toContain('data-field="hours"');
+      expect(html.match(/data-day=/g)).toHaveLength(7);
+      expect(html).toContain(t.page.hours.sameEveryDay);
+      expect(html).toContain('data-field="about"');
+      expect(html).toContain(t.page.about.heading);
+      expect(html).not.toContain("header-preview");
+    }
+  });
+  it("an empty About reads as empty and the owner's text shows as written", () => {
+    const t = copyFor("ar");
+    expect(render(<PageStep {...pageProps("ar")} />)).toContain(t.page.tags.empty);
+    const written = normalizeProfileModel({ businessName: "Cafe", language: "ar", about: { heading: "قصتنا", body: "بدأنا سنة ٢٠٢٠." } }, "rtl");
+    const html = render(<PageStep {...pageProps("ar")} model={written} fields={fields({ area: "ok" })} />);
+    expect(html).toContain("قصتنا");
+    expect(html).toContain("بدأنا سنة ٢٠٢٠.");
+    expect(html).not.toContain("border-2 border-dashed border-yellow-600 bg-yellow-50\" id=\"ob-about-body");
+  });
+  it("shows the hours by their status, the AI's read text as a red hint, and a confirm button for a week read from photos", () => {
+    const t = copyFor("en");
+    const week = withWeek(model(), everyDay({ start: "10:00", end: "00:00" }));
+    const hours = (props: Partial<React.ComponentProps<typeof HoursField>>) => render(<HoursField t={t} locale="en" model={model()} status="empty" hint="" onEdit={noop} onConfirm={noop} {...props} />);
+    expect(hours({})).toContain("border-2 border-dashed border-yellow-600 bg-yellow-50");
+    expect(hours({})).toContain(t.page.hours.pickDays);
+    expect(hours({ hint: "open late on match days" })).toContain("open late on match days");
+    const red = hours({ model: week, status: "unsure", hint: "ignored once there is a week" });
+    expect(red).toContain("border-2 border-red-600 bg-red-50");
+    expect(red).toContain(">Confirm<".replace("Confirm", t.confirmField));
+    expect(red).not.toContain("ignored once there is a week");
+    expect(red.match(/aria-pressed="true"/g)).toHaveLength(7);
+    expect(red).toContain('value="10:00"');
+    expect(red).toContain("Closes after midnight");
+    const ok = hours({ model: week, status: "ok" });
+    expect(ok).not.toContain(">" + t.confirmField + "<");
+  });
+  it("the quick step has one phone, one WhatsApp, the Wi-Fi only with a plan that has it, and no extra numbers", () => {
+    for (const locale of locales) {
+      const t = copyFor(locale);
+      const props = { t, values, fields: fields(), aiFilled: new Set<TextFieldKey>(), extras: { instapay: [], vodafone: "", links: [] }, wifi: { ssid: "Cafe", password: "" }, onWifi: noop, onExtras: noop, onEdit: noop, onConfirm: noop };
+      const html = render(<QuickStep {...props} />);
+      expect(html).toContain('id="ob-phone"');
+      expect(html).toContain('id="ob-whatsapp"');
+      expect(html).toContain('id="ob-wifi-name"');
+      expect(html).toContain('value="Cafe"');
+      expect(html).toContain(t.quick.fields.link);
+      expect(html).not.toContain("data-list=\"mobiles\"");
+      expect(html).not.toContain("data-list=\"landlines\"");
+      expect(html).not.toContain("data-list=\"extraWhatsapp\"");
+      expect(html.match(/inputMode="tel"/gi)).toHaveLength(3); // phone, WhatsApp, Vodafone Cash
+      expect(render(<QuickStep {...props} wifi={null} />)).not.toContain("ob-wifi-name");
+    }
   });
   it("shows the chosen style fixed, every style when there are no suggestions, and the suggestions first otherwise", () => {
     const t = copyFor("en");
-    const common = { t, locale: "en" as const, values, fields: fields(), aiFilled: new Set<TextFieldKey>(), personName: "", foundByAi: false, templateId: "olive", logoUrl: "", coverUrl: "", target, nonce: 0, picked: null, onEdit: noop, onConfirm: noop, onPick: noop, onPreview: noop };
+    const common = { ...pageProps("en"), personName: "", foundByAi: false, templateId: "olive", nonce: 0, picked: null };
     const fixed = render(<PageStep {...common} suggested={[]} closest={null} fixed="olive" />);
     expect(fixed).toContain(t.page.fixedStyle);
     expect(fixed.match(/data-template=/g)).toHaveLength(1);

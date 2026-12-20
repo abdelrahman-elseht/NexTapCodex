@@ -1,7 +1,10 @@
 // Owns how the wizard's fields live in the profile-view draft and the status rules around them: reading a field out of the
-// draft, writing it back, what an edit does to its status, which fields are red, and what the AI's reading fills in. The contact ways
-// beyond the first phone, the main WhatsApp number and the address are quick-actions.ts. Excludes requests (api.ts) and the screens. Pure: no DOM, no network.
+// draft, writing it back, what an edit does to its status, which fields are red, and what the AI's reading fills in. The opening hours are
+// a week (hours-week.ts; AI text is read by hours-text.ts); the About text is about.ts; the links, payments and Wi-Fi are quick-actions.ts and
+// wifi.ts. Excludes requests (api.ts) and the screens. Pure: no DOM, no network.
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import { clearHours, withWeek } from "./hours-week";
+import { parseHoursText } from "./hours-text";
 import type { FieldKey, FieldStatus, FieldStatuses, ProfileReading, TextFieldKey } from "./types";
 
 const MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query=";
@@ -21,7 +24,6 @@ export function readField(model: ProfileModel, key: TextFieldKey, status: FieldS
   switch (key) {
     case "nameAr": return model.language === "ar" ? model.businessName : translatedName(model, "ar");
     case "nameEn": return model.language === "en" ? model.businessName : translatedName(model, "en");
-    case "tagline": return text(model.about?.heading);
     case "area": return model.location;
     case "phone": return model.contact.phone;
     case "whatsapp": return model.contact.whatsapp ?? "";
@@ -55,14 +57,13 @@ export function writeField(model: ProfileModel, key: TextFieldKey, value: string
   switch (key) {
     case "nameAr": return base.language === "ar" ? withNames(base, value, translatedName(base, "en")) : withNames(base, base.businessName, value);
     case "nameEn": return base.language === "en" ? withNames(base, value, translatedName(base, "ar")) : withNames(base, base.businessName, value);
-    case "tagline": return { ...base, about: { ...base.about, heading: value } };
     case "area": return { ...base, location: value };
     case "phone": return { ...base, contact: { ...base.contact, phone: value } };
     case "whatsapp": return { ...base, contact: { ...base.contact, whatsapp: value } };
     case "hours": {
-      const next: ProfileModel = { ...base, openingHours: value.trim() ? [{ day: "", hours: value }] : [] };
-      delete next.openingWeek; delete next.openingExceptions; // the typed text replaces any structured week
-      return next;
+      // hours are a week the owner sets on the page step; text only comes here from the AI's reading, and empty clears them
+      const week = value.trim() ? parseHoursText(value) : null;
+      return value.trim() ? (week ? withWeek(base, week) : base) : clearHours(base);
     }
     case "address": {
       const directions = !value.trim() ? "" : isUrl(value) ? value.trim() : `${MAPS_SEARCH}${encodeURIComponent(value.trim())}`;
@@ -78,7 +79,8 @@ export function statusAfterEdit(status: FieldStatus, value: string): FieldStatus
   return value.trim() ? (status === "empty" ? "ok" : status) : "empty";
 }
 
-export const PAGE_FIELDS = ["nameAr", "nameEn", "tagline", "area", "hours"] as const satisfies readonly TextFieldKey[];
+/** The page step's fields: the three text boxes, then the hours (their own editor). */
+export const PAGE_FIELDS = ["nameAr", "nameEn", "area", "hours"] as const satisfies readonly TextFieldKey[];
 export const QUICK_FIELDS = ["phone", "whatsapp", "address"] as const satisfies readonly TextFieldKey[];
 
 export const statusOf = (fields: FieldStatuses, key: TextFieldKey): FieldStatus => fields[key];
@@ -97,12 +99,14 @@ export function contactMinimumMet(model: ProfileModel): boolean {
   return Boolean(model.businessName.trim() && (model.contact.phone.trim() || (model.contact.whatsapp ?? "").trim()));
 }
 
-export type ReadingOutcome = { model: ProfileModel; fields: FieldStatuses };
+/** `hoursHint` is the opening-hours text the AI read when it is not one this app can turn into a week: shown for the owner to set the week by it. */
+export type ReadingOutcome = { model: ProfileModel; fields: FieldStatuses; hoursHint: string };
 
 /** Puts what the AI read into the draft. The owner's own values stay; the phone and WhatsApp numbers are always red until confirmed. */
 export function applyReading(model: ProfileModel, fields: FieldStatuses, reading: ProfileReading): ReadingOutcome {
   let nextModel = model;
   let nextFields = fields;
+  let hoursHint = "";
   // A number may be printed once for both ways of reaching the business: each box takes the other's when it read none for itself.
   const found = (key: TextFieldKey): { value: string; status: FieldStatus } | null => {
     const numbers = key === "phone" || key === "whatsapp";
@@ -115,10 +119,18 @@ export function applyReading(model: ProfileModel, fields: FieldStatuses, reading
     if (statusOf(nextFields, key) !== "empty") continue;
     const hit = found(key);
     if (!hit) continue;
+    if (key === "hours") {
+      // hours the reader is sure of become the week, red until confirmed; any other text is only shown as a hint
+      const week = parseHoursText(hit.value);
+      if (!week) { hoursHint = hit.value; continue; }
+      nextModel = withWeek(nextModel, week);
+      nextFields = withStatus(nextFields, key, "unsure");
+      continue;
+    }
     nextModel = writeField(nextModel, key, hit.value);
     nextFields = withStatus(nextFields, key, hit.status);
   }
-  return { model: nextModel, fields: nextFields };
+  return { model: nextModel, fields: nextFields, hoursHint };
 }
 
 export const hasValue = (key: FieldKey, fields: FieldStatuses): boolean => fields[key] !== "empty";

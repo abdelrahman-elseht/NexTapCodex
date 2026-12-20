@@ -6,7 +6,9 @@ import { chooseOwnerTemplate, ownerBusinessRequest, ownerGet, type OwnerBusiness
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { useProfileDraft } from "@/apps/owner/screens/live-editor/use-profile-draft";
 import { asError } from "@/apps/owner/ui";
-import { getProgress, loadCartAccess, loadOrderModes, loadPersonName, putProgress, savePersonName, type MenuReading, type OrderMode } from "./api";
+import { getProgress, loadCartAccess, loadOrderModes, loadPersonName, loadWifiEntitled, putProgress, savePersonName, type MenuReading, type OrderMode } from "./api";
+import { pickAboutOption, withAboutOption } from "./about";
+import { hasHours } from "./hours-week";
 import {
   allRedKeys, clearRedFields, PAGE_FIELDS, QUICK_FIELDS, readField, redKeys, statusAfterEdit, statusOf, withStatus, writeField,
   applyReading,
@@ -47,6 +49,8 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const [catalog, setCatalog] = useState<CatalogLite | null>(null);
   const [catalogChecked, setCatalogChecked] = useState(false);
   const [cartAccess, setCartAccess] = useState(false);
+  const [wifiEntitled, setWifiEntitled] = useState(false);
+  const [hoursHint, setHoursHint] = useState("");
   const [orderModes, setOrderModes] = useState<OrderMode[]>(["onsite", "delivery", "pickup"]);
   const [menuReading, setMenuReading] = useState<MenuReading | null>(null);
   const [pageUrl, setPageUrl] = useState<string | null>(null);
@@ -77,10 +81,11 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
       ownerGet<{ page?: { url?: string | null } }>(businessId, pageId, "/share").then((value) => value.page?.url ?? null).catch(() => null),
       loadCartAccess(businessId),
       loadOrderModes(businessId, pageId),
-    ]).then(([saved, name, palette, products, url, cart, modes]) => {
+      loadWifiEntitled(businessId, pageId),
+    ]).then(([saved, name, palette, products, url, cart, modes, wifi]) => {
       if (!current) return;
       setProgress(saved); setStepState(saved.step === "done" ? "publish" : saved.step); setFields(saved.fields); setSkipped(saved.skipped);
-      setPersonName(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url); setCartAccess(cart); setOrderModes(modes);
+      setPersonName(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url); setCartAccess(cart); setOrderModes(modes); setWifiEntitled(wifi);
     }).catch((failure) => { if (current) setLoadError(asError(failure)); });
     return () => { current = false; };
   }, [businessId, pageId, attempt]);
@@ -137,12 +142,28 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
   const applyIntake = useCallback(({ reading, suggestion }: IntakeResult) => {
     if (!reading && !suggestion) setReadingFailed(true);
     if (suggestion) setSuggestion(suggestion);
-    if (!reading || !liveModel.current) return;
-    const outcome = applyReading(liveModel.current, fields, reading);
-    update(() => outcome.model);
+    const base = liveModel.current;
+    if (!base) return;
+    const outcome = reading ? applyReading(base, fields, reading) : { model: base, fields, hoursHint: "" };
+    // the brand route's About (in the voice it decided on) fills the About section while the owner has written none
+    const model = withAboutOption(outcome.model, suggestion ? pickAboutOption(suggestion.aboutOptions, suggestion.tone) : null);
+    if (model !== base) update(() => model);
+    if (!reading) return;
     setFields(outcome.fields);
+    setHoursHint(outcome.hoursHint);
     setAiFilled(new Set([...PAGE_FIELDS, ...QUICK_FIELDS].filter((key) => statusOf(fields, key) === "empty" && statusOf(outcome.fields, key) !== "empty")));
   }, [update, fields]);
+
+  /** An edit of the opening hours: the status follows what the page then holds (none: empty; the owner's first hours: ok; a red week stays red until Confirm). */
+  const editHours = useCallback((change: (model: ProfileModel) => ProfileModel) => {
+    const base = liveModel.current;
+    if (!base) return;
+    const next = change(base);
+    update(() => next);
+    setFields((current) => withStatus(current, "hours", statusAfterEdit(statusOf(current, "hours"), hasHours(next) ? "set" : "")));
+    setAiFilled((current) => { const nextSet = new Set(current); nextSet.delete("hours"); return nextSet; });
+    if (hasHours(next)) setHoursHint("");
+  }, [update]);
 
   /** The one-time template choice; resolves to true when the server took it. */
   const confirmTemplate = useCallback(async (): Promise<boolean> => {
@@ -185,7 +206,7 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     loading: (!progress && !loadError) || draft.loading, loadError: loadError ?? draft.loadError, retry: () => { setAttempt((value) => value + 1); void draft.reload(); },
     progress, step, steps, fields, skipped, aiFilled, personName, setPersonName, model, draft, brand, suggestion, suggested, picked, setPicked, templateChosen, chosenTemplate, activeTemplate,
     catalog, refreshCatalog, cartAccess, orderModes, menuReading, setMenuReading, pageUrl, readingFailed, busy, error, reds: allRedKeys(fields), pageReds: redKeys(fields, PAGE_FIELDS), quickReds: redKeys(fields, QUICK_FIELDS),
-    flush: draft.flush, go, next, skip, back, update, editField, confirmField, saveName, applyIntake, confirmTemplate, publish, finish,
+    wifiEntitled, hoursHint, flush: draft.flush, go, next, skip, back, update, editField, editHours, confirmField, saveName, applyIntake, confirmTemplate, publish, finish,
   };
 }
 

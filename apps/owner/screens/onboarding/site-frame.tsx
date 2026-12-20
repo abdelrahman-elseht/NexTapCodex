@@ -32,8 +32,9 @@ export function SiteFrame({ src, title, loadingLabel, onLoaded, className = "" }
 const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 720;
 
-/** A small, untouchable copy of the page: the full-size page scaled down to the box's width, mounted only once the box scrolls into view. */
-export function ScaledSiteFrame({ src, title, loadingLabel }: Omit<FrameProps, "onLoaded" | "className">) {
+/** A small, untouchable copy of the page: the full-size page scaled down to the box's width, mounted only once the box scrolls into view.
+ *  `height` cuts the copy to the top of the page (the page step shows just the hero); the style cards show the first 720 px. */
+export function ScaledSiteFrame({ src, title, loadingLabel, height = PHONE_HEIGHT }: Omit<FrameProps, "onLoaded" | "className"> & { height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.44);
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
@@ -49,10 +50,10 @@ export function ScaledSiteFrame({ src, title, loadingLabel }: Omit<FrameProps, "
     return () => { resize?.disconnect(); watch?.disconnect(); };
   }, []);
   return (
-    <div ref={box} dir="ltr" className="relative w-full overflow-hidden bg-muted" style={{ height: PHONE_HEIGHT * scale }} aria-busy={near && !loaded}>
+    <div ref={box} dir="ltr" className="relative w-full overflow-hidden bg-muted" style={{ height: height * scale }} aria-busy={near && !loaded}>
       {near && (
         <iframe src={src} title={title} tabIndex={-1} data-testid="site-thumb" loading="lazy" frameBorder="0" onLoad={() => setLoaded(true)}
-          className="pointer-events-none absolute start-0 top-0 block border-0 bg-background" style={{ width: PHONE_WIDTH, height: PHONE_HEIGHT, transform: `scale(${scale})`, transformOrigin: "top left" }} />
+          className="pointer-events-none absolute start-0 top-0 block border-0 bg-background" style={{ width: PHONE_WIDTH, height, transform: `scale(${scale})`, transformOrigin: "top left" }} />
       )}
       {!(near && loaded) && <div aria-hidden="true" className="absolute inset-0 grid content-center bg-muted p-2 text-center text-xs text-muted-foreground">{near ? loadingLabel : ""}</div>}
     </div>

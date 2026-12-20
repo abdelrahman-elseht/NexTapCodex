@@ -21,7 +21,7 @@ export function useServicesStep({ businessId, pageId, model, suggestion, update 
     update((current) => withService(current, cardFor(option, current.language)));
     mark(setWriting, id, true); mark(setFailed, id, false);
     try {
-      const written = await finishBrandCard(businessId, pageId, finishBody(model, suggestion, option.id, model.about?.heading ?? ""));
+      const written = await finishBrandCard(businessId, pageId, finishBody(model, suggestion, option.id, model.about?.body ?? ""));
       if (written) update((current) => { const card = serviceById(current, id); return card ? withService(current, withWriting(card, written as ProfileService & { i18n?: unknown })) : current; });
       else mark(setFailed, id, true);
     } catch { mark(setFailed, id, true); } finally { mark(setWriting, id, false); }

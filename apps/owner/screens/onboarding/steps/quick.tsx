@@ -1,7 +1,8 @@
-// Owns the quick-actions step: the ways guests reach the business, in short sections. The first mobile number and the main WhatsApp
-// number (the page's Call and WhatsApp buttons, and what every WhatsApp "Book now" uses) are red until the owner confirms them; the rest
-// are rows added with "+ أضف": more mobiles, a landline, more WhatsApp numbers, InstaPay links, Vodafone Cash, links, and the address.
-// Excludes where each way is stored (quick-actions.ts) and saving (the screen).
+// Owns the quick-actions step, in the shape of the demo pages (one Call, one WhatsApp): the phone number and the WhatsApp number (the page's Call and
+// WhatsApp buttons, and what every WhatsApp "Book now" uses) are red until the owner confirms them; the rest are InstaPay links, Vodafone Cash, the
+// social and other links (rows added with "+ أضف"), the Wi-Fi name and password (only with a plan that has visitor Wi-Fi), and the address.
+// Excludes where each way is stored (quick-actions.ts, wifi.ts) and saving (the screen).
+import { useState } from "react";
 import { X } from "lucide-react";
 import { Input } from "@/apps/shared/components/ui/input";
 import type { OnboardingCopy } from "../copy";
@@ -9,8 +10,9 @@ import { FieldRow } from "../field-row";
 import { statusOf } from "../fields";
 import { isVodafoneNumber, type QuickExtras } from "../quick-actions";
 import type { FieldStatuses, TextFieldKey } from "../types";
+import { wifiProblem, type WifiForm } from "../wifi";
 
-type ListKey = "mobiles" | "landlines" | "extraWhatsapp" | "instapay" | "links";
+type ListKey = "instapay" | "links";
 const EMPTY_LOOK = "border-2 border-dashed border-yellow-600 bg-yellow-50";
 
 function Rows({ label, values, always, inputMode, placeholder, remove, onChange }: {
@@ -39,12 +41,41 @@ const AddButton = ({ label, onClick }: { label: string; onClick: () => void }) =
   <button type="button" onClick={onClick} className="flex min-h-11 w-full items-center justify-center rounded-[10px] border-2 border-dashed border-yellow-600 bg-yellow-50 px-3 text-sm font-semibold">{label}</button>
 );
 
+/** The Wi-Fi name and password: saved on leaving a box, and only when they pass the page's rules (no password is an open network). */
+function WifiFields({ t, wifi, onWifi }: { t: OnboardingCopy; wifi: WifiForm; onWifi: (form: WifiForm) => void }) {
+  const q = t.quick;
+  const [form, setForm] = useState(wifi);
+  const [checked, setChecked] = useState(false);
+  const problem = wifiProblem(form);
+  const save = () => { setChecked(true); if (!wifiProblem(form)) onWifi(form); };
+  const look = (bad: boolean, value: string) => (bad ? "border-2 border-red-600 bg-red-50" : value.trim() ? "border border-input bg-background" : EMPTY_LOOK);
+  return (
+    <>
+      <div className="grid gap-1.5">
+        <label htmlFor="ob-wifi-name" className="text-sm font-semibold">{q.fields.wifiName}</label>
+        <Input id="ob-wifi-name" dir="auto" autoComplete="off" maxLength={32} value={form.ssid} aria-invalid={checked && problem === "name"}
+          className={`h-12 rounded-[10px] px-3 text-base ${look(checked && problem === "name", form.ssid)}`} onChange={(event) => setForm({ ...form, ssid: event.target.value })} onBlur={save} />
+        {checked && problem === "name" && <p role="status" className="text-xs text-red-800">{q.wifiBadName}</p>}
+      </div>
+      <div className="grid gap-1.5">
+        <label htmlFor="ob-wifi-password" className="text-sm font-semibold">{q.fields.wifiPassword}</label>
+        <Input id="ob-wifi-password" dir="ltr" autoComplete="off" maxLength={63} value={form.password} aria-invalid={checked && problem === "password"}
+          className={`h-12 rounded-[10px] px-3 text-base ${checked && problem === "password" ? "border-2 border-red-600 bg-red-50" : "border border-input bg-background"}`}
+          onChange={(event) => setForm({ ...form, password: event.target.value })} onBlur={save} />
+        <p role={checked && problem === "password" ? "status" : undefined} className={`text-xs ${checked && problem === "password" ? "text-red-800" : "text-muted-foreground"}`}>{checked && problem === "password" ? q.wifiBadPassword : q.wifiOpen}</p>
+      </div>
+    </>
+  );
+}
+
 type Props = {
   t: OnboardingCopy; values: Record<TextFieldKey, string>; fields: FieldStatuses; aiFilled: ReadonlySet<TextFieldKey>; extras: QuickExtras;
+  /** The Wi-Fi as saved, or null when the plan has no visitor Wi-Fi (the section is then left out). */
+  wifi: WifiForm | null; onWifi: (form: WifiForm) => void;
   onExtras: (extras: QuickExtras) => void; onEdit: (key: TextFieldKey, value: string) => void; onConfirm: (key: TextFieldKey) => void;
 };
 
-export function QuickStep({ t, values, fields, aiFilled, extras, onExtras, onEdit, onConfirm }: Props) {
+export function QuickStep({ t, values, fields, aiFilled, extras, wifi, onWifi, onExtras, onEdit, onConfirm }: Props) {
   const q = t.quick;
   const field = (key: TextFieldKey, label: string, inputMode?: "tel", index?: number) => (
     <FieldRow id={`ob-${key}`} label={label} value={values[key]} status={statusOf(fields, key)} tags={t.page.tags} fromPhotos={aiFilled.has(key)} index={aiFilled.has(key) ? index : undefined}
@@ -68,13 +99,10 @@ export function QuickStep({ t, values, fields, aiFilled, extras, onExtras, onEdi
       <section className="grid gap-3" aria-label={q.sections.calls}>
         <h2 className="text-[15px] font-semibold">{q.sections.calls}</h2>
         {field("phone", q.fields.mobile, "tel", 0)}
-        {list("mobiles", q.fields.mobile, q.more.mobile, { inputMode: "tel" })}
-        {list("landlines", q.fields.landline, q.more.landline, { inputMode: "tel" })}
       </section>
       <section className="grid gap-3" aria-label={q.sections.whatsapp}>
         <h2 className="text-[15px] font-semibold">{q.sections.whatsapp}</h2>
         {field("whatsapp", q.fields.whatsapp, "tel", 1)}
-        {list("extraWhatsapp", q.fields.extraWhatsapp, q.more.whatsapp, { inputMode: "tel" })}
       </section>
       <section className="grid gap-3" aria-label={q.sections.pay}>
         <h2 className="text-[15px] font-semibold">{q.sections.pay}</h2>
@@ -90,6 +118,12 @@ export function QuickStep({ t, values, fields, aiFilled, extras, onExtras, onEdi
         <h2 className="text-[15px] font-semibold">{q.sections.web}</h2>
         <div className="grid gap-1.5"><span className="text-sm font-semibold">{q.fields.link}</span>{list("links", q.fields.link, q.more.link, { always: true, inputMode: "url", placeholder: q.linkPlaceholder })}</div>
       </section>
+      {wifi && (
+        <section className="grid gap-3" aria-label={q.sections.wifi}>
+          <h2 className="text-[15px] font-semibold">{q.sections.wifi}</h2>
+          <WifiFields t={t} wifi={wifi} onWifi={onWifi} />
+        </section>
+      )}
       <section className="grid gap-3" aria-label={q.sections.where}>
         <h2 className="text-[15px] font-semibold">{q.sections.where}</h2>
         {field("address", q.fields.address, undefined, 2)}

@@ -78,7 +78,7 @@ export function withWriting(service: ProfileService, written: ProfileService & {
   return next;
 }
 
-/** The body of POST .../onboarding/brand/finish that asks for one card's wording: the brand step's tone, language and way of contact, the page's tagline as the About line the route needs. */
+/** The body of POST .../onboarding/brand/finish that asks for one card's wording: the brand step's tone, language and way of contact, and the page's About text (the route needs some About line; with none written yet it takes the business name). */
 export function finishBody(model: ProfileModel, suggestion: BrandSuggestion | null, optionId: string, aboutLine: string) {
   const choice = suggestion?.languageChoice ?? { primary: model.language, second: null, set: false };
   return { tone: suggestion?.tone ?? "friendly", language: choice, about: { custom: { body: aboutLine.trim().slice(0, 400) || model.businessName } },
