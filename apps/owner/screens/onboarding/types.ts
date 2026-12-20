@@ -15,6 +15,8 @@ export const GROUPS = [
   { id: "cart", steps: ["cart"] },
 ] as const satisfies ReadonlyArray<{ id: string; steps: readonly Step[] }>;
 export type GroupId = (typeof GROUPS)[number]["id"];
+/** The steps the top bar counts (welcome, the final preview, publish and done sit outside it). */
+export type StepperStep = (typeof GROUPS)[number]["steps"][number];
 /** A preview of the page as built so far: the owner looks, then carries on. It has nothing to fill, so it is never skipped. */
 export const CHECKPOINTS = ["home_check", "catalog_check", "final_check"] as const satisfies readonly Step[];
 export const isCheckpoint = (step: Step): boolean => (CHECKPOINTS as readonly Step[]).includes(step);

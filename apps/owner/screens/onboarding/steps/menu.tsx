@@ -12,12 +12,14 @@ import { readingImage, readMenuPhotos, type MenuReading } from "../api";
 import type { OnboardingCopy } from "../copy";
 
 type Mode = "choose" | "reading" | "review" | "manual";
-type Props = { t: OnboardingCopy; ctx: EditorContext; aiAvailable: boolean; onSaved: () => void };
+/** Menu photos the owner already added on the welcome step, with the Worker's reading of them: the step opens straight on the review. */
+export type MenuUpload = { reading: MenuReading; names: string[] };
+type Props = { t: OnboardingCopy; ctx: EditorContext; aiAvailable: boolean; onSaved: () => void; upload?: MenuUpload | null };
 
-export function MenuStep({ t, ctx, aiAvailable, onSaved }: Props) {
-  const [mode, setMode] = useState<Mode>(aiAvailable ? "choose" : "manual");
+export function MenuStep({ t, ctx, aiAvailable, onSaved, upload = null }: Props) {
+  const [mode, setMode] = useState<Mode>(upload ? "review" : aiAvailable ? "choose" : "manual");
   const [files, setFiles] = useState<File[]>([]);
-  const [reading, setReading] = useState<MenuReading | null>(null);
+  const [reading, setReading] = useState<MenuReading | null>(upload?.reading ?? null);
   const [failed, setFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
@@ -38,7 +40,7 @@ export function MenuStep({ t, ctx, aiAvailable, onSaved }: Props) {
         {mode === "review" && reading && (
           <ul className="grid gap-1 text-xs text-muted-foreground">
             {reading.images.map((finding, index) => (
-              <li key={finding.imageId} className={finding.rows ? "text-green-800" : "text-red-700"}>{files[index]?.name ?? finding.imageId}: {finding.rows ? t.menu.rows(finding.rows) : t.menu.unreadable}</li>
+              <li key={finding.imageId} className={finding.rows ? "text-green-800" : "text-red-700"}>{(upload?.names ?? files.map((file) => file.name))[index] ?? finding.imageId}: {finding.rows ? t.menu.rows(finding.rows) : t.menu.unreadable}</li>
             ))}
           </ul>
         )}

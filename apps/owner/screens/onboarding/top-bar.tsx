@@ -1,13 +1,14 @@
-// Owns the wizard's top bar: back button, saved note and language switch, the stepper, and the flip into the page's own
-// template colours (logo in an accent circle, business name) once the template is confirmed.
+// Owns the wizard's top bar: back button, saved note and language switch, the stepper (the page's three parts, Home page, Catalog and
+// Cart, each with one segment per step, and "name, n of N" under it), and the flip into the page's own template colours (logo in an
+// accent circle, business name) once the template is confirmed.
 // Excludes step content and navigation rules (onboarding-screen.tsx).
 import { ChevronRight } from "lucide-react";
 import { siteTemplate } from "@/workers/phase1-foundation/src/domain/site-templates";
 import type { OnboardingCopy } from "./copy";
-import type { Locale, Step } from "./types";
+import { GROUPS, type Locale, type Step, type StepperStep } from "./types";
 
 type Props = {
-  t: OnboardingCopy; locale: Locale; step: Step; stepper: readonly Exclude<Step, "welcome" | "done">[]; reachable: readonly Step[];
+  t: OnboardingCopy; locale: Locale; step: Step; stepper: readonly StepperStep[]; reachable: readonly Step[];
   showBack: boolean; onBack: () => void; onStep: (step: Step) => void; onToggleLocale: () => void;
   brand: { templateId: string; name: string; logoUrl: string } | null;
 };
@@ -15,6 +16,8 @@ type Props = {
 export function TopBar({ t, locale, step, stepper, reachable, showBack, onBack, onStep, onToggleLocale, brand }: Props) {
   const colours = brand ? siteTemplate(brand.templateId).colors : null;
   const currentIndex = stepper.findIndex((item) => item === step);
+  const groups = GROUPS.map((group) => ({ id: group.id, steps: group.steps.filter((item) => stepper.includes(item)) })).filter((group) => group.steps.length > 0);
+  const currentGroup = groups.findIndex((group) => (group.steps as readonly Step[]).includes(step));
   const style = colours ? { backgroundColor: colours.main, color: colours.onMain } : undefined;
   return (
     <header key={brand ? "branded" : "plain"} data-branded={brand ? "true" : "false"} style={style}
@@ -42,22 +45,28 @@ export function TopBar({ t, locale, step, stepper, reachable, showBack, onBack, 
           {locale === "ar" ? "English" : "العربية"}
         </button>
       </div>
-      {stepper.includes(step as never) && (
-        <nav aria-label={t.stepperLabel}>
-          <ol className="flex gap-1.5">
-            {stepper.map((item, index) => {
-              const open = reachable.includes(item) && index <= currentIndex;
-              const reached = index <= currentIndex;
+      {currentIndex >= 0 && (
+        <nav aria-label={t.stepperLabel} className="grid gap-1">
+          <ol className="flex gap-2">
+            {groups.map((group, groupIndex) => {
+              const first = group.steps[0]!;
+              const open = groupIndex <= currentGroup && reachable.includes(first);
               return (
-                <li key={item} className="flex-1">
-                  <button type="button" disabled={!open} aria-current={item === step ? "step" : undefined} onClick={() => onStep(item)} className="grid min-h-11 w-full content-center gap-1 text-start disabled:cursor-default">
-                    <span className="h-1 rounded" style={{ backgroundColor: colours?.accent ?? "currentColor", opacity: reached ? 1 : 0.25 }} />
-                    <span className="text-[11px]" style={{ opacity: reached ? 1 : 0.7 }}>{t.steps[item]}</span>
+                <li key={group.id} style={{ flex: group.steps.length }} data-group={group.id}>
+                  <button type="button" disabled={!open} aria-current={groupIndex === currentGroup ? "step" : undefined} onClick={() => onStep(groupIndex === currentGroup ? step : first)}
+                    className="grid min-h-11 w-full content-center gap-1 text-start disabled:cursor-default">
+                    <span className="flex gap-0.5">
+                      {group.steps.map((item) => (
+                        <span key={item} data-step-bar={item} className="h-1 flex-1 rounded" style={{ backgroundColor: colours?.accent ?? "currentColor", opacity: stepper.indexOf(item) <= currentIndex ? 1 : 0.25 }} />
+                      ))}
+                    </span>
+                    <span className="text-[11px]" style={{ opacity: groupIndex <= currentGroup ? 1 : 0.7 }}>{t.groups[group.id]}</span>
                   </button>
                 </li>
               );
             })}
           </ol>
+          <p className="text-xs" aria-live="polite">{t.steps[step as keyof typeof t.steps]} · {t.stepCount(currentIndex + 1, stepper.length)}</p>
         </nav>
       )}
     </header>

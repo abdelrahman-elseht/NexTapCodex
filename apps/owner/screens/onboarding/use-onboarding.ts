@@ -12,7 +12,7 @@ import {
   applyReading,
 } from "./fields";
 import type { IntakeResult } from "./use-photo-intake";
-import { emptyStatuses, GROUPS, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type GroupId, type Locale, type Progress, type Step, type TextFieldKey } from "./types";
+import { emptyStatuses, GROUPS, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type GroupId, type Locale, type Progress, type Step, type StepperStep, type TextFieldKey } from "./types";
 
 /** What the wizard needs of the saved catalog: its sections and each item's name, section and photo. */
 export type CatalogLite = {
@@ -25,6 +25,8 @@ export function visibleSteps(catalogAvailable: boolean, cartAvailable: boolean):
   const catalogOnly: Step[] = ["menu", "media", "catalog_check", "options", "offers"];
   return STEPS.filter((step) => (!catalogOnly.includes(step) || catalogAvailable) && (step !== "cart" || (cartAvailable && catalogAvailable)));
 }
+/** The steps the top bar counts, in order: the grouped ones this owner passes through. */
+export const stepperSteps = (steps: readonly Step[]): StepperStep[] => GROUPS.flatMap((group) => group.steps.filter((step) => steps.includes(step)));
 /** The stepper's groups that still have steps, each with the steps this owner passes through. */
 export const stepGroups = (steps: readonly Step[]): Array<{ id: GroupId; steps: Step[] }> =>
   GROUPS.map((group) => ({ id: group.id, steps: group.steps.filter((step) => steps.includes(step)) })).filter((group) => group.steps.length > 0);

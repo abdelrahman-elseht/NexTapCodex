@@ -1,9 +1,10 @@
 // Covers how the wizard's fields live in the profile-view draft (read, write, status after an edit), the AI reading,
-// clearing red fields before a publish without them, and the booking choice.
+// and clearing red fields before a publish without them. The phone and the main WhatsApp number are two fields; the page's Book now
+// button follows the main WhatsApp number, so there is no booking choice to store.
 import { describe, expect, it } from "vitest";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 import {
-  allRedKeys, applyReading, clearRedFields, contactMinimumMet, readBookingWay, readField, statusAfterEdit, statusOf, withStatus, writeBookingWay, writeField,
+  allRedKeys, applyReading, clearRedFields, contactMinimumMet, QUICK_FIELDS, readField, statusAfterEdit, statusOf, withStatus, writeField,
 } from "@/apps/owner/screens/onboarding/fields";
 import { emptyStatuses, type ProfileReading } from "@/apps/owner/screens/onboarding/types";
 import { templateIdsOf } from "@/apps/owner/screens/onboarding/use-onboarding";
@@ -43,7 +44,9 @@ describe("wizard fields in the draft", () => {
     model = writeField(model, "address", "١ شارع النيل");
     expect(model.about.heading).toBe("قهوة مختصة");
     expect(model.location).toBe("الزمالك");
-    expect(model.contact).toMatchObject({ phone: "01000000000", whatsapp: "01000000000" });
+    expect(model.contact.phone).toBe("01000000000");
+    expect(readField(writeField(model, "whatsapp", "01011111111"), "whatsapp")).toBe("01011111111");
+    expect(writeField(model, "whatsapp", "01011111111").contact.phone).toBe("01000000000");
     expect(model.openingHours).toEqual([{ day: "", hours: "كل يوم ٨ص – ١٢م" }]);
     expect(model.actions.directions).toContain("https://www.google.com/maps/search/?api=1&query=");
     expect(readField(model, "address")).toBe("١ شارع النيل");
@@ -62,10 +65,12 @@ describe("wizard fields in the draft", () => {
     expect(statusAfterEdit("unsure", "  ")).toBe("empty");
   });
 
-  it("the number box carries phone and WhatsApp together", () => {
+  it("the phone and the main WhatsApp number are separate fields with their own status", () => {
     const fields = withStatus(emptyStatuses(), "phone", "unsure");
-    expect(fields).toMatchObject({ phone: "unsure", whatsapp: "unsure" });
+    expect(fields).toMatchObject({ phone: "unsure", whatsapp: "empty" });
     expect(statusOf(fields, "phone")).toBe("unsure");
+    expect(statusOf(fields, "whatsapp")).toBe("empty");
+    expect(QUICK_FIELDS).toEqual(["phone", "whatsapp", "address"]);
   });
 });
 
@@ -89,7 +94,8 @@ describe("AI reading", () => {
     const outcome = applyReading(fresh(), emptyStatuses(), reading({
       nameAr: { value: "كافيه", status: "ok", source: null }, tagline: { value: "قهوة", status: "unsure", source: null }, phone: { value: "010", status: "ok", source: null },
     }));
-    expect(allRedKeys(outcome.fields)).toEqual(["tagline", "phone"]);
+    // a number printed once fills both boxes, each red until confirmed
+    expect(allRedKeys(outcome.fields)).toEqual(["tagline", "phone", "whatsapp"]);
     const cleared = clearRedFields(outcome.model, outcome.fields);
     expect(allRedKeys(cleared.fields)).toEqual([]);
     expect(cleared.fields).toMatchObject({ tagline: "empty", phone: "empty", whatsapp: "empty", nameAr: "ok" });
@@ -102,19 +108,5 @@ describe("AI reading", () => {
   it("orders template suggestions closest first, at most three", () => {
     expect(templateIdsOf({ templateIds: ["a", "b", "c", "d"], templateChoice: { source: "colour", closest: "c", candidates: [], chooseAnother: true } })).toEqual(["c", "a", "b"]);
     expect(templateIdsOf({ templateIds: [] })).toEqual([]);
-  });
-});
-
-describe("how customers book", () => {
-  it("maps WhatsApp, call and no booking to the page's Book now button", () => {
-    const model = fresh();
-    expect(readBookingWay(model)).toBe("whatsapp");
-    expect(writeBookingWay(model, "call", null).bookNow).toEqual({ to: "call" });
-    expect(readBookingWay(writeBookingWay(model, "call", null))).toBe("call");
-    expect(writeBookingWay(model, "whatsapp", null).bookNow).toEqual({ to: "whatsapp" });
-    const none = writeBookingWay(model, "none", "https://nextap.me/b/griffin");
-    expect(none.bookNow).toEqual({ to: "link", address: "https://nextap.me/b/griffin" });
-    expect(readBookingWay(none)).toBe("none");
-    expect(writeBookingWay(model, "none", "http://localhost/b/x").bookNow).toBeUndefined();
   });
 });

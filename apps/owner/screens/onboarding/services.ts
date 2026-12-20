@@ -42,7 +42,8 @@ export function addressShown(service: ProfileService, model: ProfileModel): stri
 }
 
 const withCta = (service: ProfileService, cta: ProfileCta | undefined): ProfileService => {
-  const { cta: _old, ...rest } = service;
+  const rest: ProfileService = { ...service };
+  delete rest.cta;
   return cta && Object.keys(cta).length ? { ...rest, cta } : rest;
 };
 export const serviceById = (model: ProfileModel, id: string) => model.services.find((service) => service.id === id);

@@ -1,66 +1,102 @@
 // Covers the owner onboarding wizard: every step in Arabic and English, field status looks, the page step's disabled
-// Continue, the confirm sheets (template and publish with red fields), skipping, publish only on the last step, no photos
-// step below tier 3, the top bar flip, the Home checklist, and no filler copy.
+// Continue, the confirm sheets (template and publish with red fields), skipping, publish only on the last step, the steps a plan
+// has, the top bar's three parts and flip, the Home checklist, the cart rules, and no filler copy.
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
+import { siteTemplates } from "@/workers/phase1-foundation/src/domain/site-templates";
+import { chargesOf, defaultCart, readCart, writeCart, cartProblem } from "@/apps/owner/screens/onboarding/cart";
 import { copyFor } from "@/apps/owner/screens/onboarding/copy";
 import { ConfirmBody } from "@/apps/owner/screens/onboarding/confirm-sheet";
 import { FieldRow } from "@/apps/owner/screens/onboarding/field-row";
 import { footerModel, WizardFooter, type FooterInput } from "@/apps/owner/screens/onboarding/footer";
 import { Checklist, resumeCardIsDue, wizardIsDue } from "@/apps/owner/screens/onboarding/home-cards";
+import type { AddOnCard } from "@/apps/owner/screens/onboarding/options";
 import { publishSheet, templateSheet } from "@/apps/owner/screens/onboarding/sheets";
-import { ContactStep } from "@/apps/owner/screens/onboarding/steps/contact";
+import { actionOf, addressShown, cardFor, withAddress, withService } from "@/apps/owner/screens/onboarding/services";
+import { CartStep } from "@/apps/owner/screens/onboarding/steps/cart";
+import { Checkpoint } from "@/apps/owner/screens/onboarding/steps/checkpoint";
 import { DoneStep } from "@/apps/owner/screens/onboarding/steps/done";
 import { MediaStep } from "@/apps/owner/screens/onboarding/steps/media";
 import { MenuStep } from "@/apps/owner/screens/onboarding/steps/menu";
+import { OffersStep } from "@/apps/owner/screens/onboarding/steps/offers";
+import { OptionsStep } from "@/apps/owner/screens/onboarding/steps/options";
 import { PageStep } from "@/apps/owner/screens/onboarding/steps/page";
-import { PhotosStep } from "@/apps/owner/screens/onboarding/steps/photos";
 import { PublishStep } from "@/apps/owner/screens/onboarding/steps/publish";
-import { WelcomeStep } from "@/apps/owner/screens/onboarding/steps/welcome";
+import { QuickStep } from "@/apps/owner/screens/onboarding/steps/quick";
+import { ServicesStep } from "@/apps/owner/screens/onboarding/steps/services";
+import { WelcomeStep, type Uploads } from "@/apps/owner/screens/onboarding/steps/welcome";
 import { TopBar } from "@/apps/owner/screens/onboarding/top-bar";
 import { stepperSteps, visibleSteps } from "@/apps/owner/screens/onboarding/use-onboarding";
-import { emptyStatuses, normalizeProgress, STEPS, withoutSkipped, withSkipped, type FieldStatuses, type Locale, type Step, type TextFieldKey } from "@/apps/owner/screens/onboarding/types";
+import { emptyStatuses, isCheckpoint, normalizeProgress, STEPS, withoutSkipped, withSkipped, type FieldStatuses, type Locale, type ServiceOption, type Step, type TextFieldKey } from "@/apps/owner/screens/onboarding/types";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 
 const noop = () => undefined;
 const locales: Locale[] = ["ar", "en"];
 const render = (node: React.ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
-const values: Record<TextFieldKey, string> = { nameAr: "جريفين كافيه", nameEn: "Griffin Café", tagline: "قهوة مختصة", area: "", phone: "01000000000", address: "", hours: "" };
+const values: Record<TextFieldKey, string> = { nameAr: "جريفين كافيه", nameEn: "Griffin Café", tagline: "قهوة مختصة", area: "", phone: "01000000000", whatsapp: "01000000000", address: "", hours: "" };
+const target = { businessId: "b1", pageId: "p1" };
+const serviceOptions: ServiceOption[] = [{ id: "events", en: "Events", ar: "مناسبات", source: "detected" }, { id: "catering", en: "Catering", ar: "تموين", source: "suggested" }];
 const fields = (change: Partial<FieldStatuses> = {}): FieldStatuses => ({ ...emptyStatuses(), nameAr: "ok", nameEn: "ok", tagline: "unsure", phone: "unsure", whatsapp: "unsure", ...change });
 const model = () => normalizeProfileModel({ businessName: "Cafe", language: "ar" }, "rtl");
 const base: Omit<FooterInput, "t" | "step"> = {
-  steps: visibleSteps(true, true), name: "Mona", phase: "idle", hasPhotos: true, pageReds: 0, contactReds: 0, templateReady: true, templateChosen: false, basicsMet: true, busy: false,
+  steps: visibleSteps(true, true), name: "Mona", reading: false, pageReds: 0, quickReds: 0, templateReady: true, templateChosen: false, cartBad: false, basicsMet: true, busy: false,
 };
+const uploads = (change: Partial<Uploads> = {}): Uploads => ({
+  ai: true, reading: false, phase: "idle", menuPhase: "idle", social: [], menu: [], logo: null, cover: null,
+  onSocial: noop, onMenu: noop, onRemoveSocial: noop, onRemoveMenu: noop, onLogo: noop, onCover: noop, onClear: noop, ...change,
+});
 const FORBIDDEN = [/set by the NexTap team/i, /written by the team/i, /locked/i, /الفريق/, /مقفول/, /team when your account/i];
 
 describe("wizard steps render in Arabic and English", () => {
+  const card = (uid: string, change: Partial<AddOnCard> = {}): AddOnCard => ({ uid, categoryKey: "c1", sectionTitle: "Burgers", title: "Extras", names: ["Cheese", "Bacon"], prices: ["", "5"], applyTo: ["a", "b"], tooBig: [], ticked: false, own: false, edited: false, ...change });
+
   it.each(locales)("renders every step in %s", (locale) => {
     const t = copyFor(locale);
     const ctx = { businessId: "b1", pageId: "p1", locale };
+    const withService = normalizeProfileModel({ businessName: "Cafe", language: "ar", services: [cardFor(serviceOptions[0]!, "ar")] }, "rtl");
     const html = [
-      render(<WelcomeStep t={t} name="Mona" onName={noop} />),
-      render(<PhotosStep t={t} phase="idle" social={[]} logo={null} cover={null} onSocial={noop} onRemoveSocial={noop} onLogo={noop} onCover={noop} onClear={noop} onManual={noop} />),
+      render(<WelcomeStep t={t} name="Mona" onName={noop} uploads={uploads()} />),
       render(<PageStep t={t} locale={locale} values={values} fields={fields()} aiFilled={new Set<TextFieldKey>(["nameAr"])} personName="Mona" foundByAi templateId="olive" logoUrl="" coverUrl=""
-        suggested={["olive", "ember", "freshprep"]} picked={null} fixed={null} onEdit={noop} onConfirm={noop} onPick={noop} />),
-      render(<ContactStep t={t} values={values} fields={fields()} aiFilled={new Set()} templateId="olive" way="whatsapp" onWay={noop} onEdit={noop} onConfirm={noop} />),
+        target={target} nonce={1} suggested={["olive", "ember", "freshprep"]} closest="olive" picked={null} fixed={null} onEdit={noop} onConfirm={noop} onPick={noop} onPreview={noop} />),
+      render(<QuickStep t={t} values={values} fields={fields()} aiFilled={new Set()} extras={{ mobiles: [], landlines: [], extraWhatsapp: [], instapay: [], vodafone: "", links: [] }} onExtras={noop} onEdit={noop} onConfirm={noop} />),
+      render(<ServicesStep t={t} locale={locale} model={withService} options={serviceOptions} writing={new Set()} failed={new Set()} onTick={noop} onAdd={noop} onChange={noop} onRemove={noop} />),
+      render(<Checkpoint t={t} kind="home" target={target} nonce={1} ready hasItems />),
       render(<MenuStep t={t} ctx={ctx} aiAvailable onSaved={noop} />),
       render(<MediaStep t={t} ctx={ctx} aiAvailable model={model()} products={[{ imageAssetId: "a" }, { imageAssetId: null }]} onModel={noop} onProductsChanged={noop} />),
+      render(<Checkpoint t={t} kind="catalog" target={target} nonce={1} ready hasItems />),
+      render(<OptionsStep t={t} phase="ready" cards={[card("a", { ticked: true }), card("b")]} sections={[{ key: "c1", title: "Burgers" }]} saving={false} error={null} canAdd onTick={noop} onEdit={noop} onMove={noop} onRemove={noop} onAdd={noop} />),
+      render(<OffersStep t={t} locale={locale} phase="ready" running={[]} ideas={[{ id: "limited", days: 3, covers: ["x"], save: 0, draft: { productIds: ["a"], discount: { type: "percent", value: 15 }, badge: "limited", title: "3 days: 15% off X", titleAr: "٣ أيام" } }]}
+        kept={new Set()} ticked={new Set()} saving={false} failed={false} onRunning={noop} onIdea={noop} />),
+      render(<CartStep t={t} form={defaultCart()} modes={["onsite", "delivery", "pickup"]} onChange={noop} />),
+      render(<Checkpoint t={t} kind="final" target={target} nonce={1} ready hasItems />),
       render(<PublishStep t={t} skipped={["menu", "media"]} basicsMissing={false} issue="" onGo={noop} />),
       render(<DoneStep t={t} businessId="b1" pageId="p1" url="https://nextap.me/b/griffin" personName="Mona" title="Griffin" />),
     ];
     expect(html[0]).toContain(t.welcome.title);
-    expect(html[1]).toContain(t.photos.tiles.social);
-    expect(html[1]).toContain(t.photos.tiles.logo);
-    expect(html[1]).toContain(t.photos.tiles.cover);
-    expect(html[2]).toContain(t.page.found("Mona"));
-    expect(html[2]).toContain(t.page.chooseStyle);
-    expect(html[3]).toContain(t.contact.howBook);
-    expect(html[4]).toContain(t.menu.choose);
-    expect(html[5]).toContain(t.media.rows.items);
-    expect(html[5]).toContain(t.media.of(1, 2));
-    expect(html[6]).toContain(t.steps.menu);
-    expect(html[7]).toContain(t.done.title);
+    expect(html[0]).toContain(t.uploads.tiles.logo);
+    expect(html[0]).toContain(t.uploads.tiles.cover);
+    expect(html[0]).toContain(t.uploads.tiles.social);
+    expect(html[0]).toContain(t.uploads.tiles.menu);
+    expect(html[1]).toContain(t.page.found("Mona"));
+    expect(html[1]).toContain(t.page.chooseStyle);
+    expect(html[2]).toContain(t.quick.fields.whatsapp);
+    expect(html[2]).toContain(t.quick.fields.address);
+    expect(html[3]).toContain(t.services.pick);
+    expect(html[3]).toContain(t.services.fields.description);
+    expect(html[4]).toContain(t.checkpoint.home.title);
+    expect(html[4]).toContain('data-testid="site-frame"');
+    expect(html[5]).toContain(t.menu.choose);
+    expect(html[6]).toContain(t.media.rows.items);
+    expect(html[6]).toContain(t.media.of(1, 2));
+    expect(html[7]).toContain(t.checkpoint.catalog.tabs.item);
+    expect(html[8]).toContain(t.options.title);
+    expect(html[8]).toContain(t.options.noteSuggested);
+    expect(html[9]).toContain(t.offers.ideas.limited);
+    expect(html[10]).toContain(t.cart.tax.keep(14));
+    expect(html[11]).toContain(t.checkpoint.final.title);
+    expect(html[12]).toContain(t.steps.menu);
+    expect(html[13]).toContain(t.done.title);
     for (const markup of html) for (const pattern of FORBIDDEN) expect(markup).not.toMatch(pattern);
   });
 
@@ -69,12 +105,14 @@ describe("wizard steps render in Arabic and English", () => {
     expect(ar.welcome.title).toBe("أهلاً بيك في NexTap");
     expect(ar.welcome.body).toBe("شكراً إنك اخترتنا. خلّينا نجهّز صفحتك سوا في دقايق.");
     expect(ar.welcome.nameLabel).toBe("اسمك");
-    expect(Object.values(ar.steps)).toEqual(["صورك", "صفحتك", "التواصل", "المنيو", "الصور", "النشر"]);
+    expect(Object.values(ar.groups)).toEqual(["الصفحة الرئيسية", "الكتالوج", "السلة"]);
+    expect(Object.values(ar.steps)).toEqual(["صفحتك", "التواصل السريع", "الخدمات", "المعاينة", "المنيو", "الصور", "المعاينة", "الأوبشنز", "العروض", "السلة", "المعاينة", "النشر"]);
     expect(ar.skip).toBe("تخطّي دلوقتي");
+    expect(ar.later).toBe("بعدين");
     expect(JSON.stringify(ar)).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 
-  it("shows the thumbnails' status words and why a photo was not usable", () => {
+  it("shows the welcome uploads below the name, only the logo and cover tiles below tier 3, and every photo's status", () => {
     const file = new File(["x"], "shot.png", { type: "image/png" });
     const items = [
       { id: "a", name: "a.png", file, url: "blob:a", state: "reading" as const },
@@ -82,11 +120,67 @@ describe("wizard steps render in Arabic and English", () => {
       { id: "c", name: "c.png", file, url: "blob:c", state: "unusable" as const, reason: "nothing" as const },
     ];
     const t = copyFor("ar");
-    const html = render(<PhotosStep t={t} phase="done" social={items} logo={null} cover={null} onSocial={noop} onRemoveSocial={noop} onLogo={noop} onCover={noop} onClear={noop} onManual={noop} />);
-    expect(html).toContain(t.photos.state.reading);
-    expect(html).toContain(t.photos.state.used);
-    expect(html).toContain(`${t.photos.state.unusable} — ${t.photos.why.nothing}`);
+    const html = render(<WelcomeStep t={t} name="Mona" onName={noop} uploads={uploads({ social: items })} />);
+    expect(html.indexOf(t.welcome.nameLabel)).toBeLessThan(html.indexOf(t.uploads.tiles.logo));
+    expect(html).toContain(t.uploads.state.reading);
+    expect(html).toContain(t.uploads.state.used);
+    expect(html).toContain(`${t.uploads.state.unusable} — ${t.uploads.why.nothing}`);
     expect(html).toContain('data-photo-state="unusable"');
+    expect(html.match(/data-tile/g)).toHaveLength(4);
+    const basic = render(<WelcomeStep t={t} name="" onName={noop} uploads={uploads({ ai: false })} />);
+    expect(basic.match(/data-tile/g)).toHaveLength(2);
+    expect(basic).not.toContain(t.uploads.tiles.social);
+  });
+});
+
+describe("services, options, offers and cart steps", () => {
+  const t = copyFor("ar");
+  const ticked = normalizeProfileModel({ businessName: "Cafe", language: "ar", contact: { phone: "01000000000", whatsapp: "01011111111" }, services: [cardFor(serviceOptions[0]!, "ar")] }, "rtl");
+
+  it("a service card expands inline only once ticked, and a WhatsApp button shows the main number", () => {
+    const html = render(<ServicesStep t={t} locale="ar" model={ticked} options={serviceOptions} writing={new Set()} failed={new Set()} onTick={noop} onAdd={noop} onChange={noop} onRemove={noop} />);
+    expect(html.match(/data-ticked="true"/g)).toHaveLength(1);
+    expect(html.match(/data-ticked="false"/g)).toHaveLength(1);
+    expect(html.match(new RegExp(t.services.fields.description, "g"))).toHaveLength(1);
+    expect(html).toContain('value="01011111111"');
+    expect(html).toContain(t.services.custom);
+    expect(html).toContain(t.services.source.detected);
+    // a service the owner added (not one of the offered cards) shows as a ticked card of its own, even before it has a name
+    const blank = normalizeProfileModel({ businessName: "Cafe", language: "ar", services: [{ ...cardFor(serviceOptions[0]!, "ar"), id: "svc-custom-1", title: "" }] }, "rtl");
+    const own = render(<ServicesStep t={t} locale="ar" model={blank} options={[]} writing={new Set()} failed={new Set()} onTick={noop} onAdd={noop} onChange={noop} onRemove={noop} />);
+    expect(own).toContain(t.services.untitled);
+    expect(own).toContain(t.services.fields.title);
+    expect(own).not.toContain(t.services.none);
+  });
+
+  it("a service number equal to the main number is not stored, so the card keeps following it", () => {
+    const service = ticked.services[0]!;
+    expect(actionOf(service, ticked)).toBe("whatsapp");
+    expect(addressShown(service, ticked)).toBe("01011111111");
+    expect(withAddress(service, ticked, "01011111111").cta?.address).toBeUndefined();
+    expect(withAddress(service, ticked, "01022222222").cta?.address).toBe("01022222222");
+    expect(withService(ticked, { ...service, title: "x" }).services).toHaveLength(1);
+  });
+
+  it("options and offers start unticked as suggestions, and an empty plan says so", () => {
+    const empty = render(<OptionsStep t={t} phase="ready" cards={[]} sections={[]} saving={false} error={null} canAdd={false} onTick={noop} onEdit={noop} onMove={noop} onRemove={noop} onAdd={noop} />);
+    expect(empty).toContain(t.options.nothing);
+    expect(empty).not.toContain(t.options.own);
+    expect(render(<OffersStep t={t} locale="ar" phase="ready" running={[]} ideas={[]} kept={new Set()} ticked={new Set()} saving={false} failed={false} onRunning={noop} onIdea={noop} />)).toContain(t.offers.nothing);
+  });
+
+  it("the cart asks service only for on-site pages and delivery only for delivery pages, with the 14% and 12% defaults", () => {
+    const render3 = (modes: Array<"onsite" | "delivery" | "pickup">) => render(<CartStep t={t} form={defaultCart()} modes={modes} onChange={noop} />);
+    expect(render3(["onsite", "delivery", "pickup"])).toContain(t.cart.delivery.fee);
+    expect(render3(["onsite"])).not.toContain(t.cart.delivery.fee);
+    expect(render3(["onsite"])).toContain(t.cart.service.ask);
+    expect(render3(["delivery", "pickup"])).not.toContain(t.cart.service.ask);
+    expect(chargesOf(defaultCart(), ["onsite", "delivery", "pickup"])).toEqual({ onsite: { taxPercent: 14 }, delivery: { taxPercent: 14 }, pickup: { taxPercent: 14 } });
+    expect(chargesOf({ ...defaultCart(), service: true, deliveryFee: "20" }, ["onsite", "delivery"])).toEqual({ onsite: { taxPercent: 14, servicePercent: 12 }, delivery: { taxPercent: 14, deliveryFeeMinor: 2000 } });
+    expect(chargesOf({ ...defaultCart(), service: true, deliveryFee: "20" }, ["onsite"])).toEqual({ onsite: { taxPercent: 14, servicePercent: 12 } });
+    expect(cartProblem({ ...defaultCart(), tax: "edit", taxPercent: "abc" }, ["onsite"])).toBe("tax");
+    const written = writeCart(normalizeProfileModel({ businessName: "Cafe" }, "ltr"), { ...defaultCart(), service: true }, ["onsite"]);
+    expect(readCart(written)).toMatchObject({ tax: "keep", service: true, servicePercent: "12" });
   });
 });
 
@@ -117,48 +211,64 @@ describe("field statuses", () => {
   it("the page step shows each field by its status", () => {
     const t = copyFor("ar");
     const html = render(<PageStep t={t} locale="ar" values={values} fields={fields({ area: "empty", tagline: "unsure" })} aiFilled={new Set()} personName="" foundByAi={false} templateId={null}
-      logoUrl="" coverUrl="" suggested={[]} picked={null} fixed={null} onEdit={noop} onConfirm={noop} onPick={noop} />);
+      logoUrl="" coverUrl="" target={target} nonce={0} suggested={[]} closest={null} picked={null} fixed={null} onEdit={noop} onConfirm={noop} onPick={noop} onPreview={noop} />);
+    // name in Arabic and English are ok, the tagline is red, the area and the opening hours are empty
     expect(html.match(/data-field-status="unsure"/g)).toHaveLength(1);
-    expect(html.match(/data-field-status="empty"/g)).toHaveLength(1);
+    expect(html.match(/data-field-status="empty"/g)).toHaveLength(2);
     expect(html.match(/data-field-status="ok"/g)).toHaveLength(2);
   });
-  it("shows the chosen template fixed, and every template when there are no suggestions", () => {
+  it("shows the chosen style fixed, every style when there are no suggestions, and the suggestions first otherwise", () => {
     const t = copyFor("en");
-    const common = { t, locale: "en" as const, values, fields: fields(), aiFilled: new Set<TextFieldKey>(), personName: "", foundByAi: false, templateId: "olive", logoUrl: "", coverUrl: "", picked: null, onEdit: noop, onConfirm: noop, onPick: noop };
-    const fixed = render(<PageStep {...common} suggested={[]} fixed="olive" />);
+    const common = { t, locale: "en" as const, values, fields: fields(), aiFilled: new Set<TextFieldKey>(), personName: "", foundByAi: false, templateId: "olive", logoUrl: "", coverUrl: "", target, nonce: 0, picked: null, onEdit: noop, onConfirm: noop, onPick: noop, onPreview: noop };
+    const fixed = render(<PageStep {...common} suggested={[]} closest={null} fixed="olive" />);
     expect(fixed).toContain(t.page.fixedStyle);
     expect(fixed.match(/data-template=/g)).toHaveLength(1);
-    expect(fixed).not.toContain('role="tablist"');
-    expect(render(<PageStep {...common} suggested={[]} fixed={null} />)).toContain('role="tablist"');
-    const three = render(<PageStep {...common} suggested={["olive", "ember", "freshprep"]} fixed={null} />);
-    expect(three).toContain(t.page.chooseAnother);
-    expect(three).not.toContain('role="tablist"');
+    expect(fixed).not.toContain(t.styles.preview);
+    const all = render(<PageStep {...common} suggested={[]} closest={null} fixed={null} />);
+    expect(all.match(/data-template=/g)).toHaveLength(siteTemplates.length);
+    expect(all.match(/data-group=/g)).toHaveLength(4);
+    const three = render(<PageStep {...common} suggested={["olive", "ember", "freshprep"]} closest="olive" fixed={null} />);
+    expect(three).toContain(t.styles.suggested);
+    expect(three).toContain(t.styles.seeAll);
+    expect(three.match(/data-template=/g)).toHaveLength(3);
+    expect(three).toContain(t.styles.closest);
+    expect(three).not.toContain('data-group=');
   });
 });
 
 describe("footer, skipping and publish", () => {
   const model = (step: Step, extra: Partial<FooterInput> = {}) => footerModel({ ...base, t: copyFor("ar"), step, ...extra });
+  const footer = (step: Step, extra: Partial<FooterInput> = {}) => renderToStaticMarkup(<WizardFooter model={model(step, extra)} onPrimary={noop} onSkip={noop} />);
 
   it("disables Continue on the page step while a field is red, with the red hint, and until a style is picked", () => {
     const t = copyFor("ar");
     const red = model("page", { pageReds: 1 });
     expect(red.disabled).toBe(true);
     expect(red.hint).toBe(t.page.reviewRed);
-    expect(renderToStaticMarkup(<WizardFooter model={red} t={t} onPrimary={noop} onSkip={noop} />)).toMatch(/text-red-800[^>]*>راجع اللي متعلّم بالأحمر الأول/);
+    expect(footer("page", { pageReds: 1 })).toMatch(/text-red-800[^>]*>راجع اللي متعلّم بالأحمر الأول/);
     expect(model("page", { templateReady: false })).toMatchObject({ disabled: true, hint: t.page.needStyle });
     expect(model("page")).toMatchObject({ disabled: false, hint: "", kind: "template" });
     expect(model("page", { templateChosen: true }).kind).toBe("next");
-    expect(model("contact", { contactReds: 2 })).toMatchObject({ disabled: true, hint: t.contact.reviewRed });
+    expect(model("quick", { quickReds: 2 })).toMatchObject({ disabled: true, hint: t.quick.reviewRed });
+    expect(model("cart", { cartBad: true })).toMatchObject({ disabled: true, hint: t.cart.bad });
   });
 
-  it("offers a quiet skip on every step except done", () => {
+  it("waits for the photos on the welcome step, and needs the owner's name", () => {
     const t = copyFor("ar");
+    expect(model("welcome")).toMatchObject({ kind: "welcome", disabled: false, label: t.welcome.start });
+    expect(model("welcome", { name: " " }).disabled).toBe(true);
+    expect(model("welcome", { reading: true })).toMatchObject({ disabled: true, hint: t.welcome.reading });
+  });
+
+  it("offers a quiet skip on every step that has something to fill, none on a preview or done, and 'later' on publish", () => {
     for (const step of STEPS) {
-      const footer = model(step);
-      expect(footer.showSkip).toBe(step !== "done");
-      const html = renderToStaticMarkup(<WizardFooter model={footer} t={t} onPrimary={noop} onSkip={noop} />);
-      expect(html.includes("تخطّي دلوقتي")).toBe(step !== "done");
+      const shows = !isCheckpoint(step) && step !== "done";
+      expect(model(step).showSkip).toBe(shows);
+      const html = footer(step);
+      expect(html.includes("تخطّي دلوقتي")).toBe(shows && step !== "publish");
+      expect(html.includes("بعدين")).toBe(step === "publish");
     }
+    expect(STEPS.filter(isCheckpoint)).toEqual(["home_check", "catalog_check", "final_check"]);
   });
 
   it("records skipped steps once and clears them when the step is completed", () => {
@@ -171,7 +281,7 @@ describe("footer, skipping and publish", () => {
   it("puts the publish button on the publish step only", () => {
     const t = copyFor("ar");
     for (const step of STEPS) {
-      const html = renderToStaticMarkup(<WizardFooter model={model(step)} t={t} onPrimary={noop} onSkip={noop} />);
+      const html = footer(step);
       expect(html.includes('data-footer="publish"')).toBe(step === "publish");
       expect(html.includes(t.publish.action)).toBe(step === "publish");
     }
@@ -179,8 +289,10 @@ describe("footer, skipping and publish", () => {
   });
 
   it("names the next step on the Continue button", () => {
-    expect(model("contact").label).toBe("كمّل: المنيو");
-    expect(footerModel({ ...base, t: copyFor("en"), step: "contact" }).label).toBe("Continue: Menu");
+    expect(model("quick").label).toBe("كمّل: الخدمات");
+    expect(model("final_check").label).toBe("كمّل: النشر");
+    expect(footerModel({ ...base, t: copyFor("en"), step: "quick" }).label).toBe("Continue: Services");
+    expect(footerModel({ ...base, steps: visibleSteps(false, true), t: copyFor("en"), step: "home_check" }).label).toBe("Continue: Preview");
   });
 });
 
@@ -225,39 +337,47 @@ describe("confirm sheets", () => {
 });
 
 describe("steps, tiers and top bar", () => {
-  it("skips the photos step below tier 3, with no photos label in the stepper", () => {
-    expect(visibleSteps(false, true)).not.toContain("photos");
-    expect(visibleSteps(true, true)).toContain("photos");
-    expect(stepperSteps(visibleSteps(false, true))).toEqual(["page", "contact", "menu", "media", "publish"]);
-    expect(stepperSteps(visibleSteps(true, false))).toEqual(["photos", "page", "contact", "media", "publish"]);
+  it("has the catalog steps only with a catalog and the cart only with ordering and a catalog", () => {
+    expect(visibleSteps(true, true)).toEqual([...STEPS]);
+    expect(visibleSteps(false, true)).toEqual(["welcome", "page", "quick", "services", "home_check", "final_check", "publish", "done"]);
+    expect(visibleSteps(true, false)).not.toContain("cart");
+    expect(visibleSteps(true, false)).toContain("options");
+    expect(stepperSteps(visibleSteps(true, true))).toEqual(["page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers", "cart"]);
+    expect(stepperSteps(visibleSteps(false, true))).toEqual(["page", "quick", "services", "home_check"]);
+    expect(stepperSteps(visibleSteps(true, false))).toEqual(["page", "quick", "services", "home_check", "menu", "media", "catalog_check", "options", "offers"]);
     expect(visibleSteps(true, true)[0]).toBe("welcome");
     expect(visibleSteps(true, true).at(-1)).toBe("done");
   });
 
-  it("shows the stepper with the current step marked, and none on welcome", () => {
+  const bar = (step: Step, extra: { brand?: { templateId: string; name: string; logoUrl: string } | null; steps?: readonly Step[]; locale?: Locale } = {}) => {
+    const steps = extra.steps ?? visibleSteps(true, true);
+    return renderToStaticMarkup(<TopBar t={copyFor(extra.locale ?? "ar")} locale={extra.locale ?? "ar"} step={step} stepper={stepperSteps(steps)} reachable={steps} showBack={step !== "welcome"} onBack={noop} onStep={noop} onToggleLocale={noop} brand={extra.brand ?? null} />);
+  };
+
+  it("shows the page's three parts with a segment per step and the current step's name and count, and no stepper on welcome, publish or done", () => {
     const t = copyFor("ar");
-    const bar = (step: Step, brand: { templateId: string; name: string; logoUrl: string } | null = null) => renderToStaticMarkup(
-      <TopBar t={t} locale="ar" step={step} stepper={stepperSteps(visibleSteps(true, true))} reachable={visibleSteps(true, true)} showBack={step !== "welcome"} onBack={noop} onStep={noop} onToggleLocale={noop} brand={brand} />);
-    const page = bar("page");
+    const page = bar("quick");
     expect(page).toContain('aria-current="step"');
-    for (const label of Object.values(t.steps)) expect(page).toContain(label);
+    for (const label of Object.values(t.groups)) expect(page).toContain(label);
+    expect(page.match(/data-step-bar=/g)).toHaveLength(10);
+    expect(page).toContain(`${t.steps.quick} · ${t.stepCount(2, 10)}`);
     expect(page).toContain(t.saved);
     expect(page).toContain(`aria-label="${t.back}"`);
-    expect(bar("welcome")).not.toContain("<nav");
+    for (const step of ["welcome", "final_check", "publish", "done"] as const) expect(bar(step)).not.toContain("<nav");
     expect(bar("welcome")).not.toContain(`aria-label="${t.back}"`);
+    expect(bar("quick", { steps: visibleSteps(false, true) }).match(/data-group=/g)).toHaveLength(1);
   });
 
-  it("only lets the owner step back to earlier steps from the stepper", () => {
-    const t = copyFor("en");
-    const html = renderToStaticMarkup(<TopBar t={t} locale="en" step="contact" stepper={stepperSteps(visibleSteps(true, true))} reachable={visibleSteps(true, true)} showBack onBack={noop} onStep={noop} onToggleLocale={noop} brand={null} />);
-    // photos, page and contact (current) can be tapped; menu, media and publish are disabled
-    expect(html.match(/<button type="button" disabled=""/g)).toHaveLength(3);
+  it("only lets the owner step back to an earlier part from the stepper", () => {
+    // on the quick actions step the Home page part is open; the Catalog and Cart parts are not
+    expect(bar("quick", { locale: "en" }).match(/<button type="button" disabled=""/g)).toHaveLength(2);
+    expect(bar("menu").match(/<button type="button" disabled=""/g)).toHaveLength(1);
+    expect(bar("cart").match(/<button type="button" disabled=""/g)).toBeNull();
   });
 
   it("flips into the template's main colour with the logo circle and business name once the template is confirmed", () => {
     const t = copyFor("ar");
-    const html = renderToStaticMarkup(<TopBar t={t} locale="ar" step="contact" stepper={stepperSteps(visibleSteps(true, true))} reachable={visibleSteps(true, true)} showBack onBack={noop} onStep={noop}
-      onToggleLocale={noop} brand={{ templateId: "olive", name: "Griffin Café", logoUrl: "" }} />);
+    const html = bar("quick", { brand: { templateId: "olive", name: "Griffin Café", logoUrl: "" } });
     expect(html).toContain('data-branded="true"');
     expect(html).toContain("ob-flip");
     expect(html).toContain("Griffin Café");
@@ -273,6 +393,12 @@ describe("progress and Home", () => {
     expect(progress.fields.nameAr).toBe("ok");
     expect(progress.fields.phone).toBe("empty");
     expect(progress.skipped).toEqual([]);
+  });
+
+  it("reads the step names an earlier build saved: photos became welcome and contact became the quick actions", () => {
+    expect(normalizeProgress({ step: "photos" as Step }).step).toBe("welcome");
+    expect(normalizeProgress({ step: "contact" as Step, skipped: ["contact", "menu", "photos"] }).step).toBe("quick");
+    expect(normalizeProgress({ skipped: ["contact", "menu", "contact"] as string[] }).skipped).toEqual(["quick", "menu"]);
   });
 
   it("opens the wizard only for pages that are neither finished nor published, and offers resume for the rest", () => {

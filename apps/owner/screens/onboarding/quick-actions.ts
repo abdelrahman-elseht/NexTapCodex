@@ -25,7 +25,6 @@ const PLATFORMS: ReadonlyArray<{ host: RegExp; label: string; icon: string }> = 
 ];
 const VODAFONE = /^01[0125][0-9]{8}$/;
 
-const text = (value: unknown): string => (typeof value === "string" ? value : "");
 /** Digits (and a leading +) of a typed number, so spaces and dashes never reach a `tel:` address. */
 export const digitsOf = (value: string): string => { const trimmed = value.trim(); return (trimmed.startsWith("+") ? "+" : "") + trimmed.replace(/\D/g, ""); };
 export const isVodafoneNumber = (value: string): boolean => VODAFONE.test(value);
