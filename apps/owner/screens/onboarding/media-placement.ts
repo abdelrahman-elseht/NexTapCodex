@@ -10,12 +10,12 @@ import { matchPhotos, readingImage, type PhotoMatch, type PhotoTarget } from "./
 import { profileImageOf, uploadSlotPhoto } from "./upload-photo";
 
 export type Candidate = { id: string; title: string };
-export type PendingPhoto = { file: File; candidates: Candidate[] };
+export type PendingPhoto = { file: File; candidates: Candidate[]; group?: string; extraFor?: string };
 /** Where a placed photo went, so the owner can change it: the item, the stored asset (catalog) or image (services card), and the look-alike items to offer. */
 export type PlacedPhoto = { itemId: string; assetId?: string; image?: GalleryImage; alternatives: Candidate[] };
 /** What became of one photo. `placed`: attached. `pick`: the AI did not decide, the owner taps an item. `unusable`: the AI could not use it (blurry, not food, unsure). `failed`: a step broke for this photo alone
  *  (matching, compression or upload); sending it again is all it needs. Each photo has its own outcome, and one never changes another's. */
-export type PhotoOutcome = { file: File; state: "unusable" | "failed" } | ({ file: File; state: "placed" } & PlacedPhoto) | { file: File; state: "pick"; candidates: PendingPhoto["candidates"] };
+export type PhotoOutcome = { file: File; state: "unusable" | "failed" } | ({ file: File; state: "placed" } & PlacedPhoto) | { file: File; state: "pick"; candidates: PendingPhoto["candidates"]; /** The dish group the suggestion points into (the confirm screen lists by it). */ group?: string; /** The item that already has a photo, when this photo is only a suggested extra one for it. */ extraFor?: string };
 export type Placement = { placed: number; unusable: number; failed: number; pending: PendingPhoto[]; outcomes: PhotoOutcome[]; model: ProfileModel };
 
 /** The model after attaching one uploaded photo to a services card. */
@@ -75,7 +75,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
       const match = matches[index];
       if (!match) { outcomes.push({ file, state: "failed" }); continue; }
       if (match.status !== "ok") { outcomes.push({ file, state: match.status === "unsure" ? "failed" : "unusable" }); continue; }
-      if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles) }); continue; }
+      if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles), ...(match.group ? { group: match.group } : {}), ...(match.reason === "extra_photo" && match.itemId ? { extraFor: match.itemId } : {}) }); continue; }
       try {
         const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
         if (target === "catalog") uploads.push({ productId: match.itemId, assetId: (await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog")).id, file, alternatives });
@@ -95,7 +95,7 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     options.onProgress?.(Math.min(start + chunk.length, files.length), files.length);
   }
   const count = (state: PhotoOutcome["state"]) => outcomes.filter((outcome) => outcome.state === state).length;
-  return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates }] : []), outcomes, model: next };
+  return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates, ...(outcome.group ? { group: outcome.group } : {}), ...(outcome.extraFor ? { extraFor: outcome.extraFor } : {}) }] : []), outcomes, model: next };
 }
 
 /** Moves a placed photo to another item ("change"): the new item takes the photo, the old one is left without it. A photo the new item already had is replaced. */
@@ -112,6 +112,13 @@ export async function movePlaced(ctx: EditorContext, target: "catalog" | "servic
 function choicesOf(match: { itemId?: string | undefined; candidates: PendingPhoto["candidates"] }, titles: ReadonlyMap<string, string> | undefined): PendingPhoto["candidates"] {
   const own = match.itemId && !match.candidates.some((candidate) => candidate.id === match.itemId) && titles?.has(match.itemId) ? [{ id: match.itemId, title: titles.get(match.itemId)! }] : [];
   return [...own, ...match.candidates].sort((a, b) => Number(b.id === match.itemId) - Number(a.id === match.itemId));
+}
+
+/** The suggestions under the dish group each points into, in the order the groups first appear (a suggestion without a group is listed under ""). */
+export function groupByDish<T extends { group?: string | undefined }>(list: readonly T[]): Array<[string, T[]]> {
+  const groups = new Map<string, T[]>();
+  for (const entry of list) groups.set(entry.group ?? "", [...(groups.get(entry.group ?? "") ?? []), entry]);
+  return [...groups];
 }
 
 /** Adds each file to the gallery; resolves to the model with the ones that uploaded and how many did. */

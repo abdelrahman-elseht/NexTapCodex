@@ -61,7 +61,7 @@ export function readMenuPhotos(businessId: string, pageId: string, images: Readi
 }
 
 export type PhotoTarget = { kind: "catalog"; categoryId?: string } | { kind: "services" | "gallery" };
-export type PhotoMatch = { imageId: string; status: "ok" | "refused" | "unsure" | "not_clear" | "too_large"; match: "auto" | "suggested" | "none"; itemId?: string; candidates: Array<{ id: string; title: string }> };
+export type PhotoMatch = { imageId: string; status: "ok" | "refused" | "unsure" | "not_clear" | "too_large"; match: "auto" | "suggested" | "none"; itemId?: string; candidates: Array<{ id: string; title: string }>; /** `extra_photo`: the suggested item already has a photo. */ reason?: "extra_photo"; /** The dish group a suggestion points into. */ group?: string };
 
 export async function matchPhotos(businessId: string, pageId: string, images: ReadingImage[], target: PhotoTarget): Promise<PhotoMatch[]> {
   const result = await ownerPost<{ photos: PhotoMatch[] }>(businessId, pageId, "/onboarding/photos", { images: images.slice(0, 20), target });

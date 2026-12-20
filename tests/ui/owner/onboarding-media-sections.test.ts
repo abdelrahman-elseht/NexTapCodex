@@ -9,6 +9,7 @@ vi.mock("@/apps/owner/screens/onboarding/api", () => ({
     calls.match.push({ count: images.length, target, names: images.map((image) => image.name) });
     if (images.some((image) => image.name.startsWith("bad") && calls.badFails)) throw new Error("model error");
     return images.map((image) => image.name.startsWith("blurry") ? { imageId: image.id, status: "not_clear", match: "none", candidates: [] } : image.name.startsWith("auto") || image.name.startsWith("bad") ? { imageId: image.id, status: "ok", match: "auto", itemId: "p1", candidates: [] }
+      : image.name.startsWith("extra") ? { imageId: image.id, status: "ok", match: "suggested", reason: "extra_photo", group: "Latte", itemId: "p1", candidates: [{ id: "p1", title: "One" }, { id: "p2", title: "Two" }] }
       : image.name.startsWith("maybe") ? { imageId: image.id, status: "ok", match: "suggested", itemId: "p2", candidates: [{ id: "p1", title: "One" }, { id: "p2", title: "Two" }] }
       : { imageId: image.id, status: "unsure", match: "none", candidates: [] });
   },
@@ -19,7 +20,7 @@ vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
   saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); },
 }));
 
-const { movePlaced, placeMatched } = await import("@/apps/owner/screens/onboarding/media-placement");
+const { groupByDish, movePlaced, placeMatched } = await import("@/apps/owner/screens/onboarding/media-placement");
 const { mediaProgress } = await import("@/apps/owner/screens/onboarding/steps/media");
 const { normalizeProfileModel } = await import("@/apps/owner/screens/live-editor/profile-normalize");
 
@@ -54,6 +55,19 @@ describe("media step per section", () => {
     expect(result.placed).toBe(1);
     expect(result.pending).toHaveLength(1);
     expect(result.pending[0]!.candidates.map((candidate) => candidate.id)).toEqual(["p2", "p1"]);
+  });
+
+  it("a photo for an item that already has one waits as an extra-photo pick (that item first, its group named); the suggested one keeps its group too", async () => {
+    const result = await placeMatched(ctx, "catalog", [file("extra.jpg")], model, { categoryId: "c1" });
+    expect(result.placed).toBe(0);
+    expect(result.pending).toMatchObject([{ extraFor: "p1", group: "Latte" }]);
+    expect(result.pending[0]!.candidates.map((candidate) => candidate.id)).toEqual(["p1", "p2"]);
+    expect(calls.saves).toHaveLength(0);
+  });
+
+  it("lists suggestions under their dish group in the order the groups first appear, one entry each", () => {
+    const list = [{ id: 1, group: "Latte" }, { id: 2, group: "Muffin" }, { id: 3, group: "Latte" }, { id: 4 }];
+    expect(groupByDish(list).map(([group, entries]) => [group, entries.map((entry) => entry.id)])).toEqual([["Latte", [1, 3]], ["Muffin", [2]], ["", [4]]]);
   });
 
   it("one bad photo in a batch of 5 fails alone: the other 4 stay placed, and sending it again sends only that one", async () => {
