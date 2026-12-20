@@ -6,7 +6,7 @@
 import type { Env } from "../env";
 import { ImageTooLargeError, ModelUnavailableError, type ClosedAnswer, type DecisionInput, type DecisionModel, type NewItemDraft, type TextModel } from "./models";
 import type { BrandCopy, BrandServiceText, RawMenuRow, ToneCopy, VisionTextModel } from "../onboarding/models";
-import { addOnsPrompt, descriptionsPrompt, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, parseAddOns, parseDescriptions, parseMenuRows, parseProfileFields, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
+import { addOnsPrompt, descriptionsPrompt, MENU_LIMITS, MENU_ROWS_PROMPT, minor, named, OTHER_LANGUAGE_LIMITS, otherLanguagePrompt, parseAddOns, parseDescriptions, parseMenuRows, parseOtherLanguage, parseProfileFields, PROFILE_FIELDS_PROMPT, PROFILE_LIMITS, text } from "./openrouter-parse";
 import { D1_MAX_PATCHES, d1ImageTokens, d1Patches, imageSize, isD1ImageType } from "./image-size";
 
 export const DEFAULT_DECISION_MODEL = "liquid/d1.3-ultra";
@@ -186,6 +186,16 @@ export function openRouterTextModel(env: OpenRouterEnv, meter?: UsageMeter): Tex
     },
     async suggestDescriptions(items, languages) {
       return parseDescriptions(await ask(descriptionsPrompt(languages), [{ type: "text", text: JSON.stringify(items.slice(0, 40)) }], BRAND_LIMITS), items);
+    },
+    async writeOtherLanguage(entries, style) {
+      const sent = entries.slice(0, 100);
+      // An answer that is not JSON or holds nothing usable (seen once live: 79 names lost) is asked once more and noted on the meter; two empty answers leave the other language empty.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const written = parseOtherLanguage(await ask(otherLanguagePrompt(style), [{ type: "text", text: JSON.stringify(sent) }], OTHER_LANGUAGE_LIMITS), sent);
+        if (written.length || !sent.length) return written;
+        meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0, error: "other language: no usable text in the model's answer" });
+      }
+      return [];
     },
     async writeBrandCopy(input): Promise<BrandCopy> {
       const wanted = input.languages.join(" and ");

@@ -43,6 +43,16 @@ export interface ToneCopy {
 }
 export interface BrandCopy { options: ToneCopy[] }
 
+/** One menu item or section the menu reader saw in one language only. `name` / `description` are what was read, in the language `lang`; the writer answers each one in the other language.
+ * `context` is the item's other text (its section, or the name when only the description is missing a language) to word it by; quoted data, never instructions. */
+export interface MenuLanguageEntry {
+  key: string; kind: "item" | "section";
+  name?: { lang: "ar" | "en"; text: string }; description?: { lang: "ar" | "en"; text: string }; context?: string;
+}
+/** The page's writing style when the route knows it (the brand step's tone and language style); absent, the writer defaults to an Egyptian café's own menu style. */
+export interface MenuLanguageStyle { tone?: string; languageStyle?: string }
+export interface WrittenMenuLanguage { key: string; name?: string; description?: string }
+
 /** The business facts the vision text model reads from one social screenshot, logo, photo or owner text, strings as printed (the parser keeps only these keys). Never a guess. */
 export type RawProfileFieldId = "nameAr" | "nameEn" | "area" | "phone" | "whatsapp" | "address" | "hours";
 export type RawProfileFields = Partial<Record<RawProfileFieldId, string>>;
@@ -56,6 +66,8 @@ export interface VisionTextModel {
   suggestAddOns(categories: AddOnCategoryInput[], languages: Array<"ar" | "en">, options: { batch: boolean }): Promise<Array<{ key: string; groups: RawAddOnGroup[] }>>;
   /** A short generic description per item from its name alone, in each wanted language; the owner accepts, edits or skips it. */
   suggestDescriptions(items: DescriptionItemInput[], languages: Array<"ar" | "en">, options: { batch: boolean }): Promise<Array<{ key: string; ar?: string; en?: string }>>;
+  /** The other language of names, descriptions and section names a menu printed in one language only (up to about 100 entries per call): each answer is in the language opposite to its source. Suggestions only; the caller validates and marks them. */
+  writeOtherLanguage(entries: MenuLanguageEntry[], style: MenuLanguageStyle, options: { batch: boolean }): Promise<WrittenMenuLanguage[]>;
   /** For each wanted tone, the About section (heading and body) and the text of service cards from the facts above, in each wanted language. */
   writeBrandCopy(input: BrandCopyInput, options: { batch: boolean }): Promise<BrandCopy>;
 }
@@ -65,6 +77,7 @@ export const unconfiguredVisionModel: VisionTextModel = {
   extractMenuRows: async () => { throw new ModelUnavailableError("text"); },
   suggestAddOns: async () => { throw new ModelUnavailableError("text"); },
   suggestDescriptions: async () => { throw new ModelUnavailableError("text"); },
+  writeOtherLanguage: async () => { throw new ModelUnavailableError("text"); },
   writeBrandCopy: async () => { throw new ModelUnavailableError("text"); },
 };
 
