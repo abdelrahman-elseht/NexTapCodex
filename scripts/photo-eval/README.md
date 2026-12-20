@@ -1,0 +1,26 @@
+# Photo-matching eval
+
+Runs the real `matchProductPhotos` against the live models on 59 stock photos (Pexels, free licence) and Griffin's café sections: Cakes (18 items), Croissant (9), Waffle (9), Coffee Drinks (15). The key (`keys/fair.json`) lists, per photo, its section, the right item, its quality (`exact`: the item is on the menu and the photo shows it; `loose`: close; `decoy`: no menu item should match) and the items accepted as right.
+
+## Run it
+
+```bash
+node scripts/photo-eval/fetch.mjs                      # once: downloads the photos into scripts/photo-eval/photos (git-ignored)
+export NODE_USE_ENV_PROXY=1 OPENROUTER_API_KEY=... AI_MODELS_ENABLED=true   # live models; the harness never prints headers or keys
+GROUP_STORE=scripts/photo-eval/out/groups.json \
+  scripts/photo-eval/run.sh scripts/photo-eval/photos scripts/photo-eval/keys/fair.json scripts/photo-eval/out/run1.json
+```
+
+`GROUP_STORE` keeps the model's grouping of each section in a file (as the Worker keeps it in KV), so a second run with the same file uses the same trees and the numbers can be compared. Leave it unset to see the grouping vary.
+
+The harness sends each section in batches of 20 like the owner app, and counts the items an earlier batch auto-placed as taken. A live run of all 59 photos costs about $0.02 and takes under a minute.
+
+## Reading the output
+
+Per quality and section: `auto ok`, `WRONG auto` (must be 0), `suggested right-in-candidates` (includes `extra-photo`: a photo suggested for an item that already has one), `none (right in candidates)`, and decoys rejected. Then the elimination round (calls, decided, right, wrong), d1 and GLM calls per photo, seconds and dollars per photo. The rows go to the output JSON.
+
+## Targets and history (fair set, exact photos)
+
+Targets: 0 wrong auto, the right item among the candidates for every photo that is not auto, about $0.0003 and 1.2 s per photo. Version 1: 14 correct auto, 0 wrong, $0.00029, 1.2 s. Version 2: 8 correct auto, 0 wrong, $0.00039, 1.7 s. Version 3 numbers are in section 1.6 of `docs/implementation/ai-onboarding-and-telegram-bot-workflows.md`.
+
+The photos are fetched from the Pexels image CDN at 1200 px wide, so their bytes can differ a little from the ones the numbers above were measured on. Pexels pages for every photo are in `sources.json`. The older 37-photo set has no public sources and stays outside the repository.
