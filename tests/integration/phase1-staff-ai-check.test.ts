@@ -89,4 +89,27 @@ describe("staff AI check", () => {
     expect(result.usage).toHaveLength(4);
     expect(result.totalCostUsd).toBe(0.0004);
   });
+
+  it("still lets GLM read a photo d1 is unsure of, marked, and shows d1's own answers", async () => {
+    const decide = env.OPENROUTER_API!.fetch.bind(env.OPENROUTER_API);
+    // d1 spreads its answer to "What does the photo show" evenly, so the gate is not passed.
+    env = { ...env, OPENROUTER_API: { fetch: async (url: string, init: RequestInit) => {
+      const response = await (decide as unknown as (u: string, i: RequestInit) => Promise<Response>)(url, init);
+      if (!url.endsWith("/decisions")) return response;
+      const body = await response.json() as { answers: Record<string, unknown>; usage: unknown };
+      const sent = JSON.parse(String(init.body)) as { questions: Record<string, { instructions: string }> };
+      for (const [key, question] of Object.entries(sent.questions)) {
+        if (question.instructions.includes("What does the photo show")) body.answers[key] = { type: "choice", choice: "o3", probabilities: { o3: 0.4, o5: 0.35, o0: 0.25 } };
+      }
+      return new Response(JSON.stringify(body));
+    } } as unknown as NonNullable<Env["OPENROUTER_API"]> };
+    const form = new FormData();
+    form.set("menu", new File([new Uint8Array([1, 2, 3])], "menu.jpg", { type: "image/jpeg" }));
+    const result = await (await app.request("/admin/ai-check", { method: "POST", headers: as("test-admin"), body: form }, env)).json() as {
+      menu: { images: Array<Record<string, unknown>>; rows: unknown[]; d1: { answers: Record<string, { choice: string }> } } };
+    expect(result.menu.images).toEqual([expect.objectContaining({ status: "read_unsure", skipped: "unsure", rows: 1 })]);
+    expect(result.menu.rows).toHaveLength(1);
+    expect(result.menu.d1.answers.kind).toMatchObject({ choice: "menu_page" });
+    expect(result.menu.d1.answers.guard).toMatchObject({ choice: "clean" });
+  });
 });
