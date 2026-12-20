@@ -1,6 +1,7 @@
 // Owns the media step: one row per menu section (and one each for services and the gallery) with its photo progress, adding photos to
 // each (AI matching on the AI path, a link to the editor otherwise), and photos waiting for a pick. A section's photos are matched only against
 // that section's items and one section is sent at a time, with its own progress and result.
+// Photos the AI placed are listed with their item and a "change" link, photos it only suggested with chips (photo-review.tsx), so nothing placed goes unseen.
 // Excludes the placement work (media-placement.ts) and saving the draft (the caller's commit).
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -11,7 +12,8 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import type { CatalogLite } from "../use-onboarding";
 import { pathFor } from "@/apps/owner/ui";
 import { hasImage } from "../upload-photo";
-import { addGallery, attachMatched, placeMatched } from "../media-placement";
+import { addGallery, attachMatched, movePlaced, placeMatched, type Candidate, type PlacedPhoto as PlacedInfo } from "../media-placement";
+import { PhotoThumb, PlacedPhoto, SuggestedPhoto } from "../photo-review";
 import type { OnboardingCopy } from "../copy";
 import type { Locale } from "../types";
 
@@ -40,6 +42,8 @@ type Props = { t: OnboardingCopy; ctx: EditorContext; aiAvailable: boolean; mode
 
 /** A photo that needs the owner: its own status and its own actions (pick an item, send again, replace, remove). Photos that were placed are not listed and are never touched. */
 type Problem = { id: number; row: MediaRow; file: File; state: "pick" | "unusable" | "failed"; candidates: Array<{ id: string; title: string }> };
+/** A photo the AI placed: where it went, until the owner has looked at it. `changing` is the row whose chips are open. */
+type Placed = PlacedInfo & { id: number; row: MediaRow; file: File };
 let problemCounter = 0;
 
 export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProductsChanged }: Props) {
@@ -53,6 +57,8 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [problems, setProblems] = useState<Problem[]>([]);
+  const [placed, setPlaced] = useState<Placed[]>([]);
+  const [changing, setChanging] = useState<number | null>(null);
   const titles = useMemo(() => new Map((catalog?.products ?? []).flatMap((product) => product.id ? [[product.id, product.title?.[ctx.locale] || product.title?.en || product.title?.ar || ""] as const] : [])), [catalog, ctx.locale]);
 
   /** Sends `files` for one row. Each photo ends with its own outcome; only the ones that need the owner are listed as problems. `busyKey` is what shows as working. */
@@ -70,6 +76,9 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
         const result = await placeMatched(ctx, part === "items" ? "catalog" : "services", files, latestModel.current, { categoryId: row.categoryId, titles, onProgress: (done, total) => setProgress({ done, total }) });
         onModel(result.model);
         if (part === "items") onProductsChanged();
+        const fresh = result.outcomes.flatMap((outcome): Placed[] => outcome.state === "placed" ? [{ id: ++problemCounter, row, file: outcome.file, itemId: outcome.itemId, alternatives: outcome.alternatives, ...(outcome.assetId ? { assetId: outcome.assetId } : {}), ...(outcome.image ? { image: outcome.image } : {}) }] : []);
+        // a newer photo on an item replaces the one listed for it
+        if (fresh.length) setPlaced((current) => [...current.filter((entry) => !fresh.some((added) => added.row.part === entry.row.part && added.itemId === entry.itemId)), ...fresh]);
         setProblems((current) => [...current, ...result.outcomes.flatMap((outcome): Problem[] => outcome.state === "placed" ? [] :
           [{ id: ++problemCounter, row, file: outcome.file, state: outcome.state, candidates: outcome.state === "pick" ? outcome.candidates : [] }])]);
         say([t.media.placedOf(result.placed, files.length), result.pending.length ? t.media.needPick(result.pending.length) : "", result.unusable ? t.media.unusable(result.unusable) : "", result.failed ? t.media.failed(result.failed) : ""].filter(Boolean).join(" · "));
@@ -88,6 +97,26 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
       if (problem.row.part === "items") onProductsChanged();
       dismiss(problem.id);
     } catch { setProblems((current) => current.map((entry) => (entry.id === problem.id ? { ...entry, state: "failed" as const } : entry))); } finally { setWorking(null); }
+  }
+
+  const nameOf = (entry: { row: MediaRow }, id: string) => entry.row.part === "items" ? titles.get(id) ?? "" : model.services.find((service) => service.id === id)?.title ?? "";
+  /** The other items a placed photo could be: the AI's look-alikes first, then the rest of its row (so there are always a few to tap). */
+  function choicesFor(entry: Placed): Candidate[] {
+    const rowItems: Candidate[] = entry.row.part === "items"
+      ? (catalog?.products ?? []).filter((product) => product.id && (entry.row.categoryId ? product.categoryIds?.includes(entry.row.categoryId) : true)).map((product) => ({ id: product.id!, title: titles.get(product.id!) ?? "" }))
+      : model.services.map((service) => ({ id: service.id, title: service.title ?? "" }));
+    const seen = new Set([entry.itemId]);
+    return [...entry.alternatives, ...rowItems].filter((choice) => choice.title && !seen.has(choice.id) && seen.add(choice.id)).slice(0, 5);
+  }
+  async function changeTo(entry: Placed, toId: string) {
+    setWorking(`placed:${entry.id}`);
+    try {
+      onModel(await movePlaced(ctx, entry.row.part === "items" ? "catalog" : "services", entry, toId, latestModel.current));
+      if (entry.row.part === "items") onProductsChanged();
+      // the item that was filled before is now this photo's; its old listing is gone
+      setPlaced((current) => current.filter((other) => !(other.id !== entry.id && other.row.part === entry.row.part && other.itemId === toId)).map((other) => other.id === entry.id ? { ...other, itemId: toId, alternatives: [{ id: entry.itemId, title: nameOf(entry, entry.itemId) }, ...other.alternatives.filter((alt) => alt.id !== toId)] } : other));
+      setChanging(null);
+    } catch { setNotes((current) => ({ ...current, [entry.row.key]: t.media.changeFailed })); } finally { setWorking(null); }
   }
 
   const route = (part: Part) => pathFor(ctx.businessId, ctx.pageId, part === "items" ? "catalog" : "pages");
@@ -116,15 +145,27 @@ export function MediaStep({ t, ctx, aiAvailable, model, catalog, onModel, onProd
           </section>
         );
       })}
-      {problems.map((problem) => (
+      {placed.length > 0 && (
+        <section aria-label={t.media.placedTitle} className="grid gap-2">
+          <h2 className="text-[15px] font-semibold">{t.media.placedTitle}</h2>
+          {placed.map((entry) => (
+            <PlacedPhoto key={entry.id} t={t} file={entry.file} name={nameOf(entry, entry.itemId)} open={changing === entry.id} choices={choicesFor(entry)} busy={working !== null}
+              onOpen={() => setChanging(entry.id)} onClose={() => setChanging(null)} onPick={(id) => void changeTo(entry, id)} />
+          ))}
+        </section>
+      )}
+      {problems.some((problem) => problem.state === "pick") && <h2 className="text-[15px] font-semibold">{t.media.reviewTitle}</h2>}
+      {problems.map((problem) => problem.state === "pick" ? (
+        <SuggestedPhoto key={problem.id} t={t} file={problem.file} choices={problem.candidates.slice(0, 3)} busy={working !== null} onPick={(id) => void pickFor(problem, id)} onNone={() => dismiss(problem.id)}
+          onReplace={() => { replacing.current = problem; replaceInput.current?.click(); }} />
+      ) : (
         <div key={problem.id} data-photo-state={problem.state} className="grid gap-2 rounded-xl border p-3">
-          <span className="truncate text-sm">{problem.file.name}</span>
-          <p className={`text-sm ${problem.state === "pick" ? "text-muted-foreground" : "text-red-700"}`}>{t.media.photoState[problem.state]}</p>
+          <div className="flex items-center gap-3"><PhotoThumb file={problem.file} /><span className="min-w-0 flex-1 truncate text-sm">{problem.file.name}</span></div>
+          <p className="text-sm text-red-700">{t.media.photoState[problem.state]}</p>
           <div className="flex flex-wrap gap-2">
-            {problem.candidates.map((candidate) => <Button key={candidate.id} type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => void pickFor(problem, candidate.id)}>{candidate.title}</Button>)}
-            {problem.state !== "pick" && <Button type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => void resend(problem)}>{t.media.retry}</Button>}
+            <Button type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => void resend(problem)}>{t.media.retry}</Button>
             <Button type="button" size="touch" variant="outline" disabled={working !== null} onClick={() => { replacing.current = problem; replaceInput.current?.click(); }}>{t.media.replace}</Button>
-            <Button type="button" size="touch" variant="ghost" disabled={working === `photo:${problem.id}`} onClick={() => dismiss(problem.id)}>{problem.state === "pick" ? t.media.skipPhoto : t.media.remove}</Button>
+            <Button type="button" size="touch" variant="ghost" disabled={working === `photo:${problem.id}`} onClick={() => dismiss(problem.id)}>{t.media.remove}</Button>
           </div>
         </div>
       ))}

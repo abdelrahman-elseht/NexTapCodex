@@ -19,7 +19,7 @@ vi.mock("@/apps/owner/screens/live-editor/editors/catalog-api", () => ({
   saveCatalog: async (_ctx: unknown, _catalog: unknown, next: { products: Array<{ id: string; imageAssetId?: string | null }> }) => { calls.saves.push(next.products); },
 }));
 
-const { placeMatched } = await import("@/apps/owner/screens/onboarding/media-placement");
+const { movePlaced, placeMatched } = await import("@/apps/owner/screens/onboarding/media-placement");
 const { mediaProgress } = await import("@/apps/owner/screens/onboarding/steps/media");
 const { normalizeProfileModel } = await import("@/apps/owner/screens/live-editor/profile-normalize");
 
@@ -80,5 +80,15 @@ describe("media step per section", () => {
   it("a photo the AI cannot use is unusable and does not touch the others", async () => {
     const result = await placeMatched(ctx, "catalog", [file("auto.jpg"), file("blurry.jpg")], model, { categoryId: "c1" });
     expect(result.outcomes.map((outcome) => [outcome.file.name, outcome.state]).sort()).toEqual([["auto.jpg", "placed"], ["blurry.jpg", "unusable"]]);
+  });
+
+  it("a placed photo records where it went (item, stored asset) so the owner can change it, and 'change' moves the photo and empties the old item", async () => {
+    const result = await placeMatched(ctx, "catalog", [file("auto.jpg")], model, { categoryId: "c1" });
+    const placed = result.outcomes[0]!;
+    expect(placed).toMatchObject({ state: "placed", itemId: "p1", assetId: "asset-1" });
+    calls.saves.length = 0;
+    if (placed.state !== "placed") throw new Error("not placed");
+    await movePlaced(ctx, "catalog", placed, "p2", model);
+    expect(calls.saves[0]!.map((product) => [product.id, product.imageAssetId])).toEqual([["p1", null], ["p2", "asset-1"]]);
   });
 });

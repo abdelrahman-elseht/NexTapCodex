@@ -1,6 +1,6 @@
 // Owns placing the owner's photos on the page for the media step: the AI matches each photo to a saved item or service card
 // (for items, only the items of the one section the owner is filling: fewer choices for the decision model, better accuracy, lower cost),
-// in batches of 20, then each matched photo is prepared and uploaded in the browser (upload-photo.ts) and attached; gallery photos are added as they are.
+// in batches of 20 (the Worker gives each item at most one photo of a batch), then each auto-matched photo is prepared and uploaded in the browser (upload-photo.ts) and attached; gallery photos are added as they are.
 // Excludes the step layout (steps/media.tsx) and the catalog importer. Reuses the live editor's catalog load/save and photo attach rules.
 import { attachPhotoAssets } from "@/apps/owner/screens/live-editor/editors/catalog-import";
 import { loadCatalog, saveCatalog } from "@/apps/owner/screens/live-editor/editors/catalog-api";
@@ -9,10 +9,13 @@ import type { GalleryImage, ProfileModel } from "@/apps/owner/screens/live-edito
 import { matchPhotos, readingImage, type PhotoMatch, type PhotoTarget } from "./api";
 import { profileImageOf, uploadSlotPhoto } from "./upload-photo";
 
-export type PendingPhoto = { file: File; candidates: Array<{ id: string; title: string }> };
+export type Candidate = { id: string; title: string };
+export type PendingPhoto = { file: File; candidates: Candidate[] };
+/** Where a placed photo went, so the owner can change it: the item, the stored asset (catalog) or image (services card), and the look-alike items to offer. */
+export type PlacedPhoto = { itemId: string; assetId?: string; image?: GalleryImage; alternatives: Candidate[] };
 /** What became of one photo. `placed`: attached. `pick`: the AI did not decide, the owner taps an item. `unusable`: the AI could not use it (blurry, not food, unsure). `failed`: a step broke for this photo alone
  *  (matching, compression or upload); sending it again is all it needs. Each photo has its own outcome, and one never changes another's. */
-export type PhotoOutcome = { file: File; state: "placed" | "unusable" | "failed" } | { file: File; state: "pick"; candidates: PendingPhoto["candidates"] };
+export type PhotoOutcome = { file: File; state: "unusable" | "failed" } | ({ file: File; state: "placed" } & PlacedPhoto) | { file: File; state: "pick"; candidates: PendingPhoto["candidates"] };
 export type Placement = { placed: number; unusable: number; failed: number; pending: PendingPhoto[]; outcomes: PhotoOutcome[]; model: ProfileModel };
 
 /** The model after attaching one uploaded photo to a services card. */
@@ -67,26 +70,42 @@ export async function placeMatched(ctx: EditorContext, target: "catalog" | "serv
     for (const entry of opened) if (!entry.image) outcomes.push({ file: entry.file, state: "unusable" });
     const readable = opened.flatMap((entry) => entry.image ? [{ file: entry.file, image: entry.image }] : []);
     const matches = readable.length ? await matchBatch(ctx, readable.map((entry) => entry.image), photoTarget) : [];
-    const uploads: Array<{ productId: string; assetId: string; file: File }> = [];
+    const uploads: Array<{ productId: string; assetId: string; file: File; alternatives: Candidate[] }> = [];
     for (const [index, { file }] of readable.entries()) {
       const match = matches[index];
       if (!match) { outcomes.push({ file, state: "failed" }); continue; }
       if (match.status !== "ok") { outcomes.push({ file, state: match.status === "unsure" ? "failed" : "unusable" }); continue; }
       if (match.match !== "auto" || !match.itemId) { outcomes.push({ file, state: "pick", candidates: choicesOf(match, options.titles) }); continue; }
       try {
-        if (target === "catalog") uploads.push({ productId: match.itemId, assetId: (await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog")).id, file });
-        else { next = await attachMatched(ctx, target, file, match.itemId, next); outcomes.push({ file, state: "placed" }); }
+        const alternatives = match.candidates.filter((candidate) => candidate.id !== match.itemId);
+        if (target === "catalog") uploads.push({ productId: match.itemId, assetId: (await uploadSlotPhoto(ctx.businessId, ctx.pageId, file, "catalog")).id, file, alternatives });
+        else {
+          next = await attachMatched(ctx, target, file, match.itemId, next);
+          const image = next.services.find((service) => service.id === match.itemId)?.image;
+          outcomes.push({ file, state: "placed", itemId: match.itemId, alternatives, ...(image ? { image } : {}) });
+        }
       } catch { outcomes.push({ file, state: "failed" }); }
     }
-    try { await attachToCatalog(ctx, uploads); outcomes.push(...uploads.map(({ file }): PhotoOutcome => ({ file, state: "placed" }))); }
+    const placedOf = (upload: (typeof uploads)[number]): PhotoOutcome => ({ file: upload.file, state: "placed", itemId: upload.productId, assetId: upload.assetId, alternatives: upload.alternatives });
+    try { await attachToCatalog(ctx, uploads); outcomes.push(...uploads.map(placedOf)); }
     catch {
       // the one save failed (a changed catalog, a flaky moment): each photo is attached on its own, so only a photo that still fails is `failed`
-      for (const upload of uploads) outcomes.push({ file: upload.file, state: await attachToCatalog(ctx, [upload]).then(() => "placed" as const, () => "failed" as const) });
+      for (const upload of uploads) outcomes.push(await attachToCatalog(ctx, [upload]).then(() => placedOf(upload), (): PhotoOutcome => ({ file: upload.file, state: "failed" })));
     }
     options.onProgress?.(Math.min(start + chunk.length, files.length), files.length);
   }
   const count = (state: PhotoOutcome["state"]) => outcomes.filter((outcome) => outcome.state === state).length;
   return { placed: count("placed"), unusable: count("unusable"), failed: count("failed"), pending: outcomes.flatMap((outcome) => outcome.state === "pick" ? [{ file: outcome.file, candidates: outcome.candidates }] : []), outcomes, model: next };
+}
+
+/** Moves a placed photo to another item ("change"): the new item takes the photo, the old one is left without it. A photo the new item already had is replaced. */
+export async function movePlaced(ctx: EditorContext, target: "catalog" | "services", placed: PlacedPhoto, toId: string, model: ProfileModel): Promise<ProfileModel> {
+  if (target === "catalog") {
+    const catalog = await loadCatalog(ctx);
+    await saveCatalog(ctx, catalog, { categories: catalog.categories, products: catalog.products.map((product) => product.id === placed.itemId ? { ...product, imageAssetId: null } : product.id === toId ? { ...product, imageAssetId: placed.assetId ?? null } : product) });
+    return model;
+  }
+  return { ...model, services: model.services.map((service) => service.id === placed.itemId ? { ...service, image: { src: "", alt: "" } } : service.id === toId && placed.image ? { ...service, image: placed.image } : service) };
 }
 
 /** The picks for a photo the AI did not place: the matched or suggested item first, then the other candidates. */
