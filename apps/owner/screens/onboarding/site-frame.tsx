@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ownerPath } from "@/apps/owner/api";
 import { LoadingState } from "@/apps/shared/data-state";
+import { FRAME_STALL_MS, FRAME_STARTS, thumbnailGate } from "./frame-gate";
 
 export type FrameTarget = { businessId: string; pageId: string };
 /** The draft page as guests would see it. `template` shows it in another page style (nothing is saved); `nonce` forces a fresh load after the draft changed. */
@@ -32,13 +33,19 @@ export function SiteFrame({ src, title, loadingLabel, onLoaded, className = "" }
 const PHONE_WIDTH = 390;
 const PHONE_HEIGHT = 720;
 
-/** A small, untouchable copy of the page: the full-size page scaled down to the box's width, mounted only once the box scrolls into view.
- *  `height` cuts the copy to the top of the page (the page step shows just the hero); the style cards show the first 720 px. */
-export function ScaledSiteFrame({ src, title, loadingLabel, height = PHONE_HEIGHT }: Omit<FrameProps, "onLoaded" | "className"> & { height?: number }) {
+type ScaledProps = Omit<FrameProps, "onLoaded" | "className"> & { height?: number; retryLabel?: string };
+
+/** A small, untouchable copy of the page: the full-size page scaled down to the box's width, mounted only once the box scrolls into view
+ *  and has had its turn at loading (frame-gate.ts: two at a time). A load that has not finished after FRAME_STALL_MS starts again; after
+ *  FRAME_STARTS starts the box offers a retry instead of waiting on "preparing" for good. `height` cuts the copy to the top of the page
+ *  (the page step shows just the hero); the style cards show the first 720 px. */
+export function ScaledSiteFrame({ src, title, loadingLabel, retryLabel = loadingLabel, height = PHONE_HEIGHT }: ScaledProps) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.44);
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
   const [loaded, setLoaded] = useState(false);
+  const [turn, setTurn] = useState(false);
+  const [start, setStart] = useState(0);
   useEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -49,13 +56,33 @@ export function ScaledSiteFrame({ src, title, loadingLabel, height = PHONE_HEIGH
     watch?.observe(element);
     return () => { resize?.disconnect(); watch?.disconnect(); };
   }, []);
+  const stalled = start >= FRAME_STARTS;
+  // A new address (the draft changed) loads again from the first start.
+  useEffect(() => { setLoaded(false); setStart(0); }, [src]);
+  // The frame holds one of the gate's places from when it wants to load until it has loaded.
+  useEffect(() => {
+    if (!near || loaded || stalled) return;
+    let live = true;
+    let free: (() => void) | null = null;
+    void thumbnailGate.acquire().then((release) => { if (live) { free = release; setTurn(true); } else release(); });
+    return () => { live = false; free?.(); };
+  }, [near, loaded, stalled, src, start]);
+  // A load that has not finished in time is started again, a few times.
+  useEffect(() => {
+    if (!turn || loaded || stalled) return;
+    const timer = window.setTimeout(() => { setTurn(false); setStart((value) => value + 1); }, FRAME_STALL_MS);
+    return () => window.clearTimeout(timer);
+  }, [turn, loaded, stalled, src, start]);
+  const showFrame = near && turn && !stalled;
   return (
-    <div ref={box} dir="ltr" className="relative w-full overflow-hidden bg-muted" style={{ height: height * scale }} aria-busy={near && !loaded}>
-      {near && (
-        <iframe src={src} title={title} tabIndex={-1} data-testid="site-thumb" loading="lazy" frameBorder="0" onLoad={() => setLoaded(true)}
+    <div ref={box} dir="ltr" className="relative w-full overflow-hidden bg-muted" style={{ height: height * scale }} aria-busy={near && !loaded && !stalled}>
+      {showFrame && (
+        <iframe key={start} src={src} title={title} tabIndex={-1} data-testid="site-thumb" frameBorder="0" onLoad={() => setLoaded(true)}
           className="pointer-events-none absolute start-0 top-0 block border-0 bg-background" style={{ width: PHONE_WIDTH, height, transform: `scale(${scale})`, transformOrigin: "top left" }} />
       )}
-      {!(near && loaded) && <div aria-hidden="true" className="absolute inset-0 grid content-center bg-muted p-2 text-center text-xs text-muted-foreground">{near ? loadingLabel : ""}</div>}
+      {stalled
+        ? <button type="button" onClick={() => { setTurn(false); setStart(0); }} className="absolute inset-0 grid place-content-center bg-muted p-2 text-center text-xs font-semibold text-foreground">{retryLabel}</button>
+        : !(showFrame && loaded) && <div aria-hidden="true" className="absolute inset-0 grid content-center bg-muted p-2 text-center text-xs text-muted-foreground">{near ? loadingLabel : ""}</div>}
     </div>
   );
 }

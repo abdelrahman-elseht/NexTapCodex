@@ -10,7 +10,7 @@ import { getProgress, loadCartAccess, loadOrderModes, loadPersonName, loadWifiEn
 import { pickAboutOption, withAboutOption } from "./about";
 import { hasHours } from "./hours-week";
 import {
-  allRedKeys, clearRedFields, PAGE_FIELDS, QUICK_FIELDS, readField, redKeys, statusAfterEdit, statusOf, withStatus, writeField,
+  allRedKeys, clearRedFields, missingWithoutReds, PAGE_FIELDS, QUICK_FIELDS, readField, redKeys, statusAfterEdit, statusOf, withStatus, writeField,
   applyReading,
 } from "./fields";
 import type { IntakeResult } from "./use-photo-intake";
@@ -186,6 +186,8 @@ export function useOnboarding({ businessId, pageId, locale }: { businessId: stri
     setBusy(true); setError("");
     try {
       if (withoutRed) {
+        // a value the owner has not confirmed is never published, and a page the Worker would refuse without it is not cleared first
+        if (missingWithoutReds(draft.model, fields).length) return false;
         const cleared = clearRedFields(draft.model, fields);
         setFields(cleared.fields);
         await draft.commit(cleared.model);

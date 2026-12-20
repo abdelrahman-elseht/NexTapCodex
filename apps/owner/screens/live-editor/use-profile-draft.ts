@@ -34,16 +34,19 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const onDraftChangedRef = useRef(onDraftChanged);
   onDraftChangedRef.current = onDraftChanged;
+  // The language only words a message, so changing it must not reload the draft (that dropped the setup wizard's state and any unsaved edit).
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
 
   const applyDraft = useCallback((next: Draft) => {
     const section = next.sections.find((item) => item.kind === "profile-view");
     if (!section || !section.content || typeof section.content !== "object") {
-      throw new Error(pick(locale, "This page has no editable profile content.", "لا يحتوي هذا الملف على محتوى قابل للتحرير."));
+      throw new Error(pick(localeRef.current, "This page has no editable profile content.", "لا يحتوي هذا الملف على محتوى قابل للتحرير."));
     }
     revisionRef.current = next.draftRevision;
     setDraft(next);
     setModel(normalizeProfileModel(section.content, next.direction));
-  }, [locale]);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);

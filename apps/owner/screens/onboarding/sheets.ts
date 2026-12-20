@@ -12,8 +12,16 @@ export function templateSheet(t: OnboardingCopy, templateName: string, busy: boo
   };
 }
 
-/** With red fields left the sheet says how many and offers Review them (the first one) or Publish without them; never a plain publish. */
-export function publishSheet(t: OnboardingCopy, input: { reds: number; url: string; busy: boolean }, on: { review: () => void; without: () => void; publish: () => void; cancel: () => void }): Sheet {
+/** With red fields left the sheet says how many and offers Review them (the first one) or Publish without them; never a plain publish.
+ *  `blocked` is what the page would lack once the reds are cleared (fields.ts missingWithoutReds, the Worker's own minimum): then publishing
+ *  without them would be refused, so the sheet offers only Review, with one line on what must be confirmed. */
+export function publishSheet(t: OnboardingCopy, input: { reds: number; url: string; busy: boolean; blocked?: Array<"name" | "contact"> }, on: { review: () => void; without: () => void; publish: () => void; cancel: () => void }): Sheet {
+  if (input.reds > 0 && input.blocked?.length) {
+    return {
+      title: t.publish.sheetTitle, body: t.publish.mustConfirm(input.blocked),
+      actions: [{ label: t.publish.review, onPress: on.review }, { label: t.cancel, variant: "ghost", onPress: on.cancel }],
+    };
+  }
   if (input.reds > 0) {
     return {
       title: t.publish.sheetTitle, body: t.publish.redBody(input.reds),

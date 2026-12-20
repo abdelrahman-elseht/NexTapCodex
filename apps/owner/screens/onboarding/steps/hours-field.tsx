@@ -10,7 +10,7 @@ import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-mode
 import type { OnboardingCopy } from "../copy";
 import { LOOK } from "../field-row";
 import {
-  DEFAULT_TIMES, emptyWeek, everyDay, hasOwnHours, mainTimes, weekOf, withDayOpen, withDayTimes, withMainTimes, withWeek, type DayRow, type DayTimes,
+  DAY_CHIP_NAMES, DEFAULT_TIMES, emptyWeek, everyDay, hasOwnHours, mainTimes, weekOf, withDayOpen, withDayTimes, withMainTimes, withWeek, type DayRow, type DayTimes,
 } from "../hours-week";
 import type { FieldStatus, Locale } from "../types";
 
@@ -30,6 +30,7 @@ export function HoursField({ t, locale, model, status, hint, onEdit, onConfirm }
   const anyOpen = rows.some((row) => row.open);
   const main = anyOpen ? mainTimes(rows) : idle;
   const names = DAY_NAMES[locale];
+  const chipNames = DAY_CHIP_NAMES[locale];
   const look = LOOK[status];
   const tag = status === "ok" ? "" : t.page.tags[status];
   const showOwn = ownOpen || hasOwnHours(rows);
@@ -47,9 +48,9 @@ export function HoursField({ t, locale, model, status, hint, onEdit, onConfirm }
           onChange={(patch) => (anyOpen ? change((week, times) => withMainTimes(week, times, { ...times, ...patch })) : setIdle({ ...idle, ...patch }))} />
         <div role="group" aria-label={anyOpen ? t.page.fields.hours : h.pickDays} className="grid grid-cols-4 gap-1.5">
           {DISPLAY_ORDER[locale].map((index) => (
-            <button key={index} type="button" aria-pressed={rows[index]!.open} data-day={index}
+            <button key={index} type="button" aria-pressed={rows[index]!.open} aria-label={names[index]} data-day={index}
               onClick={() => change((week, times) => withDayOpen(week, index, !week[index]!.open, times))}
-              className={`min-h-11 rounded-[10px] border px-1 text-sm ${rows[index]!.open ? "border-foreground bg-foreground font-semibold text-background" : "border-border bg-background"}`}>{names[index]}</button>
+              className={`min-h-11 rounded-[10px] border px-1 text-sm ${rows[index]!.open ? "border-foreground bg-foreground font-semibold text-background" : "border-border bg-background"}`}>{chipNames[index]}</button>
           ))}
           <button type="button" onClick={() => change((_, times) => everyDay(times))} className="min-h-11 rounded-[10px] border border-dashed border-border bg-background px-1 text-sm">{h.sameEveryDay}</button>
         </div>

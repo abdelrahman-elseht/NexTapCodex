@@ -3,6 +3,8 @@
 // a week (hours-week.ts; AI text is read by hours-text.ts); the About text is about.ts; the links, payments and Wi-Fi are quick-actions.ts and
 // wifi.ts. Excludes requests (api.ts) and the screens. Pure: no DOM, no network.
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import { DomainError } from "@/workers/phase1-foundation/src/domain/errors";
+import { validatePublishableProfile } from "@/workers/phase1-foundation/src/domain/profile-validation";
 import { clearHours, withWeek } from "./hours-week";
 import { parseHoursText } from "./hours-text";
 import type { FieldKey, FieldStatus, FieldStatuses, ProfileReading, TextFieldKey } from "./types";
@@ -94,9 +96,22 @@ export function clearRedFields(model: ProfileModel, fields: FieldStatuses): { mo
   return allRedKeys(fields).reduce((state, key) => ({ model: writeField(state.model, key, ""), fields: withStatus(state.fields, key, "empty") }), { model, fields });
 }
 
+/** What the Worker's publish check says the page lacks (`profile-hero`: the business name; `contact-actions`: a phone or WhatsApp number): the
+ *  Worker's own validatePublishableProfile, the one function, so the wizard never keeps a rule of its own. Empty when the page is ready. */
+export function publishMissing(model: ProfileModel): string[] {
+  try { validatePublishableProfile(model); return []; } catch (error) {
+    const missing = error instanceof DomainError ? error.details?.missing : null;
+    return Array.isArray(missing) ? missing.filter((field): field is string => typeof field === "string") : [];
+  }
+}
+
 /** Publish needs a business name and a phone or WhatsApp number (the Worker's own rule). */
-export function contactMinimumMet(model: ProfileModel): boolean {
-  return Boolean(model.businessName.trim() && (model.contact.phone.trim() || (model.contact.whatsapp ?? "").trim()));
+export const contactMinimumMet = (model: ProfileModel): boolean => publishMissing(model).length === 0;
+
+/** What the page would still lack once every red field is cleared (a value the owner has not confirmed is never published): `name` and `contact`. */
+export function missingWithoutReds(model: ProfileModel, fields: FieldStatuses): Array<"name" | "contact"> {
+  const missing = publishMissing(clearRedFields(model, fields).model);
+  return [...(missing.includes("profile-hero") ? ["name" as const] : []), ...(missing.includes("contact-actions") ? ["contact" as const] : [])];
 }
 
 /** `hoursHint` is the opening-hours text the AI read when it is not one this app can turn into a week: shown for the owner to set the week by it. */

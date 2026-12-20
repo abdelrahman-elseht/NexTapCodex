@@ -11,7 +11,7 @@ import { siteTemplate } from "@/workers/phase1-foundation/src/domain/site-templa
 import { cartProblem, readCart, writeCart, type CartForm } from "./cart";
 import { ConfirmSheet } from "./confirm-sheet";
 import { copyFor } from "./copy";
-import { contactMinimumMet, PAGE_FIELDS, QUICK_FIELDS, readField, statusOf } from "./fields";
+import { contactMinimumMet, missingWithoutReds, PAGE_FIELDS, QUICK_FIELDS, readField, statusOf } from "./fields";
 import { footerModel, WizardFooter } from "./footer";
 import { readExtras, writeExtras, type QuickExtras } from "./quick-actions";
 import { publishSheet, templateSheet } from "./sheets";
@@ -114,8 +114,10 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const templateModel = templateSheet(t, templateName, ob.busy, {
     confirm: () => void ob.confirmTemplate().then((ok) => { if (ok) { setSheet(null); ob.next(); } }), cancel: () => setSheet(null),
   });
-  const publishModel = publishSheet(t, { reds: ob.reds.length, url: shownUrl, busy: ob.busy }, {
-    review: () => { setSheet(null); ob.go(ob.pageReds.length ? "page" : "quick"); },
+  // What the page would lack without its red values: then "publish without them" is not offered, only Review (on the step that holds the value).
+  const blocked = missingWithoutReds(model, ob.fields);
+  const publishModel = publishSheet(t, { reds: ob.reds.length, url: shownUrl, busy: ob.busy, blocked }, {
+    review: () => { setSheet(null); ob.go(blocked.length ? (blocked.includes("name") ? "page" : "quick") : ob.pageReds.length ? "page" : "quick"); },
     without: () => void ob.publish(true).then((done) => { if (done) setSheet(null); }),
     publish: () => void ob.publish(false).then((done) => { if (done) setSheet(null); }),
     cancel: () => setSheet(null),
@@ -137,7 +139,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
         {step === "services" && <ServicesStep t={t} locale={locale} model={model} options={ob.suggestion?.serviceOptions ?? []} writing={services.writing} failed={services.failed}
           onTick={(option) => void services.tick(option)} onAdd={() => void services.addCustom()} onChange={services.change} onRemove={services.remove} />}
         {checkpoint && <Checkpoint t={t} kind={checkpoint} target={target} nonce={preview.nonce} ready={preview.ready} hasItems={(ob.catalog?.products.length ?? 0) > 0} />}
-        {step === "menu" && <MenuStep t={t} ctx={ctx} aiAvailable={aiAvailable} onSaved={() => { ob.setMenuReading(null); ob.refreshCatalog(); ob.next(); }}
+        {step === "menu" && <MenuStep t={t} ctx={ctx} aiAvailable={aiAvailable} waiting={intake.menuWaiting} onSaved={() => { ob.setMenuReading(null); ob.refreshCatalog(); ob.next(); }}
           upload={ob.menuReading ? { reading: ob.menuReading, names: intake.menu.map((item) => item.name) } : null} />}
         {step === "media" && <MediaStep t={t} ctx={ctx} aiAvailable={aiAvailable} model={model} products={ob.catalog?.products ?? null} onModel={(next) => ob.update(() => next)} onProductsChanged={ob.refreshCatalog} />}
         {step === "options" && <OptionsStep t={t} phase={options.phase} cards={options.cards} sections={options.sections} saving={options.saving} error={options.error} canAdd={options.sections.length > 0}

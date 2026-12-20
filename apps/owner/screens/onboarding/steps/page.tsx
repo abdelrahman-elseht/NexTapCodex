@@ -33,7 +33,7 @@ export function PageStep({ t, locale, model, values, fields, aiFilled, personNam
       <figure className="mx-auto grid w-full max-w-[390px] gap-1.5" data-testid="hero-preview">
         <div className="overflow-hidden rounded-xl border">
           {ready
-            ? <ScaledSiteFrame src={pageSrc(target, { template: templateId, nonce })} title={t.page.preview} loadingLabel={t.styles.loading} height={HERO_HEIGHT} />
+            ? <ScaledSiteFrame src={pageSrc(target, { template: templateId, nonce })} title={t.page.preview} loadingLabel={t.styles.loading} retryLabel={t.styles.failed} height={HERO_HEIGHT} />
             : <p role="status" className="p-4 text-sm text-muted-foreground">{t.styles.loading}</p>}
         </div>
         <figcaption className="text-xs text-muted-foreground">{t.page.preview}</figcaption>
@@ -60,7 +60,7 @@ export function PageStep({ t, locale, model, values, fields, aiFilled, personNam
             onChange={(event) => onModel((current) => writeAbout(current, { body: event.target.value }))} />
         </label>
       </section>
-      <StyleChooser t={t} target={target} nonce={nonce} suggested={suggested} closest={closest} picked={picked} fixed={fixed} onPick={onPick} onPreview={onPreview} />
+      <StyleChooser t={t} target={target} nonce={nonce} ready={ready} suggested={suggested} closest={closest} picked={picked} fixed={fixed} onPick={onPick} onPreview={onPreview} />
     </div>
   );
 }

@@ -2,13 +2,17 @@
 // rows (`openingHours`), written by the live editor's own mapping (live-editor/editors/hours-model.ts), plus the wizard's small view of it:
 // the same hours every day, which days are open, and a day's own hours. Excludes the screen (steps/hours-field.tsx), the reading of AI text
 // (hours-text.ts) and the other fields (fields.ts). Pure: no DOM, no network.
-import { DEFAULT_TIMEZONE, rowsFrom, withRows, type DayRow } from "@/apps/owner/screens/live-editor/editors/hours-model";
+import { DAY_NAMES, DEFAULT_TIMEZONE, rowsFrom, withRows, type DayRow } from "@/apps/owner/screens/live-editor/editors/hours-model";
 import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
 import { parseHoursText } from "./hours-text";
+import type { Locale } from "./types";
 
 export type { DayRow };
 export type DayTimes = { start: string; end: string };
 export const DEFAULT_TIMES: DayTimes = { start: "09:00", end: "17:00" };
+
+/** The day chips' names, Monday first like the rows: the existing Arabic day names, and three-letter English ones so no chip clips ("Wednesday" did). */
+export const DAY_CHIP_NAMES: Record<Locale, string[]> = { en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], ar: DAY_NAMES.ar };
 
 const hasWeek = (model: ProfileModel): boolean => Boolean(model.openingWeek?.intervals?.length);
 

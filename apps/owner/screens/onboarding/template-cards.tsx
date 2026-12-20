@@ -18,18 +18,21 @@ export function styleOrder(suggested: readonly string[]): string[] {
   return [...first, ...GROUP_ORDER.flatMap((group) => siteTemplates.filter((template) => template.group === group).map((template) => template.id)).filter((id) => !first.includes(id))];
 }
 
-type CardProps = { id: string; t: OnboardingCopy; target: FrameTarget; nonce: number; picked: boolean; closest?: boolean; fixed?: boolean; onPick?: () => void; onPreview?: () => void };
+type CardProps = { id: string; t: OnboardingCopy; target: FrameTarget; nonce: number; ready?: boolean; picked: boolean; closest?: boolean; fixed?: boolean; onPick?: () => void; onPreview?: () => void };
 
-export function StyleCard({ id, t, target, nonce, picked, closest = false, fixed = false, onPick, onPreview }: CardProps) {
+export function StyleCard({ id, t, target, nonce, ready = true, picked, closest = false, fixed = false, onPick, onPreview }: CardProps) {
   const template = siteTemplate(id);
   return (
     <article data-template={id} data-picked={picked} className={`grid content-start gap-2 rounded-xl border-2 bg-card p-2 ${picked ? "border-foreground" : "border-border"}`}>
       <div className="overflow-hidden rounded-lg border">
-        <ScaledSiteFrame src={pageSrc(target, { template: id, nonce })} title={t.styles.cardLabel(template.nameEn)} loadingLabel={t.styles.loading} />
+        {ready
+          ? <ScaledSiteFrame src={pageSrc(target, { template: id, nonce })} title={t.styles.cardLabel(template.nameEn)} loadingLabel={t.styles.loading} retryLabel={t.styles.failed} />
+          : <p role="status" className="grid aspect-[390/720] place-content-center bg-muted p-2 text-center text-xs text-muted-foreground">{t.styles.loading}</p>}
       </div>
-      <div className="flex min-h-6 items-center justify-between gap-2 px-0.5">
-        <bdi dir="ltr" className="flex items-center gap-1 truncate text-sm font-semibold">{template.nameEn}{fixed && <Lock aria-hidden="true" className="size-3.5" />}</bdi>
-        {closest && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">{t.styles.closest}</span>}
+      {closest && <span className="justify-self-start rounded-full bg-muted px-2 py-0.5 text-xs">{t.styles.closest}</span>}
+      <div className="flex min-h-6 items-start gap-1 px-0.5">
+        <bdi dir="ltr" className="min-w-0 break-words text-sm font-semibold leading-snug">{template.nameEn}</bdi>
+        {fixed && <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />}
       </div>
       {!fixed && (
         <div className="grid gap-1.5">
@@ -41,9 +44,9 @@ export function StyleCard({ id, t, target, nonce, picked, closest = false, fixed
   );
 }
 
-type Props = { t: OnboardingCopy; target: FrameTarget; nonce: number; suggested: string[]; closest: string | null; picked: string | null; fixed: string | null; onPick: (id: string) => void; onPreview: (id: string) => void };
+type Props = { t: OnboardingCopy; target: FrameTarget; nonce: number; ready?: boolean; suggested: string[]; closest: string | null; picked: string | null; fixed: string | null; onPick: (id: string) => void; onPreview: (id: string) => void };
 
-export function StyleChooser({ t, target, nonce, suggested, closest, picked, fixed, onPick, onPreview }: Props) {
+export function StyleChooser({ t, target, nonce, ready = true, suggested, closest, picked, fixed, onPick, onPreview }: Props) {
   const ids = styleOrder(suggested);
   const first = ids.filter((id) => suggested.includes(id));
   const [all, setAll] = useState(first.length === 0);
@@ -51,12 +54,12 @@ export function StyleChooser({ t, target, nonce, suggested, closest, picked, fix
     return (
       <section className="grid gap-2" aria-label={t.page.fixedStyle}>
         <h3 className="text-[15px] font-semibold">{t.page.fixedStyle}</h3>
-        <div className="w-1/2 min-w-36"><StyleCard id={fixed} t={t} target={target} nonce={nonce} picked fixed /></div>
+        <div className="w-1/2 min-w-36"><StyleCard id={fixed} t={t} target={target} nonce={nonce} ready={ready} picked fixed /></div>
       </section>
     );
   }
   const rest = ids.filter((id) => !first.includes(id));
-  const card = (id: string) => <StyleCard key={id} id={id} t={t} target={target} nonce={nonce} picked={picked === id} closest={id === closest} onPick={() => onPick(id)} onPreview={() => onPreview(id)} />;
+  const card = (id: string) => <StyleCard key={id} id={id} t={t} target={target} nonce={nonce} ready={ready} picked={picked === id} closest={id === closest} onPick={() => onPick(id)} onPreview={() => onPreview(id)} />;
   return (
     <section className="grid gap-3">
       <h3 className="text-[15px] font-semibold">{t.page.chooseStyle}</h3>

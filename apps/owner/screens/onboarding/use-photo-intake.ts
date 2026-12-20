@@ -23,6 +23,10 @@ type Options = {
 const SETTLE_MS = 700;
 let counter = 0;
 const itemOf = (file: File, state: PhotoState): PhotoItem => ({ id: `p${++counter}`, name: file.name, file, url: URL.createObjectURL(file), state });
+const menuKeyOf = (items: PhotoItem[]) => items.map((item) => item.id).join(",");
+const socialKeyOf = (items: PhotoItem[], logo: PhotoItem | null) => `${menuKeyOf(items)}|${logo?.state === "ready" ? logo.id : ""}`;
+/** Photos are as good as being read from the moment they are added: they wait out a settling moment, then a reading starts on their key. Until then Continue stays off. */
+export const photosWaiting = (input: { ai: boolean; count: number; key: string; started: string }): boolean => input.ai && input.count > 0 && input.key !== input.started;
 const patch = (items: PhotoItem[], id: string, change: Partial<PhotoItem>) => items.map((item) => (item.id === id ? { ...item, ...change } : item));
 
 export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, onCover, onResult, onMenu }: Options) {
@@ -39,6 +43,12 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
   latest.current = { social, menu, logo, cover };
   const callbacks = useRef({ onLogo, onCover, onResult, onMenu });
   callbacks.current = { onLogo, onCover, onResult, onMenu };
+  // The name only words a photo's alt text, so a name that changes while photos are being read must not start every reading again.
+  const alt = useRef(businessAlt);
+  alt.current = businessAlt;
+  // The photos each reading started on (the key of the list), so photos still waiting out the settling moment count as being read.
+  const [startedSocial, setStartedSocial] = useState("");
+  const [startedMenu, setStartedMenu] = useState("");
   useEffect(() => { alive.current = true; return () => { alive.current = false; urls.current.forEach((url) => URL.revokeObjectURL(url)); }; }, []);
   const track = (item: PhotoItem) => { urls.current.push(item.url); return item; };
 
@@ -60,17 +70,18 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
       if (kind === "logo") colours.current = await logoColoursOf(file);
       const asset = await uploadSlotPhoto(businessId, pageId, file, kind);
       if (!alive.current) return;
-      (kind === "logo" ? callbacks.current.onLogo : callbacks.current.onCover)(profileImageOf(asset, businessAlt));
+      (kind === "logo" ? callbacks.current.onLogo : callbacks.current.onCover)(profileImageOf(asset, alt.current));
       set({ ...item, state: "ready" });
     } catch {
       if (alive.current) set({ ...item, state: "unusable", reason: "unreadable" });
     }
-  }, [businessId, pageId, businessAlt]);
+  }, [businessId, pageId]);
   const clearSingle = useCallback((kind: "logo" | "cover") => (kind === "logo" ? setLogo(null) : setCover(null)), []);
 
   /** Reads the screenshots (page fields) and, with the logo's colours, asks for the style and service suggestions. */
   const readSocial = useCallback(async () => {
     const { social: files, logo: logoItem, cover: coverItem } = latest.current;
+    setStartedSocial(socialKeyOf(files, logoItem));
     const withColours = logoItem?.state === "ready" && colours.current.length > 0;
     if (!files.length && !withColours) return;
     setPhase("reading");
@@ -109,6 +120,7 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
   /** Reads the menu photos into rows for the menu step's review. */
   const readMenu = useCallback(async () => {
     const files = latest.current.menu;
+    setStartedMenu(menuKeyOf(files));
     if (!files.length) { callbacks.current.onMenu(null); setMenuPhase("idle"); return; }
     setMenuPhase("reading");
     setMenu((current) => current.map((item) => ({ ...item, state: "reading", reason: undefined, rows: undefined })));
@@ -141,8 +153,8 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
       if (again.current[kind] && alive.current) { again.current[kind] = false; void run(kind); }
     }
   }, [readSocial, readMenu]);
-  const socialKey = `${social.map((item) => item.id).join(",")}|${logo?.state === "ready" ? logo.id : ""}`;
-  const menuKey = menu.map((item) => item.id).join(",");
+  const socialKey = socialKeyOf(social, logo);
+  const menuKey = menuKeyOf(menu);
   useEffect(() => {
     if (!ai) return;
     const timer = window.setTimeout(() => void run("social"), SETTLE_MS);
@@ -154,9 +166,12 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
     return () => window.clearTimeout(timer);
   }, [ai, menuKey, run]);
 
-  const reading = phase === "reading" || menuPhase === "reading" || logo?.state === "reading" || cover?.state === "reading" || social.some((item) => item.state === "reading") || menu.some((item) => item.state === "reading");
+  // Photos added a moment ago are already as good as being read: Continue must not slip past before the reading starts (it would reach its step with nothing).
+  const menuWaiting = photosWaiting({ ai, count: menu.length, key: menuKey, started: startedMenu }) || (ai && menuPhase === "reading");
+  const socialWaiting = photosWaiting({ ai, count: social.length + (logo?.state === "ready" ? 1 : 0), key: socialKey, started: startedSocial });
+  const reading = menuWaiting || socialWaiting || phase === "reading" || menuPhase === "reading" || logo?.state === "reading" || cover?.state === "reading" || social.some((item) => item.state === "reading") || menu.some((item) => item.state === "reading");
   return {
-    social, menu, logo, cover, phase, menuPhase, reading, addSocial, addMenu, removeSocial, removeMenu, clearSingle,
+    social, menu, logo, cover, phase, menuPhase, menuWaiting, reading, addSocial, addMenu, removeSocial, removeMenu, clearSingle,
     addLogo: (file?: File) => addSingle(file, "logo"), addCover: (file?: File) => addSingle(file, "cover"),
   };
 }

@@ -77,6 +77,7 @@ const ar = {
     closePreview: "قفل المعاينة",
     choose: "اختار الشكل ده",
     loading: "بنجهّز المعاينة…",
+    failed: "المعاينة اتأخرت. دوس وجرّب تاني",
     cardLabel: (name: string) => `صفحتك بشكل ${name}`,
   },
   quick: {
@@ -191,6 +192,7 @@ const ar = {
     redBody: (n: number) => (n === 1 ? "فيه حقل واحد لسه مش متأكدين منه." : `فيه ${n} حقول لسه مش متأكدين منها.`),
     review: "راجعهم",
     without: "انشر من غيرهم",
+    mustConfirm: (needed: Array<"name" | "contact">) => `لازم تأكّد ${[needed.includes("name") ? "اسم النشاط" : "", needed.includes("contact") ? "رقم الاتصال أو واتساب" : ""].filter(Boolean).join(" و")} قبل ما ننشر.`,
   },
   done: {
     title: "صفحتك اتنشرت",
@@ -288,6 +290,7 @@ const en: Copy = {
     closePreview: "Close preview",
     choose: "Choose this style",
     loading: "Preparing the preview…",
+    failed: "The preview is taking too long. Tap to try again",
     cardLabel: (name: string) => `Your page in the ${name} style`,
   },
   quick: {
@@ -402,6 +405,7 @@ const en: Copy = {
     redBody: (n: number) => (n === 1 ? "One field is still unconfirmed." : `${n} fields are still unconfirmed.`),
     review: "Review them",
     without: "Publish without them",
+    mustConfirm: (needed: Array<"name" | "contact">) => `Confirm your ${[needed.includes("name") ? "business name" : "", needed.includes("contact") ? "phone or WhatsApp number" : ""].filter(Boolean).join(" and a ")} before publishing.`,
   },
   done: {
     title: "Your page is published",
