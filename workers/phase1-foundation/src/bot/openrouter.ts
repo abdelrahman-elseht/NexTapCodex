@@ -104,7 +104,7 @@ export function openRouterDecisionModel(env: OpenRouterEnv, meter?: UsageMeter):
       if (size && d1Patches(size) > D1_MAX_PATCHES) {
         // d1 reads at most 10,000 patches; a bigger photo is refused here with its size rather than sent and dropped.
         meter?.record({ model, promptTokens: 0, completionTokens: 0, costUsd: null, ms: 0,
-          image: { ...size, patches: d1Patches(size), expectedImageTokens: d1ImageTokens(size, input.questions.length) },
+          image: { ...size, patches: d1Patches(size), expectedImageTokens: d1ImageTokens(size) },
           error: `image ${size.width}x${size.height} is ${d1Patches(size)} patches; d1 reads up to ${D1_MAX_PATCHES}` });
         throw new ImageTooLargeError(d1Patches(size), D1_MAX_PATCHES);
       }
@@ -120,7 +120,7 @@ export function openRouterDecisionModel(env: OpenRouterEnv, meter?: UsageMeter):
       const { body, entry } = await post(env, DECISIONS_ENDPOINT, model, "decision", { state: state.length === 1 && typeof state[0] === "string" ? state[0] : state, questions }, meter);
       const answers = (body.answers ?? {}) as Record<string, { type?: unknown; probabilities?: unknown; choice?: unknown; confidence?: unknown }>;
       if (size) {
-        const expected = d1ImageTokens(size, input.questions.length);
+        const expected = d1ImageTokens(size);
         entry.image = { width: size.width, height: size.height, patches: d1Patches(size), expectedImageTokens: expected };
         entry.imageIgnored = entry.promptTokens < expected / 2;
       }

@@ -1,6 +1,7 @@
 // Owns reading a photo's width and height from its header (PNG IHDR, JPEG start-of-frame) without decoding it, and what
 // that means for the decision model: Liquid d1 reads a photo in 32 by 32 pixel patches, allows 10,000 patches per request
-// and bills 1.5 input tokens per patch for every question. Excludes resizing; photos are made smaller in the browser.
+// and bills 1.5 input tokens per patch once per call, however many questions it asks (measured: a 1200x1600 photo with several
+// questions cost 3,127 prompt tokens in all). Excludes resizing; photos are made smaller in the browser.
 
 export interface ImageSize { width: number; height: number }
 
@@ -36,7 +37,7 @@ export function d1Patches(size: ImageSize): number {
   return Math.ceil(size.width / D1_PATCH_PIXELS) * Math.ceil(size.height / D1_PATCH_PIXELS);
 }
 
-/** The input tokens the photo alone should add to a d1 call with this many questions. */
-export function d1ImageTokens(size: ImageSize, questions: number): number {
-  return Math.ceil(d1Patches(size) * D1_TOKENS_PER_PATCH) * questions;
+/** The input tokens the photo alone should add to a d1 call: billed once, not per question. */
+export function d1ImageTokens(size: ImageSize): number {
+  return Math.ceil(d1Patches(size) * D1_TOKENS_PER_PATCH);
 }

@@ -12,6 +12,7 @@ import { ModelUnavailableError } from "../bot/models";
 import { onboardingModelsFactory } from "../onboarding/models";
 import { readMenu } from "../onboarding/menu";
 import { suggestBrand } from "../onboarding/brand";
+import { AI_IMAGE_MAX_BYTES, AI_IMAGE_TYPES } from "../domain/ai-image-limits";
 import { authorizeOwnerRoute, identifier, input, type OwnerContext } from "./owner-route-helpers";
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -20,12 +21,10 @@ const owner = "/owner/businesses/:businessId/pages/:pageId/onboarding";
 
 /** Tiers 3 and 4 (AI design 2026-12-19). A plan feature once the owner app shows the assistant. */
 export const AI_ONBOARDING_MIN_TIER = 3;
-/** Photos are the owner's browser-compressed copies; the cap keeps one request inside the Worker's memory. */
-const MAX_IMAGE_BYTES = 600_000;
-/** The only types the decision model reads (openrouter.ts); anything else would turn every photo into "unsure", so it is refused here. */
-const IMAGE_TYPES: readonly string[] = ["image/jpeg", "image/png"];
+/** Photos are the owner's browser-made reading copies; AI_IMAGE_MAX_BYTES keeps one request inside the Worker's memory, and
+ * AI_IMAGE_TYPES are the only types the decision model reads (openrouter.ts): anything else would turn every photo into "unsure". */
 const image = z.object({ id: identifier, name: z.string().max(200), mimeType: z.string().max(100),
-  dataBase64: z.string().max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4) }).strict();
+  dataBase64: z.string().max(Math.ceil(AI_IMAGE_MAX_BYTES / 3) * 4 + 4) }).strict();
 
 async function requireAiTier(context: OwnerContext): Promise<void> {
   const { planTier } = await getBusinessEntitlements(context.env.DB, context.req.param("businessId") ?? "");
@@ -33,10 +32,10 @@ async function requireAiTier(context: OwnerContext): Promise<void> {
 }
 
 function bytesOf(base64: string, mimeType: string): ArrayBuffer {
-  if (!IMAGE_TYPES.includes(mimeType.toLowerCase())) throw new DomainError("unsupported_image_type", 400);
+  if (!AI_IMAGE_TYPES.includes(mimeType.toLowerCase())) throw new DomainError("unsupported_image_type", 400);
   let binary: string;
   try { binary = atob(base64); } catch { throw new DomainError("invalid_image", 400); }
-  if (binary.length === 0 || binary.length > MAX_IMAGE_BYTES) throw new DomainError("invalid_image", 400);
+  if (binary.length === 0 || binary.length > AI_IMAGE_MAX_BYTES) throw new DomainError("invalid_image", 400);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return bytes.buffer;

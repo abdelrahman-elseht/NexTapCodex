@@ -33,7 +33,7 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 <pre id="out" dir="ltr" style="white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:8px"></pre>
 <script>window.addEventListener("error", (event) => { document.getElementById("out").textContent = "خطأ في الصفحة: " + event.message; });</script>
 <script>
-const MAX_SECONDS = 30, MAX_SIDE = 1568;
+const MAX_SECONDS = 30, MAX_SIDE = 1568; // MAX_SIDE equals AI_IMAGE_MAX_SIDE (domain/ai-image-limits.ts)
 async function shrink(file) {
   const url = URL.createObjectURL(file);
   try {

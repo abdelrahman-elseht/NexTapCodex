@@ -4,16 +4,16 @@
 import { describe, expect, it } from "vitest";
 import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel, type OpenRouterEnv, type UsageEntry } from "../../workers/phase1-foundation/src/bot/openrouter";
 import { gate, ImageTooLargeError, ModelUnavailableError } from "../../workers/phase1-foundation/src/bot/models";
-import { imageSize } from "../../workers/phase1-foundation/src/bot/image-size";
+import { d1ImageTokens, imageSize } from "../../workers/phase1-foundation/src/bot/image-size";
 import { botModels } from "../../workers/phase1-foundation/src/bot/model-config";
 import type { Env } from "../../workers/phase1-foundation/src/env";
 
-function fakeApi(content: unknown, status = 200, decisions?: unknown) {
+function fakeApi(content: unknown, status = 200, decisions?: unknown, inputTokens = 300) {
   const calls: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
   const api = { fetch: async (url: string, init: RequestInit) => {
     calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
     if (status !== 200) return new Response(JSON.stringify({ error: { message: "No endpoints found" } }), { status });
-    if (url.endsWith("/decisions")) return new Response(JSON.stringify({ answers: decisions, usage: { input_tokens: 300, output_tokens: 0, cost: 0.0000126 } }));
+    if (url.endsWith("/decisions")) return new Response(JSON.stringify({ answers: decisions, usage: { input_tokens: inputTokens, output_tokens: 0, cost: 0.0000126 } }));
     return new Response(JSON.stringify({ choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) } }] }), { status });
   } };
   return { calls, env: { OPENROUTER_API_KEY: "test-key", AI_MODELS_ENABLED: "true", OPENROUTER_API: api as unknown as NonNullable<OpenRouterEnv["OPENROUTER_API"]> } satisfies OpenRouterEnv };
@@ -68,6 +68,8 @@ describe("OpenRouter models", () => {
     expect(imageSize(jpeg)).toEqual({ width: 1568, height: 1176 });
     expect(imageSize(png(4032, 3024))).toEqual({ width: 4032, height: 3024 });
     expect(imageSize(new Uint8Array([1, 2, 3]).buffer)).toBeNull();
+    // A 1200x1600 photo is 38x50 = 1900 patches, 2850 tokens once (d1 billed 3,127 in all for it with several questions).
+    expect(d1ImageTokens({ width: 1200, height: 1600 })).toBe(2850);
 
     const question = { id: "kind", prompt: "What?", options: [{ id: "menu_page", label: "a menu page" }, { id: "other", label: "other" }] };
     const usage: UsageEntry[] = [];
@@ -77,11 +79,17 @@ describe("OpenRouter models", () => {
     expect(big.calls).toHaveLength(0);
     expect(usage[0]?.error).toBe("image 4032x3024 is 11970 patches; d1 reads up to 10000");
 
-    // 1568x1176 is 49x37 patches, 2720 tokens per question; the stand-in bills 300, so d1 did not read the photo.
-    const { env } = fakeApi(null, 200, { q0: { type: "choice", choice: "o1", probabilities: { o0: 0.4, o1: 0.6 } } });
+    // 1568x1176 is 49x37 patches, 2720 image tokens once however many questions; the stand-in bills 300, so d1 did not read the photo.
+    const answer = { q0: { type: "choice", choice: "o1", probabilities: { o0: 0.4, o1: 0.6 } }, q1: { type: "choice", choice: "o0", probabilities: { o0: 1 } } };
+    const { env } = fakeApi(null, 200, answer);
     await openRouterDecisionModel(env, { record: (entry) => usage.push(entry) }).classify({ image: { bytes: jpeg, mimeType: "image/jpeg" }, questions: [question] });
     expect(usage[1]).toMatchObject({ image: { width: 1568, height: 1176, patches: 1813, expectedImageTokens: 2720 }, imageIgnored: true,
       answers: { kind: { choice: "other", top: [{ option: "other", p: 0.6 }, { option: "menu_page", p: 0.4 }] } } });
+
+    // Billed once: two questions on the same photo with about 2720 + text tokens billed is a photo that was read.
+    const read = fakeApi(null, 200, answer, 3127);
+    await openRouterDecisionModel(read.env, { record: (entry) => usage.push(entry) }).classify({ image: { bytes: jpeg, mimeType: "image/jpeg" }, questions: [question, { ...question, id: "other" }] });
+    expect(usage[2]).toMatchObject({ image: { expectedImageTokens: 2720 }, imageIgnored: false });
   });
 
   it("uses the configured GLM id, validates its JSON and reports an API failure as unavailable", async () => {
