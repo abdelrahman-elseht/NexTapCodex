@@ -124,7 +124,7 @@ function galleryBand(model: Model, ed: EditorMarks): string {
   const copy = pageCopy(model);
   if (!model.gallery.length && !ed.on) return "";
   const cards = model.gallery.map((image, index) => {
-    const picture = `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`;
+    const picture = `<img class="product-photo${sitePreviewClass(image)}"${ed.on ? "" : ' data-part="image"'}${siteImageSources(model.mediaBasePath, image)}${sitePreviewStyle(image)} alt="${escapeHtml(image.alt)}"${ed.on ? "" : ' loading="lazy" decoding="async"'}${!ed.on && index < 2 ? ' fetchpriority="high"' : ""}>`;
     if (ed.on) return `<div class="gallery-card"${itemAttr(ed, index)}>${picture}</div>`;
     const extras = (image.extras ?? []).slice(0, 14).map((extra) => `<img class="gallery-extra${sitePreviewClass(extra)}"${siteImageSources(model.mediaBasePath, extra)}${sitePreviewStyle(extra)} alt="${escapeHtml(extra.alt)}" width="460" height="264" decoding="async">`).join("");
     return `<button class="gallery-card" type="button" data-md-trigger aria-controls="gallery-view" aria-haspopup="dialog">${picture}<template>${extras}</template></button>`;

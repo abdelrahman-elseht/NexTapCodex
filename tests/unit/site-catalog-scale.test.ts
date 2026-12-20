@@ -6,6 +6,7 @@ import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { renderSitePage } from "../../workers/phase1-foundation/src/profile-ui/site/render-site-page";
 import { northsideDemoProfile } from "../../workers/phase1-foundation/src/profile-ui/demo-fixtures";
+import { CATALOG_SNAPSHOT_MAX_BYTES } from "../../workers/phase1-foundation/src/domain/catalog-limits";
 import type { PublishedCatalog } from "../../workers/phase1-foundation/src/domain/catalog";
 import type { SiteData } from "../../workers/phase1-foundation/src/profile-ui/site/site-data";
 
@@ -55,7 +56,7 @@ function buildProduct(index: number): Product {
   } as unknown as Product;
 }
 
-function buildScaleCatalog(): PublishedCatalog {
+function buildScaleCatalog(productCount = PRODUCT_COUNT): PublishedCatalog {
   return {
     pageId: "scale-page",
     revision: 1,
@@ -64,7 +65,7 @@ function buildScaleCatalog(): PublishedCatalog {
       title: { en: `Category ${index + 1}` },
       position: index,
     })) as PublishedCatalog["categories"],
-    products: Array.from({ length: PRODUCT_COUNT }, (_, index) => buildProduct(index)),
+    products: Array.from({ length: productCount }, (_, index) => buildProduct(index)),
   };
 }
 
@@ -143,5 +144,46 @@ describe("customer page with a 120-product catalog", () => {
     expect(data.catalog.products[5]?.imageAssetId).toBeNull();
     expect(data.catalog.products[6]?.priceMinor).toBe(0);
     expect(data.catalog.products[7]?.priceMinor).toBe(9999999);
+  });
+});
+
+// Photo loading at the catalog cap (CATALOG_PRODUCT_LIMIT, 300). The server HTML carries no catalog card: the cards are built by
+// catalog.js from the data block, so the product photos in the markup are the gallery's `product-photo` cards, and the
+// card template is checked in the script's source. Owns loading attributes only; the queue itself is in docs/known-issues/customer-site.md.
+describe("photo loading with a 300-product catalog", () => {
+  const imgTags = (html: string, className: string) => [...html.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]).filter((tag) => new RegExp(`class="${className}[ "]`).test(tag));
+  const gallery = Array.from({ length: 8 }, (_, index) => ({ ...northsideDemoProfile.gallery[index % northsideDemoProfile.gallery.length]!, extras: [] }));
+  const profile = { ...northsideDemoProfile, gallery };
+  const catalog = buildScaleCatalog(300);
+
+  it("keeps the markup small, with the 300 products in the data block only", () => {
+    const html = renderSitePage(profile, { catalog });
+    const bytes = Buffer.byteLength(html, "utf8");
+    console.log(`PHOTO_LOADING_NUMBERS ${JSON.stringify({ htmlBytes: bytes, dataProducts: embeddedSiteData(html).catalog.products.length })}`);
+    expect(embeddedSiteData(html).catalog.products).toHaveLength(300);
+    expect(bytes).toBeLessThan(CATALOG_SNAPSHOT_MAX_BYTES * 4);
+  });
+
+  it("gives the first two gallery photos high priority and every later one lazy loading with async decoding", () => {
+    const cards = imgTags(renderSitePage(profile, { catalog }), "product-photo");
+    expect(cards).toHaveLength(8);
+    cards.forEach((tag, index) => {
+      expect(tag).toContain('decoding="async"');
+      expect(tag).toContain('loading="lazy"');   // the first two are lazy too: the gallery is below the first screen, and carousel.js starts its row's photos when it nears
+      if (index < 2) expect(tag).toContain('fetchpriority="high"');
+      else expect(tag).not.toContain("fetchpriority");
+    });
+  });
+
+  it("builds each catalog card photo with its size and no src, so no request starts before startPhoto", () => {
+    const source = readFileSync(new URL("../../workers/phase1-foundation/public/profile-assets/site/catalog.js", import.meta.url), "utf8");
+    const template = source.match(/<img class="product-photo"[^`]*?>/)?.[0] ?? "";
+    expect(template).toContain('data-src="${SiteEscape.html(p.photo)}"');
+    expect(template).toContain('width="350" height="440"');
+    expect(template).toContain('decoding="async"');
+    expect(template).not.toMatch(/\ssrc=/);
+    const startPhoto = source.slice(source.indexOf("function startPhoto"), source.indexOf("function warmPhoto"));
+    expect(startPhoto.indexOf("img.loading = 'eager'")).toBeLessThan(startPhoto.indexOf("img.src = img.dataset.src"));
+    expect(source).toMatch(/<img class="chip-photo" data-src="[^"]*" alt="" decoding="async"/);
   });
 });

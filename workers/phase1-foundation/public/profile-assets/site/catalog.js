@@ -382,7 +382,7 @@
     // a category with no photo keeps the round slot (no broken-image icon) and shows the label's first letter, so the
     // slot never reads as an empty half circle beside the pill
     const initial = [...String(c.label || '').trim()][0] || '';
-    chip.innerHTML = `${c.image ? `<img class="chip-photo" data-src="${SiteEscape.html(c.image)}" alt="" style="width:${c.size}px;height:${c.size}px">` : `<span class="chip-photo" aria-hidden="true" style="width:${c.size}px;height:${c.size}px">${SiteEscape.html(initial.toUpperCase())}</span>`}<span class="chip-label"><span dir="auto" class="chip-text">${SiteEscape.html(c.label)}</span></span>`;
+    chip.innerHTML = `${c.image ? `<img class="chip-photo" data-src="${SiteEscape.html(c.image)}" alt="" decoding="async" style="width:${c.size}px;height:${c.size}px">` : `<span class="chip-photo" aria-hidden="true" style="width:${c.size}px;height:${c.size}px">${SiteEscape.html(initial.toUpperCase())}</span>`}<span class="chip-label"><span dir="auto" class="chip-text">${SiteEscape.html(c.label)}</span></span>`;
     chip.addEventListener('click', () => chooseChip(i));
     // a finger on the chip starts that category's photos before the tap lands
     const warmCategory = () => views.forEach((v) => {
