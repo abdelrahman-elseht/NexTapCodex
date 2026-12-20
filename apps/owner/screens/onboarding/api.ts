@@ -84,6 +84,13 @@ export async function suggestAddOns(businessId: string, pageId: string, body: Me
   return result.refused ? [] : result.addOns ?? [];
 }
 
+/** A suggested "ready in" time per menu section (POST .../menu/prep-times): one of 10, 15, 20, 25, 30 or 45, always unsure; `default` when the model could not answer. */
+export type PrepSuggestion = { key: string; minutes: number; source: "model" | "default"; unsure: true };
+export async function suggestPrepTimes(businessId: string, pageId: string, sections: Array<{ key: string; title: string; items: string[] }>): Promise<PrepSuggestion[]> {
+  const result = await ownerPost<{ sections: PrepSuggestion[]; refused?: string }>(businessId, pageId, "/onboarding/menu/prep-times", { sections: sections.slice(0, 40) });
+  return result.refused ? [] : result.sections;
+}
+
 /** The owner's own add-on names, checked by the menu finish route (names through the validators, never a model). */
 export type OwnAddOn = { categoryKey: string; title: string; names: string[]; items: Array<{ key: string; optionsBytes: number }> };
 export async function finishAddOns(businessId: string, pageId: string, addOns: OwnAddOn[]): Promise<Array<{ categoryKey: string; group: AddOnGroup; applyTo: string[]; tooBig: string[] }>> {

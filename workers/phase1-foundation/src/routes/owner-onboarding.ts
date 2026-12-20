@@ -16,6 +16,7 @@ import { openRouterEnabled } from "../bot/openrouter";
 import { readMenu } from "../onboarding/menu";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../onboarding/menu-suggest";
 import { loadPhotoTarget } from "../onboarding/photo-targets";
+import { prepTimesSchema, suggestPrepTimes } from "../onboarding/prep-times";
 import { matchProductPhotos, photoTargetSchema, PHOTOS_PER_BATCH } from "../onboarding/product-photos";
 import { LANGUAGE_STYLES, suggestBrand, TONES } from "../onboarding/brand";
 import { prefillProfile } from "../onboarding/profile-prefill";
@@ -102,6 +103,15 @@ router.post(owner + "/menu/suggest", async (context) => {
     if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/menu/suggest", error);
     throw error;
   }
+});
+
+/** A "ready in" time per menu section, one closed choice each from 10 to 45 minutes, every one unsure for the owner to confirm; the section's default when the model is down. Never a 503: nothing is saved. 422 `refused` when the guard refuses the names sent. */
+router.post(owner + "/menu/prep-times", async (context) => {
+  const denied = await authorizeOwnerRoute(context, "catalog:products_edit");
+  if (denied) return denied;
+  await requireAiTier(context);
+  const result = await suggestPrepTimes(modelsOf(context), await input(context, prepTimesSchema));
+  return context.json(result, result.refused ? 422 : 200);
 });
 
 /** The owner's own add-on names (validators only, no model) and own descriptions (the guard first) as groups and texts the owner app can apply. */

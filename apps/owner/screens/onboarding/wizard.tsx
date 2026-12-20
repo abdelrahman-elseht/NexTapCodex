@@ -151,6 +151,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
           upload={ob.menuReading ? { reading: ob.menuReading, names: intake.menu.map((item) => item.name) } : null} />}
         {step === "media" && <MediaStep t={t} ctx={ctx} aiAvailable={aiAvailable} model={model} catalog={ob.catalog} onModel={(next) => ob.update(() => next)} onProductsChanged={ob.refreshCatalog} />}
         {step === "options" && <OptionsStep t={t} phase={options.phase} cards={options.cards} sections={options.sections} saving={options.saving} error={options.error} canAdd={options.sections.length > 0}
+          prep={{ rows: options.prep, onMinutes: options.setPrepMinutes, onConfirm: options.confirmPrep, onItem: options.setPrepItem }}
           onTick={(uid, ticked) => options.change(uid, { ticked })} onEdit={options.edit} onMove={options.moveTo} onRemove={options.remove} onAdd={options.addOwn} />}
         {step === "offers" && <OffersStep t={t} locale={locale} phase={offers.phase} running={offers.running} ideas={offers.ideas} kept={offers.kept} ticked={offers.ticked} saving={offers.saving} failed={offers.failed}
           onRunning={offers.toggleRunning} onIdea={offers.toggleIdea} />}

@@ -8,10 +8,14 @@ import { parseCatalogPriceMinor } from "@/apps/owner/screens/catalog/catalog-mod
 import { CheckCard, INPUT_CLASS, Labeled } from "../check-card";
 import type { OnboardingCopy } from "../copy";
 import type { AddOnCard } from "../options";
+import type { PrepRow } from "../prep-times";
+import { PrepTimes } from "./prep-times";
 import type { OptionsError, OptionsPhase } from "../use-options";
 
 type Props = {
   t: OnboardingCopy; phase: OptionsPhase; cards: AddOnCard[]; sections: Array<{ key: string; title: string }>; saving: boolean; error: OptionsError; canAdd: boolean;
+  /** The "ready in" time per section and its changes; left out, the block is not shown. */
+  prep?: { rows: PrepRow[]; onMinutes: (key: string, minutes: number) => void; onConfirm: (key: string) => void; onItem: (key: string, id: string, minutes: number | null) => void };
   onTick: (uid: string, ticked: boolean) => void; onEdit: (uid: string, patch: Partial<AddOnCard>) => void; onMove: (uid: string, key: string) => void; onRemove: (uid: string) => void; onAdd: () => void;
 };
 
@@ -46,7 +50,7 @@ function Body({ t, card, sections, onEdit, onMove }: { t: OnboardingCopy; card: 
   );
 }
 
-export function OptionsStep({ t, phase, cards, sections, saving, error, canAdd, onTick, onEdit, onMove, onRemove, onAdd }: Props) {
+export function OptionsStep({ t, phase, cards, sections, saving, error, canAdd, prep, onTick, onEdit, onMove, onRemove, onAdd }: Props) {
   const o = t.options;
   return (
     <div className="grid gap-3">
@@ -61,6 +65,7 @@ export function OptionsStep({ t, phase, cards, sections, saving, error, canAdd, 
         </CheckCard>
       ))}
       {canAdd && <Button type="button" variant="outline" size="touch" className="w-full border-dashed" onClick={onAdd}>{o.own}</Button>}
+      {prep && <PrepTimes t={t} rows={prep.rows} onMinutes={prep.onMinutes} onConfirm={prep.onConfirm} onItem={prep.onItem} />}
       {saving && <p role="status" className="text-sm text-muted-foreground">{o.saving}</p>}
       {error && <p role="alert" className="text-sm text-red-700">{o.saveFailed}</p>}
     </div>

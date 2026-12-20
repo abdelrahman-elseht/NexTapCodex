@@ -169,6 +169,8 @@ const ar = {
     saving: "بنضيف الأوبشنز…",
     saveFailed: "مقدرناش نحفظ الأوبشنز. راجع الأسماء والأسعار.",
     priceBad: "اكتب سعر صح",
+    prep: { title: "وقت التحضير", hint: "الوقت اللي بيظهر للزبون في نافذة الصنف: جاهز خلال كام دقيقة. اخترنا وقت مريح لكل قسم، غيّره لو محتاج.", suggested: "مقترح، راجعه", confirm: "تمام",
+      minutes: (n: number) => `${n} دقيقة`, items: (n: number) => `${n} صنف، وقت لكل صنف`, sameAsSection: "زي القسم" },
   },
   offers: {
     title: "العروض",
@@ -392,6 +394,8 @@ const en: Copy = {
     saving: "Adding the options…",
     saveFailed: "We couldn't save the options. Check the names and prices.",
     priceBad: "Enter a valid price",
+    prep: { title: "Preparation time", hint: "What the customer sees in the item window: ready in how many minutes. We chose a comfortable time for each section; change it if you need.", suggested: "Suggested, please check", confirm: "OK",
+      minutes: (n: number) => `${n} min`, items: (n: number) => `${n} items, a time for each`, sameAsSection: "Same as section" },
   },
   offers: {
     title: "Offers",
