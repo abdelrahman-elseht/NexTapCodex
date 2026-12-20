@@ -4,7 +4,7 @@
 import type { DecisionModel } from "../bot/models";
 import { ModelUnavailableError, unconfiguredDecisionModel } from "../bot/models";
 import type { Env } from "../env";
-import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel } from "../bot/openrouter";
+import { openRouterDecisionModel, openRouterEnabled, openRouterTextModel, type UsageMeter } from "../bot/openrouter";
 
 /** One choice printed on the menu inside an option group; `plusMinor` is what it adds to the item's price ("+10" printed). */
 export interface RawOptionChoice { label: string; plusMinor?: number }
@@ -73,9 +73,10 @@ export interface OnboardingModels { decision: DecisionModel; vision: VisionTextM
 /** True when both models are real (not the stand-ins): the key is set and AI_MODELS_ENABLED is "true" (or, in tests, a fake pair replaced `make`). */
 export const onboardingModelsConfigured = (models: OnboardingModels): boolean => models.decision !== unconfiguredDecisionModel && models.vision !== unconfiguredVisionModel;
 
-/** OpenRouter once the key is set and AI_MODELS_ENABLED is "true" (bot/openrouter.ts); the stand-ins otherwise. Tests replace make. */
-export const onboardingModelsFactory: { make: (env: Env) => OnboardingModels } = {
-  make: (env) => openRouterEnabled(env)
-    ? { decision: openRouterDecisionModel(env), vision: openRouterTextModel(env) }
+/** OpenRouter once the key is set and AI_MODELS_ENABLED is "true" (bot/openrouter.ts); the stand-ins otherwise. The `meter` (the routes pass the
+ * business's usage log meter) sees every model call, its cost and the kind of its failure. Tests replace make. */
+export const onboardingModelsFactory: { make: (env: Env, meter?: UsageMeter) => OnboardingModels } = {
+  make: (env, meter) => openRouterEnabled(env)
+    ? { decision: openRouterDecisionModel(env, meter), vision: openRouterTextModel(env, meter) }
     : { decision: unconfiguredDecisionModel, vision: unconfiguredVisionModel },
 };

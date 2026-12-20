@@ -10,3 +10,4 @@ This index includes open or recurring issues relevant to the clean Cloudflare re
 - [Bot guard is near its threshold for ordinary item names](known-issues/owner-service.md#bot-guard-is-near-its-threshold-for-ordinary-item-names)
 - [Customer site (demo) issues, including the category-switch photo blink](known-issues/customer-site.md)
 - [Local tooling and agent sandbox issues](known-issues/local-tooling.md)
+- [Staff "invitation recorded, email delivery unconfirmed" message shows on local runs](known-issues/local-tooling.md#staff-invitation-recorded-email-delivery-unconfirmed-message-shows-on-local-runs)

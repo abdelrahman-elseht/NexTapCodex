@@ -29,6 +29,27 @@ const socialKeyOf = (items: PhotoItem[], logo: PhotoItem | null) => `${menuKeyOf
 export const photosWaiting = (input: { ai: boolean; count: number; key: string; started: string }): boolean => input.ai && input.count > 0 && input.key !== input.started;
 const patch = (items: PhotoItem[], id: string, change: Partial<PhotoItem>) => items.map((item) => (item.id === id ? { ...item, ...change } : item));
 
+/** Each screenshot's status once the profile reading is back. When photos were sent and no reading came back (AI off, network, timeout) they are `failed`, never "added":
+ * the owner must see nothing was read. A photo that was not sent (past the reading limit) stays as added; one that would not open stays unusable. */
+export function settleSocialPhotos(items: PhotoItem[], sent: PhotoItem[], reading: ProfileReading | null, readingFailed: boolean, has: { logo: boolean; cover: boolean }): PhotoItem[] {
+  const usedIndexes = new Set<number>();
+  for (const field of Object.values(reading?.fields ?? {})) if (field?.source) usedIndexes.add(field.source.imageIndex);
+  const logoPick = reading?.logoCandidate?.imageIndex;
+  const coverPick = reading?.coverCandidate?.imageIndex;
+  if (logoPick !== undefined) usedIndexes.add(logoPick);
+  if (coverPick !== undefined) usedIndexes.add(coverPick);
+  return items.map((item) => {
+    const index = sent.findIndex((entry) => entry.id === item.id);
+    if (item.state === "unusable") return item;
+    if (index >= 0 && !reading && readingFailed) return { ...item, state: "failed" as const, reason: undefined };
+    if (index < 0 || !reading) return { ...item, state: "ready" as const };
+    const skippedWhy = reading.skipped?.find((entry) => entry.imageIndex === index)?.reason;
+    if (skippedWhy) return { ...item, state: "unusable" as const, reason: skippedWhy === "unrelated_photo" ? "unrelated" as const : "unreadable" as const };
+    if (!usedIndexes.has(index)) return { ...item, state: "unusable" as const, reason: "nothing" as const };
+    return { ...item, state: "used" as const, ...(index === logoPick && !has.logo ? { reason: "logoPicked" as const } : index === coverPick && !has.cover ? { reason: "coverPicked" as const } : {}) };
+  });
+}
+
 export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, onCover, onResult, onMenu }: Options) {
   const [social, setSocial] = useState<PhotoItem[]>([]);
   const [menu, setMenu] = useState<PhotoItem[]>([]);
@@ -96,24 +117,15 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
     if (!alive.current) return;
     const reading = profile.status === "fulfilled" ? profile.value : null;
     const suggestion = brand.status === "fulfilled" ? brand.value : null;
-    const usedIndexes = new Set<number>();
-    for (const field of Object.values(reading?.fields ?? {})) if (field?.source) usedIndexes.add(field.source.imageIndex);
+    // Photos went out and no reading came back: the brand call alone can still succeed (a logo's colours need no model), so it must not hide this.
+    const readingFailed = images.length > 0 && profile.status === "rejected";
     const logoPick = reading?.logoCandidate?.imageIndex;
     const coverPick = reading?.coverCandidate?.imageIndex;
-    if (logoPick !== undefined) usedIndexes.add(logoPick);
-    if (coverPick !== undefined) usedIndexes.add(coverPick);
-    setSocial((current) => current.map((item) => {
-      const index = sent.findIndex((entry) => entry.id === item.id);
-      if (index < 0 || !reading) return item.state === "unusable" ? item : { ...item, state: "ready" };
-      const skippedWhy = reading.skipped?.find((entry) => entry.imageIndex === index)?.reason;
-      if (skippedWhy) return { ...item, state: "unusable", reason: skippedWhy === "unrelated_photo" ? "unrelated" : "unreadable" };
-      if (!usedIndexes.has(index)) return { ...item, state: "unusable", reason: "nothing" };
-      return { ...item, state: "used", ...(index === logoPick && !logoItem ? { reason: "logoPicked" as const } : index === coverPick && !coverItem ? { reason: "coverPicked" as const } : {}) };
-    }));
+    setSocial((current) => settleSocialPhotos(current, sent, reading, readingFailed, { logo: Boolean(logoItem), cover: Boolean(coverItem) }));
     // A screenshot the AI picked as the logo or cover fills that tile when the owner added none.
     if (reading && logoPick !== undefined && !logoItem && sent[logoPick]) void addSingle(sent[logoPick]!.file, "logo");
     if (reading && coverPick !== undefined && !coverItem && sent[coverPick]) void addSingle(sent[coverPick]!.file, "cover");
-    setPhase(reading || suggestion ? "done" : "failed");
+    setPhase(readingFailed || (!reading && !suggestion) ? "failed" : "done");
     callbacks.current.onResult({ reading, suggestion });
   }, [businessId, pageId, addSingle]);
 
@@ -136,7 +148,7 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
       callbacks.current.onMenu(result.csv?.trim() ? result : null);
     } catch {
       if (!alive.current) return;
-      setMenu((current) => current.map((item) => ({ ...item, state: "ready" as const })));
+      setMenu((current) => current.map((item) => ({ ...item, state: "failed" as const, rows: undefined })));
       setMenuPhase("failed");
       callbacks.current.onMenu(null);
     }
@@ -166,12 +178,18 @@ export function usePhotoIntake({ businessId, pageId, businessAlt, ai, onLogo, on
     return () => window.clearTimeout(timer);
   }, [ai, menuKey, run]);
 
+  /** "Try again" on the failed-reading line: reads again whatever failed, with the photos already added. */
+  const retry = useCallback(() => {
+    if (phase === "failed") void run("social");
+    if (menuPhase === "failed") void run("menu");
+  }, [phase, menuPhase, run]);
+
   // Photos added a moment ago are already as good as being read: Continue must not slip past before the reading starts (it would reach its step with nothing).
   const menuWaiting = photosWaiting({ ai, count: menu.length, key: menuKey, started: startedMenu }) || (ai && menuPhase === "reading");
   const socialWaiting = photosWaiting({ ai, count: social.length + (logo?.state === "ready" ? 1 : 0), key: socialKey, started: startedSocial });
   const reading = menuWaiting || socialWaiting || phase === "reading" || menuPhase === "reading" || logo?.state === "reading" || cover?.state === "reading" || social.some((item) => item.state === "reading") || menu.some((item) => item.state === "reading");
   return {
-    social, menu, logo, cover, phase, menuPhase, menuWaiting, reading, addSocial, addMenu, removeSocial, removeMenu, clearSingle,
+    social, menu, logo, cover, phase, menuPhase, menuWaiting, reading, retry, addSocial, addMenu, removeSocial, removeMenu, clearSingle,
     addLogo: (file?: File) => addSingle(file, "logo"), addCover: (file?: File) => addSingle(file, "cover"),
   };
 }

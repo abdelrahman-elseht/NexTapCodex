@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect } from "react";
 import { useParams } from "react-router-dom";
 import { Button } from "@/apps/shared/components/ui/button";
 import { LoadingState } from "@/apps/shared/data-state";
+import { primeOwnerFences } from "@/apps/owner/api";
 import { copyFor } from "./copy";
 import { rememberWizardLanguage, wizardLanguage } from "./language";
 import { useOnboarding } from "./use-onboarding";
@@ -14,6 +15,9 @@ import "./onboarding.css";
 export default function OnboardingScreen({ locale, setLocale }: { locale: Locale; setLocale: (value: Locale) => void }) {
   const { businessId = "", pageId = "" } = useParams();
   const t = copyFor(locale);
+  // The wizard sits outside the workspace shell, which is what normally reads the business's fences (discovery). A layout effect runs before the
+  // loading effects below, so the progress and draft requests wait for discovery instead of going out stale (403 stale_revision, then a retry).
+  useLayoutEffect(() => { primeOwnerFences(businessId); }, [businessId]);
   const ob = useOnboarding({ businessId, pageId, locale });
   // Arabic first: the wizard opens in Arabic, or in the language the owner chose last (kept in the browser, so a reload keeps it).
   const store = typeof localStorage === "undefined" ? null : localStorage;

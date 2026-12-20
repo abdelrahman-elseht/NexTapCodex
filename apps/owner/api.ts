@@ -166,6 +166,13 @@ export function ownerPath(
 // test run, Dec 15). The workspace starts discovery in a layout effect, before any screen's own effects run.
 let discoveryInFlight: Promise<unknown> | null = null;
 
+/** Starts discovery for a screen that opens outside the workspace shell (the setup wizard), whose first requests would otherwise leave with the default fences,
+ * get 403 stale_revision and retry. Does nothing once this business's fences are known; later requests for it wait for the answer (ownerRequest). */
+export function primeOwnerFences(businessId: string): void {
+  if (fencesByBusiness.get(businessId)?.has("x-owner-grant-revision")) return;
+  void ownerRequest("/owner/discovery").catch(() => undefined);
+}
+
 export async function ownerRequest<T>(
   path: string,
   init: RequestInit = {},

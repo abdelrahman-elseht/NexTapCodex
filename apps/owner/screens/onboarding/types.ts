@@ -68,7 +68,8 @@ export type BrandSuggestion = {
 /** A photo sent to the AI: a JPEG reading copy, never stored. */
 export type ReadingImage = { id: string; name: string; mimeType: string; dataBase64: string };
 
-export type PhotoState = "reading" | "used" | "unusable" | "ready";
+/** `ready` is added and not read (no AI, or the photo is past the reading limit); `failed` is sent for reading and the reading did not come back (AI off, network, timeout). */
+export type PhotoState = "reading" | "used" | "unusable" | "ready" | "failed";
 export type PhotoTileKey = "social" | "logo" | "cover" | "menu";
 
 export function emptyStatuses(): FieldStatuses {

@@ -11,7 +11,7 @@ import type { PhotoState } from "../types";
 
 function Thumb({ item, t, onRemove }: { item: PhotoItem; t: OnboardingCopy; onRemove: () => void }) {
   const state: PhotoState = item.state;
-  const tone = state === "unusable" ? "text-red-700" : state === "used" || state === "ready" ? "text-green-800" : "text-muted-foreground";
+  const tone = state === "unusable" ? "text-red-700" : state === "failed" ? "text-amber-800" : state === "used" || state === "ready" ? "text-green-800" : "text-muted-foreground";
   const why = item.reason ? ` — ${t.uploads.why[item.reason]}` : item.rows ? ` — ${t.uploads.rows(item.rows)}` : "";
   return (
     <li className="flex items-center gap-3" data-photo-state={state}>
@@ -53,6 +53,8 @@ export type Uploads = {
   social: PhotoItem[]; menu: PhotoItem[]; logo: PhotoItem | null; cover: PhotoItem | null;
   onSocial: (files: File[]) => void; onMenu: (files: File[]) => void; onRemoveSocial: (id: string) => void; onRemoveMenu: (id: string) => void;
   onLogo: (file?: File) => void; onCover: (file?: File) => void; onClear: (kind: "logo" | "cover") => void;
+  /** Reads again what failed to read. */
+  onRetry: () => void;
 };
 
 export function WelcomeStep({ t, name, onName, uploads }: { t: OnboardingCopy; name: string; onName: (value: string) => void; uploads: Uploads }) {
@@ -74,7 +76,12 @@ export function WelcomeStep({ t, name, onName, uploads }: { t: OnboardingCopy; n
         {uploads.ai && <UploadTile title={t.uploads.tiles.social} multiple items={uploads.social} t={t} onFiles={uploads.onSocial} onRemove={uploads.onRemoveSocial} />}
         {uploads.ai && <UploadTile title={t.uploads.tiles.menu} multiple items={uploads.menu} t={t} onFiles={uploads.onMenu} onRemove={uploads.onRemoveMenu} />}
         {uploads.reading && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />{t.welcome.reading}</p>}
-        {failed && !uploads.reading && <p role="status" className="text-sm text-muted-foreground">{t.uploads.aiDown}</p>}
+        {failed && !uploads.reading && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t.uploads.aiDown}{" "}
+            <button type="button" className="min-h-11 font-semibold text-foreground underline underline-offset-2" onClick={uploads.onRetry}>{t.uploads.retry}</button>
+          </p>
+        )}
       </div>
     </div>
   );

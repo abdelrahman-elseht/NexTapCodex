@@ -89,7 +89,7 @@ export function Wizard({ ob, model, businessId, pageId, locale, setLocale }: Pro
   const uploads: Uploads = {
     ai: aiAvailable, reading: intake.reading, phase: intake.phase, menuPhase: intake.menuPhase, social: intake.social, menu: intake.menu, logo: intake.logo, cover: intake.cover,
     onSocial: intake.addSocial, onMenu: intake.addMenu, onRemoveSocial: intake.removeSocial, onRemoveMenu: intake.removeMenu,
-    onLogo: (file) => void intake.addLogo(file), onCover: (file) => void intake.addCover(file), onClear: intake.clearSingle,
+    onLogo: (file) => void intake.addLogo(file), onCover: (file) => void intake.addCover(file), onClear: intake.clearSingle, onRetry: intake.retry,
   };
 
   /** What a step saves before the owner moves on; false keeps them on the step. */

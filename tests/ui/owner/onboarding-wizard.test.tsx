@@ -30,6 +30,7 @@ import { ServicesStep } from "@/apps/owner/screens/onboarding/steps/services";
 import { WelcomeStep, type Uploads } from "@/apps/owner/screens/onboarding/steps/welcome";
 import { TopBar } from "@/apps/owner/screens/onboarding/top-bar";
 import { stepperSteps, visibleSteps } from "@/apps/owner/screens/onboarding/use-onboarding";
+import { settleSocialPhotos, type PhotoItem } from "@/apps/owner/screens/onboarding/use-photo-intake";
 import { emptyStatuses, isCheckpoint, normalizeProgress, STEPS, withoutSkipped, withSkipped, type FieldStatuses, type Locale, type ServiceOption, type Step, type TextFieldKey } from "@/apps/owner/screens/onboarding/types";
 import { normalizeProfileModel } from "@/apps/owner/screens/live-editor/profile-normalize";
 
@@ -46,7 +47,7 @@ const base: Omit<FooterInput, "t" | "step"> = {
 };
 const uploads = (change: Partial<Uploads> = {}): Uploads => ({
   ai: true, reading: false, phase: "idle", menuPhase: "idle", social: [], menu: [], logo: null, cover: null,
-  onSocial: noop, onMenu: noop, onRemoveSocial: noop, onRemoveMenu: noop, onLogo: noop, onCover: noop, onClear: noop, ...change,
+  onSocial: noop, onMenu: noop, onRemoveSocial: noop, onRemoveMenu: noop, onLogo: noop, onCover: noop, onClear: noop, onRetry: noop, ...change,
 });
 const pageProps = (locale: Locale): React.ComponentProps<typeof PageStep> => ({
   t: copyFor(locale), locale, model: model(), values, fields: fields(), aiFilled: new Set<TextFieldKey>(), personName: "Mona", foundByAi: false, hoursHint: "", templateId: "olive", target, nonce: 1, ready: true,
@@ -116,6 +117,33 @@ describe("wizard steps render in Arabic and English", () => {
     expect(ar.skip).toBe("تخطّي دلوقتي");
     expect(ar.later).toBe("بعدين");
     expect(JSON.stringify(ar)).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it("marks photos the AI could not read as failed, never as added, and offers to retry or carry on (Dec 20 run: 503 ai_not_configured)", () => {
+    const file = new File(["x"], "shot.png", { type: "image/png" });
+    const item = (id: string, state: PhotoItem["state"]): PhotoItem => ({ id, name: `${id}.png`, file, url: `blob:${id}`, state });
+    const settled = settleSocialPhotos([item("a", "reading"), item("b", "reading"), item("c", "unusable")], [item("a", "reading"), item("b", "reading")], null, true, { logo: false, cover: false });
+    expect(settled.map((entry) => entry.state)).toEqual(["failed", "failed", "unusable"]);
+    // no reading and no failure (nothing was sent, or the owner has no AI): added, as before
+    expect(settleSocialPhotos([item("a", "reading")], [], null, false, { logo: false, cover: false })[0]!.state).toBe("ready");
+    expect(settleSocialPhotos([item("a", "reading")], [item("a", "reading")], null, false, { logo: false, cover: false })[0]!.state).toBe("ready");
+    for (const locale of locales) {
+      const t = copyFor(locale);
+      const html = render(<WelcomeStep t={t} name="Mona" onName={noop} uploads={uploads({ phase: "failed", social: settled })} />).replaceAll("&#x27;", "'");
+      expect(html).toContain(t.uploads.state.failed);
+      expect(html).toContain('data-photo-state="failed"');
+      expect(html).not.toContain(`>${t.uploads.state.ready}<`);
+      expect(html).toContain(t.uploads.aiDown);
+      expect(html).toContain(t.uploads.retry);
+      const quiet = render(<WelcomeStep t={t} name="Mona" onName={noop} uploads={uploads({ phase: "done", social: [item("a", "used")] })} />).replaceAll("&#x27;", "'");
+      expect(quiet).not.toContain(t.uploads.aiDown);
+    }
+    expect(copyFor("ar").uploads.state.failed).toBe("ما قدرناش نقرا الصورة");
+    expect(copyFor("en").uploads.state.failed).toBe("Couldn't read this photo");
+    // the menu photos fail the same way, and the footer's Continue is not blocked by it
+    const menuFailed = render(<WelcomeStep t={copyFor("en")} name="Mona" onName={noop} uploads={uploads({ menuPhase: "failed", menu: [item("m", "failed")] })} />);
+    expect(menuFailed.replaceAll("&#x27;", "'")).toContain("Couldn't read this photo");
+    expect(footerModel({ ...base, t: copyFor("en"), step: "welcome" }).disabled).toBe(false);
   });
 
   it("shows the welcome uploads below the name, only the logo and cover tiles below tier 3, and every photo's status", () => {

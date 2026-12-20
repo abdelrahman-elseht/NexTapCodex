@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import app from "../../workers/phase1-foundation/src/index";
 import type { Env } from "../../workers/phase1-foundation/src/env";
@@ -247,6 +247,46 @@ describe("AI onboarding routes", () => {
     expect(await pdf.json()).toMatchObject({ reviewed: false, rows: [{ values: { "name EN": "Latte", price: "75" } }, { values: { "name EN": "Mocha", price: "80" } }] });
     expect((await post("menu", { images: [imageOf("p1", "page.jpg")] })).status).toBe(503);
     expect((await post("brand", { texts: ["brand"] })).status).toBe(503);
+  });
+
+  describe("usage log", () => {
+    const logged = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map((call) => String(call[0])).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as Record<string, unknown>);
+
+    it("meters each model call with the business id and logs why a route answered 503, never the key or the headers", async () => {
+      const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      try {
+        onboardingModelsFactory.make = original;
+        const keyed = { ...env, OPENROUTER_API_KEY: "sk-secret-key-123", AI_MODELS_ENABLED: "true",
+          OPENROUTER_API: { fetch: async () => new Response(JSON.stringify({ error: { message: "No auth credentials found" } }), { status: 401 }) } as unknown as Env["OPENROUTER_API"] };
+        const response = await app.request(`${base}/onboarding/profile`, { method: "POST", headers: owner, body: JSON.stringify({ texts: ["Cafe, Zamalek"] }) }, keyed);
+        expect(response.status).toBe(503);
+        const lines = logged(spy);
+        expect(lines).toContainEqual(expect.objectContaining({ event: "ai.usage", businessId: "nb", error: "http 401" }));
+        expect(lines).toContainEqual({ event: "ai.onboarding_unavailable", route: "/profile", businessId: "nb", pageId: "np", reason: "model_call_failed", model: "decision" });
+        const text = spy.mock.calls.map((call) => String(call[0])).join("\n");
+        expect(text).not.toContain("sk-secret-key-123");
+        expect(text).not.toMatch(/authorization|bearer/i);
+        expect(text).not.toContain("No auth credentials");
+      } finally { spy.mockRestore(); }
+    });
+
+    it("says the models are not enabled when there is no key, and logs it too", async () => {
+      const spy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      try {
+        onboardingModelsFactory.make = original;
+        expect((await post("brand", { texts: ["brand"] })).status).toBe(503);
+        expect(logged(spy)).toContainEqual({ event: "ai.onboarding_unavailable", route: "/brand", businessId: "nb", pageId: "np", reason: "models_not_enabled", model: "decision" });
+      } finally { spy.mockRestore(); }
+    });
+
+    it("answers a brand request that carries nothing for a model (logo colours only) with 200 even while the models are off: that is why one 200 can sit between 503s", async () => {
+      onboardingModelsFactory.make = original;
+      const colours = await post("brand", { logoColors: ["#1f3d2b"] });
+      expect(colours.status).toBe(200);
+      expect(await colours.json()).toMatchObject({ refused: false, aboutOptions: [] });
+      expect((await post("brand", { texts: ["brand"] })).status).toBe(503);
+      expect((await post("brand", { logoColors: ["#1f3d2b"] })).status).toBe(200);
+    });
   });
 
   it("refuses photo types the decision model cannot read with a 400, before any model call", async () => {

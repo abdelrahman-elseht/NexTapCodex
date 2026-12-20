@@ -1,6 +1,6 @@
 // Verifies owner API revision fences update from authorized Worker response headers.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ownerBusinessRequest, ownerGet, ownerPut, ownerRequest, ownerRequestErrorCode } from "../../../apps/owner/api";
+import { ownerBusinessRequest, ownerGet, ownerPut, ownerRequest, ownerRequestErrorCode, primeOwnerFences } from "../../../apps/owner/api";
 import type { OwnerAccessError } from "../../../apps/owner/api";
 
 describe("owner API revision fences", () => {
@@ -147,6 +147,27 @@ describe("owner API revision fences", () => {
     expect(headersAt(3).get("x-expected-grant-revision")).toBe("7");
     await ownerBusinessRequest("team-b", "/collaborators").catch(() => undefined);
     expect(headersAt(4).get("x-expected-grant-revision")).toBe("8");
+  });
+
+  it("starts discovery for a screen outside the workspace shell, so its first requests carry the business's fences and are not refused as stale (setup wizard, Dec 20)", async () => {
+    const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/owner/discovery")) return json({ businesses: [{ businessId: "setup-biz", fences: { grantRevision: 4, serviceRevision: 2 } }] });
+      // the Worker refuses a request whose grant fence is not the business's current one
+      return new Headers(init?.headers).get("x-owner-grant-revision") === "4" ? json({ ok: true }) : json({ error: "stale_revision" }, 403);
+    });
+    vi.stubGlobal("fetch", fetcher);
+
+    primeOwnerFences("setup-biz");
+    await Promise.all([ownerGet("setup-biz", "p1", "/draft"), ownerGet("setup-biz", "p1", "/onboarding/progress")]);
+
+    expect(fetcher.mock.calls.map((call) => String(call[0]).replace(/^.*\/owner\//, "/owner/"))).toEqual([
+      "/owner/discovery", "/owner/businesses/setup-biz/pages/p1/draft", "/owner/businesses/setup-biz/pages/p1/onboarding/progress",
+    ]);
+    primeOwnerFences("setup-biz"); // fences known now: no second discovery
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it("keeps a refusal's code, so a cancelled order's stamp never reads as a lost connection (Dec 13)", async () => {

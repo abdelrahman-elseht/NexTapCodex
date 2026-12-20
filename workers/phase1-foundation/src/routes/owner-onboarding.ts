@@ -11,6 +11,8 @@ import { getCatalog } from "../domain/catalog";
 import { DomainError } from "../domain/errors";
 import { ModelUnavailableError } from "../bot/models";
 import { onboardingModelsFactory } from "../onboarding/models";
+import { usageLogMeter } from "../bot/model-config";
+import { openRouterEnabled } from "../bot/openrouter";
 import { readMenu } from "../onboarding/menu";
 import { finishMenuPicks, menuFinishSchema, menuSuggestSchema, suggestMenuExtras } from "../onboarding/menu-suggest";
 import { loadPhotoTarget } from "../onboarding/photo-targets";
@@ -40,6 +42,21 @@ async function requireAiTier(context: OwnerContext): Promise<void> {
   if (Number(String(planTier ?? "T0").slice(1)) < AI_ONBOARDING_MIN_TIER) throw new DomainError("feature_not_entitled", 403, "feature_not_entitled", { feature: "aiOnboarding", requiredTier: `T${AI_ONBOARDING_MIN_TIER}` });
 }
 
+/** The route's models, with the business's usage meter: each model call is one `ai.usage` log line (model, tokens, cost, time, the kind of failure), the same meter the bot uses. */
+function modelsOf(context: OwnerContext) {
+  const meter = usageLogMeter();
+  meter.businessId = context.req.param("businessId") ?? "unknown";
+  return onboardingModelsFactory.make(context.env, meter);
+}
+
+/** The 503 every AI route answers when no model could answer, and the log line saying why: models off (no key, or AI_MODELS_ENABLED not "true") or a model call that failed (its kind
+ * is in the `ai.usage` line just before: "http 401", "network TimeoutError"). Never the key, the headers, the photos or the model's text. */
+function aiUnavailable(context: OwnerContext, route: string, error?: ModelUnavailableError) {
+  console.log(JSON.stringify({ event: "ai.onboarding_unavailable", route, businessId: context.req.param("businessId") ?? "unknown", pageId: context.req.param("pageId") ?? "unknown",
+    reason: openRouterEnabled(context.env) ? "model_call_failed" : "models_not_enabled", ...(error ? { model: error.model } : {}) }));
+  return context.json({ error: "ai_not_configured" }, 503);
+}
+
 function bytesOf(base64: string, mimeType: string): ArrayBuffer {
   if (!AI_IMAGE_TYPES.includes(mimeType.toLowerCase())) throw new DomainError("unsupported_image_type", 400);
   let binary: string;
@@ -60,10 +77,10 @@ router.post(owner + "/menu", async (context) => {
   const businessId = context.req.param("businessId") ?? "";
   const catalog = await getCatalog(context.env.DB, { businessId, pageId: context.req.param("pageId") ?? "" }).catch(() => null);
   const page = await brandPage(context);
-  const result = await readMenu(onboardingModelsFactory.make(context.env), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
+  const result = await readMenu(modelsOf(context), { batch: body.batch, language: pageLanguageOf(page.content), ...(body.pdfText ? { pdfText: body.pdfText } : {}),
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })),
     sections: (catalog?.categories ?? []).map((category) => category.title.ar || category.title.en || "").filter(Boolean) });
-  if (!result.reviewed && body.images.length && !body.pdfText) return context.json({ error: "ai_not_configured" }, 503);
+  if (!result.reviewed && body.images.length && !body.pdfText) return aiUnavailable(context, "/menu");
   return context.json(result);
 });
 
@@ -75,10 +92,10 @@ router.post(owner + "/menu/suggest", async (context) => {
   const body = await input(context, menuSuggestSchema);
   const page = await brandPage(context);
   try {
-    const result = await suggestMenuExtras(onboardingModelsFactory.make(context.env), body, pageLanguageOf(page.content));
+    const result = await suggestMenuExtras(modelsOf(context), body, pageLanguageOf(page.content));
     return context.json(result, result.refused ? 422 : 200);
   } catch (error) {
-    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/menu/suggest", error);
     throw error;
   }
 });
@@ -91,10 +108,10 @@ router.post(owner + "/menu/finish", async (context) => {
   const body = await input(context, menuFinishSchema);
   const page = await brandPage(context);
   try {
-    const result = await finishMenuPicks(onboardingModelsFactory.make(context.env), body, pageLanguageOf(page.content));
+    const result = await finishMenuPicks(modelsOf(context), body, pageLanguageOf(page.content));
     return context.json(result, result.rejected.length && !result.addOns.length && !result.descriptions.length ? 422 : 200);
   } catch (error) {
-    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/menu/finish", error);
     throw error;
   }
 });
@@ -108,9 +125,9 @@ router.post(owner + "/photos", async (context) => {
   await requireAiTier(context);
   const body = await input(context, z.object({ images: z.array(image).min(1).max(PHOTOS_PER_BATCH), target: photoTargetSchema.default({ kind: "catalog" }) }).strict());
   const loaded = await loadPhotoTarget(context.env.DB, { businessId: context.req.param("businessId") ?? "", pageId: context.req.param("pageId") ?? "" }, body.target);
-  const result = await matchProductPhotos(onboardingModelsFactory.make(context.env), { target: body.target, loaded,
+  const result = await matchProductPhotos(modelsOf(context), { target: body.target, loaded,
     images: body.images.map((entry) => ({ id: entry.id, name: entry.name, mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) });
-  if (!result.reviewed && result.photos.every((photo) => photo.status === "unsure")) return context.json({ error: "ai_not_configured" }, 503);
+  if (!result.reviewed && result.photos.every((photo) => photo.status === "unsure")) return aiUnavailable(context, "/photos");
   return context.json(result);
 });
 
@@ -139,10 +156,10 @@ router.post(owner + "/brand", async (context) => {
   const page = await brandPage(context);
   const palettes = await brandPalettes(context.env.DB);
   try {
-    return context.json(await suggestBrand(onboardingModelsFactory.make(context.env), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), batch: body.batch, links: body.links,
+    return context.json(await suggestBrand(modelsOf(context), { businessName: page.name, pageLanguage: pageLanguageOf(page.content), batch: body.batch, links: body.links,
       preset: getBusinessTypePreset(page.presetId), cartEntitled: getEntitlements(page.planTier).cart, texts: body.texts, palettes, logoColors: body.logoColors, ...(body.logo && !body.logoColors.length ? { logo: { mimeType: body.logo.mimeType, bytes: bytesOf(body.logo.dataBase64, body.logo.mimeType) } } : {}), images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) }));
   } catch (error) {
-    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/brand", error);
     throw error;
   }
 });
@@ -156,12 +173,12 @@ router.post(owner + "/profile", async (context) => {
   const body = await input(context, z.object({ images: z.array(image).max(6).default([]), texts: z.array(z.string().max(2000)).max(3).default([]), batch: z.boolean().default(false) }).strict());
   if (!body.images.length && !body.texts.some((text) => text.trim())) return context.json({ error: "nothing_to_read" }, 400);
   try {
-    const result = await prefillProfile(onboardingModelsFactory.make(context.env), { batch: body.batch, texts: body.texts,
+    const result = await prefillProfile(modelsOf(context), { batch: body.batch, texts: body.texts,
       images: body.images.map((entry) => ({ mimeType: entry.mimeType, bytes: bytesOf(entry.dataBase64, entry.mimeType) })) });
     if (result.refused) return context.json({ refused: true, reason: result.reason }, 422);
     return context.json({ fields: result.fields, logoCandidate: result.logoCandidate, coverCandidate: result.coverCandidate, skipped: result.skipped });
   } catch (error) {
-    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/profile", error);
     throw error;
   }
 });
@@ -174,11 +191,11 @@ router.post(owner + "/brand/finish", async (context) => {
   const body = await input(context, brandFinishSchema);
   const page = await brandPage(context);
   try {
-    const result = await finishBrand(onboardingModelsFactory.make(context.env), body, { businessName: page.name, preset: getBusinessTypePreset(page.presetId),
+    const result = await finishBrand(modelsOf(context), body, { businessName: page.name, preset: getBusinessTypePreset(page.presetId),
       cartEntitled: getEntitlements(page.planTier).cart, palettes: await brandPalettes(context.env.DB) });
     return context.json(result, result.ok ? 200 : 422);
   } catch (error) {
-    if (error instanceof ModelUnavailableError) return context.json({ error: "ai_not_configured" }, 503);
+    if (error instanceof ModelUnavailableError) return aiUnavailable(context, "/brand/finish", error);
     throw error;
   }
 });
