@@ -70,7 +70,7 @@ describe("wizard steps render in Arabic and English", () => {
       render(<ServicesStep t={t} locale={locale} model={withService} options={serviceOptions} writing={new Set()} failed={new Set()} onTick={noop} onAdd={noop} onChange={noop} onRemove={noop} />),
       render(<Checkpoint t={t} kind="home" target={target} nonce={1} ready hasItems />),
       render(<MenuStep t={t} ctx={ctx} aiAvailable onSaved={noop} />),
-      render(<MediaStep t={t} ctx={ctx} aiAvailable model={model()} products={[{ imageAssetId: "a" }, { imageAssetId: null }]} onModel={noop} onProductsChanged={noop} />),
+      render(<MediaStep t={t} ctx={ctx} aiAvailable model={model()} catalog={{ categories: [{ id: "c1", title: { ar: "قهوة", en: "Coffee" } }], products: [{ id: "a", title: { en: "A" }, categoryIds: ["c1"], imageAssetId: "a" }, { id: "b", title: { en: "B" }, categoryIds: ["c1"], imageAssetId: null }] }} onModel={noop} onProductsChanged={noop} />),
       render(<Checkpoint t={t} kind="catalog" target={target} nonce={1} ready hasItems />),
       render(<OptionsStep t={t} phase="ready" cards={[card("a", { ticked: true }), card("b")]} sections={[{ key: "c1", title: "Burgers" }]} saving={false} error={null} canAdd onTick={noop} onEdit={noop} onMove={noop} onRemove={noop} onAdd={noop} />),
       render(<OffersStep t={t} locale={locale} phase="ready" running={[]} ideas={[{ id: "limited", days: 3, covers: ["x"], save: 0, draft: { productIds: ["a"], discount: { type: "percent", value: 15 }, badge: "limited", title: "3 days: 15% off X", titleAr: "٣ أيام" } }]}
@@ -94,7 +94,7 @@ describe("wizard steps render in Arabic and English", () => {
     expect(html[4]).toContain(t.checkpoint.home.title);
     expect(html[4]).toContain('data-testid="site-frame"');
     expect(html[5]).toContain(t.menu.choose);
-    expect(html[6]).toContain(t.media.rows.items);
+    expect(html[6]).toContain(t.media.sectionPhotos(locale === "ar" ? "قهوة" : "Coffee"));
     expect(html[6]).toContain(t.media.of(1, 2));
     expect(html[7]).toContain(t.checkpoint.catalog.tabs.item);
     expect(html[8]).toContain(t.options.title);
