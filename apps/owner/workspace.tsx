@@ -29,6 +29,7 @@ const LoyaltySettings = lazy(() => import("./screens/loyalty"));
 const AccessLanding = lazy(() => import("./screens/access").then((m) => ({ default: m.AccessLanding })));
 const InvitationBlocked = lazy(() => import("./screens/access").then((m) => ({ default: m.InvitationBlocked })));
 const Overview = lazy(() => import("./screens/overview"));
+const Onboarding = lazy(() => import("./screens/onboarding/onboarding-screen"));
 const ShareScreen = lazy(() => import("./screens/share/share-screen"));
 const LiveEditor = lazy(() => import("./screens/live-editor/live-editor-screen"));
 const Catalog = lazy(() => import("./screens/catalog"));
@@ -156,6 +157,8 @@ export function OwnerApplication() {
         </Suspense>
       ) : (
       <Routes>
+        {/* The setup wizard is a full-screen flow of its own, outside the workspace shell. */}
+        <Route path="/owner/businesses/:businessId/pages/:pageId/setup" element={<Suspense fallback={<LoadingState />}><Onboarding locale={locale} setLocale={setLocale} /></Suspense>} />
         <Route
           path="/owner/businesses/:businessId/pages/:pageId/*"
           element={<OwnerWorkspace locale={locale} setLocale={setLocale} />}

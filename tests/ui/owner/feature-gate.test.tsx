@@ -16,7 +16,7 @@ vi.mock("@/apps/owner/api", async (original) => ({
   ownerRequest: (path: string) => request.fn(path),
 }));
 
-const order: PlanFeature[] = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack", "loyalty", "staffExtras"];
+const order: PlanFeature[] = ["catalog", "cart", "offers", "groupOrders", "waiterScan", "cashierRing", "analyticsPack", "loyalty", "staffExtras", "aiOnboarding"];
 function planAt(tier: number): PlanFeatureState {
   const features = Object.fromEntries(order.map((feature) => [feature, defaultFeatureTiers[feature] <= tier]));
   return { tier, features, featureTiers: { ...defaultFeatureTiers } };

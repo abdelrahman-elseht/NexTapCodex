@@ -1,0 +1,15 @@
+# Owner onboarding wizard
+
+Parent: [owner screens index](../INDEX.md). This folder owns the setup wizard a new owner meets first: a full-screen flow at `/owner/businesses/:b/pages/:p/setup`, outside the workspace shell (`workspace.tsx` routes it, lazy). It excludes the live editor, the catalog importer and the Worker (`routes/owner-onboarding.ts`, `routes/owner-onboarding-wizard.ts`), which it calls and reuses.
+
+Steps (progress saved on the Worker as the owner goes, so resume works): welcome (the owner's name, `PUT /owner/profile-name`) → photos (AI path, tier 3+) → page (name, tagline, area, template) → contact → menu → media → publish → done. Welcome and done sit outside the top stepper (صورك · صفحتك · التواصل · المنيو · الصور · النشر); a tier below 3 has no photos step and a plan without a catalog has no menu step. Every step has a quiet "skip for now"; skipped steps stay on the publish step's list and the owner can go back to any earlier step from the stepper. The publish button exists only on the publish step; skipping it leaves the page unpublished.
+
+- `onboarding-screen.tsx`: the screen; composes the bar, the step, the footer and the two confirm sheets. Opens in Arabic once per browser session.
+- `use-onboarding.ts`: state and actions (progress, field statuses, skipped steps, template, catalog, publish); saves the profile-view draft through the live editor's `useProfileDraft`, so nothing is live until publish, which is `live-editor/publish.ts` through that hook.
+- `fields.ts`: pure rules for the draft: where each field lives (names in `businessName` and `i18n`, tagline in `about.heading`, area in `location`, number in `contact.phone` and `contact.whatsapp`, hours in `openingHours`, address in `actions.directions`), statuses (ok, unsure red until confirmed, empty), the AI reading, clearing red fields, and the booking choice (`bookNow`).
+- `use-photo-intake.ts`, `upload-photo.ts`, `api.ts`: the photos tiles and their status words; browser-made reading copies (`browser-media/ai-reading-copy.ts`), logo colours (`browser-media/logo-colours-canvas.ts`), logo and cover prepared with the owner's slot compressor (`media-upload.ts`) and uploaded; the requests.
+- `media-placement.ts`: the media step's matching (`POST .../onboarding/photos`) and attaching to items, service cards and the gallery.
+- `steps/*.tsx`: one body per step; `steps/menu.tsx` opens the existing import preview (`live-editor/editors/catalog-import-editor.tsx`, with `initialCsv` from `POST .../onboarding/menu`).
+- `top-bar.tsx`, `footer.tsx`, `field-row.tsx`, `template-chips.tsx`, `page-preview.tsx`, `confirm-sheet.tsx`, `sheets.ts`, `onboarding.css`: presentation; the bar flips (rotateX, off under reduced motion) into the template's colours after the one-time template choice (`chooseOwnerTemplate`).
+- `home-cards.tsx`: on Home, opens the wizard while the page is neither finished nor published, a "finish setting up" card for a published page that never finished, and the hideable "get your page ready" checklist.
+- `copy.ts`: Arabic and English words.

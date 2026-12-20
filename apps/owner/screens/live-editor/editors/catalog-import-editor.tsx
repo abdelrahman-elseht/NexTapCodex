@@ -17,7 +17,8 @@ import { SpreadsheetReadError } from "./xlsx-zip";
 import type { EditorContext } from "./photo-picker";
 import { pick } from "../copy";
 
-type Props = { ctx: EditorContext; onSaved: () => void; onCancel: () => void };
+/** `initialCsv`: rows already read from menu photos, shown in the same preview as a chosen spreadsheet. */
+type Props = { ctx: EditorContext; onSaved: () => void; onCancel: () => void; initialCsv?: string };
 type PhotoItem = { file: File; name: string } & PhotoPick;
 
 function downloadFile(file: Blob, name: string) {
@@ -29,7 +30,7 @@ function downloadFile(file: Blob, name: string) {
   URL.revokeObjectURL(url);
 }
 
-export function CatalogImportEditor({ ctx, onSaved, onCancel }: Props) {
+export function CatalogImportEditor({ ctx, onSaved, onCancel, initialCsv }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [catalog, setCatalog] = useState<CatalogState | null>(null);
   const [rows, setRows] = useState<ImportPreviewRow[]>([]);
@@ -40,7 +41,10 @@ export function CatalogImportEditor({ ctx, onSaved, onCancel }: Props) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    loadCatalog(ctx).then(setCatalog).catch(() => setMessage(pick(ctx.locale, "The catalog could not be loaded.", "تعذر تحميل الكتالوج.")));
+    loadCatalog(ctx).then((loaded) => {
+      setCatalog(loaded);
+      if (initialCsv?.trim()) setRows(previewImport(rowsFromCells(parseCsvCells(initialCsv)), loaded));
+    }).catch(() => setMessage(pick(ctx.locale, "The catalog could not be loaded.", "تعذر تحميل الكتالوج.")));
     // Load once per opened editor; each CSV read reloads the draft so its revision is current.
   }, []);
 

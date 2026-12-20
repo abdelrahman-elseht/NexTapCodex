@@ -116,7 +116,8 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
     return queueRef.current;
   }, [persist]);
 
-  const publish = useCallback(async () => {
+  /** Resolves to true when the page went live (the onboarding wizard moves on only then). */
+  const publish = useCallback(async (): Promise<boolean> => {
     setPublishing(true);
     setNotice("");
     setLiveUrl(null);
@@ -125,8 +126,10 @@ export function useProfileDraft({ businessId, pageId, locale, onDraftChanged }: 
       await queueRef.current;
       setLiveUrl(await publishEverything(businessId, pageId, revisionRef.current));
       setNotice(pick(locale, "Your page is published.", "تم نشر صفحتك."));
+      return true;
     } catch (error) {
       setPublishIssue(publishIssueFrom(error, locale));
+      return false;
     } finally {
       setPublishing(false);
     }

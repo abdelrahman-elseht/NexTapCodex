@@ -1,0 +1,181 @@
+// Owns the wizard's state: progress (step, field statuses, skipped steps) saved as the owner goes, the profile-view draft
+// (through the live editor's useProfileDraft), the page's template, the catalog and the page address.
+// Excludes the screens (steps/*.tsx), the AI reading of photos (use-photo-intake.ts) and publishing rules (live-editor/publish.ts).
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { chooseOwnerTemplate, ownerBusinessRequest, ownerGet, type OwnerBusinessBrand, type OwnerProfilePalettes } from "@/apps/owner/api";
+import type { ProfileModel } from "@/apps/owner/screens/live-editor/profile-model";
+import { useProfileDraft } from "@/apps/owner/screens/live-editor/use-profile-draft";
+import { asError } from "@/apps/owner/ui";
+import { getProgress, loadPersonName, putProgress, savePersonName } from "./api";
+import {
+  allRedKeys, clearRedFields, PAGE_FIELDS, CONTACT_FIELDS, readField, redKeys, statusAfterEdit, statusOf, withStatus, writeBookingWay, writeField, type BookingWay,
+  applyReading,
+} from "./fields";
+import type { IntakeResult } from "./use-photo-intake";
+import { emptyStatuses, STEPPER_STEPS, STEPS, withoutSkipped, withSkipped, type BrandSuggestion, type FieldStatuses, type Locale, type Progress, type Step, type TextFieldKey } from "./types";
+
+type CatalogLite = { products: Array<{ imageAssetId?: string | null }> };
+
+/** The steps this owner passes through, in order: no photos step without AI, no menu step without a catalog. */
+export function visibleSteps(aiAvailable: boolean, catalogAvailable: boolean): Step[] {
+  return STEPS.filter((step) => (step !== "photos" || aiAvailable) && (step !== "menu" || catalogAvailable));
+}
+export const stepperSteps = (steps: readonly Step[]) => STEPPER_STEPS.filter((step) => steps.includes(step));
+
+export function useOnboarding({ businessId, pageId, locale }: { businessId: string; pageId: string; locale: Locale }) {
+  const draft = useProfileDraft({ businessId, pageId, locale });
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [loadError, setLoadError] = useState<Error | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [step, setStepState] = useState<Step>("welcome");
+  const [fields, setFields] = useState<FieldStatuses>(emptyStatuses);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [aiFilled, setAiFilled] = useState<ReadonlySet<TextFieldKey>>(new Set());
+  const [personName, setPersonName] = useState("");
+  const [brand, setBrand] = useState<OwnerBusinessBrand | null>(null);
+  const [suggested, setSuggested] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<CatalogLite | null>(null);
+  const [catalogChecked, setCatalogChecked] = useState(false);
+  const [pageUrl, setPageUrl] = useState<string | null>(null);
+  const [readingFailed, setReadingFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ready = useRef(false);
+  // Edits from several places (typing, two photo uploads finishing together) each start from the latest model, never an older render's.
+  const liveModel = useRef<ProfileModel | null>(null);
+  liveModel.current = draft.model;
+  const commit = draft.commit;
+  const update = useCallback((change: (model: ProfileModel) => ProfileModel) => {
+    const base = liveModel.current;
+    if (!base) return;
+    const next = change(base);
+    liveModel.current = next;
+    void commit(next);
+  }, [commit]);
+
+  useEffect(() => {
+    let current = true;
+    setLoadError(null);
+    Promise.all([
+      getProgress(businessId, pageId),
+      loadPersonName().catch(() => ""),
+      ownerBusinessRequest<OwnerProfilePalettes>(businessId, "/profile-palettes").then((value) => value.brand).catch(() => null),
+      ownerGet<CatalogLite>(businessId, pageId, "/catalog").catch(() => null),
+      ownerGet<{ page?: { url?: string | null } }>(businessId, pageId, "/share").then((value) => value.page?.url ?? null).catch(() => null),
+    ]).then(([saved, name, palette, products, url]) => {
+      if (!current) return;
+      setProgress(saved); setStepState(saved.step === "done" ? "publish" : saved.step); setFields(saved.fields); setSkipped(saved.skipped);
+      setPersonName(name); setBrand(palette); setCatalog(products); setCatalogChecked(true); setPageUrl(url);
+    }).catch((failure) => { if (current) setLoadError(asError(failure)); });
+    return () => { current = false; };
+  }, [businessId, pageId, attempt]);
+
+  // Fields that already hold text in the draft (an existing page) start as the owner's own, not blank.
+  const reconciled = useRef(false);
+  useEffect(() => {
+    if (reconciled.current || !draft.model || !progress) return;
+    reconciled.current = true;
+    const model = draft.model;
+    setFields((current) => [...PAGE_FIELDS, ...CONTACT_FIELDS].reduce((next, key) => (statusOf(next, key) === "empty" && readField(model, key).trim() ? withStatus(next, key, "ok") : next), current));
+    ready.current = true;
+  }, [draft.model, progress]);
+
+  // Progress is saved shortly after every change; a failed save is retried by the next change.
+  useEffect(() => {
+    if (!ready.current) return;
+    const timer = window.setTimeout(() => { void putProgress(businessId, pageId, { step, fields, skipped }).catch(() => undefined); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [businessId, pageId, step, fields, skipped]);
+
+  const steps = useMemo(() => visibleSteps(progress?.aiAvailable ?? false, catalog !== null || !catalogChecked), [progress?.aiAvailable, catalog, catalogChecked]);
+  const templateChosen = Boolean(progress?.templateChosen || brand?.ownerTemplateChosenAt);
+  const chosenTemplate = templateChosen ? brand?.siteTemplateId ?? null : null;
+  const activeTemplate = chosenTemplate ?? picked ?? suggested[0] ?? null;
+
+  const go = useCallback((target: Step) => { setError(""); setStepState(target); }, []);
+  const next = useCallback(() => {
+    setSkipped((current) => withoutSkipped(current, step));
+    go(steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)] ?? "done");
+  }, [step, steps, go]);
+  const skip = useCallback(() => {
+    setSkipped((current) => withSkipped(current, step));
+    go(steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)] ?? "done");
+  }, [step, steps, go]);
+  const back = useCallback(() => { const index = steps.indexOf(step); if (index > 0) go(steps[index - 1]!); }, [step, steps, go]);
+
+  const editField = useCallback((key: TextFieldKey, value: string) => {
+    update((model) => writeField(model, key, value));
+    setFields((current) => withStatus(current, key, statusAfterEdit(statusOf(current, key), value)));
+    setAiFilled((current) => { const nextSet = new Set(current); nextSet.delete(key); return nextSet; });
+  }, [update]);
+  const confirmField = useCallback((key: TextFieldKey) => setFields((current) => withStatus(current, key, "ok")), []);
+
+  const setBooking = useCallback((way: BookingWay) => update((model) => writeBookingWay(model, way, pageUrl)), [update, pageUrl]);
+
+  const saveName = useCallback(async (name: string) => {
+    setPersonName(name);
+    await savePersonName(name.trim()).catch(() => undefined);
+  }, []);
+
+  const applyIntake = useCallback(({ reading, suggestion }: IntakeResult) => {
+    if (!reading) setReadingFailed(true);
+    if (suggestion) setSuggested(templateIdsOf(suggestion));
+    if (!reading || !liveModel.current) return;
+    const outcome = applyReading(liveModel.current, fields, reading);
+    update(() => outcome.model);
+    setFields(outcome.fields);
+    setAiFilled(new Set([...PAGE_FIELDS, ...CONTACT_FIELDS].filter((key) => statusOf(fields, key) === "empty" && statusOf(outcome.fields, key) !== "empty")));
+  }, [update, fields]);
+
+  /** The one-time template choice; resolves to true when the server took it. */
+  const confirmTemplate = useCallback(async (): Promise<boolean> => {
+    if (!picked || !brand) return false;
+    setBusy(true); setError("");
+    try {
+      const saved = await chooseOwnerTemplate(businessId, picked, brand.revision);
+      setBrand({ ...brand, ...saved, siteTemplateId: saved.siteTemplateId ?? picked, ownerTemplateChosenAt: saved.ownerTemplateChosenAt ?? new Date().toISOString() });
+      setProgress((current) => (current ? { ...current, templateChosen: true } : current));
+      return true;
+    } catch (failure) {
+      setError(asError(failure).message);
+      return false;
+    } finally { setBusy(false); }
+  }, [picked, brand, businessId]);
+
+  /** Publishes from the last step. `withoutRed` first empties every field still marked unsure. */
+  const publish = useCallback(async (withoutRed: boolean): Promise<boolean> => {
+    if (!draft.model) return false;
+    setBusy(true); setError("");
+    try {
+      if (withoutRed) {
+        const cleared = clearRedFields(draft.model, fields);
+        setFields(cleared.fields);
+        await draft.commit(cleared.model);
+      }
+      const done = await draft.publish();
+      if (done) { setSkipped((current) => withoutSkipped(current, "publish")); go("done"); }
+      return done;
+    } finally { setBusy(false); }
+  }, [draft, fields, go]);
+
+  /** Marks the wizard finished (step done) and saves that before the screen leaves. */
+  const finish = useCallback(async () => { await putProgress(businessId, pageId, { step: "done", fields, skipped }).catch(() => undefined); }, [businessId, pageId, fields, skipped]);
+
+  const refreshCatalog = useCallback(() => { void ownerGet<CatalogLite>(businessId, pageId, "/catalog").then(setCatalog, () => undefined); }, [businessId, pageId]);
+
+  const model = draft.model;
+  return {
+    loading: (!progress && !loadError) || draft.loading, loadError: loadError ?? draft.loadError, retry: () => { setAttempt((value) => value + 1); void draft.reload(); },
+    progress, step, steps, fields, skipped, aiFilled, personName, setPersonName, model, draft, brand, suggested, picked, setPicked, templateChosen, chosenTemplate, activeTemplate,
+    catalog, refreshCatalog, pageUrl, readingFailed, busy, error, reds: allRedKeys(fields), pageReds: redKeys(fields, PAGE_FIELDS), contactReds: redKeys(fields, CONTACT_FIELDS),
+    go, next, skip, back, update, editField, confirmField, setBooking, saveName, applyIntake, confirmTemplate, publish, finish,
+  };
+}
+
+/** The suggestions in the order to show them: the colour-closest first, at most three. */
+export function templateIdsOf(suggestion: BrandSuggestion): string[] {
+  const ids = [...new Set([...(suggestion.templateChoice?.closest ? [suggestion.templateChoice.closest] : []), ...suggestion.templateIds])];
+  return ids.slice(0, 3);
+}
+export type Onboarding = ReturnType<typeof useOnboarding>;

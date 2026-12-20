@@ -1,0 +1,12 @@
+/* Onboarding wizard motion: opacity and transform only, and none when the phone asks for reduced motion. */
+.ob-bar { transition: background-color 0.4s, color 0.4s; }
+@keyframes ob-fill { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ob-flip { from { opacity: 0.2; transform: perspective(600px) rotateX(-90deg); } to { opacity: 1; transform: none; } }
+.ob-flip { transform-origin: top center; }
+@media (prefers-reduced-motion: no-preference) {
+  .ob-fill { animation: ob-fill 0.45s ease-out both; animation-delay: calc(var(--ob-i, 0) * 0.2s); }
+  .ob-flip { animation: ob-flip 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-bar { transition: none; }
+}
